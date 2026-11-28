@@ -324,6 +324,106 @@ verification of the converted surfaces is tracked under #413 RC.
 variant choice is the *right* semantic mapping; that stays with review
 and the typed component's variant union.
 
+## AC-004 — Brand wordmark duplicated in measuring probe drifts from canonical mark
+
+**Statement.** The sidebar's minimum width is derived from an invisible
+probe (`SidebarBrandWidthProbe`) that renders its own copy of the brand
+wordmark. After the hoxay rename (#517) the probe still renders the old
+"herdr-t3" wordmark while the visible `SidebarBrand` renders "hoxay".
+Layout derived from brand geometry is therefore computed from stale
+content; today the probe measures ~123 px, below the 208 px
+`SIDEBAR_MIN_WIDTH` floor, so no rendered defect is visible — but any
+future wordmark wider than the floor silently over-constrains the
+sidebar minimum, and the duplicated markup invites further drift.
+
+**Evidence.** `src/shell/AppShell.tsx` `SidebarBrandWidthProbe`
+(~lines 122–125) hardcodes `<span …>herdr</span><span …>-t3</span>`;
+`src/shell/SidebarChrome.tsx` `SidebarBrand` (~lines 137–141) renders
+`hoxay`. DOM probe on the RC build (vite dev, 1440×900): probe width
+123.1 px vs visible wordmark 38.1 px; `--sidebar-width` floor resolves
+to `max(208 px, 123 px)` = 208 px, masking the drift.
+
+**Root cause.** The probe duplicates the wordmark markup instead of
+sharing it with `SidebarBrand` (it must stay invisible and
+pointer-events-none, so it cannot mount the real button). The #517 brand
+migration updated the visible component but had no mechanical link to
+the probe copy, and no lint rule covers brand-string duplication.
+
+**Scope.** Sidebar minimum-width derivation and any future layout
+measurement that duplicates rendered brand/content markup.
+
+**Detection (planned).** Rendered/review property today: DOM geometry
+probe comparing the probe's measured width against the visible
+wordmark's rendered width (assert equal within rounding). A lint-level
+check is not currently proposed — the duplication is two JSX literals;
+a shared `BrandWordmark` presentational component (usable by both the
+button and the probe) would make drift unrepresentable and is the
+preferred fix direction.
+
+**Fixtures.** Negative: current probe — measured width reflects
+"herdr-t3", not "hoxay". Positive: shared wordmark component — probe and
+visible brand cannot diverge.
+
+**Status.** `fix+gate landed` (#612) — `BrandWordmark` in
+`SidebarChrome.tsx` is now the single wordmark source used by both
+`SidebarBrand` and `SidebarBrandWidthProbe`; drift is unrepresentable.
+`verified` pending the geometry assertion described under Detection.
+
+**Unguaranteed.** Does not cover other duplicated-geometry patterns
+beyond the brand probe; does not judge whether text-only "hoxay" is the
+final wordmark treatment (open brand task per `docs/brand/README.md`).
+
+## AC-005 — Sidebar empty state renders before first snapshot arrives
+
+**Statement.** On cold start the workspace sidebar shows "No workspaces
+yet" plus a "New workspace" CTA during the window between
+`bridge.connection === "open"` and the first session snapshot per
+machine (~4.8 s under dev workload load). The empty state is only
+truthful on a live `workspaces: []`; before snapshots arrive the list
+is "not loaded", not "empty" — a false claim that invites the user to
+create a workspace that may already exist.
+
+**Evidence.** Independent design review on the v0.7.0 RC (#413): DOM
+polling showed the empty state for ~4.8 s between connection open
+(~15.2 s) and first snapshot (~19.9 s) under load. Code:
+`src/shell/WorkspaceSidebar.tsx` gated the empty state only on
+`totalWorkspaces === 0 && bridge.connection === "open"` with no
+snapshot-arrival guard; the `snapshots[m.id] === undefined` pattern
+already existed for agent-organize resolution in the same file.
+`docs/design/info-architecture.md` §10 states "No workspaces" renders
+only on live `workspaces: []`.
+
+**Root cause.** The empty-state condition treated "no rows rendered"
+as "no workspaces exist" without distinguishing unloaded from empty.
+The canvas side received the analogous guard in #421; the sidebar
+list was missed.
+
+**Scope.** Sidebar workspace-list empty state and any other surface
+that renders an emptiness claim from `totalWorkspaces`-style derived
+counts before per-machine snapshots resolve.
+
+**Detection.** Unit level: `awaitingFirstSnapshots` predicate in
+`src/shell/view.ts` (covered by `view.test.ts`) — true while any
+non-stale machine lacks its first snapshot. Rendered level: cold-start
+DOM probe asserting the empty state is absent until snapshots resolve
+(reuse the review's DOM-polling method; no committed scenario yet —
+see Status).
+
+**Fixtures.** Negative: pre-fix sidebar — empty state visible while
+`snapshots` is empty and connection is open. Positive: post-fix —
+empty state suppressed until every live machine's first snapshot
+arrives; stale (offline/unreachable) machines never block it.
+
+**Status.** `fix+gate landed` (#622) — `awaitingFirstSnapshots` gate
+added to the empty-state condition; unit-tested. `verified` pending a
+cold-start rendered check on the landing SHA.
+
+**Unguaranteed.** Does not cover other derived-count surfaces beyond
+the sidebar workspace list; does not bound *how long* a machine may
+stay in `connecting` before its status turns stale — a permanently
+connecting machine still suppresses the empty state (conservative:
+never claim empty while unknown).
+
 ## Adding cases
 
 Append `AC-NNN` entries here in the same PR that lands the fix + gate
