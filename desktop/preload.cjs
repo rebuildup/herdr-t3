@@ -1,4 +1,4 @@
-// Preload bridge for herdr-t3 (issue #21, ADR-0005).
+// Preload bridge for hoxay (issue #21, ADR-0005).
 // Exposes the ClientFrame/ServerFrame contract over contextBridge + IPC.
 // The renderer never touches Node or the herdr socket directly.
 const { contextBridge, ipcRenderer } = require("electron");

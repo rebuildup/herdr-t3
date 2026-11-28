@@ -1,6 +1,6 @@
 /*
  * Minimal typed localStorage helpers replacing t3code's Schema-validated
- * useLocalStorage (herdr-t3 does not depend on effect). Values are stored as
+ * useLocalStorage (hoxay does not depend on effect). Values are stored as
  * JSON, matching the upstream encoding.
  */
 

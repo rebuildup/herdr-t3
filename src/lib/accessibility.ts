@@ -1,6 +1,6 @@
 /*
  * Ported from t3code apps/web/src/lib/accessibilityAnnouncements.ts (MIT).
- * Deviation: message strings are literals (herdr-t3 has no i18n runtime).
+ * Deviation: message strings are literals (hoxay has no i18n runtime).
  */
 
 let latestOpen = false;

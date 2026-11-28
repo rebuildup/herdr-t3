@@ -54,7 +54,7 @@ const flag = (args: string[], name: string, dflt = ""): string => {
 function userDataDir(args: string[]): string {
   const explicit = flag(args, "--user-data");
   if (explicit) return explicit;
-  const profile = process.env["HERDR_T3_PROFILE"] === "dev" ? "herdr-t3-dev" : "herdr-t3";
+  const profile = process.env["HERDR_T3_PROFILE"] === "dev" ? "herdr-t3-dev" : "hoxay";
   return join(homedir(), "Library", "Application Support", profile);
 }
 
