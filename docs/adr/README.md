@@ -35,3 +35,4 @@
 | [ADR-0031](./ADR-0031.md) | Accepted | TextGen surface: textgen-v1 contract pin @d23205af and read-surface adoption; #458 amendment adopts confirm-gated `generate` via `plugin_call.stdin` (transient results, watch-next-prompt/config still gated) |
 | [ADR-0032](./ADR-0032.md) | Accepted | Controls surface: controls-v1 contract pin @d23205af and gated mutation adoption (send/rename/read stay bridge-owned) |
 | [ADR-0033](./ADR-0033.md) | Accepted | Secrets/Machines/MCP surfaces: secrets-v1/machines-v1/mcp-v1 pins @d23205af — value guarantee, read-only machines, mcp diagnostics |
+| [ADR-0038](./ADR-0038.md) | Proposed | hoxay brand migration: three identifier layers and non-destructive data path (org ADRs occupy 0034–0037) |
