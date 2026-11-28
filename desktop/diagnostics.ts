@@ -1,5 +1,5 @@
 /**
- * Local diagnostic log for herdr-t3 (issue #22 quality gate).
+ * Local diagnostic log for hoxay (issue #22 quality gate).
  *
  * Records lifecycle stages and JavaScript/process failures to a rotated
  * file under `<userData>/logs/`. It exists so quit-time and runtime

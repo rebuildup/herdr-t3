@@ -2,7 +2,7 @@
  * Toast/notification primitive — ported from T3 Code (MIT, © 2026 T3
  * Tools Inc.). Source: apps/web/src/components/ui/toast.tsx @ 9cc4018c,
  * composition/styles/motion kept; thread scoping, i18n, copy-error and
- * expandable sections removed (herdr-t3 notices are app-global English
+ * expandable sections removed (hoxay notices are app-global English
  * toasts fed by src/shell/notices.ts).
  *
  * Provides: a buffered toast manager (toasts raised before the provider

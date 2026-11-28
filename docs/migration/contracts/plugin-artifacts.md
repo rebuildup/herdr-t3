@@ -116,7 +116,7 @@ records as the render-isolation notice.
   belongs in hoxay-plugins).
 - Payload bytes / inline rendering — `resolved_path` is displayed as
   text with a copy affordance only. No shell-open bridge exists in
-  herdr-t3 yet, so "open" is copy-then-open-external; `kind:"html"`
+  hoxay yet, so "open" is copy-then-open-external; `kind:"html"`
   is never rendered inline (client-side isolated rendering with
   sandbox/CSP is a later concern per the contract safety boundary).
 

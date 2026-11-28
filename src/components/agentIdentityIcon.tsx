@@ -105,7 +105,7 @@ function statusRingSpec(status: AgentStatus): StatusRingSpec {
         tone: "text-primary",
         strokeWidth: RING_STROKE.default,
         // ~30% arc with a round cap — reads as a spinner segment, not a
-        // progress gauge (herdr-t3 has no progress signal to map).
+        // progress gauge (hoxay has no progress signal to map).
         dasharray: "30 70",
         spin: true,
       };

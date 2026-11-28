@@ -162,7 +162,7 @@ function SidebarControl() {
           render={
             <SidebarTrigger
               // T3 uses media-navigation only over a stage backdrop image;
-              // herdr-t3 has none, so the ghost variant keeps the icon
+              // hoxay has none, so the ghost variant keeps the icon
               // visible on the light sidebar (issue #128).
               variant="ghost"
               className="pointer-events-auto"

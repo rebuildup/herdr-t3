@@ -3,7 +3,7 @@
  * t3code apps/web/src/components/settings/ThemeSettings.tsx renderModeTiles +
  * ThemeWireframe.tsx: three preview tiles (System/Light/Dark) with a
  * wireframe mini-preview and an accent ring on the active mode. Colors are
- * herdr-t3's own light/dark token approximations — the wireframe is a
+ * hoxay's own light/dark token approximations — the wireframe is a
  * stylized preview, not a live theme render.
  */
 import { cn } from "~/lib/utils";
@@ -161,7 +161,7 @@ export function ThemeModeTiles({
   mode,
   onChange,
 }: {
-  /** "ghostty" (herdr-t3 sync mode) matches no tile — the sync switch below owns it. */
+  /** "ghostty" (hoxay sync mode) matches no tile — the sync switch below owns it. */
   mode: "system" | "light" | "dark" | "ghostty";
   onChange: (mode: "system" | "light" | "dark") => void;
 }) {

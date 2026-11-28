@@ -8,7 +8,7 @@
  * `config::state_dir`: $XDG_STATE_HOME/herdr, else ~/.local/state/herdr on
  * POSIX and %LOCALAPPDATA%\herdr on Windows.
  *
- * herdr-t3 never writes these files; `herdr machine add/remove/enable`
+ * hoxay never writes these files; `herdr machine add/remove/enable`
  * remain the only mutators.
  */
 import { existsSync, readFileSync } from "node:fs";

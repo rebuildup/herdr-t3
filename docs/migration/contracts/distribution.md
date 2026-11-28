@@ -3,7 +3,7 @@
 Version: 1. Scope: packaged app lifecycle — build, install, update,
 rollback, profile paths, diagnostics — via electron-builder artifacts
 and the `rebuildup/pc-setup` install path. pc-setup is an external
-dependency: herdr-t3 defines the artifact contract; pc-setup owns the
+dependency: hoxay defines the artifact contract; pc-setup owns the
 machine-level install/verify/rollback procedure (`docs/development.md`).
 
 ## Operations
@@ -11,7 +11,7 @@ machine-level install/verify/rollback procedure (`docs/development.md`).
 - `bun run desktop:pack` → electron-builder artifacts for macOS
   (arm64) and Windows 11 (x64), `--publish never`.
 - Packaged app: `app.getAppPath()` root resolution (works from
-  `electron .` and app.asar), `userData` profile (`herdr-t3` stable /
+  `electron .` and app.asar), `userData` profile (`hoxay` stable /
   `herdr-t3-dev` dev), diagnostics log + `bridge-status.json` for
   external verify tools.
 - pc-setup: installs stable builds from managed clone at `v*` tag/SHA;

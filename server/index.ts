@@ -1,5 +1,5 @@
 /**
- * herdr-t3 dev bridge: serves the built web UI and proxies herdr's session
+ * hoxay dev bridge: serves the built web UI and proxies herdr's session
  * state to the browser over HTTP + WebSocket.
  *
  * Binds 127.0.0.1 by default (HOST/PORT override). It never owns herdr
@@ -151,4 +151,4 @@ Bun.serve({
   },
 });
 
-console.log(`herdr-t3 bridge listening on http://${HOST}:${PORT} (herdr socket: ${socketAddress(herdrSocketPath())})`);
+console.log(`hoxay bridge listening on http://${HOST}:${PORT} (herdr socket: ${socketAddress(herdrSocketPath())})`);
