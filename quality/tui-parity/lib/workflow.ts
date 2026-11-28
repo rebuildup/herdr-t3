@@ -329,8 +329,23 @@ export async function wheelUpGui(
   }
 }
 
-/** Click a pane's terminal surface (GUI side). */
+/** Click a pane's terminal surface (GUI side).
+ *
+ *  The element can flicker: a workspace switch re-renders the terminal
+ *  host, so a box that was visible a moment ago may be gone on the next
+ *  evaluate. Retry the resolve+click instead of failing on the first
+ *  miss — only a pane that stays absent for the whole window is a real
+ *  "not mounted" failure. */
 export async function focusPaneGui(cdp: CdpClient, paneSelector: string): Promise<void> {
-  await clickSelector(cdp, paneSelector);
-  await sleep(120);
+  const deadline = Date.now() + 8_000;
+  for (;;) {
+    try {
+      await clickSelector(cdp, paneSelector);
+      await sleep(120);
+      return;
+    } catch (e) {
+      if (Date.now() > deadline) throw e;
+      await sleep(300);
+    }
+  }
 }
