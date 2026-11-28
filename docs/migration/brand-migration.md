@@ -76,7 +76,7 @@ native boundary for no user benefit.
 | W2 | Product surface rename sweep (productName, window title, package.json, README/AGENTS/living docs) | W1 |
 | W3 | Distribution identity: userData copy-forward, artifact/bundle names, appId kept, both-OS packaged verification | W1, W2 |
 | W4 | Identifier preservation audit: assert `herdr-t3:*` storage/IPC/env/oxlint namespaces intentionally unchanged; extend persistence-compat tests | W1 |
-| W5 | Repo rename execution `rebuildup/herdr-t3` → hoxay name (**explicit approval gate**) | W2–W4 landed; maintainer decision on target name/timing |
+| W5 | Repo rename execution `rebuildup/herdr-t3` → `rebuildup/hoxay` (**explicit approval gate**) | W2–W4 landed; maintainer approval at execution |
 | W6 | v0.8.0 RC acceptance leg: fresh install + v0.7.0 upgrade (settings/session continuity), both OS, icon provenance, #640 harness re-measurement aggregated at RC | all above |
 
 W2–W4 are independent ticket PRs and may proceed in parallel with the
@@ -85,9 +85,10 @@ explicit-approval boundaries.
 
 ## 4. Repo rename impact assessment (preparation only)
 
-Target name is **undecided** — candidates `rebuildup/hoxay`,
-`rebuildup/hoxay-app`; `rebuildup/hoxay-*` convention noted in #517 is
-not yet fixed. Decision required before W5.
+Target name decided by maintainer (2026-11-29): **`rebuildup/hoxay`**,
+matching the `rebuildup/hoxay-plugins` sibling. Execution timing remains
+approval-gated under #664 (recommended: after W2–W4 land, around RC
+freeze).
 
 GitHub rename guarantees (per hoxay-plugins ADR-0034 §3, re-verified for
 this repo):
