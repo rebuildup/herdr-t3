@@ -209,6 +209,11 @@ const CTRL_B = 0x02;
 export class TuiOps {
   constructor(private readonly d: TuiDriver) {}
 
+  /** Current rendered screen — used for failure evidence. */
+  screenText(): string {
+    return this.d.screenText();
+  }
+
   /** ctrl+b, then the key — sent separately: a chord in one write is
    *  not reliably parsed as a binding (verified empirically). The first
    *  chord after attach/click is occasionally eaten entirely, in which
@@ -257,7 +262,21 @@ export class TuiOps {
   async newTab() { await this.chordUntil(/new tab/i, 0x63); }
   async renameTab() { await this.chordUntil(/rename tab/i, 0x54); } // prefix+shift+t
   async renamePane() { await this.chordUntil(/rename pane/i, 0x50); } // prefix+shift+p
-  async closeTab() { await this.chordUntil(/confirm/i, 0x58); } // prefix+shift+x
+  /** prefix+shift+x closes the ACTIVE TAB silently — no dialog
+   *  (verified: `confirm_close` only guards workspace close). With a
+   *  single tab left it escalates to "Close workspace?" — that prompt
+   *  is cancelled here so a step can never destroy the workspace; the
+   *  postcondition then fails honestly. A chordUntil retry would be
+   *  destructive: the first chord already closed the tab. */
+  async closeTab(): Promise<void> {
+    await this.chord(0x58); // prefix+shift+x
+    await sleep(400);
+    if (/close workspace/i.test(this.d.screenText())) {
+      await this.d.send(new Uint8Array([0x1b])); // esc — never confirm
+      await sleep(300);
+      throw new Error("close-tab escalated to workspace close (only one tab?)");
+    }
+  }
 
   /** Goto picker: prefix+g (verified open via its "Go to" header —
    *  a swallowed chord echoes the key inside a pane instead), type the
@@ -291,10 +310,15 @@ export class TuiOps {
   }
 
   /** Some destructive bindings ask for confirmation; answer it if the
-   *  screen shows one. */
+   *  screen shows one. Polls briefly — the dialog can still be painting
+   *  when the triggering chord returns — and re-answers once if the
+   *  first Enter did not dismiss it. */
   async confirmIfPrompted(): Promise<void> {
-    const text = this.d.screenText();
-    if (/confirm|sure|y\/n|close\?/i.test(text)) {
+    const prompted = () => /confirm|sure|y\/n|close\?/i.test(this.d.screenText());
+    const deadline = Date.now() + 3000;
+    while (!prompted() && Date.now() < deadline) await sleep(200);
+    if (!prompted()) return;
+    for (let i = 0; i < 2 && prompted(); i++) {
       await this.d.send(new Uint8Array([0x0d]));
       await sleep(400);
     }
@@ -460,6 +484,8 @@ export interface OpStepResult {
   step: string;
   ok: boolean;
   error?: string;
+  /** TUI screen text at failure — evidence for swallowed chords. */
+  screen?: string | undefined;
 }
 
 export interface OpRunResult {
@@ -622,7 +648,8 @@ export async function runOps(
       steps.push({ step: step.id, ok: true });
       prev = snap;
     } catch (e) {
-      steps.push({ step: step.id, ok: false, error: (e as Error).message });
+      const screen = leg === "tui" && tui ? tui.screenText() : undefined;
+      steps.push({ step: step.id, ok: false, error: (e as Error).message, screen });
       return { leg, steps, signatures, completed: false, failedAt: step.id };
     }
   }

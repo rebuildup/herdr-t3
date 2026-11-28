@@ -214,6 +214,14 @@ export class TuiDriver {
     return { col, row };
   }
 
+  /** Click an arbitrary screen cell with an SGR mouse sequence — used
+   *  to focus chrome surfaces (tab strip, sidebar) that plain typing
+   *  cannot reach. */
+  async clickAt(col: number, row: number): Promise<void> {
+    const seq = `\x1b[<0;${col};${row}M\x1b[<0;${col};${row}m`;
+    await this.send(new TextEncoder().encode(seq));
+  }
+
   /** The TUI's visible text, one string per row. */
   screenRows(): string[] {
     const engine = this.engine;
