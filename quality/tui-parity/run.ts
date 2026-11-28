@@ -924,7 +924,10 @@ export async function workflowPhase(opts: {
         return;
       }
       if (!opts.cdpPort) throw new Error("the gui leg needs a CDP port");
-      drivers.gui = await CdpClient.connect({ port: opts.cdpPort, callMs: 10_000, discoverMs: 30_000 });
+      // The call budget is generous on purpose: a loaded host delays
+      // the renderer's answers, and the task deadline is what bounds
+      // the measurement.
+      drivers.gui = await CdpClient.connect({ port: opts.cdpPort, callMs: 25_000, discoverMs: 30_000 });
       await sleep(1500);
     },
     async stop(ctx) {
@@ -1199,9 +1202,15 @@ function writeEvidence(dir: string, report: ComparisonReport): void {
 /* baseline phases                                                     */
 /* ------------------------------------------------------------------ */
 
-/** The workflow measurements recorded for this git SHA. */
-function recordedWorkflowReports(): WorkflowReport[] {
-  const path = join("docs", "design", "evidence", "tui-parity", gitSha().slice(0, 8), "report.json");
+/**
+ * The workflow measurements recorded for a git SHA.
+ *
+ * The SHA defaults to HEAD, but a later commit must be able to check
+ * the measurement it inherits — the evidence lives in the directory of
+ * the SHA that produced it.
+ */
+function recordedWorkflowReports(sha: string): WorkflowReport[] {
+  const path = join("docs", "design", "evidence", "tui-parity", sha.slice(0, 8), "report.json");
   try {
     const report = JSON.parse(readFileSync(path, "utf8")) as ComparisonReport;
     return (report.phases ?? [])
@@ -1218,8 +1227,8 @@ function recordedWorkflowReports(): WorkflowReport[] {
  * compare against it. The baseline is what a later client (the Rust/
  * GPUI one) is measured against, so it has to live in the repository.
  */
-export function baselinePhase(mode: "update" | "verify"): PhaseResult {
-  const reports = recordedWorkflowReports();
+export function baselinePhase(mode: "update" | "verify", sha: string): PhaseResult {
+  const reports = recordedWorkflowReports(sha);
   if (reports.length === 0) {
     return {
       phase: `baseline.${mode}`,
@@ -1238,7 +1247,7 @@ export function baselinePhase(mode: "update" | "verify"): PhaseResult {
     if (mode === "update") {
       // Each leg is folded into the accumulated baseline — starting
       // from the original would drop the previous leg's verdicts.
-      const result = mergeRun(merged, report, gitSha());
+      const result = mergeRun(merged, report, sha);
       merged = result.baseline;
       changes.push(...result.changes);
     } else {
@@ -1403,11 +1412,11 @@ async function main(): Promise<number> {
       break;
     }
     case "baseline": {
-      phases.push(baselinePhase("update"));
+      phases.push(baselinePhase("update", opts["sha"] ?? gitSha()));
       break;
     }
     case "verify": {
-      phases.push(baselinePhase("verify"));
+      phases.push(baselinePhase("verify", opts["sha"] ?? gitSha()));
       break;
     }
     case "all": {
