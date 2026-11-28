@@ -20,6 +20,7 @@
  * evidence, so a reader can see *what* was observed, not just that
  * something passed.
  */
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   focusPaneGui,
@@ -41,9 +42,13 @@ import { terminalSelector } from "./lib/hoxay.ts";
 export interface WorkflowFixture {
   tmpDir: string;
   editFile: string;
-  /** workspace → pane ids */
+  /** workspace key → pane ids */
   panes: Record<string, string>;
-  agents: { label: string; state: string; paneId: string }[];
+  /** workspace key → the label the client shows */
+  labels: Record<string, string>;
+  /** workspace key → workspace id */
+  workspaces: Record<string, string>;
+  agents: { label: string; state: string; paneId: string; awaiting: boolean }[];
 }
 
 const CTRL_B = 0x02;
@@ -55,7 +60,18 @@ const CTRL_B = 0x02;
  */
 export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFixture> {
   const tmpDir = join(ctx.tmpDir, `fixture-${Date.now()}`);
+  mkdirSync(tmpDir, { recursive: true });
   const editFile = join(tmpDir, "target.txt");
+  // A herdr session is persistent and its agent names are global, so a
+  // re-run must not reuse labels: the goto picker would offer the
+  // previous run's workspace first, and `agent start` would refuse the
+  // name outright.
+  const runId = Date.now().toString(36).slice(-5);
+  const labels = {
+    "wf-edit": `wf-edit-${runId}`,
+    "wf-scroll": `wf-scroll-${runId}`,
+    "wf-agents": `wf-agents-${runId}`,
+  };
 
   // A workspace with one pane each; the tab/pane ids come back from the
   // server, never from a guess.
@@ -63,7 +79,7 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
     "workspace",
     "create",
     "--label",
-    "wf-edit",
+    labels["wf-edit"],
   ]);
   const editWorkspaceId = editWs.result?.workspace?.workspace_id ?? "";
 
@@ -71,7 +87,7 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
     "workspace",
     "create",
     "--label",
-    "wf-scroll",
+    labels["wf-scroll"],
   ]);
   const scrollWorkspaceId = scrollWs.result?.workspace?.workspace_id ?? "";
 
@@ -79,7 +95,7 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
     "workspace",
     "create",
     "--label",
-    "wf-agents",
+    labels["wf-agents"],
   ]);
   const agentsWorkspaceId = agentsWs.result?.workspace?.workspace_id ?? "";
 
@@ -118,8 +134,14 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
     "pane",
     "run",
     panes["wf-edit"],
-    `sh -c 'printf "seed\\n" > ${editFile}; exec nvim ${editFile}'`,
+    `sh -c 'printf "seed\\n" > ${editFile}; exec nvim -u NONE ${editFile}'`,
   ]);
+  // Neovim asks the pane's pty for the background colour; a herdr pane
+  // does not answer that query, so nvim starts with a warning and waits
+  // for a keypress. The fixture clears it before the client attaches,
+  // so both clients meet the same editor.
+  await new Promise((r) => setTimeout(r, 2500));
+  ctx.herdr(["pane", "send-keys", panes["wf-edit"], "Enter"]);
   ctx.herdr([
     "pane",
     "run",
@@ -135,11 +157,11 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
   // reach a question and wait, which is exactly the multi-agent
   // situation the comparison is about.
   const agentPlan = [
-    { name: "alpha", kind: "claude", paneId: panes["wf-agents"] },
-    { name: "beta", kind: "claude", paneId: panes["wf-agents-2"] },
-    { name: "gamma", kind: "codex", paneId: panes["wf-agents-3"] },
+    { name: `alpha-${runId}`, kind: "claude", paneId: panes["wf-agents"] },
+    { name: `beta-${runId}`, kind: "claude", paneId: panes["wf-agents-2"] },
+    { name: `gamma-${runId}`, kind: "codex", paneId: panes["wf-agents-3"] },
   ];
-  const agents: { label: string; state: string; paneId: string }[] = [];
+  const agents: { label: string; state: string; paneId: string; awaiting: boolean }[] = [];
   for (const plan of agentPlan) {
     if (!plan.paneId) continue;
     try {
@@ -162,17 +184,48 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
       result?: { agents?: { name?: string; agent_status?: string; pane_id?: string }[] };
     }>(["agent", "list"]);
     const found = (listed.result?.agents ?? []).find((a) => a.pane_id === plan.paneId);
+    // The server's state is not the only signal: a CLI that asks a
+    // question is waiting even while the server still calls it idle.
+    // The question takes a moment to appear, so the pane is polled.
+    let awaiting = false;
+    const waitingBy = Date.now() + 25_000;
+    for (;;) {
+      const paneTail = ctx.herdr([
+        "pane",
+        "read",
+        plan.paneId,
+        "--source",
+        "recent",
+        "--lines",
+        "60",
+      ]);
+      awaiting = /Quick safety check|trust this folder|Welcome to|Sign in|Log in/i.test(paneTail);
+      if (awaiting || Date.now() > waitingBy) break;
+      await new Promise((r) => setTimeout(r, 700));
+    }
     agents.push({
       label: found?.name ?? plan.name,
       state: found?.agent_status ?? "unknown",
       paneId: plan.paneId,
+      awaiting,
     });
   }
 
   // Let the shells settle before a client attaches.
   await new Promise((r) => setTimeout(r, 1500));
 
-  return { tmpDir, editFile, panes, agents };
+  return {
+    tmpDir,
+    editFile,
+    panes,
+    labels,
+    workspaces: {
+      "wf-edit": editWorkspaceId,
+      "wf-scroll": scrollWorkspaceId,
+      "wf-agents": agentsWorkspaceId,
+    },
+    agents,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -218,47 +271,131 @@ async function tuiChord(tui: TuiDriver, ...keys: number[]): Promise<void> {
   await sleep(300);
 }
 
-/** Focus a pane from the TUI side by cycling the focus until it lands. */
+/**
+ * Focus a pane from the TUI side by cycling the focus until it lands.
+ *
+ * The cycle is judged by the server's focused pane, not by the screen:
+ * a prefix chord that the client swallows would look like a successful
+ * key press on the screen, but the focus did not move.
+ */
 async function focusPaneTui(ctx: WorkflowCtx, paneId: string): Promise<void> {
   const tui = ctx.tui;
   if (!tui) throw new Error("tui driver missing");
   await tui.clickPane();
-  await sleep(300);
+  await sleep(400);
   const directions: number[][] = [
     [0x68], // prefix+h (left)
     [0x6a], // prefix+j (down)
     [0x6b], // prefix+k (up)
     [0x6c], // prefix+l (right)
   ];
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (const direction of directions) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (focusedPane(ctx) === paneId) return;
+      const before = focusedPane(ctx);
+      await tui.send(new Uint8Array([CTRL_B]));
+      await sleep(350);
+      await tui.send(new Uint8Array(direction));
+      await sleep(500);
+      if (focusedPane(ctx) !== before) break;
+    }
     if (focusedPane(ctx) === paneId) return;
-    await tuiChord(tui, ...(directions[attempt % directions.length] ?? []));
   }
   if (focusedPane(ctx) !== paneId) {
     throw new Error(`tui could not focus pane ${paneId} (focused=${focusedPane(ctx)})`);
   }
 }
 
-/** Switch the TUI to a workspace through the goto dialog. The picker
- *  must be proven open before typing: a swallowed chord echoes `g`
- *  inside a pane, which a screen-diff check cannot distinguish. */
-async function gotoWorkspaceTui(ctx: WorkflowCtx, label: string): Promise<void> {
+/**
+ * Switch the TUI to a workspace through the goto dialog.
+ *
+ * Two things have to be *proven*, not assumed:
+ *
+ *   - the picker is open. The first prefix chord after attaching is
+ *     swallowed by the client and its action key leaks into the focused
+ *     pane (`g` ends up in the shell), so a screen-change check is not
+ *     enough — the picker text is the proof.
+ *   - the switch happened. The server knows which pane the client
+ *     focuses; the workspace's pane has to be the focused one.
+ */
+async function gotoWorkspaceTui(ctx: WorkflowCtx, label: string, workspaceId: string): Promise<void> {
+  const focused = await gotoTuiQuery(ctx, label, (paneId) =>
+    paneInWorkspace(ctx, paneId, workspaceId),
+  );
+  if (!focused || !paneInWorkspace(ctx, focused, workspaceId)) {
+    throw new Error(`the TUI did not switch to ${label} (focused=${focused})`);
+  }
+}
+
+/**
+ * Open the TUI's "Go to" picker and search for `query`.
+ *
+ * The picker searches agents *and* terminals, so the same interaction
+ * reaches a workspace and an agent — which is what a user does to
+ * answer an agent. The result is proven by the server's focused pane:
+ * the picker's own screen is not proof that a jump happened.
+ */
+async function gotoTuiQuery(
+  ctx: WorkflowCtx,
+  query: string,
+  arrived?: (focusedPaneId: string) => boolean,
+): Promise<string> {
   const tui = ctx.tui;
   if (!tui) throw new Error("tui driver missing");
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await tuiChord(tui, 0x67); // prefix+g
-    try {
-      await tui.waitForOutput(2000, () => /Go to|search agents/i.test(tui.screenText()));
-      break;
-    } catch {
-      if (attempt === 2) throw new Error("goto picker never opened");
+  const before = focusedPane(ctx);
+  let opened = false;
+  for (let attempt = 0; attempt < 8 && !opened; attempt++) {
+    // A chord that the client swallows leaves the action key in the
+    // pane. Clearing the pane's input line first keeps the leftover
+    // from being typed into the editor the next task drives.
+    if (attempt > 0) {
+      await tui.send(new Uint8Array([0x1b]));
+      await sleep(150);
     }
+    await tui.send(new Uint8Array([CTRL_B]));
+    await sleep(400);
+    await tui.send(new Uint8Array([0x67])); // prefix+g
+    await sleep(800);
+    opened = /Go to|search agents/i.test(tui.screenText());
   }
+  if (!opened) throw new Error("the TUI goto picker never opened");
   // '/' enters the picker's search field — bare typing does not filter.
-  await tui.sendText(`/${label}`);
-  await sleep(300);
-  await tui.send(new Uint8Array([0x0d])); // Enter
+  await tui.sendText(`/${query}`);
   await sleep(600);
+  await tui.send(new Uint8Array([0x0d])); // Enter
+  // The jump is confirmed by the server with a bounded wait: the focus
+  // event travels through the attach stream, and a loaded host can take
+  // seconds to deliver it.
+  const deadline = Date.now() + 8000;
+  for (;;) {
+    const focused = focusedPane(ctx);
+    if (focused && (arrived ? arrived(focused) : focused !== before)) return focused;
+    if (Date.now() > deadline) {
+      throw new Error(`the TUI did not jump to ${query} (focused=${focused})`);
+    }
+    await sleep(300);
+  }
+}
+
+/** The agent that is waiting for an answer, if there is one. */
+function awaitingAgent(deps: TaskDeps): { label: string; paneId: string } | null {
+  const waiting = deps.fixture.agents.find((a) => a.awaiting);
+  if (waiting) return { label: waiting.label, paneId: waiting.paneId };
+  const blocked = deps.fixture.agents.find((a) => a.state === "blocked");
+  return blocked ? { label: blocked.label, paneId: blocked.paneId } : null;
+}
+
+function paneInWorkspace(ctx: WorkflowCtx, paneId: string, workspaceId: string): boolean {
+  try {
+    const listed = ctx.herdrJson<{
+      result?: { panes?: { pane_id?: string; workspace_id?: string }[] };
+    }>(["pane", "list"]);
+    return (listed.result?.panes ?? []).some(
+      (p) => p.pane_id === paneId && p.workspace_id === workspaceId,
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Click an element whose visible text matches, in the GUI. */
@@ -308,9 +445,18 @@ export function editorRoundTripTask(deps: TaskDeps): WorkflowTask {
       const paneId = deps.fixture.panes["wf-edit"];
       if (!paneId) throw new Error("editor pane missing");
       if (side === "tui") {
-        await gotoWorkspaceTui(ctx, "wf-edit");
+        await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-edit"] ?? "wf-edit", deps.fixture.workspaces["wf-edit"] ?? "");
         await focusPaneTui(ctx, paneId);
-        await ctx.tui!.waitForOutput(10_000, () => ctx.tui!.screenText().includes("target.txt"));
+        // Readiness is proven through the server's own pane read: the
+        // TUI viewport shows the top of the terminal, and nvim's status
+        // line (with the file name) sits below it.
+        const readyBy = Date.now() + 15_000;
+        for (;;) {
+          const tail = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "10"]);
+          if (tail.includes("target.txt")) break;
+          if (Date.now() > readyBy) throw new Error("nvim never became ready in the pane");
+          await sleep(300);
+        }
         await ctx.tui!.send(new Uint8Array([0x69])); // i — insert mode
         await sleep(150);
         await ctx.tui!.sendText(text);
@@ -373,7 +519,7 @@ export function scrollbackReadTask(deps: TaskDeps): WorkflowTask {
       const paneId = deps.fixture.panes["wf-scroll"];
       if (!paneId) throw new Error("scroll pane missing");
       if (side === "tui") {
-        await gotoWorkspaceTui(ctx, "wf-scroll");
+        await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-scroll"] ?? "wf-scroll", deps.fixture.workspaces["wf-scroll"] ?? "");
         await focusPaneTui(ctx, paneId);
         await sleep(400);
         // Enough wheel ticks to move well past 100 rows of scrollback —
@@ -440,15 +586,25 @@ export function agentVisibilityTask(deps: TaskDeps): WorkflowTask {
     deadlineMs: 30_000,
     async act(side, ctx) {
       if (side === "tui") {
-        await gotoWorkspaceTui(ctx, "wf-agents");
+        await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-agents"] ?? "wf-agents", deps.fixture.workspaces["wf-agents"] ?? "");
       } else {
-        await clickByText(ctx.gui!, "wf-agents");
+        await clickByText(ctx.gui!, deps.fixture.labels["wf-agents"] ?? "wf-agents");
         await sleep(800);
       }
     },
     async verify(side, ctx) {
       const labels = deps.fixture.agents.map((a) => a.label);
-      const text = side === "tui" ? ctx.tui!.screenText() : await guiText(ctx.gui!);
+      // The agent list is filled from the snapshot, so the client needs
+      // a moment to render it. Waiting for the labels is the check
+      // itself — a client that never shows them fails on the deadline.
+      let text = "";
+      const visibleBy = Date.now() + 12_000;
+      for (;;) {
+        text = side === "tui" ? ctx.tui!.screenText() : await guiText(ctx.gui!);
+        if (labels.every((label) => text.includes(label))) break;
+        if (Date.now() > visibleBy) break;
+        await sleep(400);
+      }
       const missing = labels.filter((label) => !text.includes(label));
       const states = ["working", "blocked", "idle"].filter((state) =>
         text.toLowerCase().includes(state),
@@ -494,10 +650,13 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
     title: "Answer an agent that is blocked and waiting",
     deadlineMs: 60_000,
     async act(side, ctx) {
-      const paneId = deps.fixture.panes["wf-agents"];
-      if (!paneId) throw new Error("blocked agent pane missing");
+      const target = awaitingAgent(deps);
+      const paneId = target?.paneId;
+      if (!paneId) throw new Error("no agent is waiting for an answer");
       if (side === "tui") {
-        await gotoWorkspaceTui(ctx, "wf-agents");
+        // The picker's search covers agents, so the agent is reached the
+        // way a user reaches it: search its name, not a pane id.
+        await gotoTuiQuery(ctx, target?.label ?? "", (focusedPaneId) => focusedPaneId === paneId);
         await focusPaneTui(ctx, paneId);
         // Move from the default choice to the accepting one, then pick it.
         await ctx.tui!.send(new Uint8Array([0x1b, 0x5b, 0x42])); // ArrowDown
@@ -512,7 +671,7 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
       await sleep(3000);
     },
     async verify(side, ctx) {
-      const paneId = deps.fixture.panes["wf-agents"] ?? "";
+      const paneId = awaitingAgent(deps)?.paneId ?? "";
       const output = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "80"]);
       // The question is gone once the agent took the answer.
       const stillAsking = output.includes("Quick safety check");
@@ -550,17 +709,17 @@ export function workspaceContinuityTask(deps: TaskDeps): WorkflowTask {
     deadlineMs: 40_000,
     async act(side, ctx) {
       if (side === "tui") {
-        await gotoWorkspaceTui(ctx, "wf-scroll");
+        await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-scroll"] ?? "wf-scroll", deps.fixture.workspaces["wf-scroll"] ?? "");
         await sleep(500);
-        await gotoWorkspaceTui(ctx, "wf-agents");
+        await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-agents"] ?? "wf-agents", deps.fixture.workspaces["wf-agents"] ?? "");
         await sleep(500);
-        await gotoWorkspaceTui(ctx, "wf-edit");
+        await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-edit"] ?? "wf-edit", deps.fixture.workspaces["wf-edit"] ?? "");
       } else {
-        await clickByText(ctx.gui!, "wf-scroll");
+        await clickByText(ctx.gui!, deps.fixture.labels["wf-scroll"] ?? "wf-scroll");
         await sleep(700);
-        await clickByText(ctx.gui!, "wf-agents");
+        await clickByText(ctx.gui!, deps.fixture.labels["wf-agents"] ?? "wf-agents");
         await sleep(700);
-        await clickByText(ctx.gui!, "wf-edit");
+        await clickByText(ctx.gui!, deps.fixture.labels["wf-edit"] ?? "wf-edit");
         await sleep(700);
       }
     },

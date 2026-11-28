@@ -85,6 +85,11 @@ export interface PhaseResult {
   pass: boolean;
   details: Record<string, unknown>;
   failures: string[];
+  /** loadavg snapshot taken when the phase finished — evidence must
+   *  record the conditions a verdict was reached under. */
+  loadavg?: number[];
+  /** quiet | normal | high — derived from loadavg relative to cpus. */
+  load_class?: string;
 }
 
 function gitSha(): string {
@@ -912,7 +917,9 @@ export async function workflowPhase(opts: {
     async start(ctx) {
       if (opts.side === "tui") {
         drivers.tui = await TuiDriver.start({ session: opts.session, rows: 30, cols: 100 });
-        await sleep(1500);
+        // The client needs a moment to finish attaching before a chord
+        // is understood; the first one after attach is swallowed.
+        await sleep(3000);
         return;
       }
       if (!opts.cdpPort) throw new Error("the gui leg needs a CDP port");
@@ -952,14 +959,26 @@ export interface ComparisonReport {
 }
 
 export function computeOpenItems(phases: PhaseResult[]): ComparisonReport["open_items"] {
-  const passById = new Map(phases.map((p) => [p.phase, p.pass]));
+  // A phase name can appear once per load class. It counts as passed
+  // only when EVERY recorded result passed — a quiet-env pass never
+  // masks a high-load failure, and a phase that never ran is open.
+  const byPhase = new Map<string, PhaseResult[]>();
+  for (const p of phases) {
+    const list = byPhase.get(p.phase) ?? [];
+    list.push(p);
+    byPhase.set(p.phase, list);
+  }
+  const phaseOk = (name: string): boolean => {
+    const results = byPhase.get(name);
+    return !!results && results.length > 0 && results.every((r) => r.pass);
+  };
   return CATALOG.filter((s) => {
     if (s.evidence === "measured") {
       // a measured row is closed only when EVERY phase that evidences
       // it ran and passed; a phase that never ran is an open item,
       // never a silent pass
       const required = s.phases ?? [s.id.split(".")[0] ?? s.id];
-      return required.some((p) => passById.get(p) !== true);
+      return required.some((p) => !phaseOk(p));
     }
     return s.evidence !== "contract";
   }).map((s) => ({
@@ -1007,14 +1026,21 @@ const OVERHEAD_BUDGET_MS = 1000;
 const RATIO_BUDGET = 3;
 
 function samplesOf(phases: PhaseResult[], phase: string): { operation: string; ms: number }[] {
-  const p = phases.find((x) => x.phase === phase);
+  // A phase may have one result per load class; the comparison reports
+  // the WORST-observed conditions (highest loadavg) so a quiet-env
+  // sample cannot flatter the numbers.
+  const candidates = phases.filter((x) => x.phase === phase);
+  if (candidates.length === 0) return [];
+  const p = candidates.reduce((a, b) => ((b.loadavg?.[0] ?? -1) > (a.loadavg?.[0] ?? -1) ? b : a));
   const raw = (p?.details as { samples?: { operation?: string; label?: string; ms: number }[] } | undefined)?.samples;
   if (!raw) return [];
   return raw.map((s) => ({ operation: s.operation ?? s.label ?? "", ms: s.ms }));
 }
 
 function floorByMethod(phases: PhaseResult[]): Map<string, number> {
-  const p = phases.find((x) => x.phase === "floor");
+  const candidates = phases.filter((x) => x.phase === "floor");
+  if (candidates.length === 0) return new Map();
+  const p = candidates.reduce((a, b) => ((b.loadavg?.[0] ?? -1) > (a.loadavg?.[0] ?? -1) ? b : a));
   const results = (p?.details as { results?: { method: string; p50: number }[] } | undefined)?.results ?? [];
   return new Map(results.map((r) => [r.method, r.p50]));
 }
@@ -1088,18 +1114,34 @@ export function buildReport(phases: PhaseResult[]): ComparisonReport {
   };
 }
 
+/**
+ * Load class of a run, relative to the host's CPU count: `quiet` below
+ * 1×cpus, `normal` below 3×, `high` at or above. A quiet-env pass must
+ * never overwrite a high-load failure, so evidence is merged per
+ * (phase, load_class) — see writeEvidence.
+ */
+export function loadClassOf(avg: number[], cpuCount: number): string {
+  const r = (avg[0] ?? 0) / Math.max(1, cpuCount);
+  return r < 1 ? "quiet" : r < 3 ? "normal" : "high";
+}
+
 function writeEvidence(dir: string, report: ComparisonReport): void {
   const path = join(dir, "report.json");
   let merged = report;
   try {
     // Phases run one invocation at a time; merge into the existing
     // report for the same SHA so evidence accumulates instead of each
-    // phase overwriting the last.
+    // phase overwriting the last. The merge key is (phase, load_class):
+    // re-running a phase under the SAME load class replaces that class's
+    // verdict, but a quiet-env pass never erases a high-load failure —
+    // both stay on record and computeOpenItems fails while any recorded
+    // class fails.
     const prev = JSON.parse(readFileSync(path, "utf8")) as ComparisonReport;
     if (prev.git_sha === report.git_sha && Array.isArray(prev.phases)) {
-      const byPhase = new Map(prev.phases.map((p) => [p.phase, p]));
-      for (const p of report.phases) byPhase.set(p.phase, p);
-      const mergedPhases = [...byPhase.values()];
+      const keyOf = (p: PhaseResult) => `${p.phase}@${p.load_class ?? "unclassified"}`;
+      const byKey = new Map(prev.phases.map((p) => [keyOf(p), p]));
+      for (const p of report.phases) byKey.set(keyOf(p), p);
+      const mergedPhases = [...byKey.values()];
       // open_items must reflect the MERGED phase set — computing it
       // from this invocation alone would resurrect rows whose evidence
       // already passed in an earlier phase run.
@@ -1339,6 +1381,15 @@ async function main(): Promise<number> {
         "usage: run.ts <capability|efficiency|floor|gui|tui|pane-ops|workflow|seed-workflow|soak-gui|soak-tui|all> [options]",
       );
       return 2;
+  }
+
+  // Stamp the load conditions each phase was measured under — the
+  // evidence merge keys on (phase, load_class) so a quiet-env result
+  // can never overwrite a high-load failure.
+  const cpuCount = cpus().length;
+  for (const p of phases) {
+    p.loadavg ??= loadavg();
+    p.load_class ??= loadClassOf(p.loadavg, cpuCount);
   }
 
   const report = buildReport(phases);

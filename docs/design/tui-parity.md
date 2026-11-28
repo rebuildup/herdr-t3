@@ -23,8 +23,10 @@ v0.7.0 最終受入に先立つ、herdr TUI を実用ベースラインとした
 3. **一連の作業の完遂** — Neovim / Codex / Claude Code を使った実際の
    開発作業を、TUI への退避なしに完遂できるか (workflow)
 
-レイヤ 3 は機械計測だけでは証明しきれないため、手順を固定した
-マニュアル検証として残し、結果は本書 §6 に記録する。
+レイヤ 3 は `quality/tui-parity/tasks.ts` の workload corpus
+(Neovim の実編集・scrollback・実 agent・client 再起動) を
+`workflow.sh` で機械実行する (§9)。人手の通し検証は
+探索的レビュー (§9.5) と併用する。
 
 ## 2. 比較シナリオ (catalog.ts)
 
@@ -389,3 +391,45 @@ key binding の対応表、1 タスクあたりの操作回数、起動時間。
 
 記録は finding 単位 (症状・再現手順・既存 Issue・重大度・verdict)。
 finding は**観測**であり、verdict は比較結果。両者を混ぜない。
+
+## 10. 負荷条件つき証拠と deficit の解決レイヤー (2026-11-29 追記)
+
+### 10.1 負荷クラス別の証拠マージ
+
+`report.json` のフェーズ結果は **(phase, load_class) をキーにマージ**
+される (`run.ts` `loadClassOf`: loadavg[0] が cpu 数の 1 倍未満=quiet、
+3 倍未満=normal、以上=high)。同一クラスの再実行はそのクラスの判定を
+更新するが、**静穏環境の PASS が高負荷環境の FAIL を上書きすることは
+ない** — 異なるクラスの結果は併記され、`computeOpenItems` は記録済み
+の全クラスが PASS の時だけその行を閉じる。`comparisons` の代表値は
+最も高負荷だった run のサンプルを使う (静穏値で平均を薄めない)。
+
+### 10.2 各 deficit の原因レイヤー
+
+Electron 固有の構造問題に対して製品コード側での延命修正を重ねるのでは
+なく、原因がどの層にあるかを以下に固定する。GPUI/Rust 移行
+(`docs/design/migration-policy.md`) の受入条件への接続も明記する。
+
+| deficit | 症状 (実測) | 原因レイヤー | 接続先 |
+|---|---|---|---|
+| `startup.packaged-5s` | spawn→operable が負荷時に 5 秒超 (loadavg ~40 で 12〜17 秒、~65 で 20 秒超) | **Electron/Chromium の multi-process spawn floor** — OS/runtime 起動コストが host load に比例 (#609/#611 は製品側コストを削減済み、残差は spawn floor) | **GPUI 移行の受入条件**: migration-policy §8 の baseline をネイティブシェルが下回ること。Electron 側での追加チューニングは spawn floor に対して効果が薄い |
+| `response.workspace-switch` | hoxay 607〜768ms vs TUI 327〜392ms (共有 floor 163〜317ms) | **bridge + renderer**: context-card の plugin RPC fan-out と snapshot 処理 (#567/#527 で改善済み、残差は per-switch の観測・再描画) | Electron で継続改善可。GPUI 側は同じ workload (`tasks.ts`) で再計測し baseline.json の `verify` で退行を検出 |
+| `response.scroll` | wheel scroll で offset が 12 秒待っても不変 | **renderer/Ghostty 入力経路**: wheel イベントが scroll offset に届かない (#638) | クライアント側の入力配送問題であり herdr/bridge ではない。GPUI では input handling を再実装するため、Electron 側での修正は移行で置き換わる可能性がある — ただし「スクロールが動く」こと自体は baseline の必須条件 |
+| `stability.gui-soak` | 600 秒 soak 中に workspace 切替が 10 秒 deadline を超える probe が散発 (#649) | **Electron renderer の長時間劣化** (heap は平坦、stall 型) | 長時間安定性は GPUI 移行後も同じ soak (`soak-gui` 相当) で再検証が必要。Electron 固有かどうかは stall の stack 解析次第 |
+
+### 10.3 統合・リファクタリングセッションとの共有
+
+- **品質基準の正本は `quality/tui-parity/`**。統合セッション
+  (release への取り込み) とリファクタリングセッション (構造変更) の
+  双方が、変更後に `run.ts baseline` / `verify` で
+  `quality/tui-parity/baseline.json` に対して検証する。corpus
+  (`tasks.ts`) と baseline は client-agnostic であり、GPUI 側実装も
+  同じ task を自分の driver で実行して同じ基準にかける。
+- **比較ハーネスの再実装・重複検証をしない**。pane 操作の同等性は
+  `pane-ops` フェーズ、連続開発は `workflow` フェーズ、応答性能は
+  `gui`/`tui`/`floor` フェーズが正本。個別 Issue の検証でこれらを
+  部分的に再現する場合も、証拠は `docs/design/evidence/tui-parity/`
+  に集約し、Issue コメントからは参照する。
+- **正式リリースの承認は本書の測定では行わない** (§8.3 の判定は
+  「残課題が解消されれば代替可能」であり、承認は別途 maintainer が
+  行う)。

@@ -93,7 +93,7 @@ method の判定をここで確定する。判定は「hoxay が herdr を日常
 | `client_shell.surface.set` | ❌ | client-shell (TUI) の pane surface 概念。GUI に対応物なし (`popup.close` と同旨) |
 | `workspace.list` / `workspace.get` / `tab.list` / `tab.get` / `pane.list` / `pane.get` / `pane.current` | ⏸ | 個別取得 API。hoxay は `session.snapshot` で一括取得する (snapshot が正本) |
 | `pane.copy_motion` / `pane.copy_search` | ⏸ | TUI の copy mode (scrollback 内検索・yank)。GUI は Ghostty engine の検索 (Cmd+F / Ctrl+Shift+F) と DOM selection で代替 (terminal-io.md §7) |
-| `pane.report_agent` / `pane.report_agent_session` / `pane.report_metadata` / `pane.clear_agent_authority` / `pane.release_agent` | ❌ | herdr 内部のエージェント権限・報告。クライアントが呼べる_INTERFACEではない (上表の `agent.report_*` と同旨) |
+| `pane.report_agent` / `pane.report_agent_session` / `pane.report_metadata` / `pane.clear_agent_authority` / `pane.release_agent` | ❌ | herdr 内部のエージェント権限・報告。クライアントが呼べるインターフェースではない (上表の `agent.report_*` と同旨)。**2026-11-29 追記 (#640 実測)**: agent 状態を自前合成したい harness が `pane.report_agent` を直接叩くと、サーバは `ok` を返すのに agent として現れず、さらに session なしの報告は既存の agent を消す。agent を作るなら `herdr agent start` (実プロセス) を使う |
 | `events.wait` | ⏸ | 1 回待ちのイベント取得。hoxay は `events.subscribe` の stream を使う |
 | `pane.send_input` | ✅ | bracketed paste / 生入力の配送経路 (#434/#478)。bridge whitelist に包含済み |
 
