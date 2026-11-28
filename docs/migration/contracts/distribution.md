@@ -12,7 +12,9 @@ machine-level install/verify/rollback procedure (`docs/development.md`).
   (arm64) and Windows 11 (x64), `--publish never`.
 - Packaged app: `app.getAppPath()` root resolution (works from
   `electron .` and app.asar), `userData` profile (`hoxay` stable /
-  `herdr-t3-dev` dev), diagnostics log + `bridge-status.json` for
+  `hoxay-dev` dev, with one-time copy-forward from the legacy
+  `herdr-t3`/`herdr-t3-dev` dirs — ADR-0038 §2), diagnostics log +
+  `bridge-status.json` for
   external verify tools.
 - pc-setup: installs stable builds from managed clone at `v*` tag/SHA;
   update must not run while the app is running (pc-setup quits it);
