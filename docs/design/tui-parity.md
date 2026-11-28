@@ -224,3 +224,73 @@ herdr TUI なしで完遂できるかを人手で確認し、結果を本節に�
 - エビデンスは SHA ディレクトリに蓄積される。ハーネス自体の変更は
   品質ゲートとして継続利用し、GPUI/Rust 移行後も同じ catalog で
   再実行する
+
+## 8. 測定結果 (2026-11-29, 同一ホスト)
+
+実行: `quality/tui-parity/` (SHA `4132635` の成果物)。宿主は
+macOS (darwin/arm64, 10 CPU)。**この宿主は他プロジェクトの Rust/TS ビルドが
+常時走っており loadavg 25〜90 だった** — 応答性能の絶対値は負荷に
+支配されるため、以下は同一時間帯に TUI 脚と GUI 脚を(pairingして)
+測った相対値として読む。
+
+### 8.1 フェーズ結果
+
+| phase | 結果 | 根拠 |
+|---|---|---|
+| capability | **PASS** | herdr 0.9.5 の 102 method すべてが「bridge 実装済み」または「`herdr-parity.md` で分類済み」。未分類 0・bridge に herdr に無い method 0 |
+| efficiency | **PASS** | 15 タスクすべてで hoxay の操作数が TUI 以下 (workspace 切替 1 vs 3、pane split 1 vs 2、goto 2 vs 3 など) |
+| floor | **PASS** | 共有 herdr 往復: `session.snapshot` p50 163ms / `workspace.focus` p50 175ms (両クライアントが共通で負担する部分) |
+| tui | **PASS** | 起動→初描画 58ms、workspace 切替 327ms、入力配送 262ms、copy mode scroll 308ms |
+| gui | **FAIL** | 起動 5 秒契約違反 (operable > 5000ms) と wheel scroll の offset 不変。workspace 切替と入力配送は実測できた (下記) |
+| stability.tui-soak | **PASS** | 600 秒・109 probe、ハング・セッション喪失なし |
+| stability.gui-soak | **FAIL** | soak 中に workspace 切替が 10 秒Deadline 内に反映されない probe が 6/55 回発生 |
+
+### 8.2 応答性能の対比
+
+| 操作 | herdr TUI | hoxay (page 内時計) | 共有 floor | hoxay の上乗せ | 判定 |
+|---|---|---|---|---|---|
+| workspace 切替 | 327ms | 607〜768ms | 163ms (`workspace.focus`) | 444〜605ms | 基準内 (≤1000ms かつ TUI の 3 倍未満) |
+| 入力配送 (pane 受信確認) | 262ms | 378ms | — | 378ms | 基準内 |
+| wheel scroll | 308ms (copy mode) | **反映なし** (12 秒待っても offset 0) | — | — | **不合格** (#638) |
+
+**計測方法の差異を排除している**: GUI 側の latency は
+「ページが入力イベントを受けた瞬間 → 状態が観測できた瞬間」を
+ページ内時計で測る (`lib/hoxay.ts` の `installInputClock`)。
+driver 側で測ると、クリック 1 回の CDP 往復 3 本 (負荷時 1 本
+数百 ms) が hoxay の数値に混ざるため、TUI 脚 (1 回の write) と
+比較できなくなる。
+
+### 8.3 判定
+
+**現時点では「herdr TUI を日常利用で完全に置き換える」に達していない。**
+理由:
+
+1. **起動 5 秒契約が実測で破れる** — 同一ホストの負荷条件下で
+   spawn→operable が 5 秒を超える (`startup.packaged-5s`)。
+   既存の #609 が同じ事象を追跡している (本 run の実測をコメントで
+   追記済み)。
+2. **wheel scroll が効かない** — pane の scrollback が GUI 側で
+   動かない (`response.scroll`)。TUI には copy mode があるため
+   実用上は明確な劣位。既存の #638 が同じ症状を追跡している。
+3. **長時間使用で切替が反応しなくなる** — 600 秒 soak 中に
+   workspace 切替が 10 秒以内に反映されない probe が発生
+   (`stability.long-run`)。TUI 脚は同条件で 109 probe 全部 PASS。
+   → #649 起票済み。
+4. **一連の開発作業の通し検証が未実施** (`workflow.continuous-development`) —
+   本章 §6 の手順がまだ実行されていない。
+
+一方、**能力の網羅・操作効率・実測できた操作の応答性能は TUI と
+同等以上**である。残り 4 点は「hoxay が劣る箇所」の具体的列表であり、
+いずれも実測で再現しており、既存の #609 / #638 と新規 Issue に
+追跡されている。したがって今回の判定は「代替不可」ではなく、
+**「残課題が解消されれば代替可能」**という形になる。
+
+### 8.4 負荷依存の扱い
+
+- 本章の GUI 脚の数値は loadavg 25〜90 の状態で取られている。
+  起動 contract の違反はその条件に強く依存する (PR #535 も
+  同一の観測を 기록している)。静穏時の再計測は
+  `quality/tui-parity/` をそのまま再実行すれば得られる。
+- 判定は「絶対値」ではなく「同一時間帯の TUI 脚との相対比」と
+  「明示された deadline の遵守」で下している。deadline  초과는
+  合格扱いにしない。

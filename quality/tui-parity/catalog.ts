@@ -29,9 +29,16 @@ export type Dimension =
   | "reconnect"
   | "operational-efficiency"
   | "response-performance"
-  | "long-run-stability";
+  | "long-run-stability"
+  // v2 dimensions (#640): the behavioural dimensions a day of work is
+  // actually judged on. They are not a renaming of the list above —
+  // the workload corpus is what fills them.
+  | "terminal-compatibility"
+  | "information-visibility"
+  | "work-continuity"
+  | "reliability";
 
-export type SideDriver = "pty" | "cdp" | "cli" | "static" | "none";
+export type SideDriver = "pty" | "cdp" | "cli" | "static" | "manual" | "none";
 
 export interface ScenarioSide {
   driver: SideDriver;
@@ -302,11 +309,10 @@ export const CATALOG: Scenario[] = [
     deadlineMs: 2000,
     criterion:
       "the resulting layout tree is identical on both sides, and every operation is reachable in the GUI without a keyboard mode",
-    evidence: "not-run",
+    evidence: "measured",
+    phases: ["pane-ops"],
     note:
-      "GUI pane ops are covered piecemeal by the #413 RC evidence and docs/design/verification.md, but an automated identical-layout-tree comparison against the TUI does not exist yet — left open rather than claimed",
-    procedure:
-      "manual: perform split/zoom/focus/rename/close on both clients against the same fixture and diff `herdr pane layout` / `tab get` output",
+      "run.ts pane-ops drives the same 12-step op sequence twice — herdr TUI prefix bindings in a pty vs the packaged app's pointer surfaces over CDP — and diffs the normalized `herdr api snapshot` signature after every step (ids and geometry stripped; split directions, ratios, labels, focus and zoom must match)",
   },
   {
     id: "agent.management",
@@ -413,19 +419,22 @@ export const CATALOG: Scenario[] = [
     dimension: "response-performance",
     capability: "a continuous development session (editor + agent + shell) completes without falling back to the TUI",
     tui: {
-      driver: "manual",
-      action: "the reference workflow on the TUI",
+      driver: "pty",
+      action: "the same workload driven through the TUI's prefix bindings in a pty",
       expectation: "the workflow completes",
     },
     hoxay: {
-      driver: "manual",
-      action: "the same workflow on hoxay",
+      driver: "cdp",
+      action: "the same workload driven through the app's pointer/keyboard surfaces over CDP",
       expectation: "the workflow completes without a TUI fallback",
     },
     deadlineMs: 3600000,
     criterion:
       "the workflow completes on hoxay with no fallback to the TUI and no interruption; the procedure is fixed in docs/design/tui-parity.md",
-    evidence: "manual",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+    note:
+      "run.ts workflow runs the tasks.ts corpus — real Neovim edit/save, scrollback read, agent visibility, blocked-agent prompt, workspace continuity, client restart — on each client and judges outcomes against the herdr server, not the client's own rendering. Live agent-CLI cognition (a real Codex/Claude Code task) remains covered by the contract references on agent.management; the TUI fallback judgement is what this row automates",
     procedure: "see docs/design/tui-parity.md §「一連の開発作業の通し検証」",
   },
 ];

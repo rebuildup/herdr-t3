@@ -89,10 +89,11 @@ export function expandMethodCell(cell: string): { exact: string[]; prefixes: str
     const m = fragment.match(/`([a-z_]+(?:\.[a-z_.*]+)*)`/);
     if (!m) continue;
     const name = m[1];
+    if (!name) continue;
     if (name.endsWith(".*")) {
       prefixes.push(name.slice(0, -1));
     } else if (name.includes(".")) {
-      namespace = name.split(".")[0];
+      namespace = name.split(".")[0] ?? "";
       exact.push(name);
     } else if (namespace) {
       exact.push(`${namespace}.${name}`);
