@@ -37,6 +37,8 @@ Audit of `release-0-8-0` @ planning time. Three layers per ADR-0038.
 | plugin IDs `rebuildup.<name>` | `plugin_call` targets, `server/plugins.ts` | wire identifiers owned by hoxay-plugins ADR-0034 |
 | contract names `herdr-plugins.<name>/vN` | `docs/migration/contracts/`, pin provenance | plugin-emitted contract names; unchanged by repo rename |
 | machine state `…/state/herdr/client/*` | `server/machines.ts` `stateDir()` | herdr-owned state path shared with the runtime |
+| SSH control dir `~/.cache/herdr-t3/ssh` (win: `%LOCALAPPDATA%\herdr-t3\ssh`) | `server/ssh.ts` `controlDir()` | persisted ControlMaster socket dir; transient but renaming orphans live sockets for zero benefit |
+| diagnostics log `herdr-t3.log` | `desktop/diagnostics.ts` | file name inside userData; tooling-stable, cosmetic only |
 | Cargo crates `herdr-bridge`, `herdr-ui` | `crates/` | internal names reflecting herdr runtime coupling; revisit at native boundary |
 | `appId` `com.github.rebuildup.herdr-t3` | `electron-builder.yml` | preserves NSIS/macOS upgrade identity (§4) |
 
