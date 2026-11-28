@@ -26,8 +26,10 @@ future Rust/GPUI implementation must read and write identically.
 | Launch at login | OS | OS-owned | OS | desktop IPC only; never duplicated in renderer storage |
 
 `userData` root: macOS `~/Library/Application Support/hoxay`
-(`herdr-t3-dev` for dev builds — stable profile is never touched);
-Windows `%APPDATA%\hoxay` (`%APPDATA%\herdr-t3-dev` dev). Evidence:
+(`hoxay-dev` for dev builds — stable profile is never touched);
+Windows `%APPDATA%\hoxay` (`%APPDATA%\hoxay-dev` dev). The hoxay brand
+migration copy-forwards a legacy `herdr-t3`/`herdr-t3-dev` profile once
+at first launch and retains the legacy directory (ADR-0038 §2). Evidence:
 `docs/design/evidence/90/manifest.json` (v0.2.2→0.3.0 upgrade kept
 settings; rollback read the same state).
 

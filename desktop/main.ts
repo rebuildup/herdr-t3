@@ -11,9 +11,9 @@
  */
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ClientFrame, ServerFrame, SessionSnapshot } from "../shared/protocol.ts";
 import { isClientFrame } from "../shared/protocol.ts";
@@ -46,7 +46,28 @@ const APP_ROOT = app.getAppPath();
 // stable build.
 if (process.env["HERDR_T3_PROFILE"] === "dev") {
   app.setName("hoxay Dev");
-  app.setPath("userData", join(app.getPath("appData"), "herdr-t3-dev"));
+  app.setPath("userData", join(app.getPath("appData"), "hoxay-dev"));
+}
+
+/*
+ * hoxay brand migration (issue #662, ADR-0038 §2): the product rename moved
+ * the default userData dir herdr-t3 -> hoxay. Copy the legacy profile once
+ * so settings/state survive the upgrade; the old directory stays untouched
+ * as the rollback path. Persisted keys are unchanged, so the copied profile
+ * works as-is. A failed copy must never block startup — the app continues
+ * with a fresh profile and the failure lands in diagnostics.
+ */
+function adoptLegacyProfileDir(appDataDir: string, dirName: string, legacyDirName: string): void {
+  if (dirName === legacyDirName) return;
+  const next = join(appDataDir, dirName);
+  const legacy = join(appDataDir, legacyDirName);
+  try {
+    if (existsSync(next) || !existsSync(legacy)) return;
+    cpSync(legacy, next, { recursive: true });
+    diag("info", "userData.migrated", `${legacyDirName} -> ${dirName}`);
+  } catch (error) {
+    diag("warn", "userData.migrate-failed", error instanceof Error ? error.message : String(error));
+  }
 }
 
 let win: BrowserWindow | null = null;
@@ -504,6 +525,12 @@ function ensureManager(): void {
 }
 
 app.whenReady().then(() => {
+  const appDataDir = app.getPath("appData");
+  if (process.env["HERDR_T3_PROFILE"] === "dev") {
+    adoptLegacyProfileDir(appDataDir, "hoxay-dev", "herdr-t3-dev");
+  } else {
+    adoptLegacyProfileDir(appDataDir, basename(app.getPath("userData")), "herdr-t3");
+  }
   diagAttachApp();
   diag("info", "app.ready", "Electron app ready");
   ensureManager();
