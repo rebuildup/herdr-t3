@@ -1,7 +1,7 @@
 # AGENTS.md — hoxay root agent contract (formerly herdr-t3)
 
 This is the always-on contract for AI agents working on `hoxay`
-(repository currently `rebuildup/herdr-t3`, pending rename per #664).
+(`rebuildup/hoxay`, renamed from `rebuildup/herdr-t3` per #664).
 The product brand is **hoxay** (see `docs/brand/README.md`, ADR-0038);
 persisted and wire identifiers intentionally keep `herdr-t3`/`herdr-plugins`
 names — do not "fix" them.
@@ -19,9 +19,9 @@ upstream initialization prompt here.
   bridge plus a client; it never owns sessions, providers, or orchestration.
 - Targets: **macOS and Windows 11**. Linux keeps using the herdr TUI; no Linux
   GUI package is shipped.
-- Public repository. License: MIT. Canonical remote (pre-rename):
-  `https://github.com/rebuildup/herdr-t3.git`; target `rebuildup/hoxay`
-  per #664.
+- Public repository. License: MIT. Canonical remote:
+  `https://github.com/rebuildup/hoxay.git` (the old
+  `rebuildup/herdr-t3` name redirects and stays reserved).
 - Source code, commit messages: **English**.
 - Internal development docs, Issues, PRs, reviews: **Japanese** is preferred.
 - hoxay is not affiliated with T3 Tools Inc. or the Ovis project. T3 Code
