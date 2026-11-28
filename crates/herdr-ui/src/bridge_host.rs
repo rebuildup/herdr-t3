@@ -652,12 +652,10 @@ mod tests {
 
     fn host() -> BridgeHost {
         let (_tx, frames) = channel::<Value>();
-        let (_itx, inner) = channel::<InnerMsg>();
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(|_| {});
         BridgeHost {
             hub: Arc::new(SessionHub::new(send, None)),
             frames,
-            inner,
             snapshots: HashMap::new(),
             capabilities: HashMap::new(),
             machines: vec![local_machine_info()],
