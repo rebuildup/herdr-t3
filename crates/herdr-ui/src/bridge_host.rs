@@ -53,6 +53,12 @@ pub struct RpcResultFrame {
     pub machine: String,
     pub ok: bool,
     pub result: Option<Value>,
+    /// `error.code` on failure — the plugin-boundary vocabulary
+    /// (`plugin_*`, `machine_unavailable`, …) plugin surfaces classify
+    /// on (issue #538/#667).
+    pub error_code: Option<String>,
+    /// `error.message` on failure — rendered verbatim as detail.
+    pub error_message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -271,6 +277,38 @@ impl BridgeHost {
         self.send_client_frame(Value::Object(frame))
     }
 
+    /// `plugin_call` client frame (ADR-0011) — one plugin contract
+    /// command on `machine`; the result arrives as a correlated
+    /// `rpc_result` (the plugin's JSON document on success, a coded
+    /// `error` on failure). `args` maps to the frame's `args` array;
+    /// `timeout_ms` is omitted when `None`.
+    pub fn plugin_call(
+        &self,
+        machine: &str,
+        plugin: &str,
+        command: &str,
+        args: Vec<String>,
+        timeout_ms: Option<u64>,
+        id: &str,
+    ) -> Result<(), String> {
+        let mut frame = Map::new();
+        frame.insert("type".into(), json!("plugin_call"));
+        frame.insert("id".into(), json!(id));
+        frame.insert("machine".into(), json!(machine));
+        frame.insert("plugin".into(), json!(plugin));
+        frame.insert("command".into(), json!(command));
+        if !args.is_empty() {
+            frame.insert(
+                "args".into(),
+                Value::Array(args.into_iter().map(Value::String).collect()),
+            );
+        }
+        if let Some(ms) = timeout_ms {
+            frame.insert("timeout_ms".into(), json!(ms));
+        }
+        self.send_client_frame(Value::Object(frame))
+    }
+
     /// Drain queued `rpc_result` frames (once per poll tick).
     pub fn drain_rpc_results(&mut self) -> Vec<RpcResultFrame> {
         self.rpc_results.drain(..).collect()
@@ -473,6 +511,14 @@ impl BridgeHost {
                     machine: machine.clone(),
                     ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
                     result: v.get("result").cloned(),
+                    error_code: v
+                        .pointer("/error/code")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    error_message: v
+                        .pointer("/error/message")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
                 });
                 if v.get("ok").and_then(Value::as_bool) == Some(false) {
                     let msg = v

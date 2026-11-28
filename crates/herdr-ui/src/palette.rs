@@ -49,9 +49,9 @@ impl PaletteGroup {
     }
 }
 
-/// Appearance override — the TS `setAppearanceMode` trio. Persisted
-/// settings are B7 (`settings-persistence@1`); the GPUI host keeps an
-/// in-memory override only, defaulting to system.
+/// Appearance override — the TS `setAppearanceMode` trio. B7
+/// (`persist.rs`, `settings-persistence@1`) writes the choice to disk
+/// and restores it on launch; the default is system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppearanceMode {
     #[default]
@@ -66,6 +66,31 @@ impl AppearanceMode {
             AppearanceMode::System => "System",
             AppearanceMode::Light => "Light",
             AppearanceMode::Dark => "Dark",
+        }
+    }
+
+    /// The `localStorage`/persisted spelling (`src/lib/theme.ts`
+    /// `AppearanceMode` values). The TS `"ghostty"` mode has no GPUI
+    /// counterpart — there is no Ghostty theme integration — so it is
+    /// deliberately absent from this vocabulary.
+    pub fn as_storage(self) -> &'static str {
+        match self {
+            AppearanceMode::System => "system",
+            AppearanceMode::Light => "light",
+            AppearanceMode::Dark => "dark",
+        }
+    }
+
+    /// Parse a persisted appearance value. `"ghostty"` and every other
+    /// unknown spelling return `None` — the caller falls back to
+    /// `System`, the same honest default an absent value gets (the
+    /// Ghostty-sync mode stays unavailable in this host).
+    pub fn from_storage(value: &str) -> Option<AppearanceMode> {
+        match value {
+            "system" => Some(AppearanceMode::System),
+            "light" => Some(AppearanceMode::Light),
+            "dark" => Some(AppearanceMode::Dark),
+            _ => None,
         }
     }
 }
@@ -137,6 +162,21 @@ pub enum PaletteCommand {
         pane_id: String,
         direction: PaneDirection,
     },
+    /// `PaneDetailsDialog` for the pane (context-menu "Details…" —
+    /// issue #667; the GPUI host has no context menu so the palette is
+    /// the entry point).
+    PaneDetails { pane_id: String },
+    /// `PaneMessageDialog` — agent panes only (the TS context card
+    /// gates `onPrompt` on `pane.agent`).
+    PaneMessage { pane_id: String },
+    /// `PaneCopyDialog` — "Copy output…".
+    PaneCopy { pane_id: String },
+    /// `GitSurface` changes+commit workflow for the pane's repo —
+    /// the `panel-git` right-panel surface rendered as a dialog.
+    OpenGit { pane_id: String },
+    /// `WorktreesSurface` — the `panel-worktrees` surface rendered as
+    /// a dialog.
+    OpenWorktrees,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -203,13 +243,18 @@ fn palette_machine(model: &ShellModel) -> &str {
 
 /// `focusedPane` equivalent: the canvas pane herdr marks focused.
 fn focused_pane_id(model: &ShellModel) -> Option<String> {
+    focused_pane(model).map(|p| p.pane_id.clone())
+}
+
+/// The focused canvas pane itself — dialog openers need the full
+/// `PaneInfo` (agent flag, ids), not just the id (issue #667).
+fn focused_pane(model: &ShellModel) -> Option<&crate::model::CanvasPane> {
     model
         .content
         .as_ref()?
         .canvas
         .iter()
         .find(|p| p.focused)
-        .map(|p| p.pane_id.clone())
 }
 
 /// Active-tab index within `content.tabs` (the `selected` flag mirrors
@@ -447,6 +492,69 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                 }
             }
         }
+
+        // Dialog-suite entries (issue #667) — the TS context menu /
+        // context card / right-panel surfaces have no GPUI analogue
+        // yet, so the palette is the honest entry point. All gate on
+        // the focused pane exactly like the TS `focusedPane &&` rows.
+        if let Some(pane) = focused_pane(model) {
+            let pane_id = pane.pane_id.clone();
+            list.push(action(
+                "pane-details",
+                "Pane details…",
+                PaletteGroup::Actions,
+                "details diagnostics process info internal ids",
+                PaletteCommand::PaneDetails {
+                    pane_id: pane_id.clone(),
+                },
+            ));
+            // `onPrompt` gates on `pane.agent` — same check here.
+            let is_agent = pane
+                .info
+                .agent
+                .as_deref()
+                .map(|a| !a.is_empty())
+                .unwrap_or(false);
+            if is_agent {
+                list.push(action(
+                    "pane-message",
+                    "Send message…",
+                    PaletteGroup::Actions,
+                    "message prompt agent send text",
+                    PaletteCommand::PaneMessage {
+                        pane_id: pane_id.clone(),
+                    },
+                ));
+            }
+            list.push(action(
+                "pane-copy",
+                "Copy output…",
+                PaletteGroup::Actions,
+                "copy report transcript scrollback range output",
+                PaletteCommand::PaneCopy {
+                    pane_id: pane_id.clone(),
+                },
+            ));
+            // `panel-git` — Source Control targets the focused pane's
+            // repo (`gitSurface` is null without a focused pane).
+            list.push(action(
+                "panel-git",
+                "Source Control",
+                PaletteGroup::Actions,
+                "git source control diff status pane repo",
+                PaletteCommand::OpenGit {
+                    pane_id: pane_id.clone(),
+                },
+            ));
+        }
+        // `panel-worktrees` — workspace-scoped, no pane needed.
+        list.push(action(
+            "panel-worktrees",
+            "Worktrees",
+            PaletteGroup::Actions,
+            "git worktree branch checkout repo",
+            PaletteCommand::OpenWorktrees,
+        ));
     }
 
     // Workspace rows — one per workspace across machines, snapshot

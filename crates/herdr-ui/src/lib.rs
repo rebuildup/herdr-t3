@@ -31,9 +31,12 @@
 pub mod app_view;
 pub mod bridge_host;
 pub mod dialogs;
+pub mod git;
 pub mod model;
 pub mod palette;
 pub mod pane_terminal;
+pub mod persist;
+pub mod report_copy;
 pub mod settings;
 pub mod shortcuts;
 pub mod worktrees;

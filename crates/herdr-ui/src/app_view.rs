@@ -31,6 +31,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -52,7 +53,11 @@ use ui_kit::{
 };
 
 use crate::bridge_host::{BridgeHost, TerminalInbound};
-use crate::dialogs::{self, DialogState, RenameKind, RenameTarget};
+use crate::dialogs::{
+    self, DialogState, GitCapState, GitDiffState, GitFilesState, MachineAction, MachineDialogMode,
+    PaneCopyDialog, RenameKind, RenameTarget,
+};
+use crate::git::{self, GitStatusState};
 use crate::model::{
     build_shell_model, status_label, status_tone, CanvasPane, PaneTerminalState, ShellModel,
     StatusTone,
@@ -61,9 +66,11 @@ use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
     create_terminal_view, pane_client_id, surface_colors, PaneIo, PaneLink, PaneTerminal,
 };
+use crate::persist;
+use crate::report_copy::{self, ScrollbackInput};
 use crate::settings::{AppSettings, NotificationPosition, SettingsSection, SettingsTextField};
 use crate::shortcuts::{self, Mods};
-use crate::worktrees::WorktreeIndex;
+use crate::worktrees::{self, WorktreeIndex};
 
 /* ------------------------------ data source ---------------------------- */
 
@@ -77,6 +84,11 @@ pub struct FixtureData {
     pub machine_errors: HashMap<String, String>,
     /// machine → pane → `terminal_closed` reason (issue #644).
     pub closed_panes: HashMap<String, HashMap<String, String>>,
+    /// Explicit persistence opt-in for fixture mounts — `None` (the
+    /// default) keeps tests hermetic: only `DataSource::Live` resolves
+    /// the platform config dir, so headless tests never read or write
+    /// the developer's real `ui-state.json`.
+    pub persist_dir: Option<std::path::PathBuf>,
 }
 
 /// Where shell data comes from.
@@ -153,10 +165,27 @@ pub struct AppView {
     settings_focus: FocusHandle,
     settings_editing: Option<SettingsTextField>,
     settings_draft: String,
-    /// Modal dialog state (`dialogs.rs`) — confirm-close-workspace and
-    /// rename. Renders above every other overlay.
+    /// Modal dialog state (`dialogs.rs`) — confirm-close-workspace,
+    /// rename and the issue-#667 suite (machine/pane-details/
+    /// pane-message/pane-copy/worktrees/git). Renders above every
+    /// other overlay; exactly one at a time.
     dialog: Option<DialogState>,
     dialog_focus: FocusHandle,
+    /// Correlated request ids for dialog-suite I/O (`machine_*` frames,
+    /// `plugin_call`s and dialog `rpc`s) — `poll_bridge` routes each
+    /// `rpc_result` here before the worktree index sees it. One dialog
+    /// is open at a time, so a flat map is sufficient.
+    dialog_pending: HashMap<String, DialogRequest>,
+    /// Monotonic suffix for `dlg-N` request ids.
+    dialog_seq: u64,
+    /// Index of the text field owning keystrokes in the open dialog
+    /// (Tab cycles; 0 for single-field dialogs).
+    dialog_field: usize,
+    /// B7 UI-state persistence (`settings-persistence@1`, issue #667):
+    /// `ui-state.json` under the profile config dir. `None` when no
+    /// usable location exists — the view stays in-memory, the same
+    /// posture as the TS private-mode fallback.
+    persist_path: Option<PathBuf>,
     /// Worktree → branch resolution (`src/shell/worktrees.ts` port,
     /// issue #657): per-machine `worktree.list` caches feeding the
     /// `${machine}\n${workspace_id}` → branch index that titles,
@@ -180,6 +209,54 @@ const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+/// What an in-flight dialog-suite request id resolves to — the
+/// `rpc_result` router in [`AppView::handle_dialog_result`]. Kinds
+/// mirror the TS async flows one-to-one; snapshot fields carry the
+/// params the result was issued with (selection may have moved on).
+#[derive(Debug, Clone)]
+enum DialogRequest {
+    /// `machine_add`/`machine_update`/`machine_remove` client frame —
+    /// the `machine_*` result shares the `rpc_result` channel.
+    MachineFrame,
+    /// `worktree.list` for the open [`dialogs::WorktreesDialog`].
+    WorktreesList,
+    /// `worktree.open {workspace_id, path, focus}`.
+    WorktreesOpen,
+    /// `worktree.create`.
+    WorktreesCreate,
+    /// `worktree.remove`.
+    WorktreesRemove,
+    /// Pane-message stage 1: `pane.send_text` — on success the view
+    /// issues stage 2 (`pane.send_keys enter`), mirroring the TS
+    /// sequential `await`s.
+    MessageSendText,
+    /// Pane-message stage 2: `pane.send_keys`.
+    MessageSendKeys,
+    /// `pane.process_info {pane_id}` for the details dialog.
+    DetailsProcess,
+    /// `agent.explain {target}` (agent panes only).
+    DetailsExplain,
+    /// `agent.read {target, lines:30, format:"text", strip_ansi}`.
+    DetailsRead,
+    /// One `conversations history` page of the copy dialog's bounded
+    /// transcript read (`TRANSCRIPT_MAX_PAGES` total).
+    CopyTranscriptPage,
+    /// `agent.read` 400-line fallback — only when no live terminal
+    /// surface is mounted for the pane.
+    CopyAgentRead,
+    /// Git plugin `capability` probe.
+    GitCapability,
+    /// Git plugin `status`.
+    GitStatus,
+    /// Git plugin `files`.
+    GitFiles,
+    /// Git plugin `diff` — `staged`/`path` are the params issued.
+    GitDiff { staged: bool, path: Option<String> },
+    /// Git mutation (`stage`/`unstage`/`commit`) — on success the
+    /// status+files pair refetches (the TS `onChanged`).
+    GitMutation { command: String },
+}
 
 impl AppView {
     /// Live product entry: connect the local herdr session and poll it
@@ -229,10 +306,36 @@ impl AppView {
             settings_draft: String::new(),
             dialog: None,
             dialog_focus: cx.focus_handle(),
+            dialog_pending: HashMap::new(),
+            dialog_seq: 0,
+            dialog_field: 0,
             pending_refocus: false,
             worktrees: WorktreeIndex::new(),
             root_focused: false,
+            persist_path: None,
         };
+        // B7: restore persisted appearance + settings before the first
+        // model build so the initial palette/keys honor the saved mode.
+        // Only the live product path resolves the platform config dir;
+        // fixtures persist solely through an explicit `persist_dir`
+        // opt-in so tests stay hermetic.
+        view.persist_path = match &view.data {
+            DataSource::Live(_) => {
+                persist::config_dir().map(|d| persist::state_path(&d))
+            }
+            DataSource::Fixture(f) => f
+                .persist_dir
+                .as_ref()
+                .map(|d| persist::state_path(d)),
+        };
+        if let Some(state) = view
+            .persist_path
+            .as_deref()
+            .map(persist::load)
+        {
+            view.appearance = state.appearance;
+            view.settings = state.settings;
+        }
         view.rebuild_model();
         view
     }
@@ -398,6 +501,14 @@ impl AppView {
         };
         let mut rpc_index_changed = false;
         for result in rpc_results {
+            // Dialog-suite correlation first — a consumed id never
+            // reaches the worktree index (its own `pending` map would
+            // ignore it anyway, but routing here keeps one owner per
+            // request).
+            if let Some(request) = self.dialog_pending.remove(&result.id) {
+                self.handle_dialog_result(request, result);
+                continue;
+            }
             // Only `ok` results feed the worktree cache — failures are
             // already surfaced via `machine_errors` (non-git cwds are a
             // normal miss, matching the TS `.catch` parity).
@@ -1189,7 +1300,10 @@ impl AppView {
             PaletteCommand::ToggleSidebar => self.sidebar_open = !self.sidebar_open,
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
-            PaletteCommand::SetAppearance { mode } => self.appearance = *mode,
+            PaletteCommand::SetAppearance { mode } => {
+                self.appearance = *mode;
+                self.persist_save();
+            }
             PaletteCommand::SelectWorkspace {
                 machine,
                 workspace_id,
@@ -1282,6 +1396,33 @@ impl AppView {
                     }),
                 );
             }
+            // Dialog suite (issue #667) — palette is the entry point
+            // until pane context menus / the right panel land.
+            PaletteCommand::PaneDetails { pane_id }
+            | PaletteCommand::PaneMessage { pane_id }
+            | PaletteCommand::PaneCopy { pane_id }
+            | PaletteCommand::OpenGit { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| &p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    match &action.command {
+                        PaletteCommand::PaneDetails { .. } => {
+                            self.open_pane_details(&pane, window)
+                        }
+                        PaletteCommand::PaneMessage { .. } => {
+                            self.open_pane_message(&pane, window)
+                        }
+                        PaletteCommand::PaneCopy { .. } => self.open_pane_copy(&pane, window),
+                        PaletteCommand::OpenGit { .. } => self.open_git_dialog(&pane, window),
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            PaletteCommand::OpenWorktrees => self.open_worktrees_dialog(window),
         }
         self.rebuild_model();
         // `refocusPane` rows: the TS handler defers
@@ -1484,9 +1625,23 @@ impl AppView {
             let mut t = self.settings.terminal.clone();
             t.font_family = self.settings_draft.trim().to_string();
             self.settings.set_terminal(t);
+            self.persist_save();
         }
         self.settings_editing = None;
         cx.notify();
+    }
+
+    /// B7 — write the persisted UI state (`settings-persistence@1`).
+    /// Storage-unavailable (`persist_path: None`) is a silent no-op,
+    /// the TS private-mode posture.
+    fn persist_save(&self) {
+        if let Some(path) = &self.persist_path {
+            let state = persist::UiState {
+                appearance: self.appearance,
+                settings: self.settings.clone(),
+            };
+            let _ = persist::save(path, &state);
+        }
     }
 
     /* ------------------------- dialog flows ---------------------------- */
@@ -1538,28 +1693,33 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.dialog = Some(DialogState::Rename {
-            machine,
-            target: RenameTarget {
-                kind,
-                id,
-                label: label.clone(),
+        self.open_dialog(
+            DialogState::Rename {
+                machine,
+                target: RenameTarget {
+                    kind,
+                    id,
+                    label: label.clone(),
+                },
+                value: label,
             },
-            value: label,
-        });
-        let fh = self.dialog_focus.clone();
-        window.focus(&fh);
+            window,
+        );
         cx.notify();
     }
 
     fn cancel_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // In-flight dialog requests die with the dialog — the TS
+        // `cancelled` flag in each effect's cleanup.
+        self.dialog_pending.clear();
         self.dialog = None;
+        self.dialog_field = 0;
         self.refocus_top(window);
         cx.notify();
     }
 
-    /// Confirm/submit the open dialog — Enter key and the footer
-    /// buttons share this path.
+    /// Confirm/submit the open dialog — Enter key, ⌘/Ctrl+Enter where
+    /// the TS binds it, and the footer buttons share this path.
     fn confirm_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(dialog) = self.dialog.clone() else {
             return;
@@ -1575,6 +1735,7 @@ impl AppView {
                     "workspace.close",
                     serde_json::json!({ "workspace_id": workspace_id }),
                 );
+                self.dialog = None;
             }
             DialogState::Rename {
                 machine,
@@ -1585,11 +1746,1161 @@ impl AppView {
                 if let Some((method, params)) = dialogs::rename_submit(&target, &value) {
                     self.bridge_rpc(&machine, &method, params);
                 }
+                self.dialog = None;
+            }
+            DialogState::Machine(d) => self.submit_machine_dialog(d, window, cx),
+            DialogState::PaneMessage(d) => self.submit_pane_message(d, window, cx),
+            DialogState::Git(d) => self.submit_git_commit(d, window, cx),
+            // Read-only/browse dialogs: Enter closes like Esc.
+            DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
+                self.cancel_dialog(window, cx);
+                return;
+            }
+            DialogState::Worktrees(_) => {
+                self.cancel_dialog(window, cx);
+                return;
             }
         }
-        self.dialog = None;
         self.refocus_top(window);
         cx.notify();
+    }
+
+    /* ------------------- dialog suite I/O (issue #667) ------------------ */
+
+    /// Machine owning the content area — pane-scoped dialogs always
+    /// target it (the TS dialogs receive `machine` from the route).
+    fn content_machine(&self) -> String {
+        self.model
+            .content
+            .as_ref()
+            .map(|c| c.machine.clone())
+            .unwrap_or_else(|| self.selected_machine.clone())
+    }
+
+    /// `dlg-N` correlation ids — unique per view, stable enough for
+    /// `rpc_result` routing (the `ui-` prefix of `bridge.rpc` is for
+    /// uncorrelated calls).
+    fn next_dialog_id(&mut self) -> String {
+        self.dialog_seq += 1;
+        format!("dlg-{}", self.dialog_seq)
+    }
+
+    /// Correlated `rpc` for the open dialog — the counterpart of the
+    /// worktree index's `rpc_with_id`. Fixture mounts have no bridge;
+    /// the pending entry is still registered and simply never resolves.
+    fn dialog_rpc(
+        &mut self,
+        machine: &str,
+        method: &str,
+        params: serde_json::Value,
+        request: DialogRequest,
+    ) {
+        let id = self.next_dialog_id();
+        if let DataSource::Live(bridge) = &self.data {
+            let _ = bridge.rpc_with_id(machine, method, params, &id);
+        }
+        self.dialog_pending.insert(id, request);
+    }
+
+    /// `plugin_call` frame (ADR-0011) for the open dialog — git and
+    /// conversations commands share the same correlated `rpc_result`.
+    fn dialog_plugin_call(
+        &mut self,
+        machine: &str,
+        plugin: &str,
+        command: &str,
+        args: Vec<String>,
+        timeout_ms: Option<u64>,
+        request: DialogRequest,
+    ) {
+        let id = self.next_dialog_id();
+        if let DataSource::Live(bridge) = &self.data {
+            let _ = bridge.plugin_call(machine, plugin, command, args, timeout_ms, &id);
+        }
+        self.dialog_pending.insert(id, request);
+    }
+
+    /// Replace the open dialog — drops any pending requests of the
+    /// previous one (the TS `cancelled` cleanup) and claims focus.
+    fn open_dialog(&mut self, dialog: DialogState, window: &mut Window) {
+        self.dialog_pending.clear();
+        self.dialog = Some(dialog);
+        self.dialog_field = 0;
+        let fh = self.dialog_focus.clone();
+        window.focus(&fh);
+    }
+
+    /* ------------------------- machine dialog ------------------------- */
+
+    /// `setMachineDialog({mode, machine})` — settings Connections rows
+    /// pass `Some(machine)` for rename/remove; add passes `None`.
+    pub fn open_machine_dialog(
+        &mut self,
+        mode: MachineDialogMode,
+        machine: Option<&crate::model::MachineModel>,
+        window: &mut Window,
+    ) {
+        let (machine_id, machine_label, machine_target) = machine
+            .map(|m| {
+                (
+                    m.id.clone(),
+                    m.label.clone(),
+                    m.target.clone().or_else(|| {
+                        if m.id == "local" {
+                            None
+                        } else {
+                            Some(m.id.clone())
+                        }
+                    }),
+                )
+            })
+            .unwrap_or_default();
+        let (label, target, session) = match mode {
+            MachineDialogMode::Rename => (machine_label.clone(), String::new(), String::new()),
+            MachineDialogMode::Add => (String::new(), String::new(), String::new()),
+            MachineDialogMode::Remove => (String::new(), String::new(), String::new()),
+        };
+        self.open_dialog(
+            DialogState::Machine(dialogs::MachineDialog {
+                mode,
+                machine_id,
+                machine_label,
+                machine_target,
+                label,
+                target,
+                session,
+                busy: false,
+                error: None,
+                request_id: None,
+            }),
+            window,
+        );
+    }
+
+    /// `submit()` in MachineDialog.tsx — validation/close/frame plan
+    /// comes from [`dialogs::machine_submit`]; the frame goes out as a
+    /// `machine_*` client frame correlated through `rpc_result`.
+    fn submit_machine_dialog(
+        &mut self,
+        d: dialogs::MachineDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match dialogs::machine_submit(&d, &self.next_dialog_id()) {
+            MachineAction::Reject(message) => {
+                if let Some(DialogState::Machine(cur)) = &mut self.dialog {
+                    cur.error = Some(message.to_string());
+                }
+            }
+            MachineAction::Close => {
+                self.dialog = None;
+            }
+            MachineAction::Send(frame) => {
+                // The frame carries its own `id` — register the same id
+                // for result routing.
+                let id = frame
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if !id.is_empty() {
+                    self.dialog_pending.insert(id.clone(), DialogRequest::MachineFrame);
+                }
+                if let DataSource::Live(bridge) = &self.data {
+                    let _ = bridge.send_client_frame(frame);
+                }
+                if let Some(DialogState::Machine(cur)) = &mut self.dialog {
+                    cur.busy = true;
+                    cur.error = None;
+                    cur.request_id = Some(id);
+                }
+                // Stay open while busy — Esc is blocked via
+                // `DialogState::close_blocked`.
+                return;
+            }
+        }
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /* ------------------------ pane details ---------------------------- */
+
+    /// `setDetailsPane(pane)` — fires the three independent diagnostics
+    /// reads (`usePaneDiagnostics`): `pane.process_info` always,
+    /// `agent.explain` + `agent.read` only for agent panes. Each fails
+    /// on its own so older herdr versions degrade field by field.
+    pub fn open_pane_details(&mut self, pane: &CanvasPane, window: &mut Window) {
+        let info = &pane.info;
+        let pane_id = pane.pane_id.clone();
+        let machine = self.content_machine();
+        let is_agent = info
+            .agent
+            .as_deref()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        let dialog = DialogState::PaneDetails(dialogs::PaneDetailsDialog {
+            machine: machine.clone(),
+            pane_id: pane_id.clone(),
+            is_agent,
+            info: info.clone(),
+            process_info: None,
+            process_error: None,
+            explain: None,
+            recent_output: None,
+            output_truncated: false,
+        });
+        self.open_dialog(dialog, window);
+        self.dialog_rpc(
+            &machine,
+            "pane.process_info",
+            serde_json::json!({ "pane_id": pane_id }),
+            DialogRequest::DetailsProcess,
+        );
+        if is_agent {
+            self.dialog_rpc(
+                &machine,
+                "agent.explain",
+                serde_json::json!({ "target": pane_id }),
+                DialogRequest::DetailsExplain,
+            );
+            self.dialog_rpc(
+                &machine,
+                "agent.read",
+                serde_json::json!({
+                    "target": pane_id,
+                    "lines": report_copy::DETAILS_READ_LINES,
+                    "format": "text",
+                    "strip_ansi": true,
+                }),
+                DialogRequest::DetailsRead,
+            );
+        }
+    }
+
+    /* ------------------------- pane message --------------------------- */
+
+    /// `setMessagePane(pane)` — TS only offers this for agent panes via
+    /// the context card; the palette row applies the same gate.
+    pub fn open_pane_message(&mut self, pane: &CanvasPane, window: &mut Window) {
+        let info = &pane.info;
+        let agent = info.agent.clone().filter(|a| !a.is_empty());
+        let is_agent = agent.is_some();
+        let machine = self.content_machine();
+        self.open_dialog(
+            DialogState::PaneMessage(dialogs::PaneMessageDialog {
+                machine,
+                pane_id: pane.pane_id.clone(),
+                is_agent,
+                agent,
+                text: String::new(),
+                sending: false,
+                error: None,
+                pending_stage: None,
+            }),
+            window,
+        );
+    }
+
+    /// `submit()` in PaneMessageDialog.tsx — trimmed-empty is a no-op;
+    /// agent panes get one `agent.prompt`, plain shells the
+    /// `pane.send_text` → `pane.send_keys enter` pair (stage 2 fires
+    /// only after stage 1 succeeds, like the TS `await` chain).
+    fn submit_pane_message(
+        &mut self,
+        d: dialogs::PaneMessageDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(plan) =
+            dialogs::pane_message_plan(&d.pane_id, d.is_agent, &d.text)
+        else {
+            // Empty trim — the TS submit returns silently, dialog stays.
+            return;
+        };
+        if let Some(DialogState::PaneMessage(cur)) = &mut self.dialog {
+            cur.sending = true;
+            cur.error = None;
+        }
+        // Stage 1 (or the only agent call).
+        let (method, params) = plan[0].clone();
+        self.dialog_rpc(
+            &d.machine,
+            &method,
+            params,
+            DialogRequest::MessageSendText,
+        );
+        if let Some(DialogState::PaneMessage(cur)) = &mut self.dialog {
+            cur.pending_stage = Some(dialogs::MessageStage::SendText);
+        }
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /* --------------------------- pane copy ---------------------------- */
+
+    /// `setCopyPane(pane)` — the bounded load starts immediately:
+    /// transcript paging (`conversations history --pane`), scrollback
+    /// captured once from the mounted terminal, `agent.read` deferred
+    /// until the transcript+scrollback verdict is known (TS effect).
+    pub fn open_pane_copy(&mut self, pane: &CanvasPane, window: &mut Window) {
+        let info = &pane.info;
+        let is_agent = info
+            .agent
+            .as_deref()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        let machine = self.content_machine();
+        let pane_id = pane.pane_id.clone();
+        let scrollback = self.pane_scrollback_input(&machine, &pane_id);
+        let mut notes = Vec::new();
+        if let Some(note) = scrollback.unavailable_note.clone() {
+            notes.push(note);
+        }
+        let dialog = DialogState::PaneCopy(PaneCopyDialog {
+            machine: machine.clone(),
+            pane_id: pane_id.clone(),
+            is_agent,
+            candidates: Vec::new(),
+            scrollback,
+            notes,
+            pending: true,
+            transcript: Some(dialogs::TranscriptLoad {
+                events: Vec::new(),
+                session: None,
+                cursor: None,
+                pages: 0,
+                finished: false,
+            }),
+            selected_id: None,
+            clean: true,
+            copy_state: dialogs::CopyState::Idle,
+            start_pattern: self.settings.terminal.copy_start_pattern.clone(),
+            end_pattern: self.settings.terminal.copy_end_pattern.clone(),
+        });
+        self.open_dialog(dialog, window);
+        self.issue_copy_transcript_page(&machine, &pane_id, None);
+    }
+
+    /// One `conversations history` page — `cursor: None` starts the
+    /// bounded read (`TRANSCRIPT_PAGE_LIMIT` × `TRANSCRIPT_MAX_PAGES`).
+    fn issue_copy_transcript_page(&mut self, machine: &str, pane_id: &str, cursor: Option<String>) {
+        let args = report_copy::history_args(
+            pane_id,
+            report_copy::TRANSCRIPT_PAGE_LIMIT,
+            cursor.as_deref(),
+        );
+        self.dialog_plugin_call(
+            machine,
+            report_copy::CONVERSATIONS_PLUGIN_ID,
+            "history",
+            args,
+            None,
+            DialogRequest::CopyTranscriptPage,
+        );
+    }
+
+    /// `text_of` over the mounted terminal's kept history — the
+    /// `readScrollback` port. `None` fields + a note when the surface
+    /// is unmounted or the read fails (never fabricated text).
+    fn pane_scrollback_input(&self, machine: &str, pane_id: &str) -> ScrollbackInput {
+        let key = terminal_key(machine, pane_id);
+        let Some(t) = self.terminals.get(&key) else {
+            return ScrollbackInput {
+                all: None,
+                viewport: None,
+                unavailable_note: Some("terminal surface not mounted".to_string()),
+            };
+        };
+        let mut surface = t.surface.borrow_mut();
+        let metrics = surface.metrics();
+        let cols = metrics.map(|m| m.cols).unwrap_or(0).max(1);
+        let rows = metrics.map(|m| m.rows).unwrap_or(0).max(1);
+        surface.with_session(|s| {
+            match s.history() {
+                Ok(h) if h.total > 0 => {
+                    let end_x = cols.saturating_sub(1).min(u16::MAX as u32) as u16;
+                    let all = s.text_of(terminal_core::ScreenRange {
+                        start: terminal_core::ScreenPoint { x: 0, y: 0 },
+                        end: terminal_core::ScreenPoint {
+                            x: end_x,
+                            y: (h.total - 1) as u32,
+                        },
+                    });
+                    let vp_end = (h.viewport_top + rows as u64 - 1).min(h.total - 1);
+                    let viewport = if vp_end >= h.viewport_top {
+                        s.text_of(terminal_core::ScreenRange {
+                            start: terminal_core::ScreenPoint {
+                                x: 0,
+                                y: h.viewport_top as u32,
+                            },
+                            end: terminal_core::ScreenPoint { x: end_x, y: vp_end as u32 },
+                        })
+                        .ok()
+                    } else {
+                        None
+                    };
+                    match all {
+                        Ok(all) => ScrollbackInput {
+                            all: Some(all),
+                            viewport,
+                            unavailable_note: None,
+                        },
+                        Err(e) => ScrollbackInput {
+                            all: None,
+                            viewport: None,
+                            unavailable_note: Some(format!("scrollback read failed: {e}")),
+                        },
+                    }
+                }
+                _ => ScrollbackInput {
+                    all: None,
+                    viewport: None,
+                    unavailable_note: None,
+                },
+            }
+        })
+    }
+
+    /// `copy()` in PaneCopyDialog.tsx — write the preview bytes
+    /// (`displayText`, already noise-stripped when clean) to the
+    /// clipboard; failures surface as an error state, never a fake
+    /// "copied".
+    fn copy_dialog_candidate(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(DialogState::PaneCopy(d)) = &self.dialog else {
+            return;
+        };
+        let (candidates, _) = d.all_candidates();
+        let Some(candidate) = d.selected(&candidates).cloned() else {
+            return;
+        };
+        let text = d.display_text(&candidate);
+        let item = gpui::ClipboardItem::new_string(text);
+        cx.write_to_clipboard(item);
+        if let Some(DialogState::PaneCopy(cur)) = &mut self.dialog {
+            cur.copy_state = dialogs::CopyState::Copied;
+        }
+        cx.notify();
+    }
+
+    /* ---------------------------- worktrees --------------------------- */
+
+    /// `setWorktreesOpen(true)` — the #333 docked surface rendered as a
+    /// modal (the GPUI host has no right panel yet). `listParams`
+    /// resolves exactly like the TS `useMemo`: `workspace_id` for
+    /// worktree-backed workspaces, else the workspace cwd, else the
+    /// "not a git repository" empty state (no RPC issued).
+    pub fn open_worktrees_dialog(&mut self, window: &mut Window) {
+        let content_machine = self.content_machine();
+        let ws_id = self
+            .model
+            .content
+            .as_ref()
+            .and_then(|c| c.workspace_id.clone());
+        let snapshot = self.snapshot_for(&content_machine);
+        let ws = ws_id.as_deref().and_then(|id| {
+            snapshot.and_then(|s| {
+                s.workspaces
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .find(|w| w.workspace_id.as_deref() == Some(id))
+                    .cloned()
+            })
+        });
+        // `listParams` — `{"workspace_id"}` for worktree-backed
+        // workspaces, `{"cwd"}` for plain git workspaces, `None` for
+        // the "not a git repository" empty state (TS `useMemo`).
+        let (list_params, source_workspace_id, repo_name) = if let Some(ws) = &ws {
+            let ws_id_str = ws.workspace_id.clone().unwrap_or_default();
+            if ws.worktree.is_some() {
+                (
+                    Some(serde_json::json!({ "workspace_id": ws_id_str })),
+                    Some(ws_id_str),
+                    ws.worktree.as_ref().and_then(|w| w.repo_name.clone()),
+                )
+            } else {
+                match snapshot.and_then(|s| worktrees::workspace_cwd(s, ws)) {
+                    Some(cwd) => (Some(serde_json::json!({ "cwd": cwd })), Some(ws_id_str), None),
+                    None => (None, Some(ws_id_str), None),
+                }
+            }
+        } else {
+            (None, ws_id.clone(), None)
+        };
+        let machine = content_machine;
+        let dialog = DialogState::Worktrees(dialogs::WorktreesDialog {
+            machine: machine.clone(),
+            workspace_id: ws_id.clone(),
+            list_params: list_params.clone(),
+            phase: if list_params.is_some() {
+                dialogs::WorktreesPhase::Loading
+            } else {
+                dialogs::WorktreesPhase::Ready
+            },
+            entries: Vec::new(),
+            source_workspace_id: source_workspace_id.clone().or_else(|| ws_id.clone()),
+            repo_name,
+            list_error: None,
+            error: None,
+            busy: None,
+            confirm_remove: None,
+            branch: String::new(),
+            base: String::new(),
+            label: String::new(),
+            list_request_id: None,
+        });
+        self.open_dialog(dialog, window);
+        if let Some(params) = list_params {
+            self.issue_worktrees_list(&machine, params);
+        }
+    }
+
+    fn issue_worktrees_list(&mut self, machine: &str, params: serde_json::Value) {
+        self.dialog_rpc(
+            machine,
+            "worktree.list",
+            params,
+            DialogRequest::WorktreesList,
+        );
+    }
+
+    /// `openEntry`/`createWorktree`/`removeEntry` share one busy gate —
+    /// `busy` is the action key the TS disables rows on.
+    fn worktrees_action(&mut self, busy: String, machine: String, method: &str, params: serde_json::Value, request: DialogRequest) {
+        if let Some(DialogState::Worktrees(d)) = &mut self.dialog {
+            d.busy = Some(busy);
+            d.error = None;
+        }
+        self.dialog_rpc(&machine, method, params, request);
+    }
+
+    /* ------------------------------- git -------------------------------- */
+
+    /// `panel-git` palette row / surface open — the changes+commit
+    /// workflow of `GitSurface.tsx` as a modal. Capability, status and
+    /// files probe immediately; diff follows selection (issue #667 —
+    /// history/compare/sync/PR sections remain a documented remainder).
+    pub fn open_git_dialog(&mut self, pane: &CanvasPane, window: &mut Window) {
+        let machine = self.content_machine();
+        let pane_id = pane.pane_id.clone();
+        let dialog = DialogState::Git(dialogs::GitDialog {
+            machine: machine.clone(),
+            pane_id: pane_id.clone(),
+            cap: GitCapState::Probing,
+            status: GitStatusState::Loading,
+            files: GitFilesState::Idle,
+            selected_path: None,
+            diff_staged: false,
+            diff: GitDiffState::Idle,
+            message: String::new(),
+            allow_empty: false,
+            mutation: dialogs::GitMutationFeedback::default(),
+            refresh_key: 0,
+        });
+        self.open_dialog(dialog, window);
+        self.dialog_plugin_call(
+            &machine,
+            git::GIT_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::GitCapability,
+        );
+        self.issue_git_status(&machine, &pane_id);
+    }
+
+    fn issue_git_status(&mut self, machine: &str, pane_id: &str) {
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "status",
+            vec![pane_id.to_string()],
+            None,
+            DialogRequest::GitStatus,
+        );
+    }
+
+    fn issue_git_files(&mut self, machine: &str, pane_id: &str) {
+        let args = git::git_files_args(pane_id, &[]);
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "files",
+            args,
+            None,
+            DialogRequest::GitFiles,
+        );
+    }
+
+    /// `load` in the diff section — `[pane] [--staged] [--path P]
+    /// [--max-bytes DIFF_MAX_BYTES]` (patch format, the surface
+    /// default).
+    fn issue_git_diff(&mut self, machine: &str, pane_id: &str, staged: bool, path: Option<String>) {
+        let paths: Vec<String> = path.clone().into_iter().collect();
+        let args = git::git_diff_args(
+            pane_id,
+            staged,
+            &paths,
+            Some(git::DIFF_MAX_BYTES),
+        );
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "diff",
+            args,
+            None,
+            DialogRequest::GitDiff { staged, path },
+        );
+    }
+
+    /// Stage/unstage/commit — `mutations.run` in GitSurface: busy gate,
+    /// classified error or one-line notice, then status+files refetch.
+    fn git_mutation(&mut self, command: &str, args: Vec<String>) {
+        let Some(DialogState::Git(d)) = &self.dialog else {
+            return;
+        };
+        if d.mutation.busy {
+            return;
+        }
+        let machine = d.machine.clone();
+        let pane_id = d.pane_id.clone();
+        if let Some(DialogState::Git(cur)) = &mut self.dialog {
+            cur.mutation.busy = true;
+            cur.mutation.error = None;
+            cur.mutation.notice = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            git::GIT_PLUGIN_ID,
+            command,
+            args,
+            None,
+            DialogRequest::GitMutation {
+                command: command.to_string(),
+            },
+        );
+        let _ = pane_id;
+    }
+
+    /// `canSubmit` commit — `-m` per message line is built by
+    /// `git_commit_args`; `--allow-empty` never substitutes.
+    fn submit_git_commit(&mut self, d: dialogs::GitDialog, window: &mut Window, cx: &mut Context<Self>) {
+        if !d.can_commit() {
+            return;
+        }
+        let messages: Vec<String> = d
+            .message
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect();
+        if messages.is_empty() {
+            return;
+        }
+        let args = git::git_commit_args(&d.pane_id, &messages, d.allow_empty);
+        self.git_mutation("commit", args);
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// Stage/unstage a file set — the row buttons and "Stage all"/
+    /// "Unstage all" share this (`gitStage`/`gitUnstage` argv).
+    fn git_stage_paths(&mut self, all: bool, paths: Vec<String>, unstaged: bool) {
+        let Some(DialogState::Git(d)) = &self.dialog else {
+            return;
+        };
+        let pane_id = d.pane_id.clone();
+        // `gitStageArgs`/`gitUnstageArgs` share argv — only the plugin
+        // command differs.
+        let args = git::git_stage_args(&pane_id, all, &paths);
+        let command = if unstaged { "unstage" } else { "stage" };
+        self.git_mutation(command, args);
+    }
+
+    /* --------------------- rpc_result routing (#667) ------------------- */
+
+    /// Route one correlated `rpc_result` into the open dialog — the
+    /// async halves of every `*Dialog`/`usePaneDiagnostics`/surface
+    /// effect. Unknown/stale ids were already filtered by
+    /// `dialog_pending`; a closed dialog drops the payload (the
+    /// `cancelled` flag analogue).
+    fn handle_dialog_result(&mut self, request: DialogRequest, result: crate::bridge_host::RpcResultFrame) {
+        // Evaluated eagerly — `result` moves into the per-arm
+        // handlers, so a borrowing closure cannot outlive the match.
+        let error_text = result
+            .error_message
+            .clone()
+            .unwrap_or_else(|| "request failed".to_string());
+        let is_wt_remove = matches!(request, DialogRequest::WorktreesRemove);
+        match request {
+            DialogRequest::MachineFrame => {
+                match &mut self.dialog {
+                    Some(DialogState::Machine(d)) => {
+                        d.busy = false;
+                        d.request_id = None;
+                        if !result.ok {
+                            d.error = Some(error_text);
+                        } else {
+                            // Success closes the dialog (`onClose` in
+                            // the TS `.then`).
+                            self.dialog = None;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            DialogRequest::WorktreesList => {
+                if let Some(DialogState::Worktrees(d)) = &mut self.dialog {
+                    d.list_request_id = None;
+                    if result.ok {
+                        match result
+                            .result
+                            .clone()
+                            .and_then(|v| serde_json::from_value::<protocol_codec::WorktreeListResult>(v).ok())
+                        {
+                            Some(parsed) => {
+                                d.entries = parsed.worktrees.unwrap_or_default();
+                                if let Some(source) = parsed.source {
+                                    d.source_workspace_id = source
+                                        .source_workspace_id
+                                        .clone()
+                                        .or(d.source_workspace_id.clone());
+                                    d.repo_name = source.repo_name.clone().or(d.repo_name.clone());
+                                }
+                                // Fallback exactly like the TS:
+                                // `result.source.source_workspace_id ??
+                                // workspace.workspace_id`.
+                                if d.source_workspace_id.is_none() {
+                                    d.source_workspace_id = d.workspace_id.clone();
+                                }
+                                d.phase = dialogs::WorktreesPhase::Ready;
+                                d.list_error = None;
+                            }
+                            None => {
+                                d.phase = dialogs::WorktreesPhase::Failed;
+                                d.list_error = Some(
+                                    "worktree.list returned an unrecognized document".to_string(),
+                                );
+                            }
+                        }
+                    } else {
+                        d.phase = dialogs::WorktreesPhase::Failed;
+                        d.list_error = Some(error_text);
+                    }
+                }
+            }
+            DialogRequest::WorktreesOpen
+            | DialogRequest::WorktreesCreate
+            | DialogRequest::WorktreesRemove => {
+                let is_remove = is_wt_remove;
+                if let Some(DialogState::Worktrees(d)) = &mut self.dialog {
+                    d.busy = None;
+                    if !result.ok {
+                        d.error = Some(error_text);
+                    } else if is_remove {
+                        d.confirm_remove = None;
+                    }
+                }
+                // Mutations refetch the list — `onChanged` reloads in TS.
+                if result.ok {
+                    if let Some(DialogState::Worktrees(d)) = &self.dialog {
+                        if let Some(params) = d.list_params.clone() {
+                            let machine = d.machine.clone();
+                            self.issue_worktrees_list(&machine, params);
+                        }
+                    }
+                }
+            }
+            DialogRequest::MessageSendText => {
+                if !result.ok {
+                    self.message_stage_failed(error_text);
+                    return;
+                }
+                // Stage 2 — `pane.send_keys {keys:["enter"]}` only after
+                // send_text succeeded (the TS await chain).
+                if let Some(DialogState::PaneMessage(d)) = &self.dialog {
+                    let machine = d.machine.clone();
+                    let pane_id = d.pane_id.clone();
+                    self.dialog_rpc(
+                        &machine,
+                        "pane.send_keys",
+                        serde_json::json!({ "pane_id": pane_id, "keys": ["enter"] }),
+                        DialogRequest::MessageSendKeys,
+                    );
+                    if let Some(DialogState::PaneMessage(cur)) = &mut self.dialog {
+                        cur.pending_stage = Some(dialogs::MessageStage::SendKeys);
+                    }
+                }
+            }
+            DialogRequest::MessageSendKeys => {
+                match &mut self.dialog {
+                    Some(DialogState::PaneMessage(d)) => {
+                        d.sending = false;
+                        d.pending_stage = None;
+                        if result.ok {
+                            // Sent — the TS closes the dialog.
+                            self.dialog = None;
+                        } else {
+                            d.error = Some(error_text);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            DialogRequest::DetailsProcess => {
+                if let Some(DialogState::PaneDetails(d)) = &mut self.dialog {
+                    if result.ok {
+                        d.process_info = result
+                            .result
+                            .clone()
+                            .and_then(|v| v.get("process_info").cloned())
+                            .and_then(|v| serde_json::from_value(v).ok());
+                        d.process_error = None;
+                    } else {
+                        d.process_error = Some(error_text);
+                    }
+                }
+            }
+            DialogRequest::DetailsExplain => {
+                if let Some(DialogState::PaneDetails(d)) = &mut self.dialog {
+                    if result.ok {
+                        d.explain = result
+                            .result
+                            .clone()
+                            .and_then(|v| v.get("explain").cloned());
+                    }
+                }
+            }
+            DialogRequest::DetailsRead => {
+                if let Some(DialogState::PaneDetails(d)) = &mut self.dialog {
+                    if result.ok {
+                        if let Some(read) = result.result.as_ref().and_then(|v| v.get("read")) {
+                            d.recent_output = read.get("text").and_then(|t| t.as_str()).map(str::to_string);
+                            d.output_truncated = read.get("truncated").and_then(|t| t.as_bool()) == Some(true);
+                        }
+                    }
+                }
+            }
+            DialogRequest::CopyTranscriptPage => self.handle_copy_transcript_page(result, error_text),
+            DialogRequest::CopyAgentRead => self.handle_copy_agent_read(result, error_text),
+            DialogRequest::GitCapability => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    if result.ok {
+                        d.cap = result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_capability_from_doc)
+                            .map(GitCapState::Ready)
+                            .unwrap_or(GitCapState::Failed);
+                    } else {
+                        d.cap = GitCapState::Failed;
+                    }
+                }
+                // Files section loads once capability resolves
+                // (`supported === true` gate in TS).
+                if let Some(DialogState::Git(d)) = &self.dialog {
+                    if d.supports("files") == Some(true) {
+                        let machine = d.machine.clone();
+                        let pane_id = d.pane_id.clone();
+                        self.issue_git_files(&machine, &pane_id);
+                    }
+                }
+            }
+            DialogRequest::GitStatus => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.status = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_status_from_doc)
+                            .map(GitStatusState::Ready)
+                            .unwrap_or_else(|| GitStatusState::Unavailable {
+                                reason: git::GitUnavailableReason::Incompatible,
+                                detail: "git plugin returned an unrecognized status document"
+                                    .to_string(),
+                            })
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code.as_deref().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        git::git_status_from_error(&classified)
+                    };
+                }
+            }
+            DialogRequest::GitFiles => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.files = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_files_from_doc)
+                            .map(GitFilesState::Ready)
+                            .unwrap_or_else(|| GitFilesState::Error(
+                                "git plugin returned an unrecognized files document".to_string(),
+                            ))
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code.as_deref().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        GitFilesState::Error(git::git_error_text(&classified))
+                    };
+                }
+            }
+            DialogRequest::GitDiff { staged, path } => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    // Only adopt the result when it still answers the
+                    // current selection (the TS keys fetches by
+                    // selection+scope; a stale reply is dropped).
+                    if d.diff_staged == staged && d.selected_path == path {
+                        d.diff = if result.ok {
+                            result
+                                .result
+                                .as_ref()
+                                .and_then(|v| git::git_diff_from_doc(v, git::GitDiffFormat::Patch))
+                                .map(GitDiffState::Ready)
+                                .unwrap_or_else(|| GitDiffState::Error(
+                                    "git plugin returned an unrecognized diff document".to_string(),
+                                ))
+                        } else {
+                            let classified = git::classify_git_error(
+                                result.error_code.as_deref().unwrap_or("git_error"),
+                                &error_text,
+                            );
+                            GitDiffState::Error(git::git_error_text(&classified))
+                        };
+                    }
+                }
+            }
+            DialogRequest::GitMutation { command } => {
+                let mut refresh = false;
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.mutation.busy = false;
+                    if result.ok {
+                        // One-line success notice (`useGitMutation.run`).
+                        let notice = if command == "commit" {
+                            result
+                                .result
+                                .as_ref()
+                                .and_then(git::git_commit_from_doc)
+                                .map(|c| {
+                                    if c.summary.is_empty() {
+                                        format!("committed {}", c.sha)
+                                    } else {
+                                        format!("{} {}", c.sha, c.summary)
+                                    }
+                                })
+                                .unwrap_or_else(|| "committed".to_string())
+                        } else {
+                            let verb = if command == "stage" { "staged" } else { "unstaged" };
+                            let count = result
+                                .result
+                                .as_ref()
+                                .and_then(|v| v.get("paths"))
+                                .and_then(|p| p.as_array())
+                                .map(|a| a.len())
+                                .unwrap_or(0);
+                            format!("{verb} {count} path{}", if count == 1 { "" } else { "s" })
+                        };
+                        d.mutation.notice = Some(notice);
+                        // `onChanged` — refetch status + files below,
+                        // after the dialog borrow ends.
+                        refresh = true;
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code.as_deref().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        d.mutation.error = Some(git::git_error_text(&classified));
+                    }
+                }
+                if refresh {
+                    let targets = match &self.dialog {
+                        Some(DialogState::Git(d)) => Some((
+                            d.machine.clone(),
+                            d.pane_id.clone(),
+                            d.supports("files") == Some(true),
+                        )),
+                        _ => None,
+                    };
+                    if let Some((machine, pane_id, files)) = targets {
+                        self.issue_git_status(&machine, &pane_id);
+                        if files {
+                            self.issue_git_files(&machine, &pane_id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `pane.send_text` stage failure — the send_keys stage never
+    /// fires (the TS await chain rejects first).
+    fn message_stage_failed(&mut self, message: String) {
+        if let Some(DialogState::PaneMessage(d)) = &mut self.dialog {
+            d.sending = false;
+            d.pending_stage = None;
+            d.error = Some(message);
+        }
+    }
+
+    /// One transcript page landed — accumulate, page again while
+    /// `has_more` (bounded by `TRANSCRIPT_MAX_PAGES`), then run the
+    /// `readTranscript` finish path: bound check → candidates →
+    /// optional `agent.read` fallback.
+    fn handle_copy_transcript_page(
+        &mut self,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let Some(DialogState::PaneCopy(d)) = &mut self.dialog else {
+            return;
+        };
+        let pane_id = d.pane_id.clone();
+        let machine = d.machine.clone();
+        let is_agent = d.is_agent;
+        let Some(load) = d.transcript.as_mut() else {
+            return;
+        };
+        if !result.ok {
+            load.finished = true;
+            d.pending = false;
+            d.notes.push(format!("transcript unavailable: {error_text}"));
+            return;
+        }
+        let Some(page) = result
+            .result
+            .as_ref()
+            .and_then(report_copy::history_page_from_doc)
+        else {
+            load.finished = true;
+            d.pending = false;
+            d.notes
+                .push("transcript unavailable: unrecognized history document".to_string());
+            return;
+        };
+        load.events.extend(page.events);
+        if page.session.is_some() {
+            load.session = page.session.clone();
+        }
+        load.cursor = page.next_cursor.clone();
+        load.pages += 1;
+        let more = page.has_more && page.next_cursor.is_some()
+            && load.pages < report_copy::TRANSCRIPT_MAX_PAGES;
+        if more {
+            let cursor = page.next_cursor.clone();
+            self.issue_copy_transcript_page(&machine, &pane_id, cursor);
+            return;
+        }
+        // Finish — `readTranscript`'s post-loop verdicts.
+        load.finished = true;
+        if let Some(session) = &load.session {
+            if !session.bound_to_pane(&pane_id) {
+                d.pending = false;
+                d.notes.push(format!(
+                    "indexed session {} is not bound to this pane — transcript candidates withheld",
+                    session.key
+                ));
+                self.maybe_copy_agent_read_fallback(&machine, &pane_id, is_agent);
+                return;
+            }
+        }
+        match report_copy::build_transcript_candidates(&load.events, load.session.as_ref()) {
+            report_copy::TranscriptCandidateResult::Unavailable { reason } => {
+                d.pending = false;
+                d.notes.push(reason);
+                self.maybe_copy_agent_read_fallback(&machine, &pane_id, is_agent);
+            }
+            report_copy::TranscriptCandidateResult::Ok { candidates } => {
+                let has_scroll = {
+                    let scroll = report_copy::build_scrollback_candidates(
+                        &d.scrollback,
+                        (&d.start_pattern, &d.end_pattern),
+                    );
+                    !scroll.candidates.is_empty()
+                };
+                if candidates.is_empty() && !has_scroll && is_agent {
+                    // Defer pending until agent.read resolves.
+                    self.issue_copy_agent_read(&machine, &pane_id);
+                    return;
+                }
+                d.candidates = candidates;
+                d.pending = false;
+                if let Some(first) = d.candidates.first() {
+                    d.selected_id = Some(first.id.clone());
+                }
+            }
+        }
+    }
+
+    /// `agent.read` fallback gate — only agent panes with zero
+    /// transcript+scrollback candidates (the TS `candidates.length ===
+    /// 0 && isAgentPane` check).
+    fn maybe_copy_agent_read_fallback(&mut self, machine: &str, pane_id: &str, is_agent: bool) {
+        if !is_agent {
+            return;
+        }
+        let needs = match &self.dialog {
+            Some(DialogState::PaneCopy(d)) => {
+                d.candidates.is_empty()
+                    && report_copy::build_scrollback_candidates(
+                        &d.scrollback,
+                        (&d.start_pattern, &d.end_pattern),
+                    )
+                    .candidates
+                    .is_empty()
+            }
+            _ => false,
+        };
+        if needs {
+            self.issue_copy_agent_read(machine, pane_id);
+        }
+    }
+
+    fn issue_copy_agent_read(&mut self, machine: &str, pane_id: &str) {
+        self.dialog_rpc(
+            machine,
+            "agent.read",
+            serde_json::json!({
+                "target": pane_id,
+                "lines": report_copy::AGENT_READ_LINES,
+                "format": "text",
+                "strip_ansi": true,
+            }),
+            DialogRequest::CopyAgentRead,
+        );
+    }
+
+    fn handle_copy_agent_read(
+        &mut self,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if let Some(DialogState::PaneCopy(d)) = &mut self.dialog {
+            d.pending = false;
+            if result.ok {
+                if let Some(read) = result.result.as_ref().and_then(|v| v.get("read")) {
+                    if let Some(text) = read.get("text").and_then(|t| t.as_str()) {
+                        if !text.trim().is_empty() {
+                            let truncated =
+                                read.get("truncated").and_then(|t| t.as_bool()) == Some(true);
+                            let candidate = report_copy::build_agent_read_candidate(
+                                text,
+                                report_copy::AGENT_READ_LINES,
+                                truncated,
+                            );
+                            d.selected_id = Some(candidate.id.clone());
+                            d.candidates = vec![candidate];
+                            return;
+                        }
+                    }
+                }
+            } else {
+                d.notes.push(format!("agent.read failed: {error_text}"));
+            }
+        }
     }
 
     /// Settings modal keys — Esc closes (Base UI dialog dismissal),
@@ -1641,8 +2952,93 @@ impl AppView {
         cx.notify();
     }
 
-    /// Dialog keys — Esc cancels, Enter confirms/submits, text edits
-    /// the rename value (the `<Input>` keydown contract).
+    /// Text fields of the open dialog in Tab order — the GPUI host
+    /// routes all keystrokes through the dialog, so multi-input
+    /// dialogs (machine add, worktree create, copy patterns) cycle a
+    /// field index the way DOM focus moves between `<Input>`s in TS.
+    fn dialog_field_count(&self) -> usize {
+        match &self.dialog {
+            Some(DialogState::Rename { .. }) => 1,
+            Some(DialogState::Machine(d)) => match d.mode {
+                MachineDialogMode::Add => 3,
+                MachineDialogMode::Rename => 1,
+                MachineDialogMode::Remove => 0,
+            },
+            Some(DialogState::PaneMessage(_)) => 1,
+            Some(DialogState::PaneCopy(_)) => 2,
+            Some(DialogState::Worktrees(d)) => {
+                if d.confirm_remove.is_some() {
+                    0
+                } else {
+                    3
+                }
+            }
+            Some(DialogState::Git(_)) => 1,
+            _ => 0,
+        }
+    }
+
+    /// Mutable access to field `idx` of the open dialog.
+    fn dialog_field_text(&mut self, idx: usize) -> Option<&mut String> {
+        match &mut self.dialog {
+            Some(DialogState::Rename { value, .. }) if idx == 0 => Some(value),
+            Some(DialogState::Machine(d)) => match d.mode {
+                MachineDialogMode::Add => match idx {
+                    0 => Some(&mut d.label),
+                    1 => Some(&mut d.target),
+                    2 => Some(&mut d.session),
+                    _ => None,
+                },
+                MachineDialogMode::Rename if idx == 0 => Some(&mut d.label),
+                _ => None,
+            },
+            Some(DialogState::PaneMessage(d)) if idx == 0 => Some(&mut d.text),
+            Some(DialogState::PaneCopy(d)) => match idx {
+                0 => Some(&mut d.start_pattern),
+                1 => Some(&mut d.end_pattern),
+                _ => None,
+            },
+            Some(DialogState::Worktrees(d)) if d.confirm_remove.is_none() => match idx {
+                0 => Some(&mut d.branch),
+                1 => Some(&mut d.base),
+                2 => Some(&mut d.label),
+                _ => None,
+            },
+            Some(DialogState::Git(d)) if idx == 0 => Some(&mut d.message),
+            _ => None,
+        }
+    }
+
+    /// Apply `f` to the active field, then run the dialog's
+    /// post-edit hook — copy patterns persist immediately like the
+    /// TS `persistPatterns` (`setTerminalSettings` on every edit).
+    fn dialog_edit(&mut self, f: impl FnOnce(&mut String), cx: &mut Context<Self>) {
+        let count = self.dialog_field_count();
+        if count == 0 {
+            return;
+        }
+        let idx = self.dialog_field.min(count - 1);
+        let is_copy = matches!(self.dialog, Some(DialogState::PaneCopy(_)));
+        if let Some(field) = self.dialog_field_text(idx) {
+            f(field);
+        }
+        if is_copy {
+            // Mirror the edited patterns into settings + persistence.
+            if let Some(DialogState::PaneCopy(d)) = &self.dialog {
+                let mut t = self.settings.terminal.clone();
+                t.copy_start_pattern = d.start_pattern.clone();
+                t.copy_end_pattern = d.end_pattern.clone();
+                self.settings.set_terminal(t);
+            }
+            self.persist_save();
+        }
+        cx.notify();
+    }
+
+    /// Dialog keys — Esc cancels (blocked while a machine frame is in
+    /// flight), Tab cycles fields, Enter submits (⌘/Ctrl+Enter for the
+    /// multiline message/commit fields; plain Enter inserts a newline
+    /// there, matching the TS textarea), text edits the active field.
     fn handle_dialog_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1660,22 +3056,43 @@ impl AppView {
             cx.notify();
             return;
         }
+        let blocked = self.dialog.as_ref().map(DialogState::close_blocked).unwrap_or(false);
         match ks.key.as_str() {
-            "escape" => self.cancel_dialog(window, cx),
-            "enter" => self.confirm_dialog(window, cx),
-            "backspace" => {
-                if let Some(DialogState::Rename { value, .. }) = &mut self.dialog {
-                    value.pop();
+            "escape" => {
+                if !blocked {
+                    self.cancel_dialog(window, cx);
+                }
+            }
+            "tab" => {
+                let count = self.dialog_field_count();
+                if count > 1 {
+                    self.dialog_field = (self.dialog_field + 1) % count;
                     cx.notify();
                 }
             }
+            "enter" => {
+                // Multiline fields submit on ⌘/Ctrl+Enter only; plain
+                // Enter is a newline (PaneMessageDialog.tsx textarea,
+                // the git commit form).
+                let needs_chord = matches!(
+                    self.dialog,
+                    Some(DialogState::PaneMessage(_)) | Some(DialogState::Git(_))
+                );
+                let submit = !needs_chord || ks.modifiers.platform || ks.modifiers.control;
+                if submit {
+                    self.confirm_dialog(window, cx);
+                } else {
+                    self.dialog_edit(|f| f.push('\n'), cx);
+                }
+            }
+            "backspace" => self.dialog_edit(|f| {
+                f.pop();
+            }, cx),
             _ => {
                 if let Some(c) = &ks.key_char {
                     if !ks.modifiers.control && !ks.modifiers.platform {
-                        if let Some(DialogState::Rename { value, .. }) = &mut self.dialog {
-                            value.push_str(c);
-                            cx.notify();
-                        }
+                        let c = c.clone();
+                        self.dialog_edit(move |f| f.push_str(&c), cx);
                     }
                 }
             }
@@ -2904,6 +4321,7 @@ impl AppView {
                 .on_click(cx.listener(|view, _ev, _win, cx| {
                     view.settings.restore_defaults();
                     view.appearance = AppearanceMode::System;
+                    view.persist_save();
                     cx.notify();
                 }))
                 .render(p, false, false),
@@ -3008,6 +4426,7 @@ impl AppView {
                     let mut g = view.settings.general.clone();
                     g.confirm_close_workspace = !g.confirm_close_workspace;
                     view.settings.set_general(g);
+                    view.persist_save();
                     cx.notify();
                 },
             )),
@@ -3069,6 +4488,7 @@ impl AppView {
                 )))
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.appearance = m;
+                    view.persist_save();
                     cx.notify();
                 }))
                 .render(p, false, false),
@@ -3088,18 +4508,40 @@ impl AppView {
         page.child(term)
     }
 
-    /// Connections section — the machine list is real model data; the
-    /// add/edit dialog (`MachineDialog`) is a documented remainder, so
-    /// no dead "Add machine" control is rendered.
-    fn settings_connections(&self, p: &Palette, _cx: &mut Context<Self>) -> impl IntoElement {
+    /// Connections section — the `MachineRow` list of
+    /// SettingsModal.tsx (issue #667): connect/disconnect/reconnect
+    /// frames, the ssh action set (rename/enable-disable/remove →
+    /// `MachineDialog`), and the "Add machine" header action.
+    fn settings_connections(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let mut group = self.settings_group(p, "Machines");
         group = group.child(
             div()
                 .px(px(12.0))
                 .pb(px(8.0))
-                .text_size(px(12.0))
-                .text_color(p.muted_foreground)
-                .child("SSH endpoints and the local session herdr-t3 can attach to. Machine add/edit is not yet ported to the GPUI host."),
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("SSH endpoints and the local session herdr-t3 can attach to."),
+                )
+                .child(
+                    Button::new("settings.machine.add", "Add machine")
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .selector("settings.machine.add".to_string())
+                        .on_click(cx.listener(|view, _ev, window, cx| {
+                            view.open_machine_dialog(
+                                MachineDialogMode::Add,
+                                None,
+                                window,
+                            );
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                ),
         );
         if self.model.sidebar.is_empty() {
             group = group.child(
@@ -3113,52 +4555,233 @@ impl AppView {
         }
         for g in &self.model.sidebar {
             let m = &g.machine;
-            group = group.child(
-                div()
-                    .id(SharedString::from(format!("settings.machine.{}", m.id)))
-                    .debug_selector({
-                        let id = m.id.clone();
-                        move || format!("settings.machine.{id}")
-                    })
-                    .mx(px(8.0))
-                    .mb(px(4.0))
-                    .px(px(8.0))
-                    .py(px(8.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .rounded(px(6.0))
-                    .border_1()
-                    .border_color(p.border)
+            // `machineConnectAction` — local cannot disconnect; online/
+            // connecting/reconnecting offers Disconnect; disabled rows
+            // offer nothing; the rest offer Connect/Reconnect.
+            let connect = if m.kind == "local" {
+                None
+            } else if matches!(m.status.as_str(), "online" | "connecting" | "reconnecting") {
+                Some(("Disconnect", "machine_disconnect"))
+            } else if !m.enabled {
+                None
+            } else {
+                Some((
+                    if m.status != "offline" { "Reconnect" } else { "Connect" },
+                    "machine_connect",
+                ))
+            };
+            // Action cluster — the TS row's outline connect button,
+            // then the ssh dropdown items as ghost buttons (no
+            // DropdownMenu primitive in the GPUI host yet).
+            let mut actions = div().flex().items_center().gap(px(4.0));
+            if let Some((label, frame_type)) = connect {
+                let machine_id = m.id.clone();
+                let frame_type = frame_type.to_string();
+                actions = actions.child(
+                    Button::new(
+                        SharedString::from(format!("settings.machine.{frame_type}.{}", m.id)),
+                        label,
+                    )
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .selector(SharedString::from(format!(
+                        "settings.machine.{frame_type}.{}",
+                        m.id
+                    )))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.machine_frame(serde_json::json!({
+                            "type": frame_type,
+                            "machine": machine_id,
+                        }));
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+                );
+            }
+            if m.kind == "ssh" {
+                let machine_id = m.id.clone();
+                let enabled = m.enabled;
+                actions = actions
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(gpui::FontWeight::MEDIUM)
-                                    .child(m.label.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(p.muted_foreground)
-                                    .child(format!("{} · {}", m.kind, m.id)),
-                            ),
+                        Button::new(
+                            SharedString::from(format!("settings.machine.rename.{}", m.id)),
+                            "Rename…",
+                        )
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector(SharedString::from(format!(
+                            "settings.machine.rename.{}",
+                            m.id
+                        )))
+                        .on_click({
+                            let machine_id = machine_id.clone();
+                            cx.listener(move |view, _ev, window, cx| {
+                                // Resolve the live MachineModel for seeds.
+                                let model = view
+                                    .model
+                                    .sidebar
+                                    .iter()
+                                    .find(|g| g.machine.id == machine_id)
+                                    .map(|g| g.machine.clone());
+                                view.open_machine_dialog(
+                                    MachineDialogMode::Rename,
+                                    model.as_ref(),
+                                    window,
+                                );
+                                cx.notify();
+                            })
+                        })
+                        .render(p, false, false),
                     )
                     .child(
-                        Badge::new(
-                            SharedString::from(format!("settings.machine.status.{}", m.id)),
-                            status_label(Some(&m.status)),
+                        Button::new(
+                            SharedString::from(format!("settings.machine.toggle.{}", m.id)),
+                            if enabled { "Disable" } else { "Enable" },
                         )
-                        .variant(badge_variant(m.tone))
-                        .size(ui_kit::primitives::BadgeSize::Sm)
-                        .render(p),
-                    ),
-            );
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector(SharedString::from(format!(
+                            "settings.machine.toggle.{}",
+                            m.id
+                        )))
+                        .on_click({
+                            let machine_id = machine_id.clone();
+                            cx.listener(move |view, _ev, _win, cx| {
+                                view.machine_update_frame(machine_id.clone(), serde_json::json!({
+                                    "enabled": !enabled,
+                                }));
+                                cx.notify();
+                            })
+                        })
+                        .render(p, false, false),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!("settings.machine.remove.{}", m.id)),
+                            "Remove…",
+                        )
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector(SharedString::from(format!(
+                            "settings.machine.remove.{}",
+                            m.id
+                        )))
+                        .on_click({
+                            let machine_id = machine_id.clone();
+                            cx.listener(move |view, _ev, window, cx| {
+                                let model = view
+                                    .model
+                                    .sidebar
+                                    .iter()
+                                    .find(|g| g.machine.id == machine_id)
+                                    .map(|g| g.machine.clone());
+                                view.open_machine_dialog(
+                                    MachineDialogMode::Remove,
+                                    model.as_ref(),
+                                    window,
+                                );
+                                cx.notify();
+                            })
+                        })
+                        .render(p, false, false),
+                    );
+            }
+            // Right cluster: status badge + action buttons.
+            let right = div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    Badge::new(
+                        SharedString::from(format!("settings.machine.status.{}", m.id)),
+                        status_label(Some(&m.status)),
+                    )
+                    .variant(badge_variant(m.tone))
+                    .size(ui_kit::primitives::BadgeSize::Sm)
+                    .render(p),
+                )
+                .child(actions);
+            let detail = m.detail.clone().unwrap_or_else(|| {
+                if m.kind == "local" {
+                    "This machine".to_string()
+                } else {
+                    let joined = [m.target.clone(), m.session.clone()]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    if joined.is_empty() {
+                        "SSH endpoint".to_string()
+                    } else {
+                        joined
+                    }
+                }
+            });
+            let row = div()
+                .id(SharedString::from(format!("settings.machine.{}", m.id)))
+                .debug_selector({
+                    let id = m.id.clone();
+                    move || format!("settings.machine.{id}")
+                })
+                .mx(px(8.0))
+                .mb(px(4.0))
+                .px(px(8.0))
+                .py(px(8.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child(m.label.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(detail),
+                        ),
+                )
+                .child(right);
+            group = group.child(row);
         }
         div().flex().flex_col().gap(px(24.0)).child(group)
+    }
+
+    /// Uncorrelated `machine_*` frame (`machine_connect`/
+    /// `machine_disconnect`) — the TS `sendFrame` calls carry no id;
+    /// status changes arrive as machine/snapshot events.
+    fn machine_frame(&mut self, frame: serde_json::Value) {
+        if let DataSource::Live(bridge) = &self.data {
+            let _ = bridge.send_client_frame(frame);
+        }
+    }
+
+    /// `machineUpdate(id, {enabled})` — the dropdown's Enable/Disable
+    /// item. Correlated id like every `machine_*` frame; the result is
+    /// not dialog-owned so it stays unregistered (failures still land
+    /// in `machine_errors` via the bridge).
+    fn machine_update_frame(&mut self, machine: String, patch: serde_json::Value) {
+        let id = self.next_dialog_id();
+        let mut frame = serde_json::json!({
+            "type": "machine_update",
+            "id": id,
+            "machine": machine,
+        });
+        if let (Some(dst), Some(src)) = (frame.as_object_mut(), patch.as_object()) {
+            for (k, v) in src {
+                dst.insert(k.clone(), v.clone());
+            }
+        }
+        self.machine_frame(frame);
     }
 
     /// Terminal section — font family (text), font size / scrollback
@@ -3209,12 +4832,14 @@ impl AppView {
                     let mut term = view.settings.terminal.clone();
                     term.font_size = (term.font_size - 0.5).max(8.0);
                     view.settings.set_terminal(term);
+                    view.persist_save();
                     cx.notify();
                 }),
                 cx.listener(|view, _ev, _win, cx| {
                     let mut term = view.settings.terminal.clone();
                     term.font_size = (term.font_size + 0.5).min(32.0);
                     view.settings.set_terminal(term);
+                    view.persist_save();
                     cx.notify();
                 }),
             ),
@@ -3246,6 +4871,7 @@ impl AppView {
                         let mut term = view.settings.terminal.clone();
                         term.line_height = v;
                         view.settings.set_terminal(term);
+                        view.persist_save();
                         cx.notify();
                     }))
                     .render(p, false, false),
@@ -3274,12 +4900,14 @@ impl AppView {
                     let mut term = view.settings.terminal.clone();
                     term.scrollback_lines = term.scrollback_lines.saturating_sub(500).max(100);
                     view.settings.set_terminal(term);
+                    view.persist_save();
                     cx.notify();
                 }),
                 cx.listener(|view, _ev, _win, cx| {
                     let mut term = view.settings.terminal.clone();
                     term.scrollback_lines = (term.scrollback_lines + 500).min(100_000);
                     view.settings.set_terminal(term);
+                    view.persist_save();
                     cx.notify();
                 }),
             ),
@@ -3296,6 +4924,7 @@ impl AppView {
                     let mut term = view.settings.terminal.clone();
                     term.copy_on_select = !term.copy_on_select;
                     view.settings.set_terminal(term);
+                    view.persist_save();
                     cx.notify();
                 },
             )),
@@ -3653,6 +5282,7 @@ impl AppView {
                         let mut n = view.settings.notifications.clone();
                         n.position = pos;
                         view.settings.set_notifications(n);
+                        view.persist_save();
                         cx.notify();
                     }))
                     .render(p, false, false),
@@ -3665,8 +5295,10 @@ impl AppView {
 
     /// Shared dialog chrome — backdrop + centered panel + header +
     /// body + footer, the `DialogContent`/`DialogHeader`/`DialogFooter`
-    /// roles from `src/components/ui/dialog.tsx`.
-    fn render_dialog_frame(
+    /// roles from `src/components/ui/dialog.tsx`. `width` is the
+    /// panel width — the list-heavy dialogs (worktrees, git, copy)
+    /// need more room than the 420px confirm/rename default.
+    fn render_dialog_frame_w(
         &self,
         p: &Palette,
         id: &str,
@@ -3674,6 +5306,7 @@ impl AppView {
         description: Option<String>,
         body_el: impl IntoElement,
         footer: impl IntoElement,
+        width: f32,
     ) -> impl IntoElement {
         let panel = div()
             .id(SharedString::from(format!("{id}.panel")))
@@ -3681,7 +5314,7 @@ impl AppView {
                 let i = id.to_string();
                 move || format!("{i}.panel")
             })
-            .w(px(420.0))
+            .w(px(width))
             .flex()
             .flex_col()
             .rounded(px(10.0))
@@ -3769,22 +5402,63 @@ impl AppView {
             .child(panel)
     }
 
-    /// The open modal dialog — confirm-close-workspace or rename.
-    /// Selectors: `dialog.confirm.*` / `dialog.rename.*`.
+    /// The open modal dialog — all eight `DialogState` variants share
+    /// one chrome (`render_dialog_frame_w`); each variant contributes
+    /// title/description/body/footer/width through `dialog_spec`.
+    /// Selectors: `dialog.<kind>.*`.
     fn render_dialog_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(dialog) = self.dialog.clone() else {
             return div().id("dialog.inactive");
         };
+        let spec = self.dialog_spec(&dialog, p, cx);
+        let (id, title, description, body, footer, width) = spec;
+        let frame_id = format!("dialog.{id}");
+        div()
+            .id(SharedString::from(frame_id.clone()))
+            .debug_selector({
+                let i = frame_id.clone();
+                move || i.clone()
+            })
+            .track_focus(&self.dialog_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_dialog_key(event, window, cx);
+            }))
+            .size_full()
+            .child(self.render_dialog_frame_w(
+                p,
+                &frame_id,
+                &title,
+                description,
+                body,
+                footer,
+                width,
+            ))
+    }
+
+    /// Per-variant dialog chrome — `(id, title, description, body,
+    /// footer, width)`. Bodies/footers are `AnyElement` so every
+    /// variant shares the single construction site above.
+    #[allow(clippy::type_complexity)]
+    fn dialog_spec(
+        &self,
+        dialog: &DialogState,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> (
+        &'static str,
+        String,
+        Option<String>,
+        gpui::AnyElement,
+        gpui::AnyElement,
+        f32,
+    ) {
         match dialog {
             DialogState::ConfirmCloseWorkspace {
                 title,
                 pane_count,
                 ..
             } => {
-                let panes = if pane_count == 1 { "pane" } else { "panes" };
-                let description = format!(
-                    "“{title}” still has {pane_count} {panes}. Closing it ends those sessions on the machine."
-                );
+                let panes = if *pane_count == 1 { "pane" } else { "panes" };
                 let footer = div()
                     .flex()
                     .gap(px(8.0))
@@ -3808,73 +5482,1700 @@ impl AppView {
                             }))
                             .render(p, false, false),
                     );
-                div()
-                    .id("dialog.confirm")
-                    .debug_selector(|| "dialog.confirm".to_string())
-                    .track_focus(&self.dialog_focus)
-                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
-                        view.handle_dialog_key(event, window, cx);
-                    }))
-                    .size_full()
-                    .child(self.render_dialog_frame(
-                        p,
-                        "dialog.confirm",
-                        "Close workspace",
-                        Some(description),
-                        div(),
-                        footer,
-                    ))
+                (
+                    "confirm",
+                    "Close workspace".to_string(),
+                    Some(format!(
+                        "“{title}” still has {pane_count} {panes}. Closing it ends those sessions on the machine."
+                    )),
+                    div().into_any_element(),
+                    footer.into_any_element(),
+                    420.0,
+                )
             }
             DialogState::Rename {
                 target, value, ..
             } => {
-                let kind = target.kind.noun();
-                let footer = div()
+                let footer = dialog_footer(
+                    p,
+                    cx,
+                    "dialog.rename",
+                    "Rename",
+                    |view, window, cx| view.confirm_dialog(window, cx),
+                );
+                (
+                    "rename",
+                    format!("Rename {}", target.kind.noun()),
+                    Some(format!(
+                        "Shown in the {} list and tab strip.",
+                        target.kind.noun()
+                    )),
+                    Input::new("dialog.rename.input")
+                        .value(value.clone())
+                        .focused(true)
+                        .render(p)
+                        .debug_selector(|| "dialog.rename.input".to_string())
+                        .into_any_element(),
+                    footer,
+                    420.0,
+                )
+            }
+            DialogState::Machine(d) => {
+                let footer = dialog_footer(
+                    p,
+                    cx,
+                    "dialog.machine",
+                    if d.busy { "Working…" } else { d.mode.submit_label() },
+                    |view, window, cx| view.confirm_dialog(window, cx),
+                );
+                let body = self.machine_dialog_body(d, p, cx);
+                let description = match d.mode {
+                    MachineDialogMode::Remove => Some(format!(
+                        "{} — target {}",
+                        d.mode.description(),
+                        d.machine_target.clone().unwrap_or_default()
+                    )),
+                    _ => Some(d.mode.description().to_string()),
+                };
+                (
+                    "machine",
+                    d.mode.title().to_string(),
+                    description,
+                    body,
+                    footer,
+                    420.0,
+                )
+            }
+            DialogState::PaneDetails(d) => {
+                let body = self.pane_details_body(d, p);
+                (
+                    "pane-details",
+                    "Pane details".to_string(),
+                    Some(format!(
+                        "Internal identifiers and diagnostics for {}.",
+                        d.pane_id
+                    )),
+                    body,
+                    dialog_footer(p, cx, "dialog.pane-details", "Close", |view, window, cx| {
+                        view.cancel_dialog(window, cx)
+                    }),
+                    520.0,
+                )
+            }
+            DialogState::PaneMessage(d) => {
+                let agent_desc = d
+                    .agent
+                    .clone()
+                    .map(|a| format!("Delivered to the {a} agent via agent.prompt."))
+                    .unwrap_or_else(|| {
+                        "Sent to the pane as text followed by Enter.".to_string()
+                    });
+                let body = self.pane_message_body(d, p, cx);
+                let footer = dialog_footer(
+                    p,
+                    cx,
+                    "dialog.pane-message",
+                    if d.sending { "Sending…" } else { "Send" },
+                    |view, window, cx| view.confirm_dialog(window, cx),
+                );
+                (
+                    "pane-message",
+                    "Send message".to_string(),
+                    Some(agent_desc),
+                    body,
+                    footer,
+                    480.0,
+                )
+            }
+            DialogState::PaneCopy(d) => {
+                let body = self.pane_copy_body(d, p, cx);
+                let (candidates, _) = d.all_candidates();
+                let has_candidate = d.selected(&candidates).is_some();
+                let footer = if has_candidate {
+                    dialog_footer(
+                        p,
+                        cx,
+                        "dialog.pane-copy",
+                        "Copy",
+                        |view, _window, cx| view.copy_dialog_candidate(_window, cx),
+                    )
+                } else {
+                    div()
+                        .flex()
+                        .gap(px(8.0))
+                        .child(
+                            Button::new("dialog.pane-copy.cancel", "Cancel")
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Sm)
+                                .selector("dialog.pane-copy.cancel".to_string())
+                                .on_click(cx.listener(|view, _ev, window, cx| {
+                                    view.cancel_dialog(window, cx);
+                                }))
+                                .render(p, false, false),
+                        )
+                        .child(
+                            Button::new("dialog.pane-copy.copy", "Copy")
+                                .variant(ButtonVariant::Default)
+                                .size(ButtonSize::Sm)
+                                .disabled(true)
+                                .selector("dialog.pane-copy.copy".to_string())
+                                .render(p, false, false),
+                        )
+                        .into_any_element()
+                };
+                (
+                    "pane-copy",
+                    "Copy output".to_string(),
+                    Some(format!(
+                        "Pick a labeled range for {} and copy it with one action.",
+                        d.pane_id
+                    )),
+                    body,
+                    footer,
+                    560.0,
+                )
+            }
+            DialogState::Worktrees(d) => {
+                let body = self.worktrees_body(d, p, cx);
+                let footer = if d.confirm_remove.is_some() {
+                    div().into_any_element()
+                } else {
+                    dialog_footer(p, cx, "dialog.worktrees", "Close", |view, window, cx| {
+                        view.cancel_dialog(window, cx)
+                    })
+                };
+                (
+                    "worktrees",
+                    "Worktrees".to_string(),
+                    d.repo_name
+                        .clone()
+                        .map(|r| format!("Git worktrees of {r}.")),
+                    body,
+                    footer,
+                    560.0,
+                )
+            }
+            DialogState::Git(d) => {
+                let body = self.git_body(d, p, cx);
+                let footer = dialog_footer(
+                    p,
+                    cx,
+                    "dialog.git",
+                    "Commit",
+                    |view, window, cx| view.confirm_dialog(window, cx),
+                );
+                (
+                    "git",
+                    "Source Control".to_string(),
+                    None,
+                    body,
+                    footer,
+                    640.0,
+                )
+            }
+        }
+    }
+
+    /* --------------------- dialog bodies (#667) ------------------------ */
+
+    /// Labeled single-line field row — the active Tab field gets the
+    /// ring border (the TS `<Input>` focus ring analogue).
+    fn dialog_field_row(
+        &self,
+        p: &Palette,
+        id: &str,
+        label: &str,
+        value: &str,
+        index: usize,
+        placeholder: &str,
+    ) -> impl IntoElement {
+        let active = self.dialog_field == index;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(
+                div()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(if active { p.ring } else { p.border })
+                    .child(
+                        Input::new(SharedString::from(id.to_string()))
+                            .value(value.to_string())
+                            .placeholder(placeholder.to_string())
+                            .render(p),
+                    ),
+            )
+    }
+
+    /// `MachineDialog` body — add: label/target/session inputs;
+    /// rename: label input; remove: confirmation copy only.
+    fn machine_dialog_body(
+        &self,
+        d: &dialogs::MachineDialog,
+        p: &Palette,
+        _cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut body = div().flex().flex_col().gap(px(10.0));
+        match d.mode {
+            MachineDialogMode::Add => {
+                body = body
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.machine.label",
+                        "Label",
+                        &d.label,
+                        0,
+                        "Work laptop",
+                    ))
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.machine.target",
+                        "Target",
+                        &d.target,
+                        1,
+                        "user@host or ssh config alias",
+                    ))
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.machine.session",
+                        "Session (optional)",
+                        &d.session,
+                        2,
+                        "herdr session name",
+                    ));
+            }
+            MachineDialogMode::Rename => {
+                body = body.child(self.dialog_field_row(
+                    p,
+                    "dialog.machine.label",
+                    "Label",
+                    &d.label,
+                    0,
+                    "",
+                ));
+            }
+            MachineDialogMode::Remove => {
+                body = body.child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "Remove “{}”{}?",
+                            d.machine_label,
+                            d.machine_target
+                                .clone()
+                                .map(|t| format!(" ({t})"))
+                                .unwrap_or_default()
+                        )),
+                );
+            }
+        }
+        if let Some(error) = &d.error {
+            body = body.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(error.clone()),
+            );
+        }
+        body.into_any_element()
+    }
+
+    /// `PaneDetailsDialog` body — identity fields + process info +
+    /// agent explain scalars + recent output, each section degrading
+    /// independently like `usePaneDiagnostics`.
+    fn pane_details_body(
+        &self,
+        d: &dialogs::PaneDetailsDialog,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let info = &d.info;
+        let mut body = div()
+            .id("dialog.pane-details.scroll")
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(420.0))
+            .overflow_y_scroll();
+        let mut fields = div().flex().flex_col().gap(px(4.0));
+        let rows: Vec<(&str, String)> = vec![
+            ("workspace", info.workspace_id.clone().unwrap_or_default()),
+            ("tab", info.tab_id.clone().unwrap_or_default()),
+            ("pane", d.pane_id.clone()),
+            ("terminal", info.terminal_id.clone().unwrap_or_default()),
+            (
+                "title",
+                info.terminal_title_stripped
+                    .clone()
+                    .or_else(|| info.terminal_title.clone())
+                    .or_else(|| info.title.clone())
+                    .unwrap_or_default(),
+            ),
+            ("label", info.label.clone().unwrap_or_default()),
+            ("agent", info.agent.clone().unwrap_or_default()),
+            ("cwd", info.cwd.clone().unwrap_or_default()),
+            (
+                "foreground cwd",
+                info.foreground_cwd.clone().unwrap_or_default(),
+            ),
+            (
+                "agent session",
+                info.agent_session
+                    .as_ref()
+                    .map(|s| {
+                        format!(
+                            "{} {}",
+                            s.agent.clone().unwrap_or_default(),
+                            s.value.clone().unwrap_or_default()
+                        )
+                        .trim()
+                        .to_string()
+                    })
+                    .unwrap_or_default(),
+            ),
+            (
+                "scroll",
+                info.scroll
+                    .as_ref()
+                    .and_then(|s| s.offset_from_bottom.as_ref())
+                    .map(|n| format!("{n} rows above bottom"))
+                    .unwrap_or_default(),
+            ),
+        ];
+        for (label, value) in rows {
+            if value.is_empty() {
+                continue;
+            }
+            fields = fields.child(
+                div()
                     .flex()
                     .gap(px(8.0))
                     .child(
-                        Button::new("dialog.rename.cancel", "Cancel")
+                        div()
+                            .w(px(96.0))
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(label.to_string()),
+                    )
+                    .child(div().flex_1().text_size(px(12.0)).child(value)),
+            );
+        }
+        body = body.child(fields);
+        body = body.child(
+            div()
+                .text_size(px(11.0))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(p.muted_foreground)
+                .child("PROCESS"),
+        );
+        match (&d.process_info, &d.process_error) {
+            (_, Some(err)) => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("process info unavailable: {err}")),
+                );
+            }
+            (Some(info), None) => {
+                let mut any = false;
+                if let Some(ref shell) = info.shell_pid {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_family("Menlo")
+                            .child(format!("shell pid {shell}")),
+                    );
+                    any = true;
+                }
+                for proc in info.foreground_processes.as_deref().unwrap_or(&[]) {
+                    any = true;
+                    let detail = proc
+                        .cmdline
+                        .clone()
+                        .or_else(|| proc.argv.as_ref().map(|a| a.join(" ")))
+                        .or_else(|| proc.argv0.clone())
+                        .or_else(|| proc.name.clone())
+                        .unwrap_or_default();
+                    body = body.child(
+                        div()
+                            .flex()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .w(px(48.0))
+                                    .text_size(px(12.0))
+                                    .font_family("Menlo")
+                                    .text_color(p.muted_foreground)
+                                    .child(
+                                        proc.pid
+                                            .as_ref()
+                                            .map(|n| n.to_string())
+                                            .unwrap_or_default(),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(12.0))
+                                    .font_family("Menlo")
+                                    .child(detail),
+                            )
+                            .when_some(proc.cwd.clone(), |el, cwd| {
+                                el.child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(p.muted_foreground)
+                                        .child(cwd),
+                                )
+                            }),
+                    );
+                }
+                if !any {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("no process info"),
+                    );
+                }
+            }
+            (None, None) => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading…"),
+                );
+            }
+        }
+        if let Some(explain) = &d.explain {
+            if let Some(obj) = explain.as_object() {
+                let scalars: Vec<(&String, &serde_json::Value)> = obj
+                    .iter()
+                    .filter(|(_, v)| v.is_null() || v.is_string() || v.is_number() || v.is_boolean())
+                    .collect();
+                if !scalars.is_empty() {
+                    body = body.child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.muted_foreground)
+                            .child("AGENT"),
+                    );
+                    for (k, v) in scalars {
+                        let text = match v {
+                            serde_json::Value::Null => "null".to_string(),
+                            serde_json::Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        };
+                        body = body.child(
+                            div()
+                                .flex()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .w(px(96.0))
+                                        .text_size(px(11.0))
+                                        .font_family("Menlo")
+                                        .text_color(p.muted_foreground)
+                                        .child(k.clone()),
+                                )
+                                .child(div().flex_1().text_size(px(12.0)).child(text)),
+                        );
+                    }
+                }
+            }
+        }
+        if d.is_agent {
+            if let Some(output) = &d.recent_output {
+                body = body.child(
+                    div()
+                        .text_size(px(11.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "RECENT OUTPUT{}",
+                            if d.output_truncated { " (truncated)" } else { "" }
+                        )),
+                );
+                body = body.child(
+                    div()
+                        .id("dialog.pane-details.output")
+                        .max_h(px(120.0))
+                        .overflow_y_scroll()
+                        .text_size(px(11.0))
+                        .font_family("Menlo")
+                        .child(output.clone()),
+                );
+            }
+        }
+        body.into_any_element()
+    }
+
+    /// `PaneMessageDialog` body — the multiline text field + error.
+    fn pane_message_body(
+        &self,
+        d: &dialogs::PaneMessageDialog,
+        p: &Palette,
+        _cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut body = div().flex().flex_col().gap(px(10.0));
+        body = body.child(
+            div()
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(if self.dialog_field == 0 { p.ring } else { p.border })
+                .child(
+                    Input::new("dialog.pane-message.input")
+                        .value(d.text.clone())
+                        .placeholder(
+                            "Type a message… (Enter for newline, ⌘/Ctrl+Enter to send)".to_string(),
+                        )
+                        .render(p),
+                ),
+        );
+        if let Some(error) = &d.error {
+            body = body.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(error.clone()),
+            );
+        }
+        body.into_any_element()
+    }
+
+    /// `PaneCopyDialog` body — notes, candidate rows, pattern inputs,
+    /// clean toggle, preview, copy state.
+    fn pane_copy_body(
+        &self,
+        d: &dialogs::PaneCopyDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let (candidates, pattern_status) = d.all_candidates();
+        let selected = d.selected(&candidates).cloned();
+        let mut body = div()
+            .id("dialog.pane-copy.scroll")
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .max_h(px(460.0))
+            .overflow_y_scroll();
+        for note in &d.notes {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(note.clone()),
+            );
+        }
+        if d.pending {
+            body = body.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("Loading candidates…"),
+            );
+        }
+        if let Some(text) = pattern_status.text() {
+            body = body.child(
+                div()
+                    .id("dialog.pane-copy.pattern-status")
+                    .debug_selector(|| "dialog.pane-copy.pattern-status".to_string())
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(text),
+            );
+        }
+        if !candidates.is_empty() {
+            let mut list = div().flex().flex_col().gap(px(2.0));
+            for c in &candidates {
+                let is_sel = selected.as_ref().map(|s| s.id.as_str()) == Some(c.id.as_str());
+                let cid = c.id.clone();
+                list = list.child(
+                    div()
+                        .id(SharedString::from(format!("dialog.pane-copy.candidate.{cid}")))
+                        .debug_selector({
+                            let id = cid.clone();
+                            move || format!("dialog.pane-copy.candidate.{id}")
+                        })
+                        .rounded(px(6.0))
+                        .px(px(8.0))
+                        .py(px(6.0))
+                        .cursor_pointer()
+                        .when(is_sel, |el| el.bg(p.accent))
+                        .on_click(cx.listener({
+                            let cid = cid.clone();
+                            move |view, _ev, _win, cx| {
+                                if let Some(DialogState::PaneCopy(d)) = &mut view.dialog {
+                                    d.selected_id = Some(cid.clone());
+                                }
+                                cx.notify();
+                            }
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_size(px(12.0))
+                                        .font_weight(if is_sel {
+                                            gpui::FontWeight::MEDIUM
+                                        } else {
+                                            gpui::FontWeight::NORMAL
+                                        })
+                                        .child(c.label.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(p.muted_foreground)
+                                        .child(match c.source {
+                                            report_copy::CandidateSource::Transcript => "transcript",
+                                            report_copy::CandidateSource::AgentRead => "agent.read",
+                                            report_copy::CandidateSource::Scrollback => "scrollback",
+                                        }),
+                                )
+                                .when(c.estimate, |el| {
+                                    el.child(
+                                        Badge::new(
+                                            SharedString::from(format!("est.{cid}")),
+                                            "estimate",
+                                        )
+                                        .variant(BadgeVariant::Warning)
+                                        .size(ui_kit::primitives::BadgeSize::Sm)
+                                        .render(p),
+                                    )
+                                }),
+                        )
+                        .when(!c.notes.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(c.notes.join(" · ")),
+                            )
+                        }),
+                );
+            }
+            body = body.child(list);
+        }
+        body = body
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("CUSTOM RANGE (start / end regex)"),
+            )
+            .child(self.dialog_field_row(
+                p,
+                "dialog.pane-copy.start",
+                "Start pattern",
+                &d.start_pattern,
+                0,
+                "e.g. ^== RESULTS ==$",
+            ))
+            .child(self.dialog_field_row(
+                p,
+                "dialog.pane-copy.end",
+                "End pattern",
+                &d.end_pattern,
+                1,
+                "e.g. ^== DONE ==$",
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new(
+                            "dialog.pane-copy.clean",
+                            if d.clean { "Clean copy: on" } else { "Clean copy: off" },
+                        )
+                        .variant(if d.clean {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(d.clean)
+                        .selector("dialog.pane-copy.clean".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            if let Some(DialogState::PaneCopy(d)) = &mut view.dialog {
+                                d.clean = !d.clean;
+                            }
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                    )
+                    .when_some(selected.clone(), |el, c| {
+                        el.child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!(
+                                    "{} chars",
+                                    d.display_text(&c).chars().count()
+                                )),
+                        )
+                    }),
+            );
+        if let Some(c) = &selected {
+            let preview = d.display_text(c);
+            body = body.child(
+                div()
+                    .id("dialog.pane-copy.preview")
+                    .debug_selector(|| "dialog.pane-copy.preview".to_string())
+                    .max_h(px(140.0))
+                    .overflow_y_scroll()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border)
+                    .p(px(8.0))
+                    .font_family("Menlo")
+                    .text_size(px(11.0))
+                    .child(preview),
+            );
+        }
+        match &d.copy_state {
+            dialogs::CopyState::Idle => {}
+            dialogs::CopyState::Copied => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.success)
+                        .child("Copied to clipboard."),
+                );
+            }
+            dialogs::CopyState::Error(e) => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!("Copy failed: {e}")),
+                );
+            }
+        }
+        body.into_any_element()
+    }
+
+    /// `WorktreesSurface` body — list phase, entries with
+    /// open/remove, the create form, and the nested remove confirm.
+    fn worktrees_body(
+        &self,
+        d: &dialogs::WorktreesDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut body = div()
+            .id("dialog.worktrees.scroll")
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .max_h(px(460.0))
+            .overflow_y_scroll();
+        if let Some(err) = &d.error {
+            body = body.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(err.clone()),
+            );
+        }
+        if let Some(confirm) = &d.confirm_remove {
+            let title = dialogs::WorktreesDialog::entry_title(&confirm.entry);
+            let mut cbody = div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .child(format!("Remove worktree “{title}”?")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(confirm.entry.path.clone().unwrap_or_default()),
+                );
+            cbody = cbody.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new(
+                            "dialog.worktrees.force",
+                            if confirm.force { "Force: on" } else { "Force: off" },
+                        )
+                        .variant(if confirm.force {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(confirm.force)
+                        .selector("dialog.worktrees.force".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            if let Some(DialogState::Worktrees(d)) = &mut view.dialog {
+                                if let Some(c) = &mut d.confirm_remove {
+                                    c.force = !c.force;
+                                }
+                            }
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("delete even with uncommitted changes"),
+                    ),
+            );
+            cbody = cbody.child(
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("dialog.worktrees.confirm-cancel", "Cancel")
                             .variant(ButtonVariant::Ghost)
                             .size(ButtonSize::Sm)
-                            .selector("dialog.rename.cancel".to_string())
-                            .on_click(cx.listener(|view, _ev, window, cx| {
-                                view.cancel_dialog(window, cx);
+                            .selector("dialog.worktrees.confirm-cancel".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                if let Some(DialogState::Worktrees(d)) = &mut view.dialog {
+                                    d.confirm_remove = None;
+                                }
+                                cx.notify();
                             }))
                             .render(p, false, false),
                     )
                     .child(
-                        Button::new("dialog.rename.submit", "Rename")
-                            .variant(ButtonVariant::Default)
+                        Button::new("dialog.worktrees.confirm-remove", "Remove")
+                            .variant(ButtonVariant::Destructive)
                             .size(ButtonSize::Sm)
-                            .selector("dialog.rename.submit".to_string())
-                            .on_click(cx.listener(|view, _ev, window, cx| {
-                                view.confirm_dialog(window, cx);
+                            .disabled(d.busy.is_some())
+                            .selector("dialog.worktrees.confirm-remove".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.worktrees_confirm_remove(_win, cx);
                             }))
                             .render(p, false, false),
+                    ),
+            );
+            return cbody.into_any_element();
+        }
+        match d.phase {
+            dialogs::WorktreesPhase::Loading => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("Loading worktrees…"),
+                );
+            }
+            dialogs::WorktreesPhase::Failed => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!(
+                            "worktree.list failed: {}",
+                            d.list_error.clone().unwrap_or_default()
+                        )),
+                );
+            }
+            dialogs::WorktreesPhase::Ready => {
+                if d.list_params.is_none() {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("Not a git repository — no worktrees to list."),
                     );
-                div()
-                    .id("dialog.rename")
-                    .debug_selector(|| "dialog.rename".to_string())
-                    .track_focus(&self.dialog_focus)
-                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
-                        view.handle_dialog_key(event, window, cx);
-                    }))
-                    .size_full()
-                    .child(self.render_dialog_frame(
-                        p,
-                        "dialog.rename",
-                        &format!("Rename {kind}"),
-                        Some(format!("Shown in the {kind} list and tab strip.")),
-                        Input::new("dialog.rename.input")
-                            .value(value)
-                            .focused(true)
-                            .render(p)
-                            .debug_selector(|| "dialog.rename.input".to_string()),
-                        footer,
-                    ))
+                } else if d.entries.is_empty() {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("No worktrees found."),
+                    );
+                } else {
+                    for entry in d.entries.clone() {
+                        let title = dialogs::WorktreesDialog::entry_title(&entry);
+                        let removable = dialogs::WorktreesDialog::removable(&entry);
+                        let path = entry.path.clone().unwrap_or_default();
+                        let mut row = div()
+                            .id(SharedString::from(format!("dialog.worktrees.entry.{path}")))
+                            .debug_selector({
+                                let id = path.clone();
+                                move || format!("dialog.worktrees.entry.{id}")
+                            })
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(8.0))
+                            .py(px(6.0))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(p.border)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .child(title),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child(path.clone()),
+                                    ),
+                            );
+                        if let Some(params) = d.open_params(&entry) {
+                            let busy_key = format!("open:{path}");
+                            let is_busy = d.busy.as_deref() == Some(busy_key.as_str());
+                            row = row.child(
+                                Button::new(
+                                    SharedString::from(format!("dialog.worktrees.open.{path}")),
+                                    if entry.open_workspace_id.is_some() {
+                                        "Focus"
+                                    } else {
+                                        "Open"
+                                    },
+                                )
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Xs)
+                                .disabled(d.busy.is_some())
+                                .selector(SharedString::from(format!(
+                                    "dialog.worktrees.open.{path}"
+                                )))
+                                .on_click(cx.listener({
+                                    let params = params.clone();
+                                    let busy_key = busy_key.clone();
+                                    move |view, _ev, _win, cx| {
+                                        view.worktrees_open_entry(params.clone(), busy_key.clone(), cx);
+                                    }
+                                }))
+                                .render(p, is_busy, false),
+                            );
+                        }
+                        if removable {
+                            let entry_clone = entry.clone();
+                            row = row.child(
+                                Button::new(
+                                    SharedString::from(format!("dialog.worktrees.remove.{path}")),
+                                    "Remove…",
+                                )
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Xs)
+                                .disabled(d.busy.is_some())
+                                .selector(SharedString::from(format!(
+                                    "dialog.worktrees.remove.{path}"
+                                )))
+                                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                    if let Some(DialogState::Worktrees(d)) = &mut view.dialog {
+                                        d.confirm_remove = Some(
+                                            dialogs::WorktreeRemoveConfirm {
+                                                entry: entry_clone.clone(),
+                                                force: false,
+                                            },
+                                        );
+                                    }
+                                    cx.notify();
+                                }))
+                                .render(p, false, false),
+                            );
+                        }
+                        body = body.child(row);
+                    }
+                }
             }
         }
+        if !d.branch.is_empty() || !d.base.is_empty() || !d.label.is_empty() || d.phase == dialogs::WorktreesPhase::Ready {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("NEW WORKTREE"),
+            );
+            body = body
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.worktrees.branch",
+                    "Branch (optional)",
+                    &d.branch,
+                    0,
+                    "new-branch",
+                ))
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.worktrees.base",
+                    "Base (optional)",
+                    &d.base,
+                    1,
+                    "main",
+                ))
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.worktrees.label",
+                    "Label (optional)",
+                    &d.label,
+                    2,
+                    "My worktree",
+                ))
+                .child(
+                    Button::new("dialog.worktrees.create", "Create worktree")
+                        .variant(ButtonVariant::Default)
+                        .size(ButtonSize::Sm)
+                        .disabled(d.create_disabled())
+                        .selector("dialog.worktrees.create".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.worktrees_create(cx);
+                        }))
+                        .render(p, false, false),
+                );
+        }
+        body.into_any_element()
     }
+
+    /// `GitSurface` changes+commit body — status line, grouped file
+    /// list with stage/unstage, selected-file diff, commit form.
+    /// History/compare/sync/PR sections are a documented remainder.
+    fn git_body(
+        &self,
+        d: &dialogs::GitDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut body = div()
+            .id("dialog.git.scroll")
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .max_h(px(480.0))
+            .overflow_y_scroll();
+        if let Some(err) = &d.mutation.error {
+            body = body.child(
+                div()
+                    .id("dialog.git.error")
+                    .debug_selector(|| "dialog.git.error".to_string())
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(err.clone()),
+            );
+        }
+        if let Some(notice) = &d.mutation.notice {
+            body = body.child(
+                div()
+                    .id("dialog.git.notice")
+                    .debug_selector(|| "dialog.git.notice".to_string())
+                    .text_size(px(12.0))
+                    .text_color(p.success)
+                    .child(notice.clone()),
+            );
+        }
+        body = body.child(
+            div()
+                .text_size(px(11.0))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(p.muted_foreground)
+                .child("STATUS"),
+        );
+        match &d.status {
+            GitStatusState::Loading => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading…"),
+                );
+            }
+            GitStatusState::Ready(s) => {
+                let mut line = if s.branch.name.is_empty() {
+                    "(detached)".to_string()
+                } else {
+                    s.branch.name.clone()
+                };
+                if let (Some(ahead), Some(behind)) = (s.branch.ahead, s.branch.behind) {
+                    if ahead != 0.0 || behind != 0.0 {
+                        line.push_str(&format!(" · ↑{ahead} ↓{behind}"));
+                    }
+                }
+                if let Some(up) = &s.branch.upstream {
+                    line.push_str(&format!(" · {up}"));
+                }
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_family("Menlo")
+                        .child(line),
+                );
+                let counts = format!(
+                    "{} staged · {} unstaged · {} untracked · {} conflicted",
+                    s.changes.staged, s.changes.unstaged, s.changes.untracked, s.changes.conflicted
+                );
+                body = body.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(counts),
+                );
+                if s.linked_worktree() {
+                    body = body.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("linked worktree"),
+                    );
+                }
+            }
+            GitStatusState::Unavailable { reason, detail } => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("{}: {detail}", reason.label())),
+                );
+            }
+            GitStatusState::RepoError { code, detail } => {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("{}: {detail}", git::repo_error_label(code))),
+                );
+            }
+        }
+        let files_supported = d.supports("files");
+        if files_supported != Some(true) {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(match &d.cap {
+                        GitCapState::Probing => "probing git plugin capability…".to_string(),
+                        GitCapState::Failed => {
+                            "git plugin unavailable — install/enable herdr-plugins.git".to_string()
+                        }
+                        GitCapState::Ready(_) => {
+                            "git plugin does not advertise the files command".to_string()
+                        }
+                    }),
+            );
+        }
+        if files_supported == Some(true) {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("CHANGES"),
+            );
+            match &d.files {
+                GitFilesState::Idle | GitFilesState::Loading => {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("loading files…"),
+                    );
+                }
+                GitFilesState::Error(e) => {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.destructive)
+                            .child(format!("files unavailable: {e}")),
+                    );
+                }
+                GitFilesState::Ready(files) => {
+                    if files.files.is_empty() {
+                        body = body.child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .child("No changes"),
+                        );
+                    } else {
+                        let can_stage = d.supports_mutation("stage");
+                        let can_unstage = d.supports_mutation("unstage");
+                        if can_stage == Some(true) || can_unstage == Some(true) {
+                            let mut bar = div().flex().gap(px(6.0));
+                            if can_stage == Some(true) {
+                                bar = bar.child(
+                                    Button::new("dialog.git.stage-all", "Stage all")
+                                        .variant(ButtonVariant::Outline)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(d.mutation.busy)
+                                        .selector("dialog.git.stage-all".to_string())
+                                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                                            view.git_stage_paths(true, vec![], false);
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                );
+                            }
+                            if can_unstage == Some(true) {
+                                bar = bar.child(
+                                    Button::new("dialog.git.unstage-all", "Unstage all")
+                                        .variant(ButtonVariant::Outline)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(d.mutation.busy)
+                                        .selector("dialog.git.unstage-all".to_string())
+                                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                                            view.git_stage_paths(true, vec![], true);
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                );
+                            }
+                            body = body.child(bar);
+                        }
+                        for group in git::FileGroup::ORDER {
+                            let entries: Vec<&git::GitFileEntry> = files
+                                .files
+                                .iter()
+                                .filter(|f| f.group() == group)
+                                .collect();
+                            if entries.is_empty() {
+                                continue;
+                            }
+                            body = body.child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("{} ({})", group.label(), entries.len())),
+                            );
+                            for entry in entries {
+                                let selected =
+                                    d.selected_path.as_deref() == Some(entry.path.as_str());
+                                let path = entry.path.clone();
+                                let mut row = div()
+                                    .id(SharedString::from(format!("dialog.git.file.{path}")))
+                                    .debug_selector({
+                                        let id = path.clone();
+                                        move || format!("dialog.git.file.{id}")
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .px(px(6.0))
+                                    .py(px(4.0))
+                                    .rounded(px(6.0))
+                                    .cursor_pointer()
+                                    .when(selected, |el| el.bg(p.accent))
+                                    .on_click(cx.listener({
+                                        let path = path.clone();
+                                        move |view, _ev, _win, cx| {
+                                            view.git_select_file(path.clone(), cx);
+                                        }
+                                    }))
+                                    .child(
+                                        div()
+                                            .w(px(28.0))
+                                            .text_size(px(11.0))
+                                            .font_family("Menlo")
+                                            .text_color(p.muted_foreground)
+                                            .child(entry.status_letters()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .text_size(px(12.0))
+                                            .font_family("Menlo")
+                                            .child(entry.label()),
+                                    );
+                                if group != git::FileGroup::Conflicted
+                                    && group != git::FileGroup::Staged
+                                    && d.supports_mutation("stage") == Some(true)
+                                {
+                                    let fpath = path.clone();
+                                    row = row.child(
+                                        Button::new(
+                                            SharedString::from(format!("dialog.git.stage.{path}")),
+                                            "+",
+                                        )
+                                        .variant(ButtonVariant::Ghost)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(d.mutation.busy)
+                                        .selector(SharedString::from(format!(
+                                            "dialog.git.stage.{path}"
+                                        )))
+                                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                            view.git_stage_paths(false, vec![fpath.clone()], false);
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                    );
+                                }
+                                if group == git::FileGroup::Staged
+                                    && d.supports_mutation("unstage") == Some(true)
+                                {
+                                    let fpath = path.clone();
+                                    row = row.child(
+                                        Button::new(
+                                            SharedString::from(format!("dialog.git.unstage.{path}")),
+                                            "−",
+                                        )
+                                        .variant(ButtonVariant::Ghost)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(d.mutation.busy)
+                                        .selector(SharedString::from(format!(
+                                            "dialog.git.unstage.{path}"
+                                        )))
+                                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                            view.git_stage_paths(false, vec![fpath.clone()], true);
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                    );
+                                }
+                                body = body.child(row);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if d.supports("diff") == Some(true) {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("DIFF"),
+            );
+            if d.selected_path.is_none() {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("Select a file to preview its diff."),
+                );
+            } else {
+                body = body.child(
+                    div()
+                        .flex()
+                        .gap(px(4.0))
+                        .child(
+                            Button::new(
+                                "dialog.git.scope-unstaged",
+                                if d.diff_staged { "Unstaged" } else { "Unstaged ✓" },
+                            )
+                            .variant(if !d.diff_staged {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Xs)
+                            .pressed(!d.diff_staged)
+                            .selector("dialog.git.scope-unstaged".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.git_toggle_diff_scope(false, cx);
+                            }))
+                            .render(p, false, false),
+                        )
+                        .child(
+                            Button::new(
+                                "dialog.git.scope-staged",
+                                if d.diff_staged { "Staged ✓" } else { "Staged" },
+                            )
+                            .variant(if d.diff_staged {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Xs)
+                            .pressed(d.diff_staged)
+                            .selector("dialog.git.scope-staged".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.git_toggle_diff_scope(true, cx);
+                            }))
+                            .render(p, false, false),
+                        ),
+                );
+                match &d.diff {
+                    GitDiffState::Idle | GitDiffState::Loading => {
+                        body = body.child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .child("loading diff…"),
+                        );
+                    }
+                    GitDiffState::Error(e) => {
+                        body = body.child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.destructive)
+                                .child(format!("diff unavailable: {e}")),
+                        );
+                    }
+                    GitDiffState::Ready(diff) => {
+                        body = body.child(
+                            div()
+                                .id("dialog.git.diff")
+                                .debug_selector(|| "dialog.git.diff".to_string())
+                                .max_h(px(160.0))
+                                .overflow_y_scroll()
+                                .rounded(px(6.0))
+                                .border_1()
+                                .border_color(p.border)
+                                .p(px(8.0))
+                                .font_family("Menlo")
+                                .text_size(px(11.0))
+                                .child(if diff.text.is_empty() {
+                                    "(empty diff)".to_string()
+                                } else {
+                                    diff.text.clone()
+                                }),
+                        );
+                    }
+                }
+            }
+        }
+        if d.supports_mutation("commit") == Some(true) {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("COMMIT"),
+            );
+            body = body
+                .child(
+                    div()
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(if self.dialog_field == 0 { p.ring } else { p.border })
+                        .child(
+                            Input::new("dialog.git.message")
+                                .value(d.message.clone())
+                                .placeholder(
+                                    "Commit message (⌘/Ctrl+Enter to commit)".to_string(),
+                                )
+                                .render(p),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            Button::new(
+                                "dialog.git.allow-empty",
+                                if d.allow_empty {
+                                    "Allow empty: on"
+                                } else {
+                                    "Allow empty: off"
+                                },
+                            )
+                            .variant(if d.allow_empty {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Xs)
+                            .pressed(d.allow_empty)
+                            .selector("dialog.git.allow-empty".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                    d.allow_empty = !d.allow_empty;
+                                }
+                                cx.notify();
+                            }))
+                            .render(p, false, false),
+                        )
+                        .child(
+                            Button::new("dialog.git.refresh", "Refresh")
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Xs)
+                                .selector("dialog.git.refresh".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.git_refresh(cx);
+                                }))
+                                .render(p, false, false),
+                        ),
+                );
+        }
+        body.into_any_element()
+    }
+
+    /* ------------------- dialog action helpers (#667) ------------------ */
+
+    /// Select a file in the git dialog — sets the selection + scope
+    /// and issues the diff fetch (the TS `setSelected` + effect).
+    fn git_select_file(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        d.selected_path = Some(path.clone());
+        d.diff = GitDiffState::Loading;
+        let machine = d.machine.clone();
+        let pane_id = d.pane_id.clone();
+        let staged = d.diff_staged;
+        self.issue_git_diff(&machine, &pane_id, staged, Some(path));
+        cx.notify();
+    }
+
+    /// Staged/unstaged scope toggle — refetches the current selection.
+    fn git_toggle_diff_scope(&mut self, staged: bool, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.diff_staged == staged {
+            return;
+        }
+        d.diff_staged = staged;
+        d.diff = GitDiffState::Loading;
+        let machine = d.machine.clone();
+        let pane_id = d.pane_id.clone();
+        let path = d.selected_path.clone();
+        self.issue_git_diff(&machine, &pane_id, staged, path);
+        cx.notify();
+    }
+
+    /// Manual refresh — status + files refetch (`refreshKey` bump).
+    fn git_refresh(&mut self, cx: &mut Context<Self>) {
+        let targets = match &mut self.dialog {
+            Some(DialogState::Git(d)) => {
+                d.refresh_key += 1;
+                d.status = GitStatusState::Loading;
+                if matches!(d.files, GitFilesState::Ready(_)) {
+                    d.files = GitFilesState::Loading;
+                }
+                Some((
+                    d.machine.clone(),
+                    d.pane_id.clone(),
+                    d.supports("files") == Some(true),
+                ))
+            }
+            _ => None,
+        };
+        if let Some((machine, pane_id, files)) = targets {
+            self.issue_git_status(&machine, &pane_id);
+            if files {
+                self.issue_git_files(&machine, &pane_id);
+            }
+        }
+        cx.notify();
+    }
+
+    /// `openEntry` — `worktree.open` with the entry params; the busy
+    /// key clears when the result lands.
+    fn worktrees_open_entry(&mut self, params: serde_json::Value, busy: String, cx: &mut Context<Self>) {
+        let Some(DialogState::Worktrees(d)) = &self.dialog else {
+            return;
+        };
+        let machine = d.machine.clone();
+        let _ = cx;
+        self.worktrees_action(busy, machine, "worktree.open", params, DialogRequest::WorktreesOpen);
+    }
+
+    /// `createWorktree` — optional branch/base/label + focus.
+    fn worktrees_create(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Worktrees(d)) = &self.dialog else {
+            return;
+        };
+        let Some(params) = d.create_params() else {
+            return;
+        };
+        let machine = d.machine.clone();
+        let _ = cx;
+        self.worktrees_action(
+            "create".to_string(),
+            machine,
+            "worktree.create",
+            params,
+            DialogRequest::WorktreesCreate,
+        );
+    }
+
+    /// Confirmed `removeEntry` — `worktree.remove` on the entry's
+    /// `open_workspace_id` with the force toggle.
+    fn worktrees_confirm_remove(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(DialogState::Worktrees(d)) = &self.dialog else {
+            return;
+        };
+        let Some(confirm) = d.confirm_remove.clone() else {
+            return;
+        };
+        let Some(params) = d.remove_params(&confirm) else {
+            return;
+        };
+        let machine = d.machine.clone();
+        let _ = window;
+        let _ = cx;
+        self.worktrees_action(
+            format!("remove:{}", confirm.entry.path.clone().unwrap_or_default()),
+            machine,
+            "worktree.remove",
+            params,
+            DialogRequest::WorktreesRemove,
+        );
+    }
+}
+
+/// Standard dialog footer — Cancel (always `cancel_dialog`) plus a
+/// primary action routed through `on_submit`. Shared by every
+/// `DialogState` variant that ends in a submit/close pair.
+fn dialog_footer<F>(
+    p: &Palette,
+    cx: &mut Context<AppView>,
+    id: &str,
+    label: &'static str,
+    on_submit: F,
+) -> gpui::AnyElement
+where
+    F: Fn(&mut AppView, &mut Window, &mut Context<AppView>) + Send + Sync + 'static,
+{
+    div()
+        .flex()
+        .gap(px(8.0))
+        .child(
+            Button::new(SharedString::from(format!("{id}.cancel")), "Cancel")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .selector(SharedString::from(format!("{id}.cancel")))
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.cancel_dialog(window, cx);
+                }))
+                .render(p, false, false),
+        )
+        .child(
+            Button::new(SharedString::from(format!("{id}.submit")), label)
+                .variant(ButtonVariant::Default)
+                .size(ButtonSize::Sm)
+                .selector(SharedString::from(format!("{id}.submit")))
+                .on_click(cx.listener(move |view, _ev, window, cx| {
+                    on_submit(view, window, cx);
+                }))
+                .render(p, false, false),
+        )
+        .into_any_element()
 }
 
 /// One footer hint group: `Kbd` chips + a muted label (KbdGroup in
