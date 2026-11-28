@@ -53,12 +53,23 @@ pub struct RpcResultFrame {
     pub machine: String,
     pub ok: bool,
     pub result: Option<Value>,
+    /// `error: {code, message, fields?}` payload on failure — plugin
+    /// boundary failures carry the bounded contract extras here
+    /// (issue #257); `None` on success.
+    pub error: Option<Value>,
+}
+
+impl RpcResultFrame {
     /// `error.code` on failure — the plugin-boundary vocabulary
-    /// (`plugin_*`, `machine_unavailable`, …) plugin surfaces classify
-    /// on (issue #538/#667).
-    pub error_code: Option<String>,
+    /// (`plugin_*`, `machine_unavailable`, …) surfaces classify on.
+    pub fn error_code(&self) -> Option<&str> {
+        self.error.as_ref()?.get("code")?.as_str()
+    }
+
     /// `error.message` on failure — rendered verbatim as detail.
-    pub error_message: Option<String>,
+    pub fn error_message(&self) -> Option<&str> {
+        self.error.as_ref()?.get("message")?.as_str()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -501,26 +512,25 @@ impl BridgeHost {
             "rpc_result" => {
                 // Queue every result for view-side consumers (the
                 // worktree branch index correlates on `id`, issue
-                // #657); failed ones also surface as machine errors.
+                // #657; the plugin panel on `plg-` ids, issue #668);
+                // failed ones also surface as machine errors — except
+                // plugin-scoped requests, whose failures are surface
+                // data for the plugin panel, not machine health.
+                let id = v
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 self.rpc_results.push_back(RpcResultFrame {
-                    id: v
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string(),
+                    id: id.clone(),
                     machine: machine.clone(),
                     ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
                     result: v.get("result").cloned(),
-                    error_code: v
-                        .pointer("/error/code")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    error_message: v
-                        .pointer("/error/message")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
+                    error: v.get("error").cloned(),
                 });
-                if v.get("ok").and_then(Value::as_bool) == Some(false) {
+                if v.get("ok").and_then(Value::as_bool) == Some(false)
+                    && !id.starts_with(crate::plugins::PLUGIN_ID_PREFIX)
+                {
                     let msg = v
                         .pointer("/error/message")
                         .and_then(Value::as_str)

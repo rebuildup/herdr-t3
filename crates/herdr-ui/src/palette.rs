@@ -6,11 +6,11 @@
 //!
 //! Honesty boundary: the TS palette also exposes plugin right-panel
 //! surfaces (Source Control, Projects, Automations, …) and an "Open
-//! settings" entry. Those surfaces do not exist in the GPUI host yet
-//! (dialogs/settings are follow-up tickets on #645), so no action is
-//! emitted for them — the palette never advertises a command it cannot
-//! run. The worktree branch index (`useWorkspaceBranchIndex`) is also
-//! The worktree branch index (`src/shell/worktrees.ts`) IS ported on
+//! settings" entry. Settings is ported (#657); the per-plugin surfaces
+//! are not — the GPUI host exposes the generic Plugins panel instead
+//! (`panel-plugins`, issue #668), which probes `plugin_list` and
+//! invokes `plugin_call` commands through the ADR-0011 boundary only.
+//! The worktree branch index (`useWorkspaceBranchIndex`) IS ported on
 //! issue #657 (`worktrees.rs`); workspace keywords now include the
 //! resolved branch when present.
 
@@ -186,6 +186,11 @@ pub enum PaletteCommand {
     SelectMachine { machine: String },
     /// `setAppearanceMode(mode)`.
     SetAppearance { mode: AppearanceMode },
+    /// `panel-*` rows in CommandMenu.tsx open plugin right-panel
+    /// surfaces; the GPUI host's generic plugin browser (issue #668)
+    /// is the `panel-plugins` equivalent — one docked panel listing
+    /// the probed plugins and their `plugin_call` commands.
+    OpenPlugins,
 }
 
 /// One palette row — `PaletteAction` minus the React `icon` (the GPUI
@@ -340,8 +345,21 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
         let workspace_id = content.workspace_id.clone().unwrap_or_default();
         let focused = focused_pane_id(model);
 
-        // Plugin right-panel surfaces (panel-git … panel-mcp) are not
-        // ported — no actions emitted (see module docs).
+        // Plugin right-panel surfaces (`panel-git` … `panel-mcp` in
+        // CommandMenu.tsx): the TS palette opens one docked surface
+        // per plugin contract. The GPUI host lands them all in the
+        // generic Plugins panel — probed `plugin_list` entries plus
+        // `plugin_call` command invocation (issue #668).
+        let mut plugins_row = action(
+            "panel-plugins",
+            "Plugins",
+            PaletteGroup::Actions,
+            "plugins extensions panel plugin surfaces plugin_list plugin_call",
+            PaletteCommand::OpenPlugins,
+        );
+        plugins_row.drill_in = true;
+        list.push(plugins_row);
+
         // `refocusPane: true` rows — the TS CommandMenu marks every
         // action that can move keyboard focus to a (new) pane.
         let mut new_tab = action(

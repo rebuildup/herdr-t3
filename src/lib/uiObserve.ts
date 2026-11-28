@@ -25,6 +25,17 @@ export interface UiState {
 type ScrollProbe = () => number | null;
 const scrollProbes = new Map<string, ScrollProbe>();
 
+/**
+ * Upper bound on the snapshot RPC inside observe() (issue #649). The route
+ * and selection answers are captured synchronously before this await, so a
+ * stalled `session.snapshot` round-trip must not hold the whole observation
+ * hostage: past this bound the RPC-dependent fields (scroll offsets,
+ * focused ids) come back absent while route/selection/sidebar/theme still
+ * report. The probe deadline is 10s; 2.5s leaves the poll loop several
+ * full observations inside it even when every RPC is slow.
+ */
+const SNAPSHOT_RPC_BOUND_MS = 2_500;
+
 /** PaneTerminal registers its live engine's scroll position here. */
 export function registerTerminalScrollProbe(key: string, probe: ScrollProbe): () => void {
   scrollProbes.set(key, probe);
@@ -55,10 +66,18 @@ export async function observeUi(): Promise<UiState> {
   // snapshot's pane.scroll.offset_from_bottom; fall back to local probes
   // only when the RPC is unavailable.
   try {
-    const res = (await rpc("session.snapshot", {}, LOCAL_MACHINE)) as
-      | { snapshot?: SessionSnapshot }
-      | SessionSnapshot;
-    const snap = (res as { snapshot?: SessionSnapshot }).snapshot ?? (res as SessionSnapshot);
+    // Bounded wait (issue #649): `rpc` single-flights identical read-only
+    // calls, so a slow in-flight snapshot would otherwise stall every
+    // observe() behind it — the soak showed observe() hanging past the
+    // 10s probe deadline while the route had already changed. Racing (not
+    // cancelling) keeps the shared RPC alive for its other waiters.
+    const res = (await Promise.race([
+      rpc("session.snapshot", {}, LOCAL_MACHINE) as Promise<
+        { snapshot?: SessionSnapshot } | SessionSnapshot
+      >,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), SNAPSHOT_RPC_BOUND_MS)),
+    ])) as { snapshot?: SessionSnapshot } | SessionSnapshot | null;
+    const snap = res === null ? null : ((res as { snapshot?: SessionSnapshot }).snapshot ?? (res as SessionSnapshot));
     focusedTabId = snap?.focused_tab_id ?? null;
     focusedPaneId = snap?.focused_pane_id ?? null;
     for (const pane of snap?.panes ?? []) {

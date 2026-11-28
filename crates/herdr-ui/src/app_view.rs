@@ -52,7 +52,7 @@ use ui_kit::{
     tokens::{self, Palette},
 };
 
-use crate::bridge_host::{BridgeHost, TerminalInbound};
+use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitDiffState, GitFilesState, MachineAction, MachineDialogMode,
     PaneCopyDialog, RenameKind, RenameTarget,
@@ -67,6 +67,9 @@ use crate::pane_terminal::{
     create_terminal_view, pane_client_id, surface_colors, PaneIo, PaneLink, PaneTerminal,
 };
 use crate::persist;
+use crate::plugins::{
+    self, CallState, CapabilityState, PluginEntry, PluginPanel, PluginVerdict, ProbeState,
+};
 use crate::report_copy::{self, ScrollbackInput};
 use crate::settings::{AppSettings, NotificationPosition, SettingsSection, SettingsTextField};
 use crate::shortcuts::{self, Mods};
@@ -89,6 +92,11 @@ pub struct FixtureData {
     /// the platform config dir, so headless tests never read or write
     /// the developer's real `ui-state.json`.
     pub persist_dir: Option<std::path::PathBuf>,
+    /// Client frames the plugin panel issued (`plugin_list` /
+    /// `plugin_call`, issue #668) — fixture mounts record them here
+    /// instead of sending them to a hub; tests answer through
+    /// [`AppView::inject_plugin_result`].
+    pub plugin_requests: Vec<serde_json::Value>,
 }
 
 /// Where shell data comes from.
@@ -199,6 +207,13 @@ pub struct AppView {
     pending_refocus: bool,
     /// Set once the root focus handle has been claimed.
     root_focused: bool,
+    /// Plugin right-panel state (`plugins.rs`, issue #668): per-machine
+    /// `plugin_list` probes, per-plugin capability documents and
+    /// `plugin_call` results — all through the ADR-0011 boundary.
+    plugins: PluginPanel,
+    /// Whether the docked Plugins panel is visible (palette
+    /// `panel-plugins` row / topbar toggle).
+    plugin_panel_open: bool,
 }
 
 /// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
@@ -311,6 +326,8 @@ impl AppView {
             dialog_field: 0,
             pending_refocus: false,
             worktrees: WorktreeIndex::new(),
+            plugins: PluginPanel::new(),
+            plugin_panel_open: false,
             root_focused: false,
             persist_path: None,
         };
@@ -500,6 +517,7 @@ impl AppView {
             (changed, inbound, rpc_results)
         };
         let mut rpc_index_changed = false;
+        let mut plugin_changed = false;
         for result in rpc_results {
             // Dialog-suite correlation first — a consumed id never
             // reaches the worktree index (its own `pending` map would
@@ -517,6 +535,15 @@ impl AppView {
                     rpc_index_changed |= self.worktrees.handle_result(&result.id, payload);
                 }
             }
+            // Plugin panel correlation (issue #668): `plg-` request ids
+            // resolve probe/capability/call state; unknown ids are
+            // ignored inside.
+            plugin_changed |= self.plugins.handle_result(
+                &result.id,
+                result.ok,
+                result.result.as_ref(),
+                result.error.as_ref(),
+            );
         }
         if changed || rpc_index_changed {
             self.rebuild_model();
@@ -541,7 +568,7 @@ impl AppView {
                 host.tick(self.last_memory_tick.elapsed().as_millis() as u64);
             }
         }
-        changed || io_changed
+        changed || io_changed || plugin_changed
     }
 
     /// Route drained [`TerminalInbound`] frames to the mounted pane
@@ -1092,6 +1119,231 @@ impl AppView {
         }
     }
 
+    /* ------------------- plugin panel (issue #668) --------------------- */
+
+    /// Machine the plugin panel probes — the content machine when a
+    /// workspace is shown, else the tracked selection (same rule as
+    /// `palette_machine`; the TS surfaces take the routed machine).
+    fn plugin_machine(&self) -> String {
+        self.model
+            .content
+            .as_ref()
+            .map(|c| c.machine.clone())
+            .unwrap_or_else(|| self.selected_machine.clone())
+    }
+
+    /// Machine display label from the bridge's machine list.
+    fn machine_label(&self, machine: &str) -> String {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        machines
+            .iter()
+            .find(|m| m.id.as_deref() == Some(machine))
+            .and_then(|m| m.label.clone())
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| machine.to_string())
+    }
+
+    /// The machine's reported herdr version (`MachineInfo.version`) —
+    /// skew checks treat absent as unknown, never as compatible-by-
+    /// default beyond `plugin_herdr_skew`'s own rule.
+    fn machine_version(&self, machine: &str) -> Option<String> {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        machines
+            .iter()
+            .find(|m| m.id.as_deref() == Some(machine))
+            .and_then(|m| m.version.clone())
+    }
+
+    /// Route one plugin-panel client frame: live hosts go through the
+    /// hub's codec-guarded `send_client_frame`; fixtures record the
+    /// request for tests (`FixtureData::plugin_requests`).
+    fn issue_plugin_frame(&mut self, frame: serde_json::Value) {
+        match &mut self.data {
+            DataSource::Live(bridge) => {
+                let _ = bridge.send_client_frame(frame);
+            }
+            DataSource::Fixture(f) => f.plugin_requests.push(frame),
+        }
+    }
+
+    /// Issue whatever the panel currently needs — a `plugin_list`
+    /// probe for the shown machine. Runs every render; the panel's
+    /// state machine makes it a cheap no-op while loading/ready.
+    fn sync_plugins(&mut self) {
+        if !self.plugin_panel_open {
+            return;
+        }
+        let machine = self.plugin_machine();
+        if !self.plugins.needs_probe(&machine) {
+            return;
+        }
+        if let Some(frame) = self.plugins.begin_probe(&machine) {
+            self.issue_plugin_frame(frame);
+        }
+    }
+
+    /// Palette `panel-plugins` row + topbar toggle: open the docked
+    /// panel and (re)probe when the shown machine has no result yet.
+    pub fn open_plugins(&mut self, cx: &mut Context<Self>) {
+        self.plugin_panel_open = true;
+        self.sync_plugins();
+        cx.notify();
+    }
+
+    pub fn toggle_plugins(&mut self, cx: &mut Context<Self>) {
+        self.plugin_panel_open = !self.plugin_panel_open;
+        if self.plugin_panel_open {
+            self.sync_plugins();
+        }
+        cx.notify();
+    }
+
+    pub fn close_plugins(&mut self, cx: &mut Context<Self>) {
+        self.plugin_panel_open = false;
+        cx.notify();
+    }
+
+    /// Panel refresh: reset the shown machine's probe and re-issue
+    /// immediately (the bridge's 30 s discovery TTL still applies
+    /// server-side — this is the user's explicit re-probe).
+    pub fn refresh_plugins(&mut self, cx: &mut Context<Self>) {
+        let machine = self.plugin_machine();
+        self.plugins.reset_probe(&machine);
+        self.sync_plugins();
+        cx.notify();
+    }
+
+    /// Plugin row expand/collapse; expanding into an unfetched plugin
+    /// issues the `capability` meta-command (`plugin_call`).
+    pub fn toggle_plugin_expand(&mut self, plugin_id: String, cx: &mut Context<Self>) {
+        let machine = self.plugin_machine();
+        if let Some(frame) = self.plugins.toggle_expand(&machine, &plugin_id) {
+            self.issue_plugin_frame(frame);
+        }
+        cx.notify();
+    }
+
+    /// Run one advertised plugin command — `plugin_call` with no args.
+    /// Commands needing arguments answer `usage`/contract errors,
+    /// surfaced verbatim in the panel.
+    pub fn run_plugin_command(&mut self, plugin_id: String, command: String, cx: &mut Context<Self>) {
+        let machine = self.plugin_machine();
+        if let Some(frame) = self.plugins.begin_call(&machine, &plugin_id, &command) {
+            self.issue_plugin_frame(frame);
+        }
+        cx.notify();
+    }
+
+    /* -------- plugin panel test/diagnostic accessors (issue #668) ---- */
+
+    /// Whether the docked Plugins panel is visible.
+    pub fn plugin_panel_open(&self) -> bool {
+        self.plugin_panel_open
+    }
+
+    /// Probe state kind for `machine` — `"idle"`/`"loading"`/
+    /// `"ready"`/`"failed"` (tests assert degradation states).
+    pub fn plugin_probe_kind(&self, machine: &str) -> &'static str {
+        match self.plugins.probe(machine) {
+            None | Some(ProbeState::Idle) => "idle",
+            Some(ProbeState::Loading) => "loading",
+            Some(ProbeState::Ready(_)) => "ready",
+            Some(ProbeState::Failed { .. }) => "failed",
+        }
+    }
+
+    /// Probed plugin entries for `machine` (empty unless ready).
+    pub fn plugin_entries(&self, machine: &str) -> Vec<PluginEntry> {
+        match self.plugins.probe(machine) {
+            Some(ProbeState::Ready(entries)) => entries.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The status verdict the panel renders for one plugin —
+    /// disabled/platform/skew honesty (issue #668).
+    pub fn plugin_verdict(&self, machine: &str, plugin_id: &str) -> Option<PluginVerdict> {
+        let entry = self
+            .plugin_entries(machine)
+            .into_iter()
+            .find(|e| e.plugin_id == plugin_id)?;
+        let host_platform = (machine == LOCAL_MACHINE).then(|| plugins::local_platform_id());
+        Some(plugins::plugin_verdict(
+            &entry,
+            self.machine_version(machine).as_deref(),
+            host_platform,
+        ))
+    }
+
+    /// Capability state kind for one plugin — `"none"`/`"loading"`/
+    /// `"ready"`/`"failed"`.
+    pub fn plugin_capability_kind(&self, machine: &str, plugin_id: &str) -> &'static str {
+        match self.plugins.capability(machine, plugin_id) {
+            None => "none",
+            Some(CapabilityState::Loading) => "loading",
+            Some(CapabilityState::Ready(_)) => "ready",
+            Some(CapabilityState::Failed { .. }) => "failed",
+        }
+    }
+
+    /// Command names the plugin's capability document advertises.
+    pub fn plugin_commands(&self, machine: &str, plugin_id: &str) -> Vec<String> {
+        match self.plugins.capability(machine, plugin_id) {
+            Some(CapabilityState::Ready(info)) => info.commands.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Call state kind for one (plugin, command) — `"none"`/`"running"`/
+    /// `"finished"`/`"failed"`.
+    pub fn plugin_call_kind(&self, machine: &str, plugin_id: &str, command: &str) -> &'static str {
+        match self.plugins.call_state(machine, plugin_id, command) {
+            None => "none",
+            Some(CallState::Running) => "running",
+            Some(CallState::Finished(_)) => "finished",
+            Some(CallState::Failed { .. }) => "failed",
+        }
+    }
+
+    /// Rendered result text for a settled call (success JSON or the
+    /// contract `ok:false` error line).
+    pub fn plugin_call_text(&self, machine: &str, plugin_id: &str, command: &str) -> Option<String> {
+        match self.plugins.call_state(machine, plugin_id, command) {
+            Some(CallState::Finished(out)) => Some(out.text.clone()),
+            Some(CallState::Failed { code, message }) => Some(format!("{code}: {message}")),
+            _ => None,
+        }
+    }
+
+    /// Client frames the plugin panel issued (fixture mounts only —
+    /// live hosts send through the hub). Tests assert the wire shape.
+    pub fn plugin_requests(&self) -> Vec<serde_json::Value> {
+        match &self.data {
+            DataSource::Fixture(f) => f.plugin_requests.clone(),
+            DataSource::Live(_) => Vec::new(),
+        }
+    }
+
+    /// Feed one `rpc_result` into the plugin panel — the fixture/test
+    /// counterpart of `BridgeHost`'s drained frames (issue #668).
+    /// `result`/`error` mirror the `rpc_result` payload fields.
+    pub fn inject_plugin_result(
+        &mut self,
+        id: &str,
+        ok: bool,
+        result: Option<serde_json::Value>,
+        error: Option<serde_json::Value>,
+    ) {
+        self.plugins
+            .handle_result(id, ok, result.as_ref(), error.as_ref());
+    }
+
     /// Workspace row click: update selection immediately (the snapshot
     /// refetch confirms), issue `machine_select` + `workspace.focus`
     /// through the bridge when live.
@@ -1423,6 +1675,7 @@ impl AppView {
                 }
             }
             PaletteCommand::OpenWorktrees => self.open_worktrees_dialog(window),
+            PaletteCommand::OpenPlugins => self.open_plugins(cx),
         }
         self.rebuild_model();
         // `refocusPane` rows: the TS handler defers
@@ -2429,8 +2682,8 @@ impl AppView {
         // Evaluated eagerly — `result` moves into the per-arm
         // handlers, so a borrowing closure cannot outlive the match.
         let error_text = result
-            .error_message
-            .clone()
+            .error_message()
+            .map(str::to_string)
             .unwrap_or_else(|| "request failed".to_string());
         let is_wt_remove = matches!(request, DialogRequest::WorktreesRemove);
         match request {
@@ -2622,7 +2875,7 @@ impl AppView {
                             })
                     } else {
                         let classified = git::classify_git_error(
-                            result.error_code.as_deref().unwrap_or("git_error"),
+                            result.error_code().unwrap_or("git_error"),
                             &error_text,
                         );
                         git::git_status_from_error(&classified)
@@ -2642,7 +2895,7 @@ impl AppView {
                             ))
                     } else {
                         let classified = git::classify_git_error(
-                            result.error_code.as_deref().unwrap_or("git_error"),
+                            result.error_code().unwrap_or("git_error"),
                             &error_text,
                         );
                         GitFilesState::Error(git::git_error_text(&classified))
@@ -2666,7 +2919,7 @@ impl AppView {
                                 ))
                         } else {
                             let classified = git::classify_git_error(
-                                result.error_code.as_deref().unwrap_or("git_error"),
+                                result.error_code().unwrap_or("git_error"),
                                 &error_text,
                             );
                             GitDiffState::Error(git::git_error_text(&classified))
@@ -2710,7 +2963,7 @@ impl AppView {
                         refresh = true;
                     } else {
                         let classified = git::classify_git_error(
-                            result.error_code.as_deref().unwrap_or("git_error"),
+                            result.error_code().unwrap_or("git_error"),
                             &error_text,
                         );
                         d.mutation.error = Some(git::git_error_text(&classified));
@@ -3140,6 +3393,9 @@ impl Render for AppView {
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.
         self.sync_terminals(&p, cx);
+        // Plugin panel probe sync (issue #668) — issues `plugin_list`
+        // when the shown machine has no result yet; no-op otherwise.
+        self.sync_plugins();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -3165,6 +3421,12 @@ impl Render for AppView {
             root = root.child(self.render_sidebar(&p, &model, multi_machine, cx));
         }
         root = root.child(self.render_main(&p, &model, cx));
+        // Docked plugin panel (issue #668) — a right-hand column like
+        // the TS ChatRightPanel, not a modal: terminal input and
+        // scroll stay live while it is open.
+        if self.plugin_panel_open {
+            root = root.child(self.render_plugin_panel(&p, cx));
+        }
         // Overlays mount last so they paint above the shell; later
         // children paint on top — dialog > palette > settings > go-to.
         if self.goto_open {
@@ -3505,6 +3767,22 @@ impl AppView {
                 cx.notify();
             }))
             .render(p, false, false),
+        );
+        // Plugins panel toggle (issue #668) — the docked right-panel
+        // surface the palette's `panel-plugins` row also opens.
+        topbar = topbar.child(
+            Button::new("nav.plugins-toggle", "Plugins")
+                .variant(if self.plugin_panel_open {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Ghost
+                })
+                .size(ButtonSize::Sm)
+                .selector("nav.plugins-toggle")
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.toggle_plugins(cx);
+                }))
+                .render(p, false, false),
         );
         let (crumb_machine, crumb_ws) = model
             .content
@@ -4241,6 +4519,494 @@ impl AppView {
         el.on_click(cx.listener(move |view, _ev, window, cx| {
             view.goto_jump(&row_for_click, window, cx);
         }))
+    }
+
+    /* ---------------------- plugin panel (#668) ------------------------ */
+
+    /// Docked right-hand plugin panel — the GPUI counterpart of the TS
+    /// `ChatRightPanel` plugin surfaces, generalized into one browser:
+    /// the probed `plugin_list` for the shown machine with honest
+    /// status verdicts (disabled / unsupported platform / version
+    /// skew / probe failure) and `plugin_call` command invocation.
+    /// Not a modal — the canvas and terminal input stay live.
+    fn render_plugin_panel(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let machine = self.plugin_machine();
+        let machine_label = self.machine_label(&machine);
+        let probe = self
+            .plugins
+            .probe(&machine)
+            .cloned()
+            .unwrap_or(ProbeState::Idle);
+
+        let header = div()
+            .h(px(TOPBAR_HEIGHT))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(12.0))
+            .border_b_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child("Plugins"),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(machine_label),
+            )
+            .child(div().flex_1())
+            .child(
+                Button::new("plugins.refresh", "Refresh")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .selector("plugins.refresh".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.refresh_plugins(cx);
+                    }))
+                    .render(p, false, false),
+            )
+            .child(
+                Button::new("plugins.close", "×")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::IconSm)
+                    .selector("plugins.close".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.close_plugins(cx);
+                    }))
+                    .render(p, false, false),
+            );
+
+        let mut body = div()
+            .id("plugins.body")
+            .debug_selector(|| "plugins.body".to_string())
+            .flex_1()
+            .min_h(px(0.0))
+            .overflow_y_scroll()
+            .p(px(8.0))
+            .flex()
+            .flex_col()
+            .gap(px(8.0));
+
+        match probe {
+            ProbeState::Idle | ProbeState::Loading => {
+                body = body.child(
+                    div()
+                        .py(px(24.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("Probing plugins on {machine}…")),
+                );
+            }
+            ProbeState::Failed { code, message } => {
+                // Honest probe failure — the bridge error verbatim,
+                // with an explicit retry (never an empty list).
+                body = body.child(
+                    div()
+                        .id("plugins.probe-error")
+                        .debug_selector(|| "plugins.probe-error".to_string())
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(p.border)
+                        .p(px(10.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(p.destructive)
+                                .child("Plugin probe failed"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!("{code}: {message}")),
+                        )
+                        .child(
+                            Button::new("plugins.retry", "Retry")
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Sm)
+                                .selector("plugins.retry".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.refresh_plugins(cx);
+                                }))
+                                .render(p, false, false),
+                        ),
+                );
+            }
+            ProbeState::Ready(entries) => {
+                if entries.is_empty() {
+                    body = body.child(
+                        div()
+                            .py(px(24.0))
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("No plugins installed on {machine}.")),
+                    );
+                }
+                for entry in &entries {
+                    body = body.child(self.render_plugin_card(p, &machine, entry, cx));
+                }
+            }
+        }
+
+        div()
+            .id("plugins.panel")
+            .debug_selector(|| "plugins.panel".to_string())
+            .w(px(400.0))
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(p.background)
+            .border_l_1()
+            .border_color(p.border)
+            .child(header)
+            .child(body)
+    }
+
+    /// One probed plugin: name/version, status badges + honest detail,
+    /// description, declared platforms, and the expandable command
+    /// list fed by the plugin's own `capability` document.
+    fn render_plugin_card(
+        &self,
+        p: &Palette,
+        machine: &str,
+        entry: &PluginEntry,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let host_platform = (machine == LOCAL_MACHINE).then(|| plugins::local_platform_id());
+        let verdict = plugins::plugin_verdict(
+            entry,
+            self.machine_version(machine).as_deref(),
+            host_platform,
+        );
+        let expanded = self.plugins.is_expanded(machine, &entry.plugin_id);
+        let usable = verdict.usable();
+
+        let mut card = div()
+            .id(SharedString::from(format!("plugins.plugin.{}", entry.plugin_id)))
+            .debug_selector({
+                let id = entry.plugin_id.clone();
+                move || format!("plugins.plugin.{id}")
+            })
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(p.border)
+            .p(px(10.0))
+            .flex()
+            .flex_col()
+            .gap(px(6.0));
+
+        // Title row: name, version, status badges.
+        let mut title = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(entry.name.clone()),
+            )
+            .when(!entry.version.is_empty(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("v{}", entry.version)),
+                )
+            });
+        // Status badge wrapped in a debug-selector div — `Badge`
+        // itself carries no selector hook.
+        let badge = |suffix: &str, label: &'static str, variant: BadgeVariant| {
+            let sel_name = format!("plugins.badge.{}.{}", entry.plugin_id, suffix);
+            div().debug_selector(move || sel_name.clone()).child(
+                Badge::new(
+                    SharedString::from(format!("plugins.badge.{}.{}", entry.plugin_id, suffix)),
+                    label,
+                )
+                .variant(variant)
+                .size(ui_kit::primitives::BadgeSize::Sm)
+                .render(p),
+            )
+        };
+        match &verdict {
+            PluginVerdict::Disabled => {
+                title = title.child(badge("disabled", "disabled", BadgeVariant::Warning));
+            }
+            PluginVerdict::UnsupportedPlatform { .. } => {
+                title = title.child(badge(
+                    "platform",
+                    "unsupported platform",
+                    BadgeVariant::Error,
+                ));
+            }
+            PluginVerdict::Incompatible { .. } => {
+                title = title.child(badge("skew", "incompatible", BadgeVariant::Error));
+            }
+            PluginVerdict::Usable => {}
+        }
+        card = card.child(title);
+
+        // Honest degradation detail (skew/platform wording verbatim).
+        if let Some(detail) = verdict.detail() {
+            if !matches!(verdict, PluginVerdict::Disabled) {
+                card = card.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.destructive)
+                        .child(detail),
+                );
+            }
+        }
+
+        if let Some(description) = &entry.description {
+            card = card.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(description.clone()),
+            );
+        }
+
+        // Declared metadata — plugin id + platforms as reported; the
+        // platform verdict above only fires for the local machine.
+        let mut meta = entry.plugin_id.clone();
+        if let Some(platforms) = &entry.platforms {
+            meta = format!("{meta} · platforms: {}", platforms.join(", "));
+        }
+        card = card.child(
+            div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(meta),
+        );
+
+        // Expand toggle → capability fetch on first expand.
+        let plugin_id_for_click = entry.plugin_id.clone();
+        card = card.child(
+            div().child(
+                Button::new(
+                    SharedString::from(format!("plugins.expand.{}", entry.plugin_id)),
+                    if expanded {
+                        "Hide commands"
+                    } else {
+                        "Commands"
+                    },
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .selector(SharedString::from(format!(
+                    "plugins.expand.{}",
+                    entry.plugin_id
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.toggle_plugin_expand(plugin_id_for_click.clone(), cx);
+                }))
+                .render(p, false, false),
+            ),
+        );
+
+        if expanded {
+            card = card.child(self.render_plugin_commands(p, machine, entry, usable, cx));
+        }
+        card
+    }
+
+    /// The expanded command section: capability fetch state, then one
+    /// row per advertised command with a Run action and its latest
+    /// result/error.
+    fn render_plugin_commands(
+        &self,
+        p: &Palette,
+        machine: &str,
+        entry: &PluginEntry,
+        usable: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut section = div()
+            .id(SharedString::from(format!(
+                "plugins.commands.{}",
+                entry.plugin_id
+            )))
+            .debug_selector({
+                let id = entry.plugin_id.clone();
+                move || format!("plugins.commands.{id}")
+            })
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .pl(px(4.0));
+        match self.plugins.capability(machine, &entry.plugin_id) {
+            None | Some(CapabilityState::Loading) => {
+                section = section.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("Loading commands…"),
+                );
+            }
+            Some(CapabilityState::Failed { code, message }) => {
+                section = section.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.destructive)
+                        .child(format!("{code}: {message}")),
+                );
+            }
+            Some(CapabilityState::Ready(info)) => {
+                if !info.contract.is_empty() {
+                    section = section.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("contract {}", info.contract)),
+                    );
+                }
+                if info.commands.is_empty() {
+                    section = section.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("This plugin advertises no commands."),
+                    );
+                }
+                for command in &info.commands {
+                    section =
+                        section.child(self.render_plugin_command(p, machine, entry, command, usable, cx));
+                }
+            }
+        }
+        section
+    }
+
+    /// One advertised command: name + Run button + the latest call
+    /// state (running / result text / error — all verbatim).
+    fn render_plugin_command(
+        &self,
+        p: &Palette,
+        machine: &str,
+        entry: &PluginEntry,
+        command: &str,
+        usable: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let state = self.plugins.call_state(machine, &entry.plugin_id, command);
+        let plugin_id_for_click = entry.plugin_id.clone();
+        let command_for_click = command.to_string();
+
+        let mut row = div()
+            .id(SharedString::from(format!(
+                "plugins.command.{}.{}",
+                entry.plugin_id, command
+            )))
+            .debug_selector({
+                let pid = entry.plugin_id.clone();
+                let cmd = command.to_string();
+                move || format!("plugins.command.{pid}.{cmd}")
+            })
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.0))
+                            .child(command.to_string()),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!("plugins.run.{}.{}", entry.plugin_id, command)),
+                            "Run",
+                        )
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .disabled(!usable)
+                        .selector(SharedString::from(format!(
+                            "plugins.run.{}.{}",
+                            entry.plugin_id, command
+                        )))
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            view.run_plugin_command(
+                                plugin_id_for_click.clone(),
+                                command_for_click.clone(),
+                                cx,
+                            );
+                        }))
+                        .render(p, false, false),
+                    ),
+            );
+
+        match state {
+            Some(CallState::Running) => {
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "plugins.result.{}.{}",
+                            entry.plugin_id, command
+                        )))
+                        .debug_selector({
+                            let pid = entry.plugin_id.clone();
+                            let cmd = command.to_string();
+                            move || format!("plugins.result.{pid}.{cmd}")
+                        })
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("running…"),
+                );
+            }
+            Some(CallState::Finished(out)) => {
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "plugins.result.{}.{}",
+                            entry.plugin_id, command
+                        )))
+                        .debug_selector({
+                            let pid = entry.plugin_id.clone();
+                            let cmd = command.to_string();
+                            move || format!("plugins.result.{pid}.{cmd}")
+                        })
+                        .text_size(px(11.0))
+                        .text_color(if out.ok {
+                            p.muted_foreground
+                        } else {
+                            p.destructive
+                        })
+                        .child(out.text.clone()),
+                );
+            }
+            Some(CallState::Failed { code, message }) => {
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "plugins.result.{}.{}",
+                            entry.plugin_id, command
+                        )))
+                        .debug_selector({
+                            let pid = entry.plugin_id.clone();
+                            let cmd = command.to_string();
+                            move || format!("plugins.result.{pid}.{cmd}")
+                        })
+                        .text_size(px(11.0))
+                        .text_color(p.destructive)
+                        .child(format!("{code}: {message}")),
+                );
+            }
+            None => {}
+        }
+        row
     }
 
     /* ---------------------- settings modal (#657) ----------------------- */

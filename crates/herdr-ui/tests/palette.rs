@@ -79,6 +79,7 @@ fn fixture() -> FixtureData {
         machine_errors: HashMap::new(),
         closed_panes: HashMap::new(),
         persist_dir: None,
+        plugin_requests: Vec::new(),
     }
 }
 
