@@ -21,7 +21,8 @@
  * match.
  */
 import { execFileSync } from "node:child_process";
-import { clickSelector, insertText, pollUntil, type CdpClient } from "./cdp.ts";
+import { clickSelector, pollUntil, visibleBox, type CdpClient } from "./cdp.ts";
+import { observeState } from "./hoxay.ts";
 import type { TuiDriver } from "./tui.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -330,149 +331,279 @@ export class TuiOps {
 /* ------------------------------------------------------------------ */
 
 export class GuiOps {
-  constructor(private readonly cdp: CdpClient) {}
+  constructor(
+    private readonly cdp: CdpClient,
+    /** session name — lets focus chords verify against the server */
+    private readonly session?: string,
+  ) {}
 
   /** Select a workspace through its sidebar row — the same surface a
    *  user clicks. */
   async selectWorkspace(workspaceId: string): Promise<void> {
-    await clickSelector(this.cdp, `[data-sidebar-workspace="${workspaceId}"]`);
-    await sleep(400);
+    await this.clickWhenVisible(`[data-sidebar-workspace="${workspaceId}"]`);
+  }
+
+  /** Press Escape — clears a half-open menu or dialog. */
+  private async pressEscape(): Promise<void> {
+    for (const type of ["keyDown", "keyUp"] as const) {
+      await this.cdp.send("Input.dispatchKeyEvent", {
+        type, key: "Escape", code: "Escape",
+        windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27,
+      });
+    }
+    await sleep(200);
+  }
+
+  /** Click the first visible match of `selector`, polling until it
+   *  exists — the app learns workspace/pane state from snapshot events
+   *  asynchronously, so a control can lag the server state it reflects
+   *  by seconds under load. Only a control that never appears is a
+   *  real failure. */
+  private async clickWhenVisible(selector: string, timeoutMs = 10_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (await visibleBox(this.cdp, selector).catch(() => null)) {
+        await clickSelector(this.cdp, selector);
+        await sleep(300);
+        return;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`no visible element for ${selector} within ${timeoutMs}ms`);
+      }
+      await sleep(300);
+    }
   }
 
   /** Open the Pane actions overflow menu and click the item whose
-   *  visible text matches `label` (exact after whitespace collapse). */
+   *  visible text matches `label`.
+   *
+   *  The menu is a Base UI popup portaled to <body>: items carry
+   *  `data-slot="menu-item"` (the codebase's own hook — role="menuitem"
+   *  is not guaranteed). Two races are handled explicitly:
+   *
+   *   - the popup can take seconds to mount under load, so the trigger
+   *     is clicked again when the first attempt leaves no popup;
+   *   - the wanted item can be absent or `data-disabled` while the app
+   *     still catches up with the server state (e.g. "Unzoom" only
+   *     exists once the app knows the pane is zoomed), so the whole
+   *     open→match→click is retried until the deadline. */
   async paneMenu(label: string): Promise<void> {
-    await clickSelector(this.cdp, 'button[aria-label="Pane actions"]');
-    await pollUntil(
-      () =>
-        this.cdp.evaluate<number>(
-          `document.querySelectorAll('[role="menuitem"]').length`,
-        ),
-      5000,
-    ).catch(() => 0);
-    const count = await this.cdp.evaluate<number>(
-      `document.querySelectorAll('[role="menuitem"]').length`,
-    );
-    if (!count) throw new Error("pane actions menu did not open");
-    const ok = await this.cdp.evaluate<boolean>(
-      `(() => {
-        const want = ${JSON.stringify(label)};
-        const items = Array.from(document.querySelectorAll('[role="menuitem"]'));
-        const it = items.find((el) => (el.textContent || "").replace(/\\s+/g, " ").trim() === want
-          || (el.textContent || "").replace(/\\s+/g, " ").trim().startsWith(want + " "));
-        if (!it) return false;
-        (it as HTMLElement).click();
-        return true;
-      })()`,
-    );
-    if (!ok) throw new Error(`pane actions menu has no item "${label}"`);
-    await sleep(400);
-  }
-
-  /** Run a command-palette action by its data-palette-action id. */
-  async palette(actionId: string, query: string): Promise<void> {
-    // ctrl+k is accepted by the palette handler alongside cmd+k.
-    for (const type of ["keyDown", "keyUp"] as const) {
-      await this.cdp.send("Input.dispatchKeyEvent", {
-        type,
-        key: "k",
-        code: "KeyK",
-        windowsVirtualKeyCode: 75,
-        modifiers: 2,
-      });
+    const popupUp = () =>
+      this.cdp.evaluate<boolean>(
+        `!!document.querySelector('[data-slot="menu-popup"]')`,
+      );
+    const deadline = Date.now() + 15_000;
+    const triggerSelector = 'button[aria-label="Pane actions"]';
+    for (;;) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        // Coordinate click first — the real pointer path. When the
+        // header is still settling (or an overlay eats the point), a
+        // DOM click on the same trigger is the fallback: same element,
+        // same handler, minus hit-testing.
+        if (attempt === 0) {
+          await clickSelector(this.cdp, triggerSelector);
+        } else {
+          await this.cdp.evaluate(
+            `document.querySelector(${JSON.stringify(triggerSelector)})?.click()`,
+          );
+        }
+        try {
+          await pollUntil(popupUp, 6000);
+          break;
+        } catch {
+          if (attempt === 2) await this.pressEscape();
+        }
+      }
+      const ok = await this.cdp.evaluate<boolean>(
+        `(() => {
+          const want = ${JSON.stringify(label)};
+          const items = Array.from(document.querySelectorAll('[data-slot="menu-item"]'));
+          const it = items.find((el) => {
+            const text = (el.textContent || "").replace(/\\s+/g, " ").trim();
+            if (text !== want && !text.startsWith(want + " ")) return false;
+            return !el.hasAttribute("data-disabled") && el.getAttribute("aria-disabled") !== "true";
+          });
+          if (!it) return false;
+          it.click();
+          return true;
+        })()`,
+      );
+      if (ok) {
+        await sleep(400);
+        return;
+      }
+      await this.pressEscape();
+      if (Date.now() > deadline) {
+        throw new Error(`pane actions menu has no enabled item "${label}"`);
+      }
+      await sleep(500);
     }
-    await pollUntil(
-      () => this.cdp.evaluate<boolean>(`!!document.querySelector('[data-command-palette="true"]')`),
-      5000,
-    );
-    await insertText(this.cdp, query);
-    await sleep(300);
-    const ok = await this.cdp.evaluate<boolean>(
-      `(() => {
-        const el = document.querySelector('[data-palette-action=${JSON.stringify(actionId)}]');
-        if (!el) return false;
-        (el as HTMLElement).click();
-        return true;
-      })()`,
-    );
-    if (!ok) throw new Error(`palette has no action ${actionId}`);
-    await sleep(400);
   }
 
-  async splitRight() { await this.paneMenu("Split right"); }
-  async splitDown() { await this.paneMenu("Split down"); }
-  async focusLeft() { await this.palette("pane-focus-left", "focus pane left"); }
-  async focusRight() { await this.palette("pane-focus-right", "focus pane right"); }
+  /** Header icon button when it exists (the `sm:`-and-up surfaces),
+   *  falling back to the overflow menu — narrow windows fold the
+   *  buttons into the menu (issue #204). The button appears only after
+   *  the app has rendered the state it acts on (e.g. "Unzoom pane"
+   *  exists only while zoomed), so its absence is polled, not assumed. */
+  private async headerButtonOrMenu(label: string, menuLabel: string): Promise<void> {
+    const selector = `button[aria-label="${label}"]`;
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      if (await visibleBox(this.cdp, selector).catch(() => null)) {
+        await clickSelector(this.cdp, selector);
+        await sleep(400);
+        return;
+      }
+      // Give the overflow menu a chance too: on narrow windows the
+      // header buttons never render, so waiting the full window for a
+      // button that cannot exist just delays the menu path.
+      const menuBox = await visibleBox(this.cdp, 'button[aria-label="Pane actions"]').catch(() => null);
+      if (!menuBox || Date.now() > deadline) break;
+      await sleep(400);
+    }
+    await this.paneMenu(menuLabel);
+  }
+
+  /** Pane focus chord: ⌘+Arrow on macOS (issue #113) — a real keydown
+   *  the canvas handles in capture phase, exactly what a user presses.
+   *  The handler needs the app's `focusedPaneId`, which lags the
+   *  server snapshot under load — a chord sent too early is a no-op,
+   *  so the server-side focus change is verified and the chord resent
+   *  until it lands. */
+  private async metaArrow(direction: "ArrowLeft" | "ArrowRight"): Promise<void> {
+    const vk = direction === "ArrowLeft" ? 37 : 39;
+    if (this.session) {
+      // The chord handler needs the app's own focusedPaneId — while the
+      // app still catches up with the server snapshot the keydown is a
+      // silent no-op. Wait (bounded) until the app's observed focus
+      // matches the server's before sending anything.
+      const settleBy = Date.now() + 15_000;
+      for (;;) {
+        const serverFocus = getSnapshot(this.session).focused_pane_id ?? null;
+        const ui = await observeState(this.cdp).catch(() => null);
+        if (ui?.focused_pane_id && ui.focused_pane_id === serverFocus) break;
+        if (Date.now() > settleBy) break;
+        await sleep(400);
+      }
+    }
+    const before = this.session ? getSnapshot(this.session).focused_pane_id ?? null : null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      for (const type of ["keyDown", "keyUp"] as const) {
+        await this.cdp.send("Input.dispatchKeyEvent", {
+          type,
+          key: direction,
+          code: direction,
+          windowsVirtualKeyCode: vk,
+          nativeVirtualKeyCode: vk,
+          modifiers: 4, // Meta (⌘ on macOS)
+        });
+      }
+      if (!this.session) {
+        await sleep(400);
+        return;
+      }
+      try {
+        await expectSnap(
+          this.session,
+          (s) => !!s.focused_pane_id && s.focused_pane_id !== before,
+          3000,
+          `focus ${direction}`,
+        );
+        return;
+      } catch {
+        /* chord swallowed or focus already at the edge — resend */
+      }
+    }
+    // Fall through: the step's own postcondition reports the failure.
+  }
+
+  async splitRight() { await this.headerButtonOrMenu("Split right", "Split right"); }
+  async splitDown() { await this.headerButtonOrMenu("Split down", "Split down"); }
+  async focusLeft() { await this.metaArrow("ArrowLeft"); }
+  async focusRight() { await this.metaArrow("ArrowRight"); }
   async zoom() { await this.paneMenu("Zoom"); }
-  async unzoom() { await this.paneMenu("Unzoom"); }
+  async unzoom() { await this.headerButtonOrMenu("Unzoom pane", "Unzoom"); }
   async closePane() { await this.paneMenu("Close pane"); }
-  async newTab() { await clickSelector(this.cdp, 'button[aria-label="New tab"]'); await sleep(400); }
+  async newTab() { await this.clickWhenVisible('button[aria-label="New tab"]'); }
   async closeTab() {
     // The active tab's close affordance is always visible; inactive tabs'
     // are opacity-0 but still in the DOM. The newly created tab renders
-    // last, so its close button is the last match.
+    // last, so its close button is the last match. Poll for the strip:
+    // the header lags the workspace switch like every other control.
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const ok = await this.cdp.evaluate<boolean>(
+        `(() => {
+          const btns = Array.from(document.querySelectorAll('button[aria-label="Close tab"]'));
+          const el = btns[btns.length - 1];
+          if (!el) return false;
+          el.click();
+          return true;
+        })()`,
+      );
+      if (ok) {
+        await sleep(400);
+        return;
+      }
+      if (Date.now() > deadline) throw new Error("no close-tab button found");
+      await sleep(300);
+    }
+  }
+
+  /** Set a React-controlled input's value the way typing does: the
+   *  native setter plus a bubbling `input` event — `Input.insertText`
+   *  alone does not always reach React's onChange for controlled
+   *  fields, which would submit the stale draft instead of the label. */
+  private async setControlledInput(selector: string, label: string): Promise<void> {
     const ok = await this.cdp.evaluate<boolean>(
       `(() => {
-        const btns = Array.from(document.querySelectorAll('button[aria-label="Close tab"]'));
-        const el = btns[btns.length - 1];
-        if (!el) return false;
-        (el as HTMLElement).click();
+        const i = document.querySelector(${JSON.stringify(selector)});
+        if (!i) return false;
+        i.focus();
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+        setter.call(i, ${JSON.stringify(label)});
+        i.dispatchEvent(new Event("input", { bubbles: true }));
         return true;
       })()`,
     );
-    if (!ok) throw new Error("no close-tab button found");
+    if (!ok) throw new Error(`no input for ${selector}`);
+    await sleep(200);
+  }
+
+  private async pressEnter(): Promise<void> {
+    for (const type of ["keyDown", "keyUp"] as const) {
+      await this.cdp.send("Input.dispatchKeyEvent", {
+        type,
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 36,
+      });
+    }
     await sleep(400);
   }
 
-  /** Pane actions → "Rename pane" → RenameDialog: the input selects its
-   *  contents on open, so insertText replaces the draft. */
+  /** Pane actions → "Rename pane" → RenameDialog. */
   async renamePane(label: string): Promise<void> {
     await this.paneMenu("Rename pane");
     await pollUntil(
       () => this.cdp.evaluate<boolean>(`!!document.querySelector('[role="dialog"] input')`),
-      5000,
+      10_000,
     );
-    await insertText(this.cdp, label);
-    for (const type of ["keyDown", "keyUp"] as const) {
-      await this.cdp.send("Input.dispatchKeyEvent", {
-        type,
-        key: "Enter",
-        code: "Enter",
-        windowsVirtualKeyCode: 13,
-        nativeVirtualKeyCode: 36,
-      });
-    }
-    await sleep(400);
+    await this.setControlledInput('[role="dialog"] input', label);
+    await this.pressEnter();
   }
 
   /** Pane actions → "Rename tab" → inline rename field in the tab
-   *  strip. Select the whole draft, replace it, commit with Enter. */
+   *  strip (also a controlled input — same native-setter path). */
   async renameTab(label: string): Promise<void> {
     await this.paneMenu("Rename tab");
     await pollUntil(
       () => this.cdp.evaluate<boolean>(`!!document.querySelector('header input')`),
-      5000,
+      10_000,
     );
-    await this.cdp.evaluate(
-      `(() => {
-        const i = document.querySelector('header input');
-        if (!i) return false;
-        i.focus();
-        (i as HTMLInputElement).setSelectionRange(0, (i as HTMLInputElement).value.length);
-        return true;
-      })()`,
-    );
-    await insertText(this.cdp, label);
-    for (const type of ["keyDown", "keyUp"] as const) {
-      await this.cdp.send("Input.dispatchKeyEvent", {
-        type,
-        key: "Enter",
-        code: "Enter",
-        windowsVirtualKeyCode: 13,
-        nativeVirtualKeyCode: 36,
-      });
-    }
-    await sleep(400);
+    await this.setControlledInput("header input", label);
+    await this.pressEnter();
   }
 }
 
@@ -615,7 +746,10 @@ export const OP_STEPS: OpStep[] = [
   },
 ];
 
-const STEP_TIMEOUT_MS = 10_000;
+// Generous bound: `herdr api snapshot` is a fresh CLI process per poll
+// and the host may be at loadavg >3×cpus — a slow answer is not a
+// failed postcondition, only a missing one is.
+const STEP_TIMEOUT_MS = 20_000;
 
 /**
  * Run the whole op sequence on one leg. Stops at the first step whose

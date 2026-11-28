@@ -2,7 +2,7 @@
   "format": "hoxay/tui-parity-baseline",
   "version": 1,
   "corpus": "quality/tui-parity/tasks.ts",
-  "updatedAt": "2026-11-28T17:36:33.979Z",
+  "updatedAt": "2026-11-28T17:53:30.333Z",
   "tasks": [
     {
       "id": "agents.blocked.prompt",
@@ -10,15 +10,14 @@
       "requirement": "A blocked agent must be answerable from the client, and the answer must reach the agent.",
       "clients": {
         "tui": {
-          "verdict": "fail",
-          "measuredAt": "2026-11-28T17:36:33.978Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407",
-          "note": "the answer never reached the blocked agent"
+          "verdict": "pass",
+          "measuredAt": "2026-11-28T17:53:30.330Z",
+          "gitSha": "7e614847"
         },
         "gui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.693Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.333Z",
+          "gitSha": "7e614847"
         }
       }
     },
@@ -29,13 +28,13 @@
       "clients": {
         "tui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.976Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.330Z",
+          "gitSha": "7e614847"
         },
         "gui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.693Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.333Z",
+          "gitSha": "7e614847"
         }
       }
     },
@@ -46,13 +45,13 @@
       "clients": {
         "tui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.978Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.330Z",
+          "gitSha": "7e614847"
         },
         "gui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.693Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.333Z",
+          "gitSha": "7e614847"
         }
       }
     },
@@ -63,13 +62,13 @@
       "clients": {
         "tui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.972Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.330Z",
+          "gitSha": "7e614847"
         },
         "gui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.693Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.333Z",
+          "gitSha": "7e614847"
         }
       }
     },
@@ -80,13 +79,13 @@
       "clients": {
         "tui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.974Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.330Z",
+          "gitSha": "7e614847"
         },
         "gui": {
           "verdict": "fail",
-          "measuredAt": "2026-11-28T17:36:33.693Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407",
+          "measuredAt": "2026-11-28T17:53:30.333Z",
+          "gitSha": "7e614847",
           "note": "terminal.scrollback.read.act: deadline of 30000ms exceeded"
         }
       }
@@ -98,13 +97,13 @@
       "clients": {
         "tui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.978Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.330Z",
+          "gitSha": "7e614847"
         },
         "gui": {
           "verdict": "pass",
-          "measuredAt": "2026-11-28T17:36:33.693Z",
-          "gitSha": "b9ccbf7c599e80205d58b2126e19459ff4978407"
+          "measuredAt": "2026-11-28T17:53:30.333Z",
+          "gitSha": "7e614847"
         }
       }
     }
