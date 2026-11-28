@@ -11,7 +11,7 @@
  */
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -24,6 +24,7 @@ import { GhosttyThemeWatcher, ghosttyImageDataUrl } from "../server/ghostty.ts";
 import { herdrSocketPath, socketAddress, HerdrError } from "../server/herdr.ts";
 import { metricsSnapshot } from "../server/metrics.ts";
 import { diag, diagAttachApp, diagAttachWebContents, diagInit } from "./diagnostics.ts";
+import { adoptLegacyProfileDir } from "./profileMigration.ts";
 import pkg from "../package.json";
 
 const DEV_URL = process.env["HERDR_T3_DEV_URL"]; // e.g. http://localhost:5737
@@ -47,27 +48,6 @@ const APP_ROOT = app.getAppPath();
 if (process.env["HERDR_T3_PROFILE"] === "dev") {
   app.setName("hoxay Dev");
   app.setPath("userData", join(app.getPath("appData"), "hoxay-dev"));
-}
-
-/*
- * hoxay brand migration (issue #662, ADR-0038 §2): the product rename moved
- * the default userData dir herdr-t3 -> hoxay. Copy the legacy profile once
- * so settings/state survive the upgrade; the old directory stays untouched
- * as the rollback path. Persisted keys are unchanged, so the copied profile
- * works as-is. A failed copy must never block startup — the app continues
- * with a fresh profile and the failure lands in diagnostics.
- */
-function adoptLegacyProfileDir(appDataDir: string, dirName: string, legacyDirName: string): void {
-  if (dirName === legacyDirName) return;
-  const next = join(appDataDir, dirName);
-  const legacy = join(appDataDir, legacyDirName);
-  try {
-    if (existsSync(next) || !existsSync(legacy)) return;
-    cpSync(legacy, next, { recursive: true });
-    diag("info", "userData.migrated", `${legacyDirName} -> ${dirName}`);
-  } catch (error) {
-    diag("warn", "userData.migrate-failed", error instanceof Error ? error.message : String(error));
-  }
 }
 
 let win: BrowserWindow | null = null;
@@ -527,9 +507,9 @@ function ensureManager(): void {
 app.whenReady().then(() => {
   const appDataDir = app.getPath("appData");
   if (process.env["HERDR_T3_PROFILE"] === "dev") {
-    adoptLegacyProfileDir(appDataDir, "hoxay-dev", "herdr-t3-dev");
+    adoptLegacyProfileDir(appDataDir, "hoxay-dev", "herdr-t3-dev", diag);
   } else {
-    adoptLegacyProfileDir(appDataDir, basename(app.getPath("userData")), "herdr-t3");
+    adoptLegacyProfileDir(appDataDir, basename(app.getPath("userData")), "herdr-t3", diag);
   }
   diagAttachApp();
   diag("info", "app.ready", "Electron app ready");
