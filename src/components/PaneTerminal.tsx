@@ -31,6 +31,7 @@ import { createSelectionCopy } from "../lib/selectionCopy";
 import { registerPaneSurface, unregisterPaneSurface } from "../lib/paneSurfaces";
 import { registerTerminalScrollProbe } from "../lib/uiObserve";
 import { GhosttySession } from "../lib/ghostty/session.ts";
+import { awaitingInput } from "../lib/ghostty/awaitingInput.ts";
 import { AttachEgress, observeScrollTarget } from "../lib/paneOperator";
 import { deliverPanePaste } from "../lib/panePaste.ts";
 import { GhosttySurface } from "../lib/ghostty/surface.ts";
@@ -164,12 +165,17 @@ export function PaneTerminal({
   const [matchCount, setMatchCount] = useState(0);
   const [bell, setBell] = useState(false);
   const bellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The live screen's own "press a key" prompt, when the bottom rows show
+  // one (issue #651): quoted verbatim in the badge so the user sees exactly
+  // what the program is asking for.
+  const [awaitingPrompt, setAwaitingPrompt] = useState<string | null>(null);
 
   // The session and surface live for the pane's lifetime on screen: a bridge
   // reconnect re-subscribes the same engine instead of rebuilding it.
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    setAwaitingPrompt(null);
     let disposed = false;
     let surface: GhosttySurface | null = null;
     let session: GhosttySession | null = null;
@@ -201,6 +207,19 @@ export function PaneTerminal({
       intent: () => intentRef.current?.(),
     });
     egressRef.current = egress;
+    // Re-read the screen's bottom rows for an input-wait prompt after every
+    // attach frame (issue #651). The engine parses synchronously inside
+    // write(), so the check always sees the newest screen; history() +
+    // textOf() over four rows is a handful of wasm calls per frame.
+    const refreshAwaiting = () => {
+      const s = session;
+      if (!s) return;
+      try {
+        setAwaitingPrompt(awaitingInput(s, sizeRef.current.cols));
+      } catch {
+        setAwaitingPrompt(null); // dead engine — onDead reports it
+      }
+    };
     // `pane.scroll` to an absolute offset — shared by selection edge
     // auto-scroll and observe-mode wheel scrolling (issue #584). Works on
     // observe panes: it is an RPC, not attach traffic.
@@ -403,6 +422,7 @@ export function PaneTerminal({
         surface.attach();
         pendingBytes = 0;
         for (const bytes of pending.splice(0)) surface.write(bytes);
+        refreshAwaiting();
         // applyTheme is defined below in this effect; the .then callback runs
         // after the synchronous body, so the binding is initialized.
         applyTheme();
@@ -416,6 +436,7 @@ export function PaneTerminal({
       const bytes = decodeBase64(data);
       if (surfaceRef.current) {
         surfaceRef.current.write(bytes);
+        refreshAwaiting();
         return;
       }
       pendingBytes += bytes.length;
@@ -722,6 +743,15 @@ export function PaneTerminal({
     if (writable) egressRef.current?.flush();
   }, [machine, paneId, takeover, writable]);
 
+  // The input-wait badge's convenience action (issue #651): Enter is what
+  // the reported prompts expect (Vim hit-enter, less --More--). It is a
+  // real keystroke — routed through the egress gate so an observe pane
+  // promotes into the operator role first, exactly like typing (issue #584).
+  const sendEnter = () => {
+    const enter = new Uint8Array([0x0d]);
+    egressRef.current?.input(() => terminalInput(machine, paneId, enter), enter.length);
+  };
+
   const closeSearch = () => {
     setSearchOpen(false);
     surfaceRef.current?.search("");
@@ -764,6 +794,21 @@ export function PaneTerminal({
         </div>
       )}
       {bell && <span className="pointer-events-none absolute left-2 top-2 z-10 h-2 w-2 rounded-full bg-primary" />}
+      {awaitingPrompt !== null && (
+        // Top edge, not bottom: the prompt itself lives on the screen's
+        // bottom rows, so a bottom overlay would cover the very text the
+        // badge exists to make visible (issue #651).
+        <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center">
+          <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-border bg-popover/95 px-2.5 py-1.5 shadow-sm">
+            <span className="min-w-0 truncate text-2xs text-muted-foreground">
+              Program is waiting for input — <span className="text-foreground">{awaitingPrompt}</span>
+            </span>
+            <Button size="sm" variant="outline" onClick={sendEnter}>
+              Send Enter
+            </Button>
+          </div>
+        </div>
+      )}
       {(closedReason !== null || engineError !== null) && (
         <div className="absolute inset-x-3 top-2 flex flex-col items-center gap-1.5">
           <span className="max-w-full truncate rounded-md border border-error/40 bg-popover/95 px-2.5 py-1 text-2xs text-error-foreground shadow-sm">
