@@ -78,6 +78,7 @@ fn fixture() -> FixtureData {
         capabilities: caps,
         machine_errors: HashMap::new(),
         closed_panes: HashMap::new(),
+        plugin_requests: Vec::new(),
     }
 }
 

@@ -53,6 +53,10 @@ pub struct RpcResultFrame {
     pub machine: String,
     pub ok: bool,
     pub result: Option<Value>,
+    /// `error: {code, message, fields?}` payload on failure — plugin
+    /// boundary failures carry the bounded contract extras here
+    /// (issue #257); `None` on success.
+    pub error: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -463,18 +467,25 @@ impl BridgeHost {
             "rpc_result" => {
                 // Queue every result for view-side consumers (the
                 // worktree branch index correlates on `id`, issue
-                // #657); failed ones also surface as machine errors.
+                // #657; the plugin panel on `plg-` ids, issue #668);
+                // failed ones also surface as machine errors — except
+                // plugin-scoped requests, whose failures are surface
+                // data for the plugin panel, not machine health.
+                let id = v
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 self.rpc_results.push_back(RpcResultFrame {
-                    id: v
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string(),
+                    id: id.clone(),
                     machine: machine.clone(),
                     ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
                     result: v.get("result").cloned(),
+                    error: v.get("error").cloned(),
                 });
-                if v.get("ok").and_then(Value::as_bool) == Some(false) {
+                if v.get("ok").and_then(Value::as_bool) == Some(false)
+                    && !id.starts_with(crate::plugins::PLUGIN_ID_PREFIX)
+                {
                     let msg = v
                         .pointer("/error/message")
                         .and_then(Value::as_str)
