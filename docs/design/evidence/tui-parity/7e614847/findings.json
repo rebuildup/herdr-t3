@@ -1,0 +1,121 @@
+{
+  "format": "hoxay/tui-parity-findings",
+  "version": 1,
+  "recordedAt": "2026-11-28T17:53:29.299Z",
+  "gitSha": "7e614847322410702ca9213326209eb8ab98b413",
+  "findings": [
+    {
+      "id": "F-001",
+      "dimension": "operability",
+      "client": "tui",
+      "severity": "minor",
+      "symptom": "接続直後の最初の prefix chord が client に飲まれ、action key が focus 中の pane に漏れる (Go to picker は開かず、'g' がシェルに入る)",
+      "repro": "herdr TUI に attach した直後に ctrl+b → g。2 回目で picker は開く",
+      "evidence": "docs/design/evidence/tui-parity/9963a41d/report.json",
+      "verdict": "equivalent",
+      "note": "baseline 側の欠陥。harness は picker が開いたことを screen で proof するまでは chord を送らない"
+    },
+    {
+      "id": "F-002",
+      "dimension": "operability",
+      "client": "tui",
+      "severity": "nit",
+      "symptom": "machine overview 状態では prefix+w (workspace picker) と prefix+? (help) が overlay を出さない。prefix+g のみ効く",
+      "repro": "TUI attach 直後に prefix+w / prefix+? を送る",
+      "verdict": "open",
+      "note": "状態依存の可能性。未確定 — 追加 probe が必要"
+    },
+    {
+      "id": "F-003",
+      "dimension": "agent-management",
+      "client": "both",
+      "severity": "major",
+      "symptom": "herdr の pane.report_agent は agent session を先に作らない限り no-op (ok を返すが agent として現れない)。さらに session なしの報告は既存の agent を消す",
+      "repro": "herdr pane report-agent <pane> --source x --agent a --state working を agent session なしで叩く → agent list は空。以後同じ報告で既存 agent が消える",
+      "existingIssue": "docs/design/herdr-parity.md §1.1 に 2026-11-29 追記",
+      "verdict": "equivalent",
+      "note": "hoxay の欠陥ではなく herdr API の挙動。harness は herdr agent start (実プロセス) を使う"
+    },
+    {
+      "id": "F-004",
+      "dimension": "agent-management",
+      "client": "both",
+      "severity": "minor",
+      "symptom": "agent 名は session を跨いでグローバル (agent_name_taken)。herdr session も永続なので、fixture の label と agent 名は run ごとに一意である必要がある",
+      "repro": "同一 session で 2 回 herdr agent start alpha を試す",
+      "verdict": "equivalent",
+      "note": "harness 側の固定 (run id 付与)"
+    },
+    {
+      "id": "F-005",
+      "dimension": "terminal-compatibility",
+      "client": "both",
+      "severity": "minor",
+      "symptom": "herdr pane の pty は DSR (background color) query に答えないため、Neovim は起動時に E1568 を表示し 'Press ENTER to type command to continue' で待つ",
+      "repro": "pane run <pane> 'exec nvim file' → pane read で E1568 を確認",
+      "verdict": "equivalent",
+      "note": "サーバ側 pty の性質で両クライアント共通。ただし GUI 側は canvas 描画のためこの警告が視認しづらく、キー入力的前提になる点で差が出る"
+    },
+    {
+      "id": "F-006",
+      "dimension": "operability",
+      "client": "tui",
+      "severity": "minor",
+      "symptom": "Go to picker の検索には先頭 '/' が必要 (bare typing は filter しない)",
+      "repro": "prefix+g 後に workspace 名だけ打鍵 → 一致しない",
+      "verdict": "equivalent",
+      "note": "baseline 側の発見 affordance"
+    },
+    {
+      "id": "F-007",
+      "dimension": "information-visibility",
+      "client": "gui",
+      "severity": "major",
+      "symptom": "wheel で scrollback を遡っても offset_from_bottom が変わらない (実測: 30 秒で変化なし)",
+      "repro": "packaged hoxay の pane 上で wheel up を 12 回。terminal.scrollback.read が deadline 超過で FAIL",
+      "existingIssue": "#638",
+      "verdict": "hoxay-worse",
+      "note": "TUI には copy mode があり同じ操作は成立する。hoxay 側は Ghostty engine 側の offset 更新が未反映 (attach 経路)"
+    },
+    {
+      "id": "F-008",
+      "dimension": "response-performance",
+      "client": "gui",
+      "severity": "minor",
+      "symptom": "同じ編集タスク (nvim に i/ESC/:wq を送达して保存) が TUI 脚 9.2 秒に対して GUI 脚 21.6 秒 (約 2.3 倍)",
+      "repro": "workflow.tui / workflow.gui の terminal.editor.roundtrip の所要時間",
+      "verdict": "hoxay-worse",
+      "note": "同一ホスト・同一 fixture・同時刻帯ではないため絶対値は読まない。workspace 切替とキー入力のオーバーヘッドを含む"
+    },
+    {
+      "id": "F-009",
+      "dimension": "agent-management",
+      "client": "gui",
+      "severity": "minor",
+      "symptom": "blocked 状態の agent への回答は両クライアントで成立する (TUI 脚も hoxay 脚も PASS)。初期観測で TUI 脚が FAIL していたが、原因は client ではなく harness 側の操作順序 (goto 後のフォーカス確定前にキーを送っていた)",
+      "repro": "agents.blocked.prompt を両脚で実行 (最終ペア: TUI 6/6, hoxay 5/6)",
+      "verdict": "equivalent",
+      "note": "harness 側の誤判定였ることが判明。client の能力差ではない"
+    },
+    {
+      "id": "F-010",
+      "dimension": "operability",
+      "client": "gui",
+      "severity": "nit",
+      "symptom": "GUI は選択中 workspace の pane しか DOM に載らない。別 workspace の pane へ直接クリックできない",
+      "repro": "別 workspace の pane id で click を試すと 'no visible element'",
+      "verdict": "equivalent",
+      "note": "操作の流れの違い (TUI: goto picker / hoxay: sidebar クリック)。劣位ではなくパラダイム差"
+    },
+    {
+      "id": "F-011",
+      "dimension": "terminal-compatibility",
+      "client": "gui",
+      "severity": "minor",
+      "symptom": "pane 内で neovim が E1568 (DSR background color) を表示し ENTER 待ちになる。GUI は canvas 描画のためこの警告が視認できない",
+      "repro": "pane run <pane> 'exec nvim file' → pane read で E1568",
+      "verdict": "hoxay-worse",
+      "note": "pty 側の性質は両クライアント共通 (F-005)。差は '警告が見えるか' で、hoxay 側は見えないため次のキー入力の前提に気付けない"
+    }
+  ]
+}

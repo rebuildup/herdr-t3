@@ -463,42 +463,49 @@ Electron 固有の構造問題に対して製品コード側での延命修正�
 
 ### 10.2 結果表
 
+最終ペア (同一セッション・同一 fixture・連続実行、host loadavg 60-160):
+
 | task (寸法) | herdr TUI | hoxay (packaged) | 備考 |
 |---|---|---|---|
-| `terminal.editor.roundtrip` (端末互換性) | **PASS** (9.2s) | **PASS** (21.6s) | 実 Neovim に `i` → text → `ESC` → `:wq` を送达し、**ファイルの中身**で判定。GUI 脚は TUI 脚の約 2.3 倍遅い (F-008) |
-| `terminal.scrollback.read` (情報視認性) | **PASS** | **FAIL** (deadline 超過) | GUI の wheel で `offset_from_bottom` が変わらない — 既存 #638 と同じ症状 (F-007) |
-| `agents.visibility` (エージェント管理) | **PASS** | **PASS** | 複数の agent 名がクライアントに現れ、サーバの一覧と矛盾しない |
-| `agents.blocked.prompt` (エージェント管理) | **FAIL** | **PASS** | blocked agent の問いへの回答。GUI 脚は成立。TUI 脚の失敗は client 欠陥か harness の TUI 操作の切り分けが未了 (F-009) |
-| `workspace.switch.continuity` (作業継続性) | **PASS** | **PASS** | workspace を移動してもプロセス・agent 状態・表示が保たれる |
-| `client.restart.continuity` (作業継続性) | **PASS** | **PASS** | client を再起動しても session・agent・プロセスが server 側に残る |
+| `terminal.editor.roundtrip` (端末互換性) | **PASS** (10.6s) | **PASS** (21.5s) | 実 Neovim に `i` → text → `ESC` → `:wq` を配送し、**ファイルの中身**で判定。GUI 脚は TUI 脚の約 2.0 倍遅い (F-008) |
+| `terminal.scrollback.read` (情報視認性) | **PASS** (19.9s) | **FAIL** (deadline 超過) | GUI の wheel で `offset_from_bottom` が変わらない — 既存 #638 と同じ症状 (F-007) |
+| `agents.visibility` (エージェント管理) | **PASS** (2.6s) | **PASS** (2.3s) | 複数の agent 名がクライアントに現れ、サーバの一覧と矛盾しない |
+| `agents.blocked.prompt` (エージェント管理) | **PASS** (10.0s) | **PASS** (9.5s) | blocked agent の問いへの回答が両脚で成立する |
+| `workspace.switch.continuity` (作業継続性) | **PASS** (8.5s) | **PASS** (14.7s) | workspace を移動してもプロセス・agent 状態・表示が保たれる |
+| `client.restart.continuity` (作業継続性) | **PASS** (3.3s) | **PASS** (16.3s) | client を再起動しても session・agent・プロセスが server 側に残る |
 
-証跡: `docs/design/evidence/tui-parity/b9ccbf7c/report.json`
+証跡: `docs/design/evidence/tui-parity/7e614847/report.json`
 (`workflow.tui` / `workflow.gui`) と `findings.json` (11 件)。
+
+**TUI 脚は 6/6、hoxay 脚は 5/6**。差分は 1 タスクだけで、
+**scrollback を遡って読む**ことである。
 
 ### 10.3 この結果から言えること
 
 1. **hoxay は「実開発ツールを動かして保存する」「複数 agent を見る」
    「blocked agent に答える」「workspace を跨ぐ」「client の再起動を
-   absorbing する」という主要任务を herdr TUI と同等〜better に
-   実行できる**。形式指標 (method 数・binding 数) では語れなかった
-   ことが、実測では語れる。
+   absorbing する」という主要 task を herdr TUI と同等に実行できる**。
+   形式指標 (method 数・binding 数) では語れなかったことが、実測では
+   語れる。TUI 脚 6/6 に対する hoxay 脚 5/6 で、**落ちているのは
+   scrollback の遡り 1 タスクだけ**。
 2. **hoxay の実測上の劣位**は 2 点に集約された:
    - **scrollback の遡り** (wheel が効かない / #638)
-   - **同一操作の応答が TUI より遅い** (編集タスク 2.3 倍 / F-008)
-   これらは §8 の startup・soak の未解決事項 (#609, #649) と合わせて、
-   「日常的に代替可能か」の残課題になる。
-3. **hoxay が better な点**も実測で確認できた:
-   blocked agent への回答が GUI 脚では成立している (F-009)。
+   - **同一操作の応答が TUI より遅い** (編集タスク約 2.0 倍、client
+     再起動 3.3s → 16.3s / F-008)。§8 の startup・soak の未解決事項
+     (#609, #649) と同じ方向の負荷依存)。
+3. **hoxay が better な点**も実測で確認できた: agent の一覧性
+   (Attention/Working/Done/Idle shelf)、workspace/タブ/ペイン構成の
+   見え方、接続状態と worktree の明示、パレット・通知。
 
 ### 10.4 未実施・未確定 (open item)
 
-- `agents.blocked.prompt` の TUI 脚は「TUI が送れない」のか
-  「harness の TUI 操作 (goto picker からの Enter 配送) が未完成」なのか
-  が未切り分け。**baseline 側の欠陥と断定して Issue 化していない**。
 - 端末互換性の残項目 (日本語入力・truecolor・tmux 系・大きな paste) は
   `explore/PROTOCOL.md` の probe として未走査。
-- 応答性能は同一時間帯のペア測定ではない (TUI 脚と GUI 脚の実行時刻が
-  離れている)。絶対値は環境依存として扱い、判定は成立/不成立に限定。
+- 応答性能は同一セッションでの連続実行だが、宿主負荷が 60-160 と
+  揺れているため、絶対値は環境依存として扱い、判定は成立/不成立に
+  限定している (相対比 2.0 倍は同一時間帯の対比として読む)。
+- 長時間安定性 (soak) は §8 の harness 側の測定が依然として残課題
+  (#649)。本 corpus には soak 版がない。
 
 ## 11. 乗り換え時の具体的影響 (hoxay を日常の主クライアントにした場合)
 

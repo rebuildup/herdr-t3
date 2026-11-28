@@ -263,22 +263,6 @@ function focusedPane(ctx: WorkflowCtx): string {
  *  as a binding (verified empirically against herdr 0.9.5). The chord
  *  is retried once when the screen does not change: the first chord
  *  after attach/click is occasionally swallowed whole. */
-async function tuiChord(tui: TuiDriver, ...keys: number[]): Promise<void> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const before = tui.screenText();
-    await tui.send(new Uint8Array([CTRL_B]));
-    await sleep(300);
-    await tui.send(new Uint8Array(keys));
-    try {
-      await tui.waitForOutput(1500, () => tui.screenText() !== before);
-      await sleep(300);
-      return;
-    } catch {
-      /* swallowed chord — retry once */
-    }
-  }
-  await sleep(300);
-}
 
 /**
  * Focus a pane from the TUI side by cycling the focus until it lands.

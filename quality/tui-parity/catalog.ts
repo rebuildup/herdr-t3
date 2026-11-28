@@ -630,16 +630,4 @@ export const CATALOG: Scenario[] = [
   },
 ];
 
-export function byDimension(): Map<Dimension, Scenario[]> {
-  const out = new Map<Dimension, Scenario[]>();
-  for (const s of CATALOG) {
-    const list = out.get(s.dimension) ?? [];
-    list.push(s);
-    out.set(s.dimension, list);
-  }
-  return out;
-}
 
-export function measuredScenarios(): Scenario[] {
-  return CATALOG.filter((s) => s.evidence === "measured");
-}

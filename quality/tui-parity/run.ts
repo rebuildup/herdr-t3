@@ -678,26 +678,32 @@ export async function paneOpsPhase(cdpPort: number, session: string): Promise<Ph
     failures.push("reseeded fixture missing ui-a");
     return { phase: "pane-ops", pass: false, failures, details };
   }
-  const cdp = await CdpClient.connect({ port: cdpPort, callMs: 10_000, discoverMs: 30_000 });
+  // callMs is deliberately generous: under high ambient load the
+  // renderer main thread can stall for seconds — that is a finding the
+  // response phases measure, but here it must not masquerade as a
+  // broken selector. A genuinely hung app still fails the step
+  // postconditions.
+  const cdp = await CdpClient.connect({ port: cdpPort, callMs: 30_000, discoverMs: 60_000 });
   let guiResult: OpRunResult;
   try {
     // The app must be operable before pointer driving means anything.
-    const readyDeadline = Date.now() + 60_000;
+    const readyDeadline = Date.now() + 120_000;
     let ready = false;
     while (Date.now() < readyDeadline) {
       const s = await observeState(cdp).catch(() => null);
       const box = await visibleBox(cdp, `[data-sidebar-workspace="${uiAG.workspaceId}"]`).catch(() => null);
-      if (s?.route && box) {
+      const actionsBtn = await visibleBox(cdp, 'button[aria-label="Pane actions"]').catch(() => null);
+      if (s?.route && box && actionsBtn) {
         ready = true;
         break;
       }
       await sleep(500);
     }
     if (!ready) {
-      failures.push("app never became operable for the pane-ops leg (60s bound)");
+      failures.push("app never became operable for the pane-ops leg (120s bound)");
       guiResult = { leg: "gui", steps: [], signatures: [], completed: false, failedAt: "operability" };
     } else {
-      guiResult = await runOps(session, uiAG.workspaceId, "gui", null, new GuiOps(cdp));
+      guiResult = await runOps(session, uiAG.workspaceId, "gui", null, new GuiOps(cdp, session));
     }
   } finally {
     await cdp.close();
