@@ -403,6 +403,14 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         self.apply(r)
     }
 
+    /// Live scrollback-line cap — `GhosttySession::set_scrollback`
+    /// passthrough so the settings surface can apply
+    /// `scrollbackLines` to already-mounted panes (issue #657; TS
+    /// applies it live too via the surface's scrollback setter).
+    pub fn set_scrollback(&mut self, lines: u32) -> Result<(), String> {
+        self.with_session(|s| s.set_scrollback(lines))
+    }
+
     pub fn set_mouse_capture(&mut self, enabled: Option<bool>) -> Result<(), String> {
         let r = self.core.set_mouse_capture(enabled);
         self.apply(r)

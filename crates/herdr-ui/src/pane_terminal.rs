@@ -342,6 +342,10 @@ pub struct PaneTerminal {
     /// re-push pass compares against it so an unchanged palette skips
     /// `set_colors` (issue #644).
     pub colors: SurfaceColors,
+    /// Settings-apply key last pushed to this surface (font family/
+    /// size/line-height, scrollback cap, copy-on-select) — the sync
+    /// pass skips engine calls while it matches (issue #657).
+    pub settings_key: Option<String>,
 }
 
 impl PaneTerminal {

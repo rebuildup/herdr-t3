@@ -107,6 +107,7 @@ fn sidebar_lists_workspaces_in_herdr_order() {
     let (machines, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
     );
     assert_eq!(model.sidebar.len(), 1);
     let group = &model.sidebar[0];
@@ -126,6 +127,7 @@ fn content_uses_derive_workspace_defaults() {
     let (machines, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
     );
     let content = model.content.expect("content for selected machine");
     assert_eq!(content.workspace_id.as_deref(), Some("w1"));
@@ -157,6 +159,7 @@ fn workspace_override_selects_other_workspace() {
         &closed,
         "local",
         Some("w2"),
+        &HashMap::new(),
     );
     let content = model.content.unwrap();
     assert_eq!(content.workspace_id.as_deref(), Some("w2"));
@@ -185,6 +188,7 @@ fn missing_layout_falls_back_to_equal_stack() {
         &HashMap::new(),
         "local",
         None,
+        &HashMap::new(),
     );
     let canvas = &model.content.unwrap().canvas;
     assert_eq!(canvas.len(), 2);
@@ -209,6 +213,7 @@ fn pane_without_terminal_id_is_unavailable_not_faked() {
         &HashMap::new(),
         "local",
         None,
+        &HashMap::new(),
     );
     let canvas = &model.content.unwrap().canvas;
     assert_eq!(canvas.len(), 1);
@@ -228,6 +233,7 @@ fn unadvertised_capabilities_are_surfaced() {
         &closed,
         "local",
         None,
+        &HashMap::new(),
     );
     let unavailable = &model.content.unwrap().unavailable;
     assert_eq!(unavailable.len(), 5);
@@ -239,6 +245,7 @@ fn advertised_capabilities_produce_empty_unavailable() {
     let (machines, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
     );
     assert!(model.content.unwrap().unavailable.is_empty());
 }
@@ -256,6 +263,7 @@ fn machine_without_snapshot_is_pending_not_dropped() {
     let (_m, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
     );
     assert_eq!(model.sidebar.len(), 2);
     assert_eq!(model.pending_machines, vec!["remote".to_string()]);
@@ -275,6 +283,7 @@ fn closed_panes_are_marked() {
     );
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
     );
     let canvas = &model.content.unwrap().canvas;
     assert!(canvas[0].closed);

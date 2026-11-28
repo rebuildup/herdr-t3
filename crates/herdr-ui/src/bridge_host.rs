@@ -44,6 +44,17 @@ pub const LOCAL_MACHINE: &str = "local";
 /// attach stream's client-bound half, drained by `AppView` each poll.
 /// `terminal_data` payloads arrive base64-encoded on the wire and are
 /// decoded here — the surface only ever sees raw bytes.
+/// One `rpc_result` server frame, kept for view-side correlation —
+/// `id` matches the client `rpc` frame's id, `result` is the payload
+/// on success (`None` on failure).
+#[derive(Debug, Clone)]
+pub struct RpcResultFrame {
+    pub id: String,
+    pub machine: String,
+    pub ok: bool,
+    pub result: Option<Value>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum TerminalInbound {
     /// `terminal_data` — attach-stream bytes for one pane.
@@ -136,6 +147,10 @@ pub struct BridgeHost {
     /// canvas layout and no terminal delivery is expected — the view
     /// must not attach terminals for them.
     summary_machines: HashSet<String>,
+    /// `rpc_result` frames queued for view-side consumers — the
+    /// worktree branch index (issue #657) correlates on the request id;
+    /// drained once per poll via [`BridgeHost::drain_rpc_results`].
+    rpc_results: VecDeque<RpcResultFrame>,
 }
 
 impl BridgeHost {
@@ -208,6 +223,7 @@ impl BridgeHost {
             terminal_inbound: VecDeque::new(),
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
+            rpc_results: VecDeque::new(),
         }
     }
 
@@ -233,13 +249,31 @@ impl BridgeHost {
 
     /// Convenience: `rpc` client frame for `machine`.
     pub fn rpc(&self, machine: &str, method: &str, params: Value) -> Result<(), String> {
+        self.rpc_with_id(machine, method, params, &format!("ui-{}", uuidish()))
+    }
+
+    /// `rpc` with a caller-chosen request id — view-side consumers that
+    /// correlate `rpc_result` frames (the worktree branch index,
+    /// issue #657) need a known id up front.
+    pub fn rpc_with_id(
+        &self,
+        machine: &str,
+        method: &str,
+        params: Value,
+        id: &str,
+    ) -> Result<(), String> {
         let mut frame = Map::new();
         frame.insert("type".into(), json!("rpc"));
-        frame.insert("id".into(), json!(format!("ui-{}", uuidish())));
+        frame.insert("id".into(), json!(id));
         frame.insert("method".into(), json!(method));
         frame.insert("params".into(), params);
         frame.insert("machine".into(), json!(machine));
         self.send_client_frame(Value::Object(frame))
+    }
+
+    /// Drain queued `rpc_result` frames (once per poll tick).
+    pub fn drain_rpc_results(&mut self) -> Vec<RpcResultFrame> {
+        self.rpc_results.drain(..).collect()
     }
 
     /// The machine the hub currently runs in full detail, if any.
@@ -427,9 +461,19 @@ impl BridgeHost {
                 false
             }
             "rpc_result" => {
-                // Surface failed rpc_results (e.g. boot connect errors the
-                // session layer reports); successful ones need no model
-                // change — the follow-up snapshot refetch carries state.
+                // Queue every result for view-side consumers (the
+                // worktree branch index correlates on `id`, issue
+                // #657); failed ones also surface as machine errors.
+                self.rpc_results.push_back(RpcResultFrame {
+                    id: v
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    machine: machine.clone(),
+                    ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
+                    result: v.get("result").cloned(),
+                });
                 if v.get("ok").and_then(Value::as_bool) == Some(false) {
                     let msg = v
                         .pointer("/error/message")
@@ -664,6 +708,7 @@ mod tests {
             terminal_inbound: VecDeque::new(),
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
+            rpc_results: VecDeque::new(),
         }
     }
 

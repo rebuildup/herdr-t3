@@ -140,6 +140,22 @@ impl TerminalView {
         Rc::clone(&self.surface)
     }
 
+    /// Live copy-on-select gate — `clipboard` config is mount-time;
+    /// the settings surface flips it per commit like the TS
+    /// `createSelectionCopy({ enabled: () => getTerminalSettings().
+    /// copyOnSelect })` live read (issue #657, #440).
+    pub fn set_clipboard(&mut self, enabled: bool) {
+        self.clipboard = enabled;
+    }
+
+    /// The keyboard-focus handle — the shell's `focusPaneTerminal`
+    /// analogue (issue #657): after a palette/goto action the view
+    /// focuses the mounted pane surface so keystrokes land in the
+    /// terminal, matching the TS deferred `focusPaneTerminal()`.
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+
     /// Drain the host-output event log.
     pub fn drain_events(&mut self) -> Vec<SurfaceEvent> {
         self.events.drain(..).collect()

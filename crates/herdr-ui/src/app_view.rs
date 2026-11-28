@@ -37,8 +37,8 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    div, px, Context, FocusHandle, KeyDownEvent, Render, ScrollHandle, SharedString, Subscription,
-    Window, WindowAppearance,
+    div, px, App, ClickEvent, Context, Div, FocusHandle, KeyDownEvent, Render, ScrollHandle,
+    SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
@@ -52,6 +52,7 @@ use ui_kit::{
 };
 
 use crate::bridge_host::{BridgeHost, TerminalInbound};
+use crate::dialogs::{self, DialogState, RenameKind, RenameTarget};
 use crate::model::{
     build_shell_model, status_label, status_tone, CanvasPane, PaneTerminalState, ShellModel,
     StatusTone,
@@ -60,7 +61,9 @@ use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
     create_terminal_view, pane_client_id, surface_colors, PaneIo, PaneLink, PaneTerminal,
 };
+use crate::settings::{AppSettings, NotificationPosition, SettingsSection, SettingsTextField};
 use crate::shortcuts::{self, Mods};
+use crate::worktrees::WorktreeIndex;
 
 /* ------------------------------ data source ---------------------------- */
 
@@ -138,6 +141,33 @@ pub struct AppView {
     /// follows `window.appearance()`. Persistence is B7 — see
     /// `palette::AppearanceMode`.
     appearance: AppearanceMode,
+    /// App settings (`src/lib/settings.ts` port, issue #657) —
+    /// in-memory until the B7 Rust-owned schema lands
+    /// (`settings-persistence@1`).
+    settings: AppSettings,
+    /// Settings modal state (`SettingsModal.tsx`): open flag, active
+    /// section, focus handle and the one free-text field being edited
+    /// (font family — the only text input the TS modal exposes).
+    settings_open: bool,
+    settings_section: SettingsSection,
+    settings_focus: FocusHandle,
+    settings_editing: Option<SettingsTextField>,
+    settings_draft: String,
+    /// Modal dialog state (`dialogs.rs`) — confirm-close-workspace and
+    /// rename. Renders above every other overlay.
+    dialog: Option<DialogState>,
+    dialog_focus: FocusHandle,
+    /// Worktree → branch resolution (`src/shell/worktrees.ts` port,
+    /// issue #657): per-machine `worktree.list` caches feeding the
+    /// `${machine}\n${workspace_id}` → branch index that titles,
+    /// sidebar rows, palette keywords and go-to rows consume.
+    worktrees: WorktreeIndex,
+    /// Deferred `focusPaneTerminal` (issue #657): palette rows marked
+    /// `refocusPane` and go-to jumps set this; the next render pass
+    /// focuses the mounted terminal of the *currently* focused pane —
+    /// the TS `setTimeout(0)` analogue that waits for the pushed
+    /// snapshot to mark the new focus.
+    pending_refocus: bool,
     /// Set once the root focus handle has been claimed.
     root_focused: bool,
 }
@@ -191,6 +221,16 @@ impl AppView {
             goto_query: String::new(),
             goto_index: 0,
             appearance: AppearanceMode::System,
+            settings: AppSettings::default(),
+            settings_open: false,
+            settings_section: SettingsSection::General,
+            settings_focus: cx.focus_handle(),
+            settings_editing: None,
+            settings_draft: String::new(),
+            dialog: None,
+            dialog_focus: cx.focus_handle(),
+            pending_refocus: false,
+            worktrees: WorktreeIndex::new(),
             root_focused: false,
         };
         view.rebuild_model();
@@ -257,6 +297,60 @@ impl AppView {
         self.goto_open
     }
 
+    /// Whether the settings modal is open (issue #657).
+    pub fn settings_open(&self) -> bool {
+        self.settings_open
+    }
+
+    /// Test hook: which overlay focus handle currently holds window
+    /// focus (`settings`/`palette`/`goto`/`dialog`/`root`).
+    pub fn focused_overlay(&self, window: &Window) -> &'static str {
+        if self.settings_focus.is_focused(window) {
+            "settings"
+        } else if self.palette_focus.is_focused(window) {
+            "palette"
+        } else if self.goto_focus.is_focused(window) {
+            "goto"
+        } else if self.dialog_focus.is_focused(window) {
+            "dialog"
+        } else if self.root_focus.is_focused(window) {
+            "root"
+        } else {
+            "other"
+        }
+    }
+
+    /// Test hook: `true` when window focus sits on a mounted pane
+    /// terminal (the `focusPaneTerminal` target).
+    pub fn terminal_focused(&self, window: &Window, cx: &App) -> bool {
+        let Some(fh) = window.focused(cx) else {
+            return false;
+        };
+        self.terminals
+            .values()
+            .any(|t| t.view.read(cx).focus_handle() == fh)
+    }
+
+    /// Active settings section.
+    pub fn settings_section(&self) -> SettingsSection {
+        self.settings_section
+    }
+
+    /// Current settings store — read-only (tests/diagnostics).
+    pub fn settings(&self) -> &AppSettings {
+        &self.settings
+    }
+
+    /// Open dialog kind id (`"confirm"`/`"rename"`) or `None`.
+    pub fn dialog_kind(&self) -> Option<&'static str> {
+        self.dialog.as_ref().map(DialogState::kind_id)
+    }
+
+    /// Whether a deferred pane-terminal refocus is armed (issue #657).
+    pub fn pending_refocus(&self) -> bool {
+        self.pending_refocus
+    }
+
     /// Live palette query text.
     pub fn palette_query(&self) -> &str {
         &self.palette_query
@@ -293,15 +387,27 @@ impl AppView {
     /// reports, closes) are routed to the mounted surfaces here —
     /// issue #641.
     fn poll_bridge(&mut self) -> bool {
-        let (changed, inbound) = {
+        let (changed, inbound, rpc_results) = {
             let DataSource::Live(bridge) = &mut self.data else {
                 return false;
             };
             let changed = bridge.poll();
             let inbound = bridge.drain_terminal_inbound();
-            (changed, inbound)
+            let rpc_results = bridge.drain_rpc_results();
+            (changed, inbound, rpc_results)
         };
-        if changed {
+        let mut rpc_index_changed = false;
+        for result in rpc_results {
+            // Only `ok` results feed the worktree cache — failures are
+            // already surfaced via `machine_errors` (non-git cwds are a
+            // normal miss, matching the TS `.catch` parity).
+            if result.ok {
+                if let Some(payload) = &result.result {
+                    rpc_index_changed |= self.worktrees.handle_result(&result.id, payload);
+                }
+            }
+        }
+        if changed || rpc_index_changed {
             self.rebuild_model();
         }
         if !inbound.is_empty() {
@@ -552,6 +658,11 @@ impl AppView {
         // mounted surface's last colors and pushes `set_colors` on
         // change, like the TS `onTerminalThemeChange` → `applyTheme`.
         self.sync_terminal_colors(p);
+        // Settings apply (issue #657): font family/size/line-height,
+        // scrollback cap and copy-on-select push live to every mounted
+        // surface — the TS settings store notifies open panes the same
+        // way (`onTerminalSettingsChange` subscribers).
+        self.sync_terminal_settings(cx);
     }
 
     /// Push the current palette's [`SurfaceColors`] into every mounted
@@ -568,6 +679,48 @@ impl AppView {
             }
             if t.surface.borrow_mut().set_colors(colors.clone()).is_ok() {
                 t.colors = colors.clone();
+            }
+        }
+    }
+
+    /// Push the terminal settings section into every mounted surface —
+    /// `set_font`, the scrollback line cap and the copy-on-select
+    /// clipboard gate. Keyed per surface so unchanged settings cost a
+    /// string compare, not engine calls (issue #657).
+    fn sync_terminal_settings(&mut self, cx: &mut Context<Self>) {
+        let t = self.settings.terminal.clone();
+        // "" resolves the app monospace stack — `None` leaves the
+        // surface's configured family (SurfaceConfig default).
+        let family = if t.font_family.trim().is_empty() {
+            None
+        } else {
+            Some(t.font_family.clone())
+        };
+        let scrollback = t.scrollback_lines.min(u32::MAX as u64) as u32;
+        let copy = t.copy_on_select;
+        for term in self.terminals.values_mut() {
+            let key = format!(
+                "{}|{}|{:?}|{}|{}",
+                t.font_family,
+                t.font_size.to_bits(),
+                t.line_height.map(f64::to_bits),
+                scrollback,
+                copy
+            );
+            if term.settings_key.as_deref() == Some(key.as_str()) {
+                continue;
+            }
+            let mut surface = term.surface.borrow_mut();
+            // `Some(t.line_height)` — `None` inside means "auto"
+            // (measure the font), matching the TS `lineHeight: null`.
+            let font_ok = surface
+                .set_font(family.clone(), Some(t.font_size), Some(t.line_height))
+                .is_ok();
+            let scroll_ok = surface.set_scrollback(scrollback).is_ok();
+            drop(surface);
+            if font_ok && scroll_ok {
+                let _ = term.view.update(cx, |v, _| v.set_clipboard(copy));
+                term.settings_key = Some(key);
             }
         }
     }
@@ -674,6 +827,7 @@ impl AppView {
                 replies,
                 outbox,
                 colors: surface_colors(p),
+                settings_key: None,
             },
         );
     }
@@ -775,6 +929,7 @@ impl AppView {
     }
 
     fn rebuild_model(&mut self) {
+        self.sync_worktree_branches();
         let (machines, snapshots, capabilities, errors, closed) = match &self.data {
             DataSource::Live(b) => (
                 b.machines.as_slice(),
@@ -799,7 +954,31 @@ impl AppView {
             closed,
             &self.selected_machine,
             self.selected_workspace.as_deref(),
+            self.worktrees.index(),
         );
+    }
+
+    /// `syncWorktreeBranches` — scan current snapshots and issue
+    /// `worktree.list` RPCs for workspaces whose repo cache is stale or
+    /// missing; the branch index rebuilds when the results land
+    /// (`poll_bridge` → [`WorktreeIndex::handle_result`]). Cheap no-op
+    /// while everything is fresh/in-flight, so it runs on every model
+    /// rebuild.
+    fn sync_worktree_branches(&mut self) {
+        let snapshots = match &self.data {
+            DataSource::Live(b) => &b.snapshots,
+            DataSource::Fixture(f) => &f.snapshots,
+        };
+        match &self.data {
+            DataSource::Live(bridge) => {
+                self.worktrees.sync(snapshots, &mut |machine, params, id| {
+                    let _ = bridge.rpc_with_id(machine, "worktree.list", params, id);
+                });
+            }
+            DataSource::Fixture(_) => {
+                self.worktrees.sync(snapshots, &mut |_, _, _| {});
+            }
+        }
     }
 
     /// Workspace row click: update selection immediately (the snapshot
@@ -869,7 +1048,7 @@ impl AppView {
             DataSource::Live(b) => (b.machines.as_slice(), &b.snapshots),
             DataSource::Fixture(f) => (f.machines.as_slice(), &f.snapshots),
         };
-        let empty_index = HashMap::new();
+        let index = self.worktrees.index();
         let mut entries = Vec::new();
         for m in machines {
             // `machines.filter(!machineStale)` + snapshot-required,
@@ -881,7 +1060,7 @@ impl AppView {
                 continue;
             };
             if let Some(snap) = snapshots.get(id) {
-                entries.push((m, snap, &empty_index));
+                entries.push((m, snap, index));
             }
         }
         let built = build_goto_rows(&entries);
@@ -892,17 +1071,6 @@ impl AppView {
     fn palette_filtered(&self) -> Vec<PaletteAction> {
         let actions = palette::build_palette_actions(&self.model);
         palette::filter_palette_actions(&actions, &self.palette_query)
-    }
-
-    /// Return key dispatch to the shell root after an overlay closes —
-    /// the TS dialogs restore focus to the pane terminal; until #641
-    /// owns terminal focus, the root handle keeps the global chords
-    /// reachable.
-    fn refocus_root(&mut self, window: &mut Window) {
-        if !self.palette_open && !self.goto_open {
-            let fh = self.root_focus.clone();
-            window.focus(&fh);
-        }
     }
 
     fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -917,7 +1085,7 @@ impl AppView {
             let fh = self.palette_focus.clone();
             window.focus(&fh);
         } else {
-            self.refocus_root(window);
+            self.refocus_top(window);
         }
         cx.notify();
     }
@@ -934,7 +1102,7 @@ impl AppView {
 
     fn close_goto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.goto_open = false;
-        self.refocus_root(window);
+        self.refocus_top(window);
         cx.notify();
     }
 
@@ -965,7 +1133,10 @@ impl AppView {
             }
         }
         self.goto_open = false;
-        self.refocus_root(window);
+        // `focusPaneTerminal()` after every jump (GotoDialog.tsx) —
+        // deferred like the palette `refocusPane` rows.
+        self.pending_refocus = true;
+        self.refocus_top(window);
         cx.notify();
     }
 
@@ -1017,6 +1188,7 @@ impl AppView {
         match &action.command {
             PaletteCommand::ToggleSidebar => self.sidebar_open = !self.sidebar_open,
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
+            PaletteCommand::OpenSettings => self.open_settings(window, cx),
             PaletteCommand::SetAppearance { mode } => self.appearance = *mode,
             PaletteCommand::SelectWorkspace {
                 machine,
@@ -1112,7 +1284,14 @@ impl AppView {
             }
         }
         self.rebuild_model();
-        self.refocus_root(window);
+        // `refocusPane` rows: the TS handler defers
+        // `focusPaneTerminal()` via setTimeout(0) so the pushed
+        // snapshot marks the new focused pane first — the render pass
+        // retries until that pane's terminal is mounted (issue #657).
+        if action.refocus_pane {
+            self.pending_refocus = true;
+        }
+        self.refocus_top(window);
         cx.notify();
     }
 
@@ -1126,7 +1305,11 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.palette_open || self.goto_open {
+        if self.palette_open
+            || self.goto_open
+            || self.settings_open
+            || self.dialog.is_some()
+        {
             return;
         }
         let ks = &event.keystroke;
@@ -1158,7 +1341,7 @@ impl AppView {
         let mods = Mods::from_gpui(&ks.modifiers);
         if shortcuts::palette_chord(&ks.key, &mods) {
             self.palette_open = false;
-            self.refocus_root(window);
+            self.refocus_top(window);
             cx.notify();
             return;
         }
@@ -1167,7 +1350,7 @@ impl AppView {
         match ks.key.as_str() {
             "escape" => {
                 self.palette_open = false;
-                self.refocus_root(window);
+                self.refocus_top(window);
             }
             "up" => {
                 self.palette_index = self.palette_index.saturating_sub(1);
@@ -1253,6 +1436,251 @@ impl AppView {
         }
         cx.notify();
     }
+
+    /* ------------------ settings modal + dialogs (#657) ----------------- */
+
+    /// `navigate(settingsHash(null))` — open the settings modal on the
+    /// default (General) section, like the palette "Open settings" row.
+    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_open = true;
+        self.settings_section = SettingsSection::General;
+        self.settings_editing = None;
+        let fh = self.settings_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // TS: the modal unmounts; an in-progress font edit is discarded
+        // (the input's value only persists via onBlur/Enter commit).
+        self.settings_open = false;
+        self.settings_editing = None;
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// Focus the topmost open overlay — dialogs > palette > settings >
+    /// go-to > shell root. Replaces the #645 two-overlay `refocus_root`
+    /// now that settings and dialogs join the stack.
+    fn refocus_top(&mut self, window: &mut Window) {
+        let fh = if self.dialog.is_some() {
+            self.dialog_focus.clone()
+        } else if self.palette_open {
+            self.palette_focus.clone()
+        } else if self.settings_open {
+            self.settings_focus.clone()
+        } else if self.goto_open {
+            self.goto_focus.clone()
+        } else {
+            self.root_focus.clone()
+        };
+        window.focus(&fh);
+    }
+
+    /// Commit the in-progress font-family edit — the `<Input>`'s
+    /// onBlur/Enter path in SettingsModal (`setTerminalSettings`).
+    fn commit_font_edit(&mut self, cx: &mut Context<Self>) {
+        if self.settings_editing == Some(SettingsTextField::FontFamily) {
+            let mut t = self.settings.terminal.clone();
+            t.font_family = self.settings_draft.trim().to_string();
+            self.settings.set_terminal(t);
+        }
+        self.settings_editing = None;
+        cx.notify();
+    }
+
+    /* ------------------------- dialog flows ---------------------------- */
+
+    /// `requestClose` in WorkspaceSidebar.tsx: with "Confirm before
+    /// closing workspace" on and panes still present, open the confirm
+    /// dialog; otherwise issue `workspace.close` directly. This is the
+    /// host-side entry the (not yet ported) row context menu calls —
+    /// exposed for tests/diagnostics like `inject_terminal_closed`.
+    pub fn request_workspace_close(
+        &mut self,
+        machine: String,
+        workspace_id: String,
+        workspace_title: String,
+        pane_count: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if dialogs::close_decision(self.settings.general.confirm_close_workspace, pane_count)
+            == dialogs::CloseDecision::Ask
+        {
+            self.dialog = Some(DialogState::ConfirmCloseWorkspace {
+                machine,
+                workspace_id,
+                title: workspace_title.clone(),
+                pane_count,
+            });
+            let fh = self.dialog_focus.clone();
+            window.focus(&fh);
+            cx.notify();
+            return;
+        }
+        self.bridge_rpc(
+            &machine,
+            "workspace.close",
+            serde_json::json!({ "workspace_id": workspace_id }),
+        );
+    }
+
+    /// Open the rename dialog — the `setRename({target, machine})`
+    /// state in WorkspaceSidebar. `value` seeds from `label` exactly
+    /// like `useEffect(() => setValue(target?.label))`.
+    pub fn open_rename(
+        &mut self,
+        kind: RenameKind,
+        id: String,
+        label: String,
+        machine: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.dialog = Some(DialogState::Rename {
+            machine,
+            target: RenameTarget {
+                kind,
+                id,
+                label: label.clone(),
+            },
+            value: label,
+        });
+        let fh = self.dialog_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    fn cancel_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog = None;
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// Confirm/submit the open dialog — Enter key and the footer
+    /// buttons share this path.
+    fn confirm_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(dialog) = self.dialog.clone() else {
+            return;
+        };
+        match dialog {
+            DialogState::ConfirmCloseWorkspace {
+                machine,
+                workspace_id,
+                ..
+            } => {
+                self.bridge_rpc(
+                    &machine,
+                    "workspace.close",
+                    serde_json::json!({ "workspace_id": workspace_id }),
+                );
+            }
+            DialogState::Rename {
+                machine,
+                target,
+                value,
+            } => {
+                // `submit()` — empty/whitespace label closes without RPC.
+                if let Some((method, params)) = dialogs::rename_submit(&target, &value) {
+                    self.bridge_rpc(&machine, &method, params);
+                }
+            }
+        }
+        self.dialog = None;
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// Settings modal keys — Esc closes (Base UI dialog dismissal),
+    /// the font-family field takes text while editing, ⌘K still opens
+    /// the palette (the chord is global in TS too).
+    fn handle_settings_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        let mods = Mods::from_gpui(&ks.modifiers);
+        if shortcuts::palette_chord(&ks.key, &mods) {
+            self.palette_open = true;
+            self.palette_query.clear();
+            self.palette_index = 0;
+            let fh = self.palette_focus.clone();
+            window.focus(&fh);
+            cx.notify();
+            return;
+        }
+        if ks.key == "escape" {
+            self.close_settings(window, cx);
+            return;
+        }
+        if self.settings_editing == Some(SettingsTextField::FontFamily) {
+            match ks.key.as_str() {
+                "enter" => {
+                    self.commit_font_edit(cx);
+                    return;
+                }
+                "backspace" => {
+                    self.settings_draft.pop();
+                    cx.notify();
+                    return;
+                }
+                _ => {
+                    if let Some(c) = &ks.key_char {
+                        if !ks.modifiers.control && !ks.modifiers.platform {
+                            self.settings_draft.push_str(c);
+                            cx.notify();
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Dialog keys — Esc cancels, Enter confirms/submits, text edits
+    /// the rename value (the `<Input>` keydown contract).
+    fn handle_dialog_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        let mods = Mods::from_gpui(&ks.modifiers);
+        if shortcuts::palette_chord(&ks.key, &mods) {
+            self.palette_open = true;
+            self.palette_query.clear();
+            self.palette_index = 0;
+            let fh = self.palette_focus.clone();
+            window.focus(&fh);
+            cx.notify();
+            return;
+        }
+        match ks.key.as_str() {
+            "escape" => self.cancel_dialog(window, cx),
+            "enter" => self.confirm_dialog(window, cx),
+            "backspace" => {
+                if let Some(DialogState::Rename { value, .. }) = &mut self.dialog {
+                    value.pop();
+                    cx.notify();
+                }
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control && !ks.modifiers.platform {
+                        if let Some(DialogState::Rename { value, .. }) = &mut self.dialog {
+                            value.push_str(c);
+                            cx.notify();
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /* ------------------------------- helpers ------------------------------- */
@@ -1295,6 +1723,10 @@ impl Render for AppView {
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.
         self.sync_terminals(&p, cx);
+        // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
+        // go-to jumps land here once the focused pane's terminal is
+        // mounted (issue #657).
+        self.maybe_refocus_pane_terminal(window, cx);
         let model = self.model.clone();
         let multi_machine = model.sidebar.len() > 1;
 
@@ -1316,18 +1748,67 @@ impl Render for AppView {
             root = root.child(self.render_sidebar(&p, &model, multi_machine, cx));
         }
         root = root.child(self.render_main(&p, &model, cx));
-        // Overlays mount last so they paint above the shell.
-        if self.palette_open {
-            root = root.child(self.render_palette_overlay(&p, cx));
-        }
+        // Overlays mount last so they paint above the shell; later
+        // children paint on top — dialog > palette > settings > go-to.
         if self.goto_open {
             root = root.child(self.render_goto_overlay(&p, cx));
         }
+        if self.settings_open {
+            root = root.child(self.render_settings_overlay(&p, cx));
+        }
+        if self.palette_open {
+            root = root.child(self.render_palette_overlay(&p, cx));
+        }
+        if self.dialog.is_some() {
+            root = root.child(self.render_dialog_overlay(&p, cx));
+        }
         root
     }
+
 }
 
 impl AppView {
+    /// The deferred `focusPaneTerminal` pass (issue #657): while
+    /// `pending_refocus` is set, focus the mounted [`TerminalView`] of
+    /// the canvas pane herdr currently marks focused. Retries each
+    /// render until the pushed snapshot moves focus and the new pane's
+    /// terminal mounts — the TS `setTimeout(0)` ordering made explicit.
+    /// Clears without focusing when the focused pane cannot host a
+    /// terminal (the TS `focusPaneTerminal` no-ops the same way).
+    fn maybe_refocus_pane_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.pending_refocus {
+            return;
+        }
+        let target = self.model.content.as_ref().and_then(|content| {
+            content
+                .canvas
+                .iter()
+                .find(|pane| pane.focused)
+                .map(|pane| (content.machine.clone(), pane.pane_id.clone(), pane))
+        });
+        let Some((machine, pane_id, pane)) = target else {
+            self.pending_refocus = false;
+            return;
+        };
+        let eligible =
+            pane.terminal_state == PaneTerminalState::AttachPending && !pane.closed;
+        let mounted = self
+            .terminals
+            .get(&terminal_key(&machine, &pane_id))
+            .map(|t| t.view.read(cx).focus_handle());
+        match (eligible, mounted) {
+            (true, Some(fh)) => {
+                self.pending_refocus = false;
+                window.focus(&fh);
+            }
+            // Not mountable (no terminal / closed) — nothing to focus.
+            (false, _) => self.pending_refocus = false,
+            // Eligible but not mounted yet — keep pending; the next
+            // render after the snapshot lands retries.
+            (true, None) => {}
+        }
+    }
+
     /* ------------------------------ sidebar ------------------------------ */
 
     fn render_sidebar(
@@ -2052,6 +2533,10 @@ impl AppView {
             .justify_center()
             .pt(px(120.0))
             .bg(gpui::rgba(0x00000055))
+            // Modal backdrop: block mouse pass-through to the canvas
+            // beneath (terminal pointer/focus) — GPUI hitboxes don't
+            // occlude implicitly (issue #657).
+            .occlude()
             .child(panel)
     }
 
@@ -2241,6 +2726,10 @@ impl AppView {
             .justify_center()
             .pt(px(120.0))
             .bg(gpui::rgba(0x00000055))
+            // Modal backdrop: block mouse pass-through to the canvas
+            // beneath (terminal pointer/focus) — GPUI hitboxes don't
+            // occlude implicitly (issue #657).
+            .occlude()
             .child(panel)
     }
 
@@ -2335,6 +2824,1056 @@ impl AppView {
         el.on_click(cx.listener(move |view, _ev, window, cx| {
             view.goto_jump(&row_for_click, window, cx);
         }))
+    }
+
+    /* ---------------------- settings modal (#657) ----------------------- */
+
+    /// Settings surface — `SettingsModal.tsx` structure: large modal,
+    /// left section nav, grouped setting rows. Sections mirror the TS
+    /// `SECTIONS` order; rows that have no GPUI-host counterpart
+    /// (launch-at-login desktop IPC, Ghostty theme sync, machine
+    /// add/edit, motion diagnostics) render honest unavailable states
+    /// instead of dead controls. Selectors use the `settings.*`
+    /// vocabulary for conformance reuse.
+    fn render_settings_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut nav = div()
+            .id("settings.nav")
+            .debug_selector(|| "settings.nav".to_string())
+            .w(px(200.0))
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .p(px(8.0))
+            .border_r_1()
+            .border_color(p.border)
+            .overflow_y_scroll();
+        for section in SettingsSection::ALL {
+            let active = section == self.settings_section;
+            let sec = section;
+            nav = nav.child(
+                div()
+                    .id(SharedString::from(format!("settings.nav.{}", section.label().to_lowercase())))
+                    .debug_selector({
+                        let label = section.label().to_lowercase();
+                        move || format!("settings.nav.{label}")
+                    })
+                    .h(px(30.0))
+                    .px(px(10.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .when(active, |el| el.bg(p.accent))
+                    .hover(move |st| st.bg(p.accent))
+                    .child(section.label())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.settings_section = sec;
+                        view.settings_editing = None;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        // Header: section title + restore-defaults (TS `hasChanges`
+        // gate — enabled only while a setting differs from defaults).
+        let can_restore = self
+            .settings
+            .differs_from_defaults(matches!(self.appearance, AppearanceMode::System));
+        let mut header = div()
+            .h(px(52.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(px(16.0))
+            .border_b_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(self.settings_section.label()),
+            );
+        header = header.child(
+            Button::new("settings.restore", "Restore app defaults")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .disabled(!can_restore)
+                .selector("settings.restore".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.settings.restore_defaults();
+                    view.appearance = AppearanceMode::System;
+                    cx.notify();
+                }))
+                .render(p, false, false),
+        );
+
+        let content = div()
+            .id("settings.content")
+            .debug_selector(|| "settings.content".to_string())
+            .flex_1()
+            .min_h(px(0.0))
+            .overflow_y_scroll()
+            .px(px(16.0))
+            .py(px(16.0))
+            .flex()
+            .flex_col()
+            .gap(px(24.0))
+            .child(self.settings_section_body(p, cx));
+
+        let panel = div()
+            .id("settings.dialog")
+            .debug_selector(|| "settings.dialog".to_string())
+            .track_focus(&self.settings_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_settings_key(event, window, cx);
+            }))
+            .w(px(760.0))
+            .h(px(540.0))
+            .flex()
+            .flex_col()
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.popover)
+            .overflow_hidden()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .flex_row()
+                    .child(nav)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .child(header)
+                            .child(content),
+                    ),
+            );
+
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::rgba(0x00000066))
+            // Same modal occlusion as the palette backdrop.
+            .occlude()
+            .child(panel)
+    }
+
+    /// The scrollable body of the active settings section — one arm
+    /// per `SettingsSection`, mirroring `SectionPage` in the TS modal.
+    fn settings_section_body(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        match self.settings_section {
+            SettingsSection::General => div().child(self.settings_general(p, cx)),
+            SettingsSection::Appearance => div().child(self.settings_appearance(p, cx)),
+            SettingsSection::Connections => div().child(self.settings_connections(p, cx)),
+            SettingsSection::Terminal => div().child(self.settings_terminal(p, cx)),
+            SettingsSection::Diagnostics => div().child(self.settings_diagnostics(p, cx)),
+            SettingsSection::About => div().child(self.settings_about(p, cx)),
+        }
+    }
+
+    /// `SettingsSection title="Application"/"Notifications"` rows for
+    /// the General section.
+    fn settings_general(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut page = div().flex().flex_col().gap(px(24.0));
+
+        let mut app = self.settings_group(p, "Application");
+        app = app.child(self.settings_row(
+            p,
+            "setting-launch-at-login",
+            "Launch at login",
+            "Not available in the GPUI host — launch-at-login lives in the desktop app (OS login items).",
+            self.settings_disabled_toggle(p, "settings.login-at-login"),
+        ));
+        let confirm = self.settings.general.confirm_close_workspace;
+        app = app.child(self.settings_row(
+            p,
+            "setting-confirm-close",
+            "Confirm before closing workspace",
+            "Ask before closing a workspace that still has panes.",
+            self.settings_toggle(p, "settings.confirm-close", confirm, cx.listener(
+                |view, _ev, _win, cx| {
+                    let mut g = view.settings.general.clone();
+                    g.confirm_close_workspace = !g.confirm_close_workspace;
+                    view.settings.set_general(g);
+                    cx.notify();
+                },
+            )),
+        ));
+        page = page.child(app);
+
+        let mut notif = self.settings_group(p, "Notifications");
+        notif = notif.child(self.settings_row(
+            p,
+            "setting-notification-position",
+            "Notification position",
+            "Where in-app notices stack. Top positions stay clear of the window titlebar.",
+            self.settings_position_picker(p, cx),
+        ));
+        page.child(notif)
+    }
+
+    /// Appearance section — theme mode tiles (wired to the in-memory
+    /// `appearance` override) + the honest Ghostty-sync unavailable row.
+    fn settings_appearance(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut page = div().flex().flex_col().gap(px(24.0));
+
+        let mut theme = div()
+            .id("setting-theme-mode")
+            .debug_selector(|| "setting-theme-mode".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                div()
+                    .px(px(12.0))
+                    .text_size(px(14.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child("Theme"),
+            );
+        let mut tiles = div().flex().gap(px(8.0)).px(px(12.0));
+        for mode in [
+            AppearanceMode::Dark,
+            AppearanceMode::Light,
+            AppearanceMode::System,
+        ] {
+            let active = self.appearance == mode;
+            let m = mode;
+            tiles = tiles.child(
+                Button::new(
+                    SharedString::from(format!("settings.theme.{}", mode.label().to_lowercase())),
+                    mode.label(),
+                )
+                .variant(if active {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Sm)
+                .pressed(active)
+                .selector(SharedString::from(format!(
+                    "settings.theme.{}",
+                    mode.label().to_lowercase()
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.appearance = m;
+                    cx.notify();
+                }))
+                .render(p, false, false),
+            );
+        }
+        theme = theme.child(tiles);
+        page = page.child(theme);
+
+        let mut term = self.settings_group(p, "Terminal");
+        term = term.child(self.settings_row(
+            p,
+            "setting-ghostty-sync",
+            "Ghostty theme sync",
+            "Not applicable in the GPUI host — there is no Ghostty theme integration; interface and terminal colors follow the app palette and theme mode.",
+            self.settings_disabled_toggle(p, "settings.ghostty-sync"),
+        ));
+        page.child(term)
+    }
+
+    /// Connections section — the machine list is real model data; the
+    /// add/edit dialog (`MachineDialog`) is a documented remainder, so
+    /// no dead "Add machine" control is rendered.
+    fn settings_connections(&self, p: &Palette, _cx: &mut Context<Self>) -> impl IntoElement {
+        let mut group = self.settings_group(p, "Machines");
+        group = group.child(
+            div()
+                .px(px(12.0))
+                .pb(px(8.0))
+                .text_size(px(12.0))
+                .text_color(p.muted_foreground)
+                .child("SSH endpoints and the local session herdr-t3 can attach to. Machine add/edit is not yet ported to the GPUI host."),
+        );
+        if self.model.sidebar.is_empty() {
+            group = group.child(
+                div()
+                    .px(px(12.0))
+                    .pb(px(12.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("No machines configured yet."),
+            );
+        }
+        for g in &self.model.sidebar {
+            let m = &g.machine;
+            group = group.child(
+                div()
+                    .id(SharedString::from(format!("settings.machine.{}", m.id)))
+                    .debug_selector({
+                        let id = m.id.clone();
+                        move || format!("settings.machine.{id}")
+                    })
+                    .mx(px(8.0))
+                    .mb(px(4.0))
+                    .px(px(8.0))
+                    .py(px(8.0))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(m.label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("{} · {}", m.kind, m.id)),
+                            ),
+                    )
+                    .child(
+                        Badge::new(
+                            SharedString::from(format!("settings.machine.status.{}", m.id)),
+                            status_label(Some(&m.status)),
+                        )
+                        .variant(badge_variant(m.tone))
+                        .size(ui_kit::primitives::BadgeSize::Sm)
+                        .render(p),
+                    ),
+            );
+        }
+        div().flex().flex_col().gap(px(24.0)).child(group)
+    }
+
+    /// Terminal section — font family (text), font size / scrollback
+    /// (steppers), line height + copy-on-select (option/toggle
+    /// controls). All apply live via `sync_terminal_settings`.
+    fn settings_terminal(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = &self.settings.terminal;
+        let mut group = self.settings_group(p, "Terminal");
+
+        // Font — the only free-text field; click focuses editing,
+        // Enter commits, Escape closes the modal (TS input contract).
+        let editing = self.settings_editing == Some(SettingsTextField::FontFamily);
+        let font_value = if editing {
+            self.settings_draft.clone()
+        } else {
+            t.font_family.clone()
+        };
+        group = group.child(self.settings_row(
+            p,
+            "setting-font",
+            "Font",
+            "Terminal font family; empty uses the app monospace stack.",
+            Input::new("settings.font-family")
+                .value(font_value)
+                .placeholder("SF Mono, Menlo, monospace")
+                .focused(editing)
+                .render(p)
+                .debug_selector(|| "settings.font-family".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.settings_editing = Some(SettingsTextField::FontFamily);
+                    view.settings_draft = view.settings.terminal.font_family.clone();
+                    cx.notify();
+                })),
+        ));
+
+        // Font size — number input → −/+ stepper (0.5 step, 8–32 clamp).
+        let size = t.font_size;
+        group = group.child(self.settings_row(
+            p,
+            "setting-font-size",
+            "Font size",
+            "Base terminal size in pixels.",
+            self.settings_stepper(
+                p,
+                "settings.font-size",
+                format!("{size}"),
+                cx.listener(|view, _ev, _win, cx| {
+                    let mut term = view.settings.terminal.clone();
+                    term.font_size = (term.font_size - 0.5).max(8.0);
+                    view.settings.set_terminal(term);
+                    cx.notify();
+                }),
+                cx.listener(|view, _ev, _win, cx| {
+                    let mut term = view.settings.terminal.clone();
+                    term.font_size = (term.font_size + 0.5).min(32.0);
+                    view.settings.set_terminal(term);
+                    cx.notify();
+                }),
+            ),
+        ));
+
+        // Line height — Select → option buttons (Auto / 1.15 / 1.3 / 1.5).
+        let lh = t.line_height;
+        let mut lh_row = div().flex().gap(px(4.0));
+        for (label, value) in [
+            ("Auto", None),
+            ("1.15×", Some(1.15)),
+            ("1.3×", Some(1.3)),
+            ("1.5×", Some(1.5)),
+        ] {
+            let active = lh == value;
+            let v = value;
+            let lid = format!("settings.line-height.{}", label.replace(['×', '.'], ""));
+            lh_row = lh_row.child(
+                Button::new(SharedString::from(lid.clone()), label)
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(lid)
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        let mut term = view.settings.terminal.clone();
+                        term.line_height = v;
+                        view.settings.set_terminal(term);
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        group = group.child(self.settings_row(
+            p,
+            "setting-line-height",
+            "Line height",
+            "Cell height as a multiple of the font size.",
+            lh_row,
+        ));
+
+        // Scrollback lines — stepper, 100–100_000, 500 step.
+        let sb = t.scrollback_lines;
+        group = group.child(self.settings_row(
+            p,
+            "setting-scrollback",
+            "Scrollback lines",
+            "Lines of history kept per pane; applies to open panes immediately.",
+            self.settings_stepper(
+                p,
+                "settings.scrollback",
+                sb.to_string(),
+                cx.listener(|view, _ev, _win, cx| {
+                    let mut term = view.settings.terminal.clone();
+                    term.scrollback_lines = term.scrollback_lines.saturating_sub(500).max(100);
+                    view.settings.set_terminal(term);
+                    cx.notify();
+                }),
+                cx.listener(|view, _ev, _win, cx| {
+                    let mut term = view.settings.terminal.clone();
+                    term.scrollback_lines = (term.scrollback_lines + 500).min(100_000);
+                    view.settings.set_terminal(term);
+                    cx.notify();
+                }),
+            ),
+        ));
+
+        let copy = t.copy_on_select;
+        group = group.child(self.settings_row(
+            p,
+            "setting-copy-on-select",
+            "Copy on select",
+            "Copy a finished text selection to the clipboard automatically. Applies to open panes immediately.",
+            self.settings_toggle(p, "settings.copy-on-select", copy, cx.listener(
+                |view, _ev, _win, cx| {
+                    let mut term = view.settings.terminal.clone();
+                    term.copy_on_select = !term.copy_on_select;
+                    view.settings.set_terminal(term);
+                    cx.notify();
+                },
+            )),
+        ));
+
+        div().flex().flex_col().gap(px(24.0)).child(group)
+    }
+
+    /// Diagnostics section — real bridge/model state; rows the GPUI
+    /// host cannot measure (herdr health endpoint, WASM engine probe,
+    /// motion-visibility report) are either mapped to honest
+    /// equivalents or omitted (documented in the PR).
+    fn settings_diagnostics(&self, p: &Palette, _cx: &mut Context<Self>) -> impl IntoElement {
+        let mut group = self.settings_group(p, "Diagnostics");
+
+        // Bridge — connection state derived from the shell model.
+        let (bridge_label, bridge_tone) = if self.model.connected {
+            ("Connected", StatusTone::Success)
+        } else if !self.model.pending_machines.is_empty()
+            || !self.model.errors.is_empty()
+        {
+            ("Unavailable", StatusTone::Error)
+        } else {
+            ("Connecting", StatusTone::Warning)
+        };
+        group = group.child(self.settings_row(
+            p,
+            "setting-bridge",
+            "Bridge",
+            "herdr RPC connection state.",
+            Badge::new("settings.bridge.status", bridge_label)
+                .variant(badge_variant(bridge_tone))
+                .size(ui_kit::primitives::BadgeSize::Sm)
+                .render(p),
+        ));
+
+        // Herdr — the selected machine's delivered session state (the
+        // TS health endpoint has no GPUI equivalent; snapshot presence
+        // is the honest signal).
+        let machine = self
+            .model
+            .content_machine
+            .clone()
+            .unwrap_or_else(|| self.selected_machine.clone());
+        let machine_row = self
+            .model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == machine);
+        let (herdr_label, herdr_tone, herdr_desc) = match machine_row {
+            Some(g) if g.machine.has_snapshot => (
+                status_label(Some(&g.machine.status)),
+                g.machine.tone,
+                "Selected machine session state.".to_string(),
+            ),
+            Some(g) => (
+                status_label(Some(&g.machine.status)),
+                g.machine.tone,
+                format!("{} — {}", g.machine.label, g.machine.error.clone().unwrap_or_else(|| "no snapshot yet".into())),
+            ),
+            None => ("unknown".to_string(), StatusTone::Neutral, "No machine selected.".to_string()),
+        };
+        group = group.child(self.settings_row(
+            p,
+            "setting-herdr",
+            "Herdr",
+            &herdr_desc,
+            Badge::new("settings.herdr.status", herdr_label)
+                .variant(badge_variant(herdr_tone))
+                .size(ui_kit::primitives::BadgeSize::Sm)
+                .render(p),
+        ));
+
+        // Terminal engine — libghostty-vt is compiled in natively
+        // (ADR-0007); "Ready" is honest whenever the host runs.
+        group = group.child(self.settings_row(
+            p,
+            "setting-engine",
+            "Terminal engine",
+            "libghostty-vt native terminal core (not the WASM build).",
+            Badge::new("settings.engine.status", "Ready")
+                .variant(BadgeVariant::Success)
+                .size(ui_kit::primitives::BadgeSize::Sm)
+                .render(p),
+        ));
+
+        group = group.child(self.settings_row(
+            p,
+            "setting-app-version",
+            "App version",
+            "Build identity for support.",
+            div()
+                .font_family("Menlo")
+                .text_size(px(12.0))
+                .text_color(p.muted_foreground)
+                .child(env!("CARGO_PKG_VERSION").to_string()),
+        ));
+
+        div().flex().flex_col().gap(px(24.0)).child(group)
+    }
+
+    /// About section — credits mirror the TS rows with herdr-t3 naming.
+    fn settings_about(&self, p: &Palette, _cx: &mut Context<Self>) -> impl IntoElement {
+        let mut group = self.settings_group(p, "About");
+        group = group.child(self.settings_row(
+            p,
+            "setting-about-app",
+            "herdr-t3",
+            "A personal GUI client for herdr.",
+            div()
+                .font_family("Menlo")
+                .text_size(px(12.0))
+                .text_color(p.muted_foreground)
+                .child(env!("CARGO_PKG_VERSION").to_string()),
+        ));
+        group = group.child(self.settings_row_static(
+            p,
+            "setting-design-system",
+            "Design system",
+            "UI primitives and tokens from T3 Code (MIT).",
+            "T3 Code",
+        ));
+        group = group.child(self.settings_row_static(
+            p,
+            "setting-terminal-engine",
+            "Terminal engine",
+            "libghostty-vt (MIT).",
+            "Ghostty",
+        ));
+        group = group.child(self.settings_row_static(
+            p,
+            "setting-license",
+            "License",
+            "herdr-t3 is MIT licensed; third-party notices are in THIRD_PARTY_NOTICES.md.",
+            "MIT",
+        ));
+        div().flex().flex_col().gap(px(24.0)).child(group)
+    }
+
+    /* ------------------------- settings controls ------------------------ */
+
+    /// `SettingsSection` card — the bordered group container the TS
+    /// modal wraps each titled block of rows in.
+    fn settings_group(&self, p: &Palette, title: &str) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .px(px(12.0))
+                    .pt(px(12.0))
+                    .pb(px(4.0))
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(title.to_string()),
+            )
+    }
+
+    /// One `SettingsRow`: label + description left, control right.
+    fn settings_row(
+        &self,
+        p: &Palette,
+        anchor: &str,
+        label: &str,
+        description: &str,
+        control: impl IntoElement,
+    ) -> Stateful<Div> {
+        div()
+            .id(SharedString::from(format!("settings.row.{anchor}")))
+            .debug_selector({
+                let a = anchor.to_string();
+                move || format!("settings.row.{a}")
+            })
+            .mx(px(4.0))
+            .px(px(8.0))
+            .py(px(10.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("settings.label.{anchor}")))
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(label.to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child(description.to_string()),
+                    ),
+            )
+            .child(div().flex_shrink_0().child(control))
+    }
+
+    /// Read-only value row (About section) — text instead of a control.
+    fn settings_row_static(
+        &self,
+        p: &Palette,
+        anchor: &str,
+        label: &str,
+        description: &str,
+        value: &str,
+    ) -> Stateful<Div> {
+        self.settings_row(
+            p,
+            anchor,
+            label,
+            description,
+            div()
+                .text_size(px(13.0))
+                .text_color(p.muted_foreground)
+                .child(value.to_string()),
+        )
+    }
+
+    /// The TS `Switch` — a pill track + knob, token colors only.
+    /// `on_click` receives the same payload shape `div().on_click`
+    /// takes, so callers pass `cx.listener(...)` closures.
+    fn settings_toggle(
+        &self,
+        p: &Palette,
+        id: &str,
+        checked: bool,
+        on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
+    ) -> Stateful<Div> {
+        div()
+            .id(SharedString::from(id.to_string()))
+            .debug_selector({
+                let i = id.to_string();
+                move || format!("settings.toggle.{i}")
+            })
+            .w(px(36.0))
+            .h(px(20.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .px(px(2.0))
+            .cursor_pointer()
+            .bg(if checked { p.primary } else { p.input })
+            .when(checked, |el| el.justify_end())
+            .child(
+                div()
+                    .w(px(16.0))
+                    .h(px(16.0))
+                    .rounded_full()
+                    .bg(if checked { p.primary_foreground } else { p.muted_foreground }),
+            )
+            .on_click(move |ev, window, cx| on_click(ev, window, cx))
+    }
+
+    /// Dimmed, non-interactive switch — rows whose backing service is
+    /// not in the GPUI host (launch-at-login, Ghostty theme sync).
+    fn settings_disabled_toggle(&self, p: &Palette, id: &str) -> Stateful<Div> {
+        div()
+            .id(SharedString::from(id.to_string()))
+            .debug_selector({
+                let i = id.to_string();
+                move || format!("settings.toggle.{i}")
+            })
+            .w(px(36.0))
+            .h(px(20.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .px(px(2.0))
+            .bg(p.input)
+            .opacity(0.5)
+            .child(
+                div()
+                    .w(px(16.0))
+                    .h(px(16.0))
+                    .rounded_full()
+                    .bg(p.muted_foreground),
+            )
+    }
+
+    /// −/value/+ stepper for numeric settings rows.
+    fn settings_stepper(
+        &self,
+        p: &Palette,
+        id: &str,
+        value: String,
+        minus: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
+        plus: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
+    ) -> Stateful<Div> {
+        div()
+            .id(SharedString::from(format!("{id}.stepper")))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                Button::new(SharedString::from(format!("{id}.minus")), "−")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Xs)
+                    .selector(SharedString::from(format!("{id}.minus")))
+                    .on_click(move |ev, window, cx| minus(ev, window, cx))
+                    .render(p, false, false),
+            )
+            .child(
+                div()
+                    .w(px(56.0))
+                    .text_size(px(13.0))
+                    .text_color(p.foreground)
+                    .text_center()
+                    .child(value),
+            )
+            .child(
+                Button::new(SharedString::from(format!("{id}.plus")), "+")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Xs)
+                    .selector(SharedString::from(format!("{id}.plus")))
+                    .on_click(move |ev, window, cx| plus(ev, window, cx))
+                    .render(p, false, false),
+            )
+    }
+
+    /// Six-option picker for `NotificationPosition` — the TS `Select`
+    /// rendered as a wrapped option row (same value vocabulary).
+    fn settings_position_picker(&self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut row = div()
+            .id("settings.notification-position")
+            .debug_selector(|| "settings.notification-position".to_string())
+            .w(px(220.0))
+            .flex()
+            .flex_wrap()
+            .gap(px(4.0))
+            .justify_end();
+        for pos in NotificationPosition::ALL {
+            let active = self.settings.notifications.position == pos;
+            let pid = format!("settings.position.{}", pos.as_str());
+            row = row.child(
+                Button::new(SharedString::from(pid.clone()), pos.label())
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::GhostMuted
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(pid)
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        let mut n = view.settings.notifications.clone();
+                        n.position = pos;
+                        view.settings.set_notifications(n);
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        row
+    }
+
+    /* ------------------------- modal dialogs (#657) --------------------- */
+
+    /// Shared dialog chrome — backdrop + centered panel + header +
+    /// body + footer, the `DialogContent`/`DialogHeader`/`DialogFooter`
+    /// roles from `src/components/ui/dialog.tsx`.
+    fn render_dialog_frame(
+        &self,
+        p: &Palette,
+        id: &str,
+        title: &str,
+        description: Option<String>,
+        body_el: impl IntoElement,
+        footer: impl IntoElement,
+    ) -> impl IntoElement {
+        let panel = div()
+            .id(SharedString::from(format!("{id}.panel")))
+            .debug_selector({
+                let i = id.to_string();
+                move || format!("{i}.panel")
+            })
+            .w(px(420.0))
+            .flex()
+            .flex_col()
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.popover)
+            .child(
+                div()
+                    .px(px(20.0))
+                    .pt(px(20.0))
+                    .pb(px(8.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("{id}.title")))
+                            .debug_selector({
+                                let i = id.to_string();
+                                move || format!("{i}.title")
+                            })
+                            .text_size(px(15.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(title.to_string()),
+                    )
+                    .when_some(description, |el, d| {
+                        el.child(
+                            div()
+                                .id(SharedString::from(format!("{id}.description")))
+                                .debug_selector({
+                                    let i = id.to_string();
+                                    move || format!("{i}.description")
+                                })
+                                .text_size(px(13.0))
+                                .text_color(p.muted_foreground)
+                                .child(d),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("{id}.body")))
+                    .debug_selector({
+                        let i = id.to_string();
+                        move || format!("{i}.body")
+                    })
+                    .px(px(20.0))
+                    .pb(px(12.0))
+                    .child(body_el),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("{id}.footer")))
+                    .debug_selector({
+                        let i = id.to_string();
+                        move || format!("{i}.footer")
+                    })
+                    .h(px(52.0))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .px(px(20.0))
+                    .border_t_1()
+                    .border_color(p.border)
+                    .child(footer),
+            );
+
+        div()
+            .id(SharedString::from(format!("{id}.overlay")))
+            .debug_selector({
+                let i = id.to_string();
+                move || format!("{i}.overlay")
+            })
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::rgba(0x00000066))
+            // Same modal occlusion as the other overlays.
+            .occlude()
+            .child(panel)
+    }
+
+    /// The open modal dialog — confirm-close-workspace or rename.
+    /// Selectors: `dialog.confirm.*` / `dialog.rename.*`.
+    fn render_dialog_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(dialog) = self.dialog.clone() else {
+            return div().id("dialog.inactive");
+        };
+        match dialog {
+            DialogState::ConfirmCloseWorkspace {
+                title,
+                pane_count,
+                ..
+            } => {
+                let panes = if pane_count == 1 { "pane" } else { "panes" };
+                let description = format!(
+                    "“{title}” still has {pane_count} {panes}. Closing it ends those sessions on the machine."
+                );
+                let footer = div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("dialog.confirm.cancel", "Cancel")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .selector("dialog.confirm.cancel".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                view.cancel_dialog(window, cx);
+                            }))
+                            .render(p, false, false),
+                    )
+                    .child(
+                        Button::new("dialog.confirm.close", "Close workspace")
+                            .variant(ButtonVariant::Destructive)
+                            .size(ButtonSize::Sm)
+                            .selector("dialog.confirm.close".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                view.confirm_dialog(window, cx);
+                            }))
+                            .render(p, false, false),
+                    );
+                div()
+                    .id("dialog.confirm")
+                    .debug_selector(|| "dialog.confirm".to_string())
+                    .track_focus(&self.dialog_focus)
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                        view.handle_dialog_key(event, window, cx);
+                    }))
+                    .size_full()
+                    .child(self.render_dialog_frame(
+                        p,
+                        "dialog.confirm",
+                        "Close workspace",
+                        Some(description),
+                        div(),
+                        footer,
+                    ))
+            }
+            DialogState::Rename {
+                target, value, ..
+            } => {
+                let kind = target.kind.noun();
+                let footer = div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("dialog.rename.cancel", "Cancel")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .selector("dialog.rename.cancel".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                view.cancel_dialog(window, cx);
+                            }))
+                            .render(p, false, false),
+                    )
+                    .child(
+                        Button::new("dialog.rename.submit", "Rename")
+                            .variant(ButtonVariant::Default)
+                            .size(ButtonSize::Sm)
+                            .selector("dialog.rename.submit".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                view.confirm_dialog(window, cx);
+                            }))
+                            .render(p, false, false),
+                    );
+                div()
+                    .id("dialog.rename")
+                    .debug_selector(|| "dialog.rename".to_string())
+                    .track_focus(&self.dialog_focus)
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                        view.handle_dialog_key(event, window, cx);
+                    }))
+                    .size_full()
+                    .child(self.render_dialog_frame(
+                        p,
+                        "dialog.rename",
+                        &format!("Rename {kind}"),
+                        Some(format!("Shown in the {kind} list and tab strip.")),
+                        Input::new("dialog.rename.input")
+                            .value(value)
+                            .focused(true)
+                            .render(p)
+                            .debug_selector(|| "dialog.rename.input".to_string()),
+                        footer,
+                    ))
+            }
+        }
     }
 }
 
