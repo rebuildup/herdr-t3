@@ -239,19 +239,32 @@ macOS (darwin/arm64, 10 CPU)。**この宿主は他プロジェクトの Rust/TS
 |---|---|---|
 | capability | **PASS** | herdr 0.9.5 の 102 method すべてが「bridge 実装済み」または「`herdr-parity.md` で分類済み」。未分類 0・bridge に herdr に無い method 0 |
 | efficiency | **PASS** | 15 タスクすべてで hoxay の操作数が TUI 以下 (workspace 切替 1 vs 3、pane split 1 vs 2、goto 2 vs 3 など) |
-| floor | **PASS** | 共有 herdr 往復: `session.snapshot` p50 163ms / `workspace.focus` p50 175ms (両クライアントが共通で負担する部分) |
-| tui | **PASS** | 起動→初描画 58ms、workspace 切替 327ms、入力配送 262ms、copy mode scroll 308ms |
-| gui | **FAIL** | 起動 5 秒契約違反 (operable > 5000ms) と wheel scroll の offset 不変。workspace 切替と入力配送は実測できた (下記) |
+| floor | **PASS** | 共有 herdr 往復: `workspace.focus` p50 317ms (両クライアントが共通で負担する部分) |
+| tui | **PASS** | 起動→初描画 58ms、workspace 切替 392ms、入力配送 268ms、copy mode scroll 308ms |
+| gui | **FAIL** | 起動 5 秒契約違反。下の run では loadavg 65 で **20 秒以内に operable に到達できず**、操作 legs が計測できなかった (load が低い run では 5.6 秒で operable、workspace 切替 607〜768ms、入力配送 378ms) |
 | stability.tui-soak | **PASS** | 600 秒・109 probe、ハング・セッション喪失なし |
-| stability.gui-soak | **FAIL** | soak 中に workspace 切替が 10 秒Deadline 内に反映されない probe が 6/55 回発生 |
+| stability.gui-soak | **FAIL** | soak 中に workspace 切替が 10 秒 deadline 内に反映されない probe が 6/55 回発生 (#649) |
+
+証拠は 2 run に分かれる:
+
+- `docs/design/evidence/tui-parity/41326350/report.json` — loadavg 33〜92。
+  GUI 脚は operable には到達 (5.6 秒) し、workspace 切替・入力配送を
+  実測できたが、wheel scroll は offset 不変で不合格、起動契約は違反
+- `docs/design/evidence/tui-parity/9cda4058/report.json` — loadavg 65。
+  TUI 脚は全 PASS (switch 392ms / input 268ms)、GUI 脚は 20 秒
+  -grace 内に operable に到達できず (「app did not report a route」)、
+  起動契約違反
 
 ### 8.2 応答性能の対比
 
 | 操作 | herdr TUI | hoxay (page 内時計) | 共有 floor | hoxay の上乗せ | 判定 |
 |---|---|---|---|---|---|
-| workspace 切替 | 327ms | 607〜768ms | 163ms (`workspace.focus`) | 444〜605ms | 基準内 (≤1000ms かつ TUI の 3 倍未満) |
-| 入力配送 (pane 受信確認) | 262ms | 378ms | — | 378ms | 基準内 |
+| workspace 切替 | 327〜392ms | 607〜768ms | 163〜317ms (`workspace.focus`) | 444〜605ms | 基準内 (≤1000ms かつ TUI の 3 倍未満) |
+| 入力配送 (pane 受信確認) | 262〜268ms | 378ms | — | 378ms | 基準内 |
 | wheel scroll | 308ms (copy mode) | **反映なし** (12 秒待っても offset 0) | — | — | **不合格** (#638) |
+
+(TUI 脚の数値は 41326350 run、hoxay 脚は同 run の実測値。共有 floor は
+2 run の `workspace.focus` p50 レンジで示す)
 
 **計測方法の差異を排除している**: GUI 側の latency は
 「ページが入力イベントを受けた瞬間 → 状態が観測できた瞬間」を
@@ -266,7 +279,9 @@ driver 側で測ると、クリック 1 回の CDP 往復 3 本 (負荷時 1 本
 理由:
 
 1. **起動 5 秒契約が実測で破れる** — 同一ホストの負荷条件下で
-   spawn→operable が 5 秒を超える (`startup.packaged-5s`)。
+   spawn→operable が 5 秒を超える (`startup.packaged-5s`)。load が
+   低い run では 5.6 秒で operable、loadavg 65 の run では 20 秒の
+   grace 内にも到達できなかった。
    既存の #609 が同じ事象を追跡している (本 run の実測をコメントで
    追記済み)。
 2. **wheel scroll が効かない** — pane の scrollback が GUI 側で
@@ -294,3 +309,83 @@ driver 側で測ると、クリック 1 回の CDP 往復 3 本 (負荷時 1 本
 - 判定は「絶対値」ではなく「同一時間帯の TUI 脚との相対比」と
   「明示された deadline の遵守」で下している。deadline  초과는
   合格扱いにしない。
+
+## 9. 評価範囲の見直し (2026-11-29)
+
+### 9.1 見直しの理由
+
+§1–§8 の判定基準は**実装の形**を測っていた — RPC method の分類、
+key binding の対応表、1 タスクあたりの操作回数、起動時間。これらは
+再現性が高く機械検証できるが、**実用性を語らない**。
+
+- method が「分類済み」であること ≠ その機能が使えること
+  (保留は合法的な「無し」であり、分類表は能力の証明にならない)
+- 操作数が少ないこと ≠ 速いこと
+  (1 回の操作が 10 回のクリックと 3 回の迷いを隠すことがある)
+- 起動が 5 秒であること ≠ 日常的に使えること
+  (初期表示後の 1 時間が問われる)
+
+利用者の問いは「**herdr TUI でできていて、hoxay でも日常的にできていて、
+中断が入らない**」こと (#640 の目的)。この問いに答えるには、
+**同じ開発作業を両クライアントで実行し、その結果を比べる**しかない。
+
+### 9.2 新しい判定の単位: 開発ワークフロー
+
+正本は `quality/tui-parity/tasks.ts` (corpus)、実行は
+`quality/tui-parity/lib/workflow.ts`、wrapper は
+`quality/tui-parity/workflow.sh`。1 タスク = 1 つの開発状況。
+
+| task id | 問うこと | 判定の根拠 |
+|---|---|---|
+| `terminal.editor.roundtrip` | 実エディタ (Neovim) にキーを届け、保存まで届くか | ファイルの中身 (server 外の正本) |
+| `terminal.scrollback.read` | 長い出力を遡って読めるか | TUI: 画面上の行番号 / GUI: 報告された scroll offset + server の scrollback |
+| `agents.visibility` | 複数の agent と状態が常に見えるか | agent 名がクライアントに現れ、server の agent 一覧と矛盾しないこと |
+| `agents.blocked.prompt` | ブロックした agent に回答できるか | agent 側の問いが消えたこと (server 側 read) |
+| `workspace.switch.continuity` | workspace を移動しても作業が残るか | プロセス生存 + agent 状態の維持 + client の表示 |
+| `client.restart.continuity` | client を再起動しても失わないか | 再起動後に agent とプロセスが server 側に残っていること |
+
+規則:
+
+1. **両脚が同じ fixture・同じ手順を見る**。片脚だけ別の有利な条件に
+   なることを許さない。
+2. **判定は結果で行う**。pane の内容・プロセス・agent 状態は server が
+   正本 (AGENTS.md §3)。クライアント自身の描画を根拠にすると、
+   「見えている」だけで合格になる。
+3. **観測経路が side ごとに違う場合は把它を書く**。TUI は画面、
+   GUI は DOM と observe 面 — 差を隠さない。
+4. **待機はすべて deadline 付き**。タイムアウトは合格ではなく失敗。
+5. **実行されなかったタスクは open item**。黙って pass にはしない。
+
+### 9.3 fixture は実物である
+
+- **実エディタ**: pane の中で Neovim を起動する。クライアントが
+  届けられるのは「シェル行」ではなく**全画面アプリケーション**の
+  キー (insert mode / Escape / `:wq`) である必要がある。
+- **実エージェント**: `herdr agent start --kind claude|codex` で
+  **実プロセス**を起動する。手書きの `pane report-agent` は代用に
+  ならない — サーバは受理 (`ok`) するのに agent として現れず、
+  後から session なしの報告は**既存 agent を消す** ( Findings F-003)。
+- **実 scrollback**: 800 行の実出力。
+
+### 9.4 共通品質基準 (baseline)
+
+`quality/tui-parity/baseline.json` が**Electron 版と Rust/GPUI 版の
+共通基準**になる。corpus は client-agnostic なので、GPUI 側は
+同じ task を自分の driver で実行し、同じ基準に対して測る。
+
+- `bun quality/tui-parity/run.ts baseline` — 今回の測定を基準へ取り込む
+  (改善・退行の差分も出る)
+- `bun quality/tui-parity/run.ts verify` — 基準に対して検証し、
+  失った能力を落とす (退行は失敗)
+
+### 9.5 探索的操作レビュー
+
+スクリプト済みシナリオは「予想できた failure」しか検出できない。
+未知の欠陥は探索で見出す。手順は
+`quality/tui-parity/explore/PROTOCOL.md` に固定し、36 probe を
+8 次元 (端末互換性・情報視認性・エージェント管理・作業継続性・
+操作性・信頼性・応答性能) に割り当てる。期待結果は書かない —
+書けば手順が検閲になり、探索でなくなる。
+
+記録は finding 単位 (症状・再現手順・既存 Issue・重大度・verdict)。
+finding は**観測**であり、verdict は比較結果。両者を混ぜない。
