@@ -25,7 +25,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { arch, cpus, loadavg, platform } from "node:os";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CATALOG, type Scenario } from "./catalog.ts";
 import {
@@ -1168,6 +1168,31 @@ function writeEvidence(dir: string, report: ComparisonReport): void {
     /* no prior report — write fresh */
   }
   writeFileSync(path, `${JSON.stringify(merged, null, 2)}\n`);
+
+  // The merged report keeps the *current* verdict per (phase, load
+  // class); the append-only history keeps every observation, because a
+  // later run under the same load class replaces the earlier verdict
+  // and the earlier evidence would otherwise be lost. The comparison
+  // needs both: the repeatable defect and the one-off.
+  const historyPath = join(dir, "history.jsonl");
+  try {
+    const stamp = new Date().toISOString();
+    const lines = report.phases.map((p) =>
+      JSON.stringify({
+        recorded_at: stamp,
+        git_sha: report.git_sha,
+        phase: p.phase,
+        load_class: p.load_class ?? "unclassified",
+        pass: p.pass,
+        failures: p.failures,
+        host: report.host,
+        details: p.details,
+      }),
+    );
+    if (lines.length > 0) appendFileSync(historyPath, `${lines.join("\n")}\n`);
+  } catch {
+    /* history is best-effort — never fail a run because of it */
+  }
 }
 
 /* ------------------------------------------------------------------ */
