@@ -9,6 +9,7 @@
  * plus DOM queries — never mocks.
  */
 import type { UiAdapter, UiKind } from "../lib/types.ts";
+import { BudgetExceeded, uiBudgets, waitFor, withTimeout } from "../lib/budget.ts";
 
 interface CdpMessage {
   id?: number;
@@ -22,6 +23,11 @@ export interface ElectronAdapterOptions {
   cdpPort: number;
   /** fault injection for harness self-proof (issue #238 acceptance) */
   injectFault?: string;
+  /** epoch ms when the Electron process was spawned; the single
+   *  spawn -> operable deadline is spawnedAtMs + uiBudgets().readyMs.
+   *  CDP connect, domain init and the operable probe all share it —
+   *  none of them may run outside the budget. */
+  spawnedAtMs?: number;
 }
 
 const MODES: Record<string, string> = {
@@ -32,19 +38,57 @@ const MODES: Record<string, string> = {
 
 export async function createElectronAdapter(opts: ElectronAdapterOptions): Promise<UiAdapter> {
   const port = opts.cdpPort;
-  const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
-    type: string;
-    url: string;
-    webSocketDebuggerUrl: string;
-  }[];
-  const page = targets.find((t) => t.type === "page" && t.url.startsWith("http"));
-  if (!page) throw new Error(`no debuggable page on :${port} (${targets.map((t) => t.url).join(", ")})`);
+  const budgets = uiBudgets();
+  // Single deadline: Electron spawn -> operable state. Everything below —
+  // CDP discovery, websocket connect, domain init, page load — shares it.
+  const spawnedAt = opts.spawnedAtMs ?? Date.now();
+  const readyDeadline = spawnedAt + budgets.readyMs;
+  const remaining = () => readyDeadline - Date.now();
+  let measuredReadyMs: number | undefined;
+
+  // /json/version comes up before the first page target exists; poll
+  // target discovery inside the same shared deadline until a page shows.
+  const page = await waitFor(
+    async () => {
+      const list = (await withTimeout(
+        (async () =>
+          (await fetch(`http://127.0.0.1:${port}/json`, {
+            signal: AbortSignal.timeout(Math.max(1, remaining())),
+          })).json())() as Promise<{
+          type: string;
+          url: string;
+          webSocketDebuggerUrl: string;
+        }[]>,
+        Math.max(1, remaining()),
+        "cdp /json discovery",
+      ));
+      return (
+        list.find((t) => t.type === "page" && t.url.startsWith("http")) ??
+        list.find((t) => t.type === "page" && t.url.startsWith("file://")) ??
+        null
+      );
+    },
+    {
+      timeoutMs: Math.max(1, remaining()),
+      intervalMs: 150,
+      label: "cdp page target",
+    },
+  ).catch((e) => {
+    if (e instanceof BudgetExceeded) {
+      throw new Error(`no debuggable page on :${port} within launch budget`);
+    }
+    throw e;
+  });
 
   const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise<void>((resolve, reject) => {
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error("CDP websocket failed"));
-  });
+  await withTimeout(
+    new Promise<void>((resolve, reject) => {
+      ws.onopen = () => resolve();
+      ws.onerror = () => reject(new Error("CDP websocket failed"));
+    }),
+    Math.max(1, remaining()),
+    "cdp websocket connect",
+  );
 
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
@@ -57,10 +101,31 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
       else p.resolve(msg.result);
     }
   };
+  // Every CDP call is bounded: a hung renderer must surface as a
+  // BudgetExceeded failure, not a stalled harness (issue #416 program).
+  // During startup the per-call budget is also capped by the shared
+  // spawn->operable deadline so init cannot run outside it.
+  const cdpBudget = uiBudgets().cdpCallMs;
+  // The shared spawn->operable deadline governs startup only. Once the
+  // operable gate passes, per-call budget is cdpCallMs alone — scenario
+  // time is bounded by STEP_CALL/SCENARIO/RUN budgets, not by launch
+  // latency (otherwise a slow-but-successful launch starves every later
+  // CDP call of budget).
+  let operable = false;
   const send = (method: string, params: unknown = {}): Promise<unknown> =>
     new Promise((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, { resolve, reject });
+      const budget = operable
+        ? cdpBudget
+        : Math.min(cdpBudget, Math.max(1, remaining()));
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new BudgetExceeded(`cdp ${method}`, budget));
+      }, budget);
+      pending.set(id, {
+        resolve: (v) => { clearTimeout(timer); resolve(v); },
+        reject: (e) => { clearTimeout(timer); reject(e); },
+      });
       ws.send(JSON.stringify({ id, method, params }));
     });
 
@@ -69,6 +134,50 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
   // The dev window is routinely occluded/unfocused on a developer machine;
   // without focus emulation Chromium silently drops dispatched key events.
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+
+  // Operable-state gate: a live CDP endpoint, an existing window, or even
+  // a loaded document is NOT proof the app works. Require BOTH a real
+  // observe() round-trip (UI bundle responsive) AND a live /api/health
+  // answer through the page's own origin (bridge RPC path responsive),
+  // all inside the shared spawn->operable deadline.
+  // Probe records a status string: on timeout the diagnostic shows
+  // WHICH check is failing (bridge RPC vs health endpoint vs bundle
+  // not loaded) instead of a bare `false`.
+  let operableStatus = "pending";
+  await waitFor(
+    async () => {
+      const s = await evaluate<string>(
+        `(async () => {
+          const s = await window.__herdrT3Ui?.observe?.();
+          if (!s || typeof s !== "object" || typeof s.route !== "string") return "observe-unavailable";
+          // Packaged builds load dist/ over file:// where fetch("/api/…")
+          // cannot work; the product path is the preload IPC bridge
+          // (window.herdrT3.health). Dev mode has both — prefer IPC as it
+          // is the path the shipped app actually uses.
+          if (window.herdrT3?.health) {
+            try { await window.herdrT3.health(); return "ok"; }
+            catch (e) { return "health-ipc-error"; }
+          }
+          return fetch("/api/health").then((r) => (r.ok ? "ok" : "health-" + r.status)).catch(() => "health-unreachable");
+        })()`,
+      ).catch((e) => `evaluate-error:${String(e).slice(0, 80)}`);
+      operableStatus = s;
+      return s === "ok" ? s : null;
+    },
+    {
+      timeoutMs: Math.max(1, remaining()),
+      intervalMs: 100,
+      label: "electron app operable state",
+    },
+  ).catch((e) => {
+    if (e instanceof BudgetExceeded) {
+      throw new BudgetExceeded(`electron app operable state stuck at ${operableStatus}`, budgets.readyMs);
+    }
+    throw e;
+  });
+  operable = true;
+  measuredReadyMs = Date.now() - spawnedAt;
+  console.error(`[electron] operable state reached ${measuredReadyMs}ms after spawn (budget ${budgets.readyMs}ms)`);
 
   async function evaluate<T>(expr: string): Promise<T> {
     const r = (await send("Runtime.evaluate", {
@@ -148,6 +257,9 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
 
   const adapter: UiAdapter = {
     name: "electron",
+    get readyMs() {
+      return measuredReadyMs;
+    },
 
     async enumerate(kind: UiKind): Promise<string[]> {
       switch (kind) {
@@ -426,15 +538,18 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
         // The reload can interrupt this very evaluate — that's fine, the
         // readiness poll below is the real synchronization point.
         await evaluate(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("herdr-t3:")) localStorage.removeItem(k); location.hash="#/"; location.reload(); return true; })()`).catch(() => {});
-        const deadline = Date.now() + 45000;
+        const fixtureMs = uiBudgets().fixtureMs;
+        const deadline = Date.now() + fixtureMs;
         for (;;) {
           await new Promise((r) => setTimeout(r, 400));
           const ready = await evaluate<boolean>(
             `!!window.__herdrT3Ui && document.readyState === "complete"`,
           ).catch(() => false);
-          if (ready || Date.now() > deadline) break;
+          if (ready) return;
+          if (Date.now() > deadline) {
+            throw new BudgetExceeded(`fixture default-settings reload`, fixtureMs);
+          }
         }
-        return;
       }
       if (fixture === "single-workspace" || fixture === "two-workspaces-with-scrollback" || fixture === "goto-picker") {
         // Deterministic shell preconditions: sidebar open, home route.
@@ -443,13 +558,17 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
         await evaluate(`(() => { localStorage.setItem("herdr-t3:sidebar-open","true"); location.hash="#/"; location.reload(); return true; })()`).catch(() => {});
         // Wait until the snapshot has actually rendered workspace rows —
         // a fixed sleep races bridge connect + snapshot + first paint.
-        const deadline = Date.now() + 45000;
+        const fixtureMs = uiBudgets().fixtureMs;
+        const deadline = Date.now() + fixtureMs;
         for (;;) {
           await new Promise((r) => setTimeout(r, 400));
           const n = await evaluate<number>(
             `document.querySelectorAll('[data-sidebar-workspace]').length`,
           ).catch(() => 0);
-          if (n > 0 || Date.now() > deadline) break;
+          if (n > 0) return;
+          if (Date.now() > deadline) {
+            throw new BudgetExceeded(`fixture ${fixture} workspace rows`, fixtureMs);
+          }
         }
       }
     },
