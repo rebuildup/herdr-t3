@@ -243,8 +243,30 @@ pub fn rpc(
     );
     if let Err(e) = conn.write(request.as_bytes()) {
         conn.end();
+        // A dead transport (e.g. ssh exited before reading the request)
+        // surfaces EPIPE here while the monitor reports the real terminal
+        // error on the event stream. Prefer that error so exit codes and
+        // stderr classification are not masked by the raw io error (#653).
+        // `join` consumes the connection, so drain first with a short
+        // grace window for the monitor's terminal event.
+        let mut terminal = None;
+        let grace = Instant::now() + Duration::from_millis(200);
+        loop {
+            let remaining = grace.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match conn.events.recv_timeout(remaining) {
+                Ok(ConnEvent::Error(err)) => terminal = Some(err),
+                Ok(ConnEvent::Closed) | Err(_) => break,
+                Ok(ConnEvent::Data(_)) => continue,
+            }
+        }
         conn.join();
-        return Err(HerdrError::new("socket_error", e.to_string()));
+        return Err(match terminal {
+            Some(err) => HerdrError::new("socket_error", err),
+            None => HerdrError::new("socket_error", e.to_string()),
+        });
     }
 
     let limit = if LARGE_REPLY_METHODS.contains(&method) {
