@@ -4,10 +4,16 @@
  *
  * Every measurement here is an *end-to-end* one: the user's input is
  * synthesized through the real app (CDP mouse/keyboard) and the stop
- * condition is an observable state change in the running product. The
- * measurement resolution is one poll interval (16 ms) plus one CDP
- * round trip, so the numbers are comparable between runs but should be
- * read as "±20 ms", not as precision.
+ * condition is an observable state change in the running product.
+ *
+ * The reported latency is measured with the PAGE's clock, starting when
+ * the page actually receives the input event. Measuring from the driver
+ * side would fold the CDP transport into the number — a click is three
+ * CDP round trips, and on a loaded host each of them can cost hundreds
+ * of milliseconds. The TUI side writes the keystroke in one syscall, so
+ * a driver-side measurement there would be systematically unfair to
+ * hoxay. Both sides therefore report "input reached the client until
+ * the client showed the result".
  */
 import { CdpClient, clickSelector, insertText, pollUntil, wheelSelector } from "./cdp.ts";
 
@@ -43,6 +49,31 @@ export async function observeState(cdp: CdpClient): Promise<UiState> {
 }
 
 /**
+ * Install a page-side clock that records when the app actually receives
+ * an input event. Installed once per session; the listeners are
+ * capture-phase so they run before the app's own handlers.
+ */
+export async function installInputClock(cdp: CdpClient): Promise<void> {
+  await cdp.evaluate(`(() => {
+    if (window.__parityClock) return true;
+    window.__parityClock = { t0: null };
+    const mark = () => { window.__parityClock.t0 = Date.now(); };
+    document.addEventListener("pointerdown", mark, true);
+    document.addEventListener("wheel", mark, true);
+    document.addEventListener("keydown", mark, true);
+    return true;
+  })()`);
+}
+
+/** ms since the app received the last input event (page clock). */
+export async function inputClockAgeMs(cdp: CdpClient): Promise<number | null> {
+  return cdp.evaluate<number | null>(`(() => {
+    const t0 = window.__parityClock?.t0 ?? null;
+    return t0 === null ? null : Date.now() - t0;
+  })()`);
+}
+
+/**
  * Dispatch an input, then poll until `ready()` returns true. The
  * returned sample is the measured latency. A deadline breach throws —
  * a timeout is never a successful measurement.
@@ -53,6 +84,7 @@ export async function measureLatency(
   ready: () => Promise<boolean>,
   deadlineMs: number,
   detail?: Record<string, unknown>,
+  cdp?: CdpClient,
 ): Promise<LatencySample> {
   const t0 = Date.now();
   await dispatch();
@@ -66,7 +98,15 @@ export async function measureLatency(
   // that lands after the deadline is a breach, not a slow success.
   const elapsed = Date.now() - t0;
   if (elapsed > deadlineMs) throw new MeasurementTimeout(operation, deadlineMs);
-  return { operation, ms: elapsed, deadlineMs, ...(detail ? { detail } : {}) };
+  // Prefer the page-side clock (input received → state visible); fall
+  // back to the driver clock when the page never saw an input event
+  // (e.g. a delivery verified out of band through herdr).
+  let ms = elapsed;
+  if (cdp) {
+    const age = await inputClockAgeMs(cdp).catch(() => null);
+    if (typeof age === "number" && age >= 0 && age < elapsed) ms = age;
+  }
+  return { operation, ms, deadlineMs, ...(detail ? { detail } : {}) };
 }
 
 /** Click a sidebar workspace row and wait until it becomes the selection. */
@@ -86,6 +126,7 @@ export async function measureWorkspaceSwitch(
     },
     deadlineMs,
     { workspaceId },
+    cdp,
   );
 }
 
@@ -121,6 +162,7 @@ export async function measureScroll(
     },
     deadlineMs,
     { paneId, rows, fromOffset },
+    cdp,
   );
 }
 

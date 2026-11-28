@@ -46,7 +46,8 @@ export function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
   // nearest-rank percentile
   const rank = Math.ceil((p / 100) * sorted.length);
-  return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))];
+  const index = Math.min(sorted.length - 1, Math.max(0, rank - 1));
+  return sorted[index] ?? Number.NaN;
 }
 
 export function summarizeFloor(method: string, samples: number[], errors: number): FloorResult {
@@ -124,7 +125,7 @@ export async function measureFloorSuite(
       await measureFloor(spec.method, spec.paramsFn, {
         ...opts,
         socketPath,
-        iterations: spec.iterations ?? opts.iterations,
+        iterations: spec.iterations ?? opts.iterations ?? 20,
       }),
     );
   }
