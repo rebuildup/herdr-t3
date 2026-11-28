@@ -39,6 +39,7 @@ import {
   type CapabilityReport,
 } from "./lib/capability.ts";
 import { compareEfficiency, EFFICIENCY_TASKS, type EfficiencyComparison } from "./lib/efficiency.ts";
+import { computeAxisVerdicts, type AxisVerdict } from "./lib/axes.ts";
 import { measureFloorSuite, type FloorResult } from "./lib/floor.ts";
 import { seedFixture, type Fixture } from "./lib/fixture.ts";
 import { CdpClient, clickSelector, insertText, visibleBox } from "./lib/cdp.ts";
@@ -952,10 +953,12 @@ export interface ComparisonReport {
   host: { platform: string; arch: string; loadavg: number[]; cpus: number };
   herdr_version: string;
   phases: PhaseResult[];
-  catalog: { id: string; dimension: string; evidence: string; reference?: string }[];
+  catalog: { id: string; axis: string; dimension: string; evidence: string; reference?: string }[];
   open_items: { id: string; dimension: string; evidence: string; note?: string }[];
   /** hoxay vs TUI vs the shared herdr floor, per comparable operation */
   comparisons: OperationComparison[];
+  /** per-axis verdict — the five independent evaluation axes */
+  axes: AxisVerdict[];
 }
 
 export function computeOpenItems(phases: PhaseResult[]): ComparisonReport["open_items"] {
@@ -1089,11 +1092,19 @@ export function compareOperations(phases: PhaseResult[]): OperationComparison[] 
 export function buildReport(phases: PhaseResult[]): ComparisonReport {
   const catalog = CATALOG.map((s) => ({
     id: s.id,
+    axis: s.axis,
     dimension: s.dimension,
     evidence: s.evidence,
     ...(s.reference ? { reference: s.reference } : {}),
   }));
   const openItems = computeOpenItems(phases);
+  // The axis verdicts are computed from the SAME phase results the open
+  // items come from, so the two can never disagree.
+  const phasePass = new Map<string, boolean>();
+  for (const p of phases) {
+    const prev = phasePass.get(p.phase);
+    phasePass.set(p.phase, prev === undefined ? p.pass : prev && p.pass);
+  }
 
   return {
     format: "hoxay/tui-parity-report",
@@ -1111,6 +1122,7 @@ export function buildReport(phases: PhaseResult[]): ComparisonReport {
     catalog,
     open_items: openItems,
     comparisons: compareOperations(phases),
+    axes: computeAxisVerdicts(phasePass),
   };
 }
 
@@ -1199,7 +1211,9 @@ export function baselinePhase(mode: "update" | "verify"): PhaseResult {
 
   for (const report of reports) {
     if (mode === "update") {
-      const result = mergeRun(baseline, report, gitSha());
+      // Each leg is folded into the accumulated baseline — starting
+      // from the original would drop the previous leg's verdicts.
+      const result = mergeRun(merged, report, gitSha());
       merged = result.baseline;
       changes.push(...result.changes);
     } else {

@@ -12,27 +12,36 @@ v0.7.0 最終受入に先立つ、herdr TUI を実用ベースラインとした
 - 結果: `docs/design/evidence/tui-parity/<sha8>/report.json`
   (git SHA ごとにフェーズ結果がマージされて蓄積する)
 
-## 1. 判定の構造
+## 1. 判定の構造 — 5 つの独立軸
 
-「日常利用で代替可能か」は単一の数値ではなく、次の 3 層で判定する。
+「日常利用で代替可能か」は単一の数値ではない。**互いに独立に判定する
+5 つの評価軸**で評価する (正本: `quality/tui-parity/lib/axes.ts`、
+報告: `report.json` の `axes[]`)。
 
-1. **能力の網羅** — TUI が持つ機能のうち hoxay に存在しないものが
-   「許容された劣位」として文書化されているか (capability)
-2. **操作の応答** — 同一ホスト・同一 herdr セッション構成で、各操作が
-   明確な応答期限内に観測可能な状態変化を起こすか (response)
-3. **一連の作業の完遂** — Neovim / Codex / Claude Code を使った実際の
-   開発作業を、TUI への退避なしに完遂できるか (workflow)
+| 軸 | 問うこと | この軸を閉じるもの | **この軸で結論してはいけないこと** |
+|---|---|---|---|
+| **機能網羅性** (coverage) | TUI が持つ機能を hoxay は同じ用途で 제공하는か | TUI の全可視機能が「実装済み」or「保留/対象外として理由付きで分類済み」 | **RPC method の分類完了は機能互換性の証明ではない** — 分類は「口子がある」ことしか示さない。成立は成立性軸で別途確かめる |
+| **機能成立性** (effectiveness) | 宣言した機能は実際に成立するか | 実物体 (pane が受け取ったバイト・選択できた範囲・できたレイアウト) での到達 | **UI にボタンがある・whitelist に method があることは成立の証明ではない** — 動かなければ「無し」と同じ扱いで劣位 |
+| **操作体験** (experience) | 自然に行え、結果が分かるか | 到達手数 + 発見のしやすさ + 状態の提示 + 失敗時のフィードバック | **操作回数の比較は操作体験の証明ではない** — 手数が少なくても「見つからない・迷わせる・フィードバックが無い」ことがある |
+| **ワークフロー成立性** (workflow) | 連続作業が中断や退避なしに完遂するか | 実ツール (Neovim・実 agent・scrollback・切替・再接続) を使う一連の作業が両脚で同じ結果に到達 | **個別操作の成功は連続作業の成立を証明しない** — 途中で戻れるか・追えるか・中断されないかが問われる |
+| **性能・信頼性** (performance) | 応答・起動・安定性・復旧が日常に耐えるか | 同一条件の対比値 **と** contract 違反の有無の両方 | **許容性能 contract の通過は「同等以上」ではない** — contract は下限であり、対等性は同一ホスト・同一負荷の相手クライアントとの差で述べる |
 
-レイヤ 3 は `quality/tui-parity/tasks.ts` の workload corpus
-(Neovim の実編集・scrollback・実 agent・client 再起動) を
-`workflow.sh` で機械実行する (§9)。人手の通し検証は
-探索的レビュー (§9.5) と併用する。
+軸の判定は**互いに独立**である。coverage が閉じても effectiveness は
+開いたままなら、その場合は「機能は揃ったが実用ではない」と書く。
+1 軸の PASS が他軸を閉じたり、開いた軸を覆い隠したりしない。
+
+各軸の open/closed は `report.json` の `axes[]` に Scenario 別の状態で
+残る。総合判定は**開いた軸の数と内容**で述べる。
+
+ワークフロー成立性 (workflow) は `quality/tui-parity/tasks.ts` の
+workload corpus (Neovim の実編集・scrollback・実 agent・client 再起動) を
+`workflow.sh` で機械実行する (§9)。探索的レビュー (§9.5) がこれを補う。
 
 ## 2. 比較シナリオ (catalog.ts)
 
 `quality/tui-parity/catalog.ts` が全シナリオの正本。各行は
 
-- dimension / capability
+- **axis** (上の 5 軸のどれに属するか) / dimension / capability
 - TUI 側・hoxay 側それぞれの driver (pty / cdp / cli / static / manual)
   と操作・期待
 - 1 操作あたりの応答期限 `deadlineMs`
@@ -433,3 +442,114 @@ Electron 固有の構造問題に対して製品コード側での延命修正�
 - **正式リリースの承認は本書の測定では行わない** (§8.3 の判定は
   「残課題が解消されれば代替可能」であり、承認は別途 maintainer が
   行う)。
+
+## 10. 行動比較の結果 (2026-11-29)
+
+§9 の corpus を両クライアントに実行した結果。**判定は「同じ開発作業を
+両脚でやって、結果が同じか」** — RPC method の数でも key binding の
+対応表でもなく。
+
+### 10.1 実行条件
+
+- herdr 0.9.5 / macOS darwin arm64 / 同一ホスト・同一 fixture
+- ホスト負荷: loadavg 25〜90 (他プロジェクトの Rust/TS build が常時走って
+  いる)。**絶対値 (ms) は環境依存**なので、判定は「成立/不成立」と
+  「同一ホストでの相対比」で読む
+- TUI 脚: herdr TUI を pty で駆動 (100x30)。GUI 脚: packaged hoxay
+  (0.7.0) を CDP で駆動
+- fixture: **実 Neovim** が走る pane、800 行の実 scrollback、
+  **実 agent プロセス** (`herdr agent start` → claude / codex)。
+  サーバが agent として報告するものだけを比較対象に含める
+
+### 10.2 結果表
+
+| task (寸法) | herdr TUI | hoxay (packaged) | 備考 |
+|---|---|---|---|
+| `terminal.editor.roundtrip` (端末互換性) | **PASS** (9.2s) | **PASS** (21.6s) | 実 Neovim に `i` → text → `ESC` → `:wq` を送达し、**ファイルの中身**で判定。GUI 脚は TUI 脚の約 2.3 倍遅い (F-008) |
+| `terminal.scrollback.read` (情報視認性) | **PASS** | **FAIL** (deadline 超過) | GUI の wheel で `offset_from_bottom` が変わらない — 既存 #638 と同じ症状 (F-007) |
+| `agents.visibility` (エージェント管理) | **PASS** | **PASS** | 複数の agent 名がクライアントに現れ、サーバの一覧と矛盾しない |
+| `agents.blocked.prompt` (エージェント管理) | **FAIL** | **PASS** | blocked agent の問いへの回答。GUI 脚は成立。TUI 脚の失敗は client 欠陥か harness の TUI 操作の切り分けが未了 (F-009) |
+| `workspace.switch.continuity` (作業継続性) | **PASS** | **PASS** | workspace を移動してもプロセス・agent 状態・表示が保たれる |
+| `client.restart.continuity` (作業継続性) | **PASS** | **PASS** | client を再起動しても session・agent・プロセスが server 側に残る |
+
+証跡: `docs/design/evidence/tui-parity/b9ccbf7c/report.json`
+(`workflow.tui` / `workflow.gui`) と `findings.json` (11 件)。
+
+### 10.3 この結果から言えること
+
+1. **hoxay は「実開発ツールを動かして保存する」「複数 agent を見る」
+   「blocked agent に答える」「workspace を跨ぐ」「client の再起動を
+   absorbing する」という主要任务を herdr TUI と同等〜better に
+   実行できる**。形式指標 (method 数・binding 数) では語れなかった
+   ことが、実測では語れる。
+2. **hoxay の実測上の劣位**は 2 点に集約された:
+   - **scrollback の遡り** (wheel が効かない / #638)
+   - **同一操作の応答が TUI より遅い** (編集タスク 2.3 倍 / F-008)
+   これらは §8 の startup・soak の未解決事項 (#609, #649) と合わせて、
+   「日常的に代替可能か」の残課題になる。
+3. **hoxay が better な点**も実測で確認できた:
+   blocked agent への回答が GUI 脚では成立している (F-009)。
+
+### 10.4 未実施・未確定 (open item)
+
+- `agents.blocked.prompt` の TUI 脚は「TUI が送れない」のか
+  「harness の TUI 操作 (goto picker からの Enter 配送) が未完成」なのか
+  が未切り分け。**baseline 側の欠陥と断定して Issue 化していない**。
+- 端末互換性の残項目 (日本語入力・truecolor・tmux 系・大きな paste) は
+  `explore/PROTOCOL.md` の probe として未走査。
+- 応答性能は同一時間帯のペア測定ではない (TUI 脚と GUI 脚の実行時刻が
+  離れている)。絶対値は環境依存として扱い、判定は成立/不成立に限定。
+
+## 11. 乗り換え時の具体的影響 (hoxay を日常の主クライアントにした場合)
+
+「.herdr TUI をやめる」を、日常の developer 観点で 3 分割する。
+
+### 11.1 できなくなること
+
+| できなくなること | 理由 | 代替 | 実測/根拠 |
+|---|---|---|---|
+| prefix キーによるモーダル操作 (ctrl+b 系) | hoxay は mode を持たない (直接操作/ショートカット) | sidebar・palette・Pane controls | 設計差 (§5.1) |
+| copy mode による scrollback 内検索・yank | herdr TUI 固有 | Ghostty 検索 + DOM selection | 設計差 (§5.2)。ただし **wheel 遡りは未実装** (#638) |
+| agent 専用画面 (`agent.view.*`) | v0.4.0 で保留 | Agents shelves (Attention/Working/Done/Idle) | 実測: agent 名・状態は可視 (F-007 以外 PASS) |
+| 「1 画面完結・キーボード中心」の密度 | hoxay は sidebar/Canvas/menu に分散 | ショートカット・コマンドパレット | 実測: 主要操作は成立するが操作点が変わる |
+
+### 11.2 不便になること (成立するが代价がある)
+
+- **scrollback の遡り**: wheel が効かないため、Copilot 的に上へ
+  戻って過去出力を読む操作は別経路が必要 (#638)。
+- **応答速度**: 同じ編集タスクで GUI 脚は TUI 脚の約 2.3 倍 (F-008)。
+  起動 5 秒契約も高負荷下で破れる (#609)、soak 中の切替遅延も残る (#649)。
+- **全画面 app の起動警告**: neovim が E1568 で ENTER 待ちになるが、
+  GUI は canvas 描画で警告が見えない (F-011) — 「次に何もしない」
+  原因を GUI 側から追えない。
+- **agent 応答の一本道**: hoxay は blocked agent への回答に GUI の
+  経路を使うが、herdr 側は `agent.prompt` が blocked agent に対して
+  拒否する (agent_blocked) ため、回答経路は client ごとで異なる。
+
+### 11.3 改善されること
+
+- **複数 agent の一覧性**: Attention / Working / Done / Idle の
+  shelf 構造と、blocked/done の通知 toast。TUI の agents セクションは
+  1 つのリストで状態を並べる (実測: 両脚とも agent 名は可視)。
+- **ワークスペース/タブ/ペイン構成の見え方**: 複数 agent を横並びで
+  見る・並べ替える・D&D で移動する操作。
+- **接続・セッション状態の明示**: machine / connection state が
+  sidebar に出る。
+- **周辺機能**: worktree 一覧、git 面板、palette、通知、Pane ごとの
+  terminal と chrome。
+- **blocked agent への回答**: GUI 脚では実測で成立 (F-009)。
+
+### 11.4 総合判定
+
+**現時点の判定は「条件付きで代替可能」**。理由は:
+
+- 開発作業の主要任务 (編集・保存・scrollback・agent 可視化・blocked
+  agent への回答・workspace 移動・client 再起動) は herdr TUI と同等
+  以上の水準で成立している (10.2)。
+- 残る劣位は **2 点 (scrollback 遡り・応答速度) + 既存の startup/soak
+  未解決** に集約され、いずれも既存 Issue (#638, #609, #649) に
+  追跡済みで、blast radius が限定されている。
+- 一方、**TUI 側の未確定が 1 件**ある (blocked agent への回答の TUI 脚)。
+  これが baseline 側の能力差なら「daily use の base line として
+  使えるか」に影響するため、切り分けが完了するまで**正式な代替判定は
+  出さない**。

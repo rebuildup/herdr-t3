@@ -34,6 +34,7 @@ import {
 } from "./lib/workflow.ts";
 import { TuiDriver } from "./lib/tui.ts";
 import { terminalSelector } from "./lib/hoxay.ts";
+import { visibleBox } from "./lib/cdp.ts";
 
 /* ------------------------------------------------------------------ */
 /* fixture                                                             */
@@ -184,6 +185,14 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
       result?: { agents?: { name?: string; agent_status?: string; pane_id?: string }[] };
     }>(["agent", "list"]);
     const found = (listed.result?.agents ?? []).find((a) => a.pane_id === plan.paneId);
+    if (!found) {
+      // The agent process started but the server does not know it as an
+      // agent (detection depends on the agent's own integration). It is
+      // not part of the comparison: no client can show what the server
+      // does not report.
+      ctx.log(`agent ${plan.name} is not reported by the server — excluded from the corpus`);
+      continue;
+    }
     // The server's state is not the only signal: a CLI that asks a
     // question is waiting even while the server still calls it idle.
     // The question takes a moment to appear, so the pane is polled.
@@ -204,8 +213,8 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
       await new Promise((r) => setTimeout(r, 700));
     }
     agents.push({
-      label: found?.name ?? plan.name,
-      state: found?.agent_status ?? "unknown",
+      label: found.name ?? plan.name,
+      state: found.agent_status ?? "unknown",
       paneId: plan.paneId,
       awaiting,
     });
@@ -398,22 +407,56 @@ function paneInWorkspace(ctx: WorkflowCtx, paneId: string, workspaceId: string):
   }
 }
 
-/** Click an element whose visible text matches, in the GUI. */
+
+/**
+ * Open a workspace in the GUI and wait for its pane to be mounted.
+ *
+ * The GUI renders the selected workspace only, so a pane of another
+ * workspace is simply not in the DOM — clicking it is impossible, not
+ * merely slow.
+ */
+async function openWorkspaceGui(ctx: WorkflowCtx, label: string, paneId: string): Promise<void> {
+  const cdp = ctx.gui;
+  if (!cdp) throw new Error("gui driver missing");
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    if (await visibleBox(cdp, terminalSelector(paneId))) return;
+    if (Date.now() > deadline) {
+      throw new Error(`the pane ${paneId} of ${label} never appeared in the GUI`);
+    }
+    await clickByText(cdp, label);
+    await sleep(600);
+  }
+}
+
+/**
+ * Click an element whose visible text matches, in the GUI.
+ *
+ * The app does not put a test id on the workspace rows, so the element
+ * is found by its text. The *leaf-most* element carrying the text is
+ * clicked: the row's own handler then runs through the bubbling, and
+ * clicking a container would not.
+ */
 async function clickByText(cdp: Parameters<typeof guiText>[0], text: string): Promise<boolean> {
   const clicked = await cdp.evaluate<boolean>(
     `(() => {
       const wanted = ${JSON.stringify(text)};
-      const candidates = Array.from(document.querySelectorAll(
-        'button, [role="button"], a, li, [role="menuitem"], [role="option"], [data-slot]'
-      ));
-      const match = candidates.find((el) => {
-        const label = (el.innerText || el.textContent || '').trim();
-        if (!label || label.length > 120) return false;
-        if (label !== wanted && !label.includes(wanted)) return false;
+      const visible = (el) => {
         const rect = el.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0;
-      });
-      if (!match) return false;
+      };
+      const carries = (el) => {
+        const label = (el.innerText || el.textContent || '').trim();
+        return label.length > 0 && label.length <= 120 && label.includes(wanted);
+      };
+      const candidates = Array.from(document.querySelectorAll('*')).filter(
+        (el) => visible(el) && carries(el),
+      );
+      if (candidates.length === 0) return false;
+      const leaf = candidates.find(
+        (el) => !Array.from(el.children).some((child) => carries(child)),
+      );
+      const match = leaf ?? candidates[0];
       match.click();
       return true;
     })()`,
@@ -467,6 +510,7 @@ export function editorRoundTripTask(deps: TaskDeps): WorkflowTask {
         await sleep(150);
         await ctx.tui!.send(new Uint8Array([0x0d]));
       } else {
+        await openWorkspaceGui(ctx, deps.fixture.labels["wf-edit"] ?? "wf-edit", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         // Neovim renders into a canvas — the screen is not readable from
         // the DOM, so readiness is proven through the server's own pane
@@ -526,6 +570,7 @@ export function scrollbackReadTask(deps: TaskDeps): WorkflowTask {
         // the verify threshold is "the viewport left the bottom".
         await wheelUpTui(ctx.tui!, 3, 60);
       } else {
+        await openWorkspaceGui(ctx, deps.fixture.labels["wf-scroll"] ?? "wf-scroll", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         await wheelUpGui(ctx.gui!, terminalSelector(paneId), 10, 12);
         await sleep(600);
@@ -589,6 +634,23 @@ export function agentVisibilityTask(deps: TaskDeps): WorkflowTask {
         await gotoWorkspaceTui(ctx, deps.fixture.labels["wf-agents"] ?? "wf-agents", deps.fixture.workspaces["wf-agents"] ?? "");
       } else {
         await clickByText(ctx.gui!, deps.fixture.labels["wf-agents"] ?? "wf-agents");
+        // The Agents region is a set of collapsible shelves (issue #211):
+        // Attention defaults expanded, every other section collapsed —
+        // an idle agent's name is behind a shelf a user opens with one
+        // click. Expand every collapsed shelf the way a user would
+        // before judging visibility; the Attention shelf (blocked
+        // agents) is already open.
+        await ctx.gui!.evaluate<boolean>(
+          `(() => {
+            const labels = ${JSON.stringify(["Attention", "Working", "Done", "Idle", "Snoozed", "Settled"])};
+            let clicked = 0;
+            for (const b of Array.from(document.querySelectorAll('button[aria-expanded="false"]'))) {
+              const first = ((b.innerText || b.textContent || '').trim().split('\\n')[0] || '').trim();
+              if (labels.includes(first)) { b.click(); clicked++; }
+            }
+            return clicked >= 0;
+          })()`,
+        );
         await sleep(800);
       }
     },
@@ -663,6 +725,7 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
         await sleep(400);
         await ctx.tui!.send(new Uint8Array([0x0d])); // Enter
       } else {
+        await openWorkspaceGui(ctx, deps.fixture.labels["wf-agents"] ?? "wf-agents", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         await pressKey(ctx.gui!, "ArrowDown");
         await sleep(400);
@@ -672,9 +735,13 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
     },
     async verify(side, ctx) {
       const paneId = awaitingAgent(deps)?.paneId ?? "";
+      // `pane read` returns scrollback too: a dismissed dialog's text
+      // stays in history forever, so the whole window can never be the
+      // signal. Only the tail — what is on screen NOW — tells whether
+      // the agent is still asking.
       const output = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "80"]);
-      // The question is gone once the agent took the answer.
-      const stillAsking = output.includes("Quick safety check");
+      const tail = output.trimEnd().split("\n").slice(-15).join("\n");
+      const stillAsking = /Quick safety check|trust this folder/i.test(tail);
       const state = ctx.herdr(["agent", "list"]);
       const blocked = state.includes('"agent_status":"blocked"');
       const answered = !stillAsking;

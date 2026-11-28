@@ -38,6 +38,24 @@ export type Dimension =
   | "work-continuity"
   | "reliability";
 
+/**
+ * The five independent evaluation axes. An axis is closed only by the
+ * evidence *that axis admits*; evidence from another axis never closes
+ * it. The per-axis `notProof` rule (see lib/axes.ts) states the trap
+ * each axis is most likely to fall into.
+ */
+export type Axis =
+  /** 機能網羅性 — does hoxay offer the same functions as the TUI? */
+  | "coverage"
+  /** 機能成立性 — do those functions actually work end to end? */
+  | "effectiveness"
+  /** 操作体験 — how does the work feel: steps, feedback, information? */
+  | "experience"
+  /** ワークフロー成立性 — can continuous work complete without interruption? */
+  | "workflow"
+  /** 性能・信頼性 — latency, startup, stability, recovery? */
+  | "performance";
+
 export type SideDriver = "pty" | "cdp" | "cli" | "static" | "manual" | "none";
 
 export interface ScenarioSide {
@@ -50,6 +68,8 @@ export interface ScenarioSide {
 
 export interface Scenario {
   id: string;
+  /** the evaluation axis this row belongs to (see lib/axes.ts) */
+  axis: Axis;
   dimension: Dimension;
   /** the capability under comparison */
   capability: string;
@@ -78,6 +98,7 @@ export interface Scenario {
 export const CATALOG: Scenario[] = [
   {
     id: "capability.rpc-surface",
+    axis: "coverage",
     dimension: "capability",
     capability: "herdr JSON API reachability from the client",
     tui: {
@@ -98,6 +119,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "capability.tui-only-features",
+    axis: "coverage",
     dimension: "capability",
     capability: "features the TUI has that hoxay does not",
     tui: {
@@ -118,6 +140,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "startup.packaged-5s",
+    axis: "performance",
     dimension: "startup",
     capability: "packaged app spawn → operable",
     tui: {
@@ -138,6 +161,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "response.workspace-switch",
+    axis: "performance",
     dimension: "response-performance",
     capability: "switching the focused workspace",
     tui: {
@@ -159,6 +183,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "response.scroll",
+    axis: "performance",
     dimension: "response-performance",
     capability: "scrolling the focused pane's scrollback",
     tui: {
@@ -178,6 +203,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "terminal.input-delivery",
+    axis: "effectiveness",
     dimension: "terminal-input",
     capability: "typed input reaches the pane through the client",
     tui: {
@@ -199,6 +225,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "terminal.paste-multiline",
+    axis: "effectiveness",
     dimension: "terminal-input",
     capability: "multi-line paste delivered as one bracketed-paste payload",
     tui: {
@@ -218,6 +245,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "terminal.ime-composition",
+    axis: "effectiveness",
     dimension: "terminal-input",
     capability: "CJK IME composition reaches the pane exactly once",
     tui: {
@@ -237,6 +265,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "mouse.capture-reporting",
+    axis: "effectiveness",
     dimension: "mouse",
     capability: "mouse events reach a mouse-capturing app (vim/htop) instead of selecting text",
     tui: {
@@ -256,6 +285,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "mouse.shift-drag-select",
+    axis: "effectiveness",
     dimension: "mouse",
     capability: "shift-drag selects locally without sending to the app",
     tui: {
@@ -275,6 +305,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "scroll.selection-and-copy",
+    axis: "effectiveness",
     dimension: "scroll",
     capability: "selecting text across scrollback and copying it",
     tui: {
@@ -294,6 +325,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "pane-ops.equivalence",
+    axis: "effectiveness",
     dimension: "pane-ops",
     capability: "split / zoom / focus / rename / close panes and tabs",
     tui: {
@@ -316,6 +348,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "agent.management",
+    axis: "effectiveness",
     dimension: "agent-management",
     capability: "seeing agent state and acting on a blocked agent",
     tui: {
@@ -336,6 +369,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "reconnect.draft-preserved",
+    axis: "workflow",
     dimension: "reconnect",
     capability: "reconnecting after an outage without losing typed input",
     tui: {
@@ -355,6 +389,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "reconnect.resume-session",
+    axis: "workflow",
     dimension: "reconnect",
     capability: "reattaching to a live session keeps the sessions alive",
     tui: {
@@ -374,6 +409,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "efficiency.actions-per-task",
+    axis: "experience",
     dimension: "operational-efficiency",
     capability: "how many user actions a common task costs on each client",
     tui: {
@@ -394,6 +430,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "stability.long-run",
+    axis: "performance",
     dimension: "long-run-stability",
     capability: "sustained use without memory growth, hangs or session loss",
     tui: {
@@ -416,6 +453,7 @@ export const CATALOG: Scenario[] = [
   },
   {
     id: "workflow.continuous-development",
+    axis: "workflow",
     dimension: "response-performance",
     capability: "a continuous development session (editor + agent + shell) completes without falling back to the TUI",
     tui: {
@@ -436,6 +474,159 @@ export const CATALOG: Scenario[] = [
     note:
       "run.ts workflow runs the tasks.ts corpus — real Neovim edit/save, scrollback read, agent visibility, blocked-agent prompt, workspace continuity, client restart — on each client and judges outcomes against the herdr server, not the client's own rendering. Live agent-CLI cognition (a real Codex/Claude Code task) remains covered by the contract references on agent.management; the TUI fallback judgement is what this row automates",
     procedure: "see docs/design/tui-parity.md §「一連の開発作業の通し検証」",
+  },
+  {
+    id: "workflow.editor-roundtrip",
+    axis: "effectiveness",
+    dimension: "terminal-compatibility",
+    capability: "keys reach a full-screen application (Neovim) and the edit reaches the file",
+    tui: {
+      driver: "pty",
+      action: "type in Neovim inside the pane, insert a line, save and quit",
+      expectation: "the file on disk contains exactly the typed text",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "the same keystrokes through the app's terminal surface",
+      expectation: "the file on disk contains exactly the typed text",
+    },
+    deadlineMs: 60000,
+    criterion:
+      "the saved file equals the typed text byte for byte on BOTH sides — a file that merely changed is not a pass (partial or reordered keystrokes are a defect, not a pass)",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+    note:
+      "the file is the source of truth (outside the client), so this measures input fidelity rather than what the client drew",
+  },
+  {
+    id: "workflow.scrollback-read",
+    axis: "effectiveness",
+    dimension: "information-visibility",
+    capability: "going back through a long output and reading earlier rows",
+    tui: {
+      driver: "pty",
+      action: "scroll the pane back and read the rows that appear",
+      expectation: "the earlier rows are visible",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "scroll the terminal back and read the reported offset / rows",
+      expectation: "the earlier rows are visible",
+    },
+    deadlineMs: 60000,
+    criterion:
+      "the client can show rows that are no longer in the viewport, and the rows it shows are the rows the server holds",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+    note:
+      "this is the workflow-level form of #638: a wheel event that leaves the offset at 0 is not only an input-path defect, it removes the ability to look back at output",
+  },
+  {
+    id: "workflow.agent-visibility",
+    axis: "experience",
+    dimension: "agent-management",
+    capability: "seeing every agent and its state at a glance",
+    tui: {
+      driver: "pty",
+      action: "read the client with several agents in different states",
+      expectation: "each agent and its state is identifiable",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "read the client with several agents in different states",
+      expectation: "each agent and its state is identifiable",
+    },
+    deadlineMs: 30000,
+    criterion:
+      "every agent the server lists is named in the client, and the state is legible WITHOUT relying on colour alone (icon, text or shape) — a colour-only state is a legibility deficit",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+  },
+  {
+    id: "workflow.blocked-prompt",
+    axis: "effectiveness",
+    dimension: "agent-management",
+    capability: "answering a blocked agent from inside the client",
+    tui: {
+      driver: "pty",
+      action: "focus the blocked agent's pane and answer the question on screen",
+      expectation: "the agent's question is gone and it proceeds",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "the same answer through the app",
+      expectation: "the agent's question is gone and it proceeds",
+    },
+    deadlineMs: 60000,
+    criterion:
+      "the answer reaches the agent (server-side readback), on both sides — guessing digit keys is forbidden (AGENTS.md §3)",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+  },
+  {
+    id: "workflow.workspace-continuity",
+    axis: "workflow",
+    dimension: "work-continuity",
+    capability: "moving between workspaces without losing the work in them",
+    tui: {
+      driver: "pty",
+      action: "switch workspaces and come back",
+      expectation: "processes and agent states survive the detour",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "the same detour through the app",
+      expectation: "processes and agent states survive the detour",
+    },
+    deadlineMs: 60000,
+    criterion:
+      "after the detour, the server still reports the same processes and agent states, and the client still shows them",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+  },
+  {
+    id: "workflow.client-restart-continuity",
+    axis: "workflow",
+    dimension: "work-continuity",
+    capability: "restarting the client without losing the work",
+    tui: {
+      driver: "pty",
+      action: "detach and reattach the TUI",
+      expectation: "agents and processes are still there",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "quit and relaunch the app",
+      expectation: "agents and processes are still there",
+    },
+    deadlineMs: 60000,
+    criterion:
+      "the server still lists the same agents and processes after the client restart; the client must never kill a herdr session on exit (AGENTS.md §3)",
+    evidence: "measured",
+    phases: ["workflow.tui", "workflow.gui"],
+  },
+  {
+    id: "explore.review",
+    axis: "experience",
+    dimension: "information-visibility",
+    capability: "the exploratory review — unknown defects, not the ones the scenarios predicted",
+    tui: {
+      driver: "pty",
+      action: "the 36 probes of quality/tui-parity/explore/PROTOCOL.md, executed against the TUI",
+      expectation: "observations recorded per probe",
+    },
+    hoxay: {
+      driver: "cdp",
+      action: "the same probes against the app, with an independent visual review of the captured screens",
+      expectation: "observations recorded per probe",
+    },
+    deadlineMs: 0,
+    criterion:
+      "every probe has a recorded observation ('no difference' is a valid record); every finding names its symptom, its reproduction and the existing Issue it belongs to",
+    evidence: "measured",
+    phases: ["explore"],
+    note:
+      "findings live in docs/design/evidence/tui-parity/<sha8>/findings.json; a probe that was not executed stays open — it is never recorded as 'no difference'",
   },
 ];
 
