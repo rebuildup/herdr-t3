@@ -111,6 +111,9 @@ pub struct WorkspaceRow {
     pub machine: String,
     pub workspace_id: String,
     pub title: String,
+    /// Resolved Git branch from the worktree index (`worktrees.ts`
+    /// port, issue #657) — `None` while unresolved or non-git.
+    pub branch: Option<String>,
     pub agent_status: Option<String>,
     pub focused: bool,
     pub tab_count: usize,
@@ -233,14 +236,15 @@ fn tab_title(tab: &TabInfo) -> String {
     }
 }
 
-/// Sidebar row for one workspace. `branch` is `None` — the worktree
-/// branch index (`useWorkspaceBranch` in the TS shell) is a later
-/// ticket; `workspace_title` falls back to repo/label correctly.
+/// Sidebar row for one workspace. `branch` comes from the worktree
+/// branch index (`useWorkspaceBranch` parity, issue #657);
+/// `workspace_title` falls back to repo/label when unresolved.
 fn workspace_row(
     machine: &str,
     ws: &WorkspaceInfo,
     workspace_id: &str,
     selected: bool,
+    branch: Option<&str>,
 ) -> Option<WorkspaceRow> {
     let id = ws
         .workspace_id
@@ -252,7 +256,8 @@ fn workspace_row(
     Some(WorkspaceRow {
         machine: machine.to_string(),
         workspace_id: id,
-        title: workspace_title(ws, None),
+        title: workspace_title(ws, branch),
+        branch: branch.map(str::to_string),
         agent_status: ws.agent_status.clone(),
         focused: ws.focused == Some(true),
         tab_count: num_usize(ws.tab_count.as_ref()),
@@ -329,6 +334,7 @@ fn content_model(
     selected_workspace: Option<&str>,
     advertised: &[String],
     closed: &std::collections::HashMap<String, String>,
+    branches: &HashMap<String, String>,
 ) -> ContentModel {
     let view = derive_workspace(Some(snapshot), selected_workspace);
     let canvas = pane_canvas_view(&view);
@@ -358,7 +364,10 @@ fn content_model(
         machine: machine.to_string(),
         workspace_id: workspace.and_then(|w| w.workspace_id.clone()),
         title: workspace
-            .map(|w| workspace_title(w, None))
+            .map(|w| {
+                let ws_id = w.workspace_id.clone().unwrap_or_default();
+                workspace_title(w, branches.get(&format!("{machine}\n{ws_id}")).map(String::as_str))
+            })
             .unwrap_or_else(|| "workspace".to_string()),
         tabs,
         active_tab_id,
@@ -374,6 +383,8 @@ fn content_model(
 /// the local machine is synthesized by the caller). `selected` is
 /// `(machine, workspace)` — the workspace override applies only to its
 /// own machine.
+/// `branches` is the worktree branch index (`{machine}\n{workspace_id}`
+/// → branch, `worktrees.rs`); pass an empty map when unresolved.
 pub fn build_shell_model(
     machines: &[MachineInfo],
     snapshots: &HashMap<String, SessionSnapshot>,
@@ -382,6 +393,7 @@ pub fn build_shell_model(
     closed_panes: &HashMap<String, std::collections::HashMap<String, String>>,
     selected_machine: &str,
     selected_workspace: Option<&str>,
+    branches: &HashMap<String, String>,
 ) -> ShellModel {
     let mut model = ShellModel {
         selected_machine: selected_machine.to_string(),
@@ -421,7 +433,8 @@ pub fn build_shell_model(
                 let ws_id = ws.workspace_id.clone().unwrap_or_default();
                 let selected = id == selected_machine
                     && selected_workspace.map(|s| s == ws_id).unwrap_or(false);
-                if let Some(row) = workspace_row(&id, ws, &ws_id, selected) {
+                let branch = branches.get(&format!("{id}\n{ws_id}"));
+                if let Some(row) = workspace_row(&id, ws, &ws_id, selected, branch.map(String::as_str)) {
                     workspaces.push(row);
                 }
             }
@@ -448,6 +461,7 @@ pub fn build_shell_model(
             selected_workspace,
             &advertised_for(selected_machine),
             closed,
+            branches,
         ));
     }
 

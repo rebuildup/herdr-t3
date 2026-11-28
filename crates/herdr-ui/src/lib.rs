@@ -30,10 +30,13 @@
 
 pub mod app_view;
 pub mod bridge_host;
+pub mod dialogs;
 pub mod model;
 pub mod palette;
 pub mod pane_terminal;
+pub mod settings;
 pub mod shortcuts;
+pub mod worktrees;
 
 use gpui::{
     point, px, App, AppContext, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions,

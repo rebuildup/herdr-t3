@@ -10,8 +10,9 @@
 //! (dialogs/settings are follow-up tickets on #645), so no action is
 //! emitted for them — the palette never advertises a command it cannot
 //! run. The worktree branch index (`useWorkspaceBranchIndex`) is also
-//! not ported; workspace keywords/detail omit the branch segment, the
-//! same limitation the sidebar model already documents.
+//! The worktree branch index (`src/shell/worktrees.ts`) IS ported on
+//! issue #657 (`worktrees.rs`); workspace keywords now include the
+//! resolved branch when present.
 
 use state_projections::{GotoKind, GotoRow};
 
@@ -108,6 +109,9 @@ pub enum PaletteCommand {
     ToggleSidebar,
     /// Open the go-to picker (`setGotoOpen(true)`).
     OpenGoto,
+    /// "Open settings" — `navigate(settingsHash(null))` opens the
+    /// settings modal on its default section (issue #657).
+    OpenSettings,
     /// `tab.create` `{ workspace_id, focus: true }`.
     NewTab { workspace_id: String },
     /// `pane.split` `{ direction: "right", target_pane_id, focus: true }`.
@@ -158,6 +162,12 @@ pub struct PaletteAction {
     pub shortcut: Option<String>,
     /// Trailing drill-in chevron for items that open a nested surface.
     pub drill_in: bool,
+    /// `refocusPane` in CommandMenu.tsx — after `run`, the shell
+    /// defers `focusPaneTerminal()` so the *newly* focused pane's
+    /// terminal takes keyboard focus (issue #657). Set on the same
+    /// rows the TS marks: new-tab, split-right, toggle-zoom,
+    /// tab/workspace-adjacent pane ops — see `action()` call sites.
+    pub refocus_pane: bool,
     pub command: PaletteCommand,
 }
 
@@ -175,6 +185,7 @@ fn action(
         keywords: keywords.to_string(),
         shortcut: None,
         drill_in: false,
+        refocus_pane: false,
         command,
     }
 }
@@ -256,10 +267,16 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             a
         },
         {
-            // "Open settings" intentionally absent: the settings
-            // surface is a follow-up on #645 (settings-persistence is
-            // B7). Emitting it would advertise a command with no
-            // target.
+            let a = action(
+                "settings",
+                "Open settings",
+                PaletteGroup::Actions,
+                "preferences",
+                PaletteCommand::OpenSettings,
+            );
+            a
+        },
+        {
             let mut a = action(
                 "goto",
                 "Go to workspace, tab or pane…",
@@ -280,7 +297,9 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
 
         // Plugin right-panel surfaces (panel-git … panel-mcp) are not
         // ported — no actions emitted (see module docs).
-        list.push(action(
+        // `refocusPane: true` rows — the TS CommandMenu marks every
+        // action that can move keyboard focus to a (new) pane.
+        let mut new_tab = action(
             "new-tab",
             "New tab",
             PaletteGroup::Actions,
@@ -288,8 +307,10 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteCommand::NewTab {
                 workspace_id: workspace_id.clone(),
             },
-        ));
-        list.push(action(
+        );
+        new_tab.refocus_pane = true;
+        list.push(new_tab);
+        let mut split_right = action(
             "split-right",
             "Split pane right",
             PaletteGroup::Actions,
@@ -297,8 +318,10 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteCommand::SplitRight {
                 pane_id: focused.clone(),
             },
-        ));
-        list.push(action(
+        );
+        split_right.refocus_pane = true;
+        list.push(split_right);
+        let mut toggle_zoom = action(
             "toggle-zoom",
             if content.zoomed {
                 "Unzoom pane"
@@ -310,7 +333,9 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteCommand::ToggleZoom {
                 pane_id: focused.clone(),
             },
-        ));
+        );
+        toggle_zoom.refocus_pane = true;
+        list.push(toggle_zoom);
 
         // Tab reorder — same guards as TS (`tabIndex >= 0 && len > 1`).
         if let Some(tab_index) = active_tab_index(model) {
@@ -323,7 +348,7 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                     .filter(|id| !id.is_empty())
                 {
                     if tab_index > 0 {
-                        list.push(action(
+                        let mut mv = action(
                             "tab-move-left",
                             "Move tab left",
                             PaletteGroup::Actions,
@@ -332,10 +357,12 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                                 tab_id: tab_id.clone(),
                                 insert_index: (tab_index - 1) as i64,
                             },
-                        ));
+                        );
+                        mv.refocus_pane = true;
+                        list.push(mv);
                     }
                     if tab_index < tab_count - 1 {
-                        list.push(action(
+                        let mut mv = action(
                             "tab-move-right",
                             "Move tab right",
                             PaletteGroup::Actions,
@@ -344,7 +371,9 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                                 tab_id,
                                 insert_index: (tab_index + 2) as i64,
                             },
-                        ));
+                        );
+                        mv.refocus_pane = true;
+                        list.push(mv);
                     }
                 }
             }
@@ -390,7 +419,7 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
         if let Some(pane_id) = focused {
             if content.canvas.len() > 1 {
                 for direction in PaneDirection::ALL {
-                    list.push(action(
+                    let mut swap = action(
                         &format!("pane-swap-{}", direction.as_str()),
                         format!("Swap pane {}", direction.as_str()),
                         PaletteGroup::Actions,
@@ -399,7 +428,9 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                             pane_id: pane_id.clone(),
                             direction,
                         },
-                    ));
+                    );
+                    swap.refocus_pane = true;
+                    list.push(swap);
                     let mut focus = action(
                         &format!("pane-focus-{}", direction.as_str()),
                         format!("Focus pane {}", direction.as_str()),
@@ -411,6 +442,7 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                         },
                     );
                     focus.shortcut = Some(shortcuts::pane_focus_hint(direction.as_str(), is_mac()));
+                    focus.refocus_pane = true;
                     list.push(focus);
                 }
             }
@@ -428,12 +460,15 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                 row.title.clone()
             };
             // TS keywords: `${ws_id} ${machine.label} ${agent_status}
-            // ${branch}` — branch index not ported (module docs).
+            // ${branch}` — `row.branch` is the resolved branch when the
+            // worktree index has one (empty otherwise, matching the TS
+            // `?? ''`).
             let keywords = format!(
-                "{} {} {}",
+                "{} {} {} {}",
                 row.workspace_id,
                 group.machine.label,
-                row.agent_status.clone().unwrap_or_default()
+                row.agent_status.clone().unwrap_or_default(),
+                row.branch.clone().unwrap_or_default()
             );
             list.push(action(
                 &format!("ws-{}-{}", group.machine.id, row.workspace_id),
@@ -637,6 +672,7 @@ mod tests {
             &HashMap::<String, HashMap<String, String>>::new(),
             "local",
             None,
+            &HashMap::new(),
         )
     }
 
@@ -655,8 +691,8 @@ mod tests {
         assert!(ids.contains(&"theme-dark"));
         assert!(ids.contains(&"theme-light"));
         assert!(ids.contains(&"theme-system"));
-        // No settings action — surface not ported yet.
-        assert!(!ids.iter().any(|id| id.contains("settings")));
+        // Open settings landed on issue #657.
+        assert!(ids.contains(&"settings"));
     }
 
     #[test]
