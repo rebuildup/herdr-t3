@@ -78,44 +78,88 @@ native boundary for no user benefit.
 | W2 | Product surface rename sweep (productName, window title, package.json, README/AGENTS/living docs) | W1 |
 | W3 | Distribution identity: userData copy-forward, artifact/bundle names, appId kept, both-OS packaged verification | W1, W2 |
 | W4 | Identifier preservation audit: assert `herdr-t3:*` storage/IPC/env/oxlint namespaces intentionally unchanged; extend persistence-compat tests | W1 |
-| W5 | Repo rename execution `rebuildup/herdr-t3` → `rebuildup/hoxay` (**explicit approval gate**) | W2–W4 landed; maintainer approval at execution |
+| W5 | Repo rename execution `rebuildup/herdr-t3` → `rebuildup/hoxay` — **done 2026-11-29** (#664) | W2–W4 landed; maintainer approval at execution |
 | W6 | v0.8.0 RC acceptance leg: fresh install + v0.7.0 upgrade (settings/session continuity), both OS, icon provenance, #640 harness re-measurement aggregated at RC | all above |
 
 W2–W4 are independent ticket PRs and may proceed in parallel with the
 ongoing GPUI/perf work. W5 and the `release-0-8-0 -> main` merge are
 explicit-approval boundaries.
 
-## 4. Repo rename impact assessment (preparation only)
+## 4. Repo rename — executed 2026-11-29 (#664)
 
 Target name decided by maintainer (2026-11-29): **`rebuildup/hoxay`**,
-matching the `rebuildup/hoxay-plugins` sibling. Execution timing remains
-approval-gated under #664 (recommended: after W2–W4 land, around RC
-freeze).
+matching the `rebuildup/hoxay-plugins` sibling. Rename executed under
+explicit maintainer approval after W2–W4 landed (PRs #671/#672/#673).
 
-GitHub rename guarantees (per hoxay-plugins ADR-0034 §3, re-verified for
-this repo):
+Pre-execution audit results:
 
-- Redirected: web UI, Issues/PRs/Releases/assets, `git clone/fetch/push`
-  to old URL, REST API v3.
-- NOT guaranteed — audit required:
-  - `uses:` action pins hosted in this repo (none known; `ci.yml` /
-    `release-path.yml` use external actions only — re-verify at execution).
-  - Sibling repos referencing `rebuildup/herdr-t3`: pc-setup (install
-    path), dotfiles, portfolio-assets, hoxay-plugins docs — each needs
-    its own Issue/PR per the release-driven model.
-  - Local clones: `git remote set-url` (old URL keeps working via
-    redirect, but new references use only the new name).
-  - Third-party stored URLs: cosmetic staleness via redirect; updated
-    opportunistically.
+- `uses:` self-references: none — `ci.yml` / `release-path.yml` use
+  external actions only.
+- Sibling repos referencing `rebuildup/herdr-t3` (code search):
+  `rebuildup/pc-setup` (`components/herdr-t3/` install component —
+  artifact names `hoxay.app`/install paths must follow), `rebuildup/
+  hoxay-plugins` (living docs product references; wire IDs unchanged),
+  `rebuildup/my-web-2026` (portfolio listing; verification snapshots are
+  historical). `dotfiles`, `homebrew-tap`, `aude-skills`,
+  `design-skills`, `skill-graph`: no references.
+- Local clones: all `~/work/herdr-t3*` clones and `/private/tmp/wt-sync`
+  remotes repointed to `rebuildup/hoxay.git`.
+- GitHub rename guarantees (per hoxay-plugins ADR-0034 §3): web UI,
+  Issues/PRs/Releases/assets, git and REST API all redirect from the
+  old name. Verified post-rename: #659/#664 resolve, remote fetch works.
 - Policy: `rebuildup/herdr-t3` stays reserved forever; never reused.
 
 ## 5. Explicit boundaries
 
 - Repo rename and `release-* -> main` merges require explicit maintainer
   authorization (AGENTS.md §6; org ADR-0027 release-class boundary).
+  Repo rename executed 2026-11-29 (#664); `release-0-8-0 -> main` (PR
+  #658) remains gated.
 - CLI name (`hxy`), wordmark, trademark/domain/package clearance stay
   in #517 — out of v0.8.0 scope.
 - No plugin ID / contract / persisted-key / env / IPC / crate rename in
-  this release (ADR-0038 §5).
+  this release (ADR-0038 §5). Retirement of internal identifiers is
+  governed by §6 below, not by this release.
 - herdr compatibility is fully preserved; the TUI comparison verdict
   (#640) is re-measured on the v0.8.0 RC, not assumed.
+
+## 6. Phased identifier retirement (post-v0.8.0 policy)
+
+The brand migration deliberately keeps two classes of `herdr-t3`
+identifiers. They are **not** permanent: each retires only inside the
+boundary that owns it, under the standing dual-implementation rules of
+`docs/design/migration-policy.md`, with its own ticket and evidence.
+
+### 6.1 Compatibility-pinned — retire only with a dual-accept migration
+
+These are consumed outside this repository's release boundary; changing
+them breaks existing installs or external callers without a migration
+path:
+
+| Identifier | Consumers | Retirement condition |
+| --- | --- | --- |
+| localStorage keys `herdr-t3:*` | every existing userData profile | a key-migration (read-old/write-new or copy-forward) shipped and verified on real profiles |
+| legacy userData dirs `herdr-t3`/`herdr-t3-dev` | rollback path for v0.8.0 upgrades | after the copy-forward window closes (define at RC; likely several releases) |
+| machine state `…/state/herdr/client/*` | herdr runtime itself | never — herdr-owned path |
+| plugin IDs `rebuildup.*`, contract names `herdr-plugins.*/vN` | hoxay-plugins wire contract | only via a new contract revision with dual-accept (hoxay-plugins ADR-0034 §4) |
+| `appId` `com.github.rebuildup.herdr-t3` | OS install/upgrade registry | at the native/GPUI distribution boundary, with an uninstall/migrate story (separate ADR) |
+| SSH control dir `~/.cache/herdr-t3/ssh` | live ControlMaster sockets | opportunistic; may move to `hoxay` once v0.8.0 stabilizes (sockets are transient) |
+
+### 6.2 Internal — retirable inside their owning boundary
+
+These have no external contract; they may be renamed when the owning
+subsystem is replaced or when a ticket justifies the churn:
+
+| Identifier | Owner boundary | Natural retirement point |
+| --- | --- | --- |
+| IPC channels `herdr-t3:*` | Electron main↔preload↔renderer (shipped together) | GPUI/Electron-removal boundary — the whole channel set is replaced anyway |
+| env vars `HERDR_T3_*` | dev/test/ops contract | alias-then-rename with deprecation window, or fold into the native host's config |
+| oxlint `herdr-t3/*` rule namespace | repo-internal lint | any ticket; suppression comments update mechanically |
+| harness `format: "herdr-t3/*"` ids | internal scenario/evidence formats | keep readable for recorded evidence; new formats may use `hoxay/*` with adapter tolerance |
+| Cargo crates `herdr-bridge`, `herdr-ui` | Rust workspace internals | native boundary rename (`hoxay-*`) is cosmetic and optional |
+| diagnostics log `herdr-t3.log`, dev userData naming residue | desktop | cosmetic; fold into the owning boundary's cleanup |
+
+Rules for any retirement: never in a brand-only release; preserve
+read-compat for persisted data unless a migration ships in the same
+change; record the decision in an ADR when it crosses a release
+boundary.
