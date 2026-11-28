@@ -151,7 +151,13 @@ let terminalMouseCaptureListeners = new Set<TerminalMouseCaptureListener>();
 let machinesListeners = new Set<MachinesListener>();
 let machineStatusListeners = new Set<MachineStatusListener>();
 let herdrEventListeners = new Set<HerdrEventListener>();
-let rpcWaiters = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+interface RpcWaiter {
+  resolve: (v: unknown) => void;
+  reject: (e: Error) => void;
+  /** Fires when no rpc_result arrives — a lost frame must not pend forever (issue #649). Absent = unbounded (plugin_call's 600s contract). */
+  timer?: ReturnType<typeof setTimeout>;
+}
+let rpcWaiters = new Map<string, RpcWaiter>();
 let rpcCounter = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let closed = false;
@@ -179,6 +185,7 @@ function handleFrame(frame: ServerFrame): void {
       const waiter = rpcWaiters.get(frame.id);
       if (!waiter) return;
       rpcWaiters.delete(frame.id);
+      clearTimeout(waiter.timer);
       if (frame.ok) waiter.resolve(frame.result);
       else
         waiter.reject(
@@ -252,7 +259,10 @@ function connect(): void {
   socket.onclose = () => {
     if (ws === socket) ws = null;
     notifyStatus("closed");
-    for (const waiter of rpcWaiters.values()) waiter.reject(new ApiError("disconnected", "bridge connection closed"));
+    for (const waiter of rpcWaiters.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new ApiError("disconnected", "bridge connection closed"));
+    }
     rpcWaiters.clear();
     if (!closed) {
       reconnectTimer = setTimeout(connect, 1500);
@@ -394,6 +404,26 @@ export function terminalScroll(
  */
 const readRpcInflight = new Map<string, Promise<unknown>>();
 
+/**
+ * Client-side bound on one herdr RPC round-trip (issue #649). The bridge
+ * bounds its own herdr call at 20s (`handleClientFrame`) and always
+ * answers `rpc_result`; a result that still never arrives means the frame
+ * was lost between main and renderer. Without this bound the waiter pends
+ * forever — and because identical read-only calls share one single-flight
+ * promise, one lost result poisons every later call of that method
+ * (observed as observe() hanging permanently during the #649 soak).
+ * 30s sits above the server bound so a healthy-but-slow herdr still wins
+ * the race with its own structured error. `plugin_call`/`machine_*`
+ * commands are NOT covered — plugin contracts legitimately run for
+ * minutes (MAX_TIMEOUT_MS 600s in server/plugins.ts).
+ */
+const RPC_RESULT_TIMEOUT_MS = 30_000;
+
+export interface RpcOptions {
+  /** Override the waiter bound; tests use a small value. */
+  timeoutMs?: number;
+}
+
 function readRpcKey(method: RpcMethod, params: Record<string, unknown>, machine: string): string {
   return `${machine} ${method} ${JSON.stringify(params)}`;
 }
@@ -403,24 +433,29 @@ export function rpc<T = unknown>(
   method: RpcMethod,
   params: Record<string, unknown> = {},
   machine: string = LOCAL_MACHINE,
+  options: RpcOptions = {},
 ): Promise<T> {
   if (isReadOnlyRpcMethod(method)) {
     const key = readRpcKey(method, params, machine);
     const existing = readRpcInflight.get(key);
+    // The shared flight keeps the FIRST caller's timeout: a joiner cannot
+    // shorten a wait it did not start (and must not, or its own deadline
+    // would orphan the shared result for the others).
     if (existing) return existing as Promise<T>;
-    const pending = rpcOnce<T>(method, params, machine);
+    const pending = rpcOnce<T>(method, params, machine, options.timeoutMs);
     readRpcInflight.set(key, pending);
     const cleanup = () => readRpcInflight.delete(key);
     pending.then(cleanup, cleanup);
     return pending;
   }
-  return rpcOnce(method, params, machine);
+  return rpcOnce(method, params, machine, options.timeoutMs);
 }
 
 function rpcOnce<T = unknown>(
   method: RpcMethod,
   params: Record<string, unknown> = {},
   machine: string = LOCAL_MACHINE,
+  timeoutMs: number = RPC_RESULT_TIMEOUT_MS,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const ipc = desktopBridge();
@@ -429,7 +464,21 @@ function rpcOnce<T = unknown>(
       return;
     }
     const id = `c${++rpcCounter}`;
-    rpcWaiters.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    const timer = setTimeout(() => {
+      // The waiter may already be gone (result arrived between the timer
+      // being queued and firing); only a live entry is timed out.
+      const waiter = rpcWaiters.get(id);
+      if (!waiter) return;
+      rpcWaiters.delete(id);
+      waiter.reject(
+        new ApiError("timeout", `rpc ${method}: no result within ${timeoutMs}ms`),
+      );
+    }, timeoutMs);
+    rpcWaiters.set(id, {
+      resolve: resolve as (v: unknown) => void,
+      reject,
+      timer,
+    });
     const frame: ClientFrame = { type: "rpc", id, method, params, machine };
     if (ipc) ipc.sendFrame(frame);
     else ws?.send(JSON.stringify(frame));
@@ -454,8 +503,15 @@ export function machineSelect(machine: string): void {
   sendFrame({ type: "machine_select", machine });
 }
 
-/** Machine-registry mutations correlate through the same rpc_result channel. */
-function machineCommand(frame: ClientFrame): Promise<unknown> {
+/**
+ * Machine-registry mutations correlate through the same rpc_result channel.
+ * `timeoutMs` bounds the client-side wait (issue #649): the server always
+ * answers within its own runner budget, so a result that never arrives is
+ * a lost frame — but the bound must sit above the longest legitimate server
+ * path (machine_add 120s, plugin_call up to 600s). Omit only where no safe
+ * bound exists; every current caller passes one.
+ */
+function machineCommand(frame: ClientFrame, timeoutMs?: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const ipc = desktopBridge();
     if (!ipc && (!ws || ws.readyState !== WebSocket.OPEN)) {
@@ -463,7 +519,18 @@ function machineCommand(frame: ClientFrame): Promise<unknown> {
       return;
     }
     const id = `m${++rpcCounter}`;
-    rpcWaiters.set(id, { resolve, reject });
+    const timer =
+      timeoutMs === undefined
+        ? null
+        : setTimeout(() => {
+            const waiter = rpcWaiters.get(id);
+            if (!waiter) return;
+            rpcWaiters.delete(id);
+            waiter.reject(
+              new ApiError("timeout", `${frame.type}: no result within ${timeoutMs}ms`),
+            );
+          }, timeoutMs);
+    rpcWaiters.set(id, { resolve, reject, ...(timer !== null ? { timer } : {}) });
     // machine_* frames carry their own correlation id.
     (frame as { id: string }).id = id;
     if (ipc) ipc.sendFrame(frame);
@@ -471,25 +538,37 @@ function machineCommand(frame: ClientFrame): Promise<unknown> {
   });
 }
 
+// Server-side runner budgets (server/machine-manager.ts, plugins.ts); the
+// client bound adds slack for the post-op registry refresh / queue wait.
+const MACHINE_ADD_CLIENT_TIMEOUT_MS = 150_000;
+const MACHINE_OP_CLIENT_TIMEOUT_MS = 90_000;
+const PLUGIN_LIST_CLIENT_TIMEOUT_MS = 60_000;
+
 export function machineAdd(input: { label: string; target: string; session?: string | undefined }): Promise<unknown> {
-  return machineCommand({
-    type: "machine_add",
-    id: "",
-    label: input.label,
-    target: input.target,
-    ...(input.session !== undefined ? { session: input.session } : {}),
-  });
+  return machineCommand(
+    {
+      type: "machine_add",
+      id: "",
+      label: input.label,
+      target: input.target,
+      ...(input.session !== undefined ? { session: input.session } : {}),
+    },
+    MACHINE_ADD_CLIENT_TIMEOUT_MS,
+  );
 }
 
 export function machineRemove(machine: string): Promise<unknown> {
-  return machineCommand({ type: "machine_remove", id: "", machine });
+  return machineCommand({ type: "machine_remove", id: "", machine }, MACHINE_OP_CLIENT_TIMEOUT_MS);
 }
 
 export function machineUpdate(
   machine: string,
   update: { label?: string; enabled?: boolean },
 ): Promise<unknown> {
-  return machineCommand({ type: "machine_update", id: "", machine, ...update });
+  return machineCommand(
+    { type: "machine_update", id: "", machine, ...update },
+    MACHINE_OP_CLIENT_TIMEOUT_MS,
+  );
 }
 
 /* ------------------------- plugin contract calls ---------------------- */
@@ -506,7 +585,10 @@ const pluginListInflight = new Map<string, Promise<PluginListResult>>();
 export function pluginList(machine: string): Promise<PluginListResult> {
   const existing = pluginListInflight.get(machine);
   if (existing) return existing;
-  const pending = machineCommand({ type: "plugin_list", id: "", machine }) as Promise<PluginListResult>;
+  const pending = machineCommand(
+    { type: "plugin_list", id: "", machine },
+    PLUGIN_LIST_CLIENT_TIMEOUT_MS,
+  ) as Promise<PluginListResult>;
   pluginListInflight.set(machine, pending);
   const cleanup = () => pluginListInflight.delete(machine);
   pending.then(cleanup, cleanup);
@@ -518,15 +600,22 @@ export function pluginCall(
   machine: string,
   request: { plugin: string; command: string; args?: string[]; timeout_ms?: number },
 ): Promise<PluginCallResult> {
-  return machineCommand({
-    type: "plugin_call",
-    id: "",
-    machine,
-    plugin: request.plugin,
-    command: request.command,
-    ...(request.args !== undefined ? { args: request.args } : {}),
-    ...(request.timeout_ms !== undefined ? { timeout_ms: request.timeout_ms } : {}),
-  }) as Promise<PluginCallResult>;
+  // plugin_call's server budget is the caller's timeout_ms clamped to
+  // [500, 600_000] (server/plugins.ts MAX_TIMEOUT_MS); the client bound
+  // adds slack for queue wait on the exec slot.
+  const serverBudgetMs = Math.min(Math.max(request.timeout_ms ?? 15_000, 500), 600_000);
+  return machineCommand(
+    {
+      type: "plugin_call",
+      id: "",
+      machine,
+      plugin: request.plugin,
+      command: request.command,
+      ...(request.args !== undefined ? { args: request.args } : {}),
+      ...(request.timeout_ms !== undefined ? { timeout_ms: request.timeout_ms } : {}),
+    },
+    serverBudgetMs + 30_000,
+  ) as Promise<PluginCallResult>;
 }
 
 /** Launch-at-login state; only the desktop preload exposes these. */
