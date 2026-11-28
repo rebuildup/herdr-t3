@@ -34,6 +34,7 @@ pub mod dialogs;
 pub mod model;
 pub mod palette;
 pub mod pane_terminal;
+pub mod plugins;
 pub mod settings;
 pub mod shortcuts;
 pub mod worktrees;
