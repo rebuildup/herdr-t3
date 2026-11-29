@@ -764,6 +764,12 @@ pub struct SessionHubOptions {
     /// transport: the GPUI host supplies remote fetchers; `None` leaves
     /// sessionless machines at their registry status.
     pub probe_snapshot: Option<Arc<dyn Fn(&str) -> Result<Value, HerdrError> + Send + Sync>>,
+    /// ssh-metadata loader (`machines::load_machine_metadata`) used to
+    /// populate `MachineInfo.os` for the plugin platform verdict
+    /// (issue #687). `None` reports every machine's os as unknown —
+    /// the honest default; the production host injects the real cache
+    /// loader so tests never read the user's state dir.
+    pub machine_metadata: Option<Arc<dyn Fn(&str) -> Option<machines::MachineMetadata> + Send + Sync>>,
     /// Remote plugin host resolver (ADR-0011): called for non-local
     /// machines; `None`/absent → `machine_unavailable`. The local
     /// machine always gets `LocalPluginHost` on the bridge socket.
@@ -813,6 +819,7 @@ struct HubCtx {
     list_source: Arc<dyn Fn() -> Vec<SavedMachine> + Send + Sync>,
     run_herdr: Arc<dyn Fn(&[String], Duration) -> String + Send + Sync>,
     probe: Option<Arc<dyn Fn(&str) -> Result<Value, HerdrError> + Send + Sync>>,
+    machine_metadata: Arc<dyn Fn(&str) -> Option<machines::MachineMetadata> + Send + Sync>,
     plugins: Arc<PluginService>,
     closed: Arc<AtomicBool>,
     refresh_interval: Duration,
@@ -879,6 +886,7 @@ impl SessionHub {
                     detail: None,
                     version: None,
                     protocol: None,
+                    os: None,
                 },
             );
             guard.info_order.push(LOCAL_MACHINE.to_string());
@@ -925,6 +933,9 @@ impl SessionHub {
                     Arc::new(|args: &[String], timeout: Duration| spawn_herdr(args, timeout))
                 }),
                 probe: options.probe_snapshot,
+                machine_metadata: options.machine_metadata.unwrap_or_else(|| {
+                    Arc::new(|_| None)
+                }),
                 plugins,
                 closed: Arc::new(AtomicBool::new(false)),
                 refresh_interval: options
@@ -1170,6 +1181,12 @@ impl HubCtx {
             return;
         }
         let saved = (self.list_source)();
+        // ssh-metadata os lookups run outside the inner lock — file
+        // reads must not stall session routing (issue #687).
+        let os_by_id: HashMap<String, Option<String>> = saved
+            .iter()
+            .map(|m| (m.id.clone(), machine_os(&self.machine_metadata, &m.id)))
+            .collect();
         let mut to_disconnect: Vec<String> = Vec::new();
         let mut to_disable: Vec<String> = Vec::new();
         let mut unseen_infos: Vec<String> = Vec::new();
@@ -1178,11 +1195,16 @@ impl HubCtx {
             let mut seen: HashSet<String> = HashSet::from([LOCAL_MACHINE.to_string()]);
             for machine in &saved {
                 seen.insert(machine.id.clone());
+                let os = os_by_id.get(&machine.id).cloned().unwrap_or(None);
                 if let Some(info) = inner.infos.get_mut(&machine.id) {
                     info.label = machine.label.clone();
                     info.target = Some(machine.target.clone());
                     info.session = Some(machine.session.clone());
                     info.enabled = machine.enabled;
+                    // Metadata lands after the first connect; keep the
+                    // reported os current (absent stays absent — never
+                    // fabricated).
+                    info.os = os;
                     if !machine.enabled && inner.sessions.contains_key(&machine.id) {
                         to_disconnect.push(machine.id.clone());
                         to_disable.push(machine.id.clone());
@@ -1205,6 +1227,7 @@ impl HubCtx {
                             detail: None,
                             version: None,
                             protocol: None,
+                            os,
                         },
                     );
                     inner.info_order.push(machine.id.clone());
@@ -1402,6 +1425,7 @@ impl HubCtx {
             list_source: self.list_source.clone(),
             run_herdr: self.run_herdr.clone(),
             probe: self.probe.clone(),
+            machine_metadata: self.machine_metadata.clone(),
             plugins: self.plugins.clone(),
             closed: self.closed.clone(),
             refresh_interval: self.refresh_interval,
@@ -2037,6 +2061,17 @@ fn frame_machine(frame: &ClientFrame) -> Option<&str> {
         | ClientFrame::PluginCall { machine, .. } => machine.as_deref(),
         _ => None,
     }
+}
+
+/// `MachineInfo.os` for one registry machine — the `os` field of
+/// herdr's `ssh-metadata/<id>.json` cache, `None` when herdr has not
+/// recorded metadata yet (issue #687). Absent stays absent: the plugin
+/// platform verdict treats unknown as undecided, never incompatible.
+fn machine_os(
+    loader: &Arc<dyn Fn(&str) -> Option<machines::MachineMetadata> + Send + Sync>,
+    machine: &str,
+) -> Option<String> {
+    loader(machine).and_then(|m| m.os)
 }
 
 /// Snapshot `protocol` as f64 for `MachineInfo.protocol`.

@@ -249,6 +249,42 @@ fn pane_details_message_copy_open_and_cancel() {
 }
 
 #[test]
+fn pane_copy_offers_scrollback_candidates_from_mounted_surface() {
+    // Issue #686: the copy dialog's scrollback candidates come from the
+    // mounted TerminalSurface's kept history — `text_of` over the
+    // engine, the `readScrollback` port. With a live surface the
+    // "Terminal scrollback"/"Visible screen" rows must appear even
+    // though the fixture bridge never resolves the transcript pages.
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted terminal")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[Hscrollback line one\r\nscrollback line two\r\nscrollback line three")
+            .expect("attach write");
+    });
+
+    let pane = view.read_with(&vcx.cx, |v, _| focused_pane(v));
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_pane_copy(&pane, window));
+    });
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("pane-copy"));
+    });
+    assert!(
+        vcx.debug_bounds(sel("dialog.pane-copy.candidate.scrollback-all")).is_some(),
+        "scrollback-all candidate missing — TerminalSurface history was not read"
+    );
+    assert!(vcx.debug_bounds(sel("dialog.pane-copy.candidate.scrollback-viewport")).is_some());
+}
+
+#[test]
 fn pane_message_plain_enter_inserts_newline() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = mount(&mut cx);

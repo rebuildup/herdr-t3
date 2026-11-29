@@ -383,6 +383,11 @@ impl AppView {
         {
             view.appearance = state.appearance;
             view.settings = state.settings;
+            // Issue #687: the sidebar and the docked Plugins panel
+            // restore their open flags like the TS `sidebar-open` /
+            // right-panel stores do.
+            view.sidebar_open = state.sidebar_open;
+            view.plugin_panel_open = state.plugins_panel_open;
         }
         view.rebuild_model();
         view
@@ -1191,6 +1196,26 @@ impl AppView {
             .and_then(|m| m.version.clone())
     }
 
+    /// The plugin `platforms` id this machine's OS maps to (issue
+    /// #687): the build host for `local`, the machine's reported
+    /// `MachineInfo.os` (herdr ssh-metadata) for remotes — `None` while
+    /// unknown, keeping the platform verdict undecided rather than
+    /// guessing.
+    fn host_platform(&self, machine: &str) -> Option<&'static str> {
+        if machine == LOCAL_MACHINE {
+            return Some(plugins::local_platform_id());
+        }
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        machines
+            .iter()
+            .find(|m| m.id.as_deref() == Some(machine))
+            .and_then(|m| m.os.as_deref())
+            .and_then(plugins::platform_id_for_os)
+    }
+
     /// Route one plugin-panel client frame: live hosts go through the
     /// hub's codec-guarded `send_client_frame`; fixtures record the
     /// request for tests (`FixtureData::plugin_requests`).
@@ -1223,12 +1248,14 @@ impl AppView {
     /// panel and (re)probe when the shown machine has no result yet.
     pub fn open_plugins(&mut self, cx: &mut Context<Self>) {
         self.plugin_panel_open = true;
+        self.persist_save();
         self.sync_plugins();
         cx.notify();
     }
 
     pub fn toggle_plugins(&mut self, cx: &mut Context<Self>) {
         self.plugin_panel_open = !self.plugin_panel_open;
+        self.persist_save();
         if self.plugin_panel_open {
             self.sync_plugins();
         }
@@ -1237,6 +1264,7 @@ impl AppView {
 
     pub fn close_plugins(&mut self, cx: &mut Context<Self>) {
         self.plugin_panel_open = false;
+        self.persist_save();
         cx.notify();
     }
 
@@ -1304,11 +1332,10 @@ impl AppView {
             .plugin_entries(machine)
             .into_iter()
             .find(|e| e.plugin_id == plugin_id)?;
-        let host_platform = (machine == LOCAL_MACHINE).then(|| plugins::local_platform_id());
         Some(plugins::plugin_verdict(
             &entry,
             self.machine_version(machine).as_deref(),
-            host_platform,
+            self.host_platform(machine),
         ))
     }
 
@@ -1382,6 +1409,7 @@ impl AppView {
         let prev_machine = std::mem::replace(&mut self.selected_machine, machine.clone());
         self.selected_workspace = Some(workspace_id.clone());
         self.sidebar_open = true;
+        self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
             bridge.select_workspace(&machine, &workspace_id, &prev_machine);
         }
@@ -1580,7 +1608,10 @@ impl AppView {
             .map(|c| c.machine.clone())
             .unwrap_or_else(|| self.selected_machine.clone());
         match &action.command {
-            PaletteCommand::ToggleSidebar => self.sidebar_open = !self.sidebar_open,
+            PaletteCommand::ToggleSidebar => {
+                self.sidebar_open = !self.sidebar_open;
+                self.persist_save();
+            }
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
             PaletteCommand::SetAppearance { mode } => {
@@ -1748,6 +1779,7 @@ impl AppView {
         // way (`isMacPlatform()`).
         if shortcuts::is_mac() && shortcuts::matches(&shortcuts::SHORTCUT_SIDEBAR, &ks.key, &mods) {
             self.sidebar_open = !self.sidebar_open;
+            self.persist_save();
             cx.notify();
         }
     }
@@ -1923,6 +1955,8 @@ impl AppView {
             let state = persist::UiState {
                 appearance: self.appearance,
                 settings: self.settings.clone(),
+                sidebar_open: self.sidebar_open,
+                plugins_panel_open: self.plugin_panel_open,
             };
             let _ = persist::save(path, &state);
         }
@@ -2100,7 +2134,11 @@ impl AppView {
         let id = self.next_dialog_id();
         match &mut self.data {
             DataSource::Live(bridge) => {
-                let _ = bridge.plugin_call(machine, plugin, command, args, timeout_ms, &id);
+                // Dialog plugin calls never carry a stdin payload — the
+                // parameter exists so the full `plugin_call` form set is
+                // reachable (issue #687); `None` keeps the field off the
+                // wire entirely.
+                let _ = bridge.plugin_call(machine, plugin, command, args, None, timeout_ms, &id);
             }
             // Fixture mounts record the same frame shape
             // `BridgeHost::plugin_call` emits so tests can assert the
@@ -4706,6 +4744,7 @@ impl AppView {
             .selector("nav.sidebar-toggle")
             .on_click(cx.listener(|view, _ev, _win, cx| {
                 view.sidebar_open = !view.sidebar_open;
+                view.persist_save();
                 cx.notify();
             }))
             .render(p, false, false),
@@ -5622,11 +5661,10 @@ impl AppView {
         entry: &PluginEntry,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let host_platform = (machine == LOCAL_MACHINE).then(|| plugins::local_platform_id());
         let verdict = plugins::plugin_verdict(
             entry,
             self.machine_version(machine).as_deref(),
-            host_platform,
+            self.host_platform(machine),
         );
         let expanded = self.plugins.is_expanded(machine, &entry.plugin_id);
         let usable = verdict.usable();
