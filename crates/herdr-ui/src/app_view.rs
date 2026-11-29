@@ -100,6 +100,12 @@ pub struct FixtureData {
     /// instead of sending them to a hub; tests answer through
     /// [`AppView::inject_plugin_result`].
     pub plugin_requests: Vec<serde_json::Value>,
+    /// Mutating RPC invocations the shell chrome issued through
+    /// [`AppView::bridge_rpc`] (`tab.close`, `tab.create`,
+    /// `workspace.close`, …) — fixture mounts record them here so
+    /// headless tests can assert the wire params; live hosts send
+    /// through the hub and leave this empty.
+    pub rpc_requests: Vec<serde_json::Value>,
 }
 
 /// Where shell data comes from.
@@ -1946,6 +1952,15 @@ impl AppView {
         }
     }
 
+    /// RPC invocations recorded by fixture mounts (see
+    /// [`FixtureData::rpc_requests`]); empty on live hosts.
+    pub fn rpc_requests(&self) -> Vec<serde_json::Value> {
+        match &self.data {
+            DataSource::Fixture(f) => f.rpc_requests.clone(),
+            DataSource::Live(_) => Vec::new(),
+        }
+    }
+
     /// Feed one `rpc_result` into the plugin panel — the fixture/test
     /// counterpart of `BridgeHost`'s drained frames (issue #668).
     /// `result`/`error` mirror the `rpc_result` payload fields.
@@ -2023,6 +2038,33 @@ impl AppView {
         if let DataSource::Live(bridge) = &self.data {
             bridge.focus_pane(&machine, &pane_id);
         }
+        cx.notify();
+    }
+
+    /// `tab.close` from the tab-strip × affordance (issue #745) — the
+    /// same frame the palette `CloseTab` row and the TS tab context
+    /// menu issue. Fixture mounts record it in `rpc_requests`.
+    fn close_tab(&mut self, machine: String, tab_id: String, cx: &mut Context<Self>) {
+        self.bridge_rpc_mut(
+            &machine,
+            "tab.close",
+            serde_json::json!({ "tab_id": tab_id }),
+        );
+        cx.notify();
+    }
+
+    /// `tab.create` from the tab-strip "+" affordance — the TS
+    /// `HeaderIconButton` "New tab" (`tab.create {workspace_id,
+    /// focus: true}`).
+    fn new_tab(&mut self, machine: String, workspace_id: String, cx: &mut Context<Self>) {
+        if workspace_id.is_empty() {
+            return;
+        }
+        self.bridge_rpc_mut(
+            &machine,
+            "tab.create",
+            serde_json::json!({ "workspace_id": workspace_id, "focus": true }),
+        );
         cx.notify();
     }
 
@@ -2185,11 +2227,39 @@ impl AppView {
     }
 
     /// Live-only RPC — fixture mounts have no bridge, so mutating
-    /// actions are honest no-ops there (selection actions still work
-    /// because they are local view state).
+    /// actions record the request for tests (`FixtureData::
+    /// rpc_requests`) instead of sending it anywhere.
     fn bridge_rpc(&self, machine: &str, method: &str, params: serde_json::Value) {
-        if let DataSource::Live(bridge) = &self.data {
-            let _ = bridge.rpc(machine, method, params);
+        match &self.data {
+            DataSource::Live(bridge) => {
+                let _ = bridge.rpc(machine, method, params);
+            }
+            DataSource::Fixture(_) => {
+                // `&self` cannot mutate the fixture — recording happens
+                // in `bridge_rpc_mut` callers that hold `&mut self`.
+            }
+        }
+    }
+
+    /// `bridge_rpc` for `&mut self` callers — identical wire shape,
+    /// plus fixture recording. Kept separate so read-only call sites
+    /// (`render_*` helpers holding `&self`) keep the honest no-op.
+    fn bridge_rpc_mut(&mut self, machine: &str, method: &str, params: serde_json::Value) {
+        match &mut self.data {
+            DataSource::Live(bridge) => {
+                let _ = bridge.rpc(machine, method, params);
+            }
+            DataSource::Fixture(f) => {
+                // Same envelope `BridgeHost::rpc` puts on the wire
+                // (`{type:"rpc", method, params, machine}`), minus the
+                // request id — tests correlate on method+params.
+                f.rpc_requests.push(serde_json::json!({
+                    "type": "rpc",
+                    "method": method,
+                    "params": params,
+                    "machine": machine,
+                }));
+            }
         }
     }
 
@@ -2676,7 +2746,7 @@ impl AppView {
             cx.notify();
             return;
         }
-        self.bridge_rpc(
+        self.bridge_rpc_mut(
             &machine,
             "workspace.close",
             serde_json::json!({ "workspace_id": workspace_id }),
@@ -5426,6 +5496,39 @@ impl AppView {
         let selected = row.selected;
         let hover_bg = p.sidebar_row_hover;
         let selected_bg = p.sidebar_row_selected;
+        // Close affordance (issue #745) — the TS row exposes close
+        // only through its right-click context menu, which the GPUI
+        // host does not have yet; a persistent muted × routes to the
+        // same `request_workspace_close` flow (confirm dialog or
+        // `workspace.close`) the context menu item calls.
+        let close_machine = row.machine.clone();
+        let close_ws = row.workspace_id.clone();
+        let close_title = row.title.clone();
+        let close_panes = row.pane_count;
+        let close_button = Button::new(
+            SharedString::from(format!("workspace.close.{}.{}", row.machine, row.workspace_id)),
+            "×",
+        )
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::IconMicro)
+        .selector(SharedString::from(format!(
+            "workspace.close.{}.{}",
+            row.machine, row.workspace_id
+        )))
+        .on_click(cx.listener(move |view, _ev, window, cx| {
+            // The row's own click (select_workspace) sits up the
+            // bubble chain — swallow it so × never also selects.
+            cx.stop_propagation();
+            view.request_workspace_close(
+                close_machine.clone(),
+                close_ws.clone(),
+                close_title.clone(),
+                close_panes,
+                window,
+                cx,
+            );
+        }))
+        .render(p, false, false);
         let mut el = div()
             .id(SharedString::from(format!(
                 "workspace.{}.{}",
@@ -5470,7 +5573,8 @@ impl AppView {
                                 .size(ui_kit::primitives::BadgeSize::Sm)
                                 .render(p),
                         )
-                    }),
+                    })
+                    .child(close_button),
             )
             .child(
                 div()
@@ -5716,6 +5820,7 @@ impl AppView {
                     .child("No tabs"),
             );
         }
+        let content_machine = content.machine.clone();
         for tab in &content.tabs {
             let tab_id = tab.tab_id.clone();
             let selected = tab.selected;
@@ -5723,6 +5828,30 @@ impl AppView {
             let agent = tab.agent_status.clone();
             let hover_bg = p.accent;
             let selected_bg = p.secondary;
+            // Hover-reveal close affordance (issue #745) — the TS
+            // TabStrip keeps `pe-7` reserved and fades the × in on
+            // hover/focus; the GPUI host has no context menu yet, so
+            // the pill carries the same close action as a small
+            // ghost button revealed via `group_hover`.
+            let group_name = SharedString::from(format!("tab.{}", tab.tab_id));
+            let close_machine = content_machine.clone();
+            let close_tab_id = tab_id.clone();
+            let close_button = Button::new(
+                SharedString::from(format!("tab.close.{}", tab.tab_id)),
+                "×",
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::IconMicro)
+            .selector(SharedString::from(format!("tab.close.{}", tab.tab_id)))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                // The pill's own click (focus_tab) sits up the bubble
+                // chain — swallow it so × never also focuses.
+                cx.stop_propagation();
+                view.close_tab(close_machine.clone(), close_tab_id.clone(), cx);
+            }))
+            .render(p, false, false)
+            .opacity(0.0)
+            .group_hover(group_name.clone(), |s| s.opacity(1.0));
             strip = strip.child(
                 div()
                     .id(SharedString::from(format!("tab.{}", tab.tab_id)))
@@ -5730,6 +5859,7 @@ impl AppView {
                         let id = tab_id.clone();
                         move || format!("tab.item.{id}")
                     })
+                    .group(group_name)
                     .h(px(28.0))
                     .px(px(10.0))
                     .flex()
@@ -5749,11 +5879,26 @@ impl AppView {
                                 .render(p),
                         )
                     })
+                    .child(close_button)
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.focus_tab(tab_id.clone(), cx);
                     })),
             );
         }
+        // Trailing "+" — the TS `HeaderIconButton` "New tab"
+        // (`tab.create {workspace_id, focus: true}`).
+        let new_tab_machine = content_machine.clone();
+        let new_tab_ws = content.workspace_id.clone().unwrap_or_default();
+        strip = strip.child(
+            Button::new("tab.new", "+")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::IconMicro)
+                .selector("tab.new".to_string())
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
+                }))
+                .render(p, false, false),
+        );
         strip
     }
 
