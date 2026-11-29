@@ -155,3 +155,32 @@ fn empty_fixture_shows_waiting_state() {
     assert!(vcx.debug_bounds(sel("shell.canvas")).is_some());
     assert!(vcx.debug_bounds(sel("nav.sidebar-toggle")).is_some());
 }
+
+#[test]
+fn agent_names_render_in_sidebar_and_visible_text() {
+    // Issue #729: the Agents shelves must put agent names into the
+    // rendered surface — `parity_visible_text` is the corpus'
+    // `state.visible_text` contract the `agents.visibility` task
+    // checks.
+    let mut data = fixture();
+    data.snapshots.get_mut("local").unwrap().agents = Some(vec![
+        serde_json::from_value(json!({
+            "pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1",
+            "name": "gamma-mount", "agent": "codex",
+            "agent_status": "working", "state_change_seq": 3
+        }))
+        .unwrap(),
+    ]);
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, data));
+    redraw(&mut vcx);
+
+    // The row is selector-addressable like the other sidebar rows.
+    assert!(vcx.debug_bounds(sel("agent.item.local:w1:p1")).is_some());
+
+    let text = view.read_with(&vcx.cx, |v, app| v.parity_visible_text(app));
+    assert!(text.contains("gamma-mount"), "visible text: {text}");
+    assert!(text.contains("Working"), "visible text: {text}");
+    assert!(text.contains("working"), "visible text: {text}");
+}
