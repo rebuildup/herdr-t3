@@ -301,7 +301,12 @@ fn expand_issues_capability_and_run_issues_call() {
 
     vcx.update(|_window, app| {
         view.update(app, |v, cx| {
-            v.run_plugin_command("rebuildup.git".to_string(), "status".to_string(), cx);
+            v.run_plugin_command(
+                "rebuildup.git".to_string(),
+                "status".to_string(),
+                Vec::new(),
+                cx,
+            );
         });
     });
     redraw(vcx);
@@ -344,6 +349,100 @@ fn expand_issues_capability_and_run_issues_call() {
     assert!(vcx
         .debug_bounds(sel("plugins.result.rebuildup.git.status"))
         .is_some());
+}
+
+#[test]
+fn args_field_runs_command_with_argv() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| v.open_plugins(cx));
+    });
+    redraw(vcx);
+    let list_id = last_request_id(&view, vcx);
+    vcx.update(|_window, app| {
+        view.update(app, |v, _cx| {
+            v.inject_plugin_result(&list_id, true, Some(plugin_list_result()), None);
+        });
+    });
+    redraw(vcx);
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| {
+            v.toggle_plugin_expand("rebuildup.git".to_string(), cx);
+        });
+    });
+    redraw(vcx);
+    let cap_id = last_request_id(&view, vcx);
+    vcx.update(|_window, app| {
+        view.update(app, |v, _cx| {
+            v.inject_plugin_result(
+                &cap_id,
+                true,
+                Some(json!({
+                    "contract": "git-status-v1",
+                    "commands": ["status"]
+                })),
+                None,
+            );
+        });
+    });
+    redraw(vcx);
+
+    // Every command row carries an args field (issue #716).
+    assert!(vcx
+        .debug_bounds(sel("plugins.args.rebuildup.git.status"))
+        .is_some());
+
+    // Click the field → it owns keystrokes; typing + Enter issues a
+    // plugin_call whose `args` array carries the parsed argv.
+    click_selector(vcx, "plugins.args.rebuildup.git.status");
+    redraw(vcx);
+    vcx.simulate_input("src/main.rs");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+
+    let call_id = last_request_id(&view, vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        let frame = v.plugin_requests().last().unwrap().clone();
+        assert_eq!(
+            frame.get("type").and_then(Value::as_str),
+            Some("plugin_call")
+        );
+        assert_eq!(
+            frame.get("command").and_then(Value::as_str),
+            Some("status")
+        );
+        assert_eq!(
+            frame.get("args").and_then(Value::as_array).map(Vec::len),
+            Some(1),
+            "args frame: {frame}"
+        );
+        assert_eq!(
+            frame["args"][0].as_str(),
+            Some("src/main.rs")
+        );
+        assert_eq!(
+            v.plugin_call_kind("local", "rebuildup.git", "status"),
+            "running"
+        );
+    });
+
+    // Settle → finished; the draft survives for re-runs.
+    vcx.update(|_window, app| {
+        view.update(app, |v, _cx| {
+            v.inject_plugin_result(&call_id, true, Some(json!({"ok": true})), None);
+        });
+    });
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(
+            v.plugin_call_kind("local", "rebuildup.git", "status"),
+            "finished"
+        );
+    });
 }
 
 #[test]
