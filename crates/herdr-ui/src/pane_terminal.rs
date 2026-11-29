@@ -36,7 +36,9 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::forensics::Forensics;
 use gpui::{AppContext, Hsla};
@@ -56,6 +58,11 @@ use ui_kit::tokens::Palette;
 /// Bound on the diagnostic frame ledger — the TS bridge has no such
 /// log; this exists for tests/diagnostics only and never gates sends.
 const OUTBOX_MAX: usize = 512;
+
+/// BEL indicator lifetime — the 900 ms dot `PaneTerminal.tsx` `onBell`
+/// shows (`setTimeout(() => setBell(false), 900)`, issue #752). Each
+/// new bell re-arms it; the view polls/drains on its own cadence.
+pub const BELL_VISIBLE_MS: u64 = 900;
 
 /// Stable per-pane viewport client id for the C4 data plane — FNV-1a
 /// with the low bit set so the id is never 0 (same scheme as
@@ -335,6 +342,10 @@ pub struct PaneIo {
     pub last_writable: bool,
     /// Engine/attach death reason, surfaced as an honest pane badge.
     pub dead: Option<String>,
+    /// Last BEL receipt — drives the 900 ms bell dot (issue #752).
+    /// `None` while no bell is fresh; `AppView::sync_terminal_bells`
+    /// drains the engine counter into this and expires stale marks.
+    pub bell_at: Option<Instant>,
     /// Diagnostics: history-page fetches the data plane asked for that
     /// could not be delivered (C3 has no v22 wire form).
     pub history_fetches_dropped: u64,
@@ -361,6 +372,7 @@ impl PaneIo {
             subscribed: false,
             last_writable: false,
             dead: None,
+            bell_at: None,
             history_fetches_dropped: 0,
         }
     }
@@ -393,6 +405,10 @@ pub struct PaneTerminal {
     /// drained by the sync pass (the `on_reply` callback fires on the
     /// engine thread inside `Arc<Mutex>` guards, so it can only queue).
     pub replies: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    /// BEL count since the last drain — the `on_bell` callback only
+    /// increments (same engine-thread constraint as `replies`); the
+    /// sync pass turns a non-zero count into `PaneIo::bell_at`.
+    pub bells: Arc<AtomicU64>,
     /// Diagnostic frame ledger shared with [`PaneLink::outbox`].
     pub outbox: Arc<Mutex<Vec<Value>>>,
     /// The [`SurfaceColors`] last pushed to this surface — the theme
@@ -413,6 +429,17 @@ impl PaneTerminal {
     /// The diagnostics frame ledger for tests/diagnostics.
     pub fn frames(&self) -> Vec<Value> {
         self.outbox.lock().unwrap().clone()
+    }
+
+    /// Whether the 900 ms BEL dot is currently lit for this pane —
+    /// the `bell` state `PaneTerminal.tsx` renders as the top-left
+    /// dot (issue #752). Reads `PaneIo::bell_at`; expiry is enforced
+    /// by the view's bell sync, this check is the render-time truth.
+    pub fn bell_active(&self) -> bool {
+        self.io
+            .borrow()
+            .bell_at
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(BELL_VISIBLE_MS))
     }
 }
 
@@ -586,12 +613,21 @@ pub(crate) fn surface_colors(p: &Palette) -> SurfaceColors {
 /// (issue #713).
 fn session_options(
     replies: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    bells: Arc<AtomicU64>,
     scrollback_lines: u32,
 ) -> SessionOptions {
     let mut options = SessionOptions::default();
     options.scrollback_lines = Some(scrollback_lines);
     options.callbacks.on_reply = Some(Box::new(move |bytes: &[u8]| {
         replies.lock().unwrap().push_back(bytes.to_vec());
+        Ok(())
+    }));
+    // BEL → bell-dot counter (issue #752): the TS `onBell` sets a
+    // 900 ms flag; here the callback can only bump a counter (engine
+    // thread, `Arc` guards) and `AppView::sync_terminal_bells` turns
+    // it into `PaneIo::bell_at` on the UI side.
+    options.callbacks.on_bell = Some(Box::new(move || {
+        bells.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }));
     options
@@ -605,6 +641,7 @@ pub fn create_terminal_view<T>(
     io: &Rc<RefCell<PaneIo>>,
     link: &PaneLink,
     replies: &Arc<Mutex<VecDeque<Vec<u8>>>>,
+    bells: &Arc<AtomicU64>,
     scrollback_lines: u32,
     cx: &mut gpui::Context<'_, T>,
 ) -> gpui::Entity<TerminalView> {
@@ -628,7 +665,11 @@ pub fn create_terminal_view<T>(
     surface_config.has_on_mouse = true;
     cx.new(|cx| {
         TerminalView::new(
-            session_options(Arc::clone(replies), scrollback_lines),
+            session_options(
+                Arc::clone(replies),
+                Arc::clone(bells),
+                scrollback_lines,
+            ),
             metrics,
             TerminalViewConfig {
                 surface: surface_config,
