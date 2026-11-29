@@ -143,8 +143,30 @@ pub enum PaletteCommand {
     /// `None` mirrors the TS `focusedPane &&` guard — the row exists but
     /// dispatch no-ops without a focused pane.
     SplitRight { pane_id: Option<String> },
+    /// `pane.split` `{ direction: "down", target_pane_id, focus: true }` —
+    /// same `None` guard as [`PaletteCommand::SplitRight`].
+    SplitDown { pane_id: Option<String> },
     /// `pane.zoom` `{ pane_id }` — same `None` guard as SplitRight.
     ToggleZoom { pane_id: Option<String> },
+    /// `pane.close` `{ pane_id }` — the focused pane (issue #684; the
+    /// Electron header/menu close affordance). Same `None` guard.
+    ClosePane { pane_id: Option<String> },
+    /// `tab.close` `{ tab_id }` — the active tab (the Electron "Close
+    /// tab" menu item; herdr decides whether the last tab escalates).
+    CloseTab { tab_id: String },
+    /// Rename dialog for the focused pane — `open_rename` with
+    /// [`crate::dialogs::RenameKind::Pane`], submitting `pane.rename`.
+    RenamePane {
+        pane_id: String,
+        label: String,
+        machine: String,
+    },
+    /// Rename dialog for the active tab — `tab.rename` on submit.
+    RenameTab {
+        tab_id: String,
+        label: String,
+        machine: String,
+    },
     /// `tab.move` `{ tab_id, insert_index }`.
     TabMove { tab_id: String, insert_index: i64 },
     /// `workspace.move` `{ workspace_id, insert_index }`.
@@ -417,6 +439,73 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
         );
         toggle_zoom.refocus_pane = true;
         list.push(toggle_zoom);
+
+        // Remaining pane/tab lifecycle ops (issue #684) — the same
+        // affordances the Electron header buttons + overflow menu
+        // expose (`WorkspaceHeader.tsx`): split down, close pane,
+        // close tab, and the two rename entries that open the shared
+        // rename dialog.
+        let mut split_down = action(
+            "split-down",
+            "Split pane down",
+            PaletteGroup::Actions,
+            "pane split",
+            PaletteCommand::SplitDown {
+                pane_id: focused.clone(),
+            },
+        );
+        split_down.refocus_pane = true;
+        list.push(split_down);
+        let mut close_pane = action(
+            "close-pane",
+            "Close pane",
+            PaletteGroup::Actions,
+            "pane close kill terminate",
+            PaletteCommand::ClosePane {
+                pane_id: focused.clone(),
+            },
+        );
+        close_pane.refocus_pane = true;
+        list.push(close_pane);
+        if let Some(tab_index) = active_tab_index(model) {
+            if let Some(tab) = content.tabs.get(tab_index) {
+                let mut close_tab = action(
+                    "close-tab",
+                    "Close tab",
+                    PaletteGroup::Actions,
+                    "tab close kill terminate",
+                    PaletteCommand::CloseTab {
+                        tab_id: tab.tab_id.clone(),
+                    },
+                );
+                close_tab.refocus_pane = true;
+                list.push(close_tab);
+                list.push(action(
+                    "rename-tab",
+                    "Rename tab",
+                    PaletteGroup::Actions,
+                    "tab rename label title",
+                    PaletteCommand::RenameTab {
+                        tab_id: tab.tab_id.clone(),
+                        label: tab.title.clone(),
+                        machine: content.machine.clone(),
+                    },
+                ));
+            }
+        }
+        if let Some(pane) = focused_pane(model) {
+            list.push(action(
+                "rename-pane",
+                "Rename pane",
+                PaletteGroup::Actions,
+                "pane rename label title",
+                PaletteCommand::RenamePane {
+                    pane_id: pane.pane_id.clone(),
+                    label: pane.title.clone(),
+                    machine: content.machine.clone(),
+                },
+            ));
+        }
 
         // Tab reorder — same guards as TS (`tabIndex >= 0 && len > 1`).
         if let Some(tab_index) = active_tab_index(model) {

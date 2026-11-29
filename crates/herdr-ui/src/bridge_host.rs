@@ -177,6 +177,11 @@ pub struct BridgeHost {
     /// ledger the heartbeat/dump reads. `None` in tests that build a
     /// bare host.
     forensics: Option<Arc<Mutex<Forensics>>>,
+    /// Monotonic count of successfully parsed `ready`/`snapshot`
+    /// frames — the view's deferred-focus gate waits for a bump so it
+    /// acts on the post-mutation snapshot, not the stale pre-RPC canvas
+    /// (issue #684).
+    snapshot_seq: u64,
 }
 
 impl BridgeHost {
@@ -274,6 +279,7 @@ impl BridgeHost {
             rpc_results: VecDeque::new(),
             ready_marked: false,
             forensics: None,
+            snapshot_seq: 0,
         }
     }
 
@@ -431,6 +437,13 @@ impl BridgeHost {
         self.send_client_frame(Value::Object(frame))
     }
 
+    /// Count of `ready`/`snapshot` frames successfully parsed so far —
+    /// bumped once per delivered snapshot (issue #684 deferred-focus
+    /// gate).
+    pub fn snapshot_seq(&self) -> u64 {
+        self.snapshot_seq
+    }
+
     /// Drain queued `rpc_result` frames (once per poll tick).
     pub fn drain_rpc_results(&mut self) -> Vec<RpcResultFrame> {
         self.rpc_results.drain(..).collect()
@@ -579,6 +592,7 @@ impl BridgeHost {
                     Ok(snap) => {
                         self.seed_pane_scroll(&machine, &snap);
                         self.snapshots.insert(machine.clone(), snap);
+                        self.snapshot_seq += 1;
                     }
                     Err(e) => {
                         self.machine_errors.insert(machine.clone(), e);
@@ -927,6 +941,7 @@ mod tests {
             rpc_results: VecDeque::new(),
             ready_marked: false,
             forensics: None,
+            snapshot_seq: 0,
         }
     }
 
