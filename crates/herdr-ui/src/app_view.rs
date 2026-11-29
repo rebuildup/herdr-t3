@@ -266,6 +266,16 @@ pub struct AppView {
     /// Whether the docked Plugins panel is visible (palette
     /// `panel-plugins` row / topbar toggle).
     plugin_panel_open: bool,
+    /// Plugin-call args editing (issue #716): the panel is non-modal,
+    /// so at most one command's args field owns keystrokes —
+    /// `plugin_args_active` names its (plugin, command),
+    /// `plugin_args_drafts` holds each field's text, and
+    /// `plugin_args_focus` is the shared handle only the active row
+    /// tracks (an inactive field is a click target, not a focusable
+    /// element, so the handle stays unambiguous).
+    plugin_args_focus: FocusHandle,
+    plugin_args_active: Option<(String, String)>,
+    plugin_args_drafts: HashMap<(String, String), String>,
     /// One-shot guard for the `view.firstFrame` startup mark — live
     /// hosts only (issue #609); fixture mounts never mark.
     first_frame_marked: bool,
@@ -479,6 +489,9 @@ impl AppView {
             worktrees: WorktreeIndex::new(),
             plugins: PluginPanel::new(),
             plugin_panel_open: false,
+            plugin_args_focus: cx.focus_handle(),
+            plugin_args_active: None,
+            plugin_args_drafts: HashMap::new(),
             first_frame_marked: false,
             root_focused: false,
             persist_path: None,
@@ -2079,12 +2092,107 @@ impl AppView {
         cx.notify();
     }
 
-    /// Run one advertised plugin command — `plugin_call` with no args.
-    /// Commands needing arguments answer `usage`/contract errors,
-    /// surfaced verbatim in the panel.
-    pub fn run_plugin_command(&mut self, plugin_id: String, command: String, cx: &mut Context<Self>) {
+    /// Args draft text for one command's field (empty until edited).
+    fn plugin_args_draft(&self, plugin_id: &str, command: &str) -> &str {
+        self.plugin_args_drafts
+            .get(&(plugin_id.to_string(), command.to_string()))
+            .map(String::as_str)
+            .unwrap_or("")
+    }
+
+    /// `plugin_args_draft` parsed to argv — whitespace-separated, the
+    /// same simple form a shell-less field can honestly offer (quoted
+    /// args with spaces are a dedicated surface's job, not this
+    /// generic field's).
+    fn plugin_args_argv(&self, plugin_id: &str, command: &str) -> Vec<String> {
+        self.plugin_args_draft(plugin_id, command)
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Focus one command's args field — subsequent keystrokes edit its
+    /// draft until Enter (run) or Esc (release) via
+    /// [`Self::handle_plugin_args_key`].
+    fn focus_plugin_args(
+        &mut self,
+        plugin_id: String,
+        command: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.plugin_args_active = Some((plugin_id, command));
+        let fh = self.plugin_args_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// Keystrokes while an args field is focused (issue #716): text
+    /// edits the draft, Enter runs the command with the parsed argv,
+    /// Esc releases focus back to the pane terminal. Every handled
+    /// key stops propagation so the shell chords and the terminal
+    /// never also see it — the DOM `isEditableTarget` analogue.
+    fn handle_plugin_args_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((plugin_id, command)) = self.plugin_args_active.clone() else {
+            return;
+        };
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "escape" => {
+                self.plugin_args_active = None;
+                // Hand typing back to the pane terminal like a dialog
+                // close does — deferred so the mounted view is found.
+                self.pending_refocus = true;
+                self.armed_snapshot_seq = self.snapshot_seq;
+                self.refocus_top(window);
+            }
+            "enter" => {
+                let argv = self.plugin_args_argv(&plugin_id, &command);
+                self.run_plugin_command(plugin_id, command, argv, cx);
+                // Focus stays on the field — the running/result state
+                // renders under it and Enter re-runs with edits.
+            }
+            "backspace" => {
+                let key = (plugin_id, command);
+                if let Some(draft) = self.plugin_args_drafts.get_mut(&key) {
+                    draft.pop();
+                }
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control && !ks.modifiers.platform {
+                        let key = (plugin_id, command);
+                        self.plugin_args_drafts
+                            .entry(key)
+                            .or_default()
+                            .push_str(c);
+                    }
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Run one advertised plugin command — `plugin_call` carrying the
+    /// field's parsed `args` (empty argv keeps the field off the wire,
+    /// matching the no-arg form). Commands needing arguments the field
+    /// cannot express answer `usage`/contract errors, surfaced
+    /// verbatim in the panel.
+    pub fn run_plugin_command(
+        &mut self,
+        plugin_id: String,
+        command: String,
+        args: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
         let machine = self.plugin_machine();
-        if let Some(frame) = self.plugins.begin_call(&machine, &plugin_id, &command) {
+        if let Some(frame) = self.plugins.begin_call(&machine, &plugin_id, &command, &args, None) {
             self.issue_plugin_frame(frame);
         }
         cx.notify();
@@ -7860,6 +7968,9 @@ impl AppView {
         let state = self.plugins.call_state(machine, &entry.plugin_id, command);
         let plugin_id_for_click = entry.plugin_id.clone();
         let command_for_click = command.to_string();
+        let args_key = (entry.plugin_id.clone(), command.to_string());
+        let args_active = self.plugin_args_active.as_ref() == Some(&args_key);
+        let args_draft = self.plugin_args_draft(&entry.plugin_id, command).to_string();
 
         let mut row = div()
             .id(SharedString::from(format!(
@@ -7898,15 +8009,67 @@ impl AppView {
                             entry.plugin_id, command
                         )))
                         .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            let argv = view.plugin_args_argv(&plugin_id_for_click, &command_for_click);
                             view.run_plugin_command(
                                 plugin_id_for_click.clone(),
                                 command_for_click.clone(),
+                                argv,
                                 cx,
                             );
                         }))
                         .render(p, false, false),
                     ),
             );
+
+        // Args field (issue #716): every advertised command may take
+        // structured argv — the plugin's `usage` error names what it
+        // needs when the field cannot express it. Inactive fields are
+        // click targets that claim `plugin_args_focus`; the active one
+        // tracks the handle and owns keystrokes until Enter/Esc.
+        let args_pid = entry.plugin_id.clone();
+        let args_cmd = command.to_string();
+        let args_input = Input::new(SharedString::from(format!(
+            "plugins.args.{}.{}",
+            entry.plugin_id, command
+        )))
+        .value(args_draft)
+        .placeholder("arguments (space-separated)")
+        .disabled(!usable)
+        .focused(args_active)
+        .render(p);
+        let args_field = if args_active {
+            div()
+                .id(SharedString::from(format!(
+                    "plugins.args.{}.{}",
+                    entry.plugin_id, command
+                )))
+                .debug_selector({
+                    let pid = entry.plugin_id.clone();
+                    let cmd = command.to_string();
+                    move || format!("plugins.args.{pid}.{cmd}")
+                })
+                .track_focus(&self.plugin_args_focus)
+                .on_key_down(cx.listener(|view, event, window, cx| {
+                    view.handle_plugin_args_key(event, window, cx);
+                }))
+                .child(args_input)
+        } else {
+            div()
+                .id(SharedString::from(format!(
+                    "plugins.args.{}.{}",
+                    entry.plugin_id, command
+                )))
+                .debug_selector({
+                    let pid = entry.plugin_id.clone();
+                    let cmd = command.to_string();
+                    move || format!("plugins.args.{pid}.{cmd}")
+                })
+                .on_click(cx.listener(move |view, _ev, window, cx| {
+                    view.focus_plugin_args(args_pid.clone(), args_cmd.clone(), window, cx);
+                }))
+                .child(args_input)
+        };
+        row = row.child(args_field);
 
         match state {
             Some(CallState::Running) => {

@@ -479,12 +479,23 @@ impl PluginPanel {
         self.capabilities.get(&cap_key(machine, plugin_id))
     }
 
-    /// Begin invoking `command` on `plugin_id` — a `plugin_call` frame
-    /// with no args (per-plugin structured argument forms are the TS
-    /// surfaces' job; a command that requires args answers `usage`,
-    /// surfaced verbatim). Re-runs are allowed once a previous call
-    /// settled; a `Running` call is not duplicated.
-    pub fn begin_call(&mut self, machine: &str, plugin_id: &str, command: &str) -> Option<Value> {
+    /// Begin invoking `command` on `plugin_id` — a `plugin_call` frame.
+    /// `args` becomes the frame's `args` array (omitted when empty) and
+    /// `stdin` its `stdin` string (omitted when `None`) — the ADR-0011
+    /// structured forms the TS surfaces use (issue #716). Call state
+    /// stays keyed by (machine, plugin, command): the panel shows the
+    /// latest invocation per command, so a re-run with different args
+    /// replaces the previous result once it settles. Re-runs are
+    /// allowed once a previous call settled; a `Running` call is not
+    /// duplicated.
+    pub fn begin_call(
+        &mut self,
+        machine: &str,
+        plugin_id: &str,
+        command: &str,
+        args: &[String],
+        stdin: Option<&str>,
+    ) -> Option<Value> {
         let key = call_key(machine, plugin_id, command);
         if matches!(self.calls.get(&key), Some(CallState::Running)) {
             return None;
@@ -499,15 +510,17 @@ impl PluginPanel {
                 command: command.to_string(),
             },
         );
-        Some(Self::frame(
-            "plugin_call",
-            machine,
-            &id,
-            serde_json::json!({
-                "plugin": plugin_id,
-                "command": command,
-            }),
-        ))
+        let mut extra = serde_json::json!({
+            "plugin": plugin_id,
+            "command": command,
+        });
+        if !args.is_empty() {
+            extra["args"] = serde_json::json!(args);
+        }
+        if let Some(stdin) = stdin {
+            extra["stdin"] = serde_json::json!(stdin);
+        }
+        Some(Self::frame("plugin_call", machine, &id, extra))
     }
 
     /// Current call state for one (plugin, command) pair.
@@ -807,15 +820,23 @@ mod tests {
         }
 
         // Invoke a command → plugin_call frame; settle with a doc.
-        let call_frame = p.begin_call("local", "rebuildup.git", "status").unwrap();
+        let call_frame = p
+            .begin_call("local", "rebuildup.git", "status", &[], None)
+            .unwrap();
         assert_eq!(call_frame["command"], "status");
+        // No-arg calls keep args/stdin off the wire entirely.
+        assert!(call_frame.get("args").is_none());
+        assert!(call_frame.get("stdin").is_none());
         let call_id = call_frame["id"].as_str().unwrap().to_string();
         assert!(matches!(
             p.call_state("local", "rebuildup.git", "status"),
             Some(CallState::Running)
         ));
         // Running calls are not duplicated.
-        assert!(p.begin_call("local", "rebuildup.git", "status").is_none());
+        assert!(
+            p.begin_call("local", "rebuildup.git", "status", &[], None)
+                .is_none()
+        );
         let doc = json!({"ok": true, "branch": "main"});
         assert!(p.handle_result(&call_id, true, Some(&doc), None));
         match p.call_state("local", "rebuildup.git", "status") {
@@ -830,7 +851,9 @@ mod tests {
     #[test]
     fn call_contract_error_and_bridge_error() {
         let mut p = PluginPanel::new();
-        let f1 = p.begin_call("local", "x.y", "run").unwrap();
+        let f1 = p
+            .begin_call("local", "x.y", "run", &[], None)
+            .unwrap();
         let id1 = f1["id"].as_str().unwrap().to_string();
         // Contract ok:false document → domain failure text.
         let doc = json!({"ok": false, "error": {"code": "usage", "message": "needs --target"}});
@@ -844,7 +867,9 @@ mod tests {
             other => panic!("expected Finished, got {other:?}"),
         }
         // Bridge-level error → Failed with verbatim code.
-        let f2 = p.begin_call("local", "x.y", "other").unwrap();
+        let f2 = p
+            .begin_call("local", "x.y", "other", &[], None)
+            .unwrap();
         let id2 = f2["id"].as_str().unwrap().to_string();
         let err = json!({"code": "plugin_disabled", "message": "plugin x.y is disabled"});
         p.handle_result(&id2, false, None, Some(&err));
@@ -855,6 +880,24 @@ mod tests {
             }
             other => panic!("expected Failed, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn call_with_args_and_stdin_reach_the_frame() {
+        let mut p = PluginPanel::new();
+        let args = vec!["show".to_string(), "conv-1".to_string()];
+        let frame = p
+            .begin_call("local", "rebuildup.conversations", "open", &args, Some("{\"x\":1}"))
+            .unwrap();
+        assert_eq!(frame["args"], json!(["show", "conv-1"]));
+        assert_eq!(frame["stdin"], json!("{\"x\":1}"));
+        // Arg-bearing calls settle under the same (plugin, command) key.
+        let id = frame["id"].as_str().unwrap().to_string();
+        p.handle_result(&id, true, Some(&json!({"ok": true})), None);
+        assert!(matches!(
+            p.call_state("local", "rebuildup.conversations", "open"),
+            Some(CallState::Finished(_))
+        ));
     }
 
     #[test]

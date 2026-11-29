@@ -26,7 +26,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, sync_channel, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1097,6 +1097,7 @@ mod tests {
     //! `attached client` refusal.
 
     use super::*;
+    use std::sync::mpsc::channel;
 
     /// `bridge.ready` startup marks land in a process-global ring —
     /// serialize the tests that emit `ready` frames so counts stay
