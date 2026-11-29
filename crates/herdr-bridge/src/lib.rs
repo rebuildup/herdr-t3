@@ -21,6 +21,7 @@ pub use client_session::{base64_decode, base64_encode};
 pub mod client_link;
 pub mod egress;
 pub mod io;
+pub mod lifecycle;
 pub mod machines;
 pub mod mem;
 pub mod plugins;
