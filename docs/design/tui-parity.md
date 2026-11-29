@@ -560,3 +560,50 @@ Electron 固有の構造問題に対して製品コード側での延命修正�
   これが baseline 側の能力差なら「daily use の base line として
   使えるか」に影響するため、切り分けが完了するまで**正式な代替判定は
   出さない**。
+
+## 12. v0.8.0 RC での再測定 (2026-11-29, candidate `4db5ece`)
+
+v0.8.0 の release candidate (`release-0-8-0` @ `4db5ece`, version 0.8.0) を
+正本 SHA として比較ハーネスを再実行した。証跡は
+`docs/design/evidence/tui-parity/4db5ece8/`、RC 受入 (fresh install /
+v0.7.0 upgrade / herdr continuity) は
+`docs/design/evidence/rc-v080-mac/spec.md`。
+
+### 12.1 開発ワークフローの結果 (6 tasks × 2 クライアント)
+
+| task | herdr TUI | hoxay (packaged) |
+| --- | --- | --- |
+| `terminal.editor.roundtrip` | PASS (20.2s) | PASS (30.1s) |
+| `terminal.scrollback.read` | PASS (13.8s) | **FAIL** (deadline 超過) |
+| `agents.visibility` | PASS (3.9s) | PASS (3.7s) |
+| `agents.blocked.prompt` | **FAIL** (7.8s) | PASS (8.0s) |
+| `workspace.switch.continuity` | PASS (12.5s) | PASS (12.0s) |
+| `client.restart.continuity` | PASS (4.9s) | PASS (12.9s) |
+
+**hoxay 5/6、herdr TUI 5/6。** hoxay 側の残存劣位は §10.2 と同じく
+**scrollback の遡り 1 タスクだけ** (#638)。TUI 側の FAIL は baseline
+クライアント側の未確定 (F-009) であり、hoxay の劣位ではない。
+
+### 12.2 応答性能 (同一ホスト・同一セッション)
+
+| 計測 | herdr TUI | hoxay (packaged) | 備考 |
+| --- | --- | --- | --- |
+| first frame / 起動 | 213 ms | 16 720 ms (sidebar ready) | 高負荷 (loadavg ~30) 下の Electron spawn floor (#609, migration-policy §8) |
+| workspace 切替 | 572 ms | 49 ms | 起動後の操作は GUI 脚が速い |
+| 端末入力配送 | 705 ms | 421 ms | 同上 |
+| scroll | 666 ms | 391 ms | 同上 |
+| 共有 herdr コスト (floor) | `session.snapshot` p50 290 ms / `workspace.focus` p50 208 ms | 同左 | 両クライアントが共通で負担する部分 |
+
+絶対値は宿主負荷に依存するため、判定は成立/不成立と同一ホスト内の
+相対比で読む (§10.1)。
+
+### 12.3 判定の更新
+
+- §11.4 の判定は**維持**: 「条件付きで代替可能」。主要 task は両脚で
+  成立し、hoxay 側の劣位は scrollback 遡り 1 件に集約。
+- **TUI 側の未確定 (F-009) は再現した**: 7e614847 では PASS だった
+  blocked agent への回答が、本 RC では TUI 脚で FAIL した。原因
+  (client 挙動か harness 操作か) は未切り分けのまま。
+- **pane-ops GUI 脚**は本 RC でも完了せず (§10.2 と同じ形)。
+- 共有 baseline (`quality/tui-parity/baseline.json`) は本 RC の実測で
+  更新済み (`gitSha: 4db5ece`)。GPUI 側は同じ基準に対して測れる。
