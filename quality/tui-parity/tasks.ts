@@ -23,7 +23,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  focusPaneGui,
   pressKey,
   wheelUpGui,
   wheelUpTui,
@@ -32,9 +31,12 @@ import {
 } from "./lib/workflow.ts";
 import {
   clickByText,
+  focusPaneGui,
+  focusPaneTui,
   focusedPane,
   gotoTuiQuery,
   guiText,
+  openWorkspaceGui,
   pressChar,
 } from "./lib/client.ts";
 import { TuiDriver } from "./lib/tui.ts";
@@ -255,68 +257,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  is retried once when the screen does not change: the first chord
  *  after attach/click is occasionally swallowed whole. */
 
-/**
- * Focus a pane from the TUI side by cycling the focus until it lands.
- *
- * The cycle is judged by the server's focused pane, not by the screen:
- * a prefix chord that the client swallows would look like a successful
- * key press on the screen, but the focus did not move.
- */
-async function focusPaneTui(ctx: WorkflowCtx, paneId: string): Promise<void> {
-  const tui = ctx.tui;
-  if (!tui) throw new Error("tui driver missing");
-  await tui.clickPane();
-  await sleep(400);
-  const directions: number[][] = [
-    [0x68], // prefix+h (left)
-    [0x6a], // prefix+j (down)
-    [0x6b], // prefix+k (up)
-    [0x6c], // prefix+l (right)
-  ];
-  for (const direction of directions) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (focusedPane(ctx.herdrJson) === paneId) return;
-      const before = focusedPane(ctx.herdrJson);
-      await tui.send(new Uint8Array([CTRL_B]));
-      await sleep(350);
-      await tui.send(new Uint8Array(direction));
-      await sleep(500);
-      if (focusedPane(ctx.herdrJson) !== before) break;
-    }
-    if (focusedPane(ctx.herdrJson) === paneId) return;
-  }
-  if (focusedPane(ctx.herdrJson) !== paneId) {
-    throw new Error(`tui could not focus pane ${paneId} (focused=${focusedPane(ctx.herdrJson)})`);
-  }
-}
-
 /** The agent that is waiting for an answer, if there is one. */
 function awaitingAgent(deps: TaskDeps): { label: string; paneId: string } | null {
   const waiting = deps.fixture.agents.find((a) => a.awaiting);
   if (waiting) return { label: waiting.label, paneId: waiting.paneId };
   const blocked = deps.fixture.agents.find((a) => a.state === "blocked");
   return blocked ? { label: blocked.label, paneId: blocked.paneId } : null;
-}
-
-/**
- * Open a workspace in the GUI and wait for its pane to be mounted.
- *
- * The GUI renders the selected workspace only, so a pane of another
- * workspace is simply not in the DOM — clicking it is impossible, not
- * merely slow.
- */
-async function openWorkspaceGui(ctx: WorkflowCtx, label: string, paneId: string): Promise<void> {
-  const cdp = ctx.gui;
-  if (!cdp) throw new Error("gui driver missing");
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    if (await visibleBox(cdp, terminalSelector(paneId))) return;
-    if (Date.now() > deadline) {
-      throw new Error(`the pane ${paneId} of ${label} never appeared in the GUI`);
-    }
-    await clickByText(cdp, label);
-    await sleep(600);
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -342,61 +288,44 @@ export function editorRoundTripTask(deps: TaskDeps): WorkflowTask {
     async act(side, ctx) {
       const paneId = deps.fixture.panes["wf-edit"];
       if (!paneId) throw new Error("editor pane missing");
-      if (side === "tui") {
-        await ctx.client!.selectWorkspace(
-          deps.fixture.labels["wf-edit"] ?? "wf-edit",
-          deps.fixture.workspaces["wf-edit"] ?? "",
-        );
-        await focusPaneTui(ctx, paneId);
-        // Readiness is proven through the server's own pane read: the
-        // TUI viewport shows the top of the terminal, and nvim's status
-        // line (with the file name) sits below it.
-        const readyBy = Date.now() + 15_000;
-        for (;;) {
-          const tail = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "10"]);
-          if (tail.includes("target.txt")) break;
-          if (Date.now() > readyBy) throw new Error("nvim never became ready in the pane");
-          await sleep(300);
-        }
-        await ctx.tui!.send(new Uint8Array([0x69])); // i — insert mode
-        await sleep(150);
-        await ctx.tui!.sendText(text);
-        await sleep(150);
-        await ctx.tui!.send(new Uint8Array([0x1b])); // Escape
-        await sleep(150);
-        await ctx.tui!.sendText(":wq");
-        await sleep(150);
-        await ctx.tui!.send(new Uint8Array([0x0d]));
-      } else {
-        await openWorkspaceGui(ctx, deps.fixture.labels["wf-edit"] ?? "wf-edit", paneId);
-        await focusPaneGui(ctx.gui!, terminalSelector(paneId));
-        // Neovim renders into a canvas — the screen is not readable from
-        // the DOM, so readiness is proven through the server's own pane
-        // read (the attach stream is the truth, AGENTS.md §3).
-        const deadline = Date.now() + 15_000;
-        for (;;) {
-          const tail = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "10"]);
-          if (tail.includes("target.txt")) break;
-          if (Date.now() > deadline) throw new Error("nvim never became ready in the pane");
-          await sleep(300);
-        }
-        await pressChar(ctx.gui!, "i");
-        await sleep(150);
-        await ctx.gui!.send("Input.insertText", { text });
-        await sleep(150);
-        await pressKey(ctx.gui!, "Escape");
-        await sleep(150);
-        await ctx.gui!.send("Input.insertText", { text: ":wq" });
-        await sleep(150);
-        await pressKey(ctx.gui!, "Enter");
+      // Client-agnostic (issue #640): reaching the pane, typing into it and
+      // sending the editor chords are the client's business; what the
+      // corpus judges is the *result* — the file on disk.
+      const client = ctx.client;
+      if (!client) throw new Error("no client driver");
+      await client.selectWorkspace(
+        deps.fixture.labels["wf-edit"] ?? "wf-edit",
+        deps.fixture.workspaces["wf-edit"] ?? "",
+      );
+      await client.focusPane(paneId, deps.fixture.labels["wf-edit"] ?? "wf-edit");
+      // Readiness is proven through the server's own pane read: a
+      // full-screen editor renders into a canvas, so the screen is not
+      // readable from the client (the attach stream is the truth,
+      // AGENTS.md §3).
+      const readyBy = Date.now() + 15_000;
+      for (;;) {
+        const tail = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "10"]);
+        if (tail.includes("target.txt")) break;
+        if (Date.now() > readyBy) throw new Error("nvim never became ready in the pane");
+        await sleep(300);
       }
+      await client.pressKey("i");
+      await sleep(150);
+      await client.sendText(text);
+      await sleep(150);
+      await client.pressKey("Escape");
+      await sleep(150);
+      await client.sendText(":wq");
+      await sleep(150);
+      await client.pressKey("Enter");
       await sleep(2500);
     },
     async verify(side, ctx) {
       const content = ctx.readFile(deps.fixture.editFile);
       const wrote = content.includes(text);
-      const screen =
-        side === "tui" ? ctx.tui!.screenText().slice(0, 400) : (await guiText(ctx.gui!)).slice(0, 400);
+      const client = ctx.client;
+      if (!client) throw new Error("no client driver");
+      const screen = (await client.visibleText()).slice(0, 400);
       return {
         pass: wrote,
         failure: wrote ? undefined : "the edited text never reached the file on disk",
@@ -425,13 +354,13 @@ export function scrollbackReadTask(deps: TaskDeps): WorkflowTask {
           deps.fixture.labels["wf-scroll"] ?? "wf-scroll",
           deps.fixture.workspaces["wf-scroll"] ?? "",
         );
-        await focusPaneTui(ctx, paneId);
+        await focusPaneTui(ctx.tui!, ctx.herdrJson, paneId);
         await sleep(400);
         // Enough wheel ticks to move well past 100 rows of scrollback —
         // the verify threshold is "the viewport left the bottom".
         await wheelUpTui(ctx.tui!, 3, 60);
       } else {
-        await openWorkspaceGui(ctx, deps.fixture.labels["wf-scroll"] ?? "wf-scroll", paneId);
+        await openWorkspaceGui(ctx.gui!, deps.fixture.labels["wf-scroll"] ?? "wf-scroll", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         await wheelUpGui(ctx.gui!, terminalSelector(paneId), 10, 12);
         await sleep(600);
@@ -578,13 +507,13 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
           target?.label ?? "",
           (focusedPaneId: string) => focusedPaneId === paneId,
         );
-        await focusPaneTui(ctx, paneId);
+        await focusPaneTui(ctx.tui!, ctx.herdrJson, paneId);
         // Move from the default choice to the accepting one, then pick it.
         await ctx.tui!.send(new Uint8Array([0x1b, 0x5b, 0x42])); // ArrowDown
         await sleep(400);
         await ctx.tui!.send(new Uint8Array([0x0d])); // Enter
       } else {
-        await openWorkspaceGui(ctx, deps.fixture.labels["wf-agents"] ?? "wf-agents", paneId);
+        await openWorkspaceGui(ctx.gui!, deps.fixture.labels["wf-agents"] ?? "wf-agents", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         await pressKey(ctx.gui!, "ArrowDown");
         await sleep(400);
