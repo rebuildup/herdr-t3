@@ -1,16 +1,33 @@
 # Migration roadmap (issue #241)
 
-## Current priority override (issue #718, 2026-11-29)
+## Current priority override (issue #718, 2026-11-29; updated same day)
 
 Real-usage evaluation narrowed the practical blockers to two
-(#718): **B1** hoxay cannot start herdr itself (#719, ADR-0039) and
-**B2** the native terminal is not on the product path (#720). Until
-both are resolved, all other migration boundaries, feature work and
-performance comparisons yield to them: work continues only where it
-does not impede B1/B2, heavy in-flight verification is deferred, and
-integration uses minimal contract verification. Boundary order below is
-unchanged; the override governs *what gets scheduled next*, not the
-dependency rules.
+(#718): **B1** hoxay cannot start herdr itself and **B2** the native
+terminal is not on the product path (#720). Status:
+
+- **B1 resolved**: hoxay ensures the local herdr server at connect
+  time and never owns it (ADR-0039, amended by #730/#737). Auto-start,
+  coexistence, retry and post-exit persistence are verified on the
+  real product path.
+- **B2 distribution leg landed**: the GPUI host bundles as
+  `hoxay.app` (#728), the repo pins Rust for managed builds (#734),
+  and pc-setup installs either flavor under one bundle identity
+  (rebuildup/pc-setup#275/#276). **ADR-0040 makes the native shell the
+  canonical desktop path for v0.9.0; Electron/Web remain explicit,
+  supported fallbacks.**
+- **B2 product-path remainder**: native-leg defects tracked as
+  ordinary tickets — #729 (agent names not rendered), #736
+  (scrollback read / blocked prompt), #716 (plugin surfaces). These
+  are release-blocking for the canonical path; comprehensive
+  comparison stays deferred to RC freeze.
+
+Until the B2 remainder closes, other migration boundaries, feature
+work and performance comparisons still yield to #718: work continues
+only where it does not impede the blockers, heavy in-flight
+verification is deferred, and integration uses minimal contract
+verification. Boundary order below is unchanged; the override governs
+*what gets scheduled next*, not the dependency rules.
 
 Ordered candidate boundaries for the staged GPUI migration, grounded in
 the capability registry (`capabilities.json`), behavioral contracts
