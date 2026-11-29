@@ -128,6 +128,22 @@ pub enum DataSource {
     Fixture(FixtureData),
 }
 
+/// Per-pane find-bar state (issue #750) — the TS `searchOpen` +
+/// `searchNeedle` + `matchCount` triple, bound to one mounted
+/// terminal at a time.
+#[derive(Clone)]
+struct FindBar {
+    /// `terminal_key(machine, pane_id)` of the pane owning the bar.
+    pane: String,
+    /// The query text — edited by [`AppView::handle_find_key`] with
+    /// the same append/backspace convention as the palette and
+    /// dialogs (the ui-kit `Input` is the visual contract only).
+    query: String,
+    /// Match count reported by the engine search — the TS
+    /// `surface.search(needle).length` equivalent.
+    matches: usize,
+}
+
 /* --------------------------------- view -------------------------------- */
 
 pub struct AppView {
@@ -276,6 +292,14 @@ pub struct AppView {
     plugin_args_focus: FocusHandle,
     plugin_args_active: Option<(String, String)>,
     plugin_args_drafts: HashMap<(String, String), String>,
+    /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
+    /// overlay): one bar at a time, bound to the terminal whose
+    /// surface held focus when the chord landed. Non-modal — the
+    /// terminal keeps living underneath, like the TS overlay.
+    find: Option<FindBar>,
+    /// Focus handle for the find query field — the bar's key handler
+    /// owns keystrokes while it holds focus (palette/dialog pattern).
+    find_focus: FocusHandle,
     /// One-shot guard for the `view.firstFrame` startup mark — live
     /// hosts only (issue #609); fixture mounts never mark.
     first_frame_marked: bool,
@@ -492,6 +516,8 @@ impl AppView {
             plugin_args_focus: cx.focus_handle(),
             plugin_args_active: None,
             plugin_args_drafts: HashMap::new(),
+            find: None,
+            find_focus: cx.focus_handle(),
             first_frame_marked: false,
             root_focused: false,
             persist_path: None,
@@ -663,8 +689,21 @@ impl AppView {
         self.settings_open
     }
 
+    /// Whether the in-pane find bar is open (issue #750).
+    pub fn find_open(&self) -> bool {
+        self.find.is_some()
+    }
+
+    /// Find-bar state for tests/diagnostics: `(pane_key, query,
+    /// match_count)` while open, `None` when closed.
+    pub fn find_state(&self) -> Option<(String, String, usize)> {
+        self.find
+            .as_ref()
+            .map(|f| (f.pane.clone(), f.query.clone(), f.matches))
+    }
+
     /// Test hook: which overlay focus handle currently holds window
-    /// focus (`contextmenu`/`settings`/`palette`/`goto`/`dialog`/`root`).
+    /// focus (`contextmenu`/`settings`/`palette`/`goto`/`dialog`/`find`/`root`/`other`).
     pub fn focused_overlay(&self, window: &Window) -> &'static str {
         if self.context_menu_focus.is_focused(window) {
             "contextmenu"
@@ -676,6 +715,8 @@ impl AppView {
             "goto"
         } else if self.dialog_focus.is_focused(window) {
             "dialog"
+        } else if self.find_focus.is_focused(window) {
+            "find"
         } else if self.root_focus.is_focused(window) {
             "root"
         } else {
@@ -1462,6 +1503,17 @@ impl AppView {
                     io.last_writable = writable;
                 }
                 t.io.borrow_mut().egress.flush();
+            }
+        }
+
+        // The find bar dies with its pane's terminal (issue #750): the
+        // TS search UI is part of the `PaneTerminal` component, so a
+        // detach (workspace switch, pane close, summary downgrade)
+        // unmounts it. A stale `find_focus` handle drops window focus
+        // to `None`, which the render pass repairs via `refocus_top`.
+        if let Some(f) = &self.find {
+            if !self.terminals.contains_key(&f.pane) {
+                self.find = None;
             }
         }
 
@@ -3180,7 +3232,274 @@ impl AppView {
             self.sidebar_open = !self.sidebar_open;
             self.persist_save();
             cx.notify();
+            return;
         }
+        // Pane find (issue #750): Cmd+F / Ctrl+Shift+F — the TS
+        // `PaneTerminal.tsx` `onFindKey` chord. It only fires while a
+        // mounted pane terminal (or the open bar) holds focus — the
+        // terminal view swallows the keystroke so it never reaches
+        // the pty, and this handler opens/retargets the bar.
+        if shortcuts::find_chord(&ks.key, &mods) {
+            self.open_find_for_focused_terminal(window, cx);
+        }
+    }
+
+    /* ------------------------- pane find bar (#750) ---------------------- */
+
+    /// The find chord landed on the shell: open the bar for the
+    /// mounted terminal that currently holds window focus — the TS
+    /// listener lives on the pane host, so the chord only applies to
+    /// the focused pane. The open bar re-asserts itself (TS
+    /// `setSearchOpen(true)` is a no-op while open); any other
+    /// focused element (sidebar rows, chrome) ignores the chord.
+    fn open_find_for_focused_terminal(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(focused) = window.focused(cx) else {
+            return;
+        };
+        if focused == self.find_focus {
+            cx.notify();
+            return;
+        }
+        let target = self
+            .terminals
+            .iter()
+            .find(|(_, t)| t.view.read(cx).focus_handle() == focused)
+            .map(|(key, _)| key.clone());
+        if let Some(key) = target {
+            self.open_find(&key, window, cx);
+        }
+    }
+
+    /// Open (or retarget) the find bar on `key`'s terminal: stale
+    /// highlights on the previously-searched surface are cleared
+    /// first — the TS `closeSearch` runs `search("")` on unmount, and
+    /// a retarget must not leave the old pane washed.
+    fn open_find(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(prev) = self.find.as_ref().map(|f| f.pane.clone()) {
+            if prev != key {
+                if let Some(t) = self.terminals.get(&prev) {
+                    let _ = t.surface.borrow_mut().search("");
+                }
+            }
+        }
+        if let Some(t) = self.terminals.get(key) {
+            let _ = t.surface.borrow_mut().search("");
+        }
+        self.find = Some(FindBar {
+            pane: key.to_string(),
+            query: String::new(),
+            matches: 0,
+        });
+        let fh = self.find_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// Esc / × — clears the engine highlights (`search("")`, the TS
+    /// `closeSearch`) and returns focus to the pane's terminal so
+    /// typing resumes in the pty.
+    fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(find) = self.find.take() else {
+            return;
+        };
+        if let Some(t) = self.terminals.get(&find.pane) {
+            let _ = t.surface.borrow_mut().search("");
+            let fh = t.view.read(cx).focus_handle();
+            window.focus(&fh);
+        } else {
+            self.refocus_top(window);
+        }
+        cx.notify();
+    }
+
+    /// Find-bar keys — the `PaneTerminal.tsx` input `onKeyDown` plus
+    /// the query edit: Enter steps newer (Shift+Enter older), Esc
+    /// closes, ↑/↓ step like the bar's buttons (the field has no
+    /// caret — the palette/dialog append-only convention), printable
+    /// text re-runs the engine search on every edit.
+    fn handle_find_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        let mods = Mods::from_gpui(&ks.modifiers);
+        // The chord re-asserts the open bar (TS `setSearchOpen(true)`).
+        if shortcuts::find_chord(&ks.key, &mods) {
+            cx.notify();
+            return;
+        }
+        match ks.key.as_str() {
+            "escape" => self.close_find(window, cx),
+            "enter" => {
+                let toward = if ks.modifiers.shift { "older" } else { "newer" };
+                self.find_step(toward, cx);
+            }
+            "up" => self.find_step("older", cx),
+            "down" => self.find_step("newer", cx),
+            "backspace" => {
+                if let Some(f) = &mut self.find {
+                    f.query.pop();
+                }
+                self.find_apply_query(cx);
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    // Modified keystrokes are chords, not text — same
+                    // guard the palette/dialog inputs apply.
+                    if !ks.modifiers.control && !ks.modifiers.platform {
+                        if let Some(f) = &mut self.find {
+                            f.query.push_str(c);
+                        }
+                        self.find_apply_query(cx);
+                        return;
+                    }
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    /// Re-run the engine search for the bar's current query and store
+    /// the match count — `SurfaceCore::search` reports every match in
+    /// screen + scrollback history, the same set the TS
+    /// `surface.search(needle).length` counted.
+    fn find_apply_query(&mut self, cx: &mut Context<Self>) {
+        let Some(find) = self.find.clone() else {
+            return;
+        };
+        let count = self
+            .terminals
+            .get(&find.pane)
+            .and_then(|t| t.surface.borrow_mut().search(&find.query).ok())
+            .unwrap_or(0);
+        if let Some(f) = &mut self.find {
+            f.matches = count;
+        }
+        cx.notify();
+    }
+
+    /// Step the engine's match selection — `search_step` moves the
+    /// surface selection onto the next/previous match (the highlight
+    /// wash + selection paint are the core's `RenderSet*` effects).
+    fn find_step(&mut self, toward: &str, cx: &mut Context<Self>) {
+        let Some(find) = self.find.clone() else {
+            return;
+        };
+        if let Some(t) = self.terminals.get(&find.pane) {
+            let _ = t.surface.borrow_mut().search_step(toward);
+        }
+        cx.notify();
+    }
+
+    /// The find bar overlay — `PaneTerminal.tsx` search chrome:
+    /// top-right over the terminal region, ui-kit `Input` visual +
+    /// match count + ghost prev/next/close buttons. The bar's
+    /// `track_focus`/`on_key_down` routes typing to
+    /// [`AppView::handle_find_key`]; `.occlude()` keeps clicks off the
+    /// terminal's pointer reporting underneath.
+    fn render_find_bar(
+        &self,
+        p: &Palette,
+        pane_key: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (query, matches) = self
+            .find
+            .as_ref()
+            .filter(|f| f.pane == pane_key)
+            .map(|f| (f.query.clone(), f.matches))
+            .unwrap_or_default();
+        div()
+            .id(SharedString::from(format!("find.bar.{pane_key}")))
+            .debug_selector(|| "find.bar".to_string())
+            .absolute()
+            .top(px(8.0))
+            .right(px(8.0))
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.popover)
+            .p(px(4.0))
+            .track_focus(&self.find_focus)
+            .on_key_down(cx.listener(|view, event, window, cx| {
+                view.handle_find_key(event, window, cx);
+            }))
+            // Query field — ui-kit Input is the visual contract; the
+            // text itself is edited by `handle_find_key` (the
+            // palette/dialog convention).
+            .child(
+                div()
+                    .w(px(160.0))
+                    .child(
+                        Input::new(SharedString::from(format!("find.input.{pane_key}")))
+                            .value(query)
+                            .placeholder("Search")
+                            .focused(true)
+                            .render(p)
+                            .debug_selector(|| "find.input".to_string()),
+                    ),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "find.count".to_string())
+                    .w(px(32.0))
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .text_center()
+                    .child(matches.to_string()),
+            )
+            .child(
+                Button::new(
+                    SharedString::from(format!("find.older.{pane_key}")),
+                    "↑",
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .selector(SharedString::from(format!("find.older.{pane_key}")))
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.find_step("older", cx);
+                }))
+                .render(p, false, false)
+                .debug_selector(|| "find.older".to_string()),
+            )
+            .child(
+                Button::new(
+                    SharedString::from(format!("find.newer.{pane_key}")),
+                    "↓",
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .selector(SharedString::from(format!("find.newer.{pane_key}")))
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.find_step("newer", cx);
+                }))
+                .render(p, false, false)
+                .debug_selector(|| "find.newer".to_string()),
+            )
+            .child(
+                Button::new(
+                    SharedString::from(format!("find.close.{pane_key}")),
+                    "×",
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .selector(SharedString::from(format!("find.close.{pane_key}")))
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.close_find(window, cx);
+                }))
+                .render(p, false, false)
+                .debug_selector(|| "find.close".to_string()),
+            )
     }
 
     /// Palette key handling — cmdk semantics: Esc closes, arrows move
@@ -6956,6 +7275,21 @@ impl AppView {
         // BEL dot (issue #752): the `bell` flag `PaneTerminal.tsx`
         // renders for 900 ms after `onBell`.
         let bell_active = term_entry.map(|t| t.bell_active()).unwrap_or(false);
+        // Find bar (issue #750): rendered inside this pane's terminal
+        // region while the bar is bound to it — computed ahead of the
+        // element chain because `render_find_bar` needs `cx`.
+        let pane_key = terminal_key(machine, &pane.pane_id);
+        let find_bar = if has_terminal
+            && self
+                .find
+                .as_ref()
+                .map(|f| f.pane == pane_key)
+                .unwrap_or(false)
+        {
+            Some(self.render_find_bar(p, &pane_key, cx))
+        } else {
+            None
+        };
 
         div()
             .id(SharedString::from(format!("pane.{}", pane.pane_id)))
@@ -7050,7 +7384,11 @@ impl AppView {
                                 })
                                 .flex_1()
                                 .min_h(gpui::px(0.0))
-                                .child(view),
+                                // Containing block for the find bar's
+                                // absolute overlay (issue #750).
+                                .relative()
+                                .child(view)
+                                .when_some(find_bar, |el, bar| el.child(bar)),
                         )
                     })
                     .when(!has_terminal, |el| {
