@@ -22,6 +22,7 @@
 //!   kitty `src` crops are baked into the cached image, `repeat`
 //!   background tiles are expanded per tile rect.
 
+pub mod awaiting_input;
 pub mod effects;
 pub mod gpui_input;
 pub mod painter;
@@ -30,6 +31,7 @@ pub mod surface;
 pub mod text_metrics;
 pub mod view;
 
+pub use awaiting_input::{awaiting_input, detect_awaiting_input};
 pub use effects::{FxRequest, HostAction, HostRequest};
 pub use painter::{paint_ops, FrameCache, GpuiImageResolver, KittyPixelFetch};
 pub use style::{parse_color, parse_font_spec};

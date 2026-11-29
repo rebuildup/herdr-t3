@@ -641,6 +641,12 @@ impl<P: SessionProvider> SurfaceCore<P> {
         self.metrics
     }
 
+    /// Current surface colors — hosts styling their own chrome (the
+    /// awaiting-input badge, issue #686) match the terminal's palette.
+    pub fn colors(&self) -> &SurfaceColors {
+        &self.colors
+    }
+
     /// Passthrough to the session provider — host-side session access
     /// (kitty `image_pixels`, diagnostics) that is not a surface op.
     /// Providers that vend the session out of shared ownership
