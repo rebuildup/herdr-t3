@@ -149,7 +149,9 @@ GPUI path):
   level semantics in `memory_budget::MemoryWatchdog` — a fixed absolute
   threshold is a defect, not a design — fed by `memory_host::MemoryHost`
   with process RSS and platform-aware OS-available memory
-  (`os_mem.rs`: `vm_stat` on macOS, `MemAvailable` on Linux). Breach is
+  (`os_mem.rs`: `vm_stat` on macOS, `MemAvailable` on Linux,
+  `GlobalMemoryStatusEx`/`K32GetProcessMemoryInfo` on Windows — issue
+  #714). Breach is
   a signal to the host (`MemoryHostEvent::SurfaceReloadDue`, 10 min
   cooldown); session disposal stays a host decision that preserves
   drafts/attach state — the crate never kills sessions.
