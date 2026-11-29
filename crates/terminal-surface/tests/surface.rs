@@ -606,11 +606,23 @@ fn wheel_with_on_wheel_reports_to_host_instead_of_local_scroll() {
     // issue #638: an attach-bound surface must hand wheel gestures to the
     // host (`SurfaceEffect::Wheel` → AttachScroll / `pane.scroll`) — the
     // TS `onWheel` contract — never scroll the engine's local viewport.
+    // issue #213: the report is coalesced to one per frame — `wheel`
+    // accumulates and `tick` emits the single `Wheel` effect.
     let mut c = core(false, false, true);
     c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
     measure(&mut c);
     let r = c.wheel(&wheel(-120.0), rect());
-    let report = r
+    // the gesture itself only schedules a frame — no immediate report
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
+    assert!(r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Schedule)));
+    let t = c.tick();
+    let report = t
         .effects
         .iter()
         .find_map(|e| match e {
@@ -626,10 +638,62 @@ fn wheel_with_on_wheel_reports_to_host_instead_of_local_scroll() {
     assert_eq!(report.0, "up");
     assert_eq!(report.1, 3); // 120px / 40px-per-line
     // the local engine viewport must not have moved
-    assert!(!r
+    assert!(!t
         .effects
         .iter()
         .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+}
+
+#[test]
+fn wheel_events_coalesce_to_one_report_with_net_lines() {
+    // issue #213: inertial scrolling emits many wheel events per frame —
+    // they must collapse into a single host report carrying the net line
+    // count (the TS `wheelAccum` + rAF flush), not one frame each.
+    let mut c = core(false, false, true);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    for _ in 0..5 {
+        c.wheel(&wheel(-120.0), rect());
+        c.wheel(&wheel(-40.0), rect());
+    }
+    // opposite-direction deltas in the same frame subtract
+    c.wheel(&wheel(80.0), rect());
+    let t = c.tick();
+    let reports: Vec<(String, u32)> = t
+        .effects
+        .iter()
+        .filter_map(|e| match e {
+            SurfaceEffect::Wheel { direction, lines, .. } => {
+                Some((direction.to_string(), *lines))
+            }
+            _ => None,
+        })
+        .collect();
+    // 5 * (3 + 1) - 2 = 18 lines up, exactly one report
+    assert_eq!(reports, vec![("up".to_string(), 18)]);
+    // the accumulator is spent — the next frame reports nothing
+    let t2 = c.tick();
+    assert!(!t2
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
+}
+
+#[test]
+fn wheel_deltas_that_cancel_emit_no_report() {
+    // issue #213: a frame whose wheel deltas net to zero scrolls
+    // nowhere — no host report (the TS `pending.lines === 0` early
+    // return).
+    let mut c = core(false, false, true);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    c.wheel(&wheel(-120.0), rect());
+    c.wheel(&wheel(120.0), rect());
+    let t = c.tick();
+    assert!(!t
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
 }
 
 #[test]

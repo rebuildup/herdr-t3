@@ -525,6 +525,21 @@ struct PendingDragMotion {
     mods: u8,
 }
 
+/// Wheel deltas accumulated between frames — flushed as ONE
+/// [`SurfaceEffect::Wheel`] per `tick()` with the net line count
+/// (issue #213; the TS `wheelAccum` + `requestAnimationFrame` port).
+/// Inertial scrolling emits far more wheel events than the display can
+/// use, and each report used to become its own `terminal_scroll` /
+/// `pane.scroll` frame.
+#[derive(Debug, Clone, Copy)]
+struct PendingWheel {
+    /// signed lines: positive scrolls down (toward the bottom)
+    lines: i64,
+    column: Option<f64>,
+    row: Option<f64>,
+    modifiers: u8,
+}
+
 /// Call result: ordered effects plus an optional JSON return value.
 pub struct CoreResult {
     pub effects: Vec<SurfaceEffect>,
@@ -565,6 +580,9 @@ pub struct SurfaceCore<P: SessionProvider = GhosttySession> {
     hover_point: Option<HoverPoint>,
     last_hover_sent: Option<ScreenPoint>,
     pending_drag_motion: Option<PendingDragMotion>,
+    /// wheel gestures waiting for the next frame's single host report
+    /// (issue #213)
+    pending_wheel: Option<PendingWheel>,
     pane_mouse_capture: Option<bool>,
     pressed: HashSet<String>,
     last_click_at: f64,
@@ -622,6 +640,7 @@ impl<P: SessionProvider> SurfaceCore<P> {
             hover_point: None,
             last_hover_sent: None,
             pending_drag_motion: None,
+            pending_wheel: None,
             pane_mouse_capture: None,
             pressed: HashSet::new(),
             last_click_at: 0.0,
@@ -1303,6 +1322,7 @@ impl<P: SessionProvider> SurfaceCore<P> {
         }
         self.flush_hover_motion(&mut effects);
         self.flush_drag_motion(&mut effects);
+        self.flush_pending_wheel(&mut effects);
         self.tick_drag_selection(&mut effects);
         let blinking = cursor
             .as_ref()
@@ -1709,6 +1729,26 @@ impl<P: SessionProvider> SurfaceCore<P> {
                 effects,
             );
         }
+    }
+
+    /// Emit the frame's single coalesced wheel report (issue #213) —
+    /// the TS `wheelAccum` flush: net signed lines in one direction,
+    /// latest target cell/modifiers, and nothing at all when the deltas
+    /// cancelled out.
+    fn flush_pending_wheel(&mut self, effects: &mut Vec<SurfaceEffect>) {
+        let Some(pending) = self.pending_wheel.take() else {
+            return;
+        };
+        if pending.lines == 0 {
+            return;
+        }
+        effects.push(SurfaceEffect::Wheel {
+            direction: if pending.lines > 0 { "down" } else { "up" },
+            lines: pending.lines.unsigned_abs() as u32,
+            column: pending.column,
+            row: pending.row,
+            modifiers: pending.modifiers,
+        });
     }
 
     // ---- keyboard ------------------------------------------------------------------------------
@@ -2278,13 +2318,22 @@ impl<P: SessionProvider> SurfaceCore<P> {
             };
             let lines =
                 ((input.delta_y.abs() / WHEEL_PIXELS_PER_LINE).round() as i64).max(1) * sign;
-            effects.push(SurfaceEffect::Wheel {
-                direction: if lines > 0 { "down" } else { "up" },
-                lines: lines.unsigned_abs() as u32,
-                column: target.map(|t| t.0),
-                row: target.map(|t| t.1),
+            // Coalesce to one host report per frame with the net line
+            // count (issue #213 — the TS `wheelAccum` port): inertial
+            // scrolling emits far more events than the display uses, and
+            // each used to become its own `terminal_scroll`/`pane.scroll`
+            // frame. The next `tick()` flushes the accumulator.
+            let acc = self.pending_wheel.get_or_insert(PendingWheel {
+                lines: 0,
+                column: None,
+                row: None,
                 modifiers: mods_of(input.shift_key, input.alt_key, input.ctrl_key),
             });
+            acc.lines += lines;
+            acc.column = target.map(|t| t.0);
+            acc.row = target.map(|t| t.1);
+            acc.modifiers = mods_of(input.shift_key, input.alt_key, input.ctrl_key);
+            self.schedule(&mut effects);
             return void_result(effects);
         }
         let history = match self.provider.with_session(|s| s.history()) {
