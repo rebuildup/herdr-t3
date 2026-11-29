@@ -217,6 +217,12 @@ impl BridgeHost {
         // invokes the factory for registry-known, enabled machines.
         let connect: ConnectFactory = Arc::new(move |machine, detail, send| {
             if machine == LOCAL_MACHINE {
+                // ADR-0039 / issue #719: ensure the local herdr server is
+                // running before connecting — hoxay launches but never
+                // owns it. Runs on the hub worker thread (blocking is
+                // expected there); a failure surfaces as the session's
+                // normal boot error.
+                herdr_bridge::lifecycle::ensure_local_server()?;
                 let api: Arc<dyn Connector> = Arc::new(local_connector());
                 let client: Arc<dyn Connector> =
                     Arc::new(herdr_bridge::io::SocketConnector::new(client_socket_path()));
