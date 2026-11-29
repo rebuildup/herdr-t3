@@ -520,6 +520,9 @@ fn install_fake_ssh(dir: &std::path::Path, mode: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let script = match mode {
         "fail" => "#!/bin/sh\necho 'fake-host: Permission denied (publickey).' >&2\nexit 255\n",
+        // 17 MiB of stdout then exit — exercises the exec OUTPUT_CAP
+        // (`sshExecEndpoint` in ssh.ts / `run_ssh` here, issue #537).
+        "big" => "#!/bin/sh\nyes a | head -c 17825792\n",
         _ => concat!(
             "#!/bin/sh\n",
             "while IFS= read -r line; do\n",
@@ -590,4 +593,128 @@ fn ssh_connector_surfaces_exit_code_and_stderr() {
     assert_eq!(kind, herdr_bridge::machines::SshFailureKind::AuthRequired);
 
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/* ------------- exec bounds regressions (issue #537) --------------------- */
+
+/// Oversized remote stdout must be capped exactly like the local plugin
+/// exec path — `sshExecEndpoint` accumulates under OUTPUT_CAP
+/// (`server/ssh.test.ts` "remote stdout is capped at OUTPUT_CAP").
+#[cfg(unix)]
+#[test]
+fn ssh_exec_stdout_is_capped_at_output_cap() {
+    let dir = std::env::temp_dir().join(format!("ht3-ssh-big-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let program = install_fake_ssh(&dir, "big");
+    let transport = SshTransport::new(env_stub(), program);
+    let endpoint = ssh::endpoint_from_machine(&saved_box(), "/remote/herdr", None);
+    let result = ssh::ssh_exec_endpoint(
+        &transport,
+        &endpoint,
+        "ignored",
+        Duration::from_secs(60),
+        None,
+    );
+    assert_eq!(result.code, Some(0));
+    assert!(!result.timed_out);
+    assert_eq!(result.stdout.len(), 16 * 1024 * 1024);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The remote lifetime bound must reap the payload *and* its
+/// grandchildren even when the local side is already gone — the orphan
+/// scenario `posixBoundedCommand` exists for (`server/ssh.test.ts`
+/// "a timed-out remote command cannot outlive its bound"). Here the
+/// generated remote command runs under a real local `sh` in its own
+/// session (setsid), standing in for the remote shell; nothing kills
+/// it locally, so only the embedded watchdog can end the payload.
+#[cfg(unix)]
+#[test]
+fn remote_bounded_command_self_reaps_payload_and_grandchildren() {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let dir = std::env::temp_dir().join(format!("ht3-ssh-bound-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("marker");
+    let gcfile = dir.join("gc.pid");
+
+    let endpoint = ssh::endpoint_from_machine(&saved_box(), "/remote/herdr", None);
+    // Payload: a `sleep 30` grandchild (pid recorded), a 6s-delayed
+    // marker touch, then `wait`. Remote bound = ceil(1s)+2 = ~3-4s —
+    // well before the 6s touch and the 30s grandchild.
+    let payload_script = format!(
+        "sleep 30 & printf '%s' \"$!\" > '{}'; sleep 6; touch '{}'; wait",
+        gcfile.display(),
+        marker.display()
+    );
+    let command = ssh::remote_argv_command(
+        &endpoint,
+        &["sh".to_string(), "-c".to_string(), payload_script],
+        None,
+        &[],
+        &[],
+        Some(1000),
+    );
+    assert!(command.contains("__ht3_pid=$!"), "{command}");
+
+    // setsid: own session/process group, like a remote sshd-spawned
+    // shell — the watchdog's `kill -KILL -<pgid>` must not reach the
+    // test runner's group.
+    let mut child = unsafe {
+        Command::new("sh")
+            .arg("-c")
+            .arg(&command)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .pre_exec(|| {
+                if libc::setsid() == -1 {
+                    Err(std::io::Error::last_os_error())
+                } else {
+                    Ok(())
+                }
+            })
+            .spawn()
+            .expect("spawn remote wrapper")
+    };
+
+    let started = Instant::now();
+    let mut exited = false;
+    while started.elapsed() < Duration::from_secs(10) {
+        if child.try_wait().unwrap().is_some() {
+            exited = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(exited, "remote bound did not reap the payload");
+
+    // Wait until well past the payload's 6s marker touch: only a live
+    // remote side could have created it.
+    while started.elapsed() < Duration::from_secs(8) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!marker.exists(), "payload outlived its remote bound");
+
+    let gpid = std::fs::read_to_string(&gcfile)
+        .expect("grandchild pidfile")
+        .trim()
+        .to_string();
+    assert!(!gpid.is_empty());
+    let mut alive = true;
+    for _ in 0..40 {
+        let dead = Command::new("kill")
+            .args(["-0", &gpid])
+            .status()
+            .map(|s| !s.success())
+            .unwrap_or(true);
+        if dead {
+            alive = false;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(!alive, "remote grandchild pid {gpid} survived the group kill");
 }
