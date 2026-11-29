@@ -205,6 +205,7 @@ fn machine_info_to_json_omits_absent_optionals() {
         detail: None,
         version: Some("0.8.0".into()),
         protocol: Some(22.0),
+        os: None,
     };
     let v = info.to_json();
     assert_eq!(v["id"], "local");
@@ -227,6 +228,7 @@ fn machine_info_to_json_omits_absent_optionals() {
         detail: Some("disconnected".into()),
         version: None,
         protocol: None,
+        os: Some("linux".into()),
     };
     let v = ssh.to_json();
     assert_eq!(v["kind"], "ssh");
@@ -236,4 +238,5 @@ fn machine_info_to_json_omits_absent_optionals() {
     assert_eq!(v["detail"], "disconnected");
     assert!(v.get("version").is_none());
     assert!(v.get("protocol").is_none());
+    assert_eq!(v["os"], "linux");
 }

@@ -223,6 +223,9 @@ impl BridgeHost {
                 connect: Some(connect),
                 list_machines: Some(list_machines),
                 probe_snapshot: Some(ssh_probe),
+                // ssh-metadata os → `MachineInfo.os` → the plugin
+                // panel's remote platform verdict (issue #687).
+                machine_metadata: Some(load_metadata),
                 plugin_host: Some(ssh_plugins),
                 ..Default::default()
             },
@@ -292,13 +295,16 @@ impl BridgeHost {
     /// command on `machine`; the result arrives as a correlated
     /// `rpc_result` (the plugin's JSON document on success, a coded
     /// `error` on failure). `args` maps to the frame's `args` array;
-    /// `timeout_ms` is omitted when `None`.
+    /// `stdin` is written to the plugin CLI's stdin and closed
+    /// immediately (bounded, never logged — issue #458); `timeout_ms`
+    /// is omitted when `None`.
     pub fn plugin_call(
         &self,
         machine: &str,
         plugin: &str,
         command: &str,
         args: Vec<String>,
+        stdin: Option<String>,
         timeout_ms: Option<u64>,
         id: &str,
     ) -> Result<(), String> {
@@ -313,6 +319,9 @@ impl BridgeHost {
                 "args".into(),
                 Value::Array(args.into_iter().map(Value::String).collect()),
             );
+        }
+        if let Some(stdin) = stdin {
+            frame.insert("stdin".into(), json!(stdin));
         }
         if let Some(ms) = timeout_ms {
             frame.insert("timeout_ms".into(), json!(ms));

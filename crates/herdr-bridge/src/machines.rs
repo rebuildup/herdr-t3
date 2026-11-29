@@ -242,6 +242,12 @@ pub struct MachineInfo {
     pub detail: Option<String>,
     pub version: Option<String>,
     pub protocol: Option<f64>,
+    /// Remote OS id from herdr's `ssh-metadata/<id>.json` cache
+    /// (`MachineMetadata.os`, issue #687): populated for `ssh` machines
+    /// once herdr has recorded metadata; `None` while unknown — never
+    /// fabricated. The plugin panel uses it for the declared-platform
+    /// verdict on remote hosts.
+    pub os: Option<String>,
 }
 
 impl MachineInfo {
@@ -268,6 +274,9 @@ impl MachineInfo {
         }
         if let Some(protocol) = self.protocol {
             obj.insert("protocol".into(), json!(protocol));
+        }
+        if let Some(os) = &self.os {
+            obj.insert("os".into(), json!(os));
         }
         Value::Object(obj)
     }

@@ -37,6 +37,16 @@ use crate::settings::{self, AppSettings};
 
 /// The TS `localStorage` key for the appearance mode (`src/lib/theme.ts`).
 pub const APPEARANCE_KEY: &str = "herdr-t3:appearance";
+/// The TS `localStorage` key for the sidebar open flag
+/// (`src/components/ui/sidebar.tsx` `storageKey`) — same `"true"`/
+/// `"false"` string encoding the TS boolean helpers use.
+pub const SIDEBAR_OPEN_KEY: &str = "herdr-t3:sidebar-open";
+/// herdr-ui-owned key for the docked Plugins panel open flag (issue
+/// #687). The TS `herdr-t3:right-panel:v1` store is per-workspace
+/// multi-surface state with no GPUI analogue — the GPUI host has one
+/// global panel, so it gets its own key rather than a shape the TS
+/// reader would misparse.
+pub const PLUGINS_PANEL_OPEN_KEY: &str = "herdr-t3:plugins-panel-open";
 /// File name inside the profile config dir.
 pub const STATE_FILE: &str = "ui-state.json";
 /// Env override for the profile dir — tests and dev builds redirect
@@ -51,6 +61,11 @@ pub const CONFIG_DIR_ENV: &str = "HERDR_T3_CONFIG_DIR";
 pub struct UiState {
     pub appearance: AppearanceMode,
     pub settings: AppSettings,
+    /// `herdr-t3:sidebar-open` — the sidebar's open flag.
+    pub sidebar_open: bool,
+    /// `herdr-t3:plugins-panel-open` — the docked Plugins panel's
+    /// open flag (herdr-ui-owned key; see the constant's doc).
+    pub plugins_panel_open: bool,
 }
 
 impl Default for UiState {
@@ -58,6 +73,10 @@ impl Default for UiState {
         UiState {
             appearance: AppearanceMode::System,
             settings: AppSettings::default(),
+            // Matches the view's mount defaults and the TS sidebar's
+            // open-by-default posture.
+            sidebar_open: true,
+            plugins_panel_open: false,
         }
     }
 }
@@ -82,6 +101,17 @@ impl UiState {
         ] {
             map.insert(key.to_string(), value);
         }
+        // Boolean flags keep the TS `setLocalStorageBoolean` encoding —
+        // the bare "true"/"false" strings a localStorage dump would
+        // carry.
+        map.insert(
+            SIDEBAR_OPEN_KEY.to_string(),
+            bool_storage(self.sidebar_open),
+        );
+        map.insert(
+            PLUGINS_PANEL_OPEN_KEY.to_string(),
+            bool_storage(self.plugins_panel_open),
+        );
         Value::Object(map)
     }
 
@@ -104,7 +134,29 @@ impl UiState {
                 get(settings::GENERAL_KEY),
                 get(settings::NOTIFICATIONS_KEY),
             ),
+            sidebar_open: get(SIDEBAR_OPEN_KEY)
+                .and_then(bool_from_storage)
+                .unwrap_or_else(|| UiState::default().sidebar_open),
+            plugins_panel_open: get(PLUGINS_PANEL_OPEN_KEY)
+                .and_then(bool_from_storage)
+                .unwrap_or_else(|| UiState::default().plugins_panel_open),
         }
+    }
+}
+
+/// `setLocalStorageBoolean` encoding — `"true"`/`"false"` strings.
+fn bool_storage(v: bool) -> Value {
+    Value::String(if v { "true" } else { "false" }.to_string())
+}
+
+/// Tolerant boolean read: accepts the TS string encoding plus a JSON
+/// bool (hand-edited files); anything else → `None` → field default.
+fn bool_from_storage(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) if s == "true" => Some(true),
+        Value::String(s) if s == "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -198,14 +250,48 @@ mod tests {
         state.appearance = AppearanceMode::Dark;
         state.settings.terminal.font_size = 15.0;
         state.settings.general.confirm_close_workspace = true;
+        state.sidebar_open = false;
+        state.plugins_panel_open = true;
         let json = state.to_json();
         let obj = json.as_object().unwrap();
         assert_eq!(obj[APPEARANCE_KEY], Value::String("dark".into()));
+        assert_eq!(obj[SIDEBAR_OPEN_KEY], Value::String("false".into()));
+        assert_eq!(
+            obj[PLUGINS_PANEL_OPEN_KEY],
+            Value::String("true".into())
+        );
         assert!(obj.contains_key(settings::TERMINAL_KEY));
         assert!(obj.contains_key(settings::GENERAL_KEY));
         assert!(obj.contains_key(settings::NOTIFICATIONS_KEY));
         let back = UiState::from_json(&json);
         assert_eq!(back, state);
+    }
+
+    #[test]
+    fn layout_flags_tolerant_parse() {
+        // TS string encoding round-trips; JSON bools and junk fall
+        // back per-field to the mount defaults (sidebar open,
+        // plugins panel closed).
+        let v = serde_json::json!({
+            SIDEBAR_OPEN_KEY: "false",
+            PLUGINS_PANEL_OPEN_KEY: true,
+        });
+        let state = UiState::from_json(&v);
+        assert!(!state.sidebar_open);
+        assert!(state.plugins_panel_open);
+
+        let v = serde_json::json!({
+            SIDEBAR_OPEN_KEY: "bogus",
+            PLUGINS_PANEL_OPEN_KEY: 42,
+        });
+        let state = UiState::from_json(&v);
+        assert!(state.sidebar_open);
+        assert!(!state.plugins_panel_open);
+
+        // Missing keys → defaults.
+        let state = UiState::from_json(&serde_json::json!({}));
+        assert!(state.sidebar_open);
+        assert!(!state.plugins_panel_open);
     }
 
     #[test]
