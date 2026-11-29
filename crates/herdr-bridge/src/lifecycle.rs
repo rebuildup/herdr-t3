@@ -29,10 +29,12 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 const DEADLINE: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(250);
 
-fn probe() -> Result<(), HerdrError> {
+fn probe(socket_path: &str) -> Result<(), HerdrError> {
     // `session.snapshot` doubles as the cheapest "server answers" check —
-    // it is the same call the session boot performs anyway.
-    let connector = SocketConnector::new(socket_address(&herdr_socket_path()));
+    // it is the same call the session boot performs anyway. The probe must
+    // target the SAME socket the spawn args were derived from, not the
+    // ambient env resolution.
+    let connector = SocketConnector::new(socket_address(socket_path));
     crate::rpc(&connector, "session.snapshot", json!({}), Some(PROBE_TIMEOUT)).map(|_| ())
 }
 
@@ -109,12 +111,12 @@ fn spawn_server(args: &[String]) -> io::Result<()> {
 
 fn ensure(
     socket_path: &str,
-    probe: &dyn Fn() -> Result<(), HerdrError>,
+    probe: &dyn Fn(&str) -> Result<(), HerdrError>,
     spawn_server: &dyn Fn(&[String]) -> io::Result<()>,
     nap: &dyn Fn(Duration),
     deadline: Duration,
 ) -> Result<(), HerdrError> {
-    if probe().is_ok() {
+    if probe(socket_path).is_ok() {
         return Ok(());
     }
     let Some(args) = spawn_args_for(socket_path) else {
@@ -131,7 +133,7 @@ fn ensure(
     let start = Instant::now();
     loop {
         nap(POLL);
-        if probe().is_ok() {
+        if probe(socket_path).is_ok() {
             return Ok(());
         }
         if start.elapsed() >= deadline {
@@ -193,7 +195,7 @@ mod tests {
         let spawned = Cell::new(0);
         let err = ensure(
             "/tmp/forwarded/herdr.sock",
-            &|| Err(HerdrError::new("connect_failed", "down")),
+            &|_| Err(HerdrError::new("connect_failed", "down")),
             &|_| {
                 spawned.set(spawned.get() + 1);
                 Ok(())
@@ -211,7 +213,7 @@ mod tests {
         let spawned = Cell::new(0);
         ensure(
             &default_socket_path(),
-            &|| Ok(()),
+            &|_| Ok(()),
             &|_| {
                 spawned.set(spawned.get() + 1);
                 Ok(())
@@ -229,7 +231,7 @@ mod tests {
         let probes = Cell::new(0);
         ensure(
             &default_socket_path(),
-            &|| {
+            &|_| {
                 let n = probes.get() + 1;
                 probes.set(n);
                 if n < 3 {
@@ -255,7 +257,7 @@ mod tests {
     fn spawn_failure_is_herdr_missing() {
         let err = ensure(
             &default_socket_path(),
-            &|| Err(HerdrError::new("connect_failed", "down")),
+            &|_| Err(HerdrError::new("connect_failed", "down")),
             &|_| Err(io::Error::new(io::ErrorKind::NotFound, "no herdr")),
             &|_| {},
             DEADLINE,
@@ -269,7 +271,7 @@ mod tests {
         // nap advances a fake clock past the deadline immediately.
         let err = ensure(
             &default_socket_path(),
-            &|| Err(HerdrError::new("connect_failed", "down")),
+            &|_| Err(HerdrError::new("connect_failed", "down")),
             &|_| Ok(()),
             &|_| {},
             Duration::ZERO,
