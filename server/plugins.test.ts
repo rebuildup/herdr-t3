@@ -390,43 +390,35 @@ describe("PluginService.call", () => {
       "GIT_CONFIG_PARAMETERS",
       "GIT_SSH_COMMAND",
     ];
-    const saved = new Map<string, string | undefined>();
-    for (const key of keys) {
-      saved.set(key, process.env[key]);
-      process.env[key] = "ambient-value";
-    }
-    process.env["HERDR_T3_KEEP_ME"] = "1";
-    try {
-      const outcome = await execWithTimeoutRetry(
-        localPluginHost(),
-        [
-          process.execPath,
-          "-e",
-          "console.log(JSON.stringify({socket:process.env.HERDR_SOCKET_PATH??null,session:process.env.HERDR_SESSION??null,pane:process.env.HERDR_PANE_ID??null,ctx:process.env.HERDR_PLUGIN_CONTEXT_JSON??null,gitdir:process.env.GIT_DIR??null,gitworktree:process.env.GIT_WORK_TREE??null,gitindex:process.env.GIT_INDEX_FILE??null,gitcfgcount:process.env.GIT_CONFIG_COUNT??null,gitcfgparams:process.env.GIT_CONFIG_PARAMETERS??null,gitssh:process.env.GIT_SSH_COMMAND??null,keep:process.env.HERDR_T3_KEEP_ME??null}))",
-        ],
-        { timeoutMs: 15_000, envRemove: PLUGIN_ENV_SCRUB },
-      );
-      expect(outcome.code).toBe(0);
-      expect(JSON.parse(outcome.stdout)).toEqual({
-        socket: null,
-        session: null,
-        pane: null,
-        ctx: null,
-        gitdir: null,
-        gitworktree: null,
-        gitindex: null,
-        gitcfgcount: null,
-        gitcfgparams: null,
-        gitssh: null,
-        keep: "1",
-      });
-    } finally {
-      for (const [key, value] of saved) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-      delete process.env["HERDR_T3_KEEP_ME"];
-    }
+    // Build a synthetic ambient env and hand it to the host via the
+    // envBase seam — the previous version mutated process.env, whose
+    // process-wide write window raced with other env-sensitive tests
+    // under full-suite parallelism (issues #385/#402).
+    const ambient: NodeJS.ProcessEnv = { ...process.env, HERDR_T3_KEEP_ME: "1" };
+    for (const key of keys) ambient[key] = "ambient-value";
+    const outcome = await execWithTimeoutRetry(
+      localPluginHost(undefined, ambient),
+      [
+        process.execPath,
+        "-e",
+        "console.log(JSON.stringify({socket:process.env.HERDR_SOCKET_PATH??null,session:process.env.HERDR_SESSION??null,pane:process.env.HERDR_PANE_ID??null,ctx:process.env.HERDR_PLUGIN_CONTEXT_JSON??null,gitdir:process.env.GIT_DIR??null,gitworktree:process.env.GIT_WORK_TREE??null,gitindex:process.env.GIT_INDEX_FILE??null,gitcfgcount:process.env.GIT_CONFIG_COUNT??null,gitcfgparams:process.env.GIT_CONFIG_PARAMETERS??null,gitssh:process.env.GIT_SSH_COMMAND??null,keep:process.env.HERDR_T3_KEEP_ME??null}))",
+      ],
+      { timeoutMs: 15_000, envRemove: PLUGIN_ENV_SCRUB },
+    );
+    expect(outcome.code).toBe(0);
+    expect(JSON.parse(outcome.stdout)).toEqual({
+      socket: null,
+      session: null,
+      pane: null,
+      ctx: null,
+      gitdir: null,
+      gitworktree: null,
+      gitindex: null,
+      gitcfgcount: null,
+      gitcfgparams: null,
+      gitssh: null,
+      keep: "1",
+    });
     // Spawns a real `bun -e` child whose own budget is 15s per attempt.
     // execWithTimeoutRetry absorbs pure spawn/startup starvation under
     // external CPU load (issues #385/#402); worst case is 3 attempts,
