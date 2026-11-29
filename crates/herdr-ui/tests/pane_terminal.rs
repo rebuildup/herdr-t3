@@ -767,3 +767,56 @@ fn mounted_terminal_has_scrollback_cap_pair() {
         );
     });
 }
+
+/// Issue #741: the canvas prepaint caches the two font probes
+/// (`measure_advance`/`measure_line_height` — each a `shape_line`
+/// through the window text system). Painted frames with unchanged
+/// (family, size, dpr) must not re-shape; a real font change re-probes
+/// exactly once.
+#[test]
+fn font_probe_is_cached_across_painted_frames() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1")
+            .expect("w1:p1 terminal mounted")
+    });
+    // `cx.refresh()` alone does not always schedule a test-window draw;
+    // notify the view like a real bridge push would, then redraw.
+    let paint = |vcx: &mut gpui::VisualTestContext, view: &gpui::Entity<AppView>| {
+        view.update(&mut vcx.cx, |_, cx| cx.notify());
+        redraw(vcx);
+    };
+
+    let first = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert!(first >= 1, "first paint runs the font probe once");
+
+    // More painted frames, same inputs — no re-shaping.
+    for _ in 0..3 {
+        paint(&mut vcx, &view);
+    }
+    let steady = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert_eq!(
+        steady, first,
+        "unchanged (family, size, dpr) must reuse the cached probe"
+    );
+
+    // A real font change invalidates the cache — exactly one re-probe
+    // on the next painted frame.
+    entity.read_with(&vcx.cx, |v, _| {
+        v.surface()
+            .borrow_mut()
+            .set_font(Some("menlo".to_string()), Some(20.0), None)
+            .expect("set_font");
+    });
+    paint(&mut vcx, &view);
+    let changed = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert_eq!(changed, first + 1, "font change re-probes once");
+
+    paint(&mut vcx, &view);
+    let after = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert_eq!(after, changed, "the new probe is cached too");
+}

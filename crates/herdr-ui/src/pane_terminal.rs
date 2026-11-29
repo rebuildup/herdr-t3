@@ -366,6 +366,19 @@ impl PaneIo {
     }
 }
 
+/// The resolved terminal-settings inputs last applied to a surface —
+/// compared field-wise (no per-render `String` key build, issue #741).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppliedSettings {
+    /// Resolved font family — `None` for the surface default ("").
+    pub font_family: Option<String>,
+    pub font_size_bits: u64,
+    /// `line_height` bits; `None` inside means "auto" (measure).
+    pub line_height_bits: Option<u64>,
+    pub scrollback: u32,
+    pub copy_on_select: bool,
+}
+
 /// One mounted pane terminal: the GPUI entity, its surface model, the
 /// IO gate, and the bridge link.
 pub struct PaneTerminal {
@@ -386,10 +399,14 @@ pub struct PaneTerminal {
     /// re-push pass compares against it so an unchanged palette skips
     /// `set_colors` (issue #644).
     pub colors: SurfaceColors,
-    /// Settings-apply key last pushed to this surface (font family/
+    /// Settings-apply state last pushed to this surface (font family/
     /// size/line-height, scrollback cap, copy-on-select) — the sync
-    /// pass skips engine calls while it matches (issue #657).
-    pub settings_key: Option<String>,
+    /// pass compares field-wise each render and skips engine calls
+    /// while it matches (issue #657). Stored as the *resolved* inputs
+    /// so the per-render check allocates nothing (issue #741 — the
+    /// previous `format!` key allocated one String per terminal per
+    /// render).
+    pub settings_applied: Option<AppliedSettings>,
 }
 
 impl PaneTerminal {
