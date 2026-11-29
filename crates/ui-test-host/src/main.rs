@@ -1353,6 +1353,25 @@ fn main() {
             break;
         }
     }
+    // Orderly shutdown (issue #405): stop the live bridge session and
+    // wait for its threads BEFORE the GPUI app is torn down.
+    // `BridgeSession::drop` only signals shutdown — `join()` makes the
+    // actor/supervisor exit deterministic so no bridge thread can still
+    // be mid-RPC when `app.shutdown()` frees the entities/state they
+    // report into. Dropping the receiver also makes a late
+    // `LiveMsg::Started` from the still-running starter thread fail fast
+    // (its session then self-shuts-down on drop) instead of queueing
+    // into a dead host.
+    vcx.cx.update(|app| {
+        view.update(app, |v, _| {
+            if let Some(live) = &mut v.state.live {
+                if let Some(session) = live.session.take() {
+                    session.join();
+                }
+                live.rx = None;
+            }
+        });
+    });
     // Quit through the outer TestAppContext, not vcx.cx: add_window_view
     // leaks the VisualTestContext and registers an on_quit that drops
     // it, so calling quit() on vcx.cx frees `self` mid-call and the
