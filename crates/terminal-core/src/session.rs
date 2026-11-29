@@ -156,6 +156,10 @@ pub struct GhosttySession {
     rows: u16,
     /// last applied scrollback line cap (None = engine default)
     scrollback_lines: Option<u32>,
+    /// last applied scrollback byte cap — `Some(SCROLLBACK_BYTES)` once
+    /// a line cap was applied (the paired cap, issue #499/#713);
+    /// `None` while the engine default stands.
+    scrollback_bytes: Option<u64>,
 }
 
 impl GhosttySession {
@@ -185,6 +189,7 @@ impl GhosttySession {
             cols,
             rows,
             scrollback_lines,
+            scrollback_bytes: scrollback_lines.map(|_| SCROLLBACK_BYTES),
         };
         if cell_w.is_some() || cell_h.is_some() {
             session.resize(cols, rows, cell_w.unwrap_or(0.0), cell_h.unwrap_or(0.0))?;
@@ -273,14 +278,36 @@ impl GhosttySession {
         self.call(|this| this.engine.set_colors(colors))
     }
 
+    /// Live scrollback limit — the TS `setScrollback` path. Applies the
+    /// line cap AND the paired [`SCROLLBACK_BYTES`] byte cap: the TS
+    /// `engine.ts` sets `SCROLLBACK_MAX_BYTES` whenever `scrollbackLines`
+    /// is passed, so a lines-only update must not leave history bounded
+    /// by lines alone (issue #713).
     pub fn set_scrollback(&mut self, lines: u32) -> Result<(), String> {
         self.call(|this| {
-            let result = this.engine.set_scrollback(lines);
+            let result = this
+                .engine
+                .set_scrollback(lines)
+                .and_then(|()| this.engine.set_scrollback_bytes(SCROLLBACK_BYTES));
             if result.is_ok() {
                 this.scrollback_lines = Some(lines);
+                this.scrollback_bytes = Some(SCROLLBACK_BYTES);
             }
             result
         })
+    }
+
+    /// Last applied scrollback line cap (`None` = engine default).
+    pub fn scrollback_lines(&self) -> Option<u32> {
+        self.scrollback_lines
+    }
+
+    /// Last applied scrollback byte cap — `Some(SCROLLBACK_BYTES)` once
+    /// any line cap was applied at construction or via
+    /// [`Self::set_scrollback`]; `None` while the engine default stands
+    /// (issue #713).
+    pub fn scrollback_bytes_cap(&self) -> Option<u64> {
+        self.scrollback_bytes
     }
 
     /// A documented conservative byte estimate for the aggregate memory

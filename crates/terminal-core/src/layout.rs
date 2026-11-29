@@ -222,6 +222,8 @@ pub mod tables {
                 "KITTY_KEYBOARD_FLAGS",
                 "SCROLLBAR",
                 "SCROLLBACK_ROWS",
+                "SCROLLBACK_MAX_BYTES",
+                "SCROLLBACK_MAX_LINES",
                 "KITTY_GRAPHICS",
                 "MODE",
             ],

@@ -44,7 +44,7 @@ use gpui::{
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
 use state_projections::{build_goto_rows, filter_goto_rows, GotoRow};
-use terminal_render::memory_host::MemoryHost;
+use terminal_render::memory_host::{MemoryHost, MemoryHostEvent};
 use terminal_surface::HostScrollInfo;
 use terminal_view::TerminalView;
 use ui_kit::{
@@ -152,6 +152,15 @@ pub struct AppView {
     /// baseline/slope math needs absolute uptime, not per-tick deltas
     /// (issue #688).
     memory_epoch: Instant,
+    /// Degraded status driven by consumed `MemoryHostEvent`s (issue
+    /// #713): set on `BudgetExceeded`/`SurfaceReloadDue`, cleared on
+    /// `Recovered`, rendered as a footer warning — the watchdog's
+    /// breach latch is no longer computed-then-discarded.
+    memory_degraded: bool,
+    /// `SurfaceReloadDue` events recorded as explicitly deferred —
+    /// there is no surface-layer reload implementation yet, so each due
+    /// event lands here (and in the log) instead of vanishing.
+    memory_reload_deferred: u64,
     /// Panes the user asked to take over (`attached client` closes,
     /// issue #644) — keyed like `terminals`; consumed by
     /// [`PaneLink::takeover`] on the next mount and cleared on detach,
@@ -387,6 +396,8 @@ impl AppView {
             memory_host: MemoryHost::for_platform(),
             last_memory_tick: Instant::now(),
             memory_epoch: Instant::now(),
+            memory_degraded: false,
+            memory_reload_deferred: 0,
             takeovers: HashSet::new(),
             root_focus: cx.focus_handle(),
             palette_focus: cx.focus_handle(),
@@ -975,7 +986,14 @@ impl AppView {
                 .as_millis()
                 .min(u64::MAX as u128) as u64;
             if let Some(host) = &mut self.memory_host {
-                host.tick(now_ms);
+                // Consume the tick's events (issue #713): level changes,
+                // breach latch, reload-due and recovery all land in
+                // `on_memory_host_event` — previously the `MemoryTick`
+                // was computed and discarded.
+                let events = host.tick(now_ms).events;
+                for event in events {
+                    self.on_memory_host_event(event);
+                }
             }
         }
         // Forensics frame-due (issue #715): any bridge/poll-driven
@@ -986,6 +1004,57 @@ impl AppView {
             self.forensics.lock().unwrap().note_frame_due();
         }
         repaint_needed
+    }
+
+    /// Act on one [`MemoryHostEvent`] from the watchdog tick (issue
+    /// #713). `BudgetExceeded` latches the degraded footer status;
+    /// `SurfaceReloadDue` is recorded as an explicit deferred marker —
+    /// the TS `win.reload()` equivalent has no surface-layer reload
+    /// implementation on this host yet, so the due event is logged and
+    /// counted rather than silently dropped (a real reload must recreate
+    /// the surface layer only — sessions, drafts and attach state
+    /// survive, per the `MemoryHostEvent` contract).
+    pub fn on_memory_host_event(&mut self, event: MemoryHostEvent) {
+        match event {
+            MemoryHostEvent::LevelChanged { from, to } => {
+                eprintln!("herdr-ui: memory watchdog level {from:?} -> {to:?}");
+            }
+            MemoryHostEvent::BudgetExceeded {
+                total_mb,
+                hard_cap_mb,
+            } => {
+                eprintln!(
+                    "herdr-ui: memory budget exceeded ({total_mb} MiB >= {hard_cap_mb} MiB cap) — degraded"
+                );
+                self.memory_degraded = true;
+            }
+            MemoryHostEvent::SurfaceReloadDue {
+                total_mb,
+                hard_cap_mb,
+            } => {
+                eprintln!(
+                    "herdr-ui: memory breach persists ({total_mb} MiB >= {hard_cap_mb} MiB cap) — \
+                     surface reload due, deferred (no surface-layer reload implemented)"
+                );
+                self.memory_degraded = true;
+                self.memory_reload_deferred += 1;
+            }
+            MemoryHostEvent::Recovered => {
+                eprintln!("herdr-ui: memory pressure recovered");
+                self.memory_degraded = false;
+            }
+        }
+    }
+
+    /// Whether the memory watchdog currently reports a breach/degraded
+    /// state — the footer warning's source (issue #713).
+    pub fn memory_degraded(&self) -> bool {
+        self.memory_degraded
+    }
+
+    /// `SurfaceReloadDue` events recorded as deferred (issue #713).
+    pub fn memory_reload_deferred(&self) -> u64 {
+        self.memory_reload_deferred
     }
 
     /// Route drained [`TerminalInbound`] frames to the mounted pane
@@ -1408,7 +1477,14 @@ impl AppView {
         let io = Rc::new(RefCell::new(PaneIo::new(&link, scroll)));
         io.borrow_mut().last_writable = link.writable();
         let replies = Arc::new(Mutex::new(VecDeque::new()));
-        let view = create_terminal_view(terminal_id, p, &io, &link, &replies, cx);
+        // Construction-time scrollback cap — the TS `PaneTerminal`
+        // always passes `scrollbackLines`, so the native session gets
+        // the line cap AND the paired byte cap at open, not only after
+        // the first settings sync (issue #713).
+        let scrollback_lines =
+            self.settings.terminal.scrollback_lines.min(u32::MAX as u64) as u32;
+        let view =
+            create_terminal_view(terminal_id, p, &io, &link, &replies, scrollback_lines, cx);
         let surface = view.read(cx).surface();
         {
             let mut s = surface.borrow_mut();
@@ -1492,6 +1568,22 @@ impl AppView {
             s.is_dead(),
             s.is_disposed(),
         ))
+    }
+
+    /// The session's applied scrollback limits `(lines, bytes)` for one
+    /// pane — diagnostics/tests asserting the construction-time cap
+    /// pair (issue #713). `None` when unmounted.
+    pub fn terminal_scrollback(
+        &self,
+        machine: &str,
+        pane_id: &str,
+    ) -> Option<(Option<u32>, Option<u64>)> {
+        let key = terminal_key(machine, pane_id);
+        let t = self.terminals.get(&key)?;
+        let mut s = t.surface.borrow_mut();
+        Some(s.with_session(|sess| {
+            (sess.scrollback_lines(), sess.scrollback_bytes_cap())
+        }))
     }
 
     /// MemoryHost diagnostics JSON (budget/watchdog state) — `None`
@@ -5150,6 +5242,23 @@ impl AppView {
                         .child(format!("{} machine(s)", model.sidebar.len())),
                 ),
         );
+        // Memory-watchdog degraded status (issue #713): the breach
+        // latch surfaces here instead of being computed and discarded.
+        if self.memory_degraded {
+            let deferred = self.memory_reload_deferred;
+            footer = footer.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.warning)
+                    .child(if deferred > 0 {
+                        format!(
+                            "memory pressure — degraded (surface reload deferred ×{deferred})"
+                        )
+                    } else {
+                        "memory pressure — degraded".to_string()
+                    }),
+            );
+        }
         if let Some(err) = model.errors.last() {
             footer = footer.child(
                 div()

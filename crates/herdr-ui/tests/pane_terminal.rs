@@ -694,3 +694,76 @@ fn non_attached_client_close_has_no_takeover_but_revives_on_remount() {
         );
     });
 }
+
+/// Issue #713: `MemoryHostEvent`s are consumed — `BudgetExceeded`
+/// latches the degraded status, `SurfaceReloadDue` records an explicit
+/// deferred marker, `Recovered` clears. Previously `host.tick()`'s
+/// events were computed and discarded.
+#[test]
+fn memory_host_events_drive_degraded_status() {
+    use terminal_render::memory_budget::MemoryLevel;
+    use terminal_render::memory_host::MemoryHostEvent;
+
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        assert!(!v.memory_degraded());
+        assert_eq!(v.memory_reload_deferred(), 0);
+
+        v.on_memory_host_event(MemoryHostEvent::LevelChanged {
+            from: MemoryLevel::Ok,
+            to: MemoryLevel::Warn,
+        });
+        // A non-breach level change logs but does not degrade.
+        assert!(!v.memory_degraded());
+
+        v.on_memory_host_event(MemoryHostEvent::BudgetExceeded {
+            total_mb: 9_000,
+            hard_cap_mb: 8_192,
+        });
+        assert!(v.memory_degraded(), "budget breach must degrade");
+
+        v.on_memory_host_event(MemoryHostEvent::SurfaceReloadDue {
+            total_mb: 9_000,
+            hard_cap_mb: 8_192,
+        });
+        assert_eq!(
+            v.memory_reload_deferred(),
+            1,
+            "reload-due is recorded as an explicit deferred marker"
+        );
+
+        v.on_memory_host_event(MemoryHostEvent::Recovered);
+        assert!(!v.memory_degraded(), "recovery clears the latch");
+    });
+}
+
+/// Issue #713: mounted pane sessions carry the scrollback cap PAIR at
+/// construction — the settings line cap AND the paired
+/// `SCROLLBACK_MAX_BYTES`, matching the TS `PaneTerminal`/`engine.ts`
+/// contract (previously `SessionOptions::default()` left both on the
+/// engine default until the first settings sync, and the live
+/// `set_scrollback` never set the byte cap at all).
+#[test]
+fn mounted_terminal_has_scrollback_cap_pair() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let (lines, bytes) = v
+            .terminal_scrollback("local", "w1:p1")
+            .expect("w1:p1 mounted");
+        // Default terminal settings: scrollbackLines 10_000.
+        assert_eq!(lines, Some(10_000));
+        assert_eq!(
+            bytes,
+            Some(terminal_core::session::SCROLLBACK_BYTES),
+            "the byte cap must be applied with the line cap"
+        );
+    });
+}

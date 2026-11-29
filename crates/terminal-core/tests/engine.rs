@@ -299,3 +299,132 @@ fn has_image_reports_store_membership_without_pixels() {
     assert!(s.has_image(7).unwrap());
     assert!(!s.has_image(8).unwrap());
 }
+
+/// Issue #713: the live scrollback path must apply the byte cap
+/// together with the line cap — the TS `engine.ts` sets
+/// `SCROLLBACK_MAX_BYTES` whenever `scrollbackLines` is passed, so a
+/// lines-only `set_scrollback` must not leave history bounded by lines
+/// alone.
+#[test]
+fn set_scrollback_applies_paired_byte_cap() {
+    let mut s = GhosttySession::new(SessionOptions::default()).unwrap();
+    assert_eq!(s.scrollback_lines(), None);
+    assert_eq!(s.scrollback_bytes_cap(), None);
+
+    s.set_scrollback(1_000).unwrap();
+    assert_eq!(s.scrollback_lines(), Some(1_000));
+    assert_eq!(
+        s.scrollback_bytes_cap(),
+        Some(terminal_core::session::SCROLLBACK_BYTES)
+    );
+
+    // Construction pairing (scrollback_lines at open) was already in
+    // place — pin it so the two paths cannot drift apart.
+    let s2 = session(10, 3);
+    assert_eq!(s2.scrollback_lines(), Some(100));
+    assert_eq!(
+        s2.scrollback_bytes_cap(),
+        Some(terminal_core::session::SCROLLBACK_BYTES)
+    );
+}
+
+/// Issue #713: the paired scrollback limits are visible through the
+/// engine's `GHOSTTY_TERMINAL_DATA_SCROLLBACK_MAX_*` readback keys —
+/// deterministic regardless of libghostty-vt's page-granular pruning.
+#[test]
+fn engine_scrollback_limits_read_back_configured_values() {
+    use terminal_core::{EngineOptions, GhosttyEngine, Widths};
+    let mut e = GhosttyEngine::new(
+        10,
+        3,
+        EngineOptions {
+            widths: Widths::Xterm,
+            images: None,
+            scrollback_lines: Some(100_000),
+            scrollback_bytes: None,
+            events: None,
+        },
+    )
+    .unwrap();
+    // The live path the session layer drives: line cap first, then the
+    // paired byte cap.
+    e.set_scrollback(100_000).unwrap();
+    e.set_scrollback_bytes(4 * 1024).unwrap();
+    assert_eq!(e.scrollback_max_lines().unwrap(), Some(100_000));
+    assert_eq!(e.scrollback_max_bytes().unwrap(), Some(4 * 1024));
+
+    // A fresh engine with no options reports whatever the
+    // libghostty-vt module default is (possibly unlimited → `None`).
+    let mut bare = GhosttyEngine::new(
+        10,
+        3,
+        EngineOptions {
+            widths: Widths::Xterm,
+            images: None,
+            scrollback_lines: None,
+            scrollback_bytes: None,
+            events: None,
+        },
+    )
+    .unwrap();
+    eprintln!(
+        "module default scrollback limits: bytes={:?} lines={:?}",
+        bare.scrollback_max_bytes().unwrap(),
+        bare.scrollback_max_lines().unwrap()
+    );
+}
+
+/// Issue #713: `SCROLLBACK_MAX_BYTES` actually bounds retained history
+/// below the line cap — applied live through the same engine calls the
+/// session layer makes (`set_scrollback` + `set_scrollback_bytes`).
+/// libghostty-vt prunes only whole ~400KB pages, so the behavioral
+/// check needs history spanning several pages: a small cap retains
+/// ~one page of rows while a multi-MiB cap retains several.
+#[test]
+fn engine_scrollback_byte_cap_bounds_history() {
+    use terminal_core::{EngineOptions, GhosttyEngine, Widths};
+    let mut input = String::new();
+    for i in 0..6_000 {
+        input.push_str(&format!("H{i:05} {}\r\n", "x".repeat(100)));
+    }
+    let mut capped = GhosttyEngine::new(
+        120,
+        40,
+        EngineOptions {
+            widths: Widths::Xterm,
+            images: None,
+            scrollback_lines: Some(2_000),
+            scrollback_bytes: None,
+            events: None,
+        },
+    )
+    .unwrap();
+    capped.set_scrollback(2_000).unwrap();
+    capped.set_scrollback_bytes(256 * 1024).unwrap();
+    capped.write(input.as_bytes()).unwrap();
+    let small = capped.history().unwrap().scrollback;
+
+    let mut generous = GhosttyEngine::new(
+        120,
+        40,
+        EngineOptions {
+            widths: Widths::Xterm,
+            images: None,
+            scrollback_lines: Some(2_000),
+            scrollback_bytes: Some(64 * 1024 * 1024),
+            events: None,
+        },
+    )
+    .unwrap();
+    generous.write(input.as_bytes()).unwrap();
+    let large = generous.history().unwrap().scrollback;
+    eprintln!("byte-cap scrollback: small={small} large={large}");
+    assert!(
+        large > small,
+        "larger byte cap must retain more history (small={small}, large={large})"
+    );
+    assert!(
+        small < 1_000,
+        "sub-page byte cap must keep history near one page, got {small}"
+    );
+}
