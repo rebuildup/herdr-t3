@@ -287,13 +287,15 @@
     "shared/protocol-codec.wasm",
     "scripts/protocol-codec/build-wasm.sh",
     "shared/protocolWasm.test.ts",
-    "docs/adr/ADR-0025.md"
+    "docs/adr/ADR-0025.md",
+    "crates/herdr-bridge/src/client_session.rs",
+    "crates/herdr-ui/src/bridge_host.rs"
    ],
    "stage": "switched",
    "status": {
     "implemented": true,
     "known_issues": [
-     "product codec surface is the ingress guards only (isClientFrame/isRpcMethod); encode/decode/parse_snapshot ops have no product call sites — api.ts uses raw JSON. wasm guard ~4.4us/call vs ~0.3us TS (JSON text boundary + serde parse); negligible at ingress rates. wasm consumer is transitional per ADR-0025."
+     "product codec surface is the ingress guards only (isClientFrame/isRpcMethod); encode/decode/parse_snapshot ops have no product call sites — api.ts uses raw JSON. wasm guard ~4.4us/call vs ~0.3us TS (JSON text boundary + serde parse); negligible at ingress rates. wasm consumer is transitional per ADR-0025. The canonical GPUI path consumes protocol-codec natively via herdr-bridge client_session ClientFrame encode/decode — no wasm boundary."
     ],
     "os_gaps": [],
     "upstream_deps": [],
@@ -381,13 +383,15 @@
     "src/shell/bridge.ts",
     "crates/herdr-bridge/src/lib.rs",
     "crates/herdr-bridge/src/io.rs",
-    "crates/herdr-bridge/tests/herdr.rs"
+    "crates/herdr-bridge/tests/herdr.rs",
+    "crates/herdr-ui/src/bridge_host.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
     "known_issues": [
-     "Rust herdr transport landed in crates/herdr-bridge (issue #329): NDJSON connect-per-call rpc + events.subscribe with herdr 0.9.x legacy error-id compat, per-line ceilings, unix-socket + Windows named-pipe connectors, in-memory test transport; 11 behavioral tests. Product consumer (GPUI host bridge store: ensureMachine/probe/pending semantics) pending — stage stays current-verified until the GPUI path switches."
+     "Rust herdr transport (crates/herdr-bridge, issue #329) is now the product consumer on the canonical GPUI shell: herdr-ui BridgeHost owns a SessionHub over the local socket / SSH transport (ADR-0040; native leg workflow.native 6/6 PASS, #640). The Electron/Web fallback retains the TS bridge until the program's old-path removal gate."
     ],
     "os_gaps": [],
     "upstream_deps": [],
@@ -428,13 +432,17 @@
     "AGENTS.md",
     "crates/herdr-bridge/src/lib.rs",
     "crates/herdr-bridge/src/io.rs",
-    "crates/herdr-bridge/tests/herdr.rs"
+    "crates/herdr-bridge/tests/herdr.rs",
+    "crates/herdr-bridge/src/session.rs",
+    "crates/herdr-bridge/src/attach.rs",
+    "crates/herdr-ui/src/bridge_host.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
     "known_issues": [
-     "Rust herdr transport landed in crates/herdr-bridge (issue #329): NDJSON connect-per-call rpc + events.subscribe with herdr 0.9.x legacy error-id compat, per-line ceilings, unix-socket + Windows named-pipe connectors, in-memory test transport; 11 behavioral tests. Product consumer (GPUI host bridge store: ensureMachine/probe/pending semantics) pending — stage stays current-verified until the GPUI path switches."
+     "Rust herdr transport (crates/herdr-bridge, issue #329) is now the product consumer on the canonical GPUI shell: session.snapshot + events.subscribe with full-set reopen live in herdr-bridge session.rs/attach.rs behind herdr-ui BridgeHost (ADR-0040; native leg workflow.native 6/6 PASS, #640). The Electron/Web fallback retains the TS bridge until the old-path removal gate."
     ],
     "os_gaps": [],
     "upstream_deps": [],
@@ -471,12 +479,20 @@
    ],
    "evidence": [
     "src/components/PaneMessageDialog.tsx",
-    "src/shell/bridge.ts"
+    "src/shell/bridge.ts",
+    "crates/herdr-bridge/src/client_session.rs",
+    "crates/herdr-bridge/src/attach.rs",
+    "crates/herdr-bridge/src/egress.rs",
+    "crates/herdr-bridge/tests/attach.rs",
+    "crates/herdr-bridge/tests/session.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "GPUI path: reconnect/resubscribe and the typed-input draft invariant live in herdr-bridge (client_session reconnect, attach slot queue flush, AttachEgress pending ops — nothing is auto-sent); exercised by native leg client.restart.continuity (#640) plus attach/egress/session unit tests. Electron/Web fallback keeps the TS draft path until the old-path removal gate."
+    ],
     "os_gaps": [],
     "upstream_deps": [],
     "excluded": false
@@ -515,12 +531,19 @@
    "evidence": [
     "server/machines.ts",
     "server/machine-manager.ts",
-    "src/components/MachineDialog.tsx"
+    "src/components/MachineDialog.tsx",
+    "crates/herdr-bridge/src/machines.rs",
+    "crates/herdr-bridge/src/ssh.rs",
+    "crates/herdr-ui/src/bridge_host.rs",
+    "crates/herdr-bridge/tests/machines.rs",
+    "crates/herdr-bridge/tests/ssh.rs"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "GPUI path consumes the herdr-bridge machine registry + transports via herdr-ui BridgeHost (machine_add/update/remove/connect/disconnect frames, issue #748); machine lifecycle authoring stays herdr CLI territory."
+    ],
     "os_gaps": [],
     "upstream_deps": [],
     "excluded": false
@@ -559,12 +582,17 @@
     "server/ssh.ts",
     "server/herdr.ts",
     "server/socket.ts",
-    "docs/adr/ADR-0006.md"
+    "docs/adr/ADR-0006.md",
+    "crates/herdr-bridge/src/ssh.rs",
+    "crates/herdr-bridge/tests/ssh.rs",
+    "crates/herdr-ui/src/bridge_host.rs"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "Rust SSH transport (crates/herdr-bridge ssh.rs, issue #646) is the product path on the GPUI host; the Windows named-pipe endpoint remains Electron-fallback territory (see os_gaps)."
+    ],
     "os_gaps": [
      "windows-11 named-pipe path verified at RC only"
     ],
@@ -619,12 +647,18 @@
     "src/lib/api.ts",
     "docs/adr/ADR-0011.md",
     "docs/adr/ADR-0012.md",
-    "docs/adr/ADR-0022.md"
+    "docs/adr/ADR-0022.md",
+    "crates/herdr-bridge/src/plugins.rs",
+    "crates/herdr-ui/src/plugins.rs",
+    "crates/herdr-bridge/tests/plugin_contract.rs",
+    "crates/herdr-bridge/tests/plugins.rs"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "plugin_list/plugin_call is consumed by the herdr-ui plugin panel and dialogs through herdr-bridge plugins.rs (ADR-0011/0012 boundary); dedicated surface ports continue under #716."
+    ],
     "os_gaps": [],
     "upstream_deps": [
      "rebuildup.inbox v0.1.0",
@@ -1027,13 +1061,17 @@
     "harness/scenarios/projection/agents.json",
     "harness/scenarios/projection/agents-organize.json",
     "docs/adr/ADR-0025.md",
-    "crates/state-projections/src/bin/state-projections-adapter.rs"
+    "crates/state-projections/src/bin/state-projections-adapter.rs",
+    "crates/herdr-ui/src/model.rs",
+    "crates/herdr-ui/src/cards.rs",
+    "crates/herdr-ui/src/notices.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "equivalence-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
     "known_issues": [
-     "Electron product path keeps the TypeScript projection (issue #316): the wasm consumer was built, equivalence-verified through the shipped artifact, and rejected on measured cost — agent_view_model ~21ms/call and workspace_view_model ~10ms/call at a 200-agent snapshot vs ~0.8ms/~0.05ms TS; JSON boundary serialization dominates state-scale payloads, outside ADR-0025 small-data consumer scope. The transitional wasm artifact/facade were removed; the view-model ops (workspace_view_model/agent_view_model) remain as the GPUI ViewModel contract. switched lands with the GPUI cutover where state-projections runs natively (no serialization)."
+     "Electron/Web fallback keeps the TypeScript projection until the old-path removal gate; the wasm consumer was built, equivalence-verified, and rejected on measured cost (issue #316, ADR-0025). switched: state-projections runs natively inside herdr-ui (model.rs derive_workspace/collect_agent_entries/compare_agents/pane_canvas_view) — no serialization boundary; native leg agents.visibility + agents.blocked.prompt PASS (#640)."
     ],
     "os_gaps": [],
     "upstream_deps": [],
@@ -2073,12 +2111,18 @@
     "harness/scenarios/terminal/modes-and-input.json",
     "harness/scenarios/terminal/scrollback-resize.json",
     "harness/scenarios/terminal/callbacks-and-scroll.json",
-    "scripts/ghostty-vt/build-native.sh"
+    "scripts/ghostty-vt/build-native.sh",
+    "crates/terminal-view/src/surface.rs",
+    "crates/terminal-view/src/painter.rs",
+    "crates/herdr-ui/src/pane_terminal.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "rust-implemented",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "switched: terminal-core GhosttySession is consumed natively by terminal-view on the herdr-ui pane canvas (no wasm/JSON boundary); native leg terminal.editor.roundtrip + terminal.scrollback.read PASS (#640). Windows stays on the Electron fallback (os_gaps)."
+    ],
     "os_gaps": [
      "windows-11"
     ],
@@ -2128,12 +2172,18 @@
     "crates/terminal-render/tests/scene.rs",
     "harness/scenarios/terminal/scene-render.json",
     "harness/scenarios/terminal/scene-selection-fx.json",
-    "docs/migration/contracts/terminal-render.md"
+    "docs/migration/contracts/terminal-render.md",
+    "crates/terminal-view/src/effects.rs",
+    "crates/terminal-view/src/painter.rs",
+    "crates/terminal-view/src/surface.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "rust-implemented",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "switched: terminal-render GhosttyScene feeds terminal-view's GPUI painter on the herdr-ui pane canvas; native leg asserts rendered screen contents (#640). Windows stays on the Electron fallback (os_gaps)."
+    ],
     "os_gaps": [
      "windows-11"
     ],
@@ -2189,13 +2239,14 @@
     "src/lib/ghostty/terminal-input.wasm",
     "scripts/terminal-input/build-wasm.sh",
     "src/lib/ghostty/inputWasm.test.ts",
-    "docs/adr/ADR-0025.md"
+    "docs/adr/ADR-0025.md",
+    "crates/terminal-view/src/gpui_input.rs"
    ],
    "stage": "switched",
    "status": {
     "implemented": true,
     "known_issues": [
-     "wasm consumer is transitional (ADR-0025): JSON op boundary ~90ns/call vs ~3ns TS — immaterial at input-event rates; removed with the GPUI cutover"
+     "Electron/Web fallback consumes terminal-input via the transitional terminal-input.wasm facade (ADR-0025; TS fallback retained for rollback, removal tracked in #348). The canonical GPUI path consumes terminal-input natively through terminal-surface -> terminal-view on the herdr-ui pane canvas — the wasm artifact is not on the native path."
     ],
     "os_gaps": [
      "windows-11"
@@ -2251,12 +2302,19 @@
     "harness/scenarios/terminal/surface.json",
     "harness/scenarios/terminal/surface-fresh.json",
     "harness/scenarios/terminal/surface-selection-fx.json",
-    "docs/migration/contracts/terminal-surface.md"
+    "docs/migration/contracts/terminal-surface.md",
+    "crates/terminal-view/src/surface.rs",
+    "crates/terminal-view/src/effects.rs",
+    "crates/terminal-view/src/gpui_input.rs",
+    "crates/herdr-ui/src/pane_terminal.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "rust-implemented",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "switched: terminal-surface CoreResult/SurfaceEffect drive terminal-view on the herdr-ui pane canvas (scroll/selection/IME/mouse routing); native leg exercises scrollback + editor roundtrip (#640)."
+    ],
     "os_gaps": [
      "windows-11"
     ],
@@ -2307,13 +2365,18 @@
     "docs/adr/ADR-0010.md",
     "src/lib/windowActivity.ts",
     "harness/lib/adapters/bridge.ts",
-    "harness/scenarios/bridge"
+    "harness/scenarios/bridge",
+    "crates/herdr-bridge/src/attach.rs",
+    "crates/herdr-bridge/src/client_session.rs",
+    "crates/herdr-bridge/tests/attach.rs",
+    "crates/herdr-ui/src/pane_terminal.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
     "known_issues": [
-     214
+     "Attach slot layer ported to herdr-bridge attach.rs (issues #571/#584/#585/#499) and consumed by herdr-ui pane_terminal/TerminalView on the canonical GPUI path; native leg exercises attach end-to-end (#640)."
     ],
     "os_gaps": [],
     "upstream_deps": [
@@ -2355,12 +2418,19 @@
    "evidence": [
     "src/lib/ghostty/renderer.ts",
     "src/lib/ghostty/session.ts",
-    "shared/ghostty/engine.ts"
+    "shared/ghostty/engine.ts",
+    "crates/terminal-render/src/lib.rs",
+    "crates/terminal-view/src/painter.rs",
+    "crates/terminal-view/src/effects.rs",
+    "crates/herdr-ui/src/pane_terminal.rs",
+    "docs/design/evidence/tui-parity/ee76a253/report.json"
    ],
-   "stage": "current-verified",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "GPUI path renders terminal-render SceneFrame ops through terminal-view's GPUI painter on the herdr-ui pane canvas; native leg asserts screen contents end-to-end (#640). Selection/search detail remains covered by crate tests and ui scenarios."
+    ],
     "os_gaps": [],
     "upstream_deps": [
      "libghostty-vt WASM (ADR-0007)"
@@ -3712,12 +3782,16 @@
     "harness/lib/adapters/projection.ts",
     "harness/scenarios/projection/goto.json",
     "harness/ui/adapters/electron.ts",
-    "harness/ui/adapters/gpui.ts"
+    "harness/ui/adapters/gpui.ts",
+    "crates/herdr-ui/src/palette.rs",
+    "harness/ui/evidence/gpui/shell.goto-picker-navigation.json"
    ],
-   "stage": "rust-implemented",
+   "stage": "switched",
    "status": {
     "implemented": true,
-    "known_issues": [],
+    "known_issues": [
+     "switched: herdr-ui palette consumes state-projections goto rows natively; ui-conformance shell/goto-picker-navigation PASS on the GPUI adapter. Windows stays on the Electron fallback (os_gaps)."
+    ],
     "os_gaps": [
      "windows-11"
     ],
