@@ -424,6 +424,61 @@ stay in `connecting` before its status turns stale — a permanently
 connecting machine still suppresses the empty state (conservative:
 never claim empty while unknown).
 
+## AC-006 — GPUI overlay scrim is a hardcoded black literal, wrong in light theme
+
+**Statement.** Every GPUI modal/palette/settings/dialog backdrop renders
+`gpui::rgba(0x00000055)` or `gpui::rgba(0x00000066)` — a literal black
+scrim at two different alphas — regardless of color scheme. The TS
+contract (`dialog-backdrop` in `src/index.css`) derives the scrim from
+`--background` at 60% alpha (light) / 64% (dark); in the light theme
+the correct scrim is a translucent *light* wash, not black. Palette and
+goto overlays additionally used a different alpha (0x55) than dialogs
+and settings (0x66), so overlay kinds dimmed inconsistently.
+
+**Evidence.** `crates/herdr-ui/src/app_view.rs` — four `.bg(gpui::
+rgba(0x00000055/66))` call sites: `render_palette_overlay` (~L5273),
+`render_goto_overlay` (~L5466), `render_settings_overlay` (~L6194),
+`render_dialog_frame_w` (~L7207). Grep for `rgb(|#hex|rgba(|hsla(`
+outside `crates/ui-kit/src/tokens.rs` returns no other raw color
+literals in `herdr-ui`, so these were the only un-tokened colors.
+
+**Root cause.** The GPUI port predates the `Palette` token boundary for
+overlay chrome; scrims were inlined as literals before `tokens.rs`
+existed and were never migrated. `Palette` had no scrim role, so each
+call site picked its own literal.
+
+**Scope.** All GPUI overlay backdrops (palette, goto, settings,
+dialogs). The TS Electron path already uses the `dialog-backdrop`
+utility and is unaffected.
+
+**Detection.** Token-level: `Palette::overlay_scrim` is the single
+scrim role; `cargo test -p ui-kit` asserts it equals `background` hue/
+saturation/lightness at the contract alpha (0.60 light / 0.64 dark).
+Static limit: the test pins the token contract, not the rendered dim —
+whether 60–64% background-alpha reads correctly *without* the TS
+backdrop-blur is a rendered-review property (#413).
+
+**Fixtures.** Negative: pre-fix — `rgba(0x00000055/66)` literals,
+black scrim in light theme, two alphas across overlay kinds. Positive:
+post-fix — `p.overlay_scrim` at all four sites; unit test pins the
+per-theme alpha contract.
+
+**Fix delivered.** `Palette::overlay_scrim` added to
+`crates/ui-kit/src/tokens.rs` (`with_alpha(background, 0.60)` light /
+`0.64` dark, matching `dialog-backdrop`); all four `app_view.rs` call
+sites now use `p.overlay_scrim`. `cargo check -p ui-kit -p herdr-ui`
+and `cargo test -p ui-kit` pass.
+
+**Status.** `fix+gate landed` — token + call-site migration + unit
+test in one change. `verified` pending rendered confirmation on the
+GPUI build (rides with #413 RC).
+
+**Unguaranteed.** Does not judge whether the scrim *strength* is
+visually right without backdrop blur (GPUI has no blur equivalent);
+that is a review property. Does not cover non-overlay translucency
+(e.g. disabled-row dimming), which uses element `.opacity()` and is a
+different mechanism.
+
 ## Adding cases
 
 Append `AC-NNN` entries here in the same PR that lands the fix + gate
