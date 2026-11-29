@@ -75,6 +75,12 @@ pub struct UiState {
     /// (issue #749). `None` = key absent → the view's default width,
     /// matching the TS `readInitialSidebarWidth` fallback.
     pub sidebar_width: Option<f32>,
+    /// `herdr-t3:sidebar:agents:<section>` booleans — the Agents
+    /// shelf expansion flags (issue #211/#418, the TS `agentShelves`
+    /// `setLocalStorageBoolean` store). Keyed by `AgentSection::as_str`;
+    /// absent sections fall back to the per-section default
+    /// (`model::agent_shelf_default_expanded`).
+    pub agent_shelves: std::collections::HashMap<String, bool>,
 }
 
 impl Default for UiState {
@@ -87,6 +93,7 @@ impl Default for UiState {
             sidebar_open: true,
             plugins_panel_open: false,
             sidebar_width: None,
+            agent_shelves: std::collections::HashMap::new(),
         }
     }
 }
@@ -130,6 +137,15 @@ impl UiState {
                 Value::String(width.to_string()),
             );
         }
+        // `setLocalStorageBoolean` keys — one per Agents section, the
+        // same `herdr-t3:sidebar:agents:<section>` names the TS writer
+        // uses, so the file stays interchangeable.
+        for (section, expanded) in &self.agent_shelves {
+            map.insert(
+                format!("herdr-t3:sidebar:agents:{section}"),
+                bool_storage(*expanded),
+            );
+        }
         Value::Object(map)
     }
 
@@ -159,6 +175,14 @@ impl UiState {
                 .and_then(bool_from_storage)
                 .unwrap_or_else(|| UiState::default().plugins_panel_open),
             sidebar_width: get(SIDEBAR_WIDTH_KEY).and_then(number_from_storage),
+            agent_shelves: state_projections::AGENT_SECTIONS
+                .iter()
+                .filter_map(|s| {
+                    get(&format!("herdr-t3:sidebar:agents:{}", s.as_str()))
+                        .and_then(bool_from_storage)
+                        .map(|b| (s.as_str().to_string(), b))
+                })
+                .collect(),
         }
     }
 }
