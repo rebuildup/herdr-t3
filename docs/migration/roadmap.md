@@ -1,5 +1,17 @@
 # Migration roadmap (issue #241)
 
+## Current priority override (issue #718, 2026-11-29)
+
+Real-usage evaluation narrowed the practical blockers to two
+(#718): **B1** hoxay cannot start herdr itself (#719, ADR-0039) and
+**B2** the native terminal is not on the product path (#720). Until
+both are resolved, all other migration boundaries, feature work and
+performance comparisons yield to them: work continues only where it
+does not impede B1/B2, heavy in-flight verification is deferred, and
+integration uses minimal contract verification. Boundary order below is
+unchanged; the override governs *what gets scheduled next*, not the
+dependency rules.
+
 Ordered candidate boundaries for the staged GPUI migration, grounded in
 the capability registry (`capabilities.json`), behavioral contracts
 (`contracts/`), differential harness (`harness/`), persistence

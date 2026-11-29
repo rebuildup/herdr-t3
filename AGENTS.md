@@ -53,6 +53,12 @@ real failure mode, not a style preference.
   waits in a draft until the user sends or discards it.
 - **Prompt answers go through `agent.prompt` / the prompt-answer API**, never
   guessed digit keys.
+- **hoxay ensures but never owns the local herdr server** (ADR-0039,
+  #719): when the local socket is absent, the host may spawn
+  `herdr server` detached and retry connect with a bounded deadline;
+  it never stops the server on exit, never double-starts, and respects
+  `HERDR_SOCKET`/named-session resolution. Remote machines keep their
+  existing connect semantics.
 - On Windows, `herdr.sock` is a marker file; the server listens on a named pipe
   `\\.\pipe\<same path>`.
 - Tests never touch the user's live herdr session: they use an isolated test
