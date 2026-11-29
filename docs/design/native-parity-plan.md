@@ -139,6 +139,24 @@ harness 側は mock host (`quality/tui-parity/lib/fixtures/native-host.ts`) と
    spawn し、`createNativeClient` を ctx に載せる)。候補 SHA で corpus を
    走らせ、共有 baseline に `native` キーを記録する
 
+### 追加で必要になったもの: 端末の描画テキスト
+
+native クライアントは **いま「端末が何を映しているか」を報告できない**。
+`AppView::terminal_frames()` が返すのは診断用 frame ledger で、描画された
+行のテキストではない。`crates/terminal-surface` にも rendered rows を
+文字列にする accessor が無い (`paste` / `scroll_to` /
+`get_selection_text` のみ)。
+
+corpus の client 側判定は「ユーザーがそのテキストを見えているか」を使う
+(編集ワークスペースが見える / SCROLL- マーカーが見える)。よって native 側
+には:
+
+- `crates/terminal-view` (または terminal-surface) に **描画中の行を文字列に
+  する accessor** を 1 個足す (Electron 側が DOM から読んでいるものと同型)
+
+が必要。これは native クライアント自体にも有用 (accessibility / コピー) で、
+測定のためだけの一時ハックにはしない。
+
 ### なぜこの順か
 
 - 観測面は既に揃っている → 追加ではなく *transport* だけが要る
