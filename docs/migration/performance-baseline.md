@@ -116,7 +116,7 @@ RC freeze collects both-OS evidence on reference hardware.
 | local history scroll (viewport-only paging, zero RPC/attach/refetch) | ✅ contract test — `server/bridge-core.test.ts` "local history scroll" (#586) + `terminal-io` leg delivery meters (#572) |
 | host scaling (N machines × M visible panes → O(visible) RPC/attach/subscription) | ✅ fake-machine contract test — `server/bridge-core.test.ts` "host scaling" (#586); live multi-host leg deferred (needs SSH machines) |
 | distribution artifact size | covered by release evidence manifests (`docs/design/evidence/rc-*`) |
-| GPUI product path — startup, input→paint, workspace-switch latency, terminal delivery bytes/attach+RPC counts, CPU, memory (RSS/heap + MemoryHost diagnostics), long-run stability | 🟡 schema + tooling only (#621) — `herdr-t3/perf-gpui` v1 report format validated by `scripts/perf-gpui-schema.ts`, normalized by `perf-observe.ts compare`; **no live GPUI measurements exist yet** — live legs deferred to RC freeze, see GPUI product-path section |
+| GPUI product path — startup, input→paint, workspace-switch latency, terminal delivery bytes/attach+RPC counts, CPU, memory (RSS/heap + MemoryHost diagnostics), long-run stability | 🟡 schema + tooling only (#621) — `herdr-t3/perf-gpui` v1 report format validated by `scripts/perf-gpui-schema.ts`, normalized by `perf-observe.ts compare`; waste/bounds audit + fixes landed (#688, `gpui-product-path-bounds` contract piece + product-path bound tests); **no live GPUI measurements exist yet** — live legs deferred to RC freeze, see GPUI product-path sections |
 
 The Rust port must reproduce **equivalent functionality and render
 volume** before numbers are comparable — the gate assumes feature
@@ -715,6 +715,69 @@ and unit-tested; the GPUI emitter and every live leg above are
 real `herdr-t3/perf-gpui` report exists, `compare` treats the format
 as just another report kind — nothing here asserts GPUI performance.
 
+## GPUI product-path waste elimination & bound hardening (issue #688)
+
+Audit + fix pass over the GPUI product path (`crates/herdr-ui`,
+`crates/terminal-view`, `crates/terminal-render`) on the four #688
+axes. Everything below is deterministic and per-commit gated by the
+`gpui-product-path-bounds` piece of `perf-contract-check.ts`; live
+perf-gpui legs remain deferred to RC freeze exactly as the #621
+section states — nothing here asserts a wall-clock number.
+
+**Waste eliminated (product path):**
+
+- `BridgeHost` no longer reports `terminal_data`,
+  `terminal_mouse_capture` or `pane.scroll_changed` frames as
+  model-changed — each previously forced a full `ShellModel`
+  `rebuild_model` per 50 ms poll under attach-stream traffic. The
+  repaint still happens: `AppView::poll_bridge` returns `changed ||
+  repaint || io_changed || plugin_changed` where `repaint` is the
+  non-empty inbound drain. Regression pin:
+  `terminal_frames_are_not_model_changes` in `bridge_host.rs`.
+- `AppView::render` borrows `&self.model` instead of cloning the whole
+  model every render (O(model) garbage at the 20 Hz attach cadence).
+- `TerminalSurface::apply` collapses consecutive
+  `HostAction::ScheduleFrame` entries in `pending_actions` — an attach
+  burst queued one notify per `write` between renders.
+- `MemoryHost::tick` now receives absolute uptime from a
+  `memory_epoch` `Instant`. The previous code reset `last_memory_tick`
+  and fed `elapsed()` of the fresh instant, so every watchdog sample
+  landed at ~0 ms and the 2 h slope/baseline history could never age
+  out — RSS slope diagnostics were silently broken.
+- `detached_outboxes` (the diagnostic client-frame ledger) is capped
+  at `DETACHED_OUTBOX_MAX = 64` with oldest-key eviction — it grew for
+  the process lifetime across pane open/close cycles.
+
+**Memory bounds wired end-to-end:**
+
+- `TerminalSurface::dispose` now detaches the viewport client AND
+  disposes the `TerminalDataPlane` — the `HistoryPageStore` (8 MiB
+  `HISTORY_PAGE_STORE_BUDGET_BYTES` LRU) previously outlived `dispose`
+  until the last `Rc` dropped.
+- `TerminalSurface::unregister_memory` removes the `{id}-session`
+  probe and `{id}-scene`/`{id}-images` shedders; `AppView`'s detach
+  path calls it, so dead panes stop counting against the aggregate
+  budget. `budget.sessions` in `diagnostics_json` is the observable.
+- Evidence tests: `crates/terminal-view/tests/data_plane.rs` exercises
+  the bound through the same `TerminalSurface` the GPUI `TerminalView`
+  mounts — a ~33 MiB insert storm stays ≤ 8 MiB with evictions, an
+  oversize page is refused without flushing residents, `dispose` and
+  last-client detach both drop the store; and
+  `detach_unregisters_memory_probes` in `crates/herdr-ui/tests/
+  pane_terminal.rs` asserts `budget.sessions` returns to 0 on detach.
+
+**perf-gpui leg measurability (honest status):** the schema,
+validator and `compare` normalization from #621 are in place, and the
+`memory.host` block now carries *correct* watchdog data (the epoch fix
+above) plus symmetric session counts (the unregister above). What is
+still missing for live legs is the **emitter**: no `herdr-t3/perf-gpui`
+v1 report is produced by any binary yet, so all seven legs
+(startup/idle/storm/switch/terminal_io/hidden/longrun) remain
+**unmeasured — deferred to RC freeze** alongside the Electron live
+legs. The Electron-parity comparison procedure in the #621 section
+above is the acceptance path once an emitter lands; the #640 TUI
+substitute acceptance uses the same procedure.
+
 ## Fast gate vs RC gate
 
 - Fast gate (`bun test`, `./scripts/ci.sh`): only deterministic, cheap
@@ -730,7 +793,10 @@ as just another report kind — nothing here asserts GPUI performance.
   (`metricAdd`/meters, per-phase delivery bytes, attach/op counters),
   the non-interference contract (takeover flag, observer isolation,
   hidden-surface gate) and the GPUI report schema
-  (`herdr-t3/perf-gpui` v1 validator + compare normalization, #621) —
+  (`herdr-t3/perf-gpui` v1 validator + compare normalization, #621),
+  and the GPUI product-path waste/bounds contract (#688 — terminal
+  frames skip `rebuild_model`, memory probes unregister on detach,
+  `HistoryPageStore` bound tested through `TerminalSurface`) —
   plus the committed baselines under `perf-reports/`. No wall-clock
   benchmarks in CI per-commit.
 - RC freeze: full `record` on reference macOS + Windows 11 hardware,

@@ -473,6 +473,48 @@ fn awaiting_input_badge_clears_on_redraw() {
     // engine-level clear is covered by `awaiting_input`'s own tests.
 }
 
+/// Issue #688: memory-budget registration is symmetric — mounting a
+/// pane terminal registers its session probe/shedders, and detaching
+/// unregisters them so dead panes stop counting against the aggregate
+/// budget. `budget.sessions` is the probe count in
+/// `diagnostics_json`; skipped on platforms where `MemoryHost::
+/// for_platform` cannot read RAM (Windows today).
+#[test]
+fn detach_unregisters_memory_probes() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let sessions = |v: &AppView| -> Option<u64> {
+        v.memory_diagnostics_json()
+            .and_then(|j| j.pointer("/budget/sessions")?.as_u64())
+    };
+
+    let Some(mounted) = view.read_with(&vcx.cx, |v, _| sessions(v)) else {
+        // No platform memory probe on this host — nothing to assert.
+        return;
+    };
+    assert_eq!(mounted, 1, "one mounted pane = one session probe");
+
+    // Close the pane — the terminal detaches and its registrations
+    // must go with it.
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_terminal_closed("local", "w1:p1", "pane exited");
+        cx.notify();
+    });
+    redraw(&mut vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.terminal_count(), 0);
+        assert_eq!(
+            sessions(v),
+            Some(0),
+            "detached pane's memory probe must be unregistered"
+        );
+    });
+}
+
 #[test]
 fn non_attached_client_close_has_no_takeover_but_revives_on_remount() {
     // A `pane exited` close gets no takeover button; the closed mark

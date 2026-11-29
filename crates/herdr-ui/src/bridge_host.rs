@@ -590,9 +590,12 @@ impl BridgeHost {
                     bytes,
                 });
                 // Terminal bytes are model-irrelevant for the shell
-                // chrome but must still trigger a view pass so the
-                // surface repaints.
-                true
+                // chrome: `poll_bridge` repaints via the non-empty
+                // inbound drain, so returning `true` here would rebuild
+                // the whole `ShellModel` on every attach frame (issue
+                // #688 — the per-poll full-model rebuild under terminal
+                // IO was pure waste).
+                false
             }
             "terminal_mouse_capture" => {
                 let (Some(pane), Some(enabled)) = (
@@ -607,7 +610,9 @@ impl BridgeHost {
                         pane_id: pane.to_string(),
                         enabled,
                     });
-                true
+                // Surface-only state — repaint rides the inbound drain
+                // (issue #688), no model rebuild.
+                false
             }
             "event" => self.handle_event_frame(v, &machine),
             // Anything else (rpc_result handled above, machine frames,
@@ -672,7 +677,10 @@ impl BridgeHost {
                 max,
                 viewport_rows,
             });
-        true
+        // Scroll reports move the surface viewport only — the shell
+        // model carries no scroll state, so this must not trigger a
+        // `rebuild_model` per wheel tick (issue #688).
+        false
     }
 
     /// Seed `pane_scroll` from a full snapshot's `panes[].scroll` — the
@@ -900,6 +908,36 @@ mod tests {
             "type": "machine_status", "machine": {"id": "local", "status": "online"}
         }));
         assert!(closed(&h));
+    }
+
+    /// Issue #688: terminal-direction frames are surface-only — they
+    /// must NOT report model-changed (that flag drives `rebuild_model`
+    /// on every poll; under attach-stream traffic that was a full
+    /// `ShellModel` rebuild per 50 ms tick). The repaint rides the
+    /// inbound queue `poll_bridge` drains.
+    #[test]
+    fn terminal_frames_are_not_model_changes() {
+        let mut h = host();
+        assert!(!h.handle_frame_value(&json!({
+            "type": "terminal_data", "machine": "local",
+            "paneId": "w1:p1", "data": herdr_bridge::base64_encode(b"x")
+        })));
+        assert!(!h.handle_frame_value(&json!({
+            "type": "terminal_mouse_capture", "machine": "local",
+            "paneId": "w1:p1", "enabled": true
+        })));
+        assert!(!h.handle_frame_value(&json!({
+            "type": "event", "machine": "local",
+            "event": {"event": "pane.scroll_changed",
+                "data": {"pane_id": "w1:p1",
+                    "scroll": {"offset_from_bottom": 3, "max_offset_from_bottom": 9,
+                        "viewport_rows": 24}}}
+        })));
+        // …but the frames still reached the inbound queue the view
+        // drains for repaint + surface routing.
+        assert_eq!(h.terminal_inbound.len(), 3);
+        // Model-relevant frames still report changed.
+        assert!(h.handle_frame_value(&snapshot_frame(None)));
     }
 
     #[test]
