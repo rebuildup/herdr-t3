@@ -184,7 +184,8 @@ pub enum PluginVerdict {
     Disabled,
     /// `platforms` is declared and does not include the host OS —
     /// only evaluated when the host platform is actually known (the
-    /// local machine); remote hosts report `None` and stay undecided.
+    /// local machine's build OS, or a remote machine's reported
+    /// `MachineInfo.os`); unknown platforms stay undecided.
     UnsupportedPlatform {
         detail: String,
     },
@@ -225,11 +226,28 @@ pub fn local_platform_id() -> &'static str {
     }
 }
 
+/// Map a machine-reported OS string (`MachineInfo.os`, sourced from
+/// herdr's `ssh-metadata` cache — issue #687) to the plugin
+/// `platforms` vocabulary. Returns `None` for absent or unrecognized
+/// values: an unknown OS must stay undecided, never produce a wrong
+/// `UnsupportedPlatform` verdict. `"darwin"`/`"win32"` are accepted as
+/// aliases; the declared ids themselves are `linux`/`macos`/`windows`.
+pub fn platform_id_for_os(os: &str) -> Option<&'static str> {
+    match os.trim().to_ascii_lowercase().as_str() {
+        "linux" => Some("linux"),
+        "macos" | "darwin" => Some("macos"),
+        "windows" | "win32" => Some("windows"),
+        _ => None,
+    }
+}
+
 /// Verdict for one entry. `host_version` is the machine's reported
 /// herdr version (`MachineInfo.version`); `host_platform` is
-/// [`local_platform_id`] for the local machine and `None` for remote
-/// machines (their OS is not known to this client — the declared
-/// `platforms` still render as metadata, just without a verdict).
+/// [`local_platform_id`] for the local machine and, for remote
+/// machines, [`platform_id_for_os`] over `MachineInfo.os` (herdr's
+/// ssh-metadata cache, issue #687) — `None` while the OS is unknown,
+/// so the declared `platforms` still render as metadata without a
+/// verdict.
 pub fn plugin_verdict(
     entry: &PluginEntry,
     host_version: Option<&str>,
@@ -644,6 +662,20 @@ mod tests {
             plugin_verdict(&e, Some("0.8.0"), Some("plan9")),
             PluginVerdict::Disabled
         );
+    }
+
+    #[test]
+    fn platform_id_for_os_maps_known_ids_only() {
+        assert_eq!(platform_id_for_os("linux"), Some("linux"));
+        assert_eq!(platform_id_for_os("macos"), Some("macos"));
+        assert_eq!(platform_id_for_os("windows"), Some("windows"));
+        // Case/whitespace tolerant; common aliases normalize.
+        assert_eq!(platform_id_for_os(" MacOS "), Some("macos"));
+        assert_eq!(platform_id_for_os("darwin"), Some("macos"));
+        assert_eq!(platform_id_for_os("win32"), Some("windows"));
+        // Unknown/absent stays undecided — never a wrong verdict.
+        assert_eq!(platform_id_for_os("freebsd"), None);
+        assert_eq!(platform_id_for_os(""), None);
     }
 
     #[test]
