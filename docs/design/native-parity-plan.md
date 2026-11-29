@@ -43,7 +43,29 @@ native client を corpus で駆動する仕組みは、追加の基盤ではな�
 つまり **native 脚は「既存 adapter を live fixture で駆動する」** ことで
 成立し，新的 transport は要らない。足りないのは *verb* 側だけ (§4)。
 
-## 4. task ごとの現状と不足
+## 4. 進行状況: client 抽象 (Step 1 の一部)
+
+`quality/tui-parity/lib/client.ts` を追加し、corpus が **client に依存しない
+操作面** (`ComparisonClient`: workspace 選択 / 可視テキスト / agent shelf の
+展開) だけを語るようにした。実装は既存 2 脚:
+
+- `createTuiClient` — goto ピッカー経由の workspace 選択 (server 側の focused
+  pane で到達を証明) と画面の可視テキスト
+- `createElectronClient` — テキスト一致のクリック、可視テキスト、折りたたみ
+  shelf の展開
+
+これにより **native クライアントは新しい実装 1 個を追加するだけで、同じ
+corpus の task を驱动できる**。移行済みの task (`agents.visibility`,
+`workspace.switch.continuity`) は両脚で同じ判定を返している (証跡
+`docs/design/evidence/tui-parity/46b109a9/`)。
+
+残りは「terminal へキーを送る」「terminal の可視テキストを読む」「agent 一覧を
+観測する」「agent へ回答する」「client を再起動する」の 5 系統で、任务的
+evidence (terminal.editor.roundtrip / terminal.scrollback.read /
+agents.blocked.prompt / client.restart.continuity) が client 固有の
+操作を要求する分だけ、逐次この面に載せる。
+
+## 5. task ごとの現状と不足
 
 | task | native 側の現状 (コード) | 測定に足りないもの |
 | --- | --- | --- |
@@ -57,7 +79,7 @@ native client を corpus で駆動する仕組みは、追加の基盤ではな�
 不足している verb は **全部 ui-test-host 側** に閉じる観測・操作の追加であり、
 Electron 実装には一切触らない。
 
-## 5. 残存項目の native 側承接
+## 6. 残存項目の native 側承接
 
 | item | Electron 側 | native 側 |
 | --- | --- | --- |
@@ -67,7 +89,7 @@ Electron 実装には一切触らない。
 | #649 soak 中の切替遅延 | 長時間観測を継続 | native でも同じ soak で再検証 |
 | F-009 blocked agent (TUI 脚) | 該当なし (baseline 側) | 該当なし。ハーネス側の切り分けが要る |
 
-## 6. 手順
+## 7. 手順
 
 1. **verb 追加** — `crates/ui-test-host` に、terminal への入力、terminal 可視
    テキストの観測、agent 一覧の観測、agent への回答送信を追加する
@@ -78,11 +100,13 @@ Electron 実装には一切触らない。
    `native` キーを記録する。差分は **native 実装側** の作業として issue 化する
 4. **残存項目の native 解決** — #638 / #684 を native 側で閉じていく
 
-## 7. 現状 (v0.8.0 公開時点)
+## 8. 現状 (v0.8.0 公開時点)
 
 - native の **UI conformance** (意味論契約) は release baseline で 4/4 PASS
   (`harness/ui/evidence/gpui/`, `bun harness/ui/run.ts --adapter gpui`)
-- native の **実用性 corpus** (6 tasks) は未測定 — 上記 1〜3 が要る
+- native の **実用性 corpus** (6 tasks) は未測定 — 上記 1〜3 が要る。GUI 脚の
+  task は既に client 抽象の上にあるので、native 実装を足すだけで同じ task が
+  走る
 - 移行の gate は `bun scripts/check-migration-readiness.ts` (現状
   `READY-PENDING-RC`)、UI conformance は両 adapter それぞれの PASS evidence を
   要求する (`scripts/check-ui-scenarios.ts`)

@@ -29,8 +29,15 @@ import { join } from "node:path";
 import { CdpClient, clickSelector, insertText, pollUntil, wheelSelector } from "./cdp.ts";
 import { TuiDriver } from "./tui.ts";
 import type { Dimension } from "../catalog.ts";
+import {
+  createElectronClient,
+  createTuiClient,
+  type ComparisonClient,
+  type Side,
+} from "./client.ts";
 
-export type Side = "tui" | "gui";
+export type { Side } from "./client.ts";
+export { guiText, pressChar } from "./client.ts";
 
 export interface TaskOutcome {
   pass: boolean;
@@ -65,6 +72,12 @@ export interface WorkflowCtx {
   readFile(path: string): string;
   tui?: TuiDriver | undefined;
   gui?: CdpClient | undefined;
+  /**
+   * The client under measurement, seen through the client-agnostic
+   * surface (issue #640). The tasks use it instead of a driver, so the
+   * corpus can drive any client that implements the same surface.
+   */
+  client?: ComparisonClient | undefined;
   log(message: string): void;
 }
 
@@ -140,6 +153,13 @@ export function makeCtx(
     get gui(): CdpClient | undefined {
       return drivers.gui;
     },
+    // The client is derived from the live driver: the driver is attached
+    // after the context exists, so the surface has to follow it.
+    get client(): ComparisonClient | undefined {
+      if (drivers.tui) return createTuiClient(drivers.tui, runJson);
+      if (drivers.gui) return createElectronClient(drivers.gui);
+      return undefined;
+    },
     set gui(value: CdpClient | undefined) {
       drivers.gui = value;
     },
@@ -177,18 +197,6 @@ export async function pressKey(cdp: CdpClient, key: KeyName): Promise<void> {
       nativeVirtualKeyCode: spec.vk,
     });
   }
-}
-
-/** Press a single printable character as a key event (not insertText). */
-export async function pressChar(cdp: CdpClient, char: string): Promise<void> {
-  for (const type of ["keyDown", "keyUp"] as const) {
-    await cdp.send("Input.dispatchKeyEvent", { type, key: char, text: char });
-  }
-}
-
-/** Visible text of the whole GUI document. */
-export async function guiText(cdp: CdpClient): Promise<string> {
-  return cdp.evaluate<string>("document.body.innerText");
 }
 
 /* ------------------------------------------------------------------ */
