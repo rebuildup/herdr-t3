@@ -25,8 +25,10 @@
 //!   applies.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::forensics::Forensics;
 use crate::startup;
@@ -37,6 +39,86 @@ use herdr_bridge::ssh::{self, EndpointResolver, SshTransport};
 use herdr_bridge::local_connector;
 use protocol_codec::{self, ClientFrame, MachineInfo, SessionSnapshot};
 use serde_json::{json, Map, Value};
+use terminal_render::memory_host::{BoundedOpQueue, SLOT_QUEUE_MAX_BYTES, SLOT_QUEUE_MAX_OPS};
+
+/// Bound on server frames queued for the UI poll — the `sync_channel`
+/// capacity (issue #713). `terminal_data` JSON (base64 viewport
+/// renders, ~5 KiB each) dominates; 2048 frames is tens of MB worst
+/// case across all machines — the cap exists so a stalled UI applies
+/// backpressure (producers wait, then shed) instead of growing memory
+/// without bound. Ordering is preserved: frames are never reordered,
+/// only shed past [`BRIDGE_FRAME_SEND_TIMEOUT`].
+const BRIDGE_FRAME_QUEUE_MAX: usize = 2048;
+/// How long a producer waits for queue space before shedding the frame.
+/// Long enough that ordinary UI jank (the 50 ms poll cadence plus
+/// render hitches) never drops; short enough that a wedged UI cannot
+/// park every session/attach worker forever. Shed frames are counted
+/// ([`BridgeHost::frames_dropped`]) and logged — `terminal_data` loss
+/// self-heals (each frame is a self-contained viewport repaint), while
+/// a shed control frame (`snapshot`, `rpc_result`, `terminal_closed`)
+/// stays missing until the next authoritative push; that trade is
+/// documented rather than silent.
+const BRIDGE_FRAME_SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Element/byte ceilings for [`BridgeHost::terminal_inbound`] — the
+/// same scale as the attach op queue (`SLOT_QUEUE_MAX_OPS` /
+/// `SLOT_QUEUE_MAX_BYTES`, the issue #499 bound pattern): a stalled UI
+/// sheds the oldest queued frames instead of growing memory without
+/// bound (issue #713).
+const TERMINAL_INBOUND_MAX_OPS: usize = SLOT_QUEUE_MAX_OPS;
+const TERMINAL_INBOUND_MAX_BYTES: usize = SLOT_QUEUE_MAX_BYTES;
+
+/// Estimated queued bytes of one [`TerminalInbound`] — `Data` payloads
+/// dominate and are counted exactly; control frames are a few small
+/// strings, so the enum's inline size is a fair charge.
+fn inbound_frame_bytes(frame: &TerminalInbound) -> usize {
+    match frame {
+        TerminalInbound::Data { bytes, .. } => bytes.len(),
+        _ => std::mem::size_of::<TerminalInbound>(),
+    }
+}
+
+/// One server frame into the bounded UI queue — `try_send` applies
+/// backpressure to the producing session/attach worker: while the
+/// queue stays full the producer retries until `timeout`, then sheds
+/// the frame (counted + throttled log). `SyncSender::send_timeout` is
+/// still unstable, so the wait is a bounded `try_send` retry loop —
+/// same semantics, std-only. See [`BRIDGE_FRAME_QUEUE_MAX`] for the
+/// drop-policy rationale. A disconnected receiver (host shutdown)
+/// sheds silently.
+fn push_bridge_frame(
+    tx: &SyncSender<Value>,
+    dropped: &AtomicUsize,
+    mut frame: Value,
+    timeout: Duration,
+) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match tx.try_send(frame) {
+            Ok(()) => return,
+            Err(TrySendError::Disconnected(_)) => return,
+            Err(TrySendError::Full(returned)) => {
+                frame = returned;
+                let now = Instant::now();
+                if now >= deadline {
+                    let n = dropped.fetch_add(1, Ordering::Relaxed) + 1;
+                    if n == 1 || n % 256 == 0 {
+                        let kind = frame
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .unwrap_or("?");
+                        eprintln!(
+                            "herdr-ui: bridge frame queue full for {timeout:?} — \
+                             shedding {kind} frame ({n} shed total)"
+                        );
+                    }
+                    return;
+                }
+                std::thread::sleep((deadline - now).min(Duration::from_millis(10)));
+            }
+        }
+    }
+}
 
 /// Machine id for the directly-connected herdr endpoint — mirrors
 /// `LOCAL_MACHINE` in `client_session.rs` / `bridge-core.ts`.
@@ -134,8 +216,13 @@ pub fn client_socket_path() -> String {
 /// Everything the view needs from the bridge, drained per poll tick.
 pub struct BridgeHost {
     hub: Arc<SessionHub>,
-    /// ServerFrame JSON values emitted by sessions.
+    /// ServerFrame JSON values emitted by sessions — bounded
+    /// ([`BRIDGE_FRAME_QUEUE_MAX`]); producers shed past
+    /// [`BRIDGE_FRAME_SEND_TIMEOUT`] (issue #713).
     frames: Receiver<Value>,
+    /// Shed-frame counter shared with the send closure — surfaced via
+    /// [`BridgeHost::frames_dropped`] for diagnostics/tests.
+    frames_dropped: Arc<AtomicUsize>,
     /// Parsed per-machine snapshots (latest wins).
     pub snapshots: HashMap<String, SessionSnapshot>,
     /// `ready.capabilities` per machine (absent = none advertised).
@@ -155,8 +242,14 @@ pub struct BridgeHost {
     /// or an explicit takeover.
     pub closed_panes: HashMap<String, HashMap<String, String>>,
     /// Terminal-direction frames queued for the view — drained via
-    /// [`BridgeHost::drain_terminal_inbound`].
-    terminal_inbound: VecDeque<TerminalInbound>,
+    /// [`BridgeHost::drain_terminal_inbound`]. Bounded by count+bytes
+    /// ([`TERMINAL_INBOUND_MAX_OPS`] / [`TERMINAL_INBOUND_MAX_BYTES`]);
+    /// overflow sheds the oldest frames — `terminal_data` payloads are
+    /// self-contained viewport repaints, so the newest frame converges
+    /// the surface (issue #713).
+    terminal_inbound: BoundedOpQueue<TerminalInbound>,
+    /// Inbound shed counters (ops, bytes) — diagnostics/tests.
+    terminal_inbound_dropped: (u64, u64),
     /// Server-authoritative scroll position per (machine, pane) —
     /// seeded from `panes[].scroll` in full snapshots and kept fresh by
     /// `pane.scroll_changed` events (issue #584 `ScrollInfo`).
@@ -190,9 +283,11 @@ impl BridgeHost {
     /// connect.
     pub fn start() -> Self {
         startup::mark("bridge.hostStart");
-        let (tx, frames) = channel::<Value>();
+        let (tx, frames) = sync_channel::<Value>(BRIDGE_FRAME_QUEUE_MAX);
+        let frames_dropped = Arc::new(AtomicUsize::new(0));
+        let send_dropped = Arc::clone(&frames_dropped);
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |v| {
-            let _ = tx.send(v);
+            push_bridge_frame(&tx, &send_dropped, v, BRIDGE_FRAME_SEND_TIMEOUT);
         });
 
         // Production wiring (issue #646): the same sources the TS
@@ -263,12 +358,17 @@ impl BridgeHost {
         Self {
             hub,
             frames,
+            frames_dropped,
             snapshots: HashMap::new(),
             capabilities: HashMap::new(),
             machines: vec![local_machine_info()],
             machine_errors: HashMap::new(),
             closed_panes: HashMap::new(),
-            terminal_inbound: VecDeque::new(),
+            terminal_inbound: BoundedOpQueue::with_limits(
+                TERMINAL_INBOUND_MAX_OPS,
+                TERMINAL_INBOUND_MAX_BYTES,
+            ),
+            terminal_inbound_dropped: (0, 0),
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
             rpc_results: VecDeque::new(),
@@ -282,6 +382,54 @@ impl BridgeHost {
     /// inbound frame arrivals against it.
     pub fn set_forensics(&mut self, forensics: Arc<Mutex<Forensics>>) {
         self.forensics = Some(forensics);
+    }
+
+    /// Server frames shed because the UI queue stayed full past
+    /// [`BRIDGE_FRAME_SEND_TIMEOUT`] (issue #713) — diagnostics/tests.
+    pub fn frames_dropped(&self) -> usize {
+        self.frames_dropped.load(Ordering::Relaxed)
+    }
+
+    /// Inbound terminal frames shed by the queue bound, as
+    /// `(ops, bytes)` (issue #713) — diagnostics/tests.
+    pub fn terminal_inbound_dropped(&self) -> (u64, u64) {
+        self.terminal_inbound_dropped
+    }
+
+    /// Queue one terminal-direction frame under the count+byte
+    /// ceilings — drop-oldest on overflow so a stalled UI poll cannot
+    /// grow memory without bound (issue #713). `terminal_data` payloads
+    /// are self-contained viewport repaints, so shedding the oldest
+    /// queued frames still converges the surface on the newest frame;
+    /// control frames (`Closed`, `MouseCapture`, `ScrollChanged`) are
+    /// re-asserted by later server traffic (`closed_panes` is already
+    /// updated independent of the queue).
+    fn queue_terminal_inbound(&mut self, frame: TerminalInbound) {
+        let bytes = inbound_frame_bytes(&frame);
+        let fits = |q: &BoundedOpQueue<TerminalInbound>| {
+            q.len() < TERMINAL_INBOUND_MAX_OPS && q.bytes() + bytes <= TERMINAL_INBOUND_MAX_BYTES
+        };
+        if fits(&self.terminal_inbound) {
+            // Infallible under the pre-check — same ceilings.
+            let _ = self.terminal_inbound.push(frame, bytes);
+            return;
+        }
+        // Overflow: drop-oldest until the frame fits (or the queue
+        // empties — a single frame larger than the byte ceiling can
+        // never be queued and is shed like any other overflow).
+        while !fits(&self.terminal_inbound) {
+            let Some(oldest) = self.terminal_inbound.pop_front() else {
+                break;
+            };
+            self.terminal_inbound_dropped.0 += 1;
+            self.terminal_inbound_dropped.1 += inbound_frame_bytes(&oldest) as u64;
+        }
+        if fits(&self.terminal_inbound) {
+            let _ = self.terminal_inbound.push(frame, bytes);
+        } else {
+            self.terminal_inbound_dropped.0 += 1;
+            self.terminal_inbound_dropped.1 += bytes as u64;
+        }
     }
 
     /// Drain pending frames/messages. Returns `true` when anything
@@ -476,9 +624,10 @@ impl BridgeHost {
 
     /// Drain queued terminal-direction frames (attach stream data,
     /// mouse-capture flags, scroll reports, closes). Called once per
-    /// poll tick by the view.
+    /// poll tick by the view. The queue is bounded — see
+    /// [`Self::queue_terminal_inbound`] for the shed policy.
     pub fn drain_terminal_inbound(&mut self) -> Vec<TerminalInbound> {
-        self.terminal_inbound.drain(..).collect()
+        self.terminal_inbound.drain()
     }
 
     /// Server-authoritative `(offset_from_bottom, max_offset_from_bottom)`
@@ -686,7 +835,7 @@ impl BridgeHost {
                         .entry(machine.clone())
                         .or_default()
                         .insert(pane.to_string(), reason.clone());
-                    self.terminal_inbound.push_back(TerminalInbound::Closed {
+                    self.queue_terminal_inbound(TerminalInbound::Closed {
                         machine: machine.clone(),
                         pane_id: pane.to_string(),
                         reason,
@@ -708,7 +857,7 @@ impl BridgeHost {
                 let Some(bytes) = herdr_bridge::base64_decode(data) else {
                     return false;
                 };
-                self.terminal_inbound.push_back(TerminalInbound::Data {
+                self.queue_terminal_inbound(TerminalInbound::Data {
                     machine: machine.clone(),
                     pane_id: pane.to_string(),
                     bytes,
@@ -728,12 +877,11 @@ impl BridgeHost {
                 ) else {
                     return false;
                 };
-                self.terminal_inbound
-                    .push_back(TerminalInbound::MouseCapture {
-                        machine: machine.clone(),
-                        pane_id: pane.to_string(),
-                        enabled,
-                    });
+                self.queue_terminal_inbound(TerminalInbound::MouseCapture {
+                    machine: machine.clone(),
+                    pane_id: pane.to_string(),
+                    enabled,
+                });
                 // Surface-only state — repaint rides the inbound drain
                 // (issue #688), no model rebuild.
                 false
@@ -793,14 +941,13 @@ impl BridgeHost {
             .unwrap_or(0);
         self.pane_scroll
             .insert((machine.to_string(), pane_id.to_string()), (offset, max));
-        self.terminal_inbound
-            .push_back(TerminalInbound::ScrollChanged {
-                machine: machine.to_string(),
-                pane_id: pane_id.to_string(),
-                offset,
-                max,
-                viewport_rows,
-            });
+        self.queue_terminal_inbound(TerminalInbound::ScrollChanged {
+            machine: machine.to_string(),
+            pane_id: pane_id.to_string(),
+            offset,
+            max,
+            viewport_rows,
+        });
         // Scroll reports move the surface viewport only — the shell
         // model carries no scroll state, so this must not trigger a
         // `rebuild_model` per wheel tick (issue #688).
@@ -911,17 +1058,22 @@ mod tests {
     static READY_MARKS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn host() -> BridgeHost {
-        let (_tx, frames) = channel::<Value>();
+        let (_tx, frames) = sync_channel::<Value>(BRIDGE_FRAME_QUEUE_MAX);
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(|_| {});
         BridgeHost {
             hub: Arc::new(SessionHub::new(send, None)),
             frames,
+            frames_dropped: Arc::new(AtomicUsize::new(0)),
             snapshots: HashMap::new(),
             capabilities: HashMap::new(),
             machines: vec![local_machine_info()],
             machine_errors: HashMap::new(),
             closed_panes: HashMap::new(),
-            terminal_inbound: VecDeque::new(),
+            terminal_inbound: BoundedOpQueue::with_limits(
+                TERMINAL_INBOUND_MAX_OPS,
+                TERMINAL_INBOUND_MAX_BYTES,
+            ),
+            terminal_inbound_dropped: (0, 0),
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
             rpc_results: VecDeque::new(),
@@ -981,8 +1133,9 @@ mod tests {
             "attached client".to_string()
         );
         // The inbound queue carries the same close for the view.
+        let inbound = h.drain_terminal_inbound();
         assert!(matches!(
-            h.terminal_inbound.back(),
+            inbound.last(),
             Some(TerminalInbound::Closed { reason, .. }) if reason == "attached client"
         ));
     }
@@ -1156,5 +1309,105 @@ mod tests {
             .filter(|(stage, _)| stage == "bridge.ready")
             .count();
         assert_eq!(ready_marks, 1);
+    }
+
+    /// Issue #713: the terminal inbound queue is bounded by bytes —
+    /// overflow sheds the OLDEST frames (counted) and keeps the newest,
+    /// so a stalled UI poll cannot grow memory without bound.
+    #[test]
+    fn terminal_inbound_sheds_oldest_on_byte_overflow() {
+        let mut h = host();
+        // 3 × 4 MiB `terminal_data` payloads exceed the 8 MiB ceiling.
+        for i in 0..3u8 {
+            h.queue_terminal_inbound(TerminalInbound::Data {
+                machine: "local".into(),
+                pane_id: format!("w1:p{i}"),
+                bytes: vec![i; 4 * 1024 * 1024],
+            });
+        }
+        let (dropped_ops, dropped_bytes) = h.terminal_inbound_dropped();
+        assert_eq!(dropped_ops, 1, "the first frame must be shed");
+        assert_eq!(dropped_bytes, 4 * 1024 * 1024);
+        let inbound = h.drain_terminal_inbound();
+        assert_eq!(inbound.len(), 2);
+        assert!(
+            matches!(&inbound[0], TerminalInbound::Data { pane_id, .. } if pane_id == "w1:p1"),
+            "newest frames survive — shed is oldest-first"
+        );
+        assert!(
+            matches!(&inbound[1], TerminalInbound::Data { pane_id, .. } if pane_id == "w1:p2")
+        );
+    }
+
+    /// Issue #713: the element bound sheds oldest-first too — control
+    /// frames are small, so the op ceiling binds before the byte one.
+    #[test]
+    fn terminal_inbound_sheds_oldest_on_ops_overflow() {
+        let mut h = host();
+        for i in 0..(TERMINAL_INBOUND_MAX_OPS + 10) {
+            h.queue_terminal_inbound(TerminalInbound::MouseCapture {
+                machine: "local".into(),
+                pane_id: format!("w1:p{i}"),
+                enabled: true,
+            });
+        }
+        assert_eq!(h.terminal_inbound.len(), TERMINAL_INBOUND_MAX_OPS);
+        assert_eq!(h.terminal_inbound_dropped().0, 10);
+        let inbound = h.drain_terminal_inbound();
+        assert_eq!(inbound.len(), TERMINAL_INBOUND_MAX_OPS);
+        assert!(
+            matches!(inbound.last(), Some(TerminalInbound::MouseCapture { pane_id, .. })
+                if *pane_id == format!("w1:p{}", TERMINAL_INBOUND_MAX_OPS + 9)),
+            "the newest frame is retained"
+        );
+    }
+
+    /// Issue #713: a single frame larger than the byte ceiling can
+    /// never be queued — it is shed and counted, not grown around.
+    #[test]
+    fn terminal_inbound_sheds_oversized_frame() {
+        let mut h = host();
+        h.queue_terminal_inbound(TerminalInbound::Data {
+            machine: "local".into(),
+            pane_id: "w1:p1".into(),
+            bytes: vec![0; TERMINAL_INBOUND_MAX_BYTES + 1],
+        });
+        assert_eq!(h.terminal_inbound.len(), 0);
+        assert_eq!(h.terminal_inbound_dropped().0, 1);
+    }
+
+    /// Issue #713: the server-frame channel is bounded — a producer
+    /// that finds it full past the send timeout sheds the frame and
+    /// counts it instead of growing the queue.
+    #[test]
+    fn bridge_frame_sheds_when_queue_stays_full() {
+        let (tx, rx) = sync_channel::<Value>(1);
+        let dropped = AtomicUsize::new(0);
+        push_bridge_frame(
+            &tx,
+            &dropped,
+            json!({"type": "terminal_data", "machine": "local"}),
+            Duration::from_secs(60),
+        );
+        // Queue is now full; a zero-timeout send exercises the shed
+        // path deterministically (no 10 s test wait).
+        push_bridge_frame(
+            &tx,
+            &dropped,
+            json!({"type": "terminal_closed", "machine": "local"}),
+            Duration::ZERO,
+        );
+        assert_eq!(dropped.load(Ordering::Relaxed), 1);
+        // The queued frame kept its order — nothing was reordered.
+        assert_eq!(rx.try_recv().unwrap()["type"], "terminal_data");
+        // A disconnected receiver sheds silently (host shutting down).
+        drop(rx);
+        push_bridge_frame(
+            &tx,
+            &dropped,
+            json!({"type": "snapshot"}),
+            Duration::ZERO,
+        );
+        assert_eq!(dropped.load(Ordering::Relaxed), 1);
     }
 }

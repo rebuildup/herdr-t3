@@ -560,8 +560,19 @@ pub(crate) fn surface_colors(p: &Palette) -> SurfaceColors {
 /// the pty) plus the `on_reply` queue — engine answers to the
 /// program's queries are held with user input but never promote
 /// (issue #584 `egress.reply`).
-fn session_options(replies: Arc<Mutex<VecDeque<Vec<u8>>>>) -> SessionOptions {
+///
+/// `scrollback_lines` comes from the terminal settings section — the
+/// TS `PaneTerminal` always passes `scrollbackLines` at construction,
+/// so the native path does too: construction applies the line cap AND
+/// the paired `SCROLLBACK_MAX_BYTES` byte cap instead of leaving
+/// history on the module default until the first settings sync
+/// (issue #713).
+fn session_options(
+    replies: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    scrollback_lines: u32,
+) -> SessionOptions {
     let mut options = SessionOptions::default();
+    options.scrollback_lines = Some(scrollback_lines);
     options.callbacks.on_reply = Some(Box::new(move |bytes: &[u8]| {
         replies.lock().unwrap().push_back(bytes.to_vec());
         Ok(())
@@ -577,6 +588,7 @@ pub fn create_terminal_view<T>(
     io: &Rc<RefCell<PaneIo>>,
     link: &PaneLink,
     replies: &Arc<Mutex<VecDeque<Vec<u8>>>>,
+    scrollback_lines: u32,
     cx: &mut gpui::Context<'_, T>,
 ) -> gpui::Entity<TerminalView> {
     let metrics = GpuiTextMetrics::new(cx.text_system().clone());
@@ -599,7 +611,7 @@ pub fn create_terminal_view<T>(
     surface_config.has_on_mouse = true;
     cx.new(|cx| {
         TerminalView::new(
-            session_options(Arc::clone(replies)),
+            session_options(Arc::clone(replies), scrollback_lines),
             metrics,
             TerminalViewConfig {
                 surface: surface_config,

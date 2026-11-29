@@ -40,7 +40,9 @@ pub enum SurfaceEvent {
 }
 
 /// Optional push callbacks — when unset the events still land in
-/// [`TerminalView::drain_events`] for pull-style hosts (ui-test-host).
+/// [`TerminalView::drain_events`] for pull-style hosts. herdr-ui sets
+/// the callbacks for everything it consumes and never drains the log;
+/// the log is bounded ([`EVENT_LOG_MAX`]) so that is safe (issue #713).
 #[derive(Default)]
 pub struct SurfaceHandlers {
     pub on_input: Option<Rc<dyn Fn(&[u8])>>,
@@ -78,6 +80,24 @@ impl Default for TerminalViewConfig {
     }
 }
 
+/// Bound on the pull-style event log (issue #713). herdr-ui delivers
+/// every host-bound effect through the [`SurfaceHandlers`] callbacks
+/// and never drains this log, so an unbounded `VecDeque` grew for the
+/// process lifetime on every mounted pane. Overflow sheds the OLDEST
+/// events — a pulling host still sees the most recent output — and
+/// counts the shed in [`TerminalView::events_dropped`].
+const EVENT_LOG_MAX: usize = 1024;
+
+/// Push one event onto the bounded log — drop-oldest past
+/// [`EVENT_LOG_MAX`], counted via `dropped`.
+fn push_event_log(events: &mut VecDeque<SurfaceEvent>, dropped: &mut u64, event: SurfaceEvent) {
+    events.push_back(event);
+    while events.len() > EVENT_LOG_MAX {
+        events.pop_front();
+        *dropped += 1;
+    }
+}
+
 /// Composition-overlay state — the TS `.ghostty-composition` div:
 /// marked text is a DOM mirror (no core call on update), position/font
 /// come from the last `ImeView`/`ImeAnchor` effects.
@@ -101,8 +121,11 @@ pub struct TerminalView {
     /// last focus state seen — drives `report_focus` transitions
     last_focused: bool,
     ime_view: ImeViewState,
-    /// pending host output, drained by `drain_events`
+    /// pending host output, drained by `drain_events` — bounded
+    /// ([`EVENT_LOG_MAX`], drop-oldest); see [`Self::events_dropped`]
     events: VecDeque<SurfaceEvent>,
+    /// Events shed by the log bound (issue #713) — diagnostics/tests.
+    events_dropped: u64,
     handlers: SurfaceHandlers,
     input_handler: Option<Rc<dyn Fn(&[u8])>>,
     clipboard: bool,
@@ -127,6 +150,7 @@ impl TerminalView {
             last_focused: false,
             ime_view: ImeViewState::default(),
             events: VecDeque::new(),
+            events_dropped: 0,
             handlers: config.handlers,
             input_handler: config.input_handler,
             clipboard: config.clipboard,
@@ -159,6 +183,13 @@ impl TerminalView {
     /// Drain the host-output event log.
     pub fn drain_events(&mut self) -> Vec<SurfaceEvent> {
         self.events.drain(..).collect()
+    }
+
+    /// Events shed by the [`EVENT_LOG_MAX`] bound since mount —
+    /// diagnostics/tests (issue #713). Cumulative: `drain_events`
+    /// does not reset it.
+    pub fn events_dropped(&self) -> u64 {
+        self.events_dropped
     }
 
     /// Push one host output through callbacks + event log.
@@ -232,7 +263,7 @@ impl TerminalView {
             }
             _ => {}
         }
-        self.events.push_back(event);
+        push_event_log(&mut self.events, &mut self.events_dropped, event);
     }
 
     /// Drain the surface's pending host output into callbacks + the
@@ -934,5 +965,54 @@ impl gpui::EntityInputHandler for TerminalView {
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Issue #713: the pull-style event log is bounded — overflow sheds
+    //! the oldest events and counts them, so a host that never drains
+    //! (herdr-ui delivers everything via `SurfaceHandlers`) cannot grow
+    //! memory per mounted pane.
+
+    use super::*;
+    use crate::effects::HostAction;
+
+    fn dead_event(i: usize) -> SurfaceEvent {
+        SurfaceEvent::Action(HostAction::Dead {
+            message: format!("e{i}"),
+        })
+    }
+
+    #[test]
+    fn event_log_sheds_oldest_past_bound() {
+        let mut events = VecDeque::new();
+        let mut dropped = 0u64;
+        for i in 0..(EVENT_LOG_MAX + 5) {
+            push_event_log(&mut events, &mut dropped, dead_event(i));
+        }
+        assert_eq!(events.len(), EVENT_LOG_MAX);
+        assert_eq!(dropped, 5);
+        // The newest events survive; the oldest were shed.
+        let drained: Vec<_> = events.drain(..).collect();
+        assert!(matches!(
+            &drained[0],
+            SurfaceEvent::Action(HostAction::Dead { message }) if message == "e5"
+        ));
+        assert!(matches!(
+            drained.last(),
+            Some(SurfaceEvent::Action(HostAction::Dead { message })) if message == &format!("e{}", EVENT_LOG_MAX + 4)
+        ));
+    }
+
+    #[test]
+    fn event_log_under_bound_never_sheds() {
+        let mut events = VecDeque::new();
+        let mut dropped = 0u64;
+        for i in 0..8 {
+            push_event_log(&mut events, &mut dropped, dead_event(i));
+        }
+        assert_eq!(events.len(), 8);
+        assert_eq!(dropped, 0);
     }
 }
