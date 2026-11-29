@@ -152,6 +152,15 @@ pub enum SurfaceEffect {
     PointerCapture,
     /// host: the key was consumed — prevent the DOM default
     PreventDefault,
+    /// host: a primary press landed inside a resolved pane-link region
+    /// (issue #751) — the TS `onLinkPointerDown` half that runs after
+    /// the surface press was suppressed: focus + operator intent +
+    /// `pane.focus`. Coordinates are visible-viewport cells.
+    LinkPress { col: i64, row: i64 },
+    /// host: the press that produced `LinkPress` was released on the
+    /// same cell — the TS `onLinkPointerUp` trigger for
+    /// `pane.link.activate` (the host opens the returned URL).
+    LinkActivate { col: i64, row: i64 },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,6 +181,18 @@ pub struct RectJson {
     pub top: f64,
     pub width: f64,
     pub height: f64,
+}
+
+/// Inclusive display-cell columns of a detected pane link on one
+/// visible-viewport row — the `pane.link.resolve` region shape
+/// (`PaneLinkRegion` in `shared/protocol.ts`, issue #751). `row` is a
+/// viewport row (0 = top of the visible screen), the same space
+/// [`SurfaceCore::cell_at_client_point`] reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct LinkRegion {
+    pub row: i64,
+    pub start_col: i64,
+    pub end_col: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -558,6 +579,15 @@ pub struct SurfaceCore<P: SessionProvider = GhosttySession> {
     dead: bool,
     dead_message: Option<String>,
     blink_timer_armed: bool,
+    /// Resolved `pane.link.resolve` regions under the last hover probe
+    /// (issue #751) — host-installed; a press inside one suppresses
+    /// selection/mouse reports exactly like the TS wrapper's
+    /// `preventDefault`/`stopPropagation` on `onLinkPointerDown`.
+    link_regions: Vec<LinkRegion>,
+    /// Viewport cell of an in-flight link press — `Some` between the
+    /// suppressed `pointer_down` and its `pointer_up` (release on the
+    /// same cell emits `LinkActivate`).
+    link_gesture: Option<(i64, i64)>,
 }
 
 impl<P: SessionProvider> SurfaceCore<P> {
@@ -604,6 +634,8 @@ impl<P: SessionProvider> SurfaceCore<P> {
             dead: false,
             dead_message: None,
             blink_timer_armed: false,
+            link_regions: Vec::new(),
+            link_gesture: None,
         };
         let ec = engine_colors(&core.colors);
         if let Err(e) = core.provider.with_session(|s| s.set_colors(&ec)) {
@@ -983,6 +1015,25 @@ impl<P: SessionProvider> SurfaceCore<P> {
         });
     }
 
+    /// client point → visible-viewport cell `(col, row)` — the typed
+    /// form of [`Self::cell_at_client_point`], in the coordinate space
+    /// the `pane.link.*` RPCs address (issue #751). `None` outside the
+    /// grid or before the first measure.
+    pub fn viewport_cell_at_client_point(
+        &self,
+        client_x: f64,
+        client_y: f64,
+        rect: SurfaceRect,
+    ) -> Option<(i64, i64)> {
+        let m = self.metrics?;
+        let col = ((client_x - rect.left) / m.cell_w).floor() as i64;
+        let row = ((client_y - rect.top) / m.cell_h).floor() as i64;
+        if col < 0 || col >= m.cols as i64 || row < 0 || row >= m.rows as i64 {
+            return None;
+        }
+        Some((col, row))
+    }
+
     /// client point → cell under it, in visible-viewport coordinates
     pub fn cell_at_client_point(
         &self,
@@ -990,15 +1041,41 @@ impl<P: SessionProvider> SurfaceCore<P> {
         client_y: f64,
         rect: SurfaceRect,
     ) -> CoreResult {
-        let Some(m) = self.metrics else {
-            return result(Vec::new(), Value::Null);
-        };
-        let col = ((client_x - rect.left) / m.cell_w).floor() as i64;
-        let row = ((client_y - rect.top) / m.cell_h).floor() as i64;
-        if col < 0 || col >= m.cols as i64 || row < 0 || row >= m.rows as i64 {
-            return result(Vec::new(), Value::Null);
+        match self.viewport_cell_at_client_point(client_x, client_y, rect) {
+            Some((col, row)) => result(Vec::new(), json!({"col": col, "row": row})),
+            None => result(Vec::new(), Value::Null),
         }
-        result(Vec::new(), json!({"col": col, "row": row}))
+    }
+
+    // ---- pane links (issue #751) ------------------------------------------------
+
+    /// Install the regions the host's `pane.link.resolve` returned for
+    /// the hovered cell — `[]` clears (pointer left / resolve found no
+    /// link). Regions are viewport-row based; the host owns refresh.
+    pub fn set_link_regions(&mut self, regions: Vec<LinkRegion>) -> CoreResult {
+        self.link_regions = regions;
+        void_result(Vec::new())
+    }
+
+    /// Whether a resolved link region covers the viewport cell — the
+    /// press-suppression predicate of the TS `inLinkRegion`.
+    fn in_link_region(&self, col: i64, row: i64) -> bool {
+        self.link_regions
+            .iter()
+            .any(|r| r.row == row && col >= r.start_col && col <= r.end_col)
+    }
+
+    /// Link-hover affordance for the host's cursor styling — the TS
+    /// `setLinkHover` flag, derived: on while any resolved region is
+    /// installed (the host clears them when the probe finds nothing).
+    pub fn link_hover_active(&self) -> bool {
+        !self.link_regions.is_empty()
+    }
+
+    /// A link press is mid-gesture (down seen, up pending) — the host
+    /// uses this to route an out-of-bounds release into `pointer_up`.
+    pub fn link_gesture_pending(&self) -> bool {
+        self.link_gesture.is_some()
     }
 
     /// screen point (viewport_top + visible row) under a client point
@@ -1774,6 +1851,26 @@ impl<P: SessionProvider> SurfaceCore<P> {
         self.hover_point = None;
         self.pending_drag_motion = None;
         effects.push(SurfaceEffect::Focus);
+        // pane link press (issue #751): a primary press inside a
+        // resolved `pane.link.resolve` region is consumed here — no
+        // drag, no selection, no mouse report — mirroring the TS
+        // wrapper's preventDefault/stopPropagation on
+        // `onLinkPointerDown`. The host gets `LinkPress` (focus +
+        // operator intent + `pane.focus`); a release on the same cell
+        // emits `LinkActivate` for `pane.link.activate`.
+        self.link_gesture = None;
+        if input.button == 0 {
+            if let Some((col, row)) =
+                self.viewport_cell_at_client_point(input.client_x, input.client_y, rect)
+            {
+                if self.in_link_region(col, row) {
+                    self.link_gesture = Some((col, row));
+                    effects.push(SurfaceEffect::LinkPress { col, row });
+                    effects.push(SurfaceEffect::PointerCapture);
+                    return void_result(effects);
+                }
+            }
+        }
         let Some(cell) = self.cell_at(input.client_x, input.client_y, rect, &mut effects) else {
             return void_result(effects);
         };
@@ -1849,6 +1946,12 @@ impl<P: SessionProvider> SurfaceCore<P> {
         // the gesture is over, so this move is plain hover (issue #639)
         if self.drag.map(|d| d.settle.is_some()).unwrap_or(false) {
             self.finish_commit_settle(&mut effects);
+        }
+        // link press in flight: motion is swallowed until the release —
+        // the suppressed down started no drag, so there is nothing to
+        // track (TS: the surface never saw the press at all)
+        if self.link_gesture.is_some() {
+            return void_result(effects);
         }
         let Some(drag) = self.drag else {
             let mods = engine_mods(input.shift_key, input.alt_key, input.ctrl_key);
@@ -1932,6 +2035,21 @@ impl<P: SessionProvider> SurfaceCore<P> {
     /// `at` is the injected clock (TS `performance.now()`)
     pub fn pointer_up(&mut self, input: &PointerInput, rect: SurfaceRect) -> CoreResult {
         let mut effects = Vec::new();
+        // link gesture release (issue #751): activate only when the up
+        // lands on the exact cell the press started on — the TS
+        // `link.pending` cell-equality check in `onLinkPointerUp`.
+        // Any other release just ends the gesture; the suppressed
+        // press means there is no drag/selection to finish.
+        if let Some((col0, row0)) = self.link_gesture.take() {
+            if let Some((col, row)) =
+                self.viewport_cell_at_client_point(input.client_x, input.client_y, rect)
+            {
+                if col == col0 && row == row0 {
+                    effects.push(SurfaceEffect::LinkActivate { col, row });
+                }
+            }
+            return void_result(effects);
+        }
         let Some(drag) = self.drag else {
             return void_result(effects);
         };
@@ -2068,11 +2186,15 @@ impl<P: SessionProvider> SurfaceCore<P> {
         self.drag = None;
         self.hover_point = None;
         self.pending_drag_motion = None;
+        self.link_gesture = None;
         void_result(effects)
     }
 
     pub fn pointer_leave(&mut self) -> CoreResult {
         self.hover_point = None;
+        // the link gesture survives leave: with pointer capture the
+        // release may still arrive outside the grid (the TS `pointerup`
+        // listener sits on `window`, not the surface)
         void_result(Vec::new())
     }
 

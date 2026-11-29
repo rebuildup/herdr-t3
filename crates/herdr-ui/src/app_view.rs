@@ -45,9 +45,10 @@ use gpui::{
 };
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
+use serde_json::Value;
 use state_projections::{build_goto_rows, filter_goto_rows, GotoRow};
 use terminal_render::memory_host::{MemoryHost, MemoryHostEvent};
-use terminal_surface::HostScrollInfo;
+use terminal_surface::{HostScrollInfo, LinkRegion};
 use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
@@ -72,8 +73,9 @@ use crate::model::{
 use crate::notices::{AttentionTracker, Notice, NoticeKind, NoticeStore};
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
-    create_terminal_view, pane_client_id, surface_colors, AppliedSettings, BELL_VISIBLE_MS,
-    PaneIo, PaneLink, PaneTerminal,
+    create_terminal_view, pane_client_id, surface_colors, AppliedSettings,
+    BELL_VISIBLE_MS, LinkProbe, PaneIo, PaneLink, PaneTerminal, LINK_ACTIVATE_PREFIX,
+    LINK_RESOLVE_PREFIX,
 };
 use crate::persist;
 use crate::plugins::{
@@ -254,6 +256,15 @@ pub struct AppView {
     dialog_pending: HashMap<String, DialogRequest>,
     /// Monotonic suffix for `dlg-N` request ids.
     dialog_seq: u64,
+    /// `pane.link.resolve` requests awaiting `rpc_result` (issue #751)
+    /// — request id → `(terminal key, col, row)` so the response lands
+    /// on the pane and cell that asked for it (the TS `link.token`
+    /// staleness guard).
+    link_resolve_pending: HashMap<String, (String, i64, i64)>,
+    /// URLs `pane.link.activate` returned — `poll_bridge` has no `cx`,
+    /// so the poll callers (`spawn_poll`, `poll_once`) drain this and
+    /// open each through `App::open_url` (the TS `window.open`).
+    link_open_urls: Vec<String>,
     /// Index of the text field owning keystrokes in the open dialog
     /// (Tab cycles; 0 for single-field dialogs).
     dialog_field: usize,
@@ -339,6 +350,11 @@ const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+/// `pane.link.resolve` hover debounce — the 120 ms of
+/// `PaneTerminal.tsx` `onLinkPointerMove` (issue #751). Checked on the
+/// poll cadence, so the effective latency is debounce + up to one tick.
+const LINK_RESOLVE_DEBOUNCE: Duration = Duration::from_millis(120);
 /// Forensics heartbeat cadence — the TS `HEARTBEAT_MS` (250 ms).
 const FORENSICS_HEARTBEAT: Duration = Duration::from_millis(forensics::HEARTBEAT_MS);
 
@@ -508,6 +524,8 @@ impl AppView {
             dialog_focus: cx.focus_handle(),
             dialog_pending: HashMap::new(),
             dialog_seq: 0,
+            link_resolve_pending: HashMap::new(),
+            link_open_urls: Vec::new(),
             dialog_field: 0,
             pending_refocus: false,
             worktrees: WorktreeIndex::new(),
@@ -620,6 +638,12 @@ impl AppView {
                     .update(cx, |view, cx| {
                         if view.poll_bridge() {
                             cx.notify();
+                        }
+                        // `pane.link.activate` results → OS browser
+                        // (issue #751) — `poll_bridge` has no `cx`, so
+                        // URLs drain here.
+                        for url in view.take_link_urls() {
+                            cx.open_url(&url);
                         }
                     })
                     .is_ok();
@@ -745,6 +769,16 @@ impl AppView {
         if self.poll_bridge() {
             cx.notify();
         }
+        for url in self.take_link_urls() {
+            cx.open_url(&url);
+        }
+    }
+
+    /// Drain pane-link URLs awaiting `App::open_url` — the poll sites
+    /// own the `Context`; `poll_bridge` only collects them (issue
+    /// #751, the TS `window.open(url, "_blank", "noopener,noreferrer")`).
+    pub fn take_link_urls(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.link_open_urls)
     }
 
     /// The sidebar workspace rows as JSON — the parity corpus
@@ -1048,6 +1082,7 @@ impl AppView {
         };
         let mut rpc_index_changed = false;
         let mut plugin_changed = false;
+        let mut link_regions_changed = false;
         for result in rpc_results {
             // Dialog-suite correlation first — a consumed id never
             // reaches the worktree index (its own `pending` map would
@@ -1055,6 +1090,17 @@ impl AppView {
             // request).
             if let Some(request) = self.dialog_pending.remove(&result.id) {
                 self.handle_dialog_result(request, result);
+                continue;
+            }
+            // Pane-link correlation (issue #751): `lnk-res-` results
+            // install regions on the pane surface, `lnk-act-` results
+            // queue the URL for the poll caller's `open_url`. Failures
+            // are the designed inert fallback — `lnk-` ids never reach
+            // `machine_errors`.
+            if result.id.starts_with(LINK_RESOLVE_PREFIX)
+                || result.id.starts_with(LINK_ACTIVATE_PREFIX)
+            {
+                link_regions_changed |= self.handle_link_rpc_result(&result);
                 continue;
             }
             // Only `ok` results feed the worktree cache — failures are
@@ -1108,6 +1154,9 @@ impl AppView {
         // Engine query replies + egress promotion/flush run on the poll
         // cadence so they are not gated on unrelated frame traffic.
         let io_changed = self.sync_terminal_io();
+        // Pane-link hover probes → debounced `pane.link.resolve` and
+        // region clears (issue #751).
+        let links_changed = self.sync_terminal_links();
         // MemoryHost watchdog — 30 s cadence (its own interval constant).
         // `now_ms` is monotonic uptime from `memory_epoch`, NOT the
         // delta since the last tick: the watchdog's slope/baseline math
@@ -1141,8 +1190,13 @@ impl AppView {
         // Forensics frame-due (issue #715): any bridge/poll-driven
         // change requests a repaint — `note_render` measures how long
         // the due sat before the frame turned (`frame_stall` evidence).
-        let repaint_needed =
-            changed || repaint || io_changed || plugin_changed || notices_changed;
+        let repaint_needed = changed
+            || repaint
+            || io_changed
+            || plugin_changed
+            || notices_changed
+            || links_changed
+            || link_regions_changed;
         if repaint_needed {
             self.forensics.lock().unwrap().note_frame_due();
         }
@@ -1349,6 +1403,98 @@ impl AppView {
             }
         }
         changed
+    }
+
+    /// Pane-link hover sync (issue #751): fire the debounced
+    /// `pane.link.resolve` once a probe cell has been stable for
+    /// [`LINK_RESOLVE_DEBOUNCE`] (the TS 120 ms `setTimeout`), and clear
+    /// installed regions when the probe goes away — pointer leave or a
+    /// resolve that found nothing (the `rpc_result` path clears via
+    /// `set_link_regions([])`). Returns true when a repaint is needed:
+    /// region changes drive the pointer-cursor affordance.
+    /// `pub` + `#[doc(hidden)]` like `sync_terminal_colors` — fixture
+    /// mounts never reach it through `poll_bridge` (which is live-only),
+    /// so tests drive it directly.
+    #[doc(hidden)]
+    pub fn sync_terminal_links(&mut self) -> bool {
+        let mut changed = false;
+        for (key, t) in &self.terminals {
+            let mut io = t.io.borrow_mut();
+            match io.link_probe {
+                None => {
+                    // `clearLinkHover` — drop installed regions so the
+                    // pointer cursor and press suppression both end.
+                    if io.link_regions_active {
+                        io.link_regions_active = false;
+                        let _ = t.surface.borrow_mut().set_link_regions(Vec::new());
+                        changed = true;
+                    }
+                }
+                Some(probe) => {
+                    if !probe.sent && probe.since.elapsed() >= LINK_RESOLVE_DEBOUNCE {
+                        let id = format!(
+                            "{}{}",
+                            LINK_RESOLVE_PREFIX,
+                            crate::pane_terminal::herdr_ui_rpc_id()
+                        );
+                        t.link.pane_link_resolve(&id, probe.col, probe.row);
+                        io.link_probe = Some(LinkProbe { sent: true, ..probe });
+                        self.link_resolve_pending
+                            .insert(id, (key.clone(), probe.col, probe.row));
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    /// Route one `rpc_result` for the pane-link ids (issue #751) —
+    /// called from `poll_bridge`'s drain for `lnk-res-`/`lnk-act-`
+    /// prefixed ids and directly by the `inject_link_result` test hook
+    /// (fixture mounts have no bridge drain). Returns true when link
+    /// regions changed and a repaint is needed (the pointer-cursor
+    /// affordance reads them at render).
+    fn handle_link_rpc_result(
+        &mut self,
+        result: &crate::bridge_host::RpcResultFrame,
+    ) -> bool {
+        if let Some((key, col, row)) = self.link_resolve_pending.remove(&result.id) {
+            if !result.ok {
+                return false;
+            }
+            let Some(payload) = result.result.as_ref() else {
+                return false;
+            };
+            // Staleness guard — the TS `link.token` check: regions only
+            // install while the probe cell that asked is still current.
+            let current = self.terminals.get(&key).is_some_and(|t| {
+                t.io.borrow()
+                    .link_probe
+                    .is_some_and(|p| p.col == col && p.row == row && p.sent)
+            });
+            let Some(t) = current.then(|| self.terminals.get(&key)).flatten() else {
+                return false;
+            };
+            let regions = parse_link_regions(payload);
+            t.io.borrow_mut().link_regions_active = !regions.is_empty();
+            let _ = t.surface.borrow_mut().set_link_regions(regions);
+            return true;
+        }
+        if result.id.starts_with(LINK_ACTIVATE_PREFIX) && result.ok {
+            // TS `onLinkPointerUp` → `window.open(url)`; the URL is
+            // queued for the poll caller which owns the `Context`.
+            if let Some(url) = result
+                .result
+                .as_ref()
+                .and_then(|r| r.get("url"))
+                .and_then(Value::as_str)
+            {
+                if !url.is_empty() {
+                    self.link_open_urls.push(url.to_string());
+                }
+            }
+        }
+        false
     }
 
     /// Mount/detach/subscribe pane terminals to match the current
@@ -1857,6 +2003,55 @@ impl AppView {
     ) -> Option<terminal_surface::SurfaceColors> {
         let key = terminal_key(machine, pane_id);
         self.terminals.get(&key).map(|t| t.colors.clone())
+    }
+
+    /// Whether resolved pane-link regions are installed on one pane's
+    /// surface — the pointer-cursor/press-suppression state (issue
+    /// #751). `false` when unmounted.
+    #[doc(hidden)]
+    pub fn terminal_link_hover_active(&self, machine: &str, pane_id: &str) -> bool {
+        let key = terminal_key(machine, pane_id);
+        self.terminals
+            .get(&key)
+            .is_some_and(|t| t.surface.borrow().link_hover_active())
+    }
+
+    /// Test hook — feed a pane-link hover probe into the pane's
+    /// debounce state (issue #751): the `on_link_probe` handler's data
+    /// path without synthesizing pointer events.
+    #[doc(hidden)]
+    pub fn inject_link_probe(
+        &mut self,
+        machine: &str,
+        pane_id: &str,
+        cell: Option<(i64, i64)>,
+    ) {
+        let key = terminal_key(machine, pane_id);
+        if let Some(t) = self.terminals.get(&key) {
+            t.io.borrow_mut().set_link_probe(cell);
+        }
+    }
+
+    /// Test hook — feed one `rpc_result` through the pane-link routing
+    /// (fixture mounts have no bridge drain), the
+    /// `inject_dialog_result` counterpart (issue #751).
+    #[doc(hidden)]
+    pub fn inject_link_result(
+        &mut self,
+        id: &str,
+        ok: bool,
+        result: Option<serde_json::Value>,
+        cx: &mut Context<Self>,
+    ) {
+        let frame = crate::bridge_host::RpcResultFrame {
+            id: id.to_string(),
+            machine: String::new(),
+            ok,
+            result,
+            error: None,
+        };
+        self.handle_link_rpc_result(&frame);
+        cx.notify();
     }
 
     /// Record a `terminal_closed` for one pane and rebuild — the
@@ -6071,6 +6266,27 @@ fn palette_for(appearance: WindowAppearance, override_mode: AppearanceMode) -> P
 /// `"{machine}:{pane_id}"` — pane ids are only unique per machine.
 fn terminal_key(machine: &str, pane_id: &str) -> String {
     format!("{machine}:{pane_id}")
+}
+
+/// `pane.link.resolve` result payload → surface regions (issue #751) —
+/// tolerant like the codec boundary: a missing/misshapen `regions`
+/// array resolves to "no link" rather than an error.
+fn parse_link_regions(payload: &Value) -> Vec<LinkRegion> {
+    payload
+        .get("regions")
+        .and_then(Value::as_array)
+        .map(|rs| {
+            rs.iter()
+                .filter_map(|r| {
+                    Some(LinkRegion {
+                        row: r.get("row")?.as_i64()?,
+                        start_col: r.get("start_col")?.as_i64()?,
+                        end_col: r.get("end_col")?.as_i64()?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The palette inputs [`surface_colors`] reads — memo key for

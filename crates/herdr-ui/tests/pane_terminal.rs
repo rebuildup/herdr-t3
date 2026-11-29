@@ -822,3 +822,291 @@ fn font_probe_is_cached_across_painted_frames() {
     let after = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
     assert_eq!(after, changed, "the new probe is cached too");
 }
+
+/* ---------------- issue #751: pane links ---------------------------- */
+
+fn rpc_method<'a>(frames: &'a [Value], method: &str) -> Option<&'a Value> {
+    frames
+        .iter()
+        .find(|f| f.get("method").and_then(Value::as_str) == Some(method))
+}
+
+#[test]
+fn link_probe_debounces_into_resolve_rpc() {
+    // TS `onLinkPointerMove`: the hover cell is debounced 120 ms, then
+    // `pane.link.resolve` goes out with `{pane_id, col, viewport_row}`.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+    });
+    // Inside the debounce window nothing is sent.
+    view.update(&mut vcx.cx, |v, _| {
+        assert!(!v.sync_terminal_links());
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(rpc_method(&v.terminal_frames("local", "w1:p1"), "pane.link.resolve").is_none());
+    });
+
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let rpc = rpc_method(&frames, "pane.link.resolve").expect("resolve rpc");
+        assert_eq!(rpc.get("type").and_then(Value::as_str), Some("rpc"));
+        let id = rpc.get("id").and_then(Value::as_str).unwrap();
+        assert!(id.starts_with("lnk-res-"), "id {id}");
+        let params = rpc.get("params").unwrap();
+        assert_eq!(params.get("pane_id").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(params.get("col").and_then(Value::as_i64), Some(4));
+        assert_eq!(params.get("viewport_row").and_then(Value::as_i64), Some(2));
+    });
+
+    // A repeat probe on the same cell must not re-resolve (the TS
+    // `link.cell` early-return + `sent` latch).
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+        let _ = v.sync_terminal_links();
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        let resolves = v
+            .terminal_frames("local", "w1:p1")
+            .iter()
+            .filter(|f| f.get("method").and_then(Value::as_str) == Some("pane.link.resolve"))
+            .count();
+        assert_eq!(resolves, 1);
+    });
+}
+
+#[test]
+fn link_resolve_result_installs_regions_and_leave_clears() {
+    // `pane.link.resolve` result → surface regions → pointer cursor +
+    // press suppression; probe `None` (pointer leave) clears them —
+    // the TS `setLinkHover`/`clearLinkHover` pair.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    let id = view.read_with(&vcx.cx, |v, _| {
+        rpc_method(&v.terminal_frames("local", "w1:p1"), "pane.link.resolve")
+            .and_then(|f| f.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    let id = id.expect("resolve request id");
+
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(
+            &id,
+            true,
+            Some(json!({
+                "regions": [{"row": 1, "start_col": 0, "end_col": 9}]
+            })),
+            cx,
+        );
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.terminal_link_hover_active("local", "w1:p1"));
+    });
+
+    // Pointer leave → probe None → next sync clears the regions.
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", None);
+        let _ = v.sync_terminal_links();
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.terminal_link_hover_active("local", "w1:p1"));
+    });
+
+    // An empty `regions` result also clears (resolve found no link).
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((7, 3)));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    let id2 = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_frames("local", "w1:p1")
+            .iter()
+            .filter(|f| f.get("method").and_then(Value::as_str) == Some("pane.link.resolve"))
+            .filter_map(|f| f.get("id").and_then(Value::as_str).map(str::to_string))
+            .last()
+    });
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(&id2.unwrap(), true, Some(json!({"regions": []})), cx);
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.terminal_link_hover_active("local", "w1:p1"));
+    });
+}
+
+#[test]
+fn stale_resolve_result_is_dropped() {
+    // The TS `link.token` guard: a resolve answer that lands after the
+    // pointer moved to another cell must not install regions.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    let id = view.read_with(&vcx.cx, |v, _| {
+        rpc_method(&v.terminal_frames("local", "w1:p1"), "pane.link.resolve")
+            .and_then(|f| f.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    // Pointer moved on before the answer arrived.
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((8, 4)));
+    });
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(
+            &id.unwrap(),
+            true,
+            Some(json!({"regions": [{"row": 1, "start_col": 0, "end_col": 9}]})),
+            cx,
+        );
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.terminal_link_hover_active("local", "w1:p1"));
+    });
+}
+
+#[test]
+fn link_gesture_sends_focus_and_activate() {
+    // End-to-end gesture on the real surface: regions installed →
+    // press emits `LinkPress` → `pane.focus` rpc + operator intent;
+    // release on the same cell emits `LinkActivate` →
+    // `pane.link.activate` rpc; the result's `url` queues for
+    // `open_url` (drained by `take_link_urls`, the `cx`-owning caller).
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    // Region over viewport row 1, cols 0-9.
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .set_link_regions(vec![terminal_surface::LinkRegion {
+                row: 1,
+                start_col: 0,
+                end_col: 9,
+            }])
+            .expect("set_link_regions");
+    });
+    let (cw, ch) = entity.read_with(&vcx.cx, |tv, _| {
+        let s = tv.surface();
+        let s = s.borrow();
+        let m = s.metrics().expect("surface measured");
+        (m.cell_w, m.cell_h)
+    });
+    // Cell (2,1) in client coords.
+    let (x, y) = (2.0 * cw + 1.0, ch + 1.0);
+
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .pointer_down(
+                &terminal_surface::PointerInput {
+                    button: 0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: x,
+                    client_y: y,
+                    at: 1000.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("pointer_down");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        assert!(
+            rpc_method(&frames, "pane.focus").is_some(),
+            "link press must focus the pane (TS pane.focus rpc)"
+        );
+        assert!(rpc_method(&frames, "pane.link.activate").is_none());
+    });
+
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .pointer_up(
+                &terminal_surface::PointerInput {
+                    button: 0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: x,
+                    client_y: y,
+                    at: 1100.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("pointer_up");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    let act_id = view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let rpc = rpc_method(&frames, "pane.link.activate").expect("activate rpc");
+        assert!(rpc
+            .get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| id.starts_with("lnk-act-")));
+        let params = rpc.get("params").unwrap();
+        assert_eq!(params.get("pane_id").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(params.get("col").and_then(Value::as_i64), Some(2));
+        assert_eq!(params.get("viewport_row").and_then(Value::as_i64), Some(1));
+        rpc.get("id").and_then(Value::as_str).map(str::to_string)
+    });
+
+    // The activate result's `url` queues for the OS browser open.
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(
+            &act_id.unwrap(),
+            true,
+            Some(json!({"url": "https://example.com/x", "handled": true})),
+            cx,
+        );
+    });
+    view.update(&mut vcx.cx, |v, _| {
+        assert_eq!(v.take_link_urls(), vec!["https://example.com/x".to_string()]);
+    });
+}
