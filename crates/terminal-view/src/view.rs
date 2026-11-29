@@ -20,7 +20,7 @@ use gpui::{
     canvas, div, point, px, size, App, Bounds, ClipboardItem, Context, ElementInputHandler,
     FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
-    ScrollDelta, ScrollWheelEvent, Styled, UTF16Selection, Window,
+    ScrollDelta, ScrollWheelEvent, StatefulInteractiveElement, Styled, UTF16Selection, Window,
 };
 use terminal_core::GhosttyPixels;
 use terminal_render::data_plane::HistoryFetch;
@@ -377,6 +377,33 @@ impl TerminalView {
         self.blink_task = None;
     }
 
+    /// The badge's convenience action (issue #686 — the `sendEnter`
+    /// port of `PaneTerminal.tsx`): Enter is what the reported prompts
+    /// expect (Vim hit-enter, less `--More--`). It is a real keystroke
+    /// through `key_down`/`key_up` — the exact path a typed Enter
+    /// takes, so keyboard modes apply and the emitted bytes leave as
+    /// the same `Input` host action a keystroke produces. Hosts route
+    /// that action through their attach-egress gate, so an observe
+    /// pane promotes into the operator role exactly like typing
+    /// (issue #584 contract preserved).
+    fn send_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let composing = self.surface.borrow().composition_active();
+        let keystroke = gpui::Keystroke {
+            modifiers: gpui::Modifiers::default(),
+            key: "enter".to_string(),
+            key_char: None,
+        };
+        let input = key_input(&keystroke, false, composing);
+        self.run_op(
+            |s| {
+                s.key_down(&input)?;
+                s.key_up(&input)
+            },
+            window,
+            cx,
+        );
+    }
+
     /// The `SurfaceRect` the core expects — element origin in window px.
     fn surface_rect(&self) -> SurfaceRect {
         let b = *self.bounds_cell.borrow();
@@ -488,6 +515,19 @@ impl Render for TerminalView {
         // host output queued by the last prepaint tick — dispatch now
         // that we have entity context for callbacks/notify
         self.pump_output(window, cx);
+
+        // The input-wait badge state (issue #686): the surface refreshes
+        // it after every attach write / grid measure; the badge quotes
+        // the program's own prompt verbatim like the TS host.
+        let (awaiting_prompt, badge_fg, badge_bg) = {
+            let s = self.surface.borrow();
+            let colors = s.colors();
+            (
+                s.awaiting_prompt().map(str::to_string),
+                colors.foreground.clone(),
+                colors.background.clone(),
+            )
+        };
 
         let surface_rc = Rc::clone(&self.surface);
         let images_rc = self.surface.borrow().images();
@@ -698,6 +738,79 @@ impl Render for TerminalView {
                     .font_family(font)
                     .text_color(color)
                     .child(text),
+            );
+        }
+
+        // Input-wait badge (issue #686 — the `awaitingPrompt` overlay
+        // of `PaneTerminal.tsx`): top edge, not bottom — the prompt
+        // itself lives on the screen's bottom rows, so a bottom overlay
+        // would cover the very text the badge exists to make visible.
+        // The pill occludes the mouse so a click on it never reaches
+        // the terminal's pointer reporting underneath.
+        if let Some(prompt) = awaiting_prompt {
+            let fg = crate::style::parse_color(&badge_fg)
+                .unwrap_or_else(|| gpui::rgb(0xeeeeee).into());
+            let bg = crate::style::parse_color(&badge_bg)
+                .unwrap_or_else(|| gpui::rgb(0x101010).into());
+            let border = fg.opacity(0.25);
+            let label = fg.opacity(0.65);
+            root = root.child(
+                div()
+                    .absolute()
+                    .top(px(8.0))
+                    .left(px(0.0))
+                    .right(px(0.0))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .id("terminal.awaiting-input")
+                            .debug_selector(|| "terminal.awaiting-input".to_string())
+                            .occlude()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .max_w(px(560.0))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(border)
+                            .bg(bg)
+                            .px(px(10.0))
+                            .py(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(label)
+                                    .child("Program is waiting for input — "),
+                            )
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(fg)
+                                    .truncate()
+                                    .child(prompt),
+                            )
+                            .child(
+                                div()
+                                    .id("terminal.awaiting-enter")
+                                    .debug_selector(|| "terminal.awaiting-enter".to_string())
+                                    .flex_none()
+                                    .px(px(8.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .bg(fg.opacity(0.12))
+                                    .text_size(px(11.0))
+                                    .text_color(fg)
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(fg.opacity(0.22)))
+                                    .child("Send Enter")
+                                    .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, window, cx| {
+                                        view.send_enter(window, cx);
+                                    })),
+                            ),
+                    ),
             );
         }
         root
