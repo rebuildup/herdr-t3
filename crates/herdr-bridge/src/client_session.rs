@@ -1017,12 +1017,20 @@ impl SessionHub {
 
     /// Whether `pane_id` on `machine` holds the operator role.
     pub fn pane_is_operator(&self, machine: &str, pane_id: &str) -> bool {
-        self.ctx
+        // Clone the session out from under the hub lock before calling
+        // into it — session methods take the session's own locks, and
+        // holding HubInner across that call deadlocks against attach
+        // actors that hold those locks while sending through the hub
+        // (observe_and_flush -> HubInner).
+        let session = self
+            .ctx
             .inner
             .lock()
             .unwrap()
             .sessions
             .get(machine)
+            .cloned();
+        session
             .map(|s| s.is_operator(pane_id))
             .unwrap_or(false)
     }
@@ -1031,12 +1039,15 @@ impl SessionHub {
     /// writable `AttachTerminal` mode — the host's `AttachEgress`
     /// `writable` probe (issue #584).
     pub fn pane_writable(&self, machine: &str, pane_id: &str) -> bool {
-        self.ctx
+        let session = self
+            .ctx
             .inner
             .lock()
             .unwrap()
             .sessions
             .get(machine)
+            .cloned();
+        session
             .map(|s| s.is_writable(pane_id))
             .unwrap_or(false)
     }
