@@ -69,6 +69,14 @@ pub struct SurfaceHandlers {
     /// link press released on the same cell — the host sends
     /// `pane.link.activate` (and opens the returned URL).
     pub on_link_activate: Option<Rc<dyn Fn(i64, i64)>>,
+    /// raw paste text for the host's mode-aware paste channel (issue
+    /// #434 — the TS `onPasteText` → herdr `pane.send_input` path).
+    /// The attach stream carries no DECSET state, so the engine can
+    /// never know the pane's bracketed-paste mode; newline-bearing
+    /// `insertText` (a clipboard paste — typed Enter is a keystroke and
+    /// IME commits arrive marked) is handed here as text instead of
+    /// engine-encoded attach bytes.
+    pub on_paste_text: Option<Rc<dyn Fn(&str)>>,
 }
 
 /// Mount-time configuration.
@@ -1065,6 +1073,22 @@ impl gpui::EntityInputHandler for TerminalView {
             return;
         }
         let had_marked = self.ime_view.text.is_some();
+        // Issue #434: newline-bearing insertText can only be a clipboard
+        // paste — Enter arrives as a keystroke and IME commits come
+        // through `composition_end`. Route the raw text through the
+        // host's paste channel so the server wraps it in bracketed-paste
+        // markers iff the pane enabled mode 2004 (the attach stream
+        // carries no mode state for the engine to encode from).
+        if !had_marked
+            && (text.contains('\n') || text.contains('\r'))
+            && self.handlers.on_paste_text.is_some()
+        {
+            if let Some(cb) = self.handlers.on_paste_text.clone() {
+                cb(text);
+            }
+            cx.notify();
+            return;
+        }
         {
             let mut s = self.surface.borrow_mut();
             if had_marked {

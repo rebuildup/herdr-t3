@@ -171,6 +171,12 @@ pub struct AppView {
     /// `snapshot_seq` at the moment `pending_refocus` armed; the live
     /// gate holds until a newer snapshot lands.
     armed_snapshot_seq: u64,
+    /// Whether the armed handoff must wait for a snapshot newer than
+    /// `armed_snapshot_seq` (issue #435). `false` resolves against the
+    /// current snapshot — for re-selecting a target herdr already
+    /// focuses, where the focus RPC produces no state change and no new
+    /// snapshot would ever arrive.
+    refocus_await_snapshot: bool,
     sidebar_scroll: ScrollHandle,
     _appearance_sub: Option<Subscription>,
     /// Mounted pane terminals, keyed `"{machine}:{pane_id}"` (issue
@@ -570,6 +576,7 @@ impl AppView {
             declared_machine: None,
             snapshot_seq: 0,
             armed_snapshot_seq: 0,
+            refocus_await_snapshot: true,
             sidebar_scroll: ScrollHandle::new(),
             _appearance_sub: None,
             terminals: HashMap::new(),
@@ -2512,8 +2519,7 @@ impl AppView {
                 self.plugin_args_active = None;
                 // Hand typing back to the pane terminal like a dialog
                 // close does — deferred so the mounted view is found.
-                self.pending_refocus = true;
-                self.armed_snapshot_seq = self.snapshot_seq;
+                self.arm_refocus(true);
                 self.refocus_top(window);
             }
             "enter" => {
@@ -2774,6 +2780,10 @@ impl AppView {
             "tab.create",
             serde_json::json!({ "workspace_id": workspace_id, "focus": true }),
         );
+        // TS `requestFocusHandoff` on New tab — the pushed snapshot
+        // marks the new pane focused; hand window focus to it (issue
+        // #435).
+        self.arm_refocus(true);
         cx.notify();
     }
 
@@ -2821,6 +2831,11 @@ impl AppView {
             let fh = t.view.read(cx).focus_handle();
             window.focus(&fh);
         }
+        // TS `AgentRow` always pairs the focus RPCs with
+        // `requestFocusHandoff` — arm the deferred pass so a pane that
+        // is not mounted yet still receives window focus once the
+        // pushed snapshot lands (issue #435).
+        self.arm_refocus(true);
     }
 
     /* ------------------------ hover cards (#754) ----------------------- */
@@ -3203,8 +3218,7 @@ impl AppView {
         self.goto_open = false;
         // `focusPaneTerminal()` after every jump (GotoDialog.tsx) —
         // deferred like the palette `refocusPane` rows.
-        self.pending_refocus = true;
-        self.armed_snapshot_seq = self.snapshot_seq;
+        self.arm_refocus(true);
         self.refocus_top(window);
         cx.notify();
     }
@@ -3369,6 +3383,10 @@ impl AppView {
         if let Some(ws) = workspace {
             self.select_workspace(machine, ws, cx);
         }
+        // Machine selection navigates to the machine's focused
+        // workspace — the TS route change requests the same handoff
+        // (issue #435).
+        self.arm_refocus(true);
     }
 
     /// Run one palette row — the `run` closures of CommandMenu.tsx.
@@ -3400,7 +3418,15 @@ impl AppView {
             PaletteCommand::SelectWorkspace {
                 machine,
                 workspace_id,
-            } => self.select_workspace(machine.clone(), workspace_id.clone(), cx),
+            } => {
+                // TS reaches the handoff through the route change; arm
+                // it directly here. Re-selecting the shown workspace
+                // resolves immediately — herdr's focus does not move.
+                let already = self.selected_machine == *machine
+                    && self.selected_workspace.as_deref() == Some(workspace_id.as_str());
+                self.select_workspace(machine.clone(), workspace_id.clone(), cx);
+                self.arm_refocus(!already);
+            }
             PaletteCommand::SelectMachine { machine } => {
                 self.select_machine_target(machine.clone(), cx)
             }
@@ -3413,6 +3439,7 @@ impl AppView {
                 // `newWorkspace` navigates to the default route — the
                 // herdr-focused workspace shows again.
                 self.selected_workspace = None;
+                self.arm_refocus(true);
             }
             PaletteCommand::NewTab { workspace_id } => {
                 if !workspace_id.is_empty() {
@@ -3578,8 +3605,7 @@ impl AppView {
         // snapshot marks the new focused pane first — the render pass
         // retries until that pane's terminal is mounted (issue #657).
         if action.refocus_pane {
-            self.pending_refocus = true;
-            self.armed_snapshot_seq = self.snapshot_seq;
+            self.arm_refocus(true);
         }
         self.refocus_top(window);
         cx.notify();
@@ -3812,6 +3838,7 @@ impl AppView {
                     serde_json::json!({ "focus": true }),
                 );
                 self.selected_workspace = None;
+                self.arm_refocus(true);
             }
             ContextMenuAction::FocusWorkspace {
                 machine,
@@ -3820,8 +3847,7 @@ impl AppView {
                 self.select_workspace(machine, workspace_id, cx);
                 // `requestFocusHandoff` — defer terminal focus like the
                 // go-to jump does (issue #657 mechanics).
-                self.pending_refocus = true;
-                self.armed_snapshot_seq = self.snapshot_seq;
+                self.arm_refocus(true);
             }
             ContextMenuAction::RenameWorkspace {
                 machine,
@@ -3854,8 +3880,7 @@ impl AppView {
                 );
                 // `requestFocusHandoff` — the focused pane's terminal
                 // takes window focus once the pushed snapshot lands.
-                self.pending_refocus = true;
-                self.armed_snapshot_seq = self.snapshot_seq;
+                self.arm_refocus(true);
             }
             ContextMenuAction::RenameTab {
                 machine,
@@ -7035,6 +7060,19 @@ impl Render for AppView {
 }
 
 impl AppView {
+    /// Arm the deferred pane-terminal focus handoff (issues #435/#657
+    /// mechanics — the GPUI `requestFocusHandoff`/`focusPaneTerminal`
+    /// analogue). `await_snapshot` waits for a pushed snapshot newer
+    /// than the current one so the focus RPC's result lands first;
+    /// `false` resolves against the current snapshot, for re-selecting
+    /// a target herdr already focuses (no state change → no new
+    /// snapshot → the wait would never end).
+    fn arm_refocus(&mut self, await_snapshot: bool) {
+        self.pending_refocus = true;
+        self.armed_snapshot_seq = self.snapshot_seq;
+        self.refocus_await_snapshot = await_snapshot;
+    }
+
     /// The deferred `focusPaneTerminal` pass (issue #657): while
     /// `pending_refocus` is set, focus the mounted [`TerminalView`] of
     /// the canvas pane herdr currently marks focused. Retries each
@@ -7067,7 +7105,12 @@ impl AppView {
         // the unmount drop window focus to `None` and every chord
         // dead-ends (issue #684). Fixture mounts have no snapshot
         // stream; the gate is live-only.
-        if matches!(self.data, DataSource::Live(_)) && self.snapshot_seq == self.armed_snapshot_seq
+        // `refocus_await_snapshot == false` arms (issue #435: re-selecting
+        // the already-focused target) resolve against the current
+        // snapshot — herdr pushes nothing for a no-op focus change.
+        if matches!(self.data, DataSource::Live(_))
+            && self.refocus_await_snapshot
+            && self.snapshot_seq == self.armed_snapshot_seq
         {
             return;
         }
@@ -7517,7 +7560,15 @@ impl AppView {
                     .child(meta),
             );
         el = el.on_click(cx.listener(move |view, _ev, _win, cx| {
+            // Issue #435: the TS row pairs `selectWorkspace` with
+            // `requestFocusHandoff` — arm the deferred pass so the
+            // herdr-focused pane's terminal takes window focus. A
+            // re-click of the shown workspace resolves immediately:
+            // `workspace.focus` is a no-op and pushes no snapshot.
+            let already = view.selected_machine == machine
+                && view.selected_workspace.as_deref() == Some(ws_id.as_str());
             view.select_workspace(machine.clone(), ws_id.clone(), cx);
+            view.arm_refocus(!already);
         }));
         // Right-click opens the workspace context menu (issue #748) —
         // Focus/Rename/New workspace here/Copy ID/Close per
@@ -8047,6 +8098,7 @@ impl AppView {
             let tab_id = tab.tab_id.clone();
             let tab_id_rc = tab_id.clone();
             let selected = tab.selected;
+            let tab_selected = selected;
             let title = tab.title.clone();
             let agent = tab.agent_status.clone();
             let hover_bg = p.accent;
@@ -8134,7 +8186,12 @@ impl AppView {
                 })
                 .child(close_button)
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    // Issue #435: the TS tab pill pairs `tab.focus`
+                    // with `requestFocusHandoff` — including re-clicks
+                    // of the selected tab, which resolve against the
+                    // current snapshot (no focus change, no push).
                     view.focus_tab(tab_id.clone(), cx);
+                    view.arm_refocus(!tab_selected);
                 }))
                 // Right-click opens the tab context menu (issue
                 // #748) — Focus/Rename/Move/Close per `TabStrip.tsx`.
@@ -8316,6 +8373,7 @@ impl AppView {
         let state_text = pane_state_text(pane);
         let border = if focused { p.ring } else { p.border };
         let pane_for_click = pane_id.clone();
+        let pane_already_focused = focused;
         let hover_border = p.input;
         // "Take over terminal" (issue #644): the TS banner offers it only
         // when the close reason names another attached client.
@@ -8547,6 +8605,10 @@ impl AppView {
                     })
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.focus_pane(pane_for_click.clone(), cx);
+                        // Issue #435: `pane.focus` on an already-focused
+                        // pane pushes no snapshot — resolve the handoff
+                        // against the current one instead of waiting.
+                        view.arm_refocus(!pane_already_focused);
                     }))
                     // Pane drag-swap drop target (issue #749) — the
                     // TS `dnd.dropTarget` ring + `onDrop` →
