@@ -69,21 +69,34 @@ pub fn code_for_key(key: &str) -> String {
     key.to_string()
 }
 
+/// The DOM `event.key` a keystroke carries. GPUI's `key_char` is the
+/// text the key would *insert* — for named keys that is a control
+/// character (`"\n"` for enter, `"\t"` for tab on macOS), which must not
+/// stand in for `event.key`: DOM reports `"Enter"`/`"Tab"` there. A
+/// single-char `key` takes the surface's `bypasses_key_encoder` path and
+/// reaches the pane through `insertText` as a raw LF — Enter then sends
+/// `0x0A` instead of the encoder's `0x0D`, which raw-key readers (e.g.
+/// claude's trust dialog) ignore. Printable `key_char`s (space, shifted
+/// letters, IME-produced characters) still win, matching DOM `event.key`.
+fn dom_key(keystroke: &Keystroke) -> String {
+    let named = keystroke.key.chars().count() != 1;
+    match &keystroke.key_char {
+        Some(c) if !(named && c.chars().all(|ch| ch.is_control())) => c.clone(),
+        _ => keystroke.key.clone(),
+    }
+}
+
 /// Keystroke → [`KeyInput`]. `is_held` maps to DOM `repeat` (GPUI
 /// re-fires `KeyDownEvent` with `is_held` during auto-repeat);
 /// `is_composing` is the view's composition state — GPUI has no
 /// per-event composing flag, so the marked-text tracker supplies it.
-/// `key` prefers `key_char` (the would-be-typed character, e.g. `ß` for
-/// option-s or `A` for shift-a) falling back to the key name — the same
-/// value DOM `event.key` carries.
+/// `key` is [`dom_key`] — `key_char` for character keys, the key name
+/// for named keys — the same value DOM `event.key` carries.
 pub fn key_input(keystroke: &Keystroke, is_held: bool, is_composing: bool) -> KeyInput {
     let (shift, ctrl, alt, meta) = surface_modifiers(&keystroke.modifiers);
     KeyInput {
         code: code_for_key(&keystroke.key),
-        key: keystroke
-            .key_char
-            .clone()
-            .unwrap_or_else(|| keystroke.key.clone()),
+        key: dom_key(keystroke),
         key_code: 0,
         repeat: is_held,
         shift_key: shift,
@@ -92,6 +105,22 @@ pub fn key_input(keystroke: &Keystroke, is_held: bool, is_composing: bool) -> Ke
         meta_key: meta,
         is_composing,
     }
+}
+
+/// Pane-find chord (issue #750) — the `PaneTerminal.tsx` `onFindKey`
+/// predicate ported to GPUI modifiers: `meta+f` without ctrl/alt, or
+/// `ctrl+shift+f` without meta/alt. Platform-agnostic exactly like the
+/// DOM check — both halves match on every OS (⌘⇧F also fires the meta
+/// branch since shift is unconstrained there). The view swallows the
+/// chord so it never reaches the pty; the shell layer owns the find
+/// bar UI. Keep in sync with `herdr_ui::shortcuts::find_chord`, which
+/// expresses the same predicate over the shell's `Mods` type.
+pub fn is_find_chord(keystroke: &Keystroke) -> bool {
+    if !keystroke.key.eq_ignore_ascii_case("f") || keystroke.modifiers.alt {
+        return false;
+    }
+    let m = &keystroke.modifiers;
+    (m.platform && !m.control) || (m.control && m.shift && !m.platform)
 }
 
 /// GPUI mouse button → DOM `event.button` numbering (0 left, 1 middle,
@@ -179,6 +208,64 @@ mod tests {
         assert_eq!(key_input(&k, false, false).key, "A");
         let k = ks("enter", None);
         assert_eq!(key_input(&k, false, false).key, "enter");
+    }
+
+    #[test]
+    fn named_keys_keep_their_name_over_control_key_char() {
+        // macOS GPUI reports key_char "\n" for enter and "\t" for tab —
+        // DOM `event.key` is "Enter"/"Tab". Taking key_char here would
+        // route the key through the single-char bypass and reach the
+        // pane as a raw LF via insertText instead of the encoder's CR.
+        let k = ks("enter", Some("\n"));
+        let input = key_input(&k, false, false);
+        assert_eq!(input.key, "enter");
+        assert_eq!(input.code, "Enter");
+        let k = ks("tab", Some("\t"));
+        let input = key_input(&k, false, false);
+        assert_eq!(input.key, "tab");
+        assert_eq!(input.code, "Tab");
+        // space's key_char " " is printable — DOM event.key is " " too,
+        // so the bypass/text path must be preserved.
+        let k = ks("space", Some(" "));
+        assert_eq!(key_input(&k, false, false).key, " ");
+    }
+
+    #[test]
+    fn find_chord_matches_ts_predicate() {
+        let chord = |control, alt, shift, platform| Keystroke {
+            modifiers: Modifiers {
+                control,
+                alt,
+                shift,
+                platform,
+                function: false,
+            },
+            key: "f".to_string(),
+            key_char: None,
+        };
+        // meta+f (⌘F), shift unconstrained in this branch
+        assert!(is_find_chord(&chord(false, false, false, true)));
+        assert!(is_find_chord(&chord(false, false, true, true)));
+        // ctrl+shift+f (Ctrl+Shift+F)
+        assert!(is_find_chord(&chord(true, false, true, false)));
+        // rejections: alt held, ctrl without shift, both ctrl+meta,
+        // plain f, wrong key
+        assert!(!is_find_chord(&chord(false, true, false, true)));
+        assert!(!is_find_chord(&chord(true, false, false, false)));
+        assert!(!is_find_chord(&chord(true, false, false, true)));
+        assert!(!is_find_chord(&Keystroke {
+            modifiers: Modifiers::default(),
+            key: "f".to_string(),
+            key_char: None,
+        }));
+        assert!(!is_find_chord(&Keystroke {
+            modifiers: Modifiers {
+                platform: true,
+                ..Modifiers::default()
+            },
+            key: "g".to_string(),
+            key_char: None,
+        }));
     }
 
     #[test]

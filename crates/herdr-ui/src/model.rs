@@ -14,11 +14,15 @@
 //! backend did not advertise lands in `ContentModel::unavailable` and is
 //! rendered as unavailable — never faked.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use protocol_codec::{MachineInfo, PaneInfo, SessionSnapshot, TabInfo, WorkspaceInfo};
 use serde_json::Number;
-use state_projections::{derive_workspace, pane_canvas_view, workspace_title, PaneFrameEmphasis};
+use state_projections::{
+    agent_aux_state_labels, agent_display_name, agent_section, agent_state_label,
+    agent_work_target, collect_agent_entries, compare_agents, derive_workspace,
+    pane_canvas_view, workspace_title, AgentSection, PaneFrameEmphasis, AGENT_SECTIONS,
+};
 
 /* ------------------------- capability constants ------------------------ */
 
@@ -99,6 +103,13 @@ pub struct MachineModel {
     pub tone: StatusTone,
     /// Whether a session snapshot has been delivered for this machine.
     pub has_snapshot: bool,
+    /// Registry fields the settings Connections row + machine dialog
+    /// render (`machine.target`/`session`/`detail`/`version` in the TS
+    /// `MachineRow`/`MachineDialog`).
+    pub target: Option<String>,
+    pub session: Option<String>,
+    pub detail: Option<String>,
+    pub version: Option<String>,
     /// Last bridge-reported error for this machine, if any.
     pub error: Option<String>,
     /// Whether this is the machine the hub routes unqualified frames to.
@@ -111,6 +122,9 @@ pub struct WorkspaceRow {
     pub machine: String,
     pub workspace_id: String,
     pub title: String,
+    /// Resolved Git branch from the worktree index (`worktrees.ts`
+    /// port, issue #657) — `None` while unresolved or non-git.
+    pub branch: Option<String>,
     pub agent_status: Option<String>,
     pub focused: bool,
     pub tab_count: usize,
@@ -176,6 +190,155 @@ pub struct CanvasPane {
     /// takeover only for `attached client` closes, mirroring the TS
     /// `PaneTerminal` banner (issue #644).
     pub closed_reason: Option<String>,
+    /// The source `PaneInfo` — the dialog suite (details/message/copy/
+    /// git) consumes the same fields the TS `findPane` lookup hands to
+    /// `PaneInfo`-typed props (issue #667).
+    pub info: PaneInfo,
+}
+
+/// One agent row in the sidebar Agents shelves — the owned projection
+/// of `state_projections::AgentListEntry` (`collectAgentEntries` +
+/// `agentDisplayName`/`agentWorkTarget`/`agentStateLabel`, the same
+/// functions the TS `AgentRow` consumes). Every field is herdr data;
+/// nothing is fabricated.
+#[derive(Debug, Clone)]
+pub struct AgentRow {
+    /// Machine the agent's session snapshot came from.
+    pub machine: String,
+    pub machine_label: String,
+    /// `agent.workspace_id` (fallback: the resolved workspace record) —
+    /// the click target's `select_workspace` argument.
+    pub workspace_id: Option<String>,
+    pub workspace_title: Option<String>,
+    /// Tab label, only populated by `collectAgentEntries` when the
+    /// workspace has multiple tabs (TS parity).
+    pub tab_label: Option<String>,
+    /// `agent.pane_id` — the `pane.focus` target; `None` rows render
+    /// but cannot be focused.
+    pub pane_id: Option<String>,
+    /// `agentDisplayName` — `display_agent ?? name ?? agent ?? title`.
+    pub name: String,
+    /// The agent record's own `name`, kept only when it differs from
+    /// `name` — the user-given label must stay visible even when a
+    /// display alias leads the row (issue #729: the corpus checks the
+    /// server-reported `name` appears in visible text).
+    pub agent_name: Option<String>,
+    /// `agentWorkTarget` — live pane title first, then the agent
+    /// record's title fields.
+    pub work_target: Option<String>,
+    /// `agent.agent` — the provider kind. The hover card (issue #754)
+    /// uses it for the identity row and the "<kind>:" title-prefix
+    /// strip (`AgentHoverCard.tsx`).
+    pub agent_kind: Option<String>,
+    /// `agentAuxStateLabels` — non-status custom `state_labels`
+    /// entries, deduped, max 2 (hover-card state row suffix).
+    pub aux_labels: Vec<String>,
+    /// `agent.foreground_cwd ?? agent.cwd ?? pane.foreground_cwd ??
+    /// pane.cwd` — the hover card's directory row (`??` keeps empty
+    /// strings, matching the TS chain).
+    pub directory: Option<String>,
+    /// `agentStateLabel` — `state_labels`-aware resolved state label.
+    pub state_label: String,
+    /// Raw herdr `agent_status` — the badge tone source.
+    pub status: Option<String>,
+    pub tone: StatusTone,
+    pub focused: bool,
+    /// Shelf this row sits in (`agentSection` of `agent_status`).
+    pub section: AgentSection,
+}
+
+/// One Agents shelf: a labelled, non-empty section of agent rows in
+/// `AGENT_SECTIONS` order (attention, done, working, idle, snoozed,
+/// settled — the contractual shelf order from `agents.ts`).
+#[derive(Debug, Clone)]
+pub struct AgentShelf {
+    pub section: AgentSection,
+    pub label: &'static str,
+    pub rows: Vec<AgentRow>,
+}
+
+fn agent_section_label(section: AgentSection) -> &'static str {
+    match section {
+        AgentSection::Attention => "Attention",
+        AgentSection::Done => "Done",
+        AgentSection::Working => "Working",
+        AgentSection::Idle => "Idle",
+        AgentSection::Snoozed => "Snoozed",
+        AgentSection::Settled => "Settled",
+    }
+}
+
+/// Agents shelves for the sidebar — `collectAgentEntries` across every
+/// machine with a usable snapshot, sorted by `compareAgents` and
+/// bucketed by the natural `agentSection` mapping. This is the
+/// `partitionAgents` path *without* the organize overlay: the GPUI
+/// shell does not consume the inbox plugin's settle/snooze records
+/// yet, so the Snoozed/Settled shelves stay empty — honest absence,
+/// not a fabricated section (issue #729 remainder).
+fn agent_shelves(
+    machines: &[MachineInfo],
+    snapshots: &HashMap<String, SessionSnapshot>,
+    branches: &HashMap<String, String>,
+) -> Vec<AgentShelf> {
+    // `stale` marks machines whose snapshot is last-known state; here
+    // a machine without a snapshot simply yields no entries inside
+    // `collect_agent_entries`, so the set stays empty.
+    let stale = HashSet::new();
+    let mut entries = collect_agent_entries(machines, snapshots, &stale, branches);
+    entries.sort_by(|a, b| compare_agents(a.agent, b.agent));
+
+    let mut shelves: Vec<AgentShelf> = AGENT_SECTIONS
+        .iter()
+        .map(|&section| AgentShelf {
+            section,
+            label: agent_section_label(section),
+            rows: Vec::new(),
+        })
+        .collect();
+    for entry in entries {
+        let agent = entry.agent;
+        let status = agent.agent_status.clone();
+        let name = agent_display_name(agent);
+        let row = AgentRow {
+            machine: entry.machine.id.clone().unwrap_or_default(),
+            machine_label: entry
+                .machine
+                .label
+                .clone()
+                .unwrap_or_else(|| entry.machine.id.clone().unwrap_or_default()),
+            workspace_id: agent
+                .workspace_id
+                .clone()
+                .or_else(|| entry.workspace.and_then(|w| w.workspace_id.clone())),
+            workspace_title: entry.workspace_title.clone(),
+            tab_label: entry.tab_label.map(str::to_string),
+            pane_id: agent.pane_id.clone(),
+            agent_name: agent
+                .name
+                .clone()
+                .filter(|n| !n.is_empty() && *n != name),
+            name,
+            work_target: agent_work_target(agent, entry.pane),
+            agent_kind: agent.agent.clone(),
+            aux_labels: agent_aux_state_labels(agent),
+            directory: agent
+                .foreground_cwd
+                .clone()
+                .or_else(|| agent.cwd.clone())
+                .or_else(|| entry.pane.and_then(|p| p.foreground_cwd.clone()))
+                .or_else(|| entry.pane.and_then(|p| p.cwd.clone())),
+            state_label: agent_state_label(agent),
+            tone: status_tone(status.as_deref()),
+            status,
+            focused: agent.focused == Some(true),
+            section: agent_section(agent.agent_status.as_deref()),
+        };
+        if let Some(shelf) = shelves.iter_mut().find(|s| s.section == row.section) {
+            shelf.rows.push(row);
+        }
+    }
+    shelves.retain(|s| !s.rows.is_empty());
+    shelves
 }
 
 /// The selected workspace's content: breadcrumb + tab strip + canvas.
@@ -214,6 +377,10 @@ pub struct ShellModel {
     /// Machines known to the bridge but without a usable snapshot —
     /// rendered as unavailable, never silently dropped.
     pub pending_machines: Vec<String>,
+    /// Agents shelves docked at the sidebar bottom (TS
+    /// `WorkspaceSidebar` Agents region, issue #151/#211 port,
+    /// issue #729). Non-empty shelves only, in `AGENT_SECTIONS` order.
+    pub agents: Vec<AgentShelf>,
 }
 
 /* ---------------------------- construction ----------------------------- */
@@ -233,14 +400,15 @@ fn tab_title(tab: &TabInfo) -> String {
     }
 }
 
-/// Sidebar row for one workspace. `branch` is `None` — the worktree
-/// branch index (`useWorkspaceBranch` in the TS shell) is a later
-/// ticket; `workspace_title` falls back to repo/label correctly.
+/// Sidebar row for one workspace. `branch` comes from the worktree
+/// branch index (`useWorkspaceBranch` parity, issue #657);
+/// `workspace_title` falls back to repo/label when unresolved.
 fn workspace_row(
     machine: &str,
     ws: &WorkspaceInfo,
     workspace_id: &str,
     selected: bool,
+    branch: Option<&str>,
 ) -> Option<WorkspaceRow> {
     let id = ws
         .workspace_id
@@ -252,7 +420,8 @@ fn workspace_row(
     Some(WorkspaceRow {
         machine: machine.to_string(),
         workspace_id: id,
-        title: workspace_title(ws, None),
+        title: workspace_title(ws, branch),
+        branch: branch.map(str::to_string),
         agent_status: ws.agent_status.clone(),
         focused: ws.focused == Some(true),
         tab_count: num_usize(ws.tab_count.as_ref()),
@@ -315,6 +484,7 @@ fn canvas_panes(
                 terminal_state: pane_terminal_state(cp.pane),
                 closed: closed.contains_key(&pane_id),
                 closed_reason: closed.get(&pane_id).cloned(),
+                info: cp.pane.clone(),
             }
         })
         .collect()
@@ -329,6 +499,7 @@ fn content_model(
     selected_workspace: Option<&str>,
     advertised: &[String],
     closed: &std::collections::HashMap<String, String>,
+    branches: &HashMap<String, String>,
 ) -> ContentModel {
     let view = derive_workspace(Some(snapshot), selected_workspace);
     let canvas = pane_canvas_view(&view);
@@ -358,7 +529,10 @@ fn content_model(
         machine: machine.to_string(),
         workspace_id: workspace.and_then(|w| w.workspace_id.clone()),
         title: workspace
-            .map(|w| workspace_title(w, None))
+            .map(|w| {
+                let ws_id = w.workspace_id.clone().unwrap_or_default();
+                workspace_title(w, branches.get(&format!("{machine}\n{ws_id}")).map(String::as_str))
+            })
             .unwrap_or_else(|| "workspace".to_string()),
         tabs,
         active_tab_id,
@@ -374,6 +548,8 @@ fn content_model(
 /// the local machine is synthesized by the caller). `selected` is
 /// `(machine, workspace)` — the workspace override applies only to its
 /// own machine.
+/// `branches` is the worktree branch index (`{machine}\n{workspace_id}`
+/// → branch, `worktrees.rs`); pass an empty map when unresolved.
 pub fn build_shell_model(
     machines: &[MachineInfo],
     snapshots: &HashMap<String, SessionSnapshot>,
@@ -382,6 +558,7 @@ pub fn build_shell_model(
     closed_panes: &HashMap<String, std::collections::HashMap<String, String>>,
     selected_machine: &str,
     selected_workspace: Option<&str>,
+    branches: &HashMap<String, String>,
 ) -> ShellModel {
     let mut model = ShellModel {
         selected_machine: selected_machine.to_string(),
@@ -411,6 +588,10 @@ pub fn build_shell_model(
             status: status.clone(),
             tone: status_tone(m.status.as_deref()),
             has_snapshot: snapshot.is_some(),
+            target: m.target.clone(),
+            session: m.session.clone(),
+            detail: m.detail.clone(),
+            version: m.version.clone(),
             error: machine_errors.get(&id).cloned(),
             is_local: id == "local",
         };
@@ -421,7 +602,8 @@ pub fn build_shell_model(
                 let ws_id = ws.workspace_id.clone().unwrap_or_default();
                 let selected = id == selected_machine
                     && selected_workspace.map(|s| s == ws_id).unwrap_or(false);
-                if let Some(row) = workspace_row(&id, ws, &ws_id, selected) {
+                let branch = branches.get(&format!("{id}\n{ws_id}"));
+                if let Some(row) = workspace_row(&id, ws, &ws_id, selected, branch.map(String::as_str)) {
                     workspaces.push(row);
                 }
             }
@@ -438,6 +620,11 @@ pub fn build_shell_model(
         }
     }
 
+    // Agents shelves — every agent across machines with a usable
+    // snapshot (TS hides the region only while searching / on stale
+    // machines; machines without snapshots contribute no entries).
+    model.agents = agent_shelves(machines, snapshots, branches);
+
     // Content area: selected machine only.
     let empty_closed = std::collections::HashMap::new();
     if let Some(snap) = snapshots.get(selected_machine) {
@@ -448,6 +635,7 @@ pub fn build_shell_model(
             selected_workspace,
             &advertised_for(selected_machine),
             closed,
+            branches,
         ));
     }
 

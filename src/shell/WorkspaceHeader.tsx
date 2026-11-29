@@ -11,6 +11,7 @@ import {
   CalendarClockIcon,
   Columns2,
   EllipsisIcon,
+  Focus,
   FolderGit2Icon,
   FolderKanbanIcon,
   GaugeIcon,
@@ -330,7 +331,7 @@ export function WorkspaceHeader() {
                 <SquareSplitHorizontalIcon /> Swap pane
               </DropdownMenuItem>
               <DropdownMenuItem onClick={paneAct(focusNextPane)} disabled={paneCount < 2}>
-                <Columns2 /> Focus next pane
+                <Focus /> Focus next pane
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={paneAct(

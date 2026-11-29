@@ -409,6 +409,39 @@ const PIECES: ContractPiece[] = [
     },
   },
   {
+    id: "gpui-product-path-bounds",
+    description: "GPUI product-path waste/bounds (issue #688): terminal frames skip rebuild_model, render borrows the model, MemoryHost tick uses absolute uptime, detach unregisters probes/shedders + caps detached_outboxes, TerminalSurface dispose releases the data plane, ScheduleFrame coalesces, HistoryPageStore 8 MiB bound is product-path tested",
+    verify: () => [
+      ...sourceHas("crates/herdr-ui/src/app_view.rs", [
+        /DETACHED_OUTBOX_MAX/,
+        /unregister_memory\(host, &key\)/,
+        /memory_epoch/,
+        /let model = &self\.model;/,
+      ]),
+      ...sourceHas("crates/herdr-ui/src/bridge_host.rs", [
+        /terminal_frames_are_not_model_changes/,
+        /model-irrelevant/,
+      ]),
+      ...sourceHas("crates/terminal-view/src/surface.rs", [
+        /pub fn unregister_memory/,
+        /pub fn page_store/,
+        /detach_viewport_client\(\);\s*\n\s*if let Some\(plane\)/,
+      ]),
+      ...sourceHas("crates/terminal-render/src/history.rs", [
+        /HISTORY_PAGE_STORE_BUDGET_BYTES/,
+      ]),
+      ...fileHas("crates/terminal-view/tests/data_plane.rs", [
+        /HISTORY_PAGE_STORE_BUDGET_BYTES/,
+        /dispose_releases_viewport_client_and_page_store/,
+        /schedule_frame_actions_coalesce_between_renders/,
+      ]),
+      ...fileHas("crates/herdr-ui/tests/pane_terminal.rs", [
+        /detach_unregisters_memory_probes/,
+      ]),
+      ...fileHas("docs/migration/performance-baseline.md", [/#688/]),
+    ],
+  },
+  {
     id: "ui-verification-budgets",
     description: "UI verification time budgets + independent watchdog + real-machine lease (#416): every wait bounded, hangs fail inside budget, cleanup only touches recorded pids",
     verify: () => [

@@ -77,6 +77,10 @@ fn fixture_with_panes(panes: Vec<Value>) -> FixtureData {
         capabilities: caps,
         machine_errors: HashMap::new(),
         closed_panes: HashMap::new(),
+        persist_dir: None,
+        plugin_requests: Vec::new(),
+        rpc_requests: Vec::new(),
+        client_frames: Vec::new(),
     }
 }
 
@@ -233,6 +237,127 @@ fn terminal_input_reaches_frame_ledger() {
     });
 }
 
+/* ---------------- issue #638: wheel → AttachScroll ------------------ */
+
+#[test]
+fn wheel_scroll_sends_terminal_scroll_frame() {
+    // The attach-path wheel contract (TS `onWheel` → `terminalScroll`):
+    // a wheel gesture on a writable pane emits a `terminal_scroll` client
+    // frame — it must never fall through to the engine's local scroll,
+    // which is what left `offset_from_bottom` frozen (#638).
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .wheel(
+                &terminal_surface::WheelInput {
+                    delta_x: 0.0,
+                    delta_y: -120.0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: 10.0,
+                    client_y: 10.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("wheel");
+    });
+    // The view pumps surface host-output on its next render — the
+    // `Wheel` host action reaches `on_wheel` → `terminal_scroll`.
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let scroll = frames
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(Value::as_str) == Some("terminal_scroll"))
+            .expect("terminal_scroll frame");
+        assert_eq!(scroll.get("paneId").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(
+            scroll.get("direction").and_then(Value::as_str),
+            Some("up")
+        );
+        assert_eq!(scroll.get("lines").and_then(Value::as_u64), Some(3));
+    });
+}
+
+/* ---------------- issue #706: mouse → AttachMouse ------------------ */
+
+#[test]
+fn mouse_press_sends_terminal_mouse_frame() {
+    // The attach-path mouse contract (TS `onMouse` → `terminalMouse`):
+    // a pointer press on a mounted pane emits a structured
+    // `terminal_mouse` client frame. With `has_on_mouse` unset the core
+    // fell back to engine-encoded `Input` bytes — and dropped
+    // buttonless "moved" reports outright — so mouse-reporting programs
+    // never saw reports on the GPUI path (#706). The pane's capture
+    // state is unknown in the fixture, so the report forwards in
+    // parallel with local selection exactly like the TS surface; the
+    // server gates it on the pane's mouse mode.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .pointer_down(
+                &terminal_surface::PointerInput {
+                    button: 0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: 25.0,
+                    client_y: 45.0,
+                    at: 1000.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("pointer_down");
+    });
+    // The view pumps surface host-output on its next render — the
+    // `MouseReport` host action reaches `on_mouse_report` →
+    // `egress.mouse` → `terminal_mouse`.
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let mouse = frames
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(Value::as_str) == Some("terminal_mouse"))
+            .expect("terminal_mouse frame");
+        assert_eq!(mouse.get("paneId").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(mouse.get("action").and_then(Value::as_str), Some("press"));
+        assert_eq!(mouse.get("button").and_then(Value::as_str), Some("left"));
+        // v22 codec requires integer cell coordinates.
+        assert!(mouse.get("column").and_then(Value::as_i64).is_some());
+        assert!(mouse.get("row").and_then(Value::as_i64).is_some());
+        assert_eq!(mouse.get("modifiers").and_then(Value::as_u64), Some(0));
+    });
+}
+
 /* ---------------- issue #644: colors, theme re-push, revival --------- */
 
 #[test]
@@ -368,6 +493,151 @@ fn attached_client_close_offers_takeover_and_resubscribes() {
     });
 }
 
+/* ---------------- issue #686: awaiting-input badge ------------------ */
+
+#[test]
+fn awaiting_input_badge_and_send_enter() {
+    // The GPUI port of the #651 affordance: a hit-enter prompt on the
+    // live screen's bottom rows shows the badge, and Send Enter emits
+    // a real Enter keystroke through the egress-gated input path.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    // CUP clamps to the bottom-right, so the prompt lands on the last
+    // screen row regardless of the measured grid size.
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[999;1HPress ENTER or type command to continue")
+            .expect("attach write");
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        assert_eq!(
+            tv.surface().borrow().awaiting_prompt(),
+            Some("Press ENTER or type command to continue")
+        );
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    redraw(&mut vcx);
+
+    assert!(vcx.debug_bounds(sel("terminal.awaiting-input")).is_some());
+    let enter_bounds = vcx
+        .debug_bounds(sel("terminal.awaiting-enter"))
+        .expect("Send Enter button");
+    let center = enter_bounds.center();
+    vcx.simulate_click(
+        Point {
+            x: center.x,
+            y: center.y,
+        },
+        Modifiers::none(),
+    );
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let input = frames
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(Value::as_str) == Some("terminal_input"))
+            .expect("terminal_input frame for Send Enter");
+        let data = input
+            .get("data")
+            .and_then(Value::as_str)
+            .and_then(herdr_bridge::base64_decode)
+            .expect("base64 input bytes");
+        // A real Enter keystroke — \r in the default keyboard mode.
+        assert_eq!(data, b"\r".to_vec());
+    });
+}
+
+#[test]
+fn awaiting_input_badge_clears_on_redraw() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[999;1H--More--")
+            .expect("attach write");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    redraw(&mut vcx);
+    assert!(vcx.debug_bounds(sel("terminal.awaiting-input")).is_some());
+
+    // The app redraws after the keypress — the prompt row is replaced
+    // and the badge clears, exactly like the TS host.
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[999;1Hordinary output")
+            .expect("attach write");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    redraw(&mut vcx);
+    entity.read_with(&vcx.cx, |tv, _| {
+        assert_eq!(tv.surface().borrow().awaiting_prompt(), None);
+    });
+    // `debug_bounds` cannot prove the badge is gone: gpui's test-support
+    // map keeps a selector's last-painted bounds across frames (entries
+    // are overwritten, never removed). The cleared `awaiting_prompt`
+    // above is the state the render reads each frame, and the
+    // engine-level clear is covered by `awaiting_input`'s own tests.
+}
+
+/// Issue #688: memory-budget registration is symmetric — mounting a
+/// pane terminal registers its session probe/shedders, and detaching
+/// unregisters them so dead panes stop counting against the aggregate
+/// budget. `budget.sessions` is the probe count in
+/// `diagnostics_json`; skipped on platforms where `MemoryHost::
+/// for_platform` cannot read RAM (Windows today).
+#[test]
+fn detach_unregisters_memory_probes() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let sessions = |v: &AppView| -> Option<u64> {
+        v.memory_diagnostics_json()
+            .and_then(|j| j.pointer("/budget/sessions")?.as_u64())
+    };
+
+    let Some(mounted) = view.read_with(&vcx.cx, |v, _| sessions(v)) else {
+        // No platform memory probe on this host — nothing to assert.
+        return;
+    };
+    assert_eq!(mounted, 1, "one mounted pane = one session probe");
+
+    // Close the pane — the terminal detaches and its registrations
+    // must go with it.
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_terminal_closed("local", "w1:p1", "pane exited");
+        cx.notify();
+    });
+    redraw(&mut vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.terminal_count(), 0);
+        assert_eq!(
+            sessions(v),
+            Some(0),
+            "detached pane's memory probe must be unregistered"
+        );
+    });
+}
+
 #[test]
 fn non_attached_client_close_has_no_takeover_but_revives_on_remount() {
     // A `pane exited` close gets no takeover button; the closed mark
@@ -424,5 +694,509 @@ fn non_attached_client_close_has_no_takeover_but_revives_on_remount() {
             frame_types(&frames).iter().any(|t| t == "subscribe_terminal"),
             "expected resubscribe after remount, got {frames:?}"
         );
+    });
+}
+
+/// Issue #713: `MemoryHostEvent`s are consumed — `BudgetExceeded`
+/// latches the degraded status, `SurfaceReloadDue` records an explicit
+/// deferred marker, `Recovered` clears. Previously `host.tick()`'s
+/// events were computed and discarded.
+#[test]
+fn memory_host_events_drive_degraded_status() {
+    use terminal_render::memory_budget::MemoryLevel;
+    use terminal_render::memory_host::MemoryHostEvent;
+
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        assert!(!v.memory_degraded());
+        assert_eq!(v.memory_reload_deferred(), 0);
+
+        v.on_memory_host_event(MemoryHostEvent::LevelChanged {
+            from: MemoryLevel::Ok,
+            to: MemoryLevel::Warn,
+        });
+        // A non-breach level change logs but does not degrade.
+        assert!(!v.memory_degraded());
+
+        v.on_memory_host_event(MemoryHostEvent::BudgetExceeded {
+            total_mb: 9_000,
+            hard_cap_mb: 8_192,
+        });
+        assert!(v.memory_degraded(), "budget breach must degrade");
+
+        v.on_memory_host_event(MemoryHostEvent::SurfaceReloadDue {
+            total_mb: 9_000,
+            hard_cap_mb: 8_192,
+        });
+        assert_eq!(
+            v.memory_reload_deferred(),
+            1,
+            "reload-due is recorded as an explicit deferred marker"
+        );
+
+        v.on_memory_host_event(MemoryHostEvent::Recovered);
+        assert!(!v.memory_degraded(), "recovery clears the latch");
+    });
+}
+
+/// Issue #713: mounted pane sessions carry the scrollback cap PAIR at
+/// construction — the settings line cap AND the paired
+/// `SCROLLBACK_MAX_BYTES`, matching the TS `PaneTerminal`/`engine.ts`
+/// contract (previously `SessionOptions::default()` left both on the
+/// engine default until the first settings sync, and the live
+/// `set_scrollback` never set the byte cap at all).
+#[test]
+fn mounted_terminal_has_scrollback_cap_pair() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let (lines, bytes) = v
+            .terminal_scrollback("local", "w1:p1")
+            .expect("w1:p1 mounted");
+        // Default terminal settings: scrollbackLines 10_000.
+        assert_eq!(lines, Some(10_000));
+        assert_eq!(
+            bytes,
+            Some(terminal_core::session::SCROLLBACK_BYTES),
+            "the byte cap must be applied with the line cap"
+        );
+    });
+}
+
+/// Issue #741: the canvas prepaint caches the two font probes
+/// (`measure_advance`/`measure_line_height` — each a `shape_line`
+/// through the window text system). Painted frames with unchanged
+/// (family, size, dpr) must not re-shape; a real font change re-probes
+/// exactly once.
+#[test]
+fn font_probe_is_cached_across_painted_frames() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1")
+            .expect("w1:p1 terminal mounted")
+    });
+    // `cx.refresh()` alone does not always schedule a test-window draw;
+    // notify the view like a real bridge push would, then redraw.
+    let paint = |vcx: &mut gpui::VisualTestContext, view: &gpui::Entity<AppView>| {
+        view.update(&mut vcx.cx, |_, cx| cx.notify());
+        redraw(vcx);
+    };
+
+    let first = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert!(first >= 1, "first paint runs the font probe once");
+
+    // More painted frames, same inputs — no re-shaping.
+    for _ in 0..3 {
+        paint(&mut vcx, &view);
+    }
+    let steady = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert_eq!(
+        steady, first,
+        "unchanged (family, size, dpr) must reuse the cached probe"
+    );
+
+    // A real font change invalidates the cache — exactly one re-probe
+    // on the next painted frame.
+    entity.read_with(&vcx.cx, |v, _| {
+        v.surface()
+            .borrow_mut()
+            .set_font(Some("menlo".to_string()), Some(20.0), None)
+            .expect("set_font");
+    });
+    paint(&mut vcx, &view);
+    let changed = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert_eq!(changed, first + 1, "font change re-probes once");
+
+    paint(&mut vcx, &view);
+    let after = entity.read_with(&vcx.cx, |v, _| v.font_probe_recomputes());
+    assert_eq!(after, changed, "the new probe is cached too");
+}
+
+/* ---------------- issue #751: pane links ---------------------------- */
+
+fn rpc_method<'a>(frames: &'a [Value], method: &str) -> Option<&'a Value> {
+    frames
+        .iter()
+        .find(|f| f.get("method").and_then(Value::as_str) == Some(method))
+}
+
+#[test]
+fn link_probe_debounces_into_resolve_rpc() {
+    // TS `onLinkPointerMove`: the hover cell is debounced 120 ms, then
+    // `pane.link.resolve` goes out with `{pane_id, col, viewport_row}`.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+    });
+    // Inside the debounce window nothing is sent.
+    view.update(&mut vcx.cx, |v, _| {
+        assert!(!v.sync_terminal_links());
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(rpc_method(&v.terminal_frames("local", "w1:p1"), "pane.link.resolve").is_none());
+    });
+
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let rpc = rpc_method(&frames, "pane.link.resolve").expect("resolve rpc");
+        assert_eq!(rpc.get("type").and_then(Value::as_str), Some("rpc"));
+        let id = rpc.get("id").and_then(Value::as_str).unwrap();
+        assert!(id.starts_with("lnk-res-"), "id {id}");
+        let params = rpc.get("params").unwrap();
+        assert_eq!(params.get("pane_id").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(params.get("col").and_then(Value::as_i64), Some(4));
+        assert_eq!(params.get("viewport_row").and_then(Value::as_i64), Some(2));
+    });
+
+    // A repeat probe on the same cell must not re-resolve (the TS
+    // `link.cell` early-return + `sent` latch).
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+        let _ = v.sync_terminal_links();
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        let resolves = v
+            .terminal_frames("local", "w1:p1")
+            .iter()
+            .filter(|f| f.get("method").and_then(Value::as_str) == Some("pane.link.resolve"))
+            .count();
+        assert_eq!(resolves, 1);
+    });
+}
+
+#[test]
+fn link_resolve_result_installs_regions_and_leave_clears() {
+    // `pane.link.resolve` result → surface regions → pointer cursor +
+    // press suppression; probe `None` (pointer leave) clears them —
+    // the TS `setLinkHover`/`clearLinkHover` pair.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    let id = view.read_with(&vcx.cx, |v, _| {
+        rpc_method(&v.terminal_frames("local", "w1:p1"), "pane.link.resolve")
+            .and_then(|f| f.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    let id = id.expect("resolve request id");
+
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(
+            &id,
+            true,
+            Some(json!({
+                "regions": [{"row": 1, "start_col": 0, "end_col": 9}]
+            })),
+            cx,
+        );
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.terminal_link_hover_active("local", "w1:p1"));
+    });
+
+    // Pointer leave → probe None → next sync clears the regions.
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", None);
+        let _ = v.sync_terminal_links();
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.terminal_link_hover_active("local", "w1:p1"));
+    });
+
+    // An empty `regions` result also clears (resolve found no link).
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((7, 3)));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    let id2 = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_frames("local", "w1:p1")
+            .iter()
+            .filter(|f| f.get("method").and_then(Value::as_str) == Some("pane.link.resolve"))
+            .filter_map(|f| f.get("id").and_then(Value::as_str).map(str::to_string))
+            .last()
+    });
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(&id2.unwrap(), true, Some(json!({"regions": []})), cx);
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.terminal_link_hover_active("local", "w1:p1"));
+    });
+}
+
+#[test]
+fn stale_resolve_result_is_dropped() {
+    // The TS `link.token` guard: a resolve answer that lands after the
+    // pointer moved to another cell must not install regions.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((4, 2)));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    view.update(&mut vcx.cx, |v, _| {
+        let _ = v.sync_terminal_links();
+    });
+    let id = view.read_with(&vcx.cx, |v, _| {
+        rpc_method(&v.terminal_frames("local", "w1:p1"), "pane.link.resolve")
+            .and_then(|f| f.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    // Pointer moved on before the answer arrived.
+    view.update(&mut vcx.cx, |v, _| {
+        v.inject_link_probe("local", "w1:p1", Some((8, 4)));
+    });
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(
+            &id.unwrap(),
+            true,
+            Some(json!({"regions": [{"row": 1, "start_col": 0, "end_col": 9}]})),
+            cx,
+        );
+    });
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.terminal_link_hover_active("local", "w1:p1"));
+    });
+}
+
+#[test]
+fn link_gesture_sends_focus_and_activate() {
+    // End-to-end gesture on the real surface: regions installed →
+    // press emits `LinkPress` → `pane.focus` rpc + operator intent;
+    // release on the same cell emits `LinkActivate` →
+    // `pane.link.activate` rpc; the result's `url` queues for
+    // `open_url` (drained by `take_link_urls`, the `cx`-owning caller).
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    // Region over viewport row 1, cols 0-9.
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .set_link_regions(vec![terminal_surface::LinkRegion {
+                row: 1,
+                start_col: 0,
+                end_col: 9,
+            }])
+            .expect("set_link_regions");
+    });
+    let (cw, ch) = entity.read_with(&vcx.cx, |tv, _| {
+        let s = tv.surface();
+        let s = s.borrow();
+        let m = s.metrics().expect("surface measured");
+        (m.cell_w, m.cell_h)
+    });
+    // Cell (2,1) in client coords.
+    let (x, y) = (2.0 * cw + 1.0, ch + 1.0);
+
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .pointer_down(
+                &terminal_surface::PointerInput {
+                    button: 0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: x,
+                    client_y: y,
+                    at: 1000.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("pointer_down");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        assert!(
+            rpc_method(&frames, "pane.focus").is_some(),
+            "link press must focus the pane (TS pane.focus rpc)"
+        );
+        assert!(rpc_method(&frames, "pane.link.activate").is_none());
+    });
+
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .pointer_up(
+                &terminal_surface::PointerInput {
+                    button: 0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: x,
+                    client_y: y,
+                    at: 1100.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("pointer_up");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    let act_id = view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let rpc = rpc_method(&frames, "pane.link.activate").expect("activate rpc");
+        assert!(rpc
+            .get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| id.starts_with("lnk-act-")));
+        let params = rpc.get("params").unwrap();
+        assert_eq!(params.get("pane_id").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(params.get("col").and_then(Value::as_i64), Some(2));
+        assert_eq!(params.get("viewport_row").and_then(Value::as_i64), Some(1));
+        rpc.get("id").and_then(Value::as_str).map(str::to_string)
+    });
+
+    // The activate result's `url` queues for the OS browser open.
+    view.update(&mut vcx.cx, |v, cx| {
+        v.inject_link_result(
+            &act_id.unwrap(),
+            true,
+            Some(json!({"url": "https://example.com/x", "handled": true})),
+            cx,
+        );
+    });
+    view.update(&mut vcx.cx, |v, _| {
+        assert_eq!(v.take_link_urls(), vec!["https://example.com/x".to_string()]);
+    });
+}
+
+/* ---------------- issue #434: paste channel ------------------------ */
+
+#[test]
+fn multiline_insert_text_routes_pane_send_input() {
+    // Newline-bearing `insertText` is a clipboard paste: it must reach
+    // the pane through `pane.send_input` (herdr wraps bracketed paste
+    // iff the pane enabled mode 2004 — the attach stream carries no
+    // DECSET state for the engine to encode from), never as raw
+    // `terminal_input` bytes that would execute line-by-line.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    vcx.update(|window, cx| {
+        entity.update(cx, |tv, cx| {
+            use gpui::EntityInputHandler;
+            tv.replace_text_in_range(None, "one\u{1b}[201~\ntwo", window, cx);
+        });
+    });
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let rpc = rpc_method(&frames, "pane.send_input")
+            .expect("multi-line paste must emit pane.send_input");
+        let params = rpc.get("params").expect("rpc params");
+        assert_eq!(params.get("pane_id").and_then(Value::as_str), Some("w1:p1"));
+        // ESC is blanked (TS `sanitizePasteText`) so clipboard text
+        // cannot terminate the server-side bracket early.
+        assert_eq!(
+            params.get("text").and_then(Value::as_str),
+            Some("one [201~\ntwo")
+        );
+        assert_eq!(
+            params.get("keys").and_then(Value::as_array).map(Vec::len),
+            Some(0)
+        );
+        // The paste must not also leak onto the attach input stream.
+        assert!(
+            !frames.iter().any(|f| {
+                f.get("type").and_then(Value::as_str) == Some("terminal_input")
+                    && f.get("data")
+                        .and_then(Value::as_str)
+                        .is_some_and(|d| d.contains(&herdr_bridge::base64_encode(b"one")))
+            }),
+            "paste bytes must not reach terminal_input"
+        );
+    });
+}
+
+#[test]
+fn single_line_insert_text_stays_on_input_path() {
+    // Non-paste insertText (IME-less single-line text) keeps the
+    // engine-encoded attach path — only newline-bearing text is a paste.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    vcx.update(|window, cx| {
+        entity.update(cx, |tv, cx| {
+            use gpui::EntityInputHandler;
+            tv.replace_text_in_range(None, "abc", window, cx);
+        });
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        assert!(
+            rpc_method(&frames, "pane.send_input").is_none(),
+            "single-line text is not a paste"
+        );
+        assert!(frames.iter().any(|f| {
+            f.get("type").and_then(Value::as_str) == Some("terminal_input")
+                && f.get("data")
+                    .and_then(Value::as_str)
+                    .is_some_and(|d| d == herdr_bridge::base64_encode(b"abc"))
+        }));
     });
 }

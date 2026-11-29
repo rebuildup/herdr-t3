@@ -16,18 +16,20 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     canvas, div, point, px, size, App, Bounds, ClipboardItem, Context, ElementInputHandler,
-    FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
-    ScrollDelta, ScrollWheelEvent, Styled, UTF16Selection, Window,
+    FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, ScrollDelta, ScrollWheelEvent, StatefulInteractiveElement, Styled, UTF16Selection,
+    Window,
 };
 use terminal_core::GhosttyPixels;
 use terminal_render::data_plane::HistoryFetch;
 use terminal_surface::SurfaceRect;
 
 use crate::effects::{HostAction, HostRequest};
-use crate::gpui_input::{dom_button, key_input, pointer_input, wheel_input};
+use crate::gpui_input::{dom_button, is_find_chord, key_input, pointer_input, wheel_input};
 use crate::painter::paint_ops;
 use crate::surface::{SurfaceConfig, TerminalSurface};
 use crate::text_metrics::GpuiTextMetrics;
@@ -40,7 +42,9 @@ pub enum SurfaceEvent {
 }
 
 /// Optional push callbacks — when unset the events still land in
-/// [`TerminalView::drain_events`] for pull-style hosts (ui-test-host).
+/// [`TerminalView::drain_events`] for pull-style hosts. herdr-ui sets
+/// the callbacks for everything it consumes and never drains the log;
+/// the log is bounded ([`EVENT_LOG_MAX`]) so that is safe (issue #713).
 #[derive(Default)]
 pub struct SurfaceHandlers {
     pub on_input: Option<Rc<dyn Fn(&[u8])>>,
@@ -54,6 +58,25 @@ pub struct SurfaceHandlers {
     pub on_scroll_request: Option<Rc<dyn Fn(&'static str, u32)>>,
     pub on_scroll_viewport: Option<Rc<dyn Fn(u64)>>,
     pub on_history_fetch: Option<Rc<dyn Fn(&HistoryFetch)>>,
+    /// pointer cell probe for pane links (issue #751): `Some((col,row))`
+    /// in visible-viewport coordinates while the pointer is over the
+    /// grid, `None` when it leaves — the host debounces `Some` into
+    /// `pane.link.resolve` and clears regions on `None`.
+    pub on_link_probe: Option<Rc<dyn Fn(Option<(i64, i64)>)>>,
+    /// primary press inside a resolved link region — the host runs the
+    /// TS `onLinkPointerDown` tail: operator intent + `pane.focus`.
+    pub on_link_press: Option<Rc<dyn Fn(i64, i64)>>,
+    /// link press released on the same cell — the host sends
+    /// `pane.link.activate` (and opens the returned URL).
+    pub on_link_activate: Option<Rc<dyn Fn(i64, i64)>>,
+    /// raw paste text for the host's mode-aware paste channel (issue
+    /// #434 — the TS `onPasteText` → herdr `pane.send_input` path).
+    /// The attach stream carries no DECSET state, so the engine can
+    /// never know the pane's bracketed-paste mode; newline-bearing
+    /// `insertText` (a clipboard paste — typed Enter is a keystroke and
+    /// IME commits arrive marked) is handed here as text instead of
+    /// engine-encoded attach bytes.
+    pub on_paste_text: Option<Rc<dyn Fn(&str)>>,
 }
 
 /// Mount-time configuration.
@@ -78,6 +101,24 @@ impl Default for TerminalViewConfig {
     }
 }
 
+/// Bound on the pull-style event log (issue #713). herdr-ui delivers
+/// every host-bound effect through the [`SurfaceHandlers`] callbacks
+/// and never drains this log, so an unbounded `VecDeque` grew for the
+/// process lifetime on every mounted pane. Overflow sheds the OLDEST
+/// events — a pulling host still sees the most recent output — and
+/// counts the shed in [`TerminalView::events_dropped`].
+const EVENT_LOG_MAX: usize = 1024;
+
+/// Push one event onto the bounded log — drop-oldest past
+/// [`EVENT_LOG_MAX`], counted via `dropped`.
+fn push_event_log(events: &mut VecDeque<SurfaceEvent>, dropped: &mut u64, event: SurfaceEvent) {
+    events.push_back(event);
+    while events.len() > EVENT_LOG_MAX {
+        events.pop_front();
+        *dropped += 1;
+    }
+}
+
 /// Composition-overlay state — the TS `.ghostty-composition` div:
 /// marked text is a DOM mirror (no core call on update), position/font
 /// come from the last `ImeView`/`ImeAnchor` effects.
@@ -88,6 +129,34 @@ struct ImeViewState {
     top: f64,
     font: String,
     color: String,
+}
+
+/// Cached result of the two font probes the canvas prepaint needs —
+/// `measure_advance`/`measure_line_height` each run a `shape_line`
+/// through the window text system. Their outputs only feed
+/// `measure_host_if_changed`, whose own key already covers
+/// (host size, dpr, font family, font size): re-shaping every prepaint
+/// was two shaping calls plus a `String` alloc per pane per painted
+/// frame for inputs that change only on font/size/display moves
+/// (issue #741). The cache key is exactly the probe-relevant subset of
+/// the measure key, so a cache miss coincides with a re-measure.
+#[derive(Debug)]
+struct FontProbe {
+    family: String,
+    size_bits: u64,
+    dpr_bits: u64,
+    advance: f64,
+    line_height: f64,
+}
+
+/// Probe cache shared between the view (test/diagnostic reads) and the
+/// canvas prepaint closure, which cannot reach back into the entity.
+#[derive(Default)]
+struct FontProbeCache {
+    probe: Option<FontProbe>,
+    /// Shaping runs since mount — the regression counter for the
+    /// per-frame probe waste (issue #741).
+    recomputes: u64,
 }
 
 /// The GPUI terminal surface entity.
@@ -101,12 +170,17 @@ pub struct TerminalView {
     /// last focus state seen — drives `report_focus` transitions
     last_focused: bool,
     ime_view: ImeViewState,
-    /// pending host output, drained by `drain_events`
+    /// pending host output, drained by `drain_events` — bounded
+    /// ([`EVENT_LOG_MAX`], drop-oldest); see [`Self::events_dropped`]
     events: VecDeque<SurfaceEvent>,
+    /// Events shed by the log bound (issue #713) — diagnostics/tests.
+    events_dropped: u64,
     handlers: SurfaceHandlers,
     input_handler: Option<Rc<dyn Fn(&[u8])>>,
     clipboard: bool,
     blink_task: Option<gpui::Task<()>>,
+    /// Font-probe cache shared with the prepaint closure (issue #741).
+    font_probe_cache: Rc<RefCell<FontProbeCache>>,
 }
 
 impl TerminalView {
@@ -127,10 +201,12 @@ impl TerminalView {
             last_focused: false,
             ime_view: ImeViewState::default(),
             events: VecDeque::new(),
+            events_dropped: 0,
             handlers: config.handlers,
             input_handler: config.input_handler,
             clipboard: config.clipboard,
             blink_task: None,
+            font_probe_cache: Rc::new(RefCell::new(FontProbeCache::default())),
         }
     }
 
@@ -140,9 +216,47 @@ impl TerminalView {
         Rc::clone(&self.surface)
     }
 
+    /// The text currently rendered in this pane's viewport — the
+    /// observation surface the parity corpus reads (issue #705).
+    /// Empty before the first measure/paint.
+    pub fn visible_text(&self) -> String {
+        self.surface.borrow_mut().visible_text()
+    }
+
+    /// Live copy-on-select gate — `clipboard` config is mount-time;
+    /// the settings surface flips it per commit like the TS
+    /// `createSelectionCopy({ enabled: () => getTerminalSettings().
+    /// copyOnSelect })` live read (issue #657, #440).
+    pub fn set_clipboard(&mut self, enabled: bool) {
+        self.clipboard = enabled;
+    }
+
+    /// The keyboard-focus handle — the shell's `focusPaneTerminal`
+    /// analogue (issue #657): after a palette/goto action the view
+    /// focuses the mounted pane surface so keystrokes land in the
+    /// terminal, matching the TS deferred `focusPaneTerminal()`.
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+
     /// Drain the host-output event log.
     pub fn drain_events(&mut self) -> Vec<SurfaceEvent> {
         self.events.drain(..).collect()
+    }
+
+    /// Events shed by the [`EVENT_LOG_MAX`] bound since mount —
+    /// diagnostics/tests (issue #713). Cumulative: `drain_events`
+    /// does not reset it.
+    pub fn events_dropped(&self) -> u64 {
+        self.events_dropped
+    }
+
+    /// Font-probe shaping runs since mount — should stay at ~1 per
+    /// (font family, size, dpr) change, not one per painted frame
+    /// (issue #741 regression counter).
+    #[doc(hidden)]
+    pub fn font_probe_recomputes(&self) -> u64 {
+        self.font_probe_cache.borrow().recomputes
     }
 
     /// Push one host output through callbacks + event log.
@@ -214,9 +328,19 @@ impl TerminalView {
                     });
                 }
             }
+            SurfaceEvent::Action(HostAction::LinkPress { col, row }) => {
+                if let Some(cb) = &self.handlers.on_link_press {
+                    cb(*col, *row);
+                }
+            }
+            SurfaceEvent::Action(HostAction::LinkActivate { col, row }) => {
+                if let Some(cb) = &self.handlers.on_link_activate {
+                    cb(*col, *row);
+                }
+            }
             _ => {}
         }
-        self.events.push_back(event);
+        push_event_log(&mut self.events, &mut self.events_dropped, event);
     }
 
     /// Drain the surface's pending host output into callbacks + the
@@ -361,6 +485,33 @@ impl TerminalView {
         self.blink_task = None;
     }
 
+    /// The badge's convenience action (issue #686 — the `sendEnter`
+    /// port of `PaneTerminal.tsx`): Enter is what the reported prompts
+    /// expect (Vim hit-enter, less `--More--`). It is a real keystroke
+    /// through `key_down`/`key_up` — the exact path a typed Enter
+    /// takes, so keyboard modes apply and the emitted bytes leave as
+    /// the same `Input` host action a keystroke produces. Hosts route
+    /// that action through their attach-egress gate, so an observe
+    /// pane promotes into the operator role exactly like typing
+    /// (issue #584 contract preserved).
+    fn send_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let composing = self.surface.borrow().composition_active();
+        let keystroke = gpui::Keystroke {
+            modifiers: gpui::Modifiers::default(),
+            key: "enter".to_string(),
+            key_char: None,
+        };
+        let input = key_input(&keystroke, false, composing);
+        self.run_op(
+            |s| {
+                s.key_down(&input)?;
+                s.key_up(&input)
+            },
+            window,
+            cx,
+        );
+    }
+
     /// The `SurfaceRect` the core expects — element origin in window px.
     fn surface_rect(&self) -> SurfaceRect {
         let b = *self.bounds_cell.borrow();
@@ -375,6 +526,15 @@ impl TerminalView {
             f64::from(f32::from(position.x)),
             f64::from(f32::from(position.y)),
         )
+    }
+
+    /// Viewport cell under a client point for the pane-link probe
+    /// (issue #751) — `None` outside the grid or before first measure.
+    fn link_probe_cell(&self, x: f64, y: f64) -> Option<(i64, i64)> {
+        let rect = self.surface_rect();
+        self.surface
+            .borrow()
+            .viewport_cell_at_client_point(x, y, rect)
     }
 
     /// Monotonic ms clock for the selection-fx player — `Instant`-based
@@ -473,6 +633,22 @@ impl Render for TerminalView {
         // that we have entity context for callbacks/notify
         self.pump_output(window, cx);
 
+        // The input-wait badge state (issue #686): the surface refreshes
+        // it after every attach write / grid measure; the badge quotes
+        // the program's own prompt verbatim like the TS host.
+        let (awaiting_prompt, badge_fg, badge_bg, link_hover) = {
+            let s = self.surface.borrow();
+            let colors = s.colors();
+            (
+                s.awaiting_prompt().map(str::to_string),
+                colors.foreground.clone(),
+                colors.background.clone(),
+                // resolved pane link under the pointer → pointer cursor
+                // (the TS `.ghostty-surface.is-link` rule, issue #751)
+                s.link_hover_active(),
+            )
+        };
+
         let surface_rc = Rc::clone(&self.surface);
         let images_rc = self.surface.borrow().images();
         let scene_rc = self.surface.borrow().scene.clone();
@@ -481,6 +657,7 @@ impl Render for TerminalView {
         let entity = cx.entity();
 
         let prepaint_surface = Rc::clone(&surface_rc);
+        let prepaint_probe = Rc::clone(&self.font_probe_cache);
         let prepaint = move |bounds: Bounds<Pixels>, window: &mut Window, _cx: &mut App| {
             *bounds_cell.borrow_mut() = bounds;
             let mut s = prepaint_surface.borrow_mut();
@@ -489,11 +666,39 @@ impl Render for TerminalView {
             let w = f64::from(f32::from(bounds.size.width));
             let h = f64::from(f32::from(bounds.size.height));
             if w > 0.0 && h > 0.0 {
-                let (font_family, font_size) = (s.font_family().to_string(), s.font_size());
-                let advance = measure_advance(window, &font_family, font_size);
-                let probe = measure_line_height(window, &font_family, font_size);
                 let dpr = f64::from(window.scale_factor());
-                let _ = s.measure_host_if_changed(w, h, advance, probe, dpr);
+                // Font probes are cacheable: their inputs are exactly the
+                // probe-relevant subset of the measure key, so an
+                // unchanged (family, size, dpr) reuses the last shaped
+                // metrics instead of running two `shape_line`s + a
+                // `String` alloc every painted frame (issue #741).
+                let (advance, probe_line_height) = {
+                    let mut cache = prepaint_probe.borrow_mut();
+                    let family = s.font_family();
+                    let size = s.font_size();
+                    let hit = cache.probe.as_ref().is_some_and(|p| {
+                        p.family == family
+                            && p.size_bits == size.to_bits()
+                            && p.dpr_bits == dpr.to_bits()
+                    });
+                    if hit {
+                        let p = cache.probe.as_ref().unwrap();
+                        (p.advance, p.line_height)
+                    } else {
+                        let advance = measure_advance(window, family, size);
+                        let line_height = measure_line_height(window, family, size);
+                        cache.recomputes += 1;
+                        cache.probe = Some(FontProbe {
+                            family: family.to_string(),
+                            size_bits: size.to_bits(),
+                            dpr_bits: dpr.to_bits(),
+                            advance,
+                            line_height,
+                        });
+                        (advance, line_height)
+                    }
+                };
+                let _ = s.measure_host_if_changed(w, h, advance, probe_line_height, dpr);
             }
             let now = TerminalView::now_ms();
             let _ = s.tick_frame(now);
@@ -536,7 +741,17 @@ impl Render for TerminalView {
             .size_full()
             .track_focus(&self.focus_handle)
             .key_context("TerminalSurface")
+            // pointer cursor while a resolved pane link is hovered
+            // (issue #751 — the TS `.is-link` affordance)
+            .when(link_hover, |el| el.cursor_pointer())
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                // Pane-find chord (issue #750): the shell layer owns the
+                // find bar — swallow the keystroke so ⌃⇧F never reaches
+                // the pty. It still bubbles to the shell's key handler,
+                // which opens the bar for this focused surface.
+                if is_find_chord(&event.keystroke) {
+                    return;
+                }
                 let is_composing = view.surface.borrow().composition_active();
                 let input = key_input(&event.keystroke, event.is_held, is_composing);
                 view.run_op(|s| s.key_down(&input), window, cx);
@@ -644,7 +859,34 @@ impl Render for TerminalView {
                 let input = pointer_input(button, x, y, &event.modifiers, TerminalView::now_ms());
                 let rect = view.surface_rect();
                 view.run_op(|s| s.pointer_move(&input, rect), window, cx);
+                // pane-link hover probe (issue #751): the TS host's
+                // `pointermove` → debounced `pane.link.resolve`. Fires
+                // on every move — the host dedupes cells and debounces.
+                if let Some(cb) = view.handlers.on_link_probe.clone() {
+                    cb(view.link_probe_cell(x, y));
+                }
             }))
+            // a link press released outside the grid still ends the
+            // gesture — the cell lookup there yields `None`, so it can
+            // never activate (the TS `pointerup` sits on `window`)
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|view, event: &MouseUpEvent, window, cx| {
+                    if !view.surface.borrow().link_gesture_pending() {
+                        return;
+                    }
+                    let (x, y) = view.client_point(event.position);
+                    let input = pointer_input(
+                        dom_button(event.button),
+                        x,
+                        y,
+                        &event.modifiers,
+                        TerminalView::now_ms(),
+                    );
+                    let rect = view.surface_rect();
+                    view.run_op(|s| s.pointer_up(&input, rect), window, cx);
+                }),
+            )
             .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, window, cx| {
                 let (x, y) = view.client_point(event.position);
                 let (dx, dy) = match event.delta {
@@ -662,6 +904,19 @@ impl Render for TerminalView {
                 view.run_op(|s| s.wheel(&input, rect), window, cx);
             }))
             .child(canvas(prepaint, paint).size_full());
+
+        // pointer leaving the surface clears the link probe — the TS
+        // `pointerleave` → `clearLinkHover` (issue #751). The div is
+        // not stateful (no `.id()`), so the fluent `on_hover` is
+        // unavailable; the imperative `Interactivity` hook takes a
+        // plain closure — the probe callback is already an `Rc`.
+        if let Some(cb) = self.handlers.on_link_probe.clone() {
+            root.interactivity().on_hover(move |hovered, _window, _cx| {
+                if !*hovered {
+                    cb(None);
+                }
+            });
+        }
 
         // IME composition overlay — the TS `.ghostty-composition` div
         if let Some(text) = self.ime_view.text.clone() {
@@ -682,6 +937,79 @@ impl Render for TerminalView {
                     .font_family(font)
                     .text_color(color)
                     .child(text),
+            );
+        }
+
+        // Input-wait badge (issue #686 — the `awaitingPrompt` overlay
+        // of `PaneTerminal.tsx`): top edge, not bottom — the prompt
+        // itself lives on the screen's bottom rows, so a bottom overlay
+        // would cover the very text the badge exists to make visible.
+        // The pill occludes the mouse so a click on it never reaches
+        // the terminal's pointer reporting underneath.
+        if let Some(prompt) = awaiting_prompt {
+            let fg = crate::style::parse_color(&badge_fg)
+                .unwrap_or_else(|| gpui::rgb(0xeeeeee).into());
+            let bg = crate::style::parse_color(&badge_bg)
+                .unwrap_or_else(|| gpui::rgb(0x101010).into());
+            let border = fg.opacity(0.25);
+            let label = fg.opacity(0.65);
+            root = root.child(
+                div()
+                    .absolute()
+                    .top(px(8.0))
+                    .left(px(0.0))
+                    .right(px(0.0))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .id("terminal.awaiting-input")
+                            .debug_selector(|| "terminal.awaiting-input".to_string())
+                            .occlude()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .max_w(px(560.0))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(border)
+                            .bg(bg)
+                            .px(px(10.0))
+                            .py(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(label)
+                                    .child("Program is waiting for input — "),
+                            )
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(fg)
+                                    .truncate()
+                                    .child(prompt),
+                            )
+                            .child(
+                                div()
+                                    .id("terminal.awaiting-enter")
+                                    .debug_selector(|| "terminal.awaiting-enter".to_string())
+                                    .flex_none()
+                                    .px(px(8.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .bg(fg.opacity(0.12))
+                                    .text_size(px(11.0))
+                                    .text_color(fg)
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(fg.opacity(0.22)))
+                                    .child("Send Enter")
+                                    .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, window, cx| {
+                                        view.send_enter(window, cx);
+                                    })),
+                            ),
+                    ),
             );
         }
         root
@@ -745,6 +1073,22 @@ impl gpui::EntityInputHandler for TerminalView {
             return;
         }
         let had_marked = self.ime_view.text.is_some();
+        // Issue #434: newline-bearing insertText can only be a clipboard
+        // paste — Enter arrives as a keystroke and IME commits come
+        // through `composition_end`. Route the raw text through the
+        // host's paste channel so the server wraps it in bracketed-paste
+        // markers iff the pane enabled mode 2004 (the attach stream
+        // carries no mode state for the engine to encode from).
+        if !had_marked
+            && (text.contains('\n') || text.contains('\r'))
+            && self.handlers.on_paste_text.is_some()
+        {
+            if let Some(cb) = self.handlers.on_paste_text.clone() {
+                cb(text);
+            }
+            cx.notify();
+            return;
+        }
         {
             let mut s = self.surface.borrow_mut();
             if had_marked {
@@ -805,5 +1149,54 @@ impl gpui::EntityInputHandler for TerminalView {
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Issue #713: the pull-style event log is bounded — overflow sheds
+    //! the oldest events and counts them, so a host that never drains
+    //! (herdr-ui delivers everything via `SurfaceHandlers`) cannot grow
+    //! memory per mounted pane.
+
+    use super::*;
+    use crate::effects::HostAction;
+
+    fn dead_event(i: usize) -> SurfaceEvent {
+        SurfaceEvent::Action(HostAction::Dead {
+            message: format!("e{i}"),
+        })
+    }
+
+    #[test]
+    fn event_log_sheds_oldest_past_bound() {
+        let mut events = VecDeque::new();
+        let mut dropped = 0u64;
+        for i in 0..(EVENT_LOG_MAX + 5) {
+            push_event_log(&mut events, &mut dropped, dead_event(i));
+        }
+        assert_eq!(events.len(), EVENT_LOG_MAX);
+        assert_eq!(dropped, 5);
+        // The newest events survive; the oldest were shed.
+        let drained: Vec<_> = events.drain(..).collect();
+        assert!(matches!(
+            &drained[0],
+            SurfaceEvent::Action(HostAction::Dead { message }) if message == "e5"
+        ));
+        assert!(matches!(
+            drained.last(),
+            Some(SurfaceEvent::Action(HostAction::Dead { message })) if message == &format!("e{}", EVENT_LOG_MAX + 4)
+        ));
+    }
+
+    #[test]
+    fn event_log_under_bound_never_sheds() {
+        let mut events = VecDeque::new();
+        let mut dropped = 0u64;
+        for i in 0..8 {
+            push_event_log(&mut events, &mut dropped, dead_event(i));
+        }
+        assert_eq!(events.len(), 8);
+        assert_eq!(dropped, 0);
     }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RpcMethod, ServerFrame, SessionSnapshot } from "../shared/protocol.ts";
-import { createBridgeSession, type BridgeEndpoint, type SnapshotDetail } from "./bridge-core.ts";
+import { createBridgeSession, subscriptionRetryDelay, type BridgeEndpoint, type SnapshotDetail } from "./bridge-core.ts";
 import { decodeVarint } from "./client-link.ts";
 import { metricsSnapshot } from "./metrics.ts";
 import type { ByteStream, Connector, SocketHandlers } from "./socket.ts";
@@ -465,6 +465,87 @@ describe("subscription lifecycle (issue #527)", () => {
     await sleep(2200);
     expect(subscribeRequests()).toBe(2);
     expect(snapshotFetches()).toBe(2);
+    session.close();
+  });
+
+  test("subscriptionRetryDelay grows exponentially, jitters and caps (issue #649)", () => {
+    // 500ms base doubling per attempt, +0..250ms jitter, 30s cap.
+    for (let i = 0; i < 20; i++) {
+      const d = subscriptionRetryDelay(i);
+      const base = Math.min(30_000, 500 * 2 ** i);
+      expect(d).toBeGreaterThanOrEqual(base);
+      expect(d).toBeLessThan(base + 250);
+    }
+    expect(subscriptionRetryDelay(20)).toBeLessThan(30_250);
+    // Negative attempts clamp to the base delay.
+    expect(subscriptionRetryDelay(-3)).toBeLessThan(750);
+  });
+
+  test("the fallback subscription reopen uses backoff, not the old fixed 2s", async () => {
+    // The recovery snapshot fetch after a drop FAILS, so reconcile cannot
+    // restore the subscription — only the fallback reopen timer can. With
+    // the pre-#649 fixed 2s delay this reopen lands past waitFor's ~1s
+    // budget; the backoff base (~0.5s + jitter) lands inside it.
+    interface FlakyApiConn extends ApiConn {
+      requests: { id?: string; method?: string }[];
+    }
+    const apiConns: FlakyApiConn[] = [];
+    const clientConns: ClientConn[] = [];
+    const frames: ServerFrame[] = [];
+    let snapshotCalls = 0;
+    const endpoint: BridgeEndpoint = {
+      api: (handlers: SocketHandlers) => {
+        const conn: FlakyApiConn = { handlers, stream: new FakeStream(), requests: [] };
+        apiConns.push(conn);
+        const rawWrite = conn.stream.write.bind(conn.stream);
+        conn.stream.write = (data) => {
+          rawWrite(data);
+          const line = typeof data === "string" ? data : decoder.decode(data);
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("{")) return;
+          let request: { id?: string; method?: string };
+          try {
+            request = JSON.parse(trimmed);
+          } catch {
+            return;
+          }
+          const id = request.id ?? "";
+          conn.requests.push(request);
+          let reply: string;
+          if (request.method === "session.snapshot") {
+            snapshotCalls += 1;
+            // The post-drop recovery fetch (2nd call) fails; everything
+            // else answers normally.
+            reply =
+              snapshotCalls === 2
+                ? JSON.stringify({ id, error: { code: "herdr_down", message: "down" } })
+                : JSON.stringify({ id, result: { snapshot: SNAPSHOT } });
+          } else if (request.method === "events.subscribe") {
+            reply = JSON.stringify({ id, result: { type: "subscription_started" } });
+          } else {
+            reply = JSON.stringify({ id, result: {} });
+          }
+          handlers.data(encoder.encode(`${reply}\n`));
+        };
+        return Promise.resolve(conn.stream);
+      },
+      client: clientConnector(clientConns),
+      label: "fake",
+    };
+    const session = createBridgeSession((frame) => frames.push(frame), endpoint, "m");
+    await session.start();
+    const subscribeRequests = () =>
+      apiConns.reduce((n, c) => n + c.requests.filter((r) => r.method === "events.subscribe").length, 0);
+    const subscriptionConns = () =>
+      apiConns.filter((c) => c.requests.some((r) => r.method === "events.subscribe"));
+    expect(subscribeRequests()).toBe(1);
+
+    // Drop the live subscription; the recovery fetch fails, so only the
+    // backoff timer can reopen. Budget ~1.5s: the backoff base+max jitter
+    // lands well inside it while the pre-#649 fixed 2s delay would not.
+    subscriptionConns()[0]!.handlers.close?.();
+    for (let i = 0; i < 300 && subscribeRequests() < 2; i++) await sleep(5);
+    expect(subscribeRequests()).toBe(2);
     session.close();
   });
 

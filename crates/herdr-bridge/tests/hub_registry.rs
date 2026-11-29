@@ -113,6 +113,7 @@ fn hub_with_box(
                 "ok\n".to_string()
             })),
             probe_snapshot: None,
+            machine_metadata: None,
             plugin_host: Some(host_for),
             plugin_max_concurrent: None,
             refresh_interval: Some(Duration::from_secs(3600)),
@@ -312,6 +313,7 @@ fn rpc_to_unconnected_machine_is_machine_unavailable_or_connecting() {
             list_machines: Some(Arc::new(|| vec![saved_box()])),
             run_herdr: Some(Arc::new(|_a, _t| String::new())),
             probe_snapshot: None,
+            machine_metadata: None,
             plugin_host: None,
             plugin_max_concurrent: None,
             refresh_interval: Some(Duration::from_secs(3600)),
@@ -338,6 +340,66 @@ fn rpc_to_unconnected_machine_is_machine_unavailable_or_connecting() {
         let r = results.iter().find(|f| f["id"] == "rpc-box").unwrap();
         assert_eq!(r["ok"], false);
         assert_eq!(r["error"]["code"], "machine_connecting");
+    }
+    hub.close();
+}
+
+#[test]
+fn machine_metadata_populates_machine_info_os() {
+    // Issue #687: the ssh-metadata `os` cache flows into
+    // `MachineInfo.os` on `machines`/`machine_status` frames so the
+    // plugin panel can evaluate the declared-platform verdict on
+    // remote hosts. Absent metadata stays absent — never fabricated.
+    let (frames, send) = collect();
+    let meta = Arc::new(|id: &str| {
+        (id == "box").then(|| herdr_bridge::machines::MachineMetadata {
+            os: Some("linux".into()),
+            executable: Some("/usr/bin/herdr".into()),
+        })
+    });
+    let hub = SessionHub::with_options(
+        send,
+        SessionHubOptions {
+            connect: None,
+            list_machines: Some(Arc::new(|| vec![saved_box()])),
+            run_herdr: Some(Arc::new(|_a, _t| String::new())),
+            probe_snapshot: None,
+            machine_metadata: Some(meta),
+            plugin_host: None,
+            plugin_max_concurrent: None,
+            refresh_interval: Some(Duration::from_secs(3600)),
+        },
+    );
+    hub.start();
+    wait_for(|| hub.machines().len() == 2, "registry refresh");
+
+    let box_info = hub
+        .machines()
+        .into_iter()
+        .find(|m| m.id == "box")
+        .expect("box machine");
+    assert_eq!(box_info.os.as_deref(), Some("linux"));
+    // `local` never carries remote metadata.
+    let local = hub
+        .machines()
+        .into_iter()
+        .find(|m| m.id == "local")
+        .expect("local machine");
+    assert_eq!(local.os, None);
+
+    hub.handle_frame(&frame(json!({ "type": "list_machines" })));
+    {
+        let frames = frames.lock().unwrap();
+        let machines = of_type(&frames, "machines");
+        let list = machines
+            .last()
+            .unwrap()["machines"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert_eq!(list[1]["id"], "box");
+        assert_eq!(list[1]["os"], "linux");
+        assert!(list[0].get("os").is_none());
     }
     hub.close();
 }

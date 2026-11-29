@@ -390,43 +390,35 @@ describe("PluginService.call", () => {
       "GIT_CONFIG_PARAMETERS",
       "GIT_SSH_COMMAND",
     ];
-    const saved = new Map<string, string | undefined>();
-    for (const key of keys) {
-      saved.set(key, process.env[key]);
-      process.env[key] = "ambient-value";
-    }
-    process.env["HERDR_T3_KEEP_ME"] = "1";
-    try {
-      const outcome = await execWithTimeoutRetry(
-        localPluginHost(),
-        [
-          process.execPath,
-          "-e",
-          "console.log(JSON.stringify({socket:process.env.HERDR_SOCKET_PATH??null,session:process.env.HERDR_SESSION??null,pane:process.env.HERDR_PANE_ID??null,ctx:process.env.HERDR_PLUGIN_CONTEXT_JSON??null,gitdir:process.env.GIT_DIR??null,gitworktree:process.env.GIT_WORK_TREE??null,gitindex:process.env.GIT_INDEX_FILE??null,gitcfgcount:process.env.GIT_CONFIG_COUNT??null,gitcfgparams:process.env.GIT_CONFIG_PARAMETERS??null,gitssh:process.env.GIT_SSH_COMMAND??null,keep:process.env.HERDR_T3_KEEP_ME??null}))",
-        ],
-        { timeoutMs: 15_000, envRemove: PLUGIN_ENV_SCRUB },
-      );
-      expect(outcome.code).toBe(0);
-      expect(JSON.parse(outcome.stdout)).toEqual({
-        socket: null,
-        session: null,
-        pane: null,
-        ctx: null,
-        gitdir: null,
-        gitworktree: null,
-        gitindex: null,
-        gitcfgcount: null,
-        gitcfgparams: null,
-        gitssh: null,
-        keep: "1",
-      });
-    } finally {
-      for (const [key, value] of saved) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-      delete process.env["HERDR_T3_KEEP_ME"];
-    }
+    // Build a synthetic ambient env and hand it to the host via the
+    // envBase seam — the previous version mutated process.env, whose
+    // process-wide write window raced with other env-sensitive tests
+    // under full-suite parallelism (issues #385/#402).
+    const ambient: NodeJS.ProcessEnv = { ...process.env, HERDR_T3_KEEP_ME: "1" };
+    for (const key of keys) ambient[key] = "ambient-value";
+    const outcome = await execWithTimeoutRetry(
+      localPluginHost(undefined, ambient),
+      [
+        process.execPath,
+        "-e",
+        "console.log(JSON.stringify({socket:process.env.HERDR_SOCKET_PATH??null,session:process.env.HERDR_SESSION??null,pane:process.env.HERDR_PANE_ID??null,ctx:process.env.HERDR_PLUGIN_CONTEXT_JSON??null,gitdir:process.env.GIT_DIR??null,gitworktree:process.env.GIT_WORK_TREE??null,gitindex:process.env.GIT_INDEX_FILE??null,gitcfgcount:process.env.GIT_CONFIG_COUNT??null,gitcfgparams:process.env.GIT_CONFIG_PARAMETERS??null,gitssh:process.env.GIT_SSH_COMMAND??null,keep:process.env.HERDR_T3_KEEP_ME??null}))",
+      ],
+      { timeoutMs: 15_000, envRemove: PLUGIN_ENV_SCRUB },
+    );
+    expect(outcome.code).toBe(0);
+    expect(JSON.parse(outcome.stdout)).toEqual({
+      socket: null,
+      session: null,
+      pane: null,
+      ctx: null,
+      gitdir: null,
+      gitworktree: null,
+      gitindex: null,
+      gitcfgcount: null,
+      gitcfgparams: null,
+      gitssh: null,
+      keep: "1",
+    });
     // Spawns a real `bun -e` child whose own budget is 15s per attempt.
     // execWithTimeoutRetry absorbs pure spawn/startup starvation under
     // external CPU load (issues #385/#402); worst case is 3 attempts,
@@ -902,6 +894,68 @@ describe("PluginService probe failure caching (issue #339)", () => {
     expect(result.plugins).toHaveLength(2);
     const discoveryCalls = host.calls.filter((c) => c[0] === "herdr" && c.includes("plugin"));
     expect(discoveryCalls).toHaveLength(2);
+  });
+
+  test("a cold-start capability document without contract is re-probed once and then cached (issue #339)", async () => {
+    // RC section-i observation: the first remote `bun run` on a cold
+    // bun cache exited 0 with a document lacking `contract`; the
+    // contract-less result was cached ~60s and every plugin_call in
+    // the window failed plugin_incompatible. The probe must retry once
+    // in-flight and cache only the real document.
+    let capabilityAttempts = 0;
+    const host: PluginHost = {
+      async exec(argv: string[]): Promise<PluginExecOutcome> {
+        if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
+        if (argv[3] === "capability") {
+          capabilityAttempts += 1;
+          return capabilityAttempts === 1
+            ? ok({ commands: ["list"] }) // cold-start noise: exit 0, no contract
+            : ok(CAPABILITY);
+        }
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+      },
+    };
+    const svc = serviceFor(host);
+    const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(doc["ok"]).toBe(true);
+    // discovery(1) + capability(2: cold + retry) + command(1); the real
+    // document is now cached, so the next call does not re-probe.
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(capabilityAttempts).toBe(2);
+  });
+
+  test("a persistently contract-less capability document is never cached (issue #339)", async () => {
+    // A genuinely incompatible plugin (or a still-cold remote) keeps
+    // answering without `contract`: the call still fails
+    // plugin_incompatible, but the suspect document must NOT occupy the
+    // 60s capability TTL — the next call re-probes.
+    let healed = false;
+    let capabilityAttempts = 0;
+    const host: PluginHost & { heal: () => void } = {
+      heal: () => {
+        healed = true;
+      },
+      async exec(argv: string[]): Promise<PluginExecOutcome> {
+        if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
+        if (argv[3] === "capability") {
+          capabilityAttempts += 1;
+          return healed ? ok(CAPABILITY) : ok({ commands: ["list"] });
+        }
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+      },
+    };
+    const svc = serviceFor(host);
+    await expect(
+      svc.call("m", { plugin: "rebuildup.inbox", command: "list" }),
+    ).rejects.toMatchObject({ code: "plugin_incompatible" });
+    // Initial probe + one cold-start retry, both contract-less.
+    expect(capabilityAttempts).toBe(2);
+    host.heal();
+    const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(doc["ok"]).toBe(true);
+    // The poisoned document did not sit in the TTL window: the healed
+    // probe ran again (attempt 3) instead of replaying the cache.
+    expect(capabilityAttempts).toBe(3);
   });
 });
 

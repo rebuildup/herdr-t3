@@ -2462,12 +2462,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "herdr-parity-host"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "herdr-ui",
+ "serde_json",
+]
+
+[[package]]
 name = "herdr-ui"
 version = "0.0.0"
 dependencies = [
  "gpui",
  "herdr-bridge",
  "protocol-codec",
+ "regex",
  "serde_json",
  "state-projections",
  "terminal-core",
@@ -5505,6 +5515,7 @@ dependencies = [
  "serde",
  "serde_json",
  "terminal-core",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -5523,6 +5534,7 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "image",
+ "regex",
  "serde",
  "serde_json",
  "smallvec",

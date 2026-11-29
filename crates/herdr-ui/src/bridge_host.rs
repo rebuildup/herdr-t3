@@ -25,9 +25,13 @@
 //!   applies.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::mpsc::{channel, Receiver};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use crate::forensics::Forensics;
+use crate::startup;
 use herdr_bridge::client_session::{ClientSession, ConnectFactory, SessionHub, SessionHubOptions};
 use herdr_bridge::io::Connector;
 use herdr_bridge::machines::{self, MachineMetadata, SavedMachine};
@@ -35,6 +39,86 @@ use herdr_bridge::ssh::{self, EndpointResolver, SshTransport};
 use herdr_bridge::local_connector;
 use protocol_codec::{self, ClientFrame, MachineInfo, SessionSnapshot};
 use serde_json::{json, Map, Value};
+use terminal_render::memory_host::{BoundedOpQueue, SLOT_QUEUE_MAX_BYTES, SLOT_QUEUE_MAX_OPS};
+
+/// Bound on server frames queued for the UI poll — the `sync_channel`
+/// capacity (issue #713). `terminal_data` JSON (base64 viewport
+/// renders, ~5 KiB each) dominates; 2048 frames is tens of MB worst
+/// case across all machines — the cap exists so a stalled UI applies
+/// backpressure (producers wait, then shed) instead of growing memory
+/// without bound. Ordering is preserved: frames are never reordered,
+/// only shed past [`BRIDGE_FRAME_SEND_TIMEOUT`].
+const BRIDGE_FRAME_QUEUE_MAX: usize = 2048;
+/// How long a producer waits for queue space before shedding the frame.
+/// Long enough that ordinary UI jank (the 50 ms poll cadence plus
+/// render hitches) never drops; short enough that a wedged UI cannot
+/// park every session/attach worker forever. Shed frames are counted
+/// ([`BridgeHost::frames_dropped`]) and logged — `terminal_data` loss
+/// self-heals (each frame is a self-contained viewport repaint), while
+/// a shed control frame (`snapshot`, `rpc_result`, `terminal_closed`)
+/// stays missing until the next authoritative push; that trade is
+/// documented rather than silent.
+const BRIDGE_FRAME_SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Element/byte ceilings for [`BridgeHost::terminal_inbound`] — the
+/// same scale as the attach op queue (`SLOT_QUEUE_MAX_OPS` /
+/// `SLOT_QUEUE_MAX_BYTES`, the issue #499 bound pattern): a stalled UI
+/// sheds the oldest queued frames instead of growing memory without
+/// bound (issue #713).
+const TERMINAL_INBOUND_MAX_OPS: usize = SLOT_QUEUE_MAX_OPS;
+const TERMINAL_INBOUND_MAX_BYTES: usize = SLOT_QUEUE_MAX_BYTES;
+
+/// Estimated queued bytes of one [`TerminalInbound`] — `Data` payloads
+/// dominate and are counted exactly; control frames are a few small
+/// strings, so the enum's inline size is a fair charge.
+fn inbound_frame_bytes(frame: &TerminalInbound) -> usize {
+    match frame {
+        TerminalInbound::Data { bytes, .. } => bytes.len(),
+        _ => std::mem::size_of::<TerminalInbound>(),
+    }
+}
+
+/// One server frame into the bounded UI queue — `try_send` applies
+/// backpressure to the producing session/attach worker: while the
+/// queue stays full the producer retries until `timeout`, then sheds
+/// the frame (counted + throttled log). `SyncSender::send_timeout` is
+/// still unstable, so the wait is a bounded `try_send` retry loop —
+/// same semantics, std-only. See [`BRIDGE_FRAME_QUEUE_MAX`] for the
+/// drop-policy rationale. A disconnected receiver (host shutdown)
+/// sheds silently.
+fn push_bridge_frame(
+    tx: &SyncSender<Value>,
+    dropped: &AtomicUsize,
+    mut frame: Value,
+    timeout: Duration,
+) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match tx.try_send(frame) {
+            Ok(()) => return,
+            Err(TrySendError::Disconnected(_)) => return,
+            Err(TrySendError::Full(returned)) => {
+                frame = returned;
+                let now = Instant::now();
+                if now >= deadline {
+                    let n = dropped.fetch_add(1, Ordering::Relaxed) + 1;
+                    if n == 1 || n % 256 == 0 {
+                        let kind = frame
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .unwrap_or("?");
+                        eprintln!(
+                            "herdr-ui: bridge frame queue full for {timeout:?} — \
+                             shedding {kind} frame ({n} shed total)"
+                        );
+                    }
+                    return;
+                }
+                std::thread::sleep((deadline - now).min(Duration::from_millis(10)));
+            }
+        }
+    }
+}
 
 /// Machine id for the directly-connected herdr endpoint — mirrors
 /// `LOCAL_MACHINE` in `client_session.rs` / `bridge-core.ts`.
@@ -44,6 +128,34 @@ pub const LOCAL_MACHINE: &str = "local";
 /// attach stream's client-bound half, drained by `AppView` each poll.
 /// `terminal_data` payloads arrive base64-encoded on the wire and are
 /// decoded here — the surface only ever sees raw bytes.
+/// One `rpc_result` server frame, kept for view-side correlation —
+/// `id` matches the client `rpc` frame's id, `result` is the payload
+/// on success (`None` on failure).
+#[derive(Debug, Clone)]
+pub struct RpcResultFrame {
+    pub id: String,
+    pub machine: String,
+    pub ok: bool,
+    pub result: Option<Value>,
+    /// `error: {code, message, fields?}` payload on failure — plugin
+    /// boundary failures carry the bounded contract extras here
+    /// (issue #257); `None` on success.
+    pub error: Option<Value>,
+}
+
+impl RpcResultFrame {
+    /// `error.code` on failure — the plugin-boundary vocabulary
+    /// (`plugin_*`, `machine_unavailable`, …) surfaces classify on.
+    pub fn error_code(&self) -> Option<&str> {
+        self.error.as_ref()?.get("code")?.as_str()
+    }
+
+    /// `error.message` on failure — rendered verbatim as detail.
+    pub fn error_message(&self) -> Option<&str> {
+        self.error.as_ref()?.get("message")?.as_str()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum TerminalInbound {
     /// `terminal_data` — attach-stream bytes for one pane.
@@ -104,8 +216,13 @@ pub fn client_socket_path() -> String {
 /// Everything the view needs from the bridge, drained per poll tick.
 pub struct BridgeHost {
     hub: Arc<SessionHub>,
-    /// ServerFrame JSON values emitted by sessions.
+    /// ServerFrame JSON values emitted by sessions — bounded
+    /// ([`BRIDGE_FRAME_QUEUE_MAX`]); producers shed past
+    /// [`BRIDGE_FRAME_SEND_TIMEOUT`] (issue #713).
     frames: Receiver<Value>,
+    /// Shed-frame counter shared with the send closure — surfaced via
+    /// [`BridgeHost::frames_dropped`] for diagnostics/tests.
+    frames_dropped: Arc<AtomicUsize>,
     /// Parsed per-machine snapshots (latest wins).
     pub snapshots: HashMap<String, SessionSnapshot>,
     /// `ready.capabilities` per machine (absent = none advertised).
@@ -125,8 +242,14 @@ pub struct BridgeHost {
     /// or an explicit takeover.
     pub closed_panes: HashMap<String, HashMap<String, String>>,
     /// Terminal-direction frames queued for the view — drained via
-    /// [`BridgeHost::drain_terminal_inbound`].
-    terminal_inbound: VecDeque<TerminalInbound>,
+    /// [`BridgeHost::drain_terminal_inbound`]. Bounded by count+bytes
+    /// ([`TERMINAL_INBOUND_MAX_OPS`] / [`TERMINAL_INBOUND_MAX_BYTES`]);
+    /// overflow sheds the oldest frames — `terminal_data` payloads are
+    /// self-contained viewport repaints, so the newest frame converges
+    /// the surface (issue #713).
+    terminal_inbound: BoundedOpQueue<TerminalInbound>,
+    /// Inbound shed counters (ops, bytes) — diagnostics/tests.
+    terminal_inbound_dropped: (u64, u64),
     /// Server-authoritative scroll position per (machine, pane) —
     /// seeded from `panes[].scroll` in full snapshots and kept fresh by
     /// `pane.scroll_changed` events (issue #584 `ScrollInfo`).
@@ -136,18 +259,40 @@ pub struct BridgeHost {
     /// canvas layout and no terminal delivery is expected — the view
     /// must not attach terminals for them.
     summary_machines: HashSet<String>,
+    /// `rpc_result` frames queued for view-side consumers — the
+    /// worktree branch index (issue #657) correlates on the request id;
+    /// drained once per poll via [`BridgeHost::drain_rpc_results`].
+    rpc_results: VecDeque<RpcResultFrame>,
+    /// One-shot guard for the `bridge.ready` startup mark (issue #609).
+    ready_marked: bool,
+    /// Stall-forensics probe (issue #715) — shared with the view so
+    /// RPC sends/results and inbound frame types land in the same
+    /// ledger the heartbeat/dump reads. `None` in tests that build a
+    /// bare host.
+    forensics: Option<Arc<Mutex<Forensics>>>,
+    /// Monotonic count of successfully parsed `ready`/`snapshot`
+    /// frames — the view's deferred-focus gate waits for a bump so it
+    /// acts on the post-mutation snapshot, not the stale pre-RPC canvas
+    /// (issue #684).
+    snapshot_seq: u64,
 }
 
 impl BridgeHost {
-    /// Create the host and start the hub: the initial registry refresh
-    /// connects `local` through the connect factory on a hub worker
-    /// thread (`ClientSession::start` blocks on the initial
-    /// `session.snapshot` fetch — it must not run on the UI thread) and
-    /// picks up saved SSH machines for probing/on-demand connect.
+    /// Create the host and start the hub on a worker thread: the
+    /// initial registry refresh (endpoints.json + ssh-metadata reads,
+    /// probe/connect worker spawns — issue #609) must not block the UI
+    /// thread before first frame. The refresh's connect of `local`
+    /// then runs the connect factory on its own hub worker
+    /// (`ClientSession::start` blocks on the initial `session.snapshot`
+    /// fetch) and picks up saved SSH machines for probing/on-demand
+    /// connect.
     pub fn start() -> Self {
-        let (tx, frames) = channel::<Value>();
+        startup::mark("bridge.hostStart");
+        let (tx, frames) = sync_channel::<Value>(BRIDGE_FRAME_QUEUE_MAX);
+        let frames_dropped = Arc::new(AtomicUsize::new(0));
+        let send_dropped = Arc::clone(&frames_dropped);
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |v| {
-            let _ = tx.send(v);
+            push_bridge_frame(&tx, &send_dropped, v, BRIDGE_FRAME_SEND_TIMEOUT);
         });
 
         // Production wiring (issue #646): the same sources the TS
@@ -178,6 +323,12 @@ impl BridgeHost {
         // invokes the factory for registry-known, enabled machines.
         let connect: ConnectFactory = Arc::new(move |machine, detail, send| {
             if machine == LOCAL_MACHINE {
+                // ADR-0039 / issue #719: ensure the local herdr server is
+                // running before connecting — hoxay launches but never
+                // owns it. Runs on the hub worker thread (blocking is
+                // expected there); a failure surfaces as the session's
+                // normal boot error.
+                herdr_bridge::lifecycle::ensure_local_server()?;
                 let api: Arc<dyn Connector> = Arc::new(local_connector());
                 let client: Arc<dyn Connector> =
                     Arc::new(herdr_bridge::io::SocketConnector::new(client_socket_path()));
@@ -191,23 +342,99 @@ impl BridgeHost {
                 connect: Some(connect),
                 list_machines: Some(list_machines),
                 probe_snapshot: Some(ssh_probe),
+                // ssh-metadata os → `MachineInfo.os` → the plugin
+                // panel's remote platform verdict (issue #687).
+                machine_metadata: Some(load_metadata),
                 plugin_host: Some(ssh_plugins),
                 ..Default::default()
             },
         ));
-        hub.start();
+        // Issue #609: `SessionHub::start` runs the initial registry
+        // `refresh()` synchronously — endpoints.json + per-machine
+        // ssh-metadata file reads plus probe/connect worker spawns.
+        // That IO must not sit between process spawn and the first
+        // frame (the same reason `ClientSession::start`'s blocking
+        // snapshot fetch already runs on a hub worker), so the whole
+        // start — refresh and the 60 s timer thread — runs on a
+        // dedicated thread. Frames still arrive on `frames` whenever
+        // the connect factory's snapshot fetch completes.
+        start_hub_deferred(hub.clone());
 
         Self {
             hub,
             frames,
+            frames_dropped,
             snapshots: HashMap::new(),
             capabilities: HashMap::new(),
             machines: vec![local_machine_info()],
             machine_errors: HashMap::new(),
             closed_panes: HashMap::new(),
-            terminal_inbound: VecDeque::new(),
+            terminal_inbound: BoundedOpQueue::with_limits(
+                TERMINAL_INBOUND_MAX_OPS,
+                TERMINAL_INBOUND_MAX_BYTES,
+            ),
+            terminal_inbound_dropped: (0, 0),
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
+            rpc_results: VecDeque::new(),
+            ready_marked: false,
+            forensics: None,
+            snapshot_seq: 0,
+        }
+    }
+
+    /// Attach the shared stall-forensics probe (issue #715) — the view
+    /// owns it; the host records correlated client-frame sends and
+    /// inbound frame arrivals against it.
+    pub fn set_forensics(&mut self, forensics: Arc<Mutex<Forensics>>) {
+        self.forensics = Some(forensics);
+    }
+
+    /// Server frames shed because the UI queue stayed full past
+    /// [`BRIDGE_FRAME_SEND_TIMEOUT`] (issue #713) — diagnostics/tests.
+    pub fn frames_dropped(&self) -> usize {
+        self.frames_dropped.load(Ordering::Relaxed)
+    }
+
+    /// Inbound terminal frames shed by the queue bound, as
+    /// `(ops, bytes)` (issue #713) — diagnostics/tests.
+    pub fn terminal_inbound_dropped(&self) -> (u64, u64) {
+        self.terminal_inbound_dropped
+    }
+
+    /// Queue one terminal-direction frame under the count+byte
+    /// ceilings — drop-oldest on overflow so a stalled UI poll cannot
+    /// grow memory without bound (issue #713). `terminal_data` payloads
+    /// are self-contained viewport repaints, so shedding the oldest
+    /// queued frames still converges the surface on the newest frame;
+    /// control frames (`Closed`, `MouseCapture`, `ScrollChanged`) are
+    /// re-asserted by later server traffic (`closed_panes` is already
+    /// updated independent of the queue).
+    fn queue_terminal_inbound(&mut self, frame: TerminalInbound) {
+        let bytes = inbound_frame_bytes(&frame);
+        let fits = |q: &BoundedOpQueue<TerminalInbound>| {
+            q.len() < TERMINAL_INBOUND_MAX_OPS && q.bytes() + bytes <= TERMINAL_INBOUND_MAX_BYTES
+        };
+        if fits(&self.terminal_inbound) {
+            // Infallible under the pre-check — same ceilings.
+            let _ = self.terminal_inbound.push(frame, bytes);
+            return;
+        }
+        // Overflow: drop-oldest until the frame fits (or the queue
+        // empties — a single frame larger than the byte ceiling can
+        // never be queued and is shed like any other overflow).
+        while !fits(&self.terminal_inbound) {
+            let Some(oldest) = self.terminal_inbound.pop_front() else {
+                break;
+            };
+            self.terminal_inbound_dropped.0 += 1;
+            self.terminal_inbound_dropped.1 += inbound_frame_bytes(&oldest) as u64;
+        }
+        if fits(&self.terminal_inbound) {
+            let _ = self.terminal_inbound.push(frame, bytes);
+        } else {
+            self.terminal_inbound_dropped.0 += 1;
+            self.terminal_inbound_dropped.1 += bytes as u64;
         }
     }
 
@@ -228,18 +455,146 @@ impl BridgeHost {
     pub fn send_client_frame(&self, frame_json: Value) -> Result<(), String> {
         let frame: ClientFrame = protocol_codec::decode_client_frame(&frame_json)?;
         self.hub.handle_frame(&frame);
+        self.note_rpc_sent(&frame);
         Ok(())
+    }
+
+    /// Forensics pending-RPC ledger (issue #715): every client frame
+    /// type whose result arrives on the `rpc_result` channel registers
+    /// with send time/kind/peer. Ids and labels only — params are never
+    /// recorded.
+    fn note_rpc_sent(&self, frame: &ClientFrame) {
+        let Some(forensics) = &self.forensics else {
+            return;
+        };
+        let (id, kind, method, peer): (&str, &str, String, String) = match frame {
+            ClientFrame::Rpc {
+                id,
+                method,
+                machine,
+                ..
+            } => (
+                id.as_str(),
+                "rpc",
+                method.clone(),
+                machine.clone().unwrap_or_else(|| LOCAL_MACHINE.to_string()),
+            ),
+            ClientFrame::PluginCall {
+                id,
+                machine,
+                plugin,
+                command,
+                ..
+            } => (
+                id.as_str(),
+                "plugin_call",
+                format!("{plugin}.{command}"),
+                machine.clone().unwrap_or_else(|| LOCAL_MACHINE.to_string()),
+            ),
+            ClientFrame::PluginList { id, machine, .. } => (
+                id.as_str(),
+                "plugin_list",
+                "plugin_list".to_string(),
+                machine.clone().unwrap_or_else(|| LOCAL_MACHINE.to_string()),
+            ),
+            ClientFrame::MachineAdd { id, target, .. } => (
+                id.as_str(),
+                "machine_add",
+                "machine_add".to_string(),
+                target.clone(),
+            ),
+            ClientFrame::MachineRemove { id, machine, .. } => (
+                id.as_str(),
+                "machine_remove",
+                "machine_remove".to_string(),
+                machine.clone(),
+            ),
+            ClientFrame::MachineUpdate { id, machine, .. } => (
+                id.as_str(),
+                "machine_update",
+                "machine_update".to_string(),
+                machine.clone(),
+            ),
+            _ => return,
+        };
+        forensics
+            .lock()
+            .unwrap()
+            .note_rpc_sent(id, kind, &method, &peer);
     }
 
     /// Convenience: `rpc` client frame for `machine`.
     pub fn rpc(&self, machine: &str, method: &str, params: Value) -> Result<(), String> {
+        self.rpc_with_id(machine, method, params, &format!("ui-{}", uuidish()))
+    }
+
+    /// `rpc` with a caller-chosen request id — view-side consumers that
+    /// correlate `rpc_result` frames (the worktree branch index,
+    /// issue #657) need a known id up front.
+    pub fn rpc_with_id(
+        &self,
+        machine: &str,
+        method: &str,
+        params: Value,
+        id: &str,
+    ) -> Result<(), String> {
         let mut frame = Map::new();
         frame.insert("type".into(), json!("rpc"));
-        frame.insert("id".into(), json!(format!("ui-{}", uuidish())));
+        frame.insert("id".into(), json!(id));
         frame.insert("method".into(), json!(method));
         frame.insert("params".into(), params);
         frame.insert("machine".into(), json!(machine));
         self.send_client_frame(Value::Object(frame))
+    }
+
+    /// `plugin_call` client frame (ADR-0011) — one plugin contract
+    /// command on `machine`; the result arrives as a correlated
+    /// `rpc_result` (the plugin's JSON document on success, a coded
+    /// `error` on failure). `args` maps to the frame's `args` array;
+    /// `stdin` is written to the plugin CLI's stdin and closed
+    /// immediately (bounded, never logged — issue #458); `timeout_ms`
+    /// is omitted when `None`.
+    pub fn plugin_call(
+        &self,
+        machine: &str,
+        plugin: &str,
+        command: &str,
+        args: Vec<String>,
+        stdin: Option<String>,
+        timeout_ms: Option<u64>,
+        id: &str,
+    ) -> Result<(), String> {
+        let mut frame = Map::new();
+        frame.insert("type".into(), json!("plugin_call"));
+        frame.insert("id".into(), json!(id));
+        frame.insert("machine".into(), json!(machine));
+        frame.insert("plugin".into(), json!(plugin));
+        frame.insert("command".into(), json!(command));
+        if !args.is_empty() {
+            frame.insert(
+                "args".into(),
+                Value::Array(args.into_iter().map(Value::String).collect()),
+            );
+        }
+        if let Some(stdin) = stdin {
+            frame.insert("stdin".into(), json!(stdin));
+        }
+        if let Some(ms) = timeout_ms {
+            frame.insert("timeout_ms".into(), json!(ms));
+        }
+        self.send_client_frame(Value::Object(frame))
+    }
+
+    /// Count of `ready`/`snapshot` frames successfully parsed so far —
+    /// bumped once per delivered snapshot (issue #684 deferred-focus
+    /// gate).
+    pub fn snapshot_seq(&self) -> u64 {
+        self.snapshot_seq
+    }
+
+    /// Drain queued `rpc_result` frames (once per poll tick).
+    pub fn drain_rpc_results(&mut self) -> Vec<RpcResultFrame> {
+        self.rpc_results.drain(..).collect()
     }
 
     /// The machine the hub currently runs in full detail, if any.
@@ -282,9 +637,10 @@ impl BridgeHost {
 
     /// Drain queued terminal-direction frames (attach stream data,
     /// mouse-capture flags, scroll reports, closes). Called once per
-    /// poll tick by the view.
+    /// poll tick by the view. The queue is bounded — see
+    /// [`Self::queue_terminal_inbound`] for the shed policy.
     pub fn drain_terminal_inbound(&mut self) -> Vec<TerminalInbound> {
-        self.terminal_inbound.drain(..).collect()
+        self.terminal_inbound.drain()
     }
 
     /// Server-authoritative `(offset_from_bottom, max_offset_from_bottom)`
@@ -340,6 +696,11 @@ impl BridgeHost {
     /// changed.
     fn handle_frame_value(&mut self, v: &Value) -> bool {
         let ty = v.get("type").and_then(Value::as_str).unwrap_or("");
+        // Forensics frame counter + timestamp (issue #715) — O(1),
+        // allocation-free on the hot path.
+        if let Some(forensics) = &self.forensics {
+            forensics.lock().unwrap().note_bridge_frame(ty);
+        }
         let machine = v
             .get("machine")
             .and_then(Value::as_str)
@@ -347,6 +708,16 @@ impl BridgeHost {
             .to_string();
         match ty {
             "ready" | "snapshot" => {
+                if let Some(forensics) = &self.forensics {
+                    forensics.lock().unwrap().note_snapshot_push(&machine);
+                }
+                // Issue #609: the first `ready` frame means the local
+                // session's initial `session.snapshot` landed — the
+                // spawn→bridge-ready leg of the startup contract.
+                if ty == "ready" && !self.ready_marked {
+                    self.ready_marked = true;
+                    startup::mark("bridge.ready");
+                }
                 let Some(snap_v) = v.get("snapshot") else {
                     return false;
                 };
@@ -370,6 +741,7 @@ impl BridgeHost {
                     Ok(snap) => {
                         self.seed_pane_scroll(&machine, &snap);
                         self.snapshots.insert(machine.clone(), snap);
+                        self.snapshot_seq += 1;
                     }
                     Err(e) => {
                         self.machine_errors.insert(machine.clone(), e);
@@ -427,10 +799,40 @@ impl BridgeHost {
                 false
             }
             "rpc_result" => {
-                // Surface failed rpc_results (e.g. boot connect errors the
-                // session layer reports); successful ones need no model
-                // change — the follow-up snapshot refetch carries state.
-                if v.get("ok").and_then(Value::as_bool) == Some(false) {
+                // Queue every result for view-side consumers (the
+                // worktree branch index correlates on `id`, issue
+                // #657; the plugin panel on `plg-` ids, issue #668);
+                // failed ones also surface as machine errors — except
+                // plugin-scoped requests, whose failures are surface
+                // data for the plugin panel, not machine health.
+                let id = v
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                // Forensics: any rpc_result arrival + settle the
+                // pending ledger entry for this id (issue #715).
+                if let Some(forensics) = &self.forensics {
+                    let mut f = forensics.lock().unwrap();
+                    f.note_rpc_result();
+                    f.note_rpc_settled(&id);
+                }
+                self.rpc_results.push_back(RpcResultFrame {
+                    id: id.clone(),
+                    machine: machine.clone(),
+                    ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
+                    result: v.get("result").cloned(),
+                    error: v.get("error").cloned(),
+                });
+                // Pane-link requests (`lnk-`, issue #751) are exempt for
+                // the same reason: a resolve/activate miss on a
+                // link-less pane or an older herdr is the designed inert
+                // fallback (the TS `.catch(() => {})`), not machine
+                // ill-health.
+                if v.get("ok").and_then(Value::as_bool) == Some(false)
+                    && !id.starts_with(crate::plugins::PLUGIN_ID_PREFIX)
+                    && !id.starts_with(crate::pane_terminal::LINK_ID_PREFIX)
+                {
                     let msg = v
                         .pointer("/error/message")
                         .and_then(Value::as_str)
@@ -453,7 +855,7 @@ impl BridgeHost {
                         .entry(machine.clone())
                         .or_default()
                         .insert(pane.to_string(), reason.clone());
-                    self.terminal_inbound.push_back(TerminalInbound::Closed {
+                    self.queue_terminal_inbound(TerminalInbound::Closed {
                         machine: machine.clone(),
                         pane_id: pane.to_string(),
                         reason,
@@ -475,15 +877,18 @@ impl BridgeHost {
                 let Some(bytes) = herdr_bridge::base64_decode(data) else {
                     return false;
                 };
-                self.terminal_inbound.push_back(TerminalInbound::Data {
+                self.queue_terminal_inbound(TerminalInbound::Data {
                     machine: machine.clone(),
                     pane_id: pane.to_string(),
                     bytes,
                 });
                 // Terminal bytes are model-irrelevant for the shell
-                // chrome but must still trigger a view pass so the
-                // surface repaints.
-                true
+                // chrome: `poll_bridge` repaints via the non-empty
+                // inbound drain, so returning `true` here would rebuild
+                // the whole `ShellModel` on every attach frame (issue
+                // #688 — the per-poll full-model rebuild under terminal
+                // IO was pure waste).
+                false
             }
             "terminal_mouse_capture" => {
                 let (Some(pane), Some(enabled)) = (
@@ -492,13 +897,14 @@ impl BridgeHost {
                 ) else {
                     return false;
                 };
-                self.terminal_inbound
-                    .push_back(TerminalInbound::MouseCapture {
-                        machine: machine.clone(),
-                        pane_id: pane.to_string(),
-                        enabled,
-                    });
-                true
+                self.queue_terminal_inbound(TerminalInbound::MouseCapture {
+                    machine: machine.clone(),
+                    pane_id: pane.to_string(),
+                    enabled,
+                });
+                // Surface-only state — repaint rides the inbound drain
+                // (issue #688), no model rebuild.
+                false
             }
             "event" => self.handle_event_frame(v, &machine),
             // Anything else (rpc_result handled above, machine frames,
@@ -553,22 +959,51 @@ impl BridgeHost {
             .and_then(Value::as_u64)
             .map(|n| n as u32)
             .unwrap_or(0);
-        self.pane_scroll
-            .insert((machine.to_string(), pane_id.to_string()), (offset, max));
-        self.terminal_inbound
-            .push_back(TerminalInbound::ScrollChanged {
-                machine: machine.to_string(),
-                pane_id: pane_id.to_string(),
-                offset,
-                max,
-                viewport_rows,
-            });
-        true
+        self.note_pane_scroll(machine, pane_id, offset, max, viewport_rows, true);
+        // Scroll reports move the surface viewport only — the shell
+        // model carries no scroll state, so this must not trigger a
+        // `rebuild_model` per wheel tick (issue #688).
+        false
+    }
+
+    /// Record a pane's server-authoritative scroll position and queue a
+    /// `ScrollChanged` for mounted surfaces. `force` preserves the
+    /// event path's always-queue semantics; snapshot seeds and
+    /// `pane.scroll` replies pass `false` so routine pushes do not
+    /// repaint every mounted terminal (issue #736: a terminal mounted
+    /// before the first full snapshot kept `ScrollInfo{0,0}` forever —
+    /// `observe_scroll_target` needs `max > 0`, so observe-mode wheel
+    /// gestures computed no target and the viewport never moved).
+    fn note_pane_scroll(
+        &mut self,
+        machine: &str,
+        pane_id: &str,
+        offset: i64,
+        max: i64,
+        viewport_rows: u32,
+        force: bool,
+    ) {
+        let key = (machine.to_string(), pane_id.to_string());
+        let stored = self.pane_scroll.get(&key).copied().unwrap_or((0, 0));
+        self.pane_scroll.insert(key, (offset, max));
+        if !force && stored == (offset, max) {
+            return;
+        }
+        self.queue_terminal_inbound(TerminalInbound::ScrollChanged {
+            machine: machine.to_string(),
+            pane_id: pane_id.to_string(),
+            offset,
+            max,
+            viewport_rows,
+        });
     }
 
     /// Seed `pane_scroll` from a full snapshot's `panes[].scroll` — the
     /// TS `session.snapshot` seed in `PaneTerminal` (issue #433/#436).
     /// Summary snapshots strip `scroll`, so nothing is seeded for them.
+    /// A changed seed also reaches already-mounted terminals through
+    /// `ScrollChanged` — the mount path only reads `pane_scroll` once,
+    /// at construction (issue #736).
     fn seed_pane_scroll(&mut self, machine: &str, snap: &SessionSnapshot) {
         for pane in snap.panes.as_deref().unwrap_or(&[]) {
             let (Some(pane_id), Some(scroll)) = (&pane.pane_id, &pane.scroll) else {
@@ -586,8 +1021,13 @@ impl BridgeHost {
                 .get("max_offset_from_bottom")
                 .and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|u| u as i64)))
                 .unwrap_or(0);
-            self.pane_scroll
-                .insert((machine.to_string(), pane_id.clone()), (offset, max));
+            let viewport_rows = scroll
+                .viewport_rows
+                .as_ref()
+                .and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|u| u as i64)))
+                .unwrap_or(0)
+                .max(0) as u32;
+            self.note_pane_scroll(machine, pane_id, offset, max, viewport_rows, false);
         }
     }
 }
@@ -596,6 +1036,20 @@ impl Drop for BridgeHost {
     fn drop(&mut self) {
         self.hub.close();
     }
+}
+
+/// Run `SessionHub::start` — the initial registry `refresh()` plus the
+/// 60 s refresh timer — on a worker thread (issue #609). The refresh
+/// reads endpoints.json + per-machine ssh-metadata and spawns
+/// probe/connect workers; that IO must not sit between process spawn
+/// and the first frame. Extracted so tests can assert the deferred
+/// start still delivers the initial `machines` frame.
+fn start_hub_deferred(hub: Arc<SessionHub>) {
+    std::thread::spawn(move || {
+        startup::mark("bridge.hubStart");
+        hub.start();
+        startup::mark("bridge.hubStartDone");
+    });
 }
 
 /// Monotonic-ish id source for client frames (the codec only requires
@@ -649,21 +1103,36 @@ mod tests {
     //! `attached client` refusal.
 
     use super::*;
+    use std::sync::mpsc::channel;
+
+    /// `bridge.ready` startup marks land in a process-global ring —
+    /// serialize the tests that emit `ready` frames so counts stay
+    /// deterministic under parallel test threads (issue #609).
+    static READY_MARKS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn host() -> BridgeHost {
-        let (_tx, frames) = channel::<Value>();
+        let (_tx, frames) = sync_channel::<Value>(BRIDGE_FRAME_QUEUE_MAX);
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(|_| {});
         BridgeHost {
             hub: Arc::new(SessionHub::new(send, None)),
             frames,
+            frames_dropped: Arc::new(AtomicUsize::new(0)),
             snapshots: HashMap::new(),
             capabilities: HashMap::new(),
             machines: vec![local_machine_info()],
             machine_errors: HashMap::new(),
             closed_panes: HashMap::new(),
-            terminal_inbound: VecDeque::new(),
+            terminal_inbound: BoundedOpQueue::with_limits(
+                TERMINAL_INBOUND_MAX_OPS,
+                TERMINAL_INBOUND_MAX_BYTES,
+            ),
+            terminal_inbound_dropped: (0, 0),
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
+            rpc_results: VecDeque::new(),
+            ready_marked: false,
+            forensics: None,
+            snapshot_seq: 0,
         }
     }
 
@@ -718,8 +1187,9 @@ mod tests {
             "attached client".to_string()
         );
         // The inbound queue carries the same close for the view.
+        let inbound = h.drain_terminal_inbound();
         assert!(matches!(
-            h.terminal_inbound.back(),
+            inbound.last(),
             Some(TerminalInbound::Closed { reason, .. }) if reason == "attached client"
         ));
     }
@@ -739,6 +1209,7 @@ mod tests {
 
     #[test]
     fn ready_frame_clears_closed() {
+        let _marks = READY_MARKS_LOCK.lock().unwrap();
         let mut h = host();
         h.handle_frame_value(&json!({
             "type": "terminal_closed", "machine": "local",
@@ -792,6 +1263,76 @@ mod tests {
         assert!(closed(&h));
     }
 
+    /// Issue #688: terminal-direction frames are surface-only — they
+    /// must NOT report model-changed (that flag drives `rebuild_model`
+    /// on every poll; under attach-stream traffic that was a full
+    /// `ShellModel` rebuild per 50 ms tick). The repaint rides the
+    /// inbound queue `poll_bridge` drains.
+    #[test]
+    fn terminal_frames_are_not_model_changes() {
+        let mut h = host();
+        assert!(!h.handle_frame_value(&json!({
+            "type": "terminal_data", "machine": "local",
+            "paneId": "w1:p1", "data": herdr_bridge::base64_encode(b"x")
+        })));
+        assert!(!h.handle_frame_value(&json!({
+            "type": "terminal_mouse_capture", "machine": "local",
+            "paneId": "w1:p1", "enabled": true
+        })));
+        assert!(!h.handle_frame_value(&json!({
+            "type": "event", "machine": "local",
+            "event": {"event": "pane.scroll_changed",
+                "data": {"pane_id": "w1:p1",
+                    "scroll": {"offset_from_bottom": 3, "max_offset_from_bottom": 9,
+                        "viewport_rows": 24}}}
+        })));
+        // …but the frames still reached the inbound queue the view
+        // drains for repaint + surface routing.
+        assert_eq!(h.terminal_inbound.len(), 3);
+        // Model-relevant frames still report changed.
+        assert!(h.handle_frame_value(&snapshot_frame(None)));
+    }
+
+    /// Issue #736: a full snapshot's `panes[].scroll` seed must reach
+    /// already-mounted terminals — the mount path reads `pane_scroll`
+    /// once at construction, so a terminal mounted before the first
+    /// full snapshot (the summary→full upgrade every subscribe
+    /// triggers) kept `ScrollInfo{0,0}` and observe-mode wheel gestures
+    /// computed no `pane.scroll` target. The seed queues `ScrollChanged`
+    /// on change only: routine snapshot pushes must not repaint.
+    #[test]
+    fn snapshot_scroll_seed_reaches_mounted_terminals_once() {
+        let mut h = host();
+        let mut snap = snapshot_frame(None);
+        snap["snapshot"]["panes"][0]["scroll"] = json!({
+            "offset_from_bottom": 0,
+            "max_offset_from_bottom": 800,
+            "viewport_rows": 24
+        });
+        h.handle_frame_value(&snap);
+        let inbound = h.drain_terminal_inbound();
+        assert!(inbound.iter().any(|f| matches!(
+            f,
+            TerminalInbound::ScrollChanged { offset: 0, max: 800, viewport_rows: 24, .. }
+        )));
+        assert_eq!(h.pane_scroll("local", "w1:p1"), Some((0, 800)));
+
+        // Identical seed on the next snapshot push: recorded, not re-queued.
+        h.handle_frame_value(&snap);
+        assert!(h
+            .drain_terminal_inbound()
+            .iter()
+            .all(|f| !matches!(f, TerminalInbound::ScrollChanged { .. })));
+
+        // A moved seed queues again.
+        snap["snapshot"]["panes"][0]["scroll"]["offset_from_bottom"] = json!(12);
+        h.handle_frame_value(&snap);
+        assert!(h.drain_terminal_inbound().iter().any(|f| matches!(
+            f,
+            TerminalInbound::ScrollChanged { offset: 12, max: 800, .. }
+        )));
+    }
+
     #[test]
     fn clear_closed_removes_single_pane() {
         let mut h = host();
@@ -803,5 +1344,164 @@ mod tests {
         assert!(panes.contains_key("w1:p2"));
         h.clear_closed("local", "w1:p2");
         assert!(!h.closed_panes.contains_key("local"));
+    }
+
+    /// Issue #609: the deferred hub start must not block its caller —
+    /// `start_hub_deferred` returns immediately while the worker's
+    /// initial `refresh()` still pushes the `machines` frame. No
+    /// connect factory and no probe are configured, so nothing here
+    /// touches a live herdr session (registry file reads only).
+    #[test]
+    fn hub_start_deferred_still_delivers_machines_frame() {
+        use std::time::{Duration, Instant};
+
+        let (tx, rx) = channel::<Value>();
+        let send: Arc<dyn Fn(Value) + Send + Sync> =
+            Arc::new(move |v| {
+                let _ = tx.send(v);
+            });
+        let hub = Arc::new(SessionHub::new(send, None));
+        start_hub_deferred(hub);
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(v) if v.get("type").and_then(Value::as_str) == Some("machines") => break,
+                Ok(_) => {}
+                Err(_) => {
+                    assert!(Instant::now() < deadline, "no machines frame within 10s");
+                }
+            }
+        }
+    }
+
+    /// Issue #609: the `bridge.ready` startup mark fires exactly once,
+    /// on the first `ready` frame — later `ready`/`snapshot` traffic
+    /// and non-ready frames never re-mark.
+    #[test]
+    fn ready_mark_fires_once() {
+        let _marks = READY_MARKS_LOCK.lock().unwrap();
+        crate::startup::take_marks();
+        let mut h = host();
+        h.handle_frame_value(&json!({
+            "type": "ready",
+            "snapshot": {"version": "22", "protocol": 22,
+                "workspaces": [], "tabs": [], "panes": []}
+        }));
+        h.handle_frame_value(&json!({
+            "type": "snapshot",
+            "snapshot": {"version": "22", "protocol": 22,
+                "workspaces": [], "tabs": [], "panes": []}
+        }));
+        h.handle_frame_value(&json!({
+            "type": "ready",
+            "snapshot": {"version": "22", "protocol": 22,
+                "workspaces": [], "tabs": [], "panes": []}
+        }));
+        let ready_marks = crate::startup::take_marks()
+            .into_iter()
+            .filter(|(stage, _)| stage == "bridge.ready")
+            .count();
+        assert_eq!(ready_marks, 1);
+    }
+
+    /// Issue #713: the terminal inbound queue is bounded by bytes —
+    /// overflow sheds the OLDEST frames (counted) and keeps the newest,
+    /// so a stalled UI poll cannot grow memory without bound.
+    #[test]
+    fn terminal_inbound_sheds_oldest_on_byte_overflow() {
+        let mut h = host();
+        // 3 × 4 MiB `terminal_data` payloads exceed the 8 MiB ceiling.
+        for i in 0..3u8 {
+            h.queue_terminal_inbound(TerminalInbound::Data {
+                machine: "local".into(),
+                pane_id: format!("w1:p{i}"),
+                bytes: vec![i; 4 * 1024 * 1024],
+            });
+        }
+        let (dropped_ops, dropped_bytes) = h.terminal_inbound_dropped();
+        assert_eq!(dropped_ops, 1, "the first frame must be shed");
+        assert_eq!(dropped_bytes, 4 * 1024 * 1024);
+        let inbound = h.drain_terminal_inbound();
+        assert_eq!(inbound.len(), 2);
+        assert!(
+            matches!(&inbound[0], TerminalInbound::Data { pane_id, .. } if pane_id == "w1:p1"),
+            "newest frames survive — shed is oldest-first"
+        );
+        assert!(
+            matches!(&inbound[1], TerminalInbound::Data { pane_id, .. } if pane_id == "w1:p2")
+        );
+    }
+
+    /// Issue #713: the element bound sheds oldest-first too — control
+    /// frames are small, so the op ceiling binds before the byte one.
+    #[test]
+    fn terminal_inbound_sheds_oldest_on_ops_overflow() {
+        let mut h = host();
+        for i in 0..(TERMINAL_INBOUND_MAX_OPS + 10) {
+            h.queue_terminal_inbound(TerminalInbound::MouseCapture {
+                machine: "local".into(),
+                pane_id: format!("w1:p{i}"),
+                enabled: true,
+            });
+        }
+        assert_eq!(h.terminal_inbound.len(), TERMINAL_INBOUND_MAX_OPS);
+        assert_eq!(h.terminal_inbound_dropped().0, 10);
+        let inbound = h.drain_terminal_inbound();
+        assert_eq!(inbound.len(), TERMINAL_INBOUND_MAX_OPS);
+        assert!(
+            matches!(inbound.last(), Some(TerminalInbound::MouseCapture { pane_id, .. })
+                if *pane_id == format!("w1:p{}", TERMINAL_INBOUND_MAX_OPS + 9)),
+            "the newest frame is retained"
+        );
+    }
+
+    /// Issue #713: a single frame larger than the byte ceiling can
+    /// never be queued — it is shed and counted, not grown around.
+    #[test]
+    fn terminal_inbound_sheds_oversized_frame() {
+        let mut h = host();
+        h.queue_terminal_inbound(TerminalInbound::Data {
+            machine: "local".into(),
+            pane_id: "w1:p1".into(),
+            bytes: vec![0; TERMINAL_INBOUND_MAX_BYTES + 1],
+        });
+        assert_eq!(h.terminal_inbound.len(), 0);
+        assert_eq!(h.terminal_inbound_dropped().0, 1);
+    }
+
+    /// Issue #713: the server-frame channel is bounded — a producer
+    /// that finds it full past the send timeout sheds the frame and
+    /// counts it instead of growing the queue.
+    #[test]
+    fn bridge_frame_sheds_when_queue_stays_full() {
+        let (tx, rx) = sync_channel::<Value>(1);
+        let dropped = AtomicUsize::new(0);
+        push_bridge_frame(
+            &tx,
+            &dropped,
+            json!({"type": "terminal_data", "machine": "local"}),
+            Duration::from_secs(60),
+        );
+        // Queue is now full; a zero-timeout send exercises the shed
+        // path deterministically (no 10 s test wait).
+        push_bridge_frame(
+            &tx,
+            &dropped,
+            json!({"type": "terminal_closed", "machine": "local"}),
+            Duration::ZERO,
+        );
+        assert_eq!(dropped.load(Ordering::Relaxed), 1);
+        // The queued frame kept its order — nothing was reordered.
+        assert_eq!(rx.try_recv().unwrap()["type"], "terminal_data");
+        // A disconnected receiver sheds silently (host shutting down).
+        drop(rx);
+        push_bridge_frame(
+            &tx,
+            &dropped,
+            json!({"type": "snapshot"}),
+            Duration::ZERO,
+        );
+        assert_eq!(dropped.load(Ordering::Relaxed), 1);
     }
 }

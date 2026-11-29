@@ -36,8 +36,11 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use crate::forensics::Forensics;
 use gpui::{AppContext, Hsla};
 use herdr_bridge::client_session::SessionHub;
 use herdr_bridge::egress::{
@@ -55,6 +58,11 @@ use ui_kit::tokens::Palette;
 /// Bound on the diagnostic frame ledger — the TS bridge has no such
 /// log; this exists for tests/diagnostics only and never gates sends.
 const OUTBOX_MAX: usize = 512;
+
+/// BEL indicator lifetime — the 900 ms dot `PaneTerminal.tsx` `onBell`
+/// shows (`setTimeout(() => setBell(false), 900)`, issue #752). Each
+/// new bell re-arms it; the view polls/drains on its own cadence.
+pub const BELL_VISIBLE_MS: u64 = 900;
 
 /// Stable per-pane viewport client id for the C4 data plane — FNV-1a
 /// with the low bit set so the id is never 0 (same scheme as
@@ -99,6 +107,10 @@ pub struct PaneLink {
     pub takeover: bool,
     /// Diagnostic frame ledger (bounded).
     pub outbox: Arc<Mutex<Vec<Value>>>,
+    /// Stall-forensics probe (issue #715) — attach-frame ledger +
+    /// `pane.scroll` RPC sends land here. `None` only in bare test
+    /// constructions.
+    pub forensics: Option<Arc<Mutex<Forensics>>>,
 }
 
 impl PaneLink {
@@ -115,6 +127,7 @@ impl PaneLink {
             fixture_writable: false,
             takeover: false,
             outbox,
+            forensics: None,
         }
     }
 
@@ -128,6 +141,7 @@ impl PaneLink {
             fixture_writable: true,
             takeover: false,
             outbox,
+            forensics: None,
         }
     }
 
@@ -140,10 +154,47 @@ impl PaneLink {
             }
             log.push(frame.clone());
         }
+        self.note_forensics(&frame);
         if let Some(hub) = &self.hub {
             if let Ok(frame) = protocol_codec::decode_client_frame(&frame) {
                 hub.handle_frame(&frame);
             }
+        }
+    }
+
+    /// Forensics hooks (issue #715): `subscribe_terminal` enters the
+    /// pending-frame ledger (resolved by first `terminal_data`,
+    /// `terminal_closed`, unsubscribe or detach — resolved view-side
+    /// in `AppView`); `unsubscribe_terminal` resolves it as dropped;
+    /// `rpc` frames (observe-mode `pane.scroll`) join the pending-RPC
+    /// ledger — they bypass `BridgeHost::send_client_frame`, so the
+    /// link records them itself. Everything else is fire-and-forget
+    /// on protocol v22 and stays unledgered.
+    fn note_forensics(&self, frame: &Value) {
+        let Some(forensics) = &self.forensics else {
+            return;
+        };
+        let mut f = forensics.lock().unwrap();
+        match frame.get("type").and_then(Value::as_str) {
+            Some("subscribe_terminal") => {
+                f.note_frame_sent("subscribe_terminal", &self.machine, &self.pane_id);
+            }
+            Some("unsubscribe_terminal") => {
+                f.note_frame_resolved(&self.machine, &self.pane_id);
+            }
+            Some("rpc") => {
+                let id = frame.get("id").and_then(Value::as_str).unwrap_or("");
+                let method = frame
+                    .get("method")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let peer = frame
+                    .get("machine")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&self.machine);
+                f.note_rpc_sent(id, "rpc", method, peer);
+            }
+            _ => {}
         }
     }
 
@@ -235,6 +286,25 @@ impl PaneLink {
         }));
     }
 
+    /// `pane.send_input` — the mode-aware paste channel (issue #434,
+    /// TS `deliverPanePaste`): herdr routes the body through
+    /// `encode_api_text` and wraps it in `\x1b[200~…\x1b[201~` iff the
+    /// pane enabled bracketed paste — the attach stream carries no
+    /// DECSET state, so the client engine could never bracket. `keys`
+    /// stays empty so only the encoded text is sent. ESC bytes are
+    /// blanked like the TS `sanitizePasteText` so clipboard text cannot
+    /// terminate the server-side bracket early.
+    fn pane_send_input(&self, text: &str) {
+        let sanitized = text.replace('\u{1b}', " ");
+        self.send(json!({
+            "type": "rpc",
+            "id": format!("ui-paste-{}", herdr_ui_rpc_id()),
+            "method": "pane.send_input",
+            "params": { "pane_id": self.pane_id, "text": sanitized, "keys": [] },
+            "machine": self.machine,
+        }));
+    }
+
     /// `pane.scroll` RPC — the v22 scroll authority for observe-mode
     /// wheel gestures and C4 `ScrollViewport` reports (issue #584/#641).
     fn pane_scroll_to(&self, offset_from_bottom: i64) {
@@ -243,6 +313,45 @@ impl PaneLink {
             "id": format!("ui-scroll-{}", herdr_ui_rpc_id()),
             "method": "pane.scroll",
             "params": { "pane_id": self.pane_id, "offset_from_bottom": offset_from_bottom },
+            "machine": self.machine,
+        }));
+    }
+
+    /// `pane.focus` RPC — the link-press tail of the TS
+    /// `onLinkPointerDown` (issue #751): activating a link is an
+    /// explicit pane action, so the pane is focused first.
+    pub fn pane_focus(&self) {
+        self.send(json!({
+            "type": "rpc",
+            "id": format!("ui-focus-{}", herdr_ui_rpc_id()),
+            "method": "pane.focus",
+            "params": { "pane_id": self.pane_id },
+            "machine": self.machine,
+        }));
+    }
+
+    /// `pane.link.resolve` RPC with a caller-chosen id — the response
+    /// correlates back through `rpc_result` (issue #751). `col`/`row`
+    /// are visible-viewport cells (`viewport_row` on the wire).
+    pub fn pane_link_resolve(&self, id: &str, col: i64, row: i64) {
+        self.send(json!({
+            "type": "rpc",
+            "id": id,
+            "method": "pane.link.resolve",
+            "params": { "pane_id": self.pane_id, "col": col, "viewport_row": row },
+            "machine": self.machine,
+        }));
+    }
+
+    /// `pane.link.activate` RPC — the release-on-same-cell half of the
+    /// link gesture (issue #751); the `rpc_result` payload's `url` is
+    /// what the host opens in the OS browser.
+    pub fn pane_link_activate(&self, id: &str, col: i64, row: i64) {
+        self.send(json!({
+            "type": "rpc",
+            "id": id,
+            "method": "pane.link.activate",
+            "params": { "pane_id": self.pane_id, "col": col, "viewport_row": row },
             "machine": self.machine,
         }));
     }
@@ -266,10 +375,32 @@ impl PaneLink {
     }
 }
 
-fn herdr_ui_rpc_id() -> u64 {
+/// `rpc` id prefixes for the pane-link requests (issue #751). The
+/// umbrella `lnk-` prefix is what `BridgeHost` exempts from
+/// `machine_errors` — a resolve miss on a link-less pane or an older
+/// herdr without `pane.link.*` is the designed inert fallback, not
+/// machine ill-health (the TS `.catch(() => {})` parity).
+pub const LINK_ID_PREFIX: &str = "lnk-";
+pub const LINK_RESOLVE_PREFIX: &str = "lnk-res-";
+pub const LINK_ACTIVATE_PREFIX: &str = "lnk-act-";
+
+pub(crate) fn herdr_ui_rpc_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     N.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Debounce state for the `pane.link.resolve` hover probe (issue
+/// #751) — the TS `PaneTerminal.tsx` 120 ms timer: the cell under the
+/// pointer and when it was first seen. `sent` latches once the RPC is
+/// on the wire so a still pointer does not re-resolve every tick; a
+/// cell change or a `None` probe resets it.
+#[derive(Debug, Clone, Copy)]
+pub struct LinkProbe {
+    pub col: i64,
+    pub row: i64,
+    pub since: Instant,
+    pub sent: bool,
 }
 
 /// Mutable per-pane IO state shared between the view's event handlers
@@ -291,9 +422,19 @@ pub struct PaneIo {
     pub last_writable: bool,
     /// Engine/attach death reason, surfaced as an honest pane badge.
     pub dead: Option<String>,
+    /// Last BEL receipt — drives the 900 ms bell dot (issue #752).
+    /// `None` while no bell is fresh; `AppView::sync_terminal_bells`
+    /// drains the engine counter into this and expires stale marks.
+    pub bell_at: Option<Instant>,
     /// Diagnostics: history-page fetches the data plane asked for that
     /// could not be delivered (C3 has no v22 wire form).
     pub history_fetches_dropped: u64,
+    /// Pending `pane.link.resolve` hover probe (issue #751) — `None`
+    /// while the pointer is off the surface.
+    pub link_probe: Option<LinkProbe>,
+    /// Whether link regions are currently installed on the surface —
+    /// lets the sync pass skip redundant `set_link_regions` clears.
+    pub link_regions_active: bool,
 }
 
 impl PaneIo {
@@ -317,9 +458,48 @@ impl PaneIo {
             subscribed: false,
             last_writable: false,
             dead: None,
+            bell_at: None,
             history_fetches_dropped: 0,
+            link_probe: None,
+            link_regions_active: false,
         }
     }
+
+    /// Record a pane-link hover probe (issue #751) — the
+    /// `on_link_probe` handler and the `inject_link_probe` test hook
+    /// share this. A repeat of the current cell keeps the running
+    /// debounce (the TS `link.cell` equality early-return); any other
+    /// cell restarts it; `None` (pointer leave) clears it.
+    pub fn set_link_probe(&mut self, cell: Option<(i64, i64)>) {
+        match cell {
+            Some((col, row))
+                if self
+                    .link_probe
+                    .is_some_and(|p| p.col == col && p.row == row) => {}
+            Some((col, row)) => {
+                self.link_probe = Some(LinkProbe {
+                    col,
+                    row,
+                    since: Instant::now(),
+                    sent: false,
+                });
+            }
+            None => self.link_probe = None,
+        }
+    }
+}
+
+/// The resolved terminal-settings inputs last applied to a surface —
+/// compared field-wise (no per-render `String` key build, issue #741).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppliedSettings {
+    /// Resolved font family — `None` for the surface default ("").
+    pub font_family: Option<String>,
+    pub font_size_bits: u64,
+    /// `line_height` bits; `None` inside means "auto" (measure).
+    pub line_height_bits: Option<u64>,
+    pub scrollback: u32,
+    pub copy_on_select: bool,
 }
 
 /// One mounted pane terminal: the GPUI entity, its surface model, the
@@ -336,18 +516,41 @@ pub struct PaneTerminal {
     /// drained by the sync pass (the `on_reply` callback fires on the
     /// engine thread inside `Arc<Mutex>` guards, so it can only queue).
     pub replies: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    /// BEL count since the last drain — the `on_bell` callback only
+    /// increments (same engine-thread constraint as `replies`); the
+    /// sync pass turns a non-zero count into `PaneIo::bell_at`.
+    pub bells: Arc<AtomicU64>,
     /// Diagnostic frame ledger shared with [`PaneLink::outbox`].
     pub outbox: Arc<Mutex<Vec<Value>>>,
     /// The [`SurfaceColors`] last pushed to this surface — the theme
     /// re-push pass compares against it so an unchanged palette skips
     /// `set_colors` (issue #644).
     pub colors: SurfaceColors,
+    /// Settings-apply state last pushed to this surface (font family/
+    /// size/line-height, scrollback cap, copy-on-select) — the sync
+    /// pass compares field-wise each render and skips engine calls
+    /// while it matches (issue #657). Stored as the *resolved* inputs
+    /// so the per-render check allocates nothing (issue #741 — the
+    /// previous `format!` key allocated one String per terminal per
+    /// render).
+    pub settings_applied: Option<AppliedSettings>,
 }
 
 impl PaneTerminal {
     /// The diagnostics frame ledger for tests/diagnostics.
     pub fn frames(&self) -> Vec<Value> {
         self.outbox.lock().unwrap().clone()
+    }
+
+    /// Whether the 900 ms BEL dot is currently lit for this pane —
+    /// the `bell` state `PaneTerminal.tsx` renders as the top-left
+    /// dot (issue #752). Reads `PaneIo::bell_at`; expiry is enforced
+    /// by the view's bell sync, this check is the render-time truth.
+    pub fn bell_active(&self) -> bool {
+        self.io
+            .borrow()
+            .bell_at
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(BELL_VISIBLE_MS))
     }
 }
 
@@ -460,12 +663,51 @@ fn surface_handlers(io: &Rc<RefCell<PaneIo>>, link: &PaneLink) -> SurfaceHandler
         }));
     }
 
+    // ---- clipboard paste: newline-bearing insertText arrives as raw
+    // text (issue #434) — deliver through `pane.send_input`, which
+    // wraps bracketed paste iff the pane enabled mode 2004.
+    {
+        let link = link.clone();
+        handlers.on_paste_text = Some(Rc::new(move |text: &str| {
+            link.pane_send_input(text);
+        }));
+    }
+
     // ---- C3 history pages: `AttachHistoryRead` is v23+ surface — the
     // fetch is counted and dropped, never fabricated.
     {
         let io = Rc::clone(io);
         handlers.on_history_fetch = Some(Rc::new(move |_fetch| {
             io.borrow_mut().history_fetches_dropped += 1;
+        }));
+    }
+
+    // ---- pane links (issue #751): hover probe → debounced
+    // `pane.link.resolve` (the sync pass fires it), press → operator
+    // intent + `pane.focus`, release-on-cell → `pane.link.activate`.
+    {
+        let io = Rc::clone(io);
+        handlers.on_link_probe = Some(Rc::new(move |cell: Option<(i64, i64)>| {
+            io.borrow_mut().set_link_probe(cell);
+        }));
+    }
+    {
+        let link = link.clone();
+        handlers.on_link_press = Some(Rc::new(move |_col: i64, _row: i64| {
+            // TS `onLinkPointerDown`: activating a link is an explicit
+            // action on the pane — promote to operator, then focus
+            // (`intentRef.current?.()` + `pane.focus` rpc).
+            if let Some(hub) = &link.hub {
+                hub.operator_intent(&link.machine, &link.pane_id);
+            }
+            link.pane_focus();
+        }));
+    }
+    {
+        let link = link.clone();
+        handlers.on_link_activate = Some(Rc::new(move |col: i64, row: i64| {
+            let id = format!("{}{}", LINK_ACTIVATE_PREFIX, herdr_ui_rpc_id());
+            link.pane_link_activate(&id, col, row);
         }));
     }
 
@@ -512,10 +754,30 @@ pub(crate) fn surface_colors(p: &Palette) -> SurfaceColors {
 /// the pty) plus the `on_reply` queue — engine answers to the
 /// program's queries are held with user input but never promote
 /// (issue #584 `egress.reply`).
-fn session_options(replies: Arc<Mutex<VecDeque<Vec<u8>>>>) -> SessionOptions {
+///
+/// `scrollback_lines` comes from the terminal settings section — the
+/// TS `PaneTerminal` always passes `scrollbackLines` at construction,
+/// so the native path does too: construction applies the line cap AND
+/// the paired `SCROLLBACK_MAX_BYTES` byte cap instead of leaving
+/// history on the module default until the first settings sync
+/// (issue #713).
+fn session_options(
+    replies: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    bells: Arc<AtomicU64>,
+    scrollback_lines: u32,
+) -> SessionOptions {
     let mut options = SessionOptions::default();
+    options.scrollback_lines = Some(scrollback_lines);
     options.callbacks.on_reply = Some(Box::new(move |bytes: &[u8]| {
         replies.lock().unwrap().push_back(bytes.to_vec());
+        Ok(())
+    }));
+    // BEL → bell-dot counter (issue #752): the TS `onBell` sets a
+    // 900 ms flag; here the callback can only bump a counter (engine
+    // thread, `Arc` guards) and `AppView::sync_terminal_bells` turns
+    // it into `PaneIo::bell_at` on the UI side.
+    options.callbacks.on_bell = Some(Box::new(move || {
+        bells.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }));
     options
@@ -529,15 +791,35 @@ pub fn create_terminal_view<T>(
     io: &Rc<RefCell<PaneIo>>,
     link: &PaneLink,
     replies: &Arc<Mutex<VecDeque<Vec<u8>>>>,
+    bells: &Arc<AtomicU64>,
+    scrollback_lines: u32,
     cx: &mut gpui::Context<'_, T>,
 ) -> gpui::Entity<TerminalView> {
     let metrics = GpuiTextMetrics::new(cx.text_system().clone());
     let mut surface_config = SurfaceConfig::default();
     surface_config.colors = surface_colors(palette);
     surface_config.terminal_id = terminal_id.to_string();
+    // Every mounted surface is attach-bound: wheel must reach the host
+    // (`HostAction::Wheel` → `terminal_scroll` / `pane.scroll`) instead of
+    // scrolling the engine's local viewport — the TS `onWheel` callback
+    // contract (issue #638). With the flag unset the core silently fell
+    // through to `scroll_by`, so `offset_from_bottom` never moved.
+    surface_config.has_on_wheel = true;
+    // Same contract for pointer reports: `HostAction::MouseReport` →
+    // `on_mouse_report` → `egress.mouse` → `terminal_mouse` (the TS
+    // `onMouse` → `terminalMouse` path, issue #706). With the flag unset
+    // the core engine-encoded reports into `Input` bytes — or dropped
+    // buttonless "moved" reports entirely — so mouse-reporting programs
+    // (htop & co.) never saw structured reports on the GPUI path. The
+    // server still gates every report on the pane's mouse-capture mode.
+    surface_config.has_on_mouse = true;
     cx.new(|cx| {
         TerminalView::new(
-            session_options(Arc::clone(replies)),
+            session_options(
+                Arc::clone(replies),
+                Arc::clone(bells),
+                scrollback_lines,
+            ),
             metrics,
             TerminalViewConfig {
                 surface: surface_config,

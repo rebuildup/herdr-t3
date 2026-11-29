@@ -152,6 +152,15 @@ pub enum SurfaceEffect {
     PointerCapture,
     /// host: the key was consumed — prevent the DOM default
     PreventDefault,
+    /// host: a primary press landed inside a resolved pane-link region
+    /// (issue #751) — the TS `onLinkPointerDown` half that runs after
+    /// the surface press was suppressed: focus + operator intent +
+    /// `pane.focus`. Coordinates are visible-viewport cells.
+    LinkPress { col: i64, row: i64 },
+    /// host: the press that produced `LinkPress` was released on the
+    /// same cell — the TS `onLinkPointerUp` trigger for
+    /// `pane.link.activate` (the host opens the returned URL).
+    LinkActivate { col: i64, row: i64 },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,6 +181,18 @@ pub struct RectJson {
     pub top: f64,
     pub width: f64,
     pub height: f64,
+}
+
+/// Inclusive display-cell columns of a detected pane link on one
+/// visible-viewport row — the `pane.link.resolve` region shape
+/// (`PaneLinkRegion` in `shared/protocol.ts`, issue #751). `row` is a
+/// viewport row (0 = top of the visible screen), the same space
+/// [`SurfaceCore::cell_at_client_point`] reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct LinkRegion {
+    pub row: i64,
+    pub start_col: i64,
+    pub end_col: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -313,6 +334,11 @@ pub struct SurfaceColors {
 const WHEEL_PIXELS_PER_LINE: f64 = 40.0;
 const BLINK_DELAY_MS: u32 = 530;
 const DOUBLE_CLICK_MS: f64 = 500.0;
+/// Frames of unchanged viewport-scroll state before a deferred selection
+/// commit lands (issue #639) — mirror of the TS constants.
+const COMMIT_SETTLE_QUIET_TICKS: u32 = 12;
+/// hard cap so continuous host scrolling cannot hold a commit forever
+const COMMIT_SETTLE_MAX_TICKS: u32 = 300;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -446,6 +472,26 @@ struct Drag {
     /// edge auto-scroll state while a select drag holds the pointer at a
     /// viewport edge
     edge: Option<DragEdge>,
+    /// a `scroll_request` was emitted during this drag (issue #639)
+    scrolled: bool,
+    /// `viewport_version` at pointer-down — detects scroll mid-gesture
+    down_version: u64,
+    /// post-release settle (issue #639): set on pointer-up when the drag
+    /// coincided with viewport activity; the moving end keeps tracking and
+    /// the commit is deferred until the scroll flush goes quiet
+    settle: Option<CommitSettle>,
+}
+
+/// Post-release settle counters for a select drag that coincided with host
+/// scroll (issue #639).
+#[derive(Debug, Clone, Copy)]
+struct CommitSettle {
+    /// consecutive ticks without viewport activity
+    quiet: u32,
+    /// total settle ticks — the hard cap
+    ticks: u32,
+    /// `viewport_version` observed at the previous tick
+    last_version: u64,
 }
 
 /// The host's authoritative scroll offset (herdr `pane.scroll_changed`).
@@ -526,10 +572,22 @@ pub struct SurfaceCore<P: SessionProvider = GhosttySession> {
     cursor_phase: bool,
     host_scroll: Option<HostScroll>,
     highlight_ranges: Vec<ScreenRange>,
+    /// monotonic counter bumped by every viewport-affecting update —
+    /// `host_scroll_changed` and local `scroll_to` changes (issue #639)
+    viewport_version: u64,
     disposed: bool,
     dead: bool,
     dead_message: Option<String>,
     blink_timer_armed: bool,
+    /// Resolved `pane.link.resolve` regions under the last hover probe
+    /// (issue #751) — host-installed; a press inside one suppresses
+    /// selection/mouse reports exactly like the TS wrapper's
+    /// `preventDefault`/`stopPropagation` on `onLinkPointerDown`.
+    link_regions: Vec<LinkRegion>,
+    /// Viewport cell of an in-flight link press — `Some` between the
+    /// suppressed `pointer_down` and its `pointer_up` (release on the
+    /// same cell emits `LinkActivate`).
+    link_gesture: Option<(i64, i64)>,
 }
 
 impl<P: SessionProvider> SurfaceCore<P> {
@@ -571,10 +629,13 @@ impl<P: SessionProvider> SurfaceCore<P> {
             cursor_phase: true,
             host_scroll: None,
             highlight_ranges: Vec::new(),
+            viewport_version: 0,
             disposed: false,
             dead: false,
             dead_message: None,
             blink_timer_armed: false,
+            link_regions: Vec::new(),
+            link_gesture: None,
         };
         let ec = engine_colors(&core.colors);
         if let Err(e) = core.provider.with_session(|s| s.set_colors(&ec)) {
@@ -639,6 +700,12 @@ impl<P: SessionProvider> SurfaceCore<P> {
     /// Current cell grid, once `measure` has run.
     pub fn metrics(&self) -> Option<SurfaceMetrics> {
         self.metrics
+    }
+
+    /// Current surface colors — hosts styling their own chrome (the
+    /// awaiting-input badge, issue #686) match the terminal's palette.
+    pub fn colors(&self) -> &SurfaceColors {
+        &self.colors
     }
 
     /// Passthrough to the session provider — host-side session access
@@ -834,6 +901,7 @@ impl<P: SessionProvider> SurfaceCore<P> {
             return void_result(effects);
         }
         self.scroll_offset = next;
+        self.viewport_version += 1;
         match self
             .provider
             .with_session(|s| s.scroll_from_bottom(next as i32))
@@ -865,6 +933,9 @@ impl<P: SessionProvider> SurfaceCore<P> {
     /// coordinates; only the renderer's projection subtracts the shift.
     pub fn host_scroll_changed(&mut self, info: HostScrollInfo) -> CoreResult {
         let mut effects = Vec::new();
+        // every host scroll report is viewport activity for the commit
+        // settle (issue #639) — even a no-op one means the pipeline is live
+        self.viewport_version += 1;
         let Some(prev) = self.host_scroll else {
             let shift = info.offset_from_bottom.max(0);
             self.host_scroll = Some(HostScroll {
@@ -944,6 +1015,25 @@ impl<P: SessionProvider> SurfaceCore<P> {
         });
     }
 
+    /// client point → visible-viewport cell `(col, row)` — the typed
+    /// form of [`Self::cell_at_client_point`], in the coordinate space
+    /// the `pane.link.*` RPCs address (issue #751). `None` outside the
+    /// grid or before the first measure.
+    pub fn viewport_cell_at_client_point(
+        &self,
+        client_x: f64,
+        client_y: f64,
+        rect: SurfaceRect,
+    ) -> Option<(i64, i64)> {
+        let m = self.metrics?;
+        let col = ((client_x - rect.left) / m.cell_w).floor() as i64;
+        let row = ((client_y - rect.top) / m.cell_h).floor() as i64;
+        if col < 0 || col >= m.cols as i64 || row < 0 || row >= m.rows as i64 {
+            return None;
+        }
+        Some((col, row))
+    }
+
     /// client point → cell under it, in visible-viewport coordinates
     pub fn cell_at_client_point(
         &self,
@@ -951,15 +1041,41 @@ impl<P: SessionProvider> SurfaceCore<P> {
         client_y: f64,
         rect: SurfaceRect,
     ) -> CoreResult {
-        let Some(m) = self.metrics else {
-            return result(Vec::new(), Value::Null);
-        };
-        let col = ((client_x - rect.left) / m.cell_w).floor() as i64;
-        let row = ((client_y - rect.top) / m.cell_h).floor() as i64;
-        if col < 0 || col >= m.cols as i64 || row < 0 || row >= m.rows as i64 {
-            return result(Vec::new(), Value::Null);
+        match self.viewport_cell_at_client_point(client_x, client_y, rect) {
+            Some((col, row)) => result(Vec::new(), json!({"col": col, "row": row})),
+            None => result(Vec::new(), Value::Null),
         }
-        result(Vec::new(), json!({"col": col, "row": row}))
+    }
+
+    // ---- pane links (issue #751) ------------------------------------------------
+
+    /// Install the regions the host's `pane.link.resolve` returned for
+    /// the hovered cell — `[]` clears (pointer left / resolve found no
+    /// link). Regions are viewport-row based; the host owns refresh.
+    pub fn set_link_regions(&mut self, regions: Vec<LinkRegion>) -> CoreResult {
+        self.link_regions = regions;
+        void_result(Vec::new())
+    }
+
+    /// Whether a resolved link region covers the viewport cell — the
+    /// press-suppression predicate of the TS `inLinkRegion`.
+    fn in_link_region(&self, col: i64, row: i64) -> bool {
+        self.link_regions
+            .iter()
+            .any(|r| r.row == row && col >= r.start_col && col <= r.end_col)
+    }
+
+    /// Link-hover affordance for the host's cursor styling — the TS
+    /// `setLinkHover` flag, derived: on while any resolved region is
+    /// installed (the host clears them when the probe finds nothing).
+    pub fn link_hover_active(&self) -> bool {
+        !self.link_regions.is_empty()
+    }
+
+    /// A link press is mid-gesture (down seen, up pending) — the host
+    /// uses this to route an out-of-bounds release into `pointer_up`.
+    pub fn link_gesture_pending(&self) -> bool {
+        self.link_gesture.is_some()
     }
 
     /// screen point (viewport_top + visible row) under a client point
@@ -1005,6 +1121,12 @@ impl<P: SessionProvider> SurfaceCore<P> {
     /// select the next match toward older or newer rows; null when none
     pub fn search_step(&mut self, toward: &str) -> CoreResult {
         let mut effects = Vec::new();
+        // a pending commit belongs to the drag's selection — land it
+        // before a programmatic match selection replaces the range
+        // (issue #639)
+        if self.drag.map(|d| d.settle.is_some()).unwrap_or(false) {
+            self.finish_commit_settle(&mut effects);
+        }
         let toward_older = toward == "older";
         let matched = self.try_session(&mut effects, |s| s.search_step(toward_older));
         if matched.is_none() && self.dead {
@@ -1213,6 +1335,13 @@ impl<P: SessionProvider> SurfaceCore<P> {
         if drag.kind != DragKind::Select || drag.pointer.is_none() {
             return;
         }
+        let settling = drag.settle.is_some();
+        // the selection was cleared or replaced while the commit was
+        // pending — the gesture is over without a commit (issue #639)
+        if settling && self.selection.is_none() {
+            self.drag = None;
+            return;
+        }
         if let Some(end) = self.drag_end_cell(drag, effects) {
             let range = ordered(drag.anchor, end);
             let was_painted = self.painted_selection().is_some();
@@ -1225,21 +1354,96 @@ impl<P: SessionProvider> SurfaceCore<P> {
                 });
             }
             // a reverse drag that shrank to nothing and grows again
-            // re-fires the enter response (issue #441)
-            if !was_painted && !range_empty(range) {
+            // re-fires the enter response (issue #441); a settling
+            // gesture is already released, so it earns no enter
+            if !was_painted && !range_empty(range) && !settling {
                 effects.push(SurfaceEffect::RenderSelectionFx {
                     kind: "enter",
                     range: None,
                 });
             }
         }
+        if settling {
+            self.tick_commit_settle(drag, effects);
+            return;
+        }
         if let Some(edge) = drag.edge {
             effects.push(SurfaceEffect::ScrollRequest {
                 direction: edge.direction,
                 lines: edge.lines,
             });
+            if let Some(d) = self.drag.as_mut() {
+                d.scrolled = true;
+            }
             self.schedule(effects);
         }
+    }
+
+    /// Post-release settle for a select drag that coincided with host
+    /// scroll (issue #639) — mirror of the TS `tickCommitSettle`: the
+    /// commit fires after `COMMIT_SETTLE_QUIET_TICKS` frames without
+    /// viewport activity, or at `COMMIT_SETTLE_MAX_TICKS`.
+    fn tick_commit_settle(&mut self, drag: Drag, effects: &mut Vec<SurfaceEffect>) {
+        let Some(mut settle) = drag.settle else {
+            return;
+        };
+        settle.ticks += 1;
+        if self.viewport_version != settle.last_version {
+            settle.last_version = self.viewport_version;
+            settle.quiet = 0;
+        } else {
+            settle.quiet += 1;
+        }
+        if let Some(d) = self.drag.as_mut() {
+            d.settle = Some(settle);
+        }
+        if settle.quiet < COMMIT_SETTLE_QUIET_TICKS && settle.ticks < COMMIT_SETTLE_MAX_TICKS {
+            self.schedule(effects);
+            return;
+        }
+        self.finish_commit_settle(effects);
+    }
+
+    /// Emit the deferred commit for a settled select drag (issue #639) —
+    /// mirror of the TS `finishCommitSettle`: the same
+    /// `selection_change` → `selection_commit` → commit-fx sequence
+    /// `pointer_up` produces for an immediate commit, against the final
+    /// tracked range. A cleared/emptied selection commits nothing.
+    fn finish_commit_settle(&mut self, effects: &mut Vec<SurfaceEffect>) {
+        let Some(drag) = self.drag else {
+            return;
+        };
+        if drag.settle.is_none() {
+            return;
+        }
+        self.drag = None;
+        let Some(sel) = self.selection else {
+            return;
+        };
+        if range_empty(sel) {
+            self.selection = None;
+            effects.push(SurfaceEffect::RenderSetSelection { range: None });
+            effects.push(SurfaceEffect::SelectionChange { text: None });
+        } else {
+            let text = self
+                .try_session(effects, |s| s.text_of(sel))
+                .unwrap_or_default();
+            effects.push(SurfaceEffect::SelectionChange {
+                text: if text.is_empty() {
+                    None
+                } else {
+                    Some(text.clone())
+                },
+            });
+            if !text.is_empty() {
+                effects.push(SurfaceEffect::SelectionCommit { text });
+                effects.push(SurfaceEffect::RenderSelectionFx {
+                    kind: "commit",
+                    range: None,
+                });
+            }
+        }
+        self.schedule(effects);
     }
 
     /// The selection's moving end for an in-flight drag — mirror of the TS
@@ -1639,9 +1843,34 @@ impl<P: SessionProvider> SurfaceCore<P> {
         if input.button != 0 && input.button != 1 && input.button != 2 {
             return void_result(effects);
         }
+        // a new gesture flushes a still-settling commit from the previous
+        // one (issue #639) — the old selection's text is already final
+        if self.drag.map(|d| d.settle.is_some()).unwrap_or(false) {
+            self.finish_commit_settle(&mut effects);
+        }
         self.hover_point = None;
         self.pending_drag_motion = None;
         effects.push(SurfaceEffect::Focus);
+        // pane link press (issue #751): a primary press inside a
+        // resolved `pane.link.resolve` region is consumed here — no
+        // drag, no selection, no mouse report — mirroring the TS
+        // wrapper's preventDefault/stopPropagation on
+        // `onLinkPointerDown`. The host gets `LinkPress` (focus +
+        // operator intent + `pane.focus`); a release on the same cell
+        // emits `LinkActivate` for `pane.link.activate`.
+        self.link_gesture = None;
+        if input.button == 0 {
+            if let Some((col, row)) =
+                self.viewport_cell_at_client_point(input.client_x, input.client_y, rect)
+            {
+                if self.in_link_region(col, row) {
+                    self.link_gesture = Some((col, row));
+                    effects.push(SurfaceEffect::LinkPress { col, row });
+                    effects.push(SurfaceEffect::PointerCapture);
+                    return void_result(effects);
+                }
+            }
+        }
         let Some(cell) = self.cell_at(input.client_x, input.client_y, rect, &mut effects) else {
             return void_result(effects);
         };
@@ -1668,6 +1897,9 @@ impl<P: SessionProvider> SurfaceCore<P> {
             reported: false,
             pointer: None,
             edge: None,
+            scrolled: false,
+            down_version: self.viewport_version,
+            settle: None,
         });
         if !to_mouse {
             if let Some(m) = self.metrics {
@@ -1710,6 +1942,17 @@ impl<P: SessionProvider> SurfaceCore<P> {
 
     pub fn pointer_move(&mut self, input: &PointerInput, rect: SurfaceRect) -> CoreResult {
         let mut effects = Vec::new();
+        // pointer travel after release ends the deferred commit early —
+        // the gesture is over, so this move is plain hover (issue #639)
+        if self.drag.map(|d| d.settle.is_some()).unwrap_or(false) {
+            self.finish_commit_settle(&mut effects);
+        }
+        // link press in flight: motion is swallowed until the release —
+        // the suppressed down started no drag, so there is nothing to
+        // track (TS: the surface never saw the press at all)
+        if self.link_gesture.is_some() {
+            return void_result(effects);
+        }
         let Some(drag) = self.drag else {
             let mods = engine_mods(input.shift_key, input.alt_key, input.ctrl_key);
             self.queue_hover_motion(input.client_x, input.client_y, rect, mods, &mut effects);
@@ -1792,7 +2035,22 @@ impl<P: SessionProvider> SurfaceCore<P> {
     /// `at` is the injected clock (TS `performance.now()`)
     pub fn pointer_up(&mut self, input: &PointerInput, rect: SurfaceRect) -> CoreResult {
         let mut effects = Vec::new();
-        let Some(drag) = self.drag.take() else {
+        // link gesture release (issue #751): activate only when the up
+        // lands on the exact cell the press started on — the TS
+        // `link.pending` cell-equality check in `onLinkPointerUp`.
+        // Any other release just ends the gesture; the suppressed
+        // press means there is no drag/selection to finish.
+        if let Some((col0, row0)) = self.link_gesture.take() {
+            if let Some((col, row)) =
+                self.viewport_cell_at_client_point(input.client_x, input.client_y, rect)
+            {
+                if col == col0 && row == row0 {
+                    effects.push(SurfaceEffect::LinkActivate { col, row });
+                }
+            }
+            return void_result(effects);
+        }
+        let Some(drag) = self.drag else {
             return void_result(effects);
         };
         // queued motion must reach the pane before the release
@@ -1802,6 +2060,7 @@ impl<P: SessionProvider> SurfaceCore<P> {
             .unwrap_or(drag.anchor);
         let mods = mods_of(input.shift_key, input.alt_key, input.ctrl_key);
         if drag.kind == DragKind::Mouse {
+            self.drag = None;
             if let Some(button) = drag.button {
                 self.send_structured_mouse("release", Some(button), cell, mods, &mut effects);
             }
@@ -1837,6 +2096,7 @@ impl<P: SessionProvider> SurfaceCore<P> {
                         .flatten()
                 };
                 if let Some(w) = widened {
+                    self.drag = None;
                     self.selection = Some(w);
                     effects.push(SurfaceEffect::RenderSetSelection {
                         range: Some(range_json(w)),
@@ -1863,6 +2123,28 @@ impl<P: SessionProvider> SurfaceCore<P> {
                 }
             }
         }
+        // Release during a scroll flush (issue #639): the drag emitted
+        // scroll_requests or the viewport moved mid-gesture, so in-flight
+        // `pane.scroll` replies/`pane.scroll_changed` events may still be
+        // landing. Keep the drag's end-tracking alive — edge auto-scroll
+        // stops — and defer the commit until the viewport goes quiet;
+        // mirror of the TS pointerUp settle branch.
+        if drag.moved
+            && drag.pointer.is_some()
+            && (drag.scrolled || self.viewport_version != drag.down_version)
+        {
+            if let Some(d) = self.drag.as_mut() {
+                d.edge = None;
+                d.settle = Some(CommitSettle {
+                    quiet: 0,
+                    ticks: 0,
+                    last_version: self.viewport_version,
+                });
+            }
+            self.schedule(&mut effects);
+            return void_result(effects);
+        }
+        self.drag = None;
         if let Some(sel) = self.selection {
             let empty = sel.start.x == sel.end.x && sel.start.y == sel.end.y;
             if empty {
@@ -1894,14 +2176,25 @@ impl<P: SessionProvider> SurfaceCore<P> {
     }
 
     pub fn pointer_cancel(&mut self) -> CoreResult {
+        let mut effects = Vec::new();
+        // a cancel during the post-release settle still commits — the
+        // selection was already finished by the earlier pointer-up
+        // (issue #639)
+        if self.drag.map(|d| d.settle.is_some()).unwrap_or(false) {
+            self.finish_commit_settle(&mut effects);
+        }
         self.drag = None;
         self.hover_point = None;
         self.pending_drag_motion = None;
-        void_result(Vec::new())
+        self.link_gesture = None;
+        void_result(effects)
     }
 
     pub fn pointer_leave(&mut self) -> CoreResult {
         self.hover_point = None;
+        // the link gesture survives leave: with pointer capture the
+        // release may still arrive outside the grid (the TS `pointerup`
+        // listener sits on `window`, not the surface)
         void_result(Vec::new())
     }
 

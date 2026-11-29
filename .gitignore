@@ -16,3 +16,4 @@ docs/design/evidence/**/*.png
 !docs/design/evidence/**/manifest.json
 native/
 vendor/**/target/
+native-dist/

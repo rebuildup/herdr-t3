@@ -107,6 +107,21 @@ callback effects carry the decision content.
   search-result selections, `pointerCancel`, empty clicks or
   `clearSelection`. The effect carries the exact `textOf` text; any
   clipboard side effect (copy-on-select) is the host's decision.
+- Commit settle on release during a scroll flush (issue #639): when the
+  released select drag coincided with viewport activity — it emitted a
+  `scroll_request`, or `viewportVersion` advanced mid-gesture via
+  `hostScrollChanged`/`scrollTo` — `pointerUp` does NOT commit
+  synchronously. Instead the drag enters a settle state: edge
+  auto-scroll stops, the moving end keeps re-deriving each `tick`, and
+  the `selection_change` + `selection_commit` pair is emitted by a later
+  `tick` once `viewportVersion` has been quiet for
+  `COMMIT_SETTLE_QUIET_TICKS` frames (hard cap
+  `COMMIT_SETTLE_MAX_TICKS`). This waits out in-flight `pane.scroll`
+  flushes so the committed `textOf` covers the rows the user actually
+  saw selected. The pending commit is flushed early by a new
+  `pointerDown`/`pointerMove`/`pointerCancel`/`searchStep`, dropped
+  without a commit when the selection is cleared or its coordinates are
+  invalidated, and never emits `scroll_request` or the `enter` fx.
 - Selection fx (issue #441): `render_selection_fx{kind,range?}` asks the
   host to play a transient overlay response — `enter` when a select
   drag's painted range first becomes non-empty (and again when a reverse

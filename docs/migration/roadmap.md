@@ -1,5 +1,48 @@
 # Migration roadmap (issue #241)
 
+## Current priority override (issue #718, 2026-11-29; updated same day)
+
+Real-usage evaluation narrowed the practical blockers to two
+(#718): **B1** hoxay cannot start herdr itself and **B2** the native
+terminal is not on the product path (#720). Status:
+
+- **B1 resolved**: hoxay ensures the local herdr server at connect
+  time and never owns it (ADR-0039, amended by #730/#737). Auto-start,
+  coexistence, retry and post-exit persistence are verified on the
+  real product path.
+- **B2 distribution leg landed**: the GPUI host bundles as
+  `hoxay.app` (#728), the repo pins Rust for managed builds (#734),
+  and pc-setup installs either flavor under one bundle identity
+  (rebuildup/pc-setup#275/#276). **ADR-0040 makes the native shell the
+  canonical desktop path for v0.9.0; Electron/Web remain explicit,
+  supported fallbacks.**
+- **B2 product-path remainder**: native-leg defects tracked as
+  ordinary tickets — #729 and #736 are closed (agent names render;
+  scroll seed + Enter/Tab encoder fixed, full `workflow.native`
+  tui-parity leg green). #716 (plugin surfaces) remains: the generic
+  panel gains structured `plugin_call` argv, dedicated
+  surface ports continue under the ticket. These are release-blocking
+  for the canonical path; comprehensive comparison stays deferred to
+  RC freeze.
+- **Windows stays on Electron** (ADR-0040 §4, #744): the GPUI host is
+  the canonical desktop path on macOS only for v0.9.0. Verified so
+  far: `zig build -Demit-lib-vt -Dtarget=x86_64-windows-gnu` produces
+  `ghostty-vt.dll`/import lib/static lib from the pinned ghostty
+  commit, and gpui 0.2.2 ships a `src/platform/windows/` backend.
+  Remaining before Windows can leave the Electron fallback: Rust
+  toolchain choice (`x86_64-pc-windows-gnu` self-contained vs MSVC +
+  SDK), `terminal-core/build.rs` archive naming/linking per target,
+  a Windows bundle + pc-setup `install.ps1` flavor path, and a
+  Windows CI build leg. None of that is scheduled for v0.9.0; #744
+  tracks it as B7/B8 boundary work.
+
+Until the B2 remainder closes, other migration boundaries, feature
+work and performance comparisons still yield to #718: work continues
+only where it does not impede the blockers, heavy in-flight
+verification is deferred, and integration uses minimal contract
+verification. Boundary order below is unchanged; the override governs
+*what gets scheduled next*, not the dependency rules.
+
 Ordered candidate boundaries for the staged GPUI migration, grounded in
 the capability registry (`capabilities.json`), behavioral contracts
 (`contracts/`), differential harness (`harness/`), persistence

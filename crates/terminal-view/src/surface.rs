@@ -115,6 +115,16 @@ pub struct TerminalSurface<M: TextMetrics> {
     measured_key: Option<(u64, u64, u64, String, u64)>,
     /// monotonic ms clock the host feeds via `tick_frame`
     now_ms: f64,
+    /// The live screen's own "press a key" prompt, when the bottom
+    /// rows show one (issue #686 — the `awaitingInput.ts` port). The
+    /// view paints it as an advisory badge; refreshed after every
+    /// attach `write` and grid `measure`, exactly like the TS host's
+    /// per-attach-frame `refreshAwaiting`.
+    awaiting_prompt: Option<String>,
+    /// Cell columns the engine grid currently has — `SessionOptions`
+    /// cols until the first `measure` reports real metrics. Feeds the
+    /// awaiting-input range so detection works before first paint.
+    grid_cols: u32,
     // ---- C3/C4 data plane (optional; interim path uses core scroll) ----
     data_plane: Option<TerminalDataPlane>,
     client_id: Option<u64>,
@@ -127,6 +137,7 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
     /// [`crate::GpuiTextMetrics`] in the GPUI view, a fixed stub in
     /// tests).
     pub fn new(options: SessionOptions, metrics: M, config: SurfaceConfig) -> Result<Self, String> {
+        let initial_cols = u32::from(options.cols);
         let session = GhosttySession::new(options)?;
         let scene_options = GhosttySceneOptions {
             font_family: config.font_family.clone(),
@@ -167,6 +178,8 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             last_metrics: None,
             measured_key: None,
             now_ms: 0.0,
+            awaiting_prompt: None,
+            grid_cols: initial_cols,
             data_plane: None,
             client_id: None,
             geometry: None,
@@ -193,6 +206,7 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         for e in &result.effects {
             if let SurfaceEffect::RenderSetMetrics { metrics } = e {
                 self.last_metrics = Some(metrics.clone());
+                self.grid_cols = metrics.cols;
                 self.frame_cache
                     .set_cell_metrics(metrics.cell_h, metrics.cols);
             }
@@ -206,6 +220,16 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             &mut self.pending_requests,
             &mut fx,
         )?;
+        // Repaint requests are idempotent — collapse consecutive
+        // `ScheduleFrame`s so a burst of attach bytes between renders
+        // queues one notify, not one per `write` (issue #688).
+        let mut last_was_schedule = false;
+        self.pending_actions.retain(|a| {
+            let is_schedule = matches!(a, HostAction::ScheduleFrame);
+            let keep = !(is_schedule && last_was_schedule);
+            last_was_schedule = is_schedule;
+            keep
+        });
         let now = self.now_ms;
         for request in fx {
             if let FxRequest {
@@ -248,6 +272,20 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         self.core.with_engine(f)
     }
 
+    /// The text currently rendered in the viewport — one line per
+    /// screen row, read from the same row cache the painter uses
+    /// (issue #705). `collect` refreshes dirty rows first so the answer
+    /// reflects the newest attach output, not the last painted frame.
+    /// Returns an empty string before the first measure.
+    pub fn visible_text(&mut self) -> String {
+        let mut scene = match self.scene.lock() {
+            Ok(g) => g,
+            Err(_) => return String::new(),
+        };
+        let _ = scene.collect();
+        scene.visible_text()
+    }
+
     /// One painted frame: advance the selection fx, run the core tick
     /// (hover/drag flush, cursor phase, collect+render effects). Call
     /// once per GPUI frame from the canvas prepaint.
@@ -282,7 +320,13 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
 
     pub fn write(&mut self, data: &[u8]) -> Result<(), String> {
         let r = self.core.write(data);
-        self.apply(r)
+        let out = self.apply(r);
+        // The TS host re-reads the screen's bottom rows after every
+        // attach frame (`refreshAwaiting`, issue #651): the engine
+        // parses synchronously inside `write`, so the check always
+        // sees the newest screen and clears on the next redraw.
+        self.refresh_awaiting_prompt();
+        out
     }
 
     pub fn measure_host(
@@ -300,7 +344,11 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             probe_line_height,
             dpr,
         });
-        self.apply(r)
+        let out = self.apply(r);
+        // A reflow (resize) moves the prompt rows — re-check like the
+        // TS host does on the next attach frame.
+        self.refresh_awaiting_prompt();
+        out
     }
 
     /// `measure_host` guarded by a (size, dpr, font) key — the per-frame
@@ -366,14 +414,57 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         Ok(value)
     }
 
-    pub fn search(&mut self, needle: &str) -> Result<(), String> {
-        let r = self.core.search(needle);
+    /// Typed viewport cell under a client point — the coordinate space
+    /// `pane.link.*` RPCs address (issue #751). Pure query, no effects.
+    pub fn viewport_cell_at_client_point(
+        &self,
+        client_x: f64,
+        client_y: f64,
+        rect: SurfaceRect,
+    ) -> Option<(i64, i64)> {
+        self.core.viewport_cell_at_client_point(client_x, client_y, rect)
+    }
+
+    /// Install `pane.link.resolve` regions — `[]` clears the hover
+    /// affordance (issue #751).
+    pub fn set_link_regions(
+        &mut self,
+        regions: Vec<terminal_surface::LinkRegion>,
+    ) -> Result<(), String> {
+        let r = self.core.set_link_regions(regions);
         self.apply(r)
     }
 
-    pub fn search_step(&mut self, toward: &str) -> Result<(), String> {
+    /// Whether resolved link regions are installed — drives the
+    /// pointer cursor (the TS `is-link` class).
+    pub fn link_hover_active(&self) -> bool {
+        self.core.link_hover_active()
+    }
+
+    /// A link press is mid-gesture — the view routes an
+    /// out-of-bounds release into `pointer_up` so it can end cleanly.
+    pub fn link_gesture_pending(&self) -> bool {
+        self.core.link_gesture_pending()
+    }
+
+    /// Find matches of `needle`; an empty needle clears them. Returns
+    /// the match count for the host's find bar (issue #750) — the core
+    /// reports every match across screen + history, newest first, the
+    /// same set the TS `surface.search(needle).length` counted.
+    pub fn search(&mut self, needle: &str) -> Result<usize, String> {
+        let r = self.core.search(needle);
+        let count = r.value.as_array().map_or(0, |a| a.len());
+        self.apply(r)?;
+        Ok(count)
+    }
+
+    /// Select the next/previous match — returns whether a match was
+    /// selected (the core reports `null` when the searcher has none).
+    pub fn search_step(&mut self, toward: &str) -> Result<bool, String> {
         let r = self.core.search_step(toward);
-        self.apply(r)
+        let matched = !r.value.is_null();
+        self.apply(r)?;
+        Ok(matched)
     }
 
     pub fn set_colors(&mut self, colors: SurfaceColors) -> Result<(), String> {
@@ -401,6 +492,14 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         // font is part of the measure key — force a re-measure next frame
         self.measured_key = None;
         self.apply(r)
+    }
+
+    /// Live scrollback-line cap — `GhosttySession::set_scrollback`
+    /// passthrough so the settings surface can apply
+    /// `scrollbackLines` to already-mounted panes (issue #657; TS
+    /// applies it live too via the surface's scrollback setter).
+    pub fn set_scrollback(&mut self, lines: u32) -> Result<(), String> {
+        self.with_session(|s| s.set_scrollback(lines))
     }
 
     pub fn set_mouse_capture(&mut self, enabled: Option<bool>) -> Result<(), String> {
@@ -497,8 +596,44 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
     }
 
     pub fn dispose(&mut self) -> Result<(), String> {
+        // Release the C3/C4 data plane with the surface: the viewport
+        // client detaches (its scroll offset must not leak to the next
+        // client, §C5.5) and the page store is dropped — with no
+        // consumers there is nothing to retain (issue #688; the plane
+        // previously outlived `dispose` until the last `Rc` did).
+        self.detach_viewport_client();
+        if let Some(plane) = self.data_plane.as_mut() {
+            plane.dispose();
+        }
         let r = self.core.dispose();
+        self.awaiting_prompt = None;
         self.apply(r)
+    }
+
+    /// The live screen's input-wait prompt (the screen's own words),
+    /// or `None` — drives the view's advisory badge (issue #686).
+    pub fn awaiting_prompt(&self) -> Option<&str> {
+        self.awaiting_prompt.as_deref()
+    }
+
+    /// Current surface colors — the badge chrome matches the
+    /// terminal's palette.
+    pub fn colors(&self) -> &SurfaceColors {
+        self.core.colors()
+    }
+
+    /// Re-read the screen's bottom rows for an input-wait prompt —
+    /// `awaitingInput(session, cols)` over the shared engine. Engine
+    /// errors map to `None` here (a dead engine is reported through
+    /// the normal `Dead` host-action path, never a badge).
+    fn refresh_awaiting_prompt(&mut self) {
+        if self.core.is_dead() || self.core.is_disposed() {
+            self.awaiting_prompt = None;
+            return;
+        }
+        let cols = self.grid_cols.min(u16::MAX as u32) as u16;
+        self.awaiting_prompt = self
+            .with_session(|s| crate::awaiting_input::awaiting_input(s, cols).unwrap_or(None));
     }
 
     pub fn is_dead(&self) -> bool {
@@ -645,6 +780,14 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             .unwrap_or(false)
     }
 
+    /// Diagnostics/test accessor: the data plane's page store while a
+    /// client is attached — lets product-path tests assert the
+    /// [`terminal_render::history::HISTORY_PAGE_STORE_BUDGET_BYTES`]
+    /// bound end-to-end (issue #688).
+    pub fn page_store(&self) -> Option<&terminal_render::history::HistoryPageStore> {
+        self.data_plane.as_ref().and_then(|p| p.page_store())
+    }
+
     /// Register this surface with the [`MemoryHost`]: session byte probe
     /// + scene shedder (the `scene_probe`/`scene_shedder` helpers over
     /// the shared scene) + decoded-image shedder.
@@ -662,6 +805,15 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             format!("{id}-images"),
             Self::image_shedder(Arc::clone(&self.images)),
         );
+    }
+
+    /// Unregister everything [`Self::register_memory`] installed —
+    /// call on surface detach/dispose. Without this the budget kept
+    /// probing (and counting) dead sessions forever (issue #688).
+    pub fn unregister_memory(&self, host: &mut MemoryHost, id: &str) {
+        host.unregister_probe(&format!("{id}-session"));
+        host.unregister_shedder(&format!("{id}-scene"));
+        host.unregister_shedder(&format!("{id}-images"));
     }
 
     /// Shedder for the painter-side image caches — the view wraps its

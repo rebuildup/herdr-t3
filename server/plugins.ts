@@ -215,15 +215,25 @@ export function pluginChildEnv(
  * probes and `herdr plugin list` discovery all target the same
  * Host/Session instead of silently falling back to the default session
  * (issue #289).
+ *
+ * `envBase` is a test seam (issues #385/#402): the base environment
+ * `pluginChildEnv` copies before applying `envRemove`/`envSet`. It
+ * defaults to the live `process.env` *at exec time*, so production
+ * callers never pass it; tests inject a synthetic ambient env instead
+ * of mutating `process.env`, which raced with other env-sensitive
+ * tests under full-suite parallelism.
  */
-export function localPluginHost(socketPath: string = herdrSocketPath()): PluginHost {
+export function localPluginHost(
+  socketPath: string = herdrSocketPath(),
+  envBase?: NodeJS.ProcessEnv,
+): PluginHost {
   return {
     pluginSocket: socketPath,
     exec(argv, options) {
       if (argv.length === 0) {
         return Promise.resolve({ code: null, stdout: "", stderr: "", timedOut: false, error: "empty argv" });
       }
-      const env = pluginChildEnv(options);
+      const env = pluginChildEnv(options, envBase ?? process.env);
       const spawnOptions: SpawnOptions = {
         cwd: options.cwd,
         // stdin is a pipe (not "ignore") so contract payloads can be
@@ -407,8 +417,27 @@ interface DiscoveryCacheEntry {
 
 interface CapabilityCacheEntry {
   at: number;
-  /** Parsed capability document. Failures are never cached (issue #339). */
+  /**
+   * Parsed capability document. Probe failures AND documents without a
+   * `contract` field are never cached (issue #339): both are either a
+   * cold-start transient or a genuinely incompatible plugin, and either
+   * way the next call must re-probe rather than replay a poisoned TTL
+   * window.
+   */
   doc: Record<string, unknown>;
+}
+
+/**
+ * The compatibility gate field (issue #339): a capability document only
+ * counts when it carries a non-empty `contract` string — the same check
+ * `callInner` applies before gating commands. A document without it is
+ * indistinguishable from cold-start noise (observed on a remote whose
+ * first `bun run` exited 0 with contract-less output on a cold bun
+ * cache), so the probe retries once and never caches the suspect doc.
+ */
+function hasCapabilityContract(doc: Record<string, unknown>): boolean {
+  const contract = doc["contract"];
+  return typeof contract === "string" && contract.length > 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -967,39 +996,57 @@ export class PluginService {
     }
     metricInc("plugin.capability.miss");
     const host = await this.requireHost(machine);
-    const outcome = await this.execWithSlot(machine, DEFAULT_TIMEOUT_MS, (timeoutMs) =>
-      metricTimed(
-        "plugin.exec",
-        () =>
-          host.exec(
-            ["bun", "run", "src/cli.ts", "capability", ...pluginTargetArgs(host)],
-            {
-              cwd: pluginRoot,
-              timeoutMs,
-              envRemove: PLUGIN_ENV_SCRUB,
-            },
-          ),
-        { what: "capability" },
-      ),
-    );
-    const parsed = outcomeToJson(outcome, `${pluginRoot} capability`);
+    const probe = () =>
+      this.execWithSlot(machine, DEFAULT_TIMEOUT_MS, (timeoutMs) =>
+        metricTimed(
+          "plugin.exec",
+          () =>
+            host.exec(
+              ["bun", "run", "src/cli.ts", "capability", ...pluginTargetArgs(host)],
+              {
+                cwd: pluginRoot,
+                timeoutMs,
+                envRemove: PLUGIN_ENV_SCRUB,
+              },
+            ),
+          { what: "capability" },
+        ),
+      );
+    let parsed = outcomeToJson(await probe(), `${pluginRoot} capability`);
     if ("error" in parsed) {
       // Same cold-start rule as discovery (issue #339): a failed probe —
       // e.g. `bun: command not found` before the runtime resolves — is
       // retried on the next call instead of being served from cache.
       throw parsed.error;
     }
+    let doc = isRecord(parsed.doc) ? parsed.doc : {};
+    if (!hasCapabilityContract(doc)) {
+      // Cold-start guard (issue #339): the first `bun run` on a remote
+      // can exit 0 with a document that lacks `contract` (observed in
+      // the RC section-i leg on a cold bun cache). That transient must
+      // neither be cached for the TTL nor fail the call — re-probe once;
+      // the warmed runtime answers the real document.
+      parsed = outcomeToJson(await probe(), `${pluginRoot} capability`);
+      if ("error" in parsed) throw parsed.error;
+      doc = isRecord(parsed.doc) ? parsed.doc : {};
+    }
     const entry: CapabilityCacheEntry = {
       at: Date.now(),
-      doc: isRecord(parsed.doc) ? parsed.doc : {},
+      doc,
     };
-    // Drop superseded entries for the same host+root (older plugin
-    // versions) so version churn cannot grow the cache unboundedly.
-    const rootPrefix = `${machine}\u0000${pluginRoot}\u0000`;
-    for (const stale of [...this.capabilities.keys()]) {
-      if (stale !== key && stale.startsWith(rootPrefix)) this.capabilities.delete(stale);
+    if (hasCapabilityContract(doc)) {
+      // Drop superseded entries for the same host+root (older plugin
+      // versions) so version churn cannot grow the cache unboundedly.
+      const rootPrefix = `${machine}\u0000${pluginRoot}\u0000`;
+      for (const stale of [...this.capabilities.keys()]) {
+        if (stale !== key && stale.startsWith(rootPrefix)) this.capabilities.delete(stale);
+      }
+      this.capabilities.set(key, entry);
     }
-    this.capabilities.set(key, entry);
+    // A contract-less document is returned but never cached: it is
+    // either a genuinely incompatible plugin (the caller's gate reports
+    // `plugin_incompatible`) or a still-cold remote — either way the
+    // next call re-probes instead of replaying a poisoned TTL window.
     return entry;
   }
 

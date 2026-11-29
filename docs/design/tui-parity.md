@@ -401,6 +401,47 @@ key binding の対応表、1 タスクあたりの操作回数、起動時間。
 記録は finding 単位 (症状・再現手順・既存 Issue・重大度・verdict)。
 finding は**観測**であり、verdict は比較結果。両者を混ぜない。
 
+### 9.6 native (GPUI) 脚 (issue #705)
+
+3 本目の脚。`quality/tui-parity/native.sh` が隔離セッション +
+watchdog リースを用意し、`run.ts workflow --side native` を実行する。
+
+- **駆動対象は製品そのもの**: `crates/herdr-parity-host` が
+  `AppView::live` (BridgeHost → SessionHub → AttachManager →
+  TerminalView) を `TestAppContext` 上に mount し、corpus の
+  JSON-lines verb (`observe state.*` / `act select|input|scroll`) に
+  答える。mock でも fixture でもない — attach stream がそのまま動く。
+- **観測面**: `state.visible_text` / `terminal.text` は
+  `GhosttyScene::visible_text` → `TerminalSurface::visible_text` →
+  `TerminalView::visible_text` の accessor 経由で、**描画中の行**を
+  返す (attach stream の再読ではない、AGENTS.md §3)。
+- **実測 (2026-11-29, herdr 0.9.5)**: 6 task 中 4 PASS
+  (`terminal.editor.roundtrip` / `terminal.scrollback.read` /
+  `workspace.switch.continuity` / `client.restart.continuity`)。
+  失敗 2 件は製品側の実 gap:
+  - `agents.visibility` — GPUI shell は agent_status badge は出すが
+    **agent 名をどこにも描画しない** (model に agent 一覧が無い)。
+    server の `state.agents` には名前があるのに可視テキストに
+    現れない = 情報視認性の欠陥として記録。
+  - `agents.blocked.prompt` — fixture 段階で「回答待ちの agent」が
+    いない (claude agent が `agent_not_ready` で起動せず、codex の
+    pane も待機 prompt を検出できず)。client の失敗ではなく
+    環境/fixture の制約で、TUI/GUI 脚でも同じ前提を共有する。
+    → **#742 で fixture 側を修正済み**: `agent start` の非 0 終了
+    (`agent_not_ready`) でも server が agent を登録済みなら corpus に
+    残す、awaiting 判定を seed 時点の snapshot ではなく task 実行時の
+    live 状態 (agent list + pane tail) に変更、prompt 検出 regex を
+    実測の形状 (claude trust/hooks、codex hooks) に拡張。TUI 脚は
+    6/6 PASS を確認。native 脚では前提が成立するようになった後、
+    Enter キーが claude の dialog を confirm しない実 gap が残る
+    (矢印/Escape/文字は届く。#736 で追跡)。
+- **副次的な製品修正**: `AppView` が起動時に `machine_select` を
+  一度も送っていなかったため、hub の全 session (local 含む) が
+  summary detail のまま = **端末が一切 mount されない**状態だった
+  (TS の `useMachineSelection` 相当が欠落)。`poll_bridge` で選択機を
+  宣言するよう修正 — この修正が無いと native 脚は attach 経路を
+  一切測れなかった。
+
 ## 10. 負荷条件つき証拠と deficit の解決レイヤー (2026-11-29 追記)
 
 ### 10.1 負荷クラス別の証拠マージ
@@ -425,6 +466,17 @@ Electron 固有の構造問題に対して製品コード側での延命修正�
 | `response.workspace-switch` | hoxay 607〜768ms vs TUI 327〜392ms (共有 floor 163〜317ms) | **bridge + renderer**: context-card の plugin RPC fan-out と snapshot 処理 (#567/#527 で改善済み、残差は per-switch の観測・再描画) | Electron で継続改善可。GPUI 側は同じ workload (`tasks.ts`) で再計測し baseline.json の `verify` で退行を検出 |
 | `response.scroll` | wheel scroll で offset が 12 秒待っても不変 | **renderer/Ghostty 入力経路**: wheel イベントが scroll offset に届かない (#638) | クライアント側の入力配送問題であり herdr/bridge ではない。GPUI では input handling を再実装するため、Electron 側での修正は移行で置き換わる可能性がある — ただし「スクロールが動く」こと自体は baseline の必須条件 |
 | `stability.gui-soak` | 600 秒 soak 中に workspace 切替が 10 秒 deadline を超える probe が散発 (#649) | **Electron renderer の長時間劣化** (heap は平坦、stall 型) | 長時間安定性は GPUI 移行後も同じ soak (`soak-gui` 相当) で再検証が必要。Electron 固有かどうかは stall の stack 解析次第 |
+
+`response.scroll` の native 側対応 (#638): GPUI クライアント
+(`crates/herdr-ui`) には wheel → `terminal_scroll` (writable) /
+`pane.scroll` RPC (observe) の配線があったが、`SurfaceConfig.
+has_on_wheel` が未設定で wheel が engine の local scroll に落ち、
+server-authoritative な `offset_from_bottom` が更新されなかった。
+本 Issue で `has_on_wheel` を有効化し、`pane.scroll_changed` の
+`viewport_rows` 欠落時に計測済み grid rows へフォールバックする
+TS パリティも修正した。Electron 脚は撤去対象のため、issue #638 の
+引き継ぎコメントどおり既知の制約として残す (Electron への追加修正
+は行わない)。
 
 ### 10.3 統合・リファクタリングセッションとの共有
 

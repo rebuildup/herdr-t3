@@ -1065,6 +1065,10 @@ pub struct MachineInfo {
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<Number>,
+    /// Remote OS id — emitted only by the Rust session hub from herdr's
+    /// `ssh-metadata` cache (issue #687); absent on TS-bridge frames.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os: Option<String>,
     #[serde(flatten)]
     pub extra: JsonMap,
 }

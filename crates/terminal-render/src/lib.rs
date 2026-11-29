@@ -262,6 +262,59 @@ impl<M: TextMetrics> GhosttyScene<M> {
         &mut self.session
     }
 
+    /// The text currently on screen, one line per viewport row — the
+    /// same rows [`Self::collect`] last pulled from the engine's
+    /// viewport-relative render state. Trailing blanks are trimmed per
+    /// row; rows the engine has not delivered yet read as empty.
+    ///
+    /// This is the rendered-text accessor the parity/observation
+    /// surfaces need (issue #705): it reports what the user can see,
+    /// including scrollback rows when the viewport is moved — never a
+    /// re-read of the attach stream (AGENTS.md §3).
+    pub fn visible_text(&self) -> String {
+        let rows_count = self.metrics.as_ref().map(|m| m.rows).unwrap_or(u32::MAX);
+        let mut keys: Vec<u16> = self
+            .rows
+            .keys()
+            .copied()
+            .filter(|y| (*y as u32) < rows_count)
+            .collect();
+        keys.sort_unstable();
+        let cols = self.metrics.as_ref().map(|m| m.cols.max(1) as usize).unwrap_or(0);
+        if cols == 0 {
+            // No measured grid yet — there is no honest column layout
+            // to reconstruct, so report nothing rather than noise.
+            return String::new();
+        }
+        let mut out = String::new();
+        for y in keys {
+            let Some(runs) = self.rows.get(&y) else {
+                continue;
+            };
+            // Rebuild the row by column so runs separated by unstyled
+            // gaps keep their spacing; cell text lands at its column.
+            let mut cells: Vec<&str> = vec![""; cols];
+            for run in runs {
+                let mut x = run.x;
+                for cell in &run.cells {
+                    if x < cols {
+                        cells[x] = cell.text.as_str();
+                    }
+                    x += if cell.wide { 2 } else { 1 };
+                }
+            }
+            let line = cells.concat();
+            out.push_str(line.trim_end());
+            out.push('\n');
+        }
+        // A trailing newline per row is a delimiter, not content — drop
+        // the final one so callers can `lines()`/`contains` directly.
+        if out.ends_with('\n') {
+            out.pop();
+        }
+        out
+    }
+
     /// the injected text-metrics provider (a runtime may re-tune it, e.g.
     /// when cell metrics change)
     pub fn text_metrics_mut(&mut self) -> &mut M {

@@ -182,6 +182,14 @@ pub enum HostAction {
     /// the client's authoritative scroll offset changed — the host
     /// should send `AttachScrollViewport` (C4)
     ScrollViewport { offset_from_bottom: u64 },
+    /// primary press landed on a resolved pane link (issue #751) —
+    /// viewport `(col, row)`; the host focuses the pane, grants operator
+    /// intent and sends `pane.focus` (TS `onLinkPointerDown`)
+    LinkPress { col: i64, row: i64 },
+    /// link press released on the same cell — the host sends
+    /// `pane.link.activate` and opens the returned URL (TS
+    /// `onLinkPointerUp` → `window.open`)
+    LinkActivate { col: i64, row: i64 },
 }
 
 fn hex_decode(hex: &str) -> Option<Vec<u8>> {
@@ -258,6 +266,12 @@ pub fn apply_effects<M: TextMetrics>(
                 row: *row,
                 modifiers: *modifiers,
             }),
+            SurfaceEffect::LinkPress { col, row } => {
+                out.push(HostAction::LinkPress { col: *col, row: *row })
+            }
+            SurfaceEffect::LinkActivate { col, row } => {
+                out.push(HostAction::LinkActivate { col: *col, row: *row })
+            }
             SurfaceEffect::ScrollRequest { direction, lines } => {
                 out.push(HostAction::ScrollRequest {
                     direction,

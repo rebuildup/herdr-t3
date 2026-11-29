@@ -768,12 +768,7 @@ impl EngineInner {
             self.set_line_limit(lines)?;
         }
         if let Some(bytes) = scrollback_bytes {
-            // usize on the native target: write a full u64
-            self.scratch.w64(0, bytes);
-            self.check(
-                unsafe { ffi::ghostty_terminal_set(self.terminal, option("SCROLLBACK_MAX_BYTES") as u32, self.scratch.at(0) as *const c_void) },
-                "scrollback bytes",
-            )?;
+            self.set_scrollback_bytes_limit(bytes)?;
         }
         if has_events {
             let userdata = self as *mut EngineInner as *mut c_void;
@@ -1162,6 +1157,34 @@ impl GhosttyEngine {
             }
             apply(this)
         })
+    }
+
+    /// Byte cap on scrollback history — the `SCROLLBACK_MAX_BYTES`
+    /// option, the byte half of the paired scrollback limits (issue
+    /// #499): whichever of lines/bytes binds first ends history. `None`
+    /// at construction leaves the module default; the session layer
+    /// applies its [`SCROLLBACK_BYTES`](crate::session::SCROLLBACK_BYTES)
+    /// constant whenever a line cap is set — live `set_scrollback`
+    /// included (TS `engine.ts` parity, issue #713).
+    pub fn set_scrollback_bytes(&mut self, bytes: u64) -> Result<(), String> {
+        self.inner
+            .guard(|this| this.set_scrollback_bytes_limit(bytes))
+    }
+
+    /// The configured `SCROLLBACK_MAX_BYTES` readback
+    /// (`GHOSTTY_TERMINAL_DATA_SCROLLBACK_MAX_BYTES`) — `None` when the
+    /// limit is unlimited (`GHOSTTY_NO_VALUE`). Diagnostics/tests
+    /// (issue #713).
+    pub fn scrollback_max_bytes(&mut self) -> Result<Option<u64>, String> {
+        self.inner
+            .guard(|this| this.get_scrollback_limit("SCROLLBACK_MAX_BYTES"))
+    }
+
+    /// The configured `SCROLLBACK_MAX_LINES` readback — `None` when
+    /// unlimited (issue #713).
+    pub fn scrollback_max_lines(&mut self) -> Result<Option<u64>, String> {
+        self.inner
+            .guard(|this| this.get_scrollback_limit("SCROLLBACK_MAX_LINES"))
     }
 
     /// Lines of history above the screen — port of `setScrollback`.
@@ -2358,6 +2381,43 @@ impl EngineInner {
             &format!("render_state_get {key}"),
         )?;
         Ok(self.scratch.r16(0))
+    }
+
+    /// Read a `size_t` scrollback-limit data key — `GHOSTTY_NO_VALUE`
+    /// (-4, see `include/ghostty/vt/types.h`) reports an unlimited
+    /// limit as `None` rather than an error.
+    fn get_scrollback_limit(&mut self, data_name: &str) -> Result<Option<u64>, String> {
+        self.scratch.w64(0, 0);
+        let rc = unsafe {
+            ffi::ghostty_terminal_get(
+                self.terminal,
+                self.r.enum_("GhosttyTerminalData", data_name) as u32,
+                self.scratch.at(0) as *mut c_void,
+            )
+        };
+        const GHOSTTY_NO_VALUE: i32 = -4;
+        if rc == GHOSTTY_NO_VALUE {
+            return Ok(None);
+        }
+        self.check(rc, data_name)?;
+        Ok(Some(self.scratch.r64(0)))
+    }
+
+    /// `SCROLLBACK_MAX_BYTES` — the byte half of the scrollback limit
+    /// pair (issue #499/#713). usize on the native target: write a
+    /// full u64.
+    fn set_scrollback_bytes_limit(&mut self, bytes: u64) -> Result<(), String> {
+        self.scratch.w64(0, bytes);
+        self.check(
+            unsafe {
+                ffi::ghostty_terminal_set(
+                    self.terminal,
+                    self.r.enum_("GhosttyTerminalOption", "SCROLLBACK_MAX_BYTES") as u32,
+                    self.scratch.at(0) as *const c_void,
+                )
+            },
+            "scrollback bytes",
+        )
     }
 
     fn set_line_limit(&mut self, lines: u32) -> Result<(), String> {

@@ -56,6 +56,7 @@ function harness(
       herdrCalls.push(args);
       return Promise.resolve(herdrOutput);
     },
+    ensureLocalHerdr: null,
     ...(probeFetch ? { probeFetch } : {}),
   });
   return {
@@ -247,6 +248,7 @@ describe("machine_select detail mode (issue #585)", () => {
       send: () => {},
       listMachines: () => [],
       runHerdr: () => Promise.resolve(""),
+      ensureLocalHerdr: null,
       sessionFactory: (_send, _endpoint, machine, detail) => {
         creations.push({ machine, detail });
         const calls: SnapshotDetail[] = [];
@@ -308,5 +310,74 @@ describe("enqueuePendingFrame (issue #576)", () => {
     expect(queue.length).toBe(512);
     expect((queue[0] as { paneId: string }).paneId).toBe("p88");
     expect((queue[511] as { paneId: string }).paneId).toBe("p599");
+  });
+});
+
+describe("local herdr ensure (issue #719, ADR-0039)", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 10));
+
+  function fakeSession(order: string[]) {
+    return {
+      handleFrame: () => {},
+      start: () => {
+        order.push("start");
+        return Promise.resolve();
+      },
+      latestSnapshot: () => null,
+      setDetail: () => {},
+      close: () => {},
+    } satisfies BridgeSession;
+  }
+
+  test("ensure runs before the local session starts", async () => {
+    isolateHerdr();
+    const order: string[] = [];
+    let resolveEnsure!: () => void;
+    const gate = new Promise<void>((r) => (resolveEnsure = r));
+    const manager = new MachineManager({
+      send: () => {},
+      listMachines: () => [],
+      runHerdr: () => Promise.resolve(""),
+      ensureLocalHerdr: () => {
+        order.push("ensure");
+        return gate;
+      },
+      sessionFactory: () => fakeSession(order),
+    });
+    await flush();
+    expect(order).toEqual(["ensure"]);
+    resolveEnsure();
+    await flush();
+    expect(order).toEqual(["ensure", "start"]);
+    manager.close();
+  });
+
+  test("ensure failure reports a boot error and a later connect retries", async () => {
+    isolateHerdr();
+    const frames: ServerFrame[] = [];
+    const order: string[] = [];
+    let ensureCalls = 0;
+    const manager = new MachineManager({
+      send: (frame) => frames.push(frame),
+      listMachines: () => [],
+      runHerdr: () => Promise.resolve(""),
+      ensureLocalHerdr: () => {
+        ensureCalls++;
+        order.push(`ensure${ensureCalls}`);
+        return Promise.reject(new Error("spawn herdr ENOENT"));
+      },
+      sessionFactory: () => fakeSession(order),
+    });
+    await flush();
+    expect(order).toEqual(["ensure1"]);
+    const boot = frames.find((f) => f.type === "rpc_result" && f.id === "boot");
+    expect(boot?.type === "rpc_result" && boot.ok).toBe(false);
+    expect(boot?.type === "rpc_result" && boot.error?.code).toBe("herdr_start_failed");
+
+    await manager.connect("local");
+    await flush();
+    expect(ensureCalls).toBe(2);
+    expect(order).toEqual(["ensure1", "ensure2"]);
+    manager.close();
   });
 });

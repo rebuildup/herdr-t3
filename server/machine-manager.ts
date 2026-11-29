@@ -16,6 +16,7 @@ import { spawn } from "node:child_process";
 import type { ClientFrame, MachineInfo, MachineStatus, ServerFrame, SessionSnapshot } from "../shared/protocol.ts";
 import { createBridgeSession, fetchSnapshot, localEndpoint, type BridgeEndpoint, type BridgeSession, type SnapshotDetail } from "./bridge-core.ts";
 import { HerdrError } from "./herdr.ts";
+import { ensureHerdrServer } from "./herdr-lifecycle.ts";
 import { loadMachineMetadata, loadSavedMachines, type SavedMachine } from "./machines.ts";
 import { localPluginHost, PluginService, type PluginHost } from "./plugins.ts";
 import { metricInc } from "./metrics.ts";
@@ -77,6 +78,12 @@ export interface MachineManagerOptions {
     machine: string,
     detail: SnapshotDetail,
   ) => BridgeSession;
+  /**
+   * Local herdr server ensure step run before the local session starts
+   * (ADR-0039, issue #719). Defaults to `ensureHerdrServer`; pass `null`
+   * to disable (tests must never spawn a real `herdr server`).
+   */
+  ensureLocalHerdr?: (() => Promise<void>) | null;
 }
 
 export class MachineManager {
@@ -112,6 +119,9 @@ export class MachineManager {
   /** Resolved plugin hosts per machine (local + ssh), cached for reuse. */
   private readonly pluginHosts = new Map<string, PluginHost>();
   private readonly sessionFactory: NonNullable<MachineManagerOptions["sessionFactory"]>;
+  private readonly ensureLocalHerdr: (() => Promise<void>) | null;
+  /** In-flight local ensure, deduped across concurrent ensureLocal calls. */
+  private localEnsure: Promise<void> | null = null;
 
   constructor(options: MachineManagerOptions) {
     this.send = options.send;
@@ -120,6 +130,8 @@ export class MachineManager {
     this.plugins = new PluginService((machine) => this.pluginHost(machine));
     this.probeFetcher = options.probeFetch ?? null;
     this.sessionFactory = options.sessionFactory ?? createBridgeSession;
+    this.ensureLocalHerdr =
+      options.ensureLocalHerdr === undefined ? ensureHerdrServer : options.ensureLocalHerdr;
     this.infos.set(LOCAL_ID, {
       id: LOCAL_ID,
       label: "Local",
@@ -275,7 +287,29 @@ export class MachineManager {
       session: this.sessionFactory(this.wrap(LOCAL_ID), localEndpoint(), LOCAL_ID, this.detailFor(LOCAL_ID)),
     };
     this.sessions.set(LOCAL_ID, managed);
-    void managed.session.start();
+    const begin = () => void managed.session.start();
+    if (!this.ensureLocalHerdr) return begin();
+    // ADR-0039: ensure runs before every (re)connect attempt — its fast
+    // path is a single probe RPC, so a stopped-then-restarted server is
+    // picked up again. Only the in-flight promise is shared.
+    this.localEnsure ??= this.ensureLocalHerdr().finally(() => {
+      this.localEnsure = null;
+    });
+    void this.localEnsure.then(begin, (error: unknown) => {
+      const err =
+        error instanceof HerdrError ? error : new HerdrError("herdr_start_failed", String(error));
+      // Mirror the session boot-failure path: report honestly, mark the
+      // machine, drop the unstarted session so a later connect() retries.
+      this.send({
+        type: "rpc_result",
+        id: "boot",
+        ok: false,
+        error: { code: err.code, message: err.message },
+        machine: LOCAL_ID,
+      });
+      this.markFailure(LOCAL_ID, `${err.code}: ${err.message}`);
+      this.disconnect(LOCAL_ID, true);
+    });
   }
 
   private wrap(machine: string): (frame: ServerFrame) => void {

@@ -6,8 +6,8 @@
 //! `server/plugins.test.ts`.
 
 use herdr_bridge::plugins::{
-    compare_versions, plugin_herdr_skew, plugin_child_env, PluginCallRequest, PluginExecOptions,
-    PluginExecOutcome, PluginHost, PluginService,
+    compare_versions, plugin_herdr_skew, plugin_child_env, LocalPluginHost, PluginCallRequest,
+    PluginExecOptions, PluginExecOutcome, PluginHost, PluginService, OUTPUT_CAP,
 };
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -285,6 +285,115 @@ fn disabled_plugin_is_refused_before_capability() {
 }
 
 #[test]
+fn capability_cold_start_contractless_document_is_reprobed_then_cached() {
+    // Issue #339 / RC section-i: the first remote `bun run` on a cold
+    // bun cache exited 0 with a document lacking `contract`; the
+    // contract-less result was cached ~60s and every plugin_call in
+    // the window failed plugin_incompatible. The probe retries once
+    // in-flight and caches only the real document.
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts2 = attempts.clone();
+    let host = Arc::new(FakeHost::new(move |argv| {
+        if argv.windows(3).any(|w| w == ["plugin", "list", "--json"]) {
+            return ok(json!({
+                "result": { "plugins": [{
+                    "plugin_id": "demo", "version": "1.0.0",
+                    "enabled": true, "plugin_root": "/plugins/demo"
+                }]}
+            }));
+        }
+        if argv.iter().any(|a| a == "capability") {
+            if attempts2.fetch_add(1, Ordering::SeqCst) == 0 {
+                // Cold-start noise: exit 0, valid JSON, no contract.
+                return ok(json!({ "commands": ["status"] }));
+            }
+            return ok(json!({
+                "contract": "demo/v1",
+                "commands": ["status"],
+                "mutation_commands": []
+            }));
+        }
+        if argv.iter().any(|a| a == "status") {
+            return ok(json!({ "ok": true }));
+        }
+        fail(2, "unknown command")
+    }));
+    let service = service_with(host.clone());
+
+    let doc = service.call("box", &call_req("status")).expect("call ok");
+    assert_eq!(doc, json!({ "ok": true }));
+    // Initial probe + one cold-start retry; the real document is now
+    // cached, so the next call does not re-probe.
+    let capability_execs = || {
+        host.execs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(argv, _)| argv.iter().any(|a| a == "capability"))
+            .count()
+    };
+    assert_eq!(capability_execs(), 2);
+    service.call("box", &call_req("status")).expect("cached call ok");
+    assert_eq!(capability_execs(), 2);
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn capability_persistently_contractless_document_is_never_cached() {
+    // A genuinely incompatible plugin (or a still-cold remote) keeps
+    // answering without `contract`: the call still fails
+    // plugin_incompatible, but the suspect document must NOT occupy the
+    // 60s capability TTL — the next call re-probes.
+    let healed = Arc::new(AtomicUsize::new(0));
+    let healed2 = healed.clone();
+    let host = Arc::new(FakeHost::new(move |argv| {
+        if argv.windows(3).any(|w| w == ["plugin", "list", "--json"]) {
+            return ok(json!({
+                "result": { "plugins": [{
+                    "plugin_id": "demo", "version": "1.0.0",
+                    "enabled": true, "plugin_root": "/plugins/demo"
+                }]}
+            }));
+        }
+        if argv.iter().any(|a| a == "capability") {
+            return if healed2.load(Ordering::SeqCst) == 0 {
+                ok(json!({ "commands": ["status"] }))
+            } else {
+                ok(json!({
+                    "contract": "demo/v1",
+                    "commands": ["status"],
+                    "mutation_commands": []
+                }))
+            };
+        }
+        if argv.iter().any(|a| a == "status") {
+            return ok(json!({ "ok": true }));
+        }
+        fail(2, "unknown command")
+    }));
+    let service = service_with(host.clone());
+
+    let err = service.call("box", &call_req("status")).unwrap_err();
+    assert_eq!(err.code, "plugin_incompatible");
+    let capability_execs = || {
+        host.execs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(argv, _)| argv.iter().any(|a| a == "capability"))
+            .count()
+    };
+    // Initial probe + one cold-start retry, both contract-less.
+    assert_eq!(capability_execs(), 2);
+    healed.store(1, Ordering::SeqCst);
+    let doc = service.call("box", &call_req("status")).expect("healed call ok");
+    assert_eq!(doc, json!({ "ok": true }));
+    // The poisoned document did not sit in the TTL window: the healed
+    // probe ran again (exec 3) instead of replaying the cache.
+    assert_eq!(capability_execs(), 3);
+}
+
+#[test]
 fn machine_without_host_is_machine_unavailable() {
     let service = PluginService::new(Arc::new(|_| None));
     let err = service.list_plugins("ghost").unwrap_err();
@@ -447,4 +556,83 @@ fn compare_versions_and_skew_match_ts_semantics() {
     assert!(plugin_herdr_skew(Some("0.8.0"), Some("0.8.0")).is_none());
     assert!(plugin_herdr_skew(Some("0.8.0"), None).is_none());
     assert!(plugin_herdr_skew(None, Some("0.1.0")).is_none());
+}
+
+/* ------------- LocalPluginHost regressions (issue #537) ----------------- */
+
+/// A plugin emitting more than OUTPUT_CAP on stdout must not grow bridge
+/// memory without limit — same tail-cap contract as the TS
+/// `appendOutputCapped` path (`server/plugins.test.ts` "stdout is
+/// tail-capped at OUTPUT_CAP").
+#[cfg(unix)]
+#[test]
+fn local_exec_stdout_is_capped_at_output_cap() {
+    let host = LocalPluginHost::for_bridge_socket();
+    // 17 MiB > OUTPUT_CAP; `yes a | head -c` is the cheapest POSIX
+    // oversized-stream producer.
+    let outcome = host.exec(
+        &[
+            "sh".to_string(),
+            "-c".to_string(),
+            "yes a | head -c 17825792".to_string(),
+        ],
+        &PluginExecOptions {
+            timeout_ms: 30_000,
+            ..Default::default()
+        },
+    );
+    assert!(!outcome.timed_out, "{:?}", outcome.error);
+    assert_eq!(outcome.code, Some(0));
+    assert_eq!(outcome.stdout.len(), OUTPUT_CAP);
+}
+
+/// Timeout must reap the whole process group: the child is spawned in
+/// its own session (`setsid`), so `kill(-pid)` reaches grandchildren —
+/// a direct-child-only kill would leave the `sleep 30` orphaned
+/// (`server/plugins.test.ts` "timeout kills the whole process group,
+/// including grandchildren").
+#[cfg(unix)]
+#[test]
+fn local_exec_timeout_kills_process_group_including_grandchildren() {
+    let dir = std::env::temp_dir().join(format!("ht3-537-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pidfile = dir.join("gc.pid");
+    let host = LocalPluginHost::for_bridge_socket();
+    // `sh` backgrounds a `sleep 30` grandchild, records its pid, then
+    // waits — exactly the shape a plugin CLI + helper leaves behind.
+    let script = format!(
+        "sleep 30 & printf '%s' \"$!\" > '{}'; wait",
+        pidfile.display()
+    );
+    let outcome = host.exec(
+        &["sh".to_string(), "-c".to_string(), script],
+        &PluginExecOptions {
+            timeout_ms: 800,
+            ..Default::default()
+        },
+    );
+    assert!(outcome.timed_out, "expected timeout, got {outcome:?}");
+
+    let gpid = std::fs::read_to_string(&pidfile)
+        .expect("grandchild pidfile")
+        .trim()
+        .to_string();
+    assert!(!gpid.is_empty());
+    // SIGKILL delivery is immediate; poll briefly for ESRCH — a
+    // reparented zombie can answer `kill -0` for a moment.
+    let mut alive = true;
+    for _ in 0..40 {
+        let dead = std::process::Command::new("kill")
+            .args(["-0", &gpid])
+            .status()
+            .map(|s| !s.success())
+            .unwrap_or(true);
+        if dead {
+            alive = false;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(!alive, "grandchild pid {gpid} survived the process-group kill");
 }

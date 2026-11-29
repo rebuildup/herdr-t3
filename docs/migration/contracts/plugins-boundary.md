@@ -77,6 +77,15 @@ CLI implementations.
 - Organize state (settle/snooze) is plugin-owned; the #173 localStorage
   overlay is a legacy migration source only, removed per ADR-0011 — it
   must not become a second source of truth.
+- Capability-probe cold start (issue #339): a `capability` exec that
+  exits 0 with a document lacking a non-empty `contract` string is
+  treated as suspect — the probe re-runs once in-flight (a cold remote
+  `bun` cache can answer contract-less output on the first run) and the
+  document is cached only when it carries `contract`. Contract-less
+  documents are never cached, so a genuinely incompatible plugin or a
+  still-cold remote re-probes on the next call instead of replaying a
+  poisoned TTL window; the caller's gate still reports
+  `plugin_incompatible` when the document stays contract-less.
 
 ## Pinned upstream contract + drift procedure (issue #555)
 
@@ -102,13 +111,32 @@ Audited 2026-11-27 against live upstream sources:
   `--session` as global pre-dispatch flags — the machines plugin's
   rejection of them was fixed upstream (herdr-plugins#264). No
   drift requiring a hoxay change.
-- **Conformance fixture** — `server/plugins.test.ts` feeds the real
-  captured `plugin_list` envelopes
+- **Conformance fixture** —
+  `docs/migration/contracts/plugins-boundary.conformance.json`
+  records plugin_list/plugin_call exchanges at the boundary (real
+  envelope fields incl. `min_herdr_version`/`platforms` and additive
+  upstream fields, capability gating, contract `ok:false` envelopes on
+  stderr exit 1/2, `kind`-over-`code` passthrough with bounded
+  `fields`, the partial-failure stdout-report merge, the
+  `plugin_exit` ok:false-report convention, every bridge error code,
+  stdin/args passthrough and version-skew expectations). It is replayed
+  verbatim by `server/plugin-contract.test.ts` (TS `PluginService`)
+  and `crates/herdr-bridge/tests/plugin_contract.rs` (Rust
+  `PluginService`), so both implementations must agree on identical
+  upstream bytes. `server/plugins.test.ts` additionally feeds the real
+  captured `plugin list --json` envelopes
   (`docs/design/evidence/rc-v060/section-z*-plugin-list-*.json|txt`,
-  herdr v0.9.5, 5/6/14-plugin installs) through the discovery parser
-  and asserts every forwarded field including `min_herdr_version`/
-  `platforms`, plus the `pluginHerdrSkew` classification. This is the
-  regression tripwire for silent upstream drift.
+  herdr v0.9.5, 5/6/14-plugin installs) through the discovery parser.
+- **Drift check** —
+  `docs/migration/contracts/plugins-boundary.contract.json` is the
+  machine-readable pinned contract (entry/frame fields, validator
+  bounds, capability gating, error codes, error-field boundary,
+  `PLUGIN_ENV_SCRUB`). `bun scripts/plugin-contract-check.ts` (wired
+  into `scripts/ci.sh`, with `--self-test`) diffs every pinned piece
+  against `shared/protocol.ts`, `server/plugins.ts`,
+  `crates/protocol-codec` and `crates/herdr-bridge` and fails on
+  drift; it also verifies the conformance fixture still parses and is
+  still consumed by both test suites.
 
 **Upgrade procedure.** When a new herdr release or plugin contract
 revision ships:
@@ -212,6 +240,11 @@ error-field passthrough/caps, capability gating, env scrub on every
 exec kind + real local spawn, `--socket`/`HERDR_SOCKET_PATH` targeting
 on every exec kind, issue #289, real-capture `plugin_list`
 conformance, issue #555),
+`server/plugin-contract.test.ts` +
+`crates/herdr-bridge/tests/plugin_contract.rs` (shared recorded-exchange
+conformance fixture, issue #555),
+`scripts/plugin-contract-check.ts` (pinned-spec drift check, issue
+#555),
 `server/machines.test.ts` (`remoteArgvCommand` scrub/envSet tokens for
 POSIX `unset`/`export` and PowerShell `$env:X=$null`/assignment,
 `sshPluginHost` session targeting),

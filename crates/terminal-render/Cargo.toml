@@ -10,3 +10,13 @@ description = "Product-intended Rust terminal paint scene for herdr-t3 (issue #2
 terminal-core = { path = "../terminal-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+
+# Windows memory probes for `os_mem` (issue #714): GlobalMemoryStatusEx +
+# K32GetProcessMemoryInfo. Same windows-sys major version as
+# herdr-bridge's named-pipe transport.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = [
+    "Win32_System_SystemInformation",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }

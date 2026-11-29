@@ -17,7 +17,8 @@
 //!   scrub for discovery on socket-aware hosts.
 //! - Single-flight coalescing (issue #424), per-machine exec semaphore
 //!   with deadline budget (issue #538), TTL caches that never store
-//!   failures (issue #339), version-keyed capability documents
+//!   failures or contract-less capability documents (issue #339),
+//!   version-keyed capability documents
 //!   (issue #539), bounded contract error fields (issue #257) and the
 //!   partial-failure report convention all mirror the TS service.
 //!
@@ -904,8 +905,26 @@ pub fn compare_versions(a: &str, b: &str) -> Option<i32> {
 
 struct CapabilityCacheEntry {
     at: Instant,
-    /// Parsed capability document. Failures are never cached (#339).
+    /// Parsed capability document. Probe failures AND documents without
+    /// a `contract` field are never cached (#339): both are either a
+    /// cold-start transient or a genuinely incompatible plugin, and
+    /// either way the next call must re-probe rather than replay a
+    /// poisoned TTL window.
     doc: Value,
+}
+
+/// The compatibility gate field (#339): a capability document only
+/// counts when it carries a non-empty `contract` string — the same
+/// check `call_inner` applies before gating commands. A document
+/// without it is indistinguishable from cold-start noise (observed on a
+/// remote whose first `bun run` exited 0 with contract-less output on a
+/// cold bun cache), so the probe retries once and never caches the
+/// suspect doc.
+fn capability_doc_has_contract(doc: &Value) -> bool {
+    doc.get("contract")
+        .and_then(Value::as_str)
+        .map(|c| !c.is_empty())
+        .unwrap_or(false)
 }
 
 /// Resolves the `PluginHost` for a machine — the host-facing injection
@@ -1403,31 +1422,53 @@ impl PluginService {
             "capability".to_string(),
         ];
         argv.extend(plugin_target_args(&*host));
-        let outcome = self.exec_with_slot(machine, DEFAULT_TIMEOUT.as_millis() as u64, |timeout_ms| {
-            host.exec(
-                &argv,
-                &PluginExecOptions {
-                    cwd: Some(plugin_root.to_string()),
-                    timeout_ms,
-                    env_remove: PLUGIN_ENV_SCRUB.iter().map(|s| s.to_string()).collect(),
-                    ..Default::default()
-                },
-            )
-        });
-        let doc = outcome_to_json(&outcome, &format!("{plugin_root} capability"))?;
+        let probe = || {
+            let outcome = self.exec_with_slot(machine, DEFAULT_TIMEOUT.as_millis() as u64, |timeout_ms| {
+                host.exec(
+                    &argv,
+                    &PluginExecOptions {
+                        cwd: Some(plugin_root.to_string()),
+                        timeout_ms,
+                        env_remove: PLUGIN_ENV_SCRUB.iter().map(|s| s.to_string()).collect(),
+                        ..Default::default()
+                    },
+                )
+            });
+            outcome_to_json(&outcome, &format!("{plugin_root} capability"))
+        };
+        let mut doc = probe()?;
+        if !capability_doc_has_contract(&doc) {
+            // Cold-start guard (#339): the first `bun run` on a remote
+            // can exit 0 with a document that lacks `contract` (observed
+            // in the RC section-i leg on a cold bun cache). That
+            // transient must neither be cached for the TTL nor fail the
+            // call — re-probe once; the warmed runtime answers the real
+            // document.
+            doc = probe()?;
+        }
+        let has_contract = capability_doc_has_contract(&doc);
         let entry = Arc::new(CapabilityCacheEntry {
             at: Instant::now(),
             doc: if is_record(&doc) { doc } else { json!({}) },
         });
-        // Drop superseded entries for the same host+root (older plugin
-        // versions) so version churn cannot grow the cache unboundedly.
-        let root_prefix = format!("{machine}\u{0}{plugin_root}\u{0}");
-        let mut cache = self.capabilities.lock().unwrap();
-        cache.retain(|k, _| k == &key || !k.starts_with(&root_prefix));
-        cache.insert(key, CapabilityCacheEntry {
-            at: entry.at,
-            doc: entry.doc.clone(),
-        });
+        if has_contract {
+            // Drop superseded entries for the same host+root (older
+            // plugin versions) so version churn cannot grow the cache
+            // unboundedly — and only contract-carrying documents are
+            // cached at all (#339).
+            let root_prefix = format!("{machine}\u{0}{plugin_root}\u{0}");
+            let mut cache = self.capabilities.lock().unwrap();
+            cache.retain(|k, _| k == &key || !k.starts_with(&root_prefix));
+            cache.insert(key, CapabilityCacheEntry {
+                at: entry.at,
+                doc: entry.doc.clone(),
+            });
+        }
+        // A contract-less document is returned but never cached: it is
+        // either a genuinely incompatible plugin (the caller's gate
+        // reports `plugin_incompatible`) or a still-cold remote — either
+        // way the next call re-probes instead of replaying a poisoned
+        // TTL window.
         Ok(entry)
     }
 

@@ -6,12 +6,13 @@
 //!
 //! Honesty boundary: the TS palette also exposes plugin right-panel
 //! surfaces (Source Control, Projects, Automations, …) and an "Open
-//! settings" entry. Those surfaces do not exist in the GPUI host yet
-//! (dialogs/settings are follow-up tickets on #645), so no action is
-//! emitted for them — the palette never advertises a command it cannot
-//! run. The worktree branch index (`useWorkspaceBranchIndex`) is also
-//! not ported; workspace keywords/detail omit the branch segment, the
-//! same limitation the sidebar model already documents.
+//! settings" entry. Settings is ported (#657); the per-plugin surfaces
+//! are not — the GPUI host exposes the generic Plugins panel instead
+//! (`panel-plugins`, issue #668), which probes `plugin_list` and
+//! invokes `plugin_call` commands through the ADR-0011 boundary only.
+//! The worktree branch index (`useWorkspaceBranchIndex`) IS ported on
+//! issue #657 (`worktrees.rs`); workspace keywords now include the
+//! resolved branch when present.
 
 use state_projections::{GotoKind, GotoRow};
 
@@ -48,9 +49,9 @@ impl PaletteGroup {
     }
 }
 
-/// Appearance override — the TS `setAppearanceMode` trio. Persisted
-/// settings are B7 (`settings-persistence@1`); the GPUI host keeps an
-/// in-memory override only, defaulting to system.
+/// Appearance override — the TS `setAppearanceMode` trio. B7
+/// (`persist.rs`, `settings-persistence@1`) writes the choice to disk
+/// and restores it on launch; the default is system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppearanceMode {
     #[default]
@@ -65,6 +66,31 @@ impl AppearanceMode {
             AppearanceMode::System => "System",
             AppearanceMode::Light => "Light",
             AppearanceMode::Dark => "Dark",
+        }
+    }
+
+    /// The `localStorage`/persisted spelling (`src/lib/theme.ts`
+    /// `AppearanceMode` values). The TS `"ghostty"` mode has no GPUI
+    /// counterpart — there is no Ghostty theme integration — so it is
+    /// deliberately absent from this vocabulary.
+    pub fn as_storage(self) -> &'static str {
+        match self {
+            AppearanceMode::System => "system",
+            AppearanceMode::Light => "light",
+            AppearanceMode::Dark => "dark",
+        }
+    }
+
+    /// Parse a persisted appearance value. `"ghostty"` and every other
+    /// unknown spelling return `None` — the caller falls back to
+    /// `System`, the same honest default an absent value gets (the
+    /// Ghostty-sync mode stays unavailable in this host).
+    pub fn from_storage(value: &str) -> Option<AppearanceMode> {
+        match value {
+            "system" => Some(AppearanceMode::System),
+            "light" => Some(AppearanceMode::Light),
+            "dark" => Some(AppearanceMode::Dark),
+            _ => None,
         }
     }
 }
@@ -108,14 +134,39 @@ pub enum PaletteCommand {
     ToggleSidebar,
     /// Open the go-to picker (`setGotoOpen(true)`).
     OpenGoto,
+    /// "Open settings" — `navigate(settingsHash(null))` opens the
+    /// settings modal on its default section (issue #657).
+    OpenSettings,
     /// `tab.create` `{ workspace_id, focus: true }`.
     NewTab { workspace_id: String },
     /// `pane.split` `{ direction: "right", target_pane_id, focus: true }`.
     /// `None` mirrors the TS `focusedPane &&` guard — the row exists but
     /// dispatch no-ops without a focused pane.
     SplitRight { pane_id: Option<String> },
+    /// `pane.split` `{ direction: "down", target_pane_id, focus: true }` —
+    /// same `None` guard as [`PaletteCommand::SplitRight`].
+    SplitDown { pane_id: Option<String> },
     /// `pane.zoom` `{ pane_id }` — same `None` guard as SplitRight.
     ToggleZoom { pane_id: Option<String> },
+    /// `pane.close` `{ pane_id }` — the focused pane (issue #684; the
+    /// Electron header/menu close affordance). Same `None` guard.
+    ClosePane { pane_id: Option<String> },
+    /// `tab.close` `{ tab_id }` — the active tab (the Electron "Close
+    /// tab" menu item; herdr decides whether the last tab escalates).
+    CloseTab { tab_id: String },
+    /// Rename dialog for the focused pane — `open_rename` with
+    /// [`crate::dialogs::RenameKind::Pane`], submitting `pane.rename`.
+    RenamePane {
+        pane_id: String,
+        label: String,
+        machine: String,
+    },
+    /// Rename dialog for the active tab — `tab.rename` on submit.
+    RenameTab {
+        tab_id: String,
+        label: String,
+        machine: String,
+    },
     /// `tab.move` `{ tab_id, insert_index }`.
     TabMove { tab_id: String, insert_index: i64 },
     /// `workspace.move` `{ workspace_id, insert_index }`.
@@ -133,6 +184,21 @@ pub enum PaletteCommand {
         pane_id: String,
         direction: PaneDirection,
     },
+    /// `PaneDetailsDialog` for the pane (context-menu "Details…" —
+    /// issue #667; the GPUI host has no context menu so the palette is
+    /// the entry point).
+    PaneDetails { pane_id: String },
+    /// `PaneMessageDialog` — agent panes only (the TS context card
+    /// gates `onPrompt` on `pane.agent`).
+    PaneMessage { pane_id: String },
+    /// `PaneCopyDialog` — "Copy output…".
+    PaneCopy { pane_id: String },
+    /// `GitSurface` changes+commit workflow for the pane's repo —
+    /// the `panel-git` right-panel surface rendered as a dialog.
+    OpenGit { pane_id: String },
+    /// `WorktreesSurface` — the `panel-worktrees` surface rendered as
+    /// a dialog.
+    OpenWorktrees,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -142,6 +208,16 @@ pub enum PaletteCommand {
     SelectMachine { machine: String },
     /// `setAppearanceMode(mode)`.
     SetAppearance { mode: AppearanceMode },
+    /// `panel-*` rows in CommandMenu.tsx open plugin right-panel
+    /// surfaces; the GPUI host's generic plugin browser (issue #668)
+    /// is the `panel-plugins` equivalent — one docked panel listing
+    /// the probed plugins and their `plugin_call` commands.
+    OpenPlugins,
+    /// T3 `rightPanel.toggle` — show/hide the docked right panel
+    /// without discarding its state (issue #636). In the GPUI host
+    /// that panel is the Plugins panel, so this flips
+    /// `plugin_panel_open` exactly like the topbar toggle.
+    TogglePluginsPanel,
 }
 
 /// One palette row — `PaletteAction` minus the React `icon` (the GPUI
@@ -158,6 +234,12 @@ pub struct PaletteAction {
     pub shortcut: Option<String>,
     /// Trailing drill-in chevron for items that open a nested surface.
     pub drill_in: bool,
+    /// `refocusPane` in CommandMenu.tsx — after `run`, the shell
+    /// defers `focusPaneTerminal()` so the *newly* focused pane's
+    /// terminal takes keyboard focus (issue #657). Set on the same
+    /// rows the TS marks: new-tab, split-right, toggle-zoom,
+    /// tab/workspace-adjacent pane ops — see `action()` call sites.
+    pub refocus_pane: bool,
     pub command: PaletteCommand,
 }
 
@@ -175,6 +257,7 @@ fn action(
         keywords: keywords.to_string(),
         shortcut: None,
         drill_in: false,
+        refocus_pane: false,
         command,
     }
 }
@@ -192,13 +275,18 @@ fn palette_machine(model: &ShellModel) -> &str {
 
 /// `focusedPane` equivalent: the canvas pane herdr marks focused.
 fn focused_pane_id(model: &ShellModel) -> Option<String> {
+    focused_pane(model).map(|p| p.pane_id.clone())
+}
+
+/// The focused canvas pane itself — dialog openers need the full
+/// `PaneInfo` (agent flag, ids), not just the id (issue #667).
+fn focused_pane(model: &ShellModel) -> Option<&crate::model::CanvasPane> {
     model
         .content
         .as_ref()?
         .canvas
         .iter()
         .find(|p| p.focused)
-        .map(|p| p.pane_id.clone())
 }
 
 /// Active-tab index within `content.tabs` (the `selected` flag mirrors
@@ -256,10 +344,29 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             a
         },
         {
-            // "Open settings" intentionally absent: the settings
-            // surface is a follow-up on #645 (settings-persistence is
-            // B7). Emitting it would advertise a command with no
-            // target.
+            // T3 `rightPanel.toggle` — the persistent show/hide
+            // affordance for the docked right panel (issue #636).
+            let mut a = action(
+                "toggle-plugins-panel",
+                "Toggle plugins panel",
+                PaletteGroup::Actions,
+                "panel plugins right hide show toggle",
+                PaletteCommand::TogglePluginsPanel,
+            );
+            a.shortcut = Some(shortcuts::right_panel_hint().to_string());
+            a
+        },
+        {
+            let a = action(
+                "settings",
+                "Open settings",
+                PaletteGroup::Actions,
+                "preferences",
+                PaletteCommand::OpenSettings,
+            );
+            a
+        },
+        {
             let mut a = action(
                 "goto",
                 "Go to workspace, tab or pane…",
@@ -278,9 +385,24 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
         let workspace_id = content.workspace_id.clone().unwrap_or_default();
         let focused = focused_pane_id(model);
 
-        // Plugin right-panel surfaces (panel-git … panel-mcp) are not
-        // ported — no actions emitted (see module docs).
-        list.push(action(
+        // Plugin right-panel surfaces (`panel-git` … `panel-mcp` in
+        // CommandMenu.tsx): the TS palette opens one docked surface
+        // per plugin contract. The GPUI host lands them all in the
+        // generic Plugins panel — probed `plugin_list` entries plus
+        // `plugin_call` command invocation (issue #668).
+        let mut plugins_row = action(
+            "panel-plugins",
+            "Plugins",
+            PaletteGroup::Actions,
+            "plugins extensions panel plugin surfaces plugin_list plugin_call",
+            PaletteCommand::OpenPlugins,
+        );
+        plugins_row.drill_in = true;
+        list.push(plugins_row);
+
+        // `refocusPane: true` rows — the TS CommandMenu marks every
+        // action that can move keyboard focus to a (new) pane.
+        let mut new_tab = action(
             "new-tab",
             "New tab",
             PaletteGroup::Actions,
@@ -288,8 +410,10 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteCommand::NewTab {
                 workspace_id: workspace_id.clone(),
             },
-        ));
-        list.push(action(
+        );
+        new_tab.refocus_pane = true;
+        list.push(new_tab);
+        let mut split_right = action(
             "split-right",
             "Split pane right",
             PaletteGroup::Actions,
@@ -297,8 +421,10 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteCommand::SplitRight {
                 pane_id: focused.clone(),
             },
-        ));
-        list.push(action(
+        );
+        split_right.refocus_pane = true;
+        list.push(split_right);
+        let mut toggle_zoom = action(
             "toggle-zoom",
             if content.zoomed {
                 "Unzoom pane"
@@ -310,7 +436,76 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteCommand::ToggleZoom {
                 pane_id: focused.clone(),
             },
-        ));
+        );
+        toggle_zoom.refocus_pane = true;
+        list.push(toggle_zoom);
+
+        // Remaining pane/tab lifecycle ops (issue #684) — the same
+        // affordances the Electron header buttons + overflow menu
+        // expose (`WorkspaceHeader.tsx`): split down, close pane,
+        // close tab, and the two rename entries that open the shared
+        // rename dialog.
+        let mut split_down = action(
+            "split-down",
+            "Split pane down",
+            PaletteGroup::Actions,
+            "pane split",
+            PaletteCommand::SplitDown {
+                pane_id: focused.clone(),
+            },
+        );
+        split_down.refocus_pane = true;
+        list.push(split_down);
+        let mut close_pane = action(
+            "close-pane",
+            "Close pane",
+            PaletteGroup::Actions,
+            "pane close kill terminate",
+            PaletteCommand::ClosePane {
+                pane_id: focused.clone(),
+            },
+        );
+        close_pane.refocus_pane = true;
+        list.push(close_pane);
+        if let Some(tab_index) = active_tab_index(model) {
+            if let Some(tab) = content.tabs.get(tab_index) {
+                let mut close_tab = action(
+                    "close-tab",
+                    "Close tab",
+                    PaletteGroup::Actions,
+                    "tab close kill terminate",
+                    PaletteCommand::CloseTab {
+                        tab_id: tab.tab_id.clone(),
+                    },
+                );
+                close_tab.refocus_pane = true;
+                list.push(close_tab);
+                list.push(action(
+                    "rename-tab",
+                    "Rename tab",
+                    PaletteGroup::Actions,
+                    "tab rename label title",
+                    PaletteCommand::RenameTab {
+                        tab_id: tab.tab_id.clone(),
+                        label: tab.title.clone(),
+                        machine: content.machine.clone(),
+                    },
+                ));
+            }
+        }
+        if let Some(pane) = focused_pane(model) {
+            list.push(action(
+                "rename-pane",
+                "Rename pane",
+                PaletteGroup::Actions,
+                "pane rename label title",
+                PaletteCommand::RenamePane {
+                    pane_id: pane.pane_id.clone(),
+                    label: pane.title.clone(),
+                    machine: content.machine.clone(),
+                },
+            ));
+        }
 
         // Tab reorder — same guards as TS (`tabIndex >= 0 && len > 1`).
         if let Some(tab_index) = active_tab_index(model) {
@@ -323,7 +518,7 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                     .filter(|id| !id.is_empty())
                 {
                     if tab_index > 0 {
-                        list.push(action(
+                        let mut mv = action(
                             "tab-move-left",
                             "Move tab left",
                             PaletteGroup::Actions,
@@ -332,10 +527,12 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                                 tab_id: tab_id.clone(),
                                 insert_index: (tab_index - 1) as i64,
                             },
-                        ));
+                        );
+                        mv.refocus_pane = true;
+                        list.push(mv);
                     }
                     if tab_index < tab_count - 1 {
-                        list.push(action(
+                        let mut mv = action(
                             "tab-move-right",
                             "Move tab right",
                             PaletteGroup::Actions,
@@ -344,7 +541,9 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                                 tab_id,
                                 insert_index: (tab_index + 2) as i64,
                             },
-                        ));
+                        );
+                        mv.refocus_pane = true;
+                        list.push(mv);
                     }
                 }
             }
@@ -390,7 +589,7 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
         if let Some(pane_id) = focused {
             if content.canvas.len() > 1 {
                 for direction in PaneDirection::ALL {
-                    list.push(action(
+                    let mut swap = action(
                         &format!("pane-swap-{}", direction.as_str()),
                         format!("Swap pane {}", direction.as_str()),
                         PaletteGroup::Actions,
@@ -399,7 +598,9 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                             pane_id: pane_id.clone(),
                             direction,
                         },
-                    ));
+                    );
+                    swap.refocus_pane = true;
+                    list.push(swap);
                     let mut focus = action(
                         &format!("pane-focus-{}", direction.as_str()),
                         format!("Focus pane {}", direction.as_str()),
@@ -411,10 +612,74 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                         },
                     );
                     focus.shortcut = Some(shortcuts::pane_focus_hint(direction.as_str(), is_mac()));
+                    focus.refocus_pane = true;
                     list.push(focus);
                 }
             }
         }
+
+        // Dialog-suite entries (issue #667) — the TS context menu /
+        // context card / right-panel surfaces have no GPUI analogue
+        // yet, so the palette is the honest entry point. All gate on
+        // the focused pane exactly like the TS `focusedPane &&` rows.
+        if let Some(pane) = focused_pane(model) {
+            let pane_id = pane.pane_id.clone();
+            list.push(action(
+                "pane-details",
+                "Pane details…",
+                PaletteGroup::Actions,
+                "details diagnostics process info internal ids",
+                PaletteCommand::PaneDetails {
+                    pane_id: pane_id.clone(),
+                },
+            ));
+            // `onPrompt` gates on `pane.agent` — same check here.
+            let is_agent = pane
+                .info
+                .agent
+                .as_deref()
+                .map(|a| !a.is_empty())
+                .unwrap_or(false);
+            if is_agent {
+                list.push(action(
+                    "pane-message",
+                    "Send message…",
+                    PaletteGroup::Actions,
+                    "message prompt agent send text",
+                    PaletteCommand::PaneMessage {
+                        pane_id: pane_id.clone(),
+                    },
+                ));
+            }
+            list.push(action(
+                "pane-copy",
+                "Copy output…",
+                PaletteGroup::Actions,
+                "copy report transcript scrollback range output",
+                PaletteCommand::PaneCopy {
+                    pane_id: pane_id.clone(),
+                },
+            ));
+            // `panel-git` — Source Control targets the focused pane's
+            // repo (`gitSurface` is null without a focused pane).
+            list.push(action(
+                "panel-git",
+                "Source Control",
+                PaletteGroup::Actions,
+                "git source control diff status pane repo",
+                PaletteCommand::OpenGit {
+                    pane_id: pane_id.clone(),
+                },
+            ));
+        }
+        // `panel-worktrees` — workspace-scoped, no pane needed.
+        list.push(action(
+            "panel-worktrees",
+            "Worktrees",
+            PaletteGroup::Actions,
+            "git worktree branch checkout repo",
+            PaletteCommand::OpenWorktrees,
+        ));
     }
 
     // Workspace rows — one per workspace across machines, snapshot
@@ -428,12 +693,15 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                 row.title.clone()
             };
             // TS keywords: `${ws_id} ${machine.label} ${agent_status}
-            // ${branch}` — branch index not ported (module docs).
+            // ${branch}` — `row.branch` is the resolved branch when the
+            // worktree index has one (empty otherwise, matching the TS
+            // `?? ''`).
             let keywords = format!(
-                "{} {} {}",
+                "{} {} {} {}",
                 row.workspace_id,
                 group.machine.label,
-                row.agent_status.clone().unwrap_or_default()
+                row.agent_status.clone().unwrap_or_default(),
+                row.branch.clone().unwrap_or_default()
             );
             list.push(action(
                 &format!("ws-{}-{}", group.machine.id, row.workspace_id),
@@ -637,6 +905,7 @@ mod tests {
             &HashMap::<String, HashMap<String, String>>::new(),
             "local",
             None,
+            &HashMap::new(),
         )
     }
 
@@ -655,8 +924,8 @@ mod tests {
         assert!(ids.contains(&"theme-dark"));
         assert!(ids.contains(&"theme-light"));
         assert!(ids.contains(&"theme-system"));
-        // No settings action — surface not ported yet.
-        assert!(!ids.iter().any(|id| id.contains("settings")));
+        // Open settings landed on issue #657.
+        assert!(ids.contains(&"settings"));
     }
 
     #[test]

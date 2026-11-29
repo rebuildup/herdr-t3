@@ -36,3 +36,5 @@
 | [ADR-0032](./ADR-0032.md) | Accepted | Controls surface: controls-v1 contract pin @d23205af and gated mutation adoption (send/rename/read stay bridge-owned) |
 | [ADR-0033](./ADR-0033.md) | Accepted | Secrets/Machines/MCP surfaces: secrets-v1/machines-v1/mcp-v1 pins @d23205af — value guarantee, read-only machines, mcp diagnostics |
 | [ADR-0038](./ADR-0038.md) | Accepted | hoxay brand migration: three identifier layers, non-destructive data path, phased identifier retirement (org ADRs occupy 0034–0037) |
+| [ADR-0039](./ADR-0039.md) | Accepted | herdr server lifecycle: hoxay ensures the local server at connect time, never owns or stops it (#718/#719; amended #730/#737) |
+| [ADR-0040](./ADR-0040.md) | Accepted | Desktop product path: native GPUI shell canonical for v0.9.0, Electron/Web explicit fallback (#718/#720) |

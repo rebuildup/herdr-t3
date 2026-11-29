@@ -120,6 +120,14 @@ function setPending(machine: string, pending: boolean) {
   patch({ pendingMachines });
 }
 
+/**
+ * Upper bound on joining an in-flight ensureMachine fetch (issue #649).
+ * Well above any healthy fetch (snapshot pushes arrive in ms–s); past it
+ * the waiter degrades to null like a failed fetch instead of pending
+ * forever behind a wedged connect/fetch.
+ */
+const ENSURE_MACHINE_WAIT_MS = 45_000;
+
 /** Machine statuses where a held snapshot is still plausibly current. */
 const LIVE_STATUSES = new Set(["online", "connecting", "reconnecting"]);
 
@@ -151,13 +159,20 @@ export function ensureMachine(machine: string): Promise<SessionSnapshot | null> 
   if (state.pendingMachines[machine]) {
     // A fetch is already in flight; resolve on the next snapshot however
     // it arrives (pushed frame, the in-flight fetch's store write), or
-    // null once the attempt finishes without one.
+    // null once the attempt finishes without one. The wait is bounded
+    // (issue #649): the fetch path has its own bounds further out, but a
+    // waiter joining a stuck fetch must not pend forever — 45s degrades
+    // to null ("unreachable") while the fetch continues in the
+    // background and can still store its snapshot for the next caller.
     return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
       const done = (snapshot: SessionSnapshot | null) => {
+        if (timer !== null) clearTimeout(timer);
         offStore();
         offSnapshot();
         resolve(snapshot);
       };
+      timer = setTimeout(() => done(null), ENSURE_MACHINE_WAIT_MS);
       const offStore = subscribe(() => {
         const snap = state.snapshots[machine];
         if (

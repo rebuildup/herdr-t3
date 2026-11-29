@@ -5,7 +5,7 @@
 use terminal_core::{GhosttySession, SessionOptions};
 use terminal_surface::{
     HostScrollInfo, MeasureInput, PointerInput, SurfaceColors, SurfaceCore, SurfaceEffect,
-    SurfaceRect,
+    SurfaceRect, WheelInput,
 };
 
 fn colors() -> SurfaceColors {
@@ -153,6 +153,100 @@ fn mouse_mode_drag_reports_press_motion_release_in_order() {
         .collect();
     // queued motion is flushed before the release reaches the pane
     assert_eq!(kinds, ["motion", "release"]);
+}
+
+#[test]
+fn mouse_press_report_carries_attach_cell_and_modifiers() {
+    // issue #706: the structured AttachMouse report is the wire form the
+    // host turns into `terminal_mouse` — it must carry the pane-grid
+    // cell (attach viewport coords), the button name and the modifier
+    // bits, not engine-encoded bytes.
+    let mut c = core(false, true, true);
+    c.write(b"\x1b[?1000h\x1b[?1006h");
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let mut p = pointer(0, 25.0, 45.0, 1000.0);
+    p.ctrl_key = true;
+    let down = c.pointer_down(&p, rect());
+    let report = down
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            SurfaceEffect::MouseReport {
+                action,
+                button,
+                column,
+                row,
+                modifiers,
+            } => Some((*action, *button, *column, *row, *modifiers)),
+            _ => None,
+        })
+        .expect("structured press report");
+    assert_eq!(report.0, "press");
+    assert_eq!(report.1, Some("left"));
+    // cell coords are the clamped attach cell inside the 20x6 grid
+    assert!(report.2 >= 0.0 && report.2 < 20.0);
+    assert!(report.3 >= 0.0 && report.3 < 6.0);
+    assert_eq!(report.4, 4); // ctrl
+    // the structured path never double-sends engine-encoded bytes
+    assert!(!has_input(&down.effects));
+}
+
+#[test]
+fn hover_moved_report_is_buttonless_for_structured_hosts() {
+    // issue #706: buttonless "moved" reports only exist as structured
+    // reports — with `has_on_mouse` the host forwards them unconditionally
+    // (the server drops them unless the pane enabled any-motion
+    // reporting); without the flag they are silently dropped.
+    let mut c = core(false, true, true);
+    c.write(b"\x1b[?1003h\x1b[?1006h");
+    measure(&mut c);
+    c.pointer_move(&pointer(-1, 30.0, 45.0, 1000.0), rect());
+    let tick = c.tick();
+    let report = tick
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            SurfaceEffect::MouseReport {
+                action,
+                button,
+                modifiers,
+                ..
+            } => Some((*action, *button, *modifiers)),
+            _ => None,
+        })
+        .expect("structured moved report");
+    assert_eq!(report.0, "moved");
+    assert_eq!(report.1, None);
+    assert_eq!(report.2, 0);
+    assert!(!has_input(&tick.effects));
+}
+
+#[test]
+fn mouse_reports_fall_back_to_engine_bytes_without_on_mouse() {
+    // Non-attach surfaces (ui-test-host, local terminals) keep the
+    // engine-encoded path: press/motion/release become `Input` bytes and
+    // buttonless "moved" reports are dropped, exactly like the TS core
+    // with no `onMouse` callback.
+    let mut c = core(false, false, true);
+    c.write(b"\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+    measure(&mut c);
+    c.pointer_down(&pointer(0, 5.0, 25.0, 1000.0), rect());
+    c.pointer_move(&pointer(0, 15.0, 45.0, 1050.0), rect());
+    let up = c.pointer_up(&pointer(0, 15.0, 45.0, 1100.0), rect());
+    assert!(!up
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::MouseReport { .. })));
+    // press + motion + release were engine-encoded onto the attach stream
+    assert!(has_input(&up.effects));
+    // a buttonless hover move emits nothing at all
+    c.pointer_move(&pointer(-1, 30.0, 45.0, 1200.0), rect());
+    let tick = c.tick();
+    assert!(!tick.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::MouseReport { .. } | SurfaceEffect::Input { .. }
+    )));
 }
 
 #[test]
@@ -495,6 +589,95 @@ fn edge_auto_scroll_emits_scroll_request_until_pointer_returns() {
         .any(|e| matches!(e, SurfaceEffect::ScrollRequest { .. })));
 }
 
+fn wheel(dy: f64) -> WheelInput {
+    WheelInput {
+        delta_x: 0.0,
+        delta_y: dy,
+        shift_key: false,
+        ctrl_key: false,
+        alt_key: false,
+        client_x: 10.0,
+        client_y: 10.0,
+    }
+}
+
+#[test]
+fn wheel_with_on_wheel_reports_to_host_instead_of_local_scroll() {
+    // issue #638: an attach-bound surface must hand wheel gestures to the
+    // host (`SurfaceEffect::Wheel` → AttachScroll / `pane.scroll`) — the
+    // TS `onWheel` contract — never scroll the engine's local viewport.
+    let mut c = core(false, false, true);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let r = c.wheel(&wheel(-120.0), rect());
+    let report = r
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            SurfaceEffect::Wheel {
+                direction,
+                lines,
+                modifiers,
+                ..
+            } => Some((*direction, *lines, *modifiers)),
+            _ => None,
+        })
+        .expect("wheel host report");
+    assert_eq!(report.0, "up");
+    assert_eq!(report.1, 3); // 120px / 40px-per-line
+    // the local engine viewport must not have moved
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+}
+
+#[test]
+fn wheel_without_on_wheel_scrolls_local_history() {
+    // The fallback for non-attach surfaces (ui-test-host, local
+    // terminals): wheel scrolls the engine's kept history.
+    let mut c = core(false, false, false);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let r = c.wheel(&wheel(-120.0), rect());
+    assert!(r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
+}
+
+#[test]
+fn wheel_under_mouse_reporting_encodes_button_reports() {
+    // A program that enabled mouse reporting owns the wheel: the gesture
+    // is encoded as wheel-button press/release input bytes for the pty,
+    // never a scroll and never a host scroll report (issue #638
+    // contract — same as the TS surface).
+    let mut c = core(false, false, true);
+    c.write(b"\x1b[?1000h\x1b[?1006h");
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let r = c.wheel(&wheel(-120.0), rect());
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+    // press + release for the wheel button reach the attach stream
+    let inputs = r
+        .effects
+        .iter()
+        .filter(|e| matches!(e, SurfaceEffect::Input { .. }))
+        .count();
+    assert_eq!(inputs, 2, "wheel press + release input reports");
+}
+
 #[test]
 fn read_only_suppresses_input_but_not_selection() {
     let mut c = core(true, false, false);
@@ -558,6 +741,70 @@ fn disposed_core_is_inert() {
 }
 
 #[test]
+fn commit_settles_after_release_during_scroll_flush() {
+    // issue #639: releasing a select drag while `pane.scroll` flushes are in
+    // flight defers the commit until the viewport version goes quiet; the
+    // committed text tracks the final selection range, not the stale
+    // pre-flush one that dropped the bottom rows.
+    let mut c = core(false, false, false);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    c.host_scroll_changed(host_scroll(0, 4, 6));
+    // drag onto the bottom edge so tick() emits scroll_request
+    c.pointer_down(&pointer(0, 2.0, 105.0, 2000.0), rect());
+    c.pointer_move(&pointer(0, 10.0, 105.0, 2050.0), rect());
+    let tick = c.tick();
+    assert!(tick
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::ScrollRequest { .. })));
+    let stale = c.get_selection_text();
+
+    // release mid-flush: no synchronous commit
+    let up = c.pointer_up(&pointer(0, 10.0, 105.0, 2100.0), rect());
+    assert!(!up
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::SelectionCommit { .. })));
+    assert!(!up
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::SelectionChange { .. })));
+
+    // the in-flight scroll lands mid-settle: still no commit
+    c.host_scroll_changed(host_scroll(1, 4, 6));
+    let mid = c.tick();
+    assert!(!mid
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::SelectionCommit { .. })));
+
+    // quiet ticks land the commit exactly once, with the final text
+    let mut committed = None;
+    for _ in 0..20 {
+        let t = c.tick();
+        if let Some(SurfaceEffect::SelectionCommit { text }) = t
+            .effects
+            .iter()
+            .find(|e| matches!(e, SurfaceEffect::SelectionCommit { .. }))
+        {
+            committed = Some(text.clone());
+            break;
+        }
+    }
+    let committed = committed.expect("deferred selection_commit");
+    let final_text = c.get_selection_text();
+    assert_eq!(
+        committed,
+        final_text.value.as_str().expect("selection text").to_string()
+    );
+    assert_ne!(
+        committed,
+        stale.value.as_str().expect("stale text").to_string()
+    );
+}
+
+#[test]
 fn focus_report_follows_mode_1004() {
     let mut c = core(false, false, false);
     c.write(b"\x1b[?1004h");
@@ -571,4 +818,107 @@ fn focus_report_follows_mode_1004() {
         e,
         SurfaceEffect::Input { hex } if hex == "1b5b4f"
     )));
+}
+
+/* ---------------- issue #751: pane links ---------------------------- */
+
+use terminal_surface::LinkRegion;
+
+#[test]
+fn link_regions_install_and_clear_hover() {
+    let mut c = core(false, true, true);
+    measure(&mut c);
+    assert!(!c.link_hover_active());
+    c.set_link_regions(vec![LinkRegion {
+        row: 1,
+        start_col: 2,
+        end_col: 5,
+    }]);
+    assert!(c.link_hover_active());
+    c.set_link_regions(Vec::new());
+    assert!(!c.link_hover_active());
+}
+
+#[test]
+fn link_press_suppresses_gesture_and_release_activates() {
+    // The TS `onLinkPointerDown`/`onLinkPointerUp` pair: a primary
+    // press inside a resolved region emits LinkPress (focus + capture)
+    // and starts NO drag/selection/mouse report; release on the same
+    // viewport cell emits LinkActivate.
+    let mut c = core(false, true, true);
+    c.write(b"\x1b[?1000h\x1b[?1006h"); // mouse reporting on
+    measure(&mut c);
+    c.set_link_regions(vec![LinkRegion {
+        row: 1,
+        start_col: 2,
+        end_col: 5,
+    }]);
+
+    // cell (3,1) → client (35,30)
+    let down = c.pointer_down(&pointer(0, 35.0, 30.0, 1000.0), rect());
+    assert!(down.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::LinkPress { col: 3, row: 1 }
+    )));
+    assert!(!down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::RenderSetSelection { .. })));
+    assert!(!down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::MouseReport { .. })));
+    assert!(c.link_gesture_pending());
+
+    // motion mid-gesture is swallowed — no hover/drag output
+    let mv = c.pointer_move(&pointer(0, 45.0, 30.0, 1050.0), rect());
+    assert!(!mv
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::MouseReport { .. })));
+
+    // release on a different cell ends the gesture without activating
+    let up_far = c.pointer_up(&pointer(0, 75.0, 30.0, 1100.0), rect());
+    assert!(!up_far
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::LinkActivate { .. })));
+    assert!(!c.link_gesture_pending());
+
+    // press + release on the same cell activates
+    let down2 = c.pointer_down(&pointer(0, 35.0, 30.0, 2000.0), rect());
+    assert!(down2.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::LinkPress { col: 3, row: 1 }
+    )));
+    let up = c.pointer_up(&pointer(0, 35.0, 30.0, 2100.0), rect());
+    assert!(up.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::LinkActivate { col: 3, row: 1 }
+    )));
+    assert!(!c.link_gesture_pending());
+}
+
+#[test]
+fn link_press_outside_region_selects_normally() {
+    // A press outside every region keeps the ordinary selection/mouse
+    // path — links only intercept presses they cover.
+    let mut c = core(false, true, true);
+    measure(&mut c);
+    c.set_link_regions(vec![LinkRegion {
+        row: 1,
+        start_col: 2,
+        end_col: 5,
+    }]);
+    // cell (10,3) → client (105,70): outside the region
+    let down = c.pointer_down(&pointer(0, 105.0, 70.0, 1000.0), rect());
+    assert!(!down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::LinkPress { .. })));
+    assert!(down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::RenderSetSelection { .. })));
+    assert!(!c.link_gesture_pending());
 }
