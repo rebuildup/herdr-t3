@@ -903,6 +903,68 @@ describe("PluginService probe failure caching (issue #339)", () => {
     const discoveryCalls = host.calls.filter((c) => c[0] === "herdr" && c.includes("plugin"));
     expect(discoveryCalls).toHaveLength(2);
   });
+
+  test("a cold-start capability document without contract is re-probed once and then cached (issue #339)", async () => {
+    // RC section-i observation: the first remote `bun run` on a cold
+    // bun cache exited 0 with a document lacking `contract`; the
+    // contract-less result was cached ~60s and every plugin_call in
+    // the window failed plugin_incompatible. The probe must retry once
+    // in-flight and cache only the real document.
+    let capabilityAttempts = 0;
+    const host: PluginHost = {
+      async exec(argv: string[]): Promise<PluginExecOutcome> {
+        if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
+        if (argv[3] === "capability") {
+          capabilityAttempts += 1;
+          return capabilityAttempts === 1
+            ? ok({ commands: ["list"] }) // cold-start noise: exit 0, no contract
+            : ok(CAPABILITY);
+        }
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+      },
+    };
+    const svc = serviceFor(host);
+    const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(doc["ok"]).toBe(true);
+    // discovery(1) + capability(2: cold + retry) + command(1); the real
+    // document is now cached, so the next call does not re-probe.
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(capabilityAttempts).toBe(2);
+  });
+
+  test("a persistently contract-less capability document is never cached (issue #339)", async () => {
+    // A genuinely incompatible plugin (or a still-cold remote) keeps
+    // answering without `contract`: the call still fails
+    // plugin_incompatible, but the suspect document must NOT occupy the
+    // 60s capability TTL — the next call re-probes.
+    let healed = false;
+    let capabilityAttempts = 0;
+    const host: PluginHost & { heal: () => void } = {
+      heal: () => {
+        healed = true;
+      },
+      async exec(argv: string[]): Promise<PluginExecOutcome> {
+        if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
+        if (argv[3] === "capability") {
+          capabilityAttempts += 1;
+          return healed ? ok(CAPABILITY) : ok({ commands: ["list"] });
+        }
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+      },
+    };
+    const svc = serviceFor(host);
+    await expect(
+      svc.call("m", { plugin: "rebuildup.inbox", command: "list" }),
+    ).rejects.toMatchObject({ code: "plugin_incompatible" });
+    // Initial probe + one cold-start retry, both contract-less.
+    expect(capabilityAttempts).toBe(2);
+    host.heal();
+    const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(doc["ok"]).toBe(true);
+    // The poisoned document did not sit in the TTL window: the healed
+    // probe ran again (attempt 3) instead of replaying the cache.
+    expect(capabilityAttempts).toBe(3);
+  });
 });
 
 describe("plugin host session/socket targeting (issue #289)", () => {

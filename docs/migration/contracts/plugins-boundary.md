@@ -77,6 +77,15 @@ CLI implementations.
 - Organize state (settle/snooze) is plugin-owned; the #173 localStorage
   overlay is a legacy migration source only, removed per ADR-0011 — it
   must not become a second source of truth.
+- Capability-probe cold start (issue #339): a `capability` exec that
+  exits 0 with a document lacking a non-empty `contract` string is
+  treated as suspect — the probe re-runs once in-flight (a cold remote
+  `bun` cache can answer contract-less output on the first run) and the
+  document is cached only when it carries `contract`. Contract-less
+  documents are never cached, so a genuinely incompatible plugin or a
+  still-cold remote re-probes on the next call instead of replaying a
+  poisoned TTL window; the caller's gate still reports
+  `plugin_incompatible` when the document stays contract-less.
 
 ## Pinned upstream contract + drift procedure (issue #555)
 
