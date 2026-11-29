@@ -212,10 +212,11 @@ fn act(
             Ok(())
         }
         ("expand", Some("agent.shelf")) => {
-            // The GPUI shell has no collapsible agent shelves — the
-            // workspace/tab rows carry agent status badges directly.
+            // The GPUI shell lists agents on always-expanded sidebar
+            // shelves (issue #729) — there is no collapse affordance to
+            // drive, so every name is already in the visible text.
             // Honest "no such affordance", not a fake success.
-            Err("no such affordance: the native shell has no agent shelves".into())
+            Err("no such affordance: the native agent shelves are not collapsible".into())
         }
         _ => Err(format!("unsupported act {action} {target:?}")),
     }

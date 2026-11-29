@@ -61,8 +61,8 @@ use crate::dialogs::{
 use crate::forensics::{self, Forensics};
 use crate::git::{self, GitStatusState};
 use crate::model::{
-    build_shell_model, status_label, status_tone, CanvasPane, PaneTerminalState, ShellModel,
-    StatusTone,
+    build_shell_model, status_label, status_tone, AgentRow, CanvasPane, PaneTerminalState,
+    ShellModel, StatusTone,
 };
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
@@ -760,6 +760,28 @@ impl AppView {
             for pane in &content.canvas {
                 out.push_str(&pane.title);
                 out.push('\n');
+            }
+        }
+        // Agents shelves — the TS `WorkspaceSidebar` Agents region
+        // (issue #729): every agent across live machines, grouped by
+        // section, rendered inside the sidebar scroll like the <md
+        // inline shelves.
+        for shelf in &self.model.agents {
+            out.push_str(shelf.label);
+            out.push('\n');
+            for row in &shelf.rows {
+                out.push_str(&row.name);
+                out.push('\n');
+                out.push_str(&row.state_label);
+                out.push('\n');
+                if let Some(target) = &row.work_target {
+                    out.push_str(target);
+                    out.push('\n');
+                }
+                if let Some(agent_name) = &row.agent_name {
+                    out.push_str(agent_name);
+                    out.push('\n');
+                }
             }
         }
         for t in self.terminals.values() {
@@ -2002,6 +2024,52 @@ impl AppView {
             bridge.focus_pane(&machine, &pane_id);
         }
         cx.notify();
+    }
+
+    /// Agent shelf row click (issue #729) — the TS `AgentRow`
+    /// `focusAgent`: select the agent's workspace when it is not the
+    /// shown one (`pane.focus` itself resolves across tabs and
+    /// workspaces in herdr), send `pane.focus`, then focus the mounted
+    /// terminal surface when the pane is already on the canvas. A
+    /// just-switched workspace mounts its terminals on the next render,
+    /// so the window-focus half is best-effort — the server-side focus
+    /// is the part that must not be skipped.
+    fn focus_agent_row(
+        &mut self,
+        machine: String,
+        workspace_id: Option<String>,
+        pane_id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pane_id) = pane_id.filter(|p| !p.is_empty()) else {
+            return;
+        };
+        let workspace_id = workspace_id.filter(|w| !w.is_empty());
+        let on_other_workspace = workspace_id
+            .as_deref()
+            .is_some_and(|w| Some(w) != self.selected_workspace.as_deref());
+        if machine != self.selected_machine || on_other_workspace {
+            if let Some(ws) = workspace_id.clone() {
+                self.select_workspace(machine.clone(), ws, cx);
+            } else if machine != self.selected_machine {
+                self.select_machine(machine.clone(), cx);
+            }
+        }
+        self.focus_pane(pane_id.clone(), cx);
+        // Window focus on the mounted terminal — same lookup
+        // `parity_focus_pane` uses (the `machine:pane_id` key split is
+        // ambiguous when pane ids contain ':', so match the suffix).
+        let suffix = format!(":{pane_id}");
+        let key = self
+            .terminals
+            .keys()
+            .find(|k| k.as_str() == pane_id || k.ends_with(&suffix))
+            .cloned();
+        if let Some(t) = key.and_then(|k| self.terminals.get(&k)) {
+            let fh = t.view.read(cx).focus_handle();
+            window.focus(&fh);
+        }
     }
 
     /* --------------------- palette / goto (issue #645) ------------------ */
@@ -5205,6 +5273,27 @@ impl AppView {
                 );
             }
         }
+
+        // Agents shelves (issue #729) — appended after the machine
+        // groups inside the same scroll region, mirroring the TS
+        // sidebar's inline (<md) shelf layout. Shelves are always
+        // expanded: the collapsible-shelf + organize-overlay behavior
+        // is a documented remainder, not silently faked.
+        for shelf in &model.agents {
+            body = body.child(
+                div()
+                    .px(px(8.0))
+                    .pt(px(10.0))
+                    .pb(px(2.0))
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(shelf.label),
+            );
+            for row in &shelf.rows {
+                body = body.child(self.render_agent_row(p, row, multi_machine, cx));
+            }
+        }
         sidebar = sidebar.child(body);
 
         // Footer — connection status + last error (honest state, never
@@ -5393,6 +5482,126 @@ impl AppView {
             view.select_workspace(machine.clone(), ws_id.clone(), cx);
         }));
         el
+    }
+
+    /// One Agents shelf row (issue #729) — the GPUI counterpart of the
+    /// TS `AgentRow`'s two-line grammar, reduced to what the shell
+    /// model honestly carries: context line (workspace · tab · machine),
+    /// agent name + resolved state badge, work-target/identity meta.
+    /// Click jumps to the agent's workspace and focuses its pane —
+    /// the same `selectWorkspace` + `pane.focus` path the TS row takes.
+    fn render_agent_row(
+        &self,
+        p: &Palette,
+        row: &AgentRow,
+        multi_machine: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let machine = row.machine.clone();
+        let workspace_id = row.workspace_id.clone();
+        let pane_id = row.pane_id.clone();
+        let context = [
+            row.workspace_title.clone(),
+            row.tab_label.clone(),
+            multi_machine.then(|| row.machine_label.clone()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        let meta = [
+            row.work_target.clone(),
+            // The server-reported `name` stays visible when a display
+            // alias leads the row (issue #729).
+            row.agent_name.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        let name = row.name.clone();
+        let state_label = row.state_label.clone();
+        let focused = row.focused;
+        let hover_bg = p.sidebar_row_hover;
+        let selected_bg = p.sidebar_row_selected;
+
+        let mut el = div()
+            .id(SharedString::from(format!(
+                "agent.{}.{}",
+                row.machine,
+                row.pane_id.clone().unwrap_or_default()
+            )))
+            .debug_selector({
+                let m = row.machine.clone();
+                let pane = row.pane_id.clone().unwrap_or_default();
+                move || format!("agent.item.{m}:{pane}")
+            })
+            .px(px(8.0))
+            .py(px(4.0))
+            .mb(px(2.0))
+            .flex()
+            .flex_col()
+            .gap(px(1.0))
+            .rounded(px(6.0))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .when(focused, move |el| el.bg(selected_bg))
+            .when(!context.is_empty(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.sidebar_muted_foreground)
+                        .child(context),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(13.0))
+                            .font_weight(if focused {
+                                gpui::FontWeight::MEDIUM
+                            } else {
+                                gpui::FontWeight::NORMAL
+                            })
+                            .text_color(p.sidebar_foreground)
+                            .child(name),
+                    )
+                    .child(
+                        Badge::new(
+                            SharedString::from(format!(
+                                "agent.state.{}.{}",
+                                row.machine,
+                                row.pane_id.clone().unwrap_or_default()
+                            )),
+                            state_label,
+                        )
+                        .variant(badge_variant(row.tone))
+                        .size(ui_kit::primitives::BadgeSize::Sm)
+                        .render(p),
+                    ),
+            );
+        if !meta.is_empty() {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(meta),
+            );
+        }
+        el.on_click(cx.listener(move |view, _ev, window, cx| {
+            view.focus_agent_row(
+                machine.clone(),
+                workspace_id.clone(),
+                pane_id.clone(),
+                window,
+                cx,
+            );
+        }))
     }
 
     /* ------------------------------- main -------------------------------- */

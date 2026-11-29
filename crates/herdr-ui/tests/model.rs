@@ -305,3 +305,79 @@ fn status_tone_mapping() {
     assert_eq!(status_tone(Some("weird")), StatusTone::Neutral);
     assert_eq!(status_tone(None), StatusTone::Neutral);
 }
+
+#[test]
+fn agents_populate_shelves_in_section_order() {
+    // Issue #729: snapshot `agents[]` must surface as sidebar shelves —
+    // names, resolved state labels, work targets — grouped by the
+    // contractual AGENT_SECTIONS order (attention, done, working,
+    // idle, snoozed, settled), sorted by herdr status priority.
+    let mut snap_v = snapshot();
+    snap_v["agents"] = json!([
+        {
+            "pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1",
+            "name": "gamma-run", "agent": "codex",
+            "agent_status": "working", "state_change_seq": 3,
+            "terminal_title": "fix the flaky test"
+        },
+        {
+            "pane_id": "w1:p2", "workspace_id": "w1", "tab_id": "w1:t1",
+            "name": "alpha-run", "agent": "claude",
+            "agent_status": "blocked", "state_change_seq": 9,
+            "display_agent": "Alpha Display"
+        },
+        {
+            "pane_id": "w2:p1", "workspace_id": "w2", "tab_id": "w2:t1",
+            "name": "beta-run", "agent": "claude",
+            "agent_status": "done", "state_change_seq": 7
+        }
+    ]);
+    let snap = parse_session_snapshot(&snap_v).unwrap();
+    let mut snapshots = HashMap::new();
+    snapshots.insert("local".to_string(), snap);
+    let machines = vec![local_machine()];
+    let caps = HashMap::new();
+    let errors = HashMap::new();
+    let closed = HashMap::new();
+    let model = build_shell_model(
+        &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
+    );
+
+    // Non-empty shelves only, in AGENT_SECTIONS order: blocked lands
+    // in Attention first, then Done, then Working. Idle/Snoozed/
+    // Settled have no rows and do not render.
+    let sections: Vec<&str> = model.agents.iter().map(|s| s.label).collect();
+    assert_eq!(sections, ["Attention", "Done", "Working"]);
+
+    let attention = &model.agents[0].rows[0];
+    // display_agent leads the display name; the server-reported `name`
+    // stays visible alongside it (issue #729).
+    assert_eq!(attention.name, "Alpha Display");
+    assert_eq!(attention.agent_name.as_deref(), Some("alpha-run"));
+    assert_eq!(attention.state_label, "blocked");
+    assert_eq!(attention.pane_id.as_deref(), Some("w1:p2"));
+    assert_eq!(attention.workspace_id.as_deref(), Some("w1"));
+
+    let done = &model.agents[1].rows[0];
+    assert_eq!(done.name, "beta-run");
+    assert_eq!(done.agent_name, None);
+    assert_eq!(done.state_label, "done");
+
+    let working = &model.agents[2].rows[0];
+    assert_eq!(working.name, "gamma-run");
+    assert_eq!(working.state_label, "working");
+    // `agentWorkTarget` prefers the live pane title ("editor" on
+    // w1:p1) over the agent record's own terminal_title.
+    assert_eq!(working.work_target.as_deref(), Some("editor"));
+}
+
+#[test]
+fn agents_empty_without_agent_records() {
+    let (machines, snapshots, caps, errors, closed) = fixture();
+    let model = build_shell_model(
+        &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
+    );
+    assert!(model.agents.is_empty());
+}
