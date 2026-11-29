@@ -28,6 +28,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
+use crate::startup;
 use herdr_bridge::client_session::{ClientSession, ConnectFactory, SessionHub, SessionHubOptions};
 use herdr_bridge::io::Connector;
 use herdr_bridge::machines::{self, MachineMetadata, SavedMachine};
@@ -168,15 +169,21 @@ pub struct BridgeHost {
     /// worktree branch index (issue #657) correlates on the request id;
     /// drained once per poll via [`BridgeHost::drain_rpc_results`].
     rpc_results: VecDeque<RpcResultFrame>,
+    /// One-shot guard for the `bridge.ready` startup mark (issue #609).
+    ready_marked: bool,
 }
 
 impl BridgeHost {
-    /// Create the host and start the hub: the initial registry refresh
-    /// connects `local` through the connect factory on a hub worker
-    /// thread (`ClientSession::start` blocks on the initial
-    /// `session.snapshot` fetch — it must not run on the UI thread) and
-    /// picks up saved SSH machines for probing/on-demand connect.
+    /// Create the host and start the hub on a worker thread: the
+    /// initial registry refresh (endpoints.json + ssh-metadata reads,
+    /// probe/connect worker spawns — issue #609) must not block the UI
+    /// thread before first frame. The refresh's connect of `local`
+    /// then runs the connect factory on its own hub worker
+    /// (`ClientSession::start` blocks on the initial `session.snapshot`
+    /// fetch) and picks up saved SSH machines for probing/on-demand
+    /// connect.
     pub fn start() -> Self {
+        startup::mark("bridge.hostStart");
         let (tx, frames) = channel::<Value>();
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(move |v| {
             let _ = tx.send(v);
@@ -230,7 +237,16 @@ impl BridgeHost {
                 ..Default::default()
             },
         ));
-        hub.start();
+        // Issue #609: `SessionHub::start` runs the initial registry
+        // `refresh()` synchronously — endpoints.json + per-machine
+        // ssh-metadata file reads plus probe/connect worker spawns.
+        // That IO must not sit between process spawn and the first
+        // frame (the same reason `ClientSession::start`'s blocking
+        // snapshot fetch already runs on a hub worker), so the whole
+        // start — refresh and the 60 s timer thread — runs on a
+        // dedicated thread. Frames still arrive on `frames` whenever
+        // the connect factory's snapshot fetch completes.
+        start_hub_deferred(hub.clone());
 
         Self {
             hub,
@@ -244,6 +260,7 @@ impl BridgeHost {
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
             rpc_results: VecDeque::new(),
+            ready_marked: false,
         }
     }
 
@@ -439,6 +456,13 @@ impl BridgeHost {
             .to_string();
         match ty {
             "ready" | "snapshot" => {
+                // Issue #609: the first `ready` frame means the local
+                // session's initial `session.snapshot` landed — the
+                // spawn→bridge-ready leg of the startup contract.
+                if ty == "ready" && !self.ready_marked {
+                    self.ready_marked = true;
+                    startup::mark("bridge.ready");
+                }
                 let Some(snap_v) = v.get("snapshot") else {
                     return false;
                 };
@@ -715,6 +739,20 @@ impl Drop for BridgeHost {
     }
 }
 
+/// Run `SessionHub::start` — the initial registry `refresh()` plus the
+/// 60 s refresh timer — on a worker thread (issue #609). The refresh
+/// reads endpoints.json + per-machine ssh-metadata and spawns
+/// probe/connect workers; that IO must not sit between process spawn
+/// and the first frame. Extracted so tests can assert the deferred
+/// start still delivers the initial `machines` frame.
+fn start_hub_deferred(hub: Arc<SessionHub>) {
+    std::thread::spawn(move || {
+        startup::mark("bridge.hubStart");
+        hub.start();
+        startup::mark("bridge.hubStartDone");
+    });
+}
+
 /// Monotonic-ish id source for client frames (the codec only requires
 /// a string id; rpc_result correlation is not yet surfaced in the UI).
 fn uuidish() -> u64 {
@@ -767,6 +805,11 @@ mod tests {
 
     use super::*;
 
+    /// `bridge.ready` startup marks land in a process-global ring —
+    /// serialize the tests that emit `ready` frames so counts stay
+    /// deterministic under parallel test threads (issue #609).
+    static READY_MARKS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn host() -> BridgeHost {
         let (_tx, frames) = channel::<Value>();
         let send: Arc<dyn Fn(Value) + Send + Sync> = Arc::new(|_| {});
@@ -782,6 +825,7 @@ mod tests {
             pane_scroll: HashMap::new(),
             summary_machines: HashSet::new(),
             rpc_results: VecDeque::new(),
+            ready_marked: false,
         }
     }
 
@@ -857,6 +901,7 @@ mod tests {
 
     #[test]
     fn ready_frame_clears_closed() {
+        let _marks = READY_MARKS_LOCK.lock().unwrap();
         let mut h = host();
         h.handle_frame_value(&json!({
             "type": "terminal_closed", "machine": "local",
@@ -951,5 +996,64 @@ mod tests {
         assert!(panes.contains_key("w1:p2"));
         h.clear_closed("local", "w1:p2");
         assert!(!h.closed_panes.contains_key("local"));
+    }
+
+    /// Issue #609: the deferred hub start must not block its caller —
+    /// `start_hub_deferred` returns immediately while the worker's
+    /// initial `refresh()` still pushes the `machines` frame. No
+    /// connect factory and no probe are configured, so nothing here
+    /// touches a live herdr session (registry file reads only).
+    #[test]
+    fn hub_start_deferred_still_delivers_machines_frame() {
+        use std::time::{Duration, Instant};
+
+        let (tx, rx) = channel::<Value>();
+        let send: Arc<dyn Fn(Value) + Send + Sync> =
+            Arc::new(move |v| {
+                let _ = tx.send(v);
+            });
+        let hub = Arc::new(SessionHub::new(send, None));
+        start_hub_deferred(hub);
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(v) if v.get("type").and_then(Value::as_str) == Some("machines") => break,
+                Ok(_) => {}
+                Err(_) => {
+                    assert!(Instant::now() < deadline, "no machines frame within 10s");
+                }
+            }
+        }
+    }
+
+    /// Issue #609: the `bridge.ready` startup mark fires exactly once,
+    /// on the first `ready` frame — later `ready`/`snapshot` traffic
+    /// and non-ready frames never re-mark.
+    #[test]
+    fn ready_mark_fires_once() {
+        let _marks = READY_MARKS_LOCK.lock().unwrap();
+        crate::startup::take_marks();
+        let mut h = host();
+        h.handle_frame_value(&json!({
+            "type": "ready",
+            "snapshot": {"version": "22", "protocol": 22,
+                "workspaces": [], "tabs": [], "panes": []}
+        }));
+        h.handle_frame_value(&json!({
+            "type": "snapshot",
+            "snapshot": {"version": "22", "protocol": 22,
+                "workspaces": [], "tabs": [], "panes": []}
+        }));
+        h.handle_frame_value(&json!({
+            "type": "ready",
+            "snapshot": {"version": "22", "protocol": 22,
+                "workspaces": [], "tabs": [], "panes": []}
+        }));
+        let ready_marks = crate::startup::take_marks()
+            .into_iter()
+            .filter(|(stage, _)| stage == "bridge.ready")
+            .count();
+        assert_eq!(ready_marks, 1);
     }
 }
