@@ -38,6 +38,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use crate::forensics::Forensics;
 use gpui::{AppContext, Hsla};
 use herdr_bridge::client_session::SessionHub;
 use herdr_bridge::egress::{
@@ -99,6 +100,10 @@ pub struct PaneLink {
     pub takeover: bool,
     /// Diagnostic frame ledger (bounded).
     pub outbox: Arc<Mutex<Vec<Value>>>,
+    /// Stall-forensics probe (issue #715) — attach-frame ledger +
+    /// `pane.scroll` RPC sends land here. `None` only in bare test
+    /// constructions.
+    pub forensics: Option<Arc<Mutex<Forensics>>>,
 }
 
 impl PaneLink {
@@ -115,6 +120,7 @@ impl PaneLink {
             fixture_writable: false,
             takeover: false,
             outbox,
+            forensics: None,
         }
     }
 
@@ -128,6 +134,7 @@ impl PaneLink {
             fixture_writable: true,
             takeover: false,
             outbox,
+            forensics: None,
         }
     }
 
@@ -140,10 +147,47 @@ impl PaneLink {
             }
             log.push(frame.clone());
         }
+        self.note_forensics(&frame);
         if let Some(hub) = &self.hub {
             if let Ok(frame) = protocol_codec::decode_client_frame(&frame) {
                 hub.handle_frame(&frame);
             }
+        }
+    }
+
+    /// Forensics hooks (issue #715): `subscribe_terminal` enters the
+    /// pending-frame ledger (resolved by first `terminal_data`,
+    /// `terminal_closed`, unsubscribe or detach — resolved view-side
+    /// in `AppView`); `unsubscribe_terminal` resolves it as dropped;
+    /// `rpc` frames (observe-mode `pane.scroll`) join the pending-RPC
+    /// ledger — they bypass `BridgeHost::send_client_frame`, so the
+    /// link records them itself. Everything else is fire-and-forget
+    /// on protocol v22 and stays unledgered.
+    fn note_forensics(&self, frame: &Value) {
+        let Some(forensics) = &self.forensics else {
+            return;
+        };
+        let mut f = forensics.lock().unwrap();
+        match frame.get("type").and_then(Value::as_str) {
+            Some("subscribe_terminal") => {
+                f.note_frame_sent("subscribe_terminal", &self.machine, &self.pane_id);
+            }
+            Some("unsubscribe_terminal") => {
+                f.note_frame_resolved(&self.machine, &self.pane_id);
+            }
+            Some("rpc") => {
+                let id = frame.get("id").and_then(Value::as_str).unwrap_or("");
+                let method = frame
+                    .get("method")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let peer = frame
+                    .get("machine")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&self.machine);
+                f.note_rpc_sent(id, "rpc", method, peer);
+            }
+            _ => {}
         }
     }
 

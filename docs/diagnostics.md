@@ -43,3 +43,41 @@ herdr event flow. Re-measurement procedure: start the app against an
 isolated herdr session, drive a representative workload, then diff
 `plugin.exec{what=plugin_call}` / `plugin.discovery.miss` counters and
 `machine.probe` timings.
+
+## Native (GPUI) stall forensics — issue #715
+
+The Electron renderer probe `src/lib/diagProbe.ts` (issue #649) has a
+native port in `crates/herdr-ui/src/forensics.rs`, always on and
+bounded. It keeps the same evidence classes so a stall on the GPUI
+path leaves a record:
+
+- a ring of probe events (`MAX_EVENTS` = 2048) — navigations and
+  stall-grade events only; per-frame traffic is counters, never ring
+  entries,
+- a pending-RPC ledger (`rpc`, `plugin_call`/`plugin_list`,
+  `machine_add`/`update`/`remove`, and link-side `pane.scroll`) with
+  send time/kind/peer, settled by `rpc_result` or swept as `rpc_stale`
+  after 30 s,
+- a pending-frame ledger for `subscribe_terminal`, resolved by the
+  first `terminal_data`, `terminal_closed`, unsubscribe or detach,
+  swept as `attach_stale` after 15 s,
+- a 250 ms heartbeat measuring UI-thread lag (tick gap − interval),
+  the `setInterval` analogue,
+- a frame-due probe: bridge/poll-driven repaints that should render
+  but do not surface as `frame_stall` after 500 ms,
+- AttachEgress queue depth sampled per heartbeat
+  (`egress_queue_high` past 512 ops).
+
+Stall-grade events append a full dump — pending ledgers, last-seen
+timestamps, frame counts, lag peak, trailing ring events — as one JSON
+line to `<config>/logs/diag.jsonl` (the
+`<userData>/logs/herdr-t3.log` analogue; `HERDR_T3_CONFIG_DIR`
+redirects it, fixtures without `persist_dir` write nowhere). Dumps are
+throttled to one per 5 s; the in-memory `dump_json` is always current.
+
+Reachability: `AppView::forensics_diagnostics_json()` returns the same
+JSON shape (the `window.__herdrT3Diag.dump()` analogue) next to
+`memory_diagnostics_json()`; `AppView::forensics()` exposes the shared
+`Arc<Mutex<Forensics>>` handle for tests/harnesses. The full
+field-by-field semantics mapping vs `diagProbe.ts` lives in the
+`forensics.rs` module doc.

@@ -58,6 +58,7 @@ use crate::dialogs::{
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
     MachineDialogMode, PaneCopyDialog, RenameKind, RenameTarget,
 };
+use crate::forensics::{self, Forensics};
 use crate::git::{self, GitStatusState};
 use crate::model::{
     build_shell_model, status_label, status_tone, CanvasPane, PaneTerminalState, ShellModel,
@@ -223,6 +224,13 @@ pub struct AppView {
     /// One-shot guard for the `view.firstFrame` startup mark — live
     /// hosts only (issue #609); fixture mounts never mark.
     first_frame_marked: bool,
+    /// Stall-forensics probe (issue #715) — the native port of
+    /// `src/lib/diagProbe.ts`. Shared with `BridgeHost` (RPC ledger,
+    /// frame counters) and each `PaneLink` (attach ledger); the
+    /// heartbeat task and `render` feed it lag/frame-due evidence.
+    /// Always on — bounded and allocation-free in steady state; stall
+    /// dumps append to `<config>/logs/diag.jsonl`.
+    forensics: Arc<Mutex<Forensics>>,
 }
 
 /// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
@@ -233,6 +241,8 @@ const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// Forensics heartbeat cadence — the TS `HEARTBEAT_MS` (250 ms).
+const FORENSICS_HEARTBEAT: Duration = Duration::from_millis(forensics::HEARTBEAT_MS);
 
 /// Bound on `detached_outboxes` — diagnostic ledgers of unmounted pane
 /// terminals kept for tests/`terminal_frames`. Arbitrary-key eviction
@@ -338,6 +348,17 @@ impl AppView {
     }
 
     fn bare(data: DataSource, cx: &mut Context<Self>) -> Self {
+        // Profile dir resolution shared by `persist_path` (ui-state)
+        // and the forensics dump log — Live resolves the platform
+        // config dir, fixtures persist solely through an explicit
+        // `persist_dir` opt-in so tests stay hermetic (issue #715).
+        let state_dir = match &data {
+            DataSource::Live(_) => persist::config_dir(),
+            DataSource::Fixture(f) => f.persist_dir.clone(),
+        };
+        let forensics = Arc::new(Mutex::new(Forensics::new(state_dir.as_ref().map(
+            |d| d.join("logs").join(forensics::DIAG_LOG_FILE),
+        ))));
         let mut view = Self {
             data,
             model: ShellModel::default(),
@@ -380,21 +401,21 @@ impl AppView {
             first_frame_marked: false,
             root_focused: false,
             persist_path: None,
+            forensics: forensics.clone(),
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
         // Only the live product path resolves the platform config dir;
         // fixtures persist solely through an explicit `persist_dir`
         // opt-in so tests stay hermetic.
-        view.persist_path = match &view.data {
-            DataSource::Live(_) => {
-                persist::config_dir().map(|d| persist::state_path(&d))
-            }
-            DataSource::Fixture(f) => f
-                .persist_dir
-                .as_ref()
-                .map(|d| persist::state_path(d)),
-        };
+        view.persist_path = state_dir.as_ref().map(|d| persist::state_path(d));
+        // Forensics: the live bridge records correlated sends/results
+        // and inbound frame types against the shared probe (issue
+        // #715). Fixture mounts keep the probe for view-side evidence
+        // (heartbeat, frame-due, attach ledger) without a transport.
+        if let DataSource::Live(bridge) = &mut view.data {
+            bridge.set_forensics(forensics);
+        }
         if let Some(state) = view
             .persist_path
             .as_deref()
@@ -409,7 +430,38 @@ impl AppView {
             view.plugin_panel_open = state.plugins_panel_open;
         }
         view.rebuild_model();
+        view.spawn_forensics(cx);
         view
+    }
+
+    /// Forensics heartbeat (issue #715): every 250 ms the task wakes
+    /// the UI thread and feeds the probe — the gap between ticks is
+    /// the event-loop-lag measurement (a blocked main thread delays
+    /// the next tick, exactly like the TS `setInterval` heartbeat). It
+    /// also samples the AttachEgress queue depth. Runs for fixture
+    /// mounts too; under `TestAppContext` the background timer simply
+    /// never fires, which is harmless.
+    fn spawn_forensics(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| loop {
+                cx.background_executor().timer(FORENSICS_HEARTBEAT).await;
+                let alive = this
+                    .update(cx, |view, _cx| {
+                        view.forensics.lock().unwrap().heartbeat();
+                        let depth: usize = view
+                            .terminals
+                            .values()
+                            .map(|t| t.io.borrow().egress.pending_count())
+                            .sum();
+                        view.forensics.lock().unwrap().note_egress_depth(depth);
+                    })
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+            },
+        )
+        .detach();
     }
 
     /// Claim the root focus handle once so the global shortcut chords
@@ -633,7 +685,14 @@ impl AppView {
                 host.tick(now_ms);
             }
         }
-        changed || repaint || io_changed || plugin_changed
+        // Forensics frame-due (issue #715): any bridge/poll-driven
+        // change requests a repaint — `note_render` measures how long
+        // the due sat before the frame turned (`frame_stall` evidence).
+        let repaint_needed = changed || repaint || io_changed || plugin_changed;
+        if repaint_needed {
+            self.forensics.lock().unwrap().note_frame_due();
+        }
+        repaint_needed
     }
 
     /// Route drained [`TerminalInbound`] frames to the mounted pane
@@ -648,6 +707,12 @@ impl AppView {
                     pane_id,
                     bytes,
                 } => {
+                    // Forensics: first attach-stream bytes resolve the
+                    // pane's pending `subscribe_terminal` (issue #715).
+                    self.forensics
+                        .lock()
+                        .unwrap()
+                        .note_terminal_data(&machine, &pane_id);
                     let key = terminal_key(&machine, &pane_id);
                     if let Some(t) = self.terminals.get(&key) {
                         let _ = t.surface.borrow_mut().write(&bytes);
@@ -699,7 +764,17 @@ impl AppView {
                         }
                     }
                 }
-                TerminalInbound::Closed { .. } => {
+                TerminalInbound::Closed {
+                    machine,
+                    pane_id,
+                    ..
+                } => {
+                    // Forensics: a close resolves a pending subscribe
+                    // as dropped (issue #715).
+                    self.forensics
+                        .lock()
+                        .unwrap()
+                        .note_terminal_closed(&machine, &pane_id);
                     // The model's `closed_panes` already badges the
                     // pane; `sync_terminals` detaches it on the next
                     // pass (closed panes leave the eligible set).
@@ -1034,6 +1109,9 @@ impl AppView {
         // `takeover` state. Consumed on mount so a later detach →
         // remount cycle cannot silently re-arm it.
         link.takeover = self.takeovers.remove(key);
+        // Forensics attach ledger (issue #715): subscribe/unsubscribe
+        // and `pane.scroll` RPC sends record against the shared probe.
+        link.forensics = Some(self.forensics.clone());
         let io = Rc::new(RefCell::new(PaneIo::new(&link, scroll)));
         io.borrow_mut().last_writable = link.writable();
         let replies = Arc::new(Mutex::new(VecDeque::new()));
@@ -1129,6 +1207,22 @@ impl AppView {
         self.memory_host
             .as_ref()
             .and_then(|h| h.diagnostics_json().ok())
+    }
+
+    /// Stall-forensics probe handle (issue #715) — the native analogue
+    /// of `window.__herdrT3Diag`: tests/harnesses drive `heartbeat`,
+    /// `dump_json` and `write_dump` through it. Read-only diagnostics;
+    /// nothing here gates app behavior.
+    pub fn forensics(&self) -> Arc<Mutex<Forensics>> {
+        self.forensics.clone()
+    }
+
+    /// Forensics dump as JSON — the `__herdrT3Diag.dump()` analogue,
+    /// reachable alongside `memory_diagnostics_json` for diagnostics
+    /// surfaces. Does not write the log file (use
+    /// [`Forensics::write_dump`] for that).
+    pub fn forensics_diagnostics_json(&self) -> serde_json::Value {
+        self.forensics.lock().unwrap().dump_json("manual")
     }
 
     /// The [`SurfaceColors`] last pushed to one pane's surface —
@@ -1463,6 +1557,11 @@ impl AppView {
     /// refetch confirms), issue `machine_select` + `workspace.focus`
     /// through the bridge when live.
     fn select_workspace(&mut self, machine: String, workspace_id: String, cx: &mut Context<Self>) {
+        // Forensics navigation marker (issue #715) — the `noteNavigate`
+        // analogue; target is metadata only, never payload.
+        self.forensics.lock().unwrap().note_navigate(&format!(
+            "{machine}/{workspace_id}"
+        ));
         let prev_machine = std::mem::replace(&mut self.selected_machine, machine.clone());
         self.selected_workspace = Some(workspace_id.clone());
         self.sidebar_open = true;
@@ -1480,6 +1579,10 @@ impl AppView {
         if machine == self.selected_machine {
             return;
         }
+        self.forensics
+            .lock()
+            .unwrap()
+            .note_navigate(&format!("{machine}/-"));
         if let DataSource::Live(bridge) = &self.data {
             let _ = bridge.send_client_frame(serde_json::json!({
                 "type": "machine_select",
@@ -4441,6 +4544,9 @@ impl Render for AppView {
                 startup::mark("view.firstFrame");
             }
         }
+        // Forensics frame probe (issue #715): measures notify→render
+        // latency for bridge-driven repaints (`frame_due` → `frame_stall`).
+        self.forensics.lock().unwrap().note_render();
         self.ensure_appearance_observer(window, cx);
         self.ensure_root_focus(window);
         let p = palette_for(window.appearance(), self.appearance);
