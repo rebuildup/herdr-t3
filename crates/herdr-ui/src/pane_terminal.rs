@@ -286,6 +286,25 @@ impl PaneLink {
         }));
     }
 
+    /// `pane.send_input` — the mode-aware paste channel (issue #434,
+    /// TS `deliverPanePaste`): herdr routes the body through
+    /// `encode_api_text` and wraps it in `\x1b[200~…\x1b[201~` iff the
+    /// pane enabled bracketed paste — the attach stream carries no
+    /// DECSET state, so the client engine could never bracket. `keys`
+    /// stays empty so only the encoded text is sent. ESC bytes are
+    /// blanked like the TS `sanitizePasteText` so clipboard text cannot
+    /// terminate the server-side bracket early.
+    fn pane_send_input(&self, text: &str) {
+        let sanitized = text.replace('\u{1b}', " ");
+        self.send(json!({
+            "type": "rpc",
+            "id": format!("ui-paste-{}", herdr_ui_rpc_id()),
+            "method": "pane.send_input",
+            "params": { "pane_id": self.pane_id, "text": sanitized, "keys": [] },
+            "machine": self.machine,
+        }));
+    }
+
     /// `pane.scroll` RPC — the v22 scroll authority for observe-mode
     /// wheel gestures and C4 `ScrollViewport` reports (issue #584/#641).
     fn pane_scroll_to(&self, offset_from_bottom: i64) {
@@ -641,6 +660,16 @@ fn surface_handlers(io: &Rc<RefCell<PaneIo>>, link: &PaneLink) -> SurfaceHandler
         let link = link.clone();
         handlers.on_scroll_viewport = Some(Rc::new(move |offset: u64| {
             link.pane_scroll_to(offset.min(i64::MAX as u64) as i64);
+        }));
+    }
+
+    // ---- clipboard paste: newline-bearing insertText arrives as raw
+    // text (issue #434) — deliver through `pane.send_input`, which
+    // wraps bracketed paste iff the pane enabled mode 2004.
+    {
+        let link = link.clone();
+        handlers.on_paste_text = Some(Rc::new(move |text: &str| {
+            link.pane_send_input(text);
         }));
     }
 

@@ -8,7 +8,8 @@
 //! `PaneMessageDialog.tsx`, `PaneCopyDialog.tsx` (+ `src/lib/
 //! reportCopy.ts`, `src/lib/paneDiagnostics.ts`),
 //! `src/components/WorktreesSurface.tsx` (the #333 docked surface,
-//! rendered here as a modal since the GPUI host has no right panel)
+//! rendered here as a modal — the right panel currently hosts plugin
+//! surfaces only)
 //! and the `src/components/GitSurface.tsx` + `src/shell/git.ts`
 //! source-control workflow (changes/commit sections — the history/
 //! compare/sync/PR sections are a documented remainder).
@@ -932,7 +933,8 @@ pub enum DialogState {
     PaneMessage(PaneMessageDialog),
     /// `PaneCopyDialog` — structured copy candidates.
     PaneCopy(PaneCopyDialog),
-    /// `WorktreesSurface` as a modal (no right panel in GPUI yet).
+    /// `WorktreesSurface` as a modal (the right panel currently hosts
+    /// plugin surfaces only).
     Worktrees(WorktreesDialog),
     /// `GitSurface` as a modal — all six sections (issue #685).
     Git(GitDialog),
