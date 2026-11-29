@@ -215,15 +215,25 @@ export function pluginChildEnv(
  * probes and `herdr plugin list` discovery all target the same
  * Host/Session instead of silently falling back to the default session
  * (issue #289).
+ *
+ * `envBase` is a test seam (issues #385/#402): the base environment
+ * `pluginChildEnv` copies before applying `envRemove`/`envSet`. It
+ * defaults to the live `process.env` *at exec time*, so production
+ * callers never pass it; tests inject a synthetic ambient env instead
+ * of mutating `process.env`, which raced with other env-sensitive
+ * tests under full-suite parallelism.
  */
-export function localPluginHost(socketPath: string = herdrSocketPath()): PluginHost {
+export function localPluginHost(
+  socketPath: string = herdrSocketPath(),
+  envBase?: NodeJS.ProcessEnv,
+): PluginHost {
   return {
     pluginSocket: socketPath,
     exec(argv, options) {
       if (argv.length === 0) {
         return Promise.resolve({ code: null, stdout: "", stderr: "", timedOut: false, error: "empty argv" });
       }
-      const env = pluginChildEnv(options);
+      const env = pluginChildEnv(options, envBase ?? process.env);
       const spawnOptions: SpawnOptions = {
         cwd: options.cwd,
         // stdin is a pipe (not "ignore") so contract payloads can be
