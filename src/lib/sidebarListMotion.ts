@@ -3,7 +3,7 @@
  * Source: apps/web/src/components/Sidebar.motion.ts @ 9cc4018c.
  * Local changes: header comment; timing resolves the --motion-* tokens
  * from src/index.css (interaction.md §5) with the upstream constants as
- * fallback; clone scrubbing strips herdr-t3's data-sidebar-row instead of
+ * fallback; clone scrubbing strips hoxay's data-sidebar-row instead of
  * T3's thread-selection attributes.
  */
 

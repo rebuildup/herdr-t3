@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ClientFrame, ServerFrame } from "../../shared/protocol";
-import { ApiError, connectBridge, LOCAL_MACHINE, rpc } from "./api";
+import { ApiError, connectBridge, LOCAL_MACHINE, machineRemove, rpc } from "./api";
+import { diagDump } from "./diagProbe";
 
 /**
  * rpc() transport tests (issue #649) over a fake `window.herdrT3`
@@ -11,11 +12,13 @@ import { ApiError, connectBridge, LOCAL_MACHINE, rpc } from "./api";
 
 interface FakeBridge {
   sent: ClientFrame[];
+  diags: { kind: string; message: string; level?: string; meta?: Record<string, unknown> }[];
   emit(frame: ServerFrame): void;
 }
 
 function installFakeBridge(): FakeBridge {
   const sent: ClientFrame[] = [];
+  const diags: FakeBridge["diags"] = [];
   let listener: ((frame: ServerFrame) => void) | null = null;
   (globalThis as { herdrT3?: unknown }).herdrT3 = {
     sendFrame(frame: ClientFrame) {
@@ -29,8 +32,11 @@ function installFakeBridge(): FakeBridge {
     },
     health: () => Promise.resolve({}),
     snapshot: () => Promise.resolve({ ok: true }),
+    diag(payload: FakeBridge["diags"][number]) {
+      diags.push(payload);
+    },
   };
-  return { sent, emit: (frame) => listener?.(frame) };
+  return { sent, diags, emit: (frame) => listener?.(frame) };
 }
 
 function lastRpcFrame(sent: ClientFrame[]): Extract<ClientFrame, { type: "rpc" }> {
@@ -140,5 +146,62 @@ describe("rpc() waiter lifecycle", () => {
       machine: LOCAL_MACHINE,
     });
     await expect(next).resolves.toEqual({ fresh: true });
+  });
+
+  test("a timed-out rpc reports stall forensics through herdrT3.diag", async () => {
+    const before = bridge.diags.length;
+    const pending = rpc("pane.scroll", { pane_id: "px" }, LOCAL_MACHINE, { timeoutMs: 60 });
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+
+    const report = bridge.diags
+      .slice(before)
+      .find((d) => d.kind === "probe.rpc_timeout");
+    expect(report).toBeDefined();
+    expect(report?.level).toBe("warn");
+    expect(report?.meta?.["method"]).toBe("pane.scroll");
+    expect(report?.meta?.["machine"]).toBe(LOCAL_MACHINE);
+    // The waiter is gone from the probe's pending set.
+    expect(diagDump().pendingRpcs.some((p) => p.method === "pane.scroll")).toBe(false);
+  });
+
+  test("a settled rpc leaves no pending entry in the probe dump", async () => {
+    const pending = rpc("agent.read", { agent: "al" }, LOCAL_MACHINE, { timeoutMs: 5_000 });
+    await sleep(0);
+    expect(diagDump().pendingRpcCount).toBeGreaterThanOrEqual(1);
+    const frame = lastRpcFrame(bridge.sent);
+    bridge.emit({
+      type: "rpc_result",
+      id: frame.id,
+      ok: true,
+      result: { text: "ok" },
+      machine: LOCAL_MACHINE,
+    });
+    await expect(pending).resolves.toEqual({ text: "ok" });
+    expect(diagDump().pendingRpcs.some((p) => p.method === "agent.read")).toBe(false);
+  });
+
+  test("machine_* command timeouts are bounded and reported too", async () => {
+    const before = bridge.diags.length;
+    const sentBefore = bridge.sent.filter((f) => f.type === "machine_remove").length;
+    const pending = machineRemove("ghost");
+    await sleep(0);
+    // machine_remove's client bound is 90s — far too long for a test, so
+    // verify the frame went out with its correlation id and the waiter is
+    // tracked; the timeout path itself is covered by the rpc() tests
+    // (same rpcWaiters machinery).
+    const frames = bridge.sent.filter((f) => f.type === "machine_remove");
+    expect(frames.length).toBe(sentBefore + 1);
+    const id = (frames.at(-1) as { id?: string }).id;
+    expect(typeof id).toBe("string");
+    bridge.emit({
+      type: "rpc_result",
+      id: id!,
+      ok: false,
+      error: { code: "machine_remove_failed", message: "nope" },
+    });
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+    expect(
+      bridge.diags.slice(before).some((d) => d.kind === "probe.rpc_timeout"),
+    ).toBe(false);
   });
 });

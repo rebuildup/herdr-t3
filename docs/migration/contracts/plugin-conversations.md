@@ -5,7 +5,7 @@ Version: 1. Scope: consuming `herdr-plugins.conversations/v1` through
 `rebuildup/hoxay-plugins@d23205af0cd2ff7dba25f72e1f3b872762a108ee` =
 tag `v0.9.0`). The plugin owns the provider transcript index
 (claude/codex/opencode JSONL/SQLite normalization), the per-session
-event logs, and staleness verdicts; herdr-t3 renders the session list,
+event logs, and staleness verdicts; hoxay renders the session list,
 paged event history, search results, and `show` reference resolution,
 and drives the explicit `index` mutation (issues #374/#457).
 Upstream spec:

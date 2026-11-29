@@ -1,5 +1,5 @@
 /**
- * Appearance state for herdr-t3 (issue #35).
+ * Appearance state for hoxay (issue #35).
  *
  * Modes: "ghostty" syncs colors from the user's Ghostty configuration
  * (resolved in the main process), "system" follows the OS light/dark

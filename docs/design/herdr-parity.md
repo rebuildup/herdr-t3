@@ -1,12 +1,12 @@
 # Herdr 機能契約 (v0.4.0 正本)
 
-herdr が提供する機能のうち、herdr-t3 が「提供する / 保留 (理由付き) / 対象外」と
+herdr が提供する機能のうち、hoxay が「提供する / 保留 (理由付き) / 対象外」と
 判定した一覧。正本の優先順位は AGENTS.md §2。bridge の `RPC_METHODS`
 (`shared/protocol.ts`) はこの表の「提供」に対応する method のみを許可する。
 
 調査基準: herdr 0.9.5 (`/private/tmp/herdr-src` 相当の upstream)、JSON API
 schema (`src/api/schema/`)、client shell (`src/client/shell/`)、および
-herdr-t3 `release-0-4-0` 時点の実装。
+hoxay `release-0-4-0` 時点の実装。
 
 ## 1. JSON API メソッド別の判定
 
@@ -20,7 +20,7 @@ herdr-t3 `release-0-4-0` 時点の実装。
 | `workspace.create` / `focus` / `close` / `rename` | ✅ | 既存 |
 | `workspace.move` | ✅ #111/#115 | `insert_index` 指定の並び替え。sidebar D&D。**`insert_index` は pre-removal の挿入位置** (現在その index にある要素の前に挿入、`length` は末尾追加)。herdr 0.9.5 で実測確認済み — post-removal と誤解すると後方ドロップが 1 つ手前に着地する |
 | `workspace.move_block` | 🔶 #111 | 複数 workspace の一括移動。単一 D&D のみなら不要になる可能性 |
-| `workspace.report_metadata` | ⏸ | metadata tokens は agent/外部連携向け。herdr-t3 は読み取り側のみでよい。表示が必要になれば `tokens` は既に `WorkspaceInfo` にある |
+| `workspace.report_metadata` | ⏸ | metadata tokens は agent/外部連携向け。hoxay は読み取り側のみでよい。表示が必要になれば `tokens` は既に `WorkspaceInfo` にある |
 | `worktree.list` / `create` / `open` / `remove` | ✅ #114 | herdr ネイティブ worktree。**Worktrunk UI とは別物** (AGENTS.md §5 は Worktrunk を対象外とするが herdr worktree は in-scope)。WorktreesSurface が open/create/remove を提供。`remove` は open 済み linked-worktree workspace の `workspace_id` が必須 (herdr schema) のため、open entry のみ Remove 可 |
 
 ### Tab / Pane / Layout
@@ -63,7 +63,7 @@ herdr-t3 `release-0-4-0` 時点の実装。
 
 | method | 判定 | 備考 |
 | --- | --- | --- |
-| `notification.show` | ⏸ | outbound 専用 (herdr TUI client への toast 送出)。herdr-t3 は snapshot diff から自前 toast を出すため JSON API 側の読み取り手段がない限り到達不能 |
+| `notification.show` | ⏸ | outbound 専用 (herdr TUI client への toast 送出)。hoxay は snapshot diff から自前 toast を出すため JSON API 側の読み取り手段がない限り到達不能 |
 | `command.invoke` | ⏸ | `command_id` は client-shell snapshot のみが発行する boot 乱数 namespace の opaque id で、JSON API に command 一覧 method がない → 到達不能。upstream の JSON API 追加が前提 |
 | `popup.close` | ⏸ | popup は client-shell 概念。GUI に対応物なし |
 | `server.reload_config` / `reload_agent_manifests` | ⏸ | 設定 UI が herdr config を触る設計ではない。需要が出れば |
@@ -104,10 +104,10 @@ method の判定をここで確定する。判定は「hoxay が herdr を日常
 
 ## 2. client-shell (TUI) 機能の対応表
 
-herdr TUI (`src/client/shell/`) が提供する操作・情報と、herdr-t3 での
+herdr TUI (`src/client/shell/`) が提供する操作・情報と、hoxay での
 受け皿。`agent_status` バッジだけでは代替できない項目を明示する。
 
-| herdr TUI 機能 | 実体 | herdr-t3 での受け皿 | 判定 |
+| herdr TUI 機能 | 実体 | hoxay での受け皿 | 判定 |
 | --- | --- | --- | --- |
 | 下部モードバー (`render_mode_bar`) | PREFIX/NAVIGATE/RESIZE/COPY の現在モード + 有効キーのヒント、endpoint error、update 通知を pane 下端 1 行に表示 | GUI にモード概念はない。**endpoint error / update / copy 状態は toast または header status 領域**に翻訳。キーヒントはコマンドパレット/shortcut help に | 🔶 #113 |
 | タブバー右側ステータス (`tab_bar_right`) | zoom/hostname/datetime/text/custom command の設定可能セグメント | header 右側の status cluster (接続先・時刻・カスタムは将来)。v0.4.0 は接続状態+workspace 集計 status | 🔶 #110 |
@@ -121,9 +121,9 @@ herdr TUI (`src/client/shell/`) が提供する操作・情報と、herdr-t3 で
 | コピーモード | scrollback 内検索・選択・yank | GUI は DOM selection + terminal scrollback で代替。検索は #113 で検討 | ⏸ |
 | ワークツリービュー (`worktrees.rs`) | repo の worktree 一覧・open・remove overlay | `WorktreesSurface` (header overflow / palette)。一覧は `worktree.list`、open/create/remove は対応 RPC。branch/path は #109 の `worktree.list` cache が sidebar/header に表示 | ✅ #114 |
 | カスタムコマンド (`custom_commands.rs`) | ユーザー定義コマンドの実行 | `command.invoke` をパレットへ (#113) | 🔶 #113 |
-| 設定 overlay / global menu | TUI 設定画面 | herdr-t3 Settings (T3 構造) で代替。herdr config 自体は編集しない | ✅ 代替済み |
-| マルチエンドポイント (`endpoints.rs`) | 複数 herdr server の切替・集約 view | herdr-t3 の machine 概念で代替済み。集約 agent view は将来検討 | ✅/⏸ |
-| アップデート通知 | herdr 自身の update available | herdr-t3 自身の update は配布経路 (pc-setup) 次第。v0.4.0 対象外 | ❌ |
+| 設定 overlay / global menu | TUI 設定画面 | hoxay Settings (T3 構造) で代替。herdr config 自体は編集しない | ✅ 代替済み |
+| マルチエンドポイント (`endpoints.rs`) | 複数 herdr server の切替・集約 view | hoxay の machine 概念で代替済み。集約 agent view は将来検討 | ✅/⏸ |
+| アップデート通知 | herdr 自身の update available | hoxay 自身の update は配布経路 (pc-setup) 次第。v0.4.0 対象外 | ❌ |
 | キーバインド体系 | prefix + キーの modal 操作 | GUI は直接操作 + ショートカット。体系の再現はしない | ✅ 代替済み |
 
 ## 3. スコープ境界の明確化 (#114 関連)

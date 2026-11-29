@@ -39,7 +39,7 @@ export interface PluginExecOptions {
    * HERDR_SOCKET_PATH / HERDR_SESSION (env beats `--session`) and the
    * target pane from HERDR_PANE_ID / HERDR_PLUGIN_CONTEXT_JSON when no
    * positional is given — and for `branch`/`upstream` env takes
-   * precedence over positionals — so a herdr-t3 server running inside a
+   * precedence over positionals — so a hoxay server running inside a
    * herdr pane must not leak those variables into plugin processes
    * (ADR-0011/ADR-0022, issues #228/#270). Names are *removed*, not
    * blanked: the `herdr` binary treats a present-but-empty
@@ -299,7 +299,7 @@ const MAX_TIMEOUT_MS = 600_000;
 
 /**
  * Env vars that can redirect a plugin/herdr CLI to a different herdr
- * session, socket or pane. A herdr-t3 server launched inside a herdr
+ * session, socket or pane. A hoxay server launched inside a herdr
  * pane (or a plugin runtime) inherits all of them; plugin CLIs resolve
  * the socket as `HERDR_SOCKET_PATH` > `--session`/`HERDR_SESSION` >
  * default, so an ambient `HERDR_SOCKET_PATH` would silently override the

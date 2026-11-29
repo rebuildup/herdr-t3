@@ -7,7 +7,7 @@ tag `v0.9.0`, same pin as conversations-v1). The plugin owns token
 aggregation over the `rebuildup.conversations` index, subscription
 quota/reset reporting (provider endpoints + CLIProxyAPI-compatible
 hubs), list-price cost estimates, and the quota-vs-measured
-divergence report; herdr-t3 renders all four read surfaces (issue
+divergence report; hoxay renders all four read surfaces (issue
 #375). Upstream spec:
 `hoxay-plugins/docs/contracts/usage-v1.md` (STABLE since
 hoxay-plugins v0.5.0).

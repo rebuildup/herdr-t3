@@ -19,6 +19,9 @@ bun harness/run.ts harness/scenarios --adapters rust
 printf 'UI lint...\n'
 bun run lint:ui
 
+printf 'Stable identifiers (hoxay brand migration)...\n'
+bun scripts/check-stable-identifiers.ts
+
 printf 'Brand icon pipeline...\n'
 bun scripts/check-brand-icons.ts
 bun scripts/check-brand-icons.ts --self-test

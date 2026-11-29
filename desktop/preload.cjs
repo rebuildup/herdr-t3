@@ -1,4 +1,4 @@
-// Preload bridge for herdr-t3 (issue #21, ADR-0005).
+// Preload bridge for hoxay (issue #21, ADR-0005).
 // Exposes the ClientFrame/ServerFrame contract over contextBridge + IPC.
 // The renderer never touches Node or the herdr socket directly.
 const { contextBridge, ipcRenderer } = require("electron");
@@ -42,6 +42,14 @@ contextBridge.exposeInMainWorld("herdrT3", {
   /** Bridge performance counters (issue #425). */
   metrics() {
     return ipcRenderer.invoke("herdr-t3:metrics");
+  },
+  /**
+   * Read a built asset (e.g. a .wasm file under dist/assets) as bytes.
+   * The packaged app loads dist/ over file:// where fetch() is refused;
+   * the main process serves the file instead. Path stays inside dist/.
+   */
+  readAsset(urlPath) {
+    return ipcRenderer.invoke("herdr-t3:asset", urlPath);
   },
   /** Resolved Ghostty palette, or null when Ghostty sync is unavailable. */
   ghosttyTheme() {
@@ -91,5 +99,14 @@ contextBridge.exposeInMainWorld("herdrT3", {
     };
     ipcRenderer.on("herdr-t3:memory-pressure", handler);
     return () => ipcRenderer.removeListener("herdr-t3:memory-pressure", handler);
+  },
+  /**
+   * Renderer->main diagnostic report (stall forensics, issue #649).
+   * Metadata only — the main process truncates every field before it hits
+   * the log. Used by src/lib/diagProbe.ts for rpc timeouts and
+   * event-loop stalls.
+   */
+  diag(payload) {
+    ipcRenderer.send("herdr-t3:diag", payload);
   },
 });

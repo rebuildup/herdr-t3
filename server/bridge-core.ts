@@ -107,6 +107,27 @@ function scrollSubscriptions(state: SessionState): Record<string, unknown>[] {
  */
 const SCROLL_SYNC_DEBOUNCE_MS = 120;
 
+/*
+ * Subscription reopen backoff (issue #649). The fallback reopen timer
+ * used a fixed 2s delay forever: a flapping events.subscribe socket
+ * turned into a fetch+subscribe retry storm against an already-loaded
+ * herdr. Exponential backoff with jitter, capped — the first retry stays
+ * fast (sub-second), sustained failure spaces out to 30s. A successful
+ * `subscription_started` (onStarted) resets the attempt count.
+ */
+const SUBSCRIPTION_RETRY_BASE_MS = 500;
+const SUBSCRIPTION_RETRY_MAX_MS = 30_000;
+const SUBSCRIPTION_RETRY_JITTER_MS = 250;
+
+/** Delay before fallback reopen attempt `attempt` (0-based). Exported for tests. */
+export function subscriptionRetryDelay(attempt: number): number {
+  const base = Math.min(
+    SUBSCRIPTION_RETRY_MAX_MS,
+    SUBSCRIPTION_RETRY_BASE_MS * 2 ** Math.max(0, attempt),
+  );
+  return base + Math.floor(Math.random() * SUBSCRIPTION_RETRY_JITTER_MS);
+}
+
 function scrollSetsEqual(state: SessionState): boolean {
   if (state.terminals.size !== state.scrollSubscribed.size) return false;
   for (const id of state.terminals.keys()) {
@@ -186,6 +207,8 @@ interface SessionState {
   pushTimer: ReturnType<typeof setTimeout> | null;
   /** Pending coalesced scroll-subscription reopen (issue #527). */
   scrollSyncTimer: ReturnType<typeof setTimeout> | null;
+  /** Consecutive failed subscription (re)opens; reset on subscription_started (issue #649). */
+  subscriptionAttempts: number;
   /** True while a pushSnapshot fetch is in flight; a queued refetch runs after it. */
   fetchingSnapshot: boolean;
   /** Set when scheduleSnapshot fires while a fetch is in flight. */
@@ -341,6 +364,11 @@ function openSubscription(state: SessionState, snapshot: SessionSnapshot): Subsc
       ...scrollSubscriptions(state),
     ],
     {
+      onStarted: () => {
+        // A subscription that reached subscription_started is healthy:
+        // reset the reopen backoff (issue #649).
+        state.subscriptionAttempts = 0;
+      },
       onEvent: (frame: EventFrame) => {
         state.send({ type: "event", event: frame, machine: state.machine });
         // pane.scroll_changed is high-frequency viewport traffic and cannot
@@ -371,6 +399,11 @@ function openSubscription(state: SessionState, snapshot: SessionSnapshot): Subsc
         metricInc("bridge.subscription.close");
         scheduleSnapshot(state, "subscription_close");
         // Retry the subscription itself; the snapshot push above already ran once.
+        // Backoff grows per consecutive failure and resets on a successful
+        // start — a flapping socket must not turn into a retry storm
+        // against an already-loaded herdr (issue #649).
+        const retryDelay = subscriptionRetryDelay(state.subscriptionAttempts);
+        state.subscriptionAttempts += 1;
         state.pushTimer = setTimeout(() => {
           state.pushTimer = null;
           // The debounced snapshot push restores the subscription via
@@ -387,7 +420,7 @@ function openSubscription(state: SessionState, snapshot: SessionSnapshot): Subsc
               reconcileSubscriptions(state, snapshot);
             })
             .catch(() => {});
-        }, 2000);
+        }, retryDelay);
       },
     },
     state.endpoint.api,
@@ -731,6 +764,7 @@ export function createBridgeSession(
     snapshotTimer: null,
     pushTimer: null,
     scrollSyncTimer: null,
+    subscriptionAttempts: 0,
     fetchingSnapshot: false,
     snapshotQueued: false,
     snapshot: null,

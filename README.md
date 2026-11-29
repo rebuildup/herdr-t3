@@ -1,6 +1,7 @@
-# herdr-t3
+# hoxay
 
-herdr ターミナルマルチプレクサのセッションを、T3 Code のデザインシステムで操作する
+旧称 herdr-t3。[herdr](https://github.com/herdrdev/herdr) ターミナル
+マルチプレクサのセッションを、T3 Code のデザインシステムで操作する
 パーソナル向け GUI クライアント。macOS と Windows 11 が対象。
 
 - herdr が pty・scrollback・agent 状態の正本。このリポジトリはブリッジと
