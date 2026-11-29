@@ -35,6 +35,7 @@ pub mod dialogs;
 pub mod forensics;
 pub mod git;
 pub mod model;
+pub mod notices;
 pub mod palette;
 pub mod pane_terminal;
 pub mod persist;

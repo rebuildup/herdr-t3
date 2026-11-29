@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -68,10 +69,11 @@ use crate::model::{
     build_shell_model, status_label, status_tone, AgentRow, CanvasPane, PaneTerminalState,
     ShellModel, StatusTone,
 };
+use crate::notices::{AttentionTracker, Notice, NoticeKind, NoticeStore};
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
-    create_terminal_view, pane_client_id, surface_colors, AppliedSettings, PaneIo, PaneLink,
-    PaneTerminal,
+    create_terminal_view, pane_client_id, surface_colors, AppliedSettings, BELL_VISIBLE_MS,
+    PaneIo, PaneLink, PaneTerminal,
 };
 use crate::persist;
 use crate::plugins::{
@@ -285,6 +287,14 @@ pub struct AppView {
     /// regression counter proving unchanged settings cost zero
     /// `set_font`/`set_scrollback` calls per render (issue #741).
     settings_pushes: u64,
+    /// Transient notice toasts (issue #752) — the `notices.ts` port:
+    /// semantic store only; `render_notices` presents it stacked at
+    /// the Settings → Notifications position.
+    notice_store: NoticeStore,
+    /// Snapshot-diff attention detector — the `attention.ts` port.
+    /// Fed every `rebuild_model` with each machine's latest snapshot;
+    /// first snapshot per machine is a baseline and never notifies.
+    attention: AttentionTracker,
 }
 
 /// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
@@ -475,6 +485,8 @@ impl AppView {
             forensics: forensics.clone(),
             terminal_colors_memo: None,
             settings_pushes: 0,
+            notice_store: NoticeStore::default(),
+            attention: AttentionTracker::default(),
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -1067,10 +1079,16 @@ impl AppView {
                 }
             }
         }
+        // Notice auto-dismiss (issue #752): the 10 s visible budget
+        // drains on the poll cadence; expiry repaints so toasts leave
+        // on time. Live-only like the rest of this pass — fixture
+        // mounts drive expiry through `expire_notices` in tests.
+        let notices_changed = self.notice_store.expire(Instant::now()) > 0;
         // Forensics frame-due (issue #715): any bridge/poll-driven
         // change requests a repaint — `note_render` measures how long
         // the due sat before the frame turned (`frame_stall` evidence).
-        let repaint_needed = changed || repaint || io_changed || plugin_changed;
+        let repaint_needed =
+            changed || repaint || io_changed || plugin_changed || notices_changed;
         if repaint_needed {
             self.forensics.lock().unwrap().note_frame_due();
         }
@@ -1248,7 +1266,35 @@ impl AppView {
             }
             t.io.borrow_mut().egress.flush();
         }
+        // BEL → bell-dot drain + 900 ms expiry (issue #752) — folded
+        // into the same per-tick bool so a lit/cleared dot repaints.
+        drained |= self.sync_terminal_bells();
         drained
+    }
+
+    /// Drain per-pane BEL counters into `PaneIo::bell_at` and expire
+    /// stale dots — the `onBell` 900 ms indicator of
+    /// `PaneTerminal.tsx` (issue #752). Runs on the bridge-poll
+    /// cadence (its bool feeds `repaint_needed`) and once per render
+    /// so fixture mounts and test-driven surface writes light the dot
+    /// without a poll loop.
+    fn sync_terminal_bells(&mut self) -> bool {
+        let mut changed = false;
+        for t in self.terminals.values() {
+            if t.bells.swap(0, Ordering::Relaxed) > 0 {
+                t.io.borrow_mut().bell_at = Some(Instant::now());
+                changed = true;
+            }
+            let mut io = t.io.borrow_mut();
+            if io
+                .bell_at
+                .is_some_and(|at| at.elapsed() >= Duration::from_millis(BELL_VISIBLE_MS))
+            {
+                io.bell_at = None;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Mount/detach/subscribe pane terminals to match the current
@@ -1587,14 +1633,23 @@ impl AppView {
         let io = Rc::new(RefCell::new(PaneIo::new(&link, scroll)));
         io.borrow_mut().last_writable = link.writable();
         let replies = Arc::new(Mutex::new(VecDeque::new()));
+        let bells = Arc::new(std::sync::atomic::AtomicU64::new(0));
         // Construction-time scrollback cap — the TS `PaneTerminal`
         // always passes `scrollbackLines`, so the native session gets
         // the line cap AND the paired byte cap at open, not only after
         // the first settings sync (issue #713).
         let scrollback_lines =
             self.settings.terminal.scrollback_lines.min(u32::MAX as u64) as u32;
-        let view =
-            create_terminal_view(terminal_id, p, &io, &link, &replies, scrollback_lines, cx);
+        let view = create_terminal_view(
+            terminal_id,
+            p,
+            &io,
+            &link,
+            &replies,
+            &bells,
+            scrollback_lines,
+            cx,
+        );
         let surface = view.read(cx).surface();
         {
             let mut s = surface.borrow_mut();
@@ -1613,6 +1668,7 @@ impl AppView {
                 io,
                 link,
                 replies,
+                bells,
                 outbox,
                 colors: surface_colors(p),
                 settings_applied: None,
@@ -1755,6 +1811,58 @@ impl AppView {
         self.rebuild_model();
     }
 
+    /* ----------------- notices + bell (issue #752) ---------------------- */
+
+    /// Stored notices, oldest first — the `getNotices` port for
+    /// tests/diagnostics.
+    pub fn notices(&self) -> &[Notice] {
+        self.notice_store.notices()
+    }
+
+    /// `dismissNotice` — remove one toast and repaint.
+    pub fn dismiss_notice(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.notice_store.dismiss(id);
+        cx.notify();
+    }
+
+    /// Force the notice auto-dismiss sweep — live hosts get it on the
+    /// bridge-poll cadence; fixtures/tests call this directly. Returns
+    /// how many notices expired.
+    pub fn expire_notices(&mut self) -> usize {
+        self.notice_store.expire(Instant::now())
+    }
+
+    /// Whether the pane's 900 ms BEL dot is lit — the test/diagnostic
+    /// read of `PaneTerminal::bell_active`.
+    pub fn pane_bell_active(&self, machine: &str, pane_id: &str) -> bool {
+        self.terminals
+            .get(&terminal_key(machine, pane_id))
+            .map(|t| t.bell_active())
+            .unwrap_or(false)
+    }
+
+    /// Test/diagnostic injection: replace one machine's snapshot and
+    /// rebuild — fixture mounts drive attention diffs through this the
+    /// way live hosts receive snapshots via the bridge (`inject_*`
+    /// parity with `inject_terminal_closed`).
+    pub fn inject_snapshot(
+        &mut self,
+        machine: &str,
+        snapshot: SessionSnapshot,
+        cx: &mut Context<Self>,
+    ) {
+        match &mut self.data {
+            DataSource::Live(b) => {
+                b.snapshots.insert(machine.to_string(), snapshot);
+            }
+            DataSource::Fixture(f) => {
+                f.snapshots.insert(machine.to_string(), snapshot);
+            }
+        }
+        self.rebuild_model();
+        cx.notify();
+    }
+
     fn rebuild_model(&mut self) {
         self.sync_worktree_branches();
         let (machines, snapshots, capabilities, errors, closed) = match &self.data {
@@ -1783,6 +1891,36 @@ impl AppView {
             self.selected_workspace.as_deref(),
             self.worktrees.index(),
         );
+        // Attention notices (issue #752): diff each machine's latest
+        // snapshot against the tracker's previous agents — the
+        // `observeSnapshotAttention` wiring from App.tsx. Runs on every
+        // rebuild (snapshot pushes AND selection changes); unchanged
+        // snapshots produce no drafts because dedupe keys on
+        // (pane, status, seq). First snapshot per machine is a
+        // baseline and never notifies.
+        let mut drafts = Vec::new();
+        {
+            let index = self.worktrees.index();
+            for (machine, snap) in snapshots.iter() {
+                // `machineLabel` in the TS sink: the registry label
+                // only — no fallback to the raw id (joinParts drops
+                // absent parts, nothing is fabricated).
+                let label = machines
+                    .iter()
+                    .find(|m| m.id.as_deref() == Some(machine.as_str()))
+                    .and_then(|m| m.label.clone())
+                    .filter(|l| !l.trim().is_empty());
+                drafts.extend(self.attention.observe(
+                    machine,
+                    snap,
+                    index,
+                    label.as_deref(),
+                ));
+            }
+        }
+        for draft in drafts {
+            self.notice_store.push(draft);
+        }
     }
 
     /// `syncWorktreeBranches` — scan current snapshots and issue
@@ -5563,6 +5701,13 @@ impl Render for AppView {
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.
         self.sync_terminals(&p, cx);
+        // BEL → bell-dot drain (issue #752): poll-driven for live
+        // hosts; this per-render pass covers fixture mounts and
+        // test-driven surface writes that bypass `poll_bridge`.
+        self.sync_terminal_bells();
+        // Notice auto-dismiss for mounts without a poll loop
+        // (fixtures/tests): expire on the render cadence too.
+        self.notice_store.expire(Instant::now());
         // Plugin panel probe sync (issue #668) — issues `plugin_list`
         // when the shown machine has no result yet; no-op otherwise.
         self.sync_plugins();
@@ -5609,6 +5754,12 @@ impl Render for AppView {
         // scroll stay live while it is open.
         if self.plugin_panel_open {
             root = root.child(self.render_plugin_panel(&p, cx));
+        }
+        // Notice toasts (issue #752) — above the shell, below the
+        // modal overlays (palette/settings/goto/dialog own the top
+        // z-band while open).
+        if !self.notice_store.is_empty() {
+            root = root.child(self.render_notices(&p, cx));
         }
         // Overlays mount last so they paint above the shell; later
         // children paint on top — dialog > palette > settings > go-to.
@@ -6173,6 +6324,203 @@ impl AppView {
         }))
     }
 
+    /* ---------------------------- notices (#752) ------------------------ */
+
+    /// The notice-toast overlay — `NoticeToasts.tsx` + the toast card
+    /// of `src/components/ui/toast.tsx`. The stack anchors at
+    /// `settings.notifications.position` (`NOTIFICATIONS_DEFAULTS` =
+    /// top-right); top positions clear the 52px topbar + 36px tabstrip
+    /// band, the `--workspace-topbar-height` offset of the TS surface.
+    ///
+    /// The container is a plain `Div` — no `id`, no hitbox — so
+    /// pointer events pass through to the shell except on the cards
+    /// themselves (toasts are non-modal, unlike the palette/dialog
+    /// backdrops which call `.occlude()`).
+    fn render_notices(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let pos = self.settings.notifications.position;
+        let top = matches!(
+            pos,
+            NotificationPosition::TopLeft
+                | NotificationPosition::TopCenter
+                | NotificationPosition::TopRight
+        );
+        let center = matches!(
+            pos,
+            NotificationPosition::TopCenter | NotificationPosition::BottomCenter
+        );
+        let end = matches!(
+            pos,
+            NotificationPosition::TopRight | NotificationPosition::BottomRight
+        );
+
+        let mut overlay = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .flex_col()
+            .px(px(12.0))
+            .gap(px(8.0));
+        overlay = if top {
+            overlay
+                .justify_start()
+                .pt(px(TOPBAR_HEIGHT + TABSTRIP_HEIGHT + 8.0))
+                .pb(px(12.0))
+        } else {
+            overlay.justify_end().pt(px(12.0)).pb(px(12.0))
+        };
+        overlay = if center {
+            overlay.items_center()
+        } else if end {
+            overlay.items_end()
+        } else {
+            overlay.items_start()
+        };
+
+        for notice in self.notice_store.notices() {
+            overlay = overlay.child(self.render_notice(p, notice, cx));
+        }
+        overlay
+    }
+
+    /// One toast card — title, secondary line, muted context meta and
+    /// the "Open" action (`focusAgent` in attention.ts → the same
+    /// `focus_agent_row` path the Agents shelf rows take) plus a
+    /// dismiss control. The accent dot stands in for the TS toast
+    /// type icon (`toastTypeFor`: attention → warning, done →
+    /// success, info/error → their own tones).
+    fn render_notice(
+        &self,
+        p: &Palette,
+        notice: &Notice,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let accent = match notice.kind {
+            NoticeKind::Attention => {
+                if notice.status.as_deref() == Some("done") {
+                    p.success
+                } else {
+                    p.warning
+                }
+            }
+            NoticeKind::Info => p.info,
+            NoticeKind::Error => p.destructive,
+        };
+        let id = notice.id;
+        let title = notice.title.clone();
+        let body = notice.body.clone();
+        let context = notice.context.clone();
+        let action = notice.action.clone();
+        // The Open action needs a pane to focus — `focus_agent_row`
+        // no-ops without one, so a pane-less notice renders no dead
+        // button (honest absence, like the TS sink which would send
+        // `pane.focus` with an undefined id).
+        let open_target = action
+            .as_ref()
+            .filter(|a| a.pane_id.as_deref().is_some_and(|p| !p.is_empty()))
+            .map(|a| (a.machine.clone(), a.workspace_id.clone(), a.pane_id.clone()));
+
+        let mut card = div()
+            .id(SharedString::from(format!("notice.{id}")))
+            .debug_selector({
+                let id = id;
+                move || format!("notice.item.{id}")
+            })
+            .w(px(340.0))
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .p(px(12.0))
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.popover)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(8.0))
+                            .h(px(8.0))
+                            .rounded_full()
+                            .bg(accent),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.popover_foreground)
+                            .child(title),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!("notice.dismiss.{id}")),
+                            "×",
+                        )
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::IconSm)
+                        .selector(SharedString::from(format!("notice.dismiss.{id}")))
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            view.notice_store.dismiss(id);
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                    ),
+            );
+        if let Some(body) = body.filter(|b| !b.is_empty()) {
+            card = card.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(body),
+            );
+        }
+        if let Some(context) = context.filter(|c| !c.is_empty()) {
+            card = card.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(context),
+            );
+        }
+        if let Some((machine, workspace_id, pane_id)) = open_target {
+            let label = action
+                .as_ref()
+                .map(|a| a.label.clone())
+                .unwrap_or_else(|| "Open".to_string());
+            card = card.child(
+                div().flex().justify_end().child(
+                    Button::new(
+                        SharedString::from(format!("notice.open.{id}")),
+                        label,
+                    )
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Sm)
+                    .selector(SharedString::from(format!("notice.open.{id}")))
+                    .on_click(cx.listener(move |view, _ev, window, cx| {
+                        // `actionProps.onClick` parity: run the focus
+                        // jump, then dismiss the toast.
+                        view.notice_store.dismiss(id);
+                        view.focus_agent_row(
+                            machine.clone(),
+                            workspace_id.clone(),
+                            pane_id.clone(),
+                            window,
+                            cx,
+                        );
+                    }))
+                    .render(p, false, false),
+                ),
+            );
+        }
+        card
+    }
+
     /* ------------------------------- main -------------------------------- */
 
     fn render_main(
@@ -6494,11 +6842,12 @@ impl AppView {
         // The mounted terminal surface for this pane (issue #641) —
         // `None` for no-terminal/closed/detached states, which keep
         // the honest placeholder caption.
-        let terminal = self
-            .terminals
-            .get(&terminal_key(machine, &pane.pane_id))
-            .map(|t| t.view.clone());
+        let term_entry = self.terminals.get(&terminal_key(machine, &pane.pane_id));
+        let terminal = term_entry.map(|t| t.view.clone());
         let has_terminal = terminal.is_some();
+        // BEL dot (issue #752): the `bell` flag `PaneTerminal.tsx`
+        // renders for 900 ms after `onBell`.
+        let bell_active = term_entry.map(|t| t.bell_active()).unwrap_or(false);
 
         div()
             .id(SharedString::from(format!("pane.{}", pane.pane_id)))
@@ -6619,6 +6968,23 @@ impl AppView {
                                         .text_color(p.muted_foreground)
                                         .child(state_text.clone()),
                                 ),
+                        )
+                    })
+                    // BEL indicator (issue #752): the TS `onBell` dot —
+                    // `absolute left-2 top-2` over the terminal, 900 ms.
+                    // Anchored to the pane frame (the body's positioned
+                    // ancestor); sits just under the 28px chrome strip.
+                    .when(bell_active, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .left(px(12.0))
+                                .top(px(36.0))
+                                .w(px(8.0))
+                                .h(px(8.0))
+                                .rounded_full()
+                                .bg(p.primary)
+                                .debug_selector(|| "pane.bell".to_string()),
                         )
                     })
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
