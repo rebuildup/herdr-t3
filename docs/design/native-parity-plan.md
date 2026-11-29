@@ -65,6 +65,53 @@ evidence (terminal.editor.roundtrip / terminal.scrollback.read /
 agents.blocked.prompt / client.restart.continuity) が client 固有の
 操作を要求する分だけ、逐次この面に載せる。
 
+## 4.1 判断: native 脚が駆動する面
+
+corpus は「同じ開発作業の結果」を比較する。よって native 脚が駆動するのは
+**製品** (`crates/herdr-ui` の `run()`) であるべきで、意味論の stand-in
+(`crates/ui-test-host`) ではない。stand-in は sidebar 行に workspace の
+**id** を表示するため、可視テキストの判定 (`wf-edit` の表示) を成立させ
+できず、測った数字が corpus の意味とずれる。
+
+`crates/ui-test-host` は**semantic conformance** の対象として残る (UI
+契約の検証)。実用性 (workflow) の測定は製品に対して行う。
+
+### 製品側が既に公開している観測面
+
+native 電子の AppView は測定に必要な観測を既に公開している:
+
+| 観測 | 既存の公開 API |
+| --- | --- |
+| sidebar の workspace 一覧 (id / title / agent 状態 / 選択中) | `AppView::shell_model()` → `SidebarGroup.workspaces: Vec<WorkspaceRow>` |
+| 選択中の workspace とタブ | `ShellModel.content: Option<ContentModel>` (`tabs`, `canvas`) |
+| 端末の可視テキスト | `AppView::terminal_frames(machine, pane_id)` |
+| 現在の overlay / 外観 | `palette_open` / `goto_open` / `settings_open` / `focused_overlay` / `appearance` |
+
+つまり **観測面の追加は不要**で、必要なのは「プロトコルをspokenする
+transport」と「workspace 選択の入口 1 つ」だけ。
+
+### 実装手順 (native 脚)
+
+1. **製品ホストの観測 transport** — `crates/herdr-ui` に JSON-lines の
+   surface を追加する (verb は ui-test-host と同じ形:
+   `enumerate` / `act` / `observe` / `setup` / `shutdown`)。
+   gpui は単一スレッドなので、stdin は thread で読み、channel で main
+   thread の task に渡し、返答を channel 経由で stdout へ書く —
+   `crates/ui-test-host` の bridge と同じパターン
+2. **製品側の選択入口** — `AppView::select_workspace` は private なので、
+   surface から呼べる 1 語だけの公開へ広げる (他のロジックには触らない)
+3. **native driver** — `quality/tui-parity/lib/client.ts` に
+   `createNativeClient` を追加し、上の surface を speak する
+4. **native 脚の実行** — runner に native side を足し、候補 SHA で corpus を
+   走らせ、共有 baseline に `native` キーを記録する
+
+### なぜこの順か
+
+- 観測面は既に揃っている → 追加ではなく *transport* だけが要る
+- 選択入口の公開は 1 語の変更で、native 実装の所有範囲と重ならない
+- corpus 側は Step 1 (client 抽象) が既に済んでいるので、native driver を
+  足すだけで同じ task が走る
+
 ## 5. task ごとの現状と不足
 
 | task | native 側の現状 (コード) | 測定に足りないもの |
