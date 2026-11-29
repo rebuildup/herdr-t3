@@ -1110,3 +1110,93 @@ fn link_gesture_sends_focus_and_activate() {
         assert_eq!(v.take_link_urls(), vec!["https://example.com/x".to_string()]);
     });
 }
+
+/* ---------------- issue #434: paste channel ------------------------ */
+
+#[test]
+fn multiline_insert_text_routes_pane_send_input() {
+    // Newline-bearing `insertText` is a clipboard paste: it must reach
+    // the pane through `pane.send_input` (herdr wraps bracketed paste
+    // iff the pane enabled mode 2004 — the attach stream carries no
+    // DECSET state for the engine to encode from), never as raw
+    // `terminal_input` bytes that would execute line-by-line.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    vcx.update(|window, cx| {
+        entity.update(cx, |tv, cx| {
+            use gpui::EntityInputHandler;
+            tv.replace_text_in_range(None, "one\u{1b}[201~\ntwo", window, cx);
+        });
+    });
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let rpc = rpc_method(&frames, "pane.send_input")
+            .expect("multi-line paste must emit pane.send_input");
+        let params = rpc.get("params").expect("rpc params");
+        assert_eq!(params.get("pane_id").and_then(Value::as_str), Some("w1:p1"));
+        // ESC is blanked (TS `sanitizePasteText`) so clipboard text
+        // cannot terminate the server-side bracket early.
+        assert_eq!(
+            params.get("text").and_then(Value::as_str),
+            Some("one [201~\ntwo")
+        );
+        assert_eq!(
+            params.get("keys").and_then(Value::as_array).map(Vec::len),
+            Some(0)
+        );
+        // The paste must not also leak onto the attach input stream.
+        assert!(
+            !frames.iter().any(|f| {
+                f.get("type").and_then(Value::as_str) == Some("terminal_input")
+                    && f.get("data")
+                        .and_then(Value::as_str)
+                        .is_some_and(|d| d.contains(&herdr_bridge::base64_encode(b"one")))
+            }),
+            "paste bytes must not reach terminal_input"
+        );
+    });
+}
+
+#[test]
+fn single_line_insert_text_stays_on_input_path() {
+    // Non-paste insertText (IME-less single-line text) keeps the
+    // engine-encoded attach path — only newline-bearing text is a paste.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    vcx.update(|window, cx| {
+        entity.update(cx, |tv, cx| {
+            use gpui::EntityInputHandler;
+            tv.replace_text_in_range(None, "abc", window, cx);
+        });
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        assert!(
+            rpc_method(&frames, "pane.send_input").is_none(),
+            "single-line text is not a paste"
+        );
+        assert!(frames.iter().any(|f| {
+            f.get("type").and_then(Value::as_str) == Some("terminal_input")
+                && f.get("data")
+                    .and_then(Value::as_str)
+                    .is_some_and(|d| d == herdr_bridge::base64_encode(b"abc"))
+        }));
+    });
+}

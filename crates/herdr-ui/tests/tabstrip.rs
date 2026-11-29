@@ -180,3 +180,59 @@ fn workspace_close_button_issues_workspace_close() {
     // selection is local state, so assert the rpc count stayed at one.
     assert_eq!(requests.len(), 1);
 }
+
+/* ---------------- issue #435: focus handoff ------------------------ */
+
+#[test]
+fn tab_click_hands_window_focus_to_pane_terminal() {
+    // Issue #435: the TS tab pill pairs `tab.focus` with
+    // `requestFocusHandoff`; the GPUI pill arms the deferred pass and
+    // the render resolves it onto the herdr-focused pane's terminal.
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.update(|window, app| {
+        view.update(app, |v, cx| {
+            assert!(!v.terminal_focused(window, cx));
+        });
+    });
+
+    // Re-clicking the already-selected tab still hands focus back —
+    // `tab.focus` is a no-op and pushes no snapshot, so the handoff
+    // resolves against the current one.
+    click_selector(vcx, "tab.item.w1:t1");
+    redraw(vcx);
+
+    vcx.update(|window, app| {
+        view.update(app, |v, cx| {
+            assert!(
+                v.terminal_focused(window, cx),
+                "tab click must move window focus to the pane terminal"
+            );
+            assert!(!v.pending_refocus(), "handoff should resolve");
+        });
+    });
+}
+
+#[test]
+fn workspace_row_click_hands_window_focus_to_pane_terminal() {
+    // Same handoff for the sidebar workspace row (TS
+    // `WorkspaceRow` `requestFocusHandoff` + `selectWorkspace`).
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    click_selector(vcx, "workspace.item.local:w1");
+    redraw(vcx);
+
+    vcx.update(|window, app| {
+        view.update(app, |v, cx| {
+            assert!(
+                v.terminal_focused(window, cx),
+                "workspace click must move window focus to the pane terminal"
+            );
+            assert!(!v.pending_refocus(), "handoff should resolve");
+        });
+    });
+}
