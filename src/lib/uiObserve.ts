@@ -5,6 +5,7 @@
  * without DOM scraping product internals. No behavior lives here.
  */
 import { currentRoute } from "~/shell/router";
+import { getBridgeState } from "~/shell/bridge";
 import { getAppearanceMode } from "./theme";
 import { LOCAL_MACHINE, rpc } from "./api";
 import { noteObserveBound } from "./diagProbe.ts";
@@ -63,36 +64,54 @@ export async function observeUi(): Promise<UiState> {
   let focusedPaneId: string | null = null;
   // Scroll offsets are server-authoritative: herdr owns scrollback and
   // AttachScroll moves the pane viewport, while the local ghostty engine
-  // on an attach client never scrolls its own viewport. Read the live
-  // snapshot's pane.scroll.offset_from_bottom; fall back to local probes
-  // only when the RPC is unavailable.
-  try {
-    // Bounded wait (issue #649): `rpc` single-flights identical read-only
-    // calls, so a slow in-flight snapshot would otherwise stall every
-    // observe() behind it — the soak showed observe() hanging past the
-    // 10s probe deadline while the route had already changed. Racing (not
-    // cancelling) keeps the shared RPC alive for its other waiters.
-    const res = (await Promise.race([
-      rpc("session.snapshot", {}, LOCAL_MACHINE) as Promise<
-        { snapshot?: SessionSnapshot } | SessionSnapshot
-      >,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), SNAPSHOT_RPC_BOUND_MS)),
-    ])) as { snapshot?: SessionSnapshot } | SessionSnapshot | null;
-    if (res === null) {
-      // The bound tripped: RPC-dependent fields degrade, but record it —
-      // a soak collecting __herdrT3Diag sees exactly when the RPC layer
-      // was too slow to answer inside 2.5s (issue #649).
-      noteObserveBound();
+  // Scroll offsets are server-authoritative: herdr owns scrollback and
+  // AttachScroll moves the pane viewport, while the local ghostty engine
+  // on an attach client never scrolls its own viewport. Prefer the
+  // snapshot the bridge store already holds — it is the same data the UI
+  // renders, and reading it avoids a herdr RPC round-trip on the
+  // spawn->operable critical path (issue #416 follow-up). Fall back to a
+  // live RPC, bounded so a slow snapshot cannot stall every observe()
+  // behind it (issue #649).
+  const held = getBridgeState();
+  const heldSnapshot =
+    held.snapshots[LOCAL_MACHINE] && !held.probeSnapshots[LOCAL_MACHINE]
+      ? held.snapshots[LOCAL_MACHINE]
+      : null;
+  let snap: SessionSnapshot | null = heldSnapshot ?? null;
+  if (!snap) {
+    try {
+      // Bounded wait (issue #649): `rpc` single-flights identical read-only
+      // calls, so a slow in-flight snapshot would otherwise stall every
+      // observe() behind it — the soak showed observe() hanging past the
+      // 10s probe deadline while the route had already changed. Racing (not
+      // cancelling) keeps the shared RPC alive for its other waiters.
+      const res = (await Promise.race([
+        rpc("session.snapshot", {}, LOCAL_MACHINE) as Promise<
+          { snapshot?: SessionSnapshot } | SessionSnapshot
+        >,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), SNAPSHOT_RPC_BOUND_MS)),
+      ])) as { snapshot?: SessionSnapshot } | SessionSnapshot | null;
+      if (res === null) {
+        // The bound tripped: RPC-dependent fields degrade, but record it —
+        // a soak collecting __herdrT3Diag sees exactly when the RPC layer
+        // was too slow to answer inside 2.5s (issue #649).
+        noteObserveBound();
+      }
+      snap =
+        res === null
+          ? null
+          : ((res as { snapshot?: SessionSnapshot }).snapshot ?? (res as SessionSnapshot));
+    } catch {
+      /* bridge offline */
     }
-    const snap = res === null ? null : ((res as { snapshot?: SessionSnapshot }).snapshot ?? (res as SessionSnapshot));
+  }
+  {
     focusedTabId = snap?.focused_tab_id ?? null;
     focusedPaneId = snap?.focused_pane_id ?? null;
     for (const pane of snap?.panes ?? []) {
       const offset = pane.scroll?.offset_from_bottom;
       if (typeof offset === "number") terminals[`${LOCAL_MACHINE}\n${pane.pane_id}`] = offset;
     }
-  } catch {
-    /* bridge offline */
   }
   for (const [key, probe] of scrollProbes) {
     if (terminals[key] === undefined) {

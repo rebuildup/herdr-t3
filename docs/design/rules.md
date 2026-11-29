@@ -8,7 +8,7 @@ in `anti-cases.md` (issue #407 iteration protocol).
 
 Source of truth: `t3code/docs/internals/web-ui.md`, `t3code/AGENTS.md`,
 and the upstream oxlint setup (`vite.config.ts` lint block +
-`oxlint-plugin-t3code/`, pinned in `docs/upstream.md`). herdr-t3
+`oxlint-plugin-t3code/`, pinned in `docs/upstream.md`). hoxay
 enforces the applicable subset with **oxlint + `@shadcn/lint` +
 `lint-plugin/`** (`bun run lint:ui`), wired into `scripts/ci.sh`, the CI
 workflow, and `quality/profile.yaml`.
@@ -22,7 +22,7 @@ workflow, and `quality/profile.yaml`.
   `apps/web/src`). Current warnings are the tracked backlog for the
   surface rewrites (#409–#411); do not add new ones.
 
-| T3 rule | herdr-t3 enforcement |
+| T3 rule | hoxay enforcement |
 | --- | --- |
 | Controls come from `components/ui`; don't style raw `<button>/<input>/<select>/<textarea>` into controls | `herdr-t3/no-raw-control` (AST): styled raw controls outside `src/components/ui/` are errors. Semantic rows/tabs/handles are exceptions via `// oxlint-disable-next-line … -- <reason>` |
 | Don't restyle primitives (shadcn/no-restyle) | `shadcn/no-restyle` with `allow: ["layout"]`; plus `require-static-classes`, `no-arbitrary-values` (T3 `allow` list verbatim), `no-raw-colors`, `no-unknown-classes` on `src/**` (ui/ excluded) |

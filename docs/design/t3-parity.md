@@ -1,7 +1,7 @@
 # T3 Code feature-parity inventory
 
 Canonical mapping of T3 Code's feature surface (checkout pinned at
-`9cc4018c`, see `docs/upstream.md`) onto herdr-t3. Governed by ADR-0009
+`9cc4018c`, see `docs/upstream.md`) onto hoxay. Governed by ADR-0009
 and issue #188. The machine-readable capability ledger for the GPUI
 migration program lives in `docs/migration/capabilities.json` (issue
 #235); entries there reference this inventory via `parity` and must not
@@ -12,7 +12,7 @@ source of truth. Each feature is classified by where its data comes from:
 - **[cli]** — obtainable via an external CLI/integration (`gh`, agent CLIs).
 - **[upstream]** — requires a herdr protocol/state extension; prepared as
   an upstream proposal, not fabricated.
-- **[excluded]** — would make herdr-t3 own orchestration state; conflicts
+- **[excluded]** — would make hoxay own orchestration state; conflicts
   with the herdr boundary (ADR-0009).
 - **[plugin]** — owned by a published `hoxay-plugins` contract consumed
   through the ADR-0011 boundary (`plugin_list`/`plugin_call`); supersedes
@@ -22,7 +22,7 @@ source of truth. Each feature is classified by where its data comes from:
 
 | T3 feature | Class | Notes |
 |---|---|---|
-| Provider/harness icon on agent rows | [herdr] | `agent` name → icon map; T3 shows provider artwork. herdr-t3 leads the row with the brand mark + perimeter status ring (issue #419) |
+| Provider/harness icon on agent rows | [herdr] | `agent` name → icon map; T3 shows provider artwork. hoxay leads the row with the brand mark + perimeter status ring (issue #419) |
 | Thread status indicators (working/blocked/done) | [herdr] | `agent_status` + `state_change_seq` already mapped |
 | Settle / Snooze / settled shelf | [plugin] | `rebuildup.inbox` v1 owns organize state (#219, ADR-0011); #173 localStorage migrated |
 | Thread hover card with title + agent row | [herdr] | needs terminal title in row data |
@@ -147,7 +147,7 @@ parity items ship in v0.5.0; new feature surfaces ship in v0.6.0+**.
 ## Explicit exclusions (ADR-0009)
 
 Thread/checkpoint lifecycle ownership, scheduled-task orchestration
-(plugin-owned via `rebuildup.automations`; herdr-t3 renders the
+(plugin-owned via `rebuildup.automations`; hoxay renders the
 surface and drives lifecycle mutations — task authoring and driver
 management remain separate tickets), provider
 execution settings, cloud sync, mobile — herdr or out of product scope.

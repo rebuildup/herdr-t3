@@ -1,6 +1,6 @@
 # T3 Code design-system conformance audit (issue #407)
 
-Audit of herdr-t3's UI against the pinned T3 Code upstream
+Audit of hoxay's UI against the pinned T3 Code upstream
 (`9cc4018c75ff4c61be8e86a6391d49a6c2d79830`, see `docs/upstream.md`),
 covering why the previous lint PASS did not demonstrate conformance, what
 the canonical rules actually are, and the per-surface violation inventory
@@ -36,7 +36,7 @@ Each layer had a specific hole:
 | `-[var(--token)]` bracket syntax instead of T3's `-(--token)` shorthand | T3 writes `px-(--sidebar-row-content-inset)`; the shadcn rule accepts the shorthand as a token reference. herdr's bracket form reads as an arbitrary value, which is what made the exemption seem necessary. |
 | No `t3code/*` plugin rules ported | `no-raw-resize-observer` (observeResize exists but was unenforced), `no-unreasoned-state-sync`, `no-outset-state-indicators`, `require-centered-scroll-gutter` etc. were absent. |
 | No React Compiler / coverage test | T3 requires every file under `apps/web/src` to compile and bans manual memoization. herdr does not run the compiler; this is a documented non-goal for now (see §5). |
-| No i18n enforcement | T3's `no-untranslated-copy` is N/A — herdr-t3 ships English-only UI. |
+| No i18n enforcement | T3's `no-untranslated-copy` is N/A — hoxay ships English-only UI. |
 | Lint scope is JSX-only | Class-string modules (`*.ts` style files) are not scanned. T3 uses this deliberately (`threadDetailsPanelStyles.ts`); herdr's `paneContextCardStyles.ts` now follows the same pattern. |
 
 Net effect: lint verified *token hygiene on `src/components/**` only*,
@@ -77,7 +77,7 @@ in §3 and gated by the RC visual evaluation (issue #413).
   upstream rule name.
 - `t3code/no-manual-memo`, `no-hookless-use-function`,
   `reactCompilerCoverage.test.ts` — require the React Compiler, which
-  herdr-t3 does not run. Revisit if the compiler is adopted.
+  hoxay does not run. Revisit if the compiler is adopted.
 - `t3code/no-untranslated-copy`, i18n checks — English-only product.
 - T3-only domain rules (`no-rpc-permission-bypass`, `no-em-dash-copy`,
   provider/mobile rules) — no herdr counterpart.

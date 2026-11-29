@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * CSS portion of the herdr-t3 UI lint. JSX/TS rules live in .oxlintrc.json +
+ * CSS portion of the hoxay UI lint. JSX/TS rules live in .oxlintrc.json +
  * lint-plugin/ (see docs/design/rules.md for the T3 mapping).
  *
  *  C1 theme-selector: `.dark`/`.light` class selectors in CSS are errors;

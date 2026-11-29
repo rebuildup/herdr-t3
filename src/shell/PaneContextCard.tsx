@@ -1,5 +1,5 @@
 /*
- * Pane context card (issue #390) — herdr-t3's port of T3 Code's
+ * Pane context card (issue #390) — hoxay's port of T3 Code's
  * `ThreadDetailsCard` / `ThreadDetailsPanel` (`components/chat/`):
  * an independent context surface for the workspace's current work
  * environment — workspace identity, related and past agents, Git/PR,

@@ -1,6 +1,6 @@
 # Development vs stable profiles
 
-herdr-t3 ships as an Electron desktop app in both profiles. The Main
+hoxay ships as an Electron desktop app in both profiles. The Main
 process talks to herdr directly (no Bun HTTP/WebSocket bridge in
 production); the only always-on Bun server is the development bridge.
 
@@ -50,8 +50,8 @@ app and the previous release runnable.
 
 ## Telling the profiles apart
 
-- Process: `pgrep -fl herdr-t3` shows the Electron binary (stable:
-  `~/Applications/herdr-t3.app`, dev: `electron .` from the worktree).
+- Process: `pgrep -fl hoxay` shows the Electron binary (stable:
+  `~/Applications/hoxay.app`, dev: `electron .` from the worktree).
 - Ports: only the dev profile listens — bridge `:4738`, Vite `:5737`.
 - Profile: `HERDR_T3_PROFILE=dev` marks dev Electron runs; diagnostics
   land in the app's userData log dir.

@@ -2,7 +2,7 @@
  * Ported from T3 Code (MIT, © 2026 T3 Tools Inc.).
  * Source: apps/web/src/components/ui/spinner.tsx @ 9cc4018c.
  * Local changes: header comment; `gt()` string replaced by a literal
- * (herdr-t3 has no i18n runtime).
+ * (hoxay has no i18n runtime).
  */
 import { LoaderCircleIcon } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";

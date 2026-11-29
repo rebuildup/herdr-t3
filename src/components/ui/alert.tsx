@@ -2,7 +2,7 @@
  * Ported from T3 Code (MIT, © 2026 T3 Tools Inc.).
  * Source: apps/web/src/components/ui/alert.tsx @ 9cc4018c.
  * Local change: header comment only. The `glass` surface class
- * (`alert-glass`) is not defined in herdr-t3's theme; only the default
+ * (`alert-glass`) is not defined in hoxay's theme; only the default
  * surface is used by the ported surfaces.
  */
 import { cva, type VariantProps } from "class-variance-authority";

@@ -1,6 +1,6 @@
 # 情報設計 (v0.4.0 正本)
 
-herdr-t3 の各 surface が「何を」「なぜ」表示するかの正本。情報を増やすのでは
+hoxay の各 surface が「何を」「なぜ」表示するかの正本。情報を増やすのでは
 なく、作業中の判断・操作に必要な情報を正しい優先順位で置き、内部 ID や診断
 情報は必要時に参照できる構成にする。
 
@@ -114,7 +114,7 @@ herdr の `AgentsSidebarConfig` default rows:
 - **行1**: `state_icon` + `machine` + `workspace` + `tab`
 - **行2**: `agent` (エージェント種別/表示名)
 
-herdr-t3 の agent 行はこの2行構造を採用する (機械的な token 設定 UI は
+hoxay の agent 行はこの2行構造を採用する (機械的な token 設定 UI は
 作らない — GUI は固定の情報階層を持つ)。issue #200 で T3
 `SidebarThreadRow` の情報階層 (context+state → title+meta) に揃えた。
 各行の内容:
@@ -132,7 +132,7 @@ settled shelf に分割し、settle は「ユーザーが完了とみなした t
 仕組み (`packages/client-runtime/state/threadSettled.ts`,
 `threadInbox.ts`, `apps/web/src/components/Sidebar.tsx` @ `9cc4018`)。
 
-herdr-t3 は **herdr `AgentStatus` を唯一の実行状態源**とする。
+hoxay は **herdr `AgentStatus` を唯一の実行状態源**とする。
 エージェントの実行状態 (working/blocked/done/idle) をクライアント側で
 捏造・改変しないが、**ユーザー側の作業整理状態 (settle/snooze) は
 独立した UI 層の状態として保持してよい** (v0.5.0 再評価で明確化:
@@ -203,7 +203,7 @@ T3 の settle/inbox は「ユーザーが完了とみなす/後で見る」の�
   Snoozed shelf に保持するのと同じく、片道ドアにしない。
 - T3 との差異 (意図的): T3 の snooze は `snoozedUntil` の wall-clock
   時刻指定 + 「承認待ち/新規質問/失敗」等の raised-hand で早期復帰
-  する。herdr-t3 は時刻指定を持たず、`state_change_seq` の進行
+  する。hoxay は時刻指定を持たず、`state_change_seq` の進行
   (= エージェントの状態遷移) のみで復帰する近似とする。T3 が完了
   した run では snooze を解かないのに対し、こちらは任意の seq
   進行で戻る — herdr には run 完了と状態遷移を区別する信号がない

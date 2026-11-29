@@ -2,7 +2,7 @@
  * Ported from T3 Code (MIT, © 2026 T3 Tools Inc.).
  * Source: apps/web/src/components/ui/dialog.tsx @ 9cc4018c.
  * Local change: header comment and `gt()` strings replaced by literals
- * (herdr-t3 has no i18n runtime).
+ * (hoxay has no i18n runtime).
  */
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useRender } from "@base-ui/react/use-render";

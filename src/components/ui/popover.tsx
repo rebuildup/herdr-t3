@@ -5,7 +5,7 @@ import { renderClosingPositioner } from "./closing-positioner";
 
 /*
  * Anchored popover primitive — port of T3 Code's
- * apps/web/src/components/ui/popover.tsx trimmed to what herdr-t3
+ * apps/web/src/components/ui/popover.tsx trimmed to what hoxay
  * uses: default glass variant, viewport padding, keepMounted. The
  * thread-details "panel" variant and touch backdrop are not ported
  * (issue #390).

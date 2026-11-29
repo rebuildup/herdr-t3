@@ -1,6 +1,6 @@
 /*
  * Context card open state (issue #390) — T3 Code's
- * `threadPanelVisibilityByThreadKey` pattern adapted to herdr-t3's
+ * `threadPanelVisibilityByThreadKey` pattern adapted to hoxay's
  * machine/workspace scope. The card is a floating surface over the
  * workspace canvas (inline) or a popover anchored to the header
  * trigger; each workspace keeps its own open state, persisted to

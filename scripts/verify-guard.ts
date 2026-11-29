@@ -53,7 +53,7 @@ function expandHome(path: string, env: Record<string, string | undefined>): stri
 
 /**
  * Normalize a socket reference for comparison: expand `~`, strip the
- * Windows named-pipe prefix herdr-t3 reports in /api/health, resolve `.`/`..`.
+ * Windows named-pipe prefix hoxay reports in /api/health, resolve `.`/`..`.
  */
 export function normalizeSocketPath(
   socketPath: string,

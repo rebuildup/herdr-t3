@@ -1,10 +1,10 @@
 /**
- * Ghostty theme resolution for herdr-t3 (issue #35).
+ * Ghostty theme resolution for hoxay (issue #35).
  *
  * Reads Ghostty's effective color configuration — config file, `theme =`
  * (including `dark:...,light:...` variants), custom theme files and built-in
  * themes shipped inside Ghostty.app — and reduces it to the palette the
- * renderer needs. Read-only: herdr-t3 never writes Ghostty configuration.
+ * renderer needs. Read-only: hoxay never writes Ghostty configuration.
  *
  * Resolution order mirrors Ghostty: theme colors are the base, then explicit
  * keys in the user config (`background`, `foreground`, `palette`, cursor and
@@ -635,7 +635,7 @@ export class GhosttyThemeWatcher {
   }
 }
 
-/** largest background image herdr-t3 will read into the renderer */
+/** largest background image hoxay will read into the renderer */
 const MAX_GHOSTTY_IMAGE_BYTES = 64 * 1024 * 1024;
 
 /**

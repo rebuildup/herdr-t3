@@ -1,5 +1,5 @@
 /**
- * Electron Main for herdr-t3 (issue #21, ADR-0005).
+ * Electron Main for hoxay (issue #21, ADR-0005).
  *
  * Hosts the bridge session in-process and connects to the herdr socket
  * directly — no Bun HTTP/WebSocket server in production. The renderer gets
@@ -14,7 +14,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
-import { join } from "node:path";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ClientFrame, ServerFrame, SessionSnapshot } from "../shared/protocol.ts";
 import { isClientFrame } from "../shared/protocol.ts";
@@ -25,9 +25,15 @@ import { GhosttyThemeWatcher, ghosttyImageDataUrl } from "../server/ghostty.ts";
 import { herdrSocketPath, socketAddress, HerdrError } from "../server/herdr.ts";
 import { metricsSnapshot } from "../server/metrics.ts";
 import { diag, diagAttachApp, diagAttachWebContents, diagInit } from "./diagnostics.ts";
+import { adoptLegacyProfileDir } from "./profileMigration.ts";
 import pkg from "../package.json";
 
 const DEV_URL = process.env["HERDR_T3_DEV_URL"]; // e.g. http://localhost:5737
+// Startup critical-path clock: module evaluation is the first thing the
+// main process does after spawn, so t0 approximates process start closely
+// enough for stage attribution in the diagnostic log.
+const STARTUP_T0 = Date.now();
+const startupMs = () => Date.now() - STARTUP_T0;
 
 // Diagnostics must be installed before any other module can throw: they are
 // the only record of quit-time and startup exceptions on installed builds.
@@ -46,8 +52,8 @@ const APP_ROOT = app.getAppPath();
 // distinct name (Dock/⌘Tab) and userData (settings/state) from the packaged
 // stable build.
 if (process.env["HERDR_T3_PROFILE"] === "dev") {
-  app.setName("herdr-t3 Dev");
-  app.setPath("userData", join(app.getPath("appData"), "herdr-t3-dev"));
+  app.setName("hoxay Dev");
+  app.setPath("userData", join(app.getPath("appData"), "hoxay-dev"));
 }
 
 let win: BrowserWindow | null = null;
@@ -160,7 +166,7 @@ const MEMORY_SLOPE_MB_PER_MIN = 96;
  * OS-level memory pressure: when *available* RAM drops under this
  * fraction of physical memory the OS is already compressing/swapping —
  * shed caches early even if our own RSS has not crossed warn yet. OS
- * pressure alone never triggers breach: a small herdr-t3 on a busy
+ * pressure alone never triggers breach: a small hoxay on a busy
  * machine must not reload itself for pressure it did not cause.
  *
  * Availability is platform-aware: Node's `os.freemem()` on macOS counts
@@ -419,12 +425,13 @@ function externalUrlAllowed(url: string): boolean {
 
 function createWindow(): void {
   const shouldUseDarkColors = nativeTheme.shouldUseDarkColors;
+  diag("info", "startup.windowCtor", "BrowserWindow ctor begin", { ms: startupMs() });
   const bw = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 960,
     minHeight: 600,
-    title: "herdr-t3",
+    title: "hoxay",
     show: false,
     autoHideMenuBar: true,
     backgroundColor: initialWindowBackgroundColor(shouldUseDarkColors),
@@ -437,13 +444,17 @@ function createWindow(): void {
       sandbox: true,
     },
   });
+  diag("info", "startup.windowCtorDone", "BrowserWindow ctor returned", { ms: startupMs() });
   win = bw;
   const contents = bw.webContents;
   diagAttachWebContents(contents);
 
   // Reveal only once the renderer can paint; a stuck load still surfaces
   // the window so the failure is visible instead of an invisible app.
-  bw.once("ready-to-show", () => bw.show());
+  bw.once("ready-to-show", () => {
+    diag("info", "startup.readyToShow", "window ready-to-show", { ms: startupMs() });
+    bw.show();
+  });
   setTimeout(() => {
     if (!bw.isDestroyed() && !bw.isVisible()) bw.show();
   }, 10_000).unref();
@@ -470,8 +481,11 @@ function createWindow(): void {
     // the getter throws "Object has been destroyed" (the quit-time JS error).
     if (win === bw) win = null;
   });
+  contents.on("did-start-loading", () => {
+    diag("info", "window.loading", "renderer started loading", { ms: startupMs() });
+  });
   contents.on("did-finish-load", () => {
-    diag("info", "window.loaded", "renderer finished loading");
+    diag("info", "window.loaded", "renderer finished loading", { ms: startupMs() });
   });
 
   // Popups and navigations never leave the app except allowlisted external
@@ -487,6 +501,7 @@ function createWindow(): void {
   });
 
   const target = DEV_URL ?? pathToFileURL(join(APP_ROOT, "dist", "index.html")).toString();
+  diag("info", "startup.loadUrl", "loadURL issued", { ms: startupMs() });
   void contents.loadURL(target);
 }
 
@@ -531,12 +546,27 @@ function ensureManager(): void {
 }
 
 app.whenReady().then(() => {
+  const appDataDir = app.getPath("appData");
+  if (process.env["HERDR_T3_PROFILE"] === "dev") {
+    adoptLegacyProfileDir(appDataDir, "hoxay-dev", "herdr-t3-dev", diag);
+  } else {
+    adoptLegacyProfileDir(appDataDir, basename(app.getPath("userData")), "herdr-t3", diag);
+  }
   diagAttachApp();
-  diag("info", "app.ready", "Electron app ready");
+  diag("info", "app.ready", "Electron app ready", { ms: startupMs() });
+  // Window first (issue #611): the BrowserWindow ctor + renderer/GPU
+  // process spawn is the longest pole on the spawn->operable path
+  // (~1s+ under load), so it must start before any non-critical
+  // main-process work. Everything below runs synchronously in the same
+  // tick — no IPC from the renderer can be processed until this callback
+  // returns, so handler registration still precedes the first frame.
+  createWindow();
+  diag("info", "startup.window", "createWindow returned", { ms: startupMs() });
   ensureManager();
+  diag("info", "startup.manager", "machine manager started", { ms: startupMs() });
   if (process.env["HERDR_T3_DEBUG"]) {
     setTimeout(() => {
-      console.log(`[herdr-t3] bridge: herdr=${herdrSocketPath()} machines=${manager?.list().length ?? 0}`);
+      console.log(`[hoxay] bridge: herdr=${herdrSocketPath()} machines=${manager?.list().length ?? 0}`);
     }, 1500);
   }
 
@@ -576,6 +606,33 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle("herdr-t3:metrics", () => metricsSnapshot());
+
+  /*
+   * Built-asset channel for the packaged app: dist/ loads over file://
+   * where fetch() is refused, so wasm artifacts (.wasm?url imports, kept
+   * out of the JS bundle for startup parse time) are read here instead.
+   * Only files inside dist/ are served — the renderer passes the ?url
+   * import result ("./assets/x.wasm") and anything resolving outside is
+   * refused.
+   */
+  ipcMain.handle("herdr-t3:asset", (_event, urlPath: unknown) => {
+    if (typeof urlPath !== "string" || urlPath.length === 0 || urlPath.length > 4096) {
+      return null;
+    }
+    const distDir = resolve(join(APP_ROOT, "dist"));
+    // The renderer passes either a dist-relative path ("./assets/x.wasm")
+    // or the absolute file path behind a file:// asset URL — both must
+    // resolve inside dist/.
+    const file = isAbsolute(urlPath)
+      ? resolve(urlPath)
+      : resolve(distDir, urlPath.replace(/\\/g, "/").replace(/^\.?\/+/, ""));
+    if (file !== distDir && !file.startsWith(distDir + sep)) return null;
+    try {
+      return new Uint8Array(readFileSync(file));
+    } catch {
+      return null;
+    }
+  });
 
   ipcMain.handle("herdr-t3:machines", () => ({ machines: manager?.list() ?? [] }));
 
@@ -656,7 +713,7 @@ app.whenReady().then(() => {
     ghosttyImageDataUrl(filePath),
   );
 
-  createWindow();
+  diag("info", "startup.services", "ipc handlers + ghostty watcher ready", { ms: startupMs() });
   app.on("activate", () => {
     ensureManager();
     if (BrowserWindow.getAllWindows().length === 0) {

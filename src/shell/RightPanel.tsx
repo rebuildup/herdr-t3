@@ -1,6 +1,6 @@
 /*
  * Docked right panel (issue #333): T3 Code's ChatRightPanel /
- * RightPanelTabs / RightPanelSheet pattern adapted to herdr-t3's
+ * RightPanelTabs / RightPanelSheet pattern adapted to hoxay's
  * workspace scope. Plugin surfaces (Source Control, Projects, Project
  * Scripts, Checkpoints, Worktrees) live here as tabs beside the
  * workspace canvas — never modal — so terminal input and scroll stay
@@ -459,7 +459,7 @@ function PanelFrame({
                   if (!drag || drag === surface.id || insert === null) return;
                   const from = surfaces.findIndex((s) => s.id === drag);
                   if (from < 0) return;
-                  // herdr-t3 moveSurface takes the post-removal index.
+                  // hoxay moveSurface takes the post-removal index.
                   const adjusted = insert > from ? insert - 1 : insert;
                   moveSurface(scope, drag, adjusted);
                 }}
@@ -647,7 +647,7 @@ function PanelFrame({
 /**
  * T3 `RightPanelEmptyState` (RightPanelTabs.tsx @ 9cc4018c): centered
  * "Open a surface" launcher listing the same actions as the "+" menu.
- * T3 adds single-key shortcuts and arrow-key highlight; herdr-t3 has no
+ * T3 adds single-key shortcuts and arrow-key highlight; hoxay has no
  * surface-shortcut layer yet, so rows are plain buttons (deferred).
  */
 function PanelEmptyState({ actions }: { actions: AddAction[] }) {

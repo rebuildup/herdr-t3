@@ -1,13 +1,13 @@
 {
-  "name": "herdr-t3",
+  "name": "hoxay",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
-  "description": "Herdr session GUI client with the T3 Code design system (macOS/Windows)",
+  "description": "Hoxay — agent development environment GUI client for herdr (macOS/Windows)",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rebuildup/herdr-t3.git"
+    "url": "git+https://github.com/rebuildup/hoxay.git"
   },
   "scripts": {
     "dev": "bun --bun vite",

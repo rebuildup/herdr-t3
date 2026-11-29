@@ -95,7 +95,7 @@ Pixel-perfect equality is **not** required — semantic equivalence is
 - captures fix viewport, theme (light/dark), font, and DPI before
   comparison; a diff is judged at matched settings only;
 - deviations must be deliberate and justified in the ticket/PR
-  (herdr-t3 is a terminal multiplexer, not a thread UI — ADR-0008);
+  (hoxay is a terminal multiplexer, not a thread UI — ADR-0008);
 - structural assertions (ui-conformance scenarios) carry correctness;
   visual diff carries fidelity. Neither substitutes for the other.
 
