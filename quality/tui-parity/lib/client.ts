@@ -20,7 +20,7 @@ import { terminalSelector } from "./hoxay.ts";
 import { TuiDriver } from "./tui.ts";
 
 /** Which client rendered the shell under measurement. */
-export type Side = "tui" | "gui";
+export type Side = "tui" | "gui" | "native";
 
 /** Run a herdr CLI command against the isolated session. */
 export type HerdrRunner = (args: string[]) => string;
@@ -54,6 +54,12 @@ export interface ComparisonClient {
    * ("Enter", "Escape", "ArrowDown", …) or a single character ("i").
    */
   pressKey(key: string): Promise<void>;
+  /**
+   * Scroll the focused pane up into its scrollback (`rows` > 0).
+   * Optional: a client with no scroll affordance leaves it undefined
+   * and the task reports the gap instead of faking a scroll.
+   */
+  scrollUp?(paneId: string, rows?: number): Promise<void>;
 }
 
 /* ------------------------------------------------------------------ */

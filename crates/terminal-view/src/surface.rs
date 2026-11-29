@@ -272,6 +272,20 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         self.core.with_engine(f)
     }
 
+    /// The text currently rendered in the viewport — one line per
+    /// screen row, read from the same row cache the painter uses
+    /// (issue #705). `collect` refreshes dirty rows first so the answer
+    /// reflects the newest attach output, not the last painted frame.
+    /// Returns an empty string before the first measure.
+    pub fn visible_text(&mut self) -> String {
+        let mut scene = match self.scene.lock() {
+            Ok(g) => g,
+            Err(_) => return String::new(),
+        };
+        let _ = scene.collect();
+        scene.visible_text()
+    }
+
     /// One painted frame: advance the selection fx, run the core tick
     /// (hover/drag flush, cursor phase, collect+render effects). Call
     /// once per GPUI frame from the canvas prepaint.

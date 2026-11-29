@@ -116,6 +116,11 @@ pub struct AppView {
     sidebar_open: bool,
     selected_machine: String,
     selected_workspace: Option<String>,
+    /// The machine last declared to the bridge via `machine_select`
+    /// (issue #705) — the TS `useMachineSelection` equivalent. Until a
+    /// declaration lands, every session — `local` included — runs in
+    /// summary detail and `sync_terminals` mounts nothing.
+    declared_machine: Option<String>,
     sidebar_scroll: ScrollHandle,
     _appearance_sub: Option<Subscription>,
     /// Mounted pane terminals, keyed `"{machine}:{pane_id}"` (issue
@@ -337,6 +342,7 @@ impl AppView {
             sidebar_open: true,
             selected_machine: "local".to_string(),
             selected_workspace: None,
+            declared_machine: None,
             sidebar_scroll: ScrollHandle::new(),
             _appearance_sub: None,
             terminals: HashMap::new(),
@@ -498,6 +504,230 @@ impl AppView {
             .any(|t| t.view.read(cx).focus_handle() == fh)
     }
 
+    /* -------- parity observation/act surface (issue #705) ------------ */
+
+    /// Drive one bridge poll outside the render loop — the JSON-lines
+    /// parity host (`herdr-parity-host`) has no window paint cadence,
+    /// so each command first drains the bridge exactly like the
+    /// `spawn_poll` loop would, then repaints via `cx.notify`.
+    pub fn poll_once(&mut self, cx: &mut Context<Self>) {
+        if self.poll_bridge() {
+            cx.notify();
+        }
+    }
+
+    /// The sidebar workspace rows as JSON — the parity corpus
+    /// `state.workspaces` contract (`{machine, workspace_id, title,
+    /// selected}`). Read from the shell model, i.e. exactly what the
+    /// sidebar renders.
+    pub fn parity_workspaces(&self) -> serde_json::Value {
+        let rows: Vec<serde_json::Value> = self
+            .model
+            .sidebar
+            .iter()
+            .flat_map(|g| {
+                g.workspaces.iter().map(move |w| {
+                    serde_json::json!({
+                        "machine": g.machine.id,
+                        "workspace_id": w.workspace_id,
+                        "title": w.title,
+                        "selected": w.selected,
+                    })
+                })
+            })
+            .collect();
+        serde_json::Value::Array(rows)
+    }
+
+    /// Agents the delivered snapshots report for the shown machine —
+    /// the parity corpus `state.agents` contract (`{id, label, state}`).
+    /// Honest by construction: only what the snapshot carries, mapped
+    /// to what the shell can show (the agent status badges on
+    /// workspace/tab rows).
+    pub fn parity_agents(&self) -> serde_json::Value {
+        let snapshot = match &self.data {
+            DataSource::Live(b) => self
+                .model
+                .content_machine
+                .as_deref()
+                .or(Some(self.selected_machine.as_str()))
+                .and_then(|m| b.snapshots.get(m)),
+            DataSource::Fixture(f) => self
+                .model
+                .content_machine
+                .as_deref()
+                .or(Some(self.selected_machine.as_str()))
+                .and_then(|m| f.snapshots.get(m)),
+        };
+        let rows: Vec<serde_json::Value> = snapshot
+            .and_then(|s| s.agents.as_ref())
+            .map(|agents| {
+                agents
+                    .iter()
+                    .map(|a| {
+                        serde_json::json!({
+                            "id": a.pane_id.clone().or_else(|| a.name.clone()).unwrap_or_default(),
+                            "label": a.name.clone().unwrap_or_else(|| "agent".to_string()),
+                            "state": a.agent_status.clone().unwrap_or_else(|| "unknown".to_string()),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        serde_json::Value::Array(rows)
+    }
+
+    /// Select a workspace the way the sidebar row does — same
+    /// `select_workspace` path a click takes. `machine` may be omitted
+    /// when the workspace lives on the selected machine.
+    pub fn parity_select_workspace(
+        &mut self,
+        machine: Option<String>,
+        workspace_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let machine = machine
+            .filter(|m| !m.trim().is_empty())
+            .unwrap_or_else(|| self.selected_machine.clone());
+        self.select_workspace(machine, workspace_id.to_string(), cx);
+    }
+
+    /// Focus a pane for keyboard delivery, mirroring a user click on
+    /// the canvas pane: server-side `focus_pane` plus window focus on
+    /// the mounted terminal surface. Returns `false` when no terminal
+    /// is mounted for the pane (wrong workspace, closed, or no
+    /// `terminal_id`) — the caller reports "no such affordance" rather
+    /// than faking a focus.
+    pub fn parity_focus_pane(
+        &mut self,
+        pane_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.focus_pane(pane_id.to_string(), cx);
+        let suffix = format!(":{pane_id}");
+        let key = self
+            .terminals
+            .keys()
+            .find(|k| k.as_str() == pane_id || k.ends_with(&suffix))
+            .cloned();
+        let Some(key) = key else {
+            return false;
+        };
+        let Some(t) = self.terminals.get(&key) else {
+            return false;
+        };
+        let fh = t.view.read(cx).focus_handle();
+        window.focus(&fh);
+        true
+    }
+
+    /// The text the user can see right now: sidebar workspace rows,
+    /// content chrome (title/tabs/pane titles) and every mounted
+    /// terminal's rendered viewport — the parity corpus
+    /// `state.visible_text` contract.
+    pub fn parity_visible_text(&self, cx: &App) -> String {
+        let mut out = String::new();
+        for g in &self.model.sidebar {
+            for w in &g.workspaces {
+                out.push_str(&w.title);
+                out.push('\n');
+            }
+        }
+        if let Some(content) = &self.model.content {
+            out.push_str(&content.title);
+            out.push('\n');
+            for tab in &content.tabs {
+                out.push_str(&tab.title);
+                out.push('\n');
+            }
+            for pane in &content.canvas {
+                out.push_str(&pane.title);
+                out.push('\n');
+            }
+        }
+        for t in self.terminals.values() {
+            out.push_str(&t.view.read(cx).visible_text());
+            out.push('\n');
+        }
+        out
+    }
+
+    /// Pane ids with a mounted terminal on the shown canvas — the
+    /// parity host's `enumerate "pane"` answer. Ids come from the
+    /// content model (never guessed from the terminal key, whose
+    /// `machine:pane_id` split is ambiguous when pane ids contain ':').
+    pub fn parity_pane_ids(&self) -> Vec<String> {
+        let Some(content) = &self.model.content else {
+            return Vec::new();
+        };
+        content
+            .canvas
+            .iter()
+            .filter(|p| {
+                self.terminals
+                    .contains_key(&terminal_key(&content.machine, &p.pane_id))
+            })
+            .map(|p| p.pane_id.clone())
+            .collect()
+    }
+
+    /// Diagnostic JSON for the parity host's `state.debug` observe —
+    /// mounted-terminal count plus per-canvas-pane eligibility, so a
+    /// "no mounted terminal" failure shows *why* (issue #705).
+    pub fn parity_debug(&self) -> serde_json::Value {
+        let (summary, machine_errors) = match &self.data {
+            DataSource::Live(b) => {
+                let m = self
+                    .model
+                    .content_machine
+                    .as_deref()
+                    .or(Some(self.selected_machine.as_str()))
+                    .unwrap_or("");
+                (b.is_summary(m), b.machine_errors.clone())
+            }
+            DataSource::Fixture(_) => (false, Default::default()),
+        };
+        let canvas = self
+            .model
+            .content
+            .as_ref()
+            .map(|c| {
+                c.canvas
+                    .iter()
+                    .map(|p| {
+                        serde_json::json!({
+                            "pane_id": p.pane_id,
+                            "terminal_state": format!("{:?}", p.terminal_state),
+                            "terminal_id": p.terminal_id,
+                            "closed": p.closed,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        serde_json::json!({
+            "terminals": self.terminals.len(),
+            "summary": summary,
+            "machine_errors": machine_errors,
+            "canvas": canvas,
+        })
+    }
+
+    /// One mounted terminal's rendered text by pane id — the parity
+    /// host's `terminal.text` observe. `None` when no surface is
+    /// mounted for the pane.
+    pub fn parity_terminal_text(&self, pane_id: &str, cx: &App) -> Option<String> {
+        let suffix = format!(":{pane_id}");
+        let key = self
+            .terminals
+            .keys()
+            .find(|k| k.as_str() == pane_id || k.ends_with(&suffix))
+            .cloned()?;
+        let t = self.terminals.get(&key)?;
+        Some(t.view.read(cx).visible_text())
+    }
+
     /// Active settings section.
     pub fn settings_section(&self) -> SettingsSection {
         self.settings_section
@@ -594,6 +824,23 @@ impl AppView {
         }
         if changed || rpc_index_changed {
             self.rebuild_model();
+        }
+        // Declare the detail machine once per selection — TS
+        // `useMachineSelection` parity (issue #705). Without it the hub
+        // leaves every session, `local` included, in summary detail and
+        // no terminal ever mounts. User-driven `machine_select` paths
+        // (`select_machine`, cross-machine `select_workspace`) update
+        // `declared_machine` too, so this only fires for selections the
+        // view made without an explicit frame.
+        if let DataSource::Live(bridge) = &self.data {
+            if self.declared_machine.as_deref() != Some(self.selected_machine.as_str()) {
+                let machine = self.selected_machine.clone();
+                let _ = bridge.send_client_frame(serde_json::json!({
+                    "type": "machine_select",
+                    "machine": machine,
+                }));
+                self.declared_machine = Some(machine);
+            }
         }
         // Terminal-direction frames (attach data, mouse capture, scroll
         // reports) are model-irrelevant but still need a view pass so
@@ -1462,6 +1709,13 @@ impl AppView {
         if let DataSource::Live(bridge) = &self.data {
             bridge.select_workspace(&machine, &workspace_id, &prev_machine);
         }
+        // `select_workspace` issues `machine_select` only when crossing
+        // machines — record the declaration only then, or the poll
+        // declaration would be suppressed without a frame ever sent
+        // (issue #705).
+        if machine != prev_machine {
+            self.declared_machine = Some(machine.clone());
+        }
         self.rebuild_model();
         cx.notify();
     }
@@ -1478,7 +1732,8 @@ impl AppView {
                 "machine": machine,
             }));
         }
-        self.selected_machine = machine;
+        self.selected_machine = machine.clone();
+        self.declared_machine = Some(machine);
         self.selected_workspace = None;
         self.rebuild_model();
         cx.notify();

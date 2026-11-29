@@ -66,6 +66,7 @@ import {
   type Side,
   type WorkflowReport,
 } from "./lib/workflow.ts";
+import { startNativeHost, type NativeHost } from "./lib/native.ts";
 import {
   seedWorkflowFixture,
   workflowTasks,
@@ -904,9 +905,11 @@ export async function workflowPhase(opts: {
   session: string;
   cdpPort?: number | undefined;
   fixture?: WorkflowFixture | undefined;
+  /** Path to the herdr-parity-host binary (native leg only). */
+  nativeBin?: string | undefined;
 }): Promise<PhaseResult> {
   const tmpDir = join("/tmp", `parity-workflow-${opts.side}`);
-  const drivers: { tui?: TuiDriver; gui?: CdpClient } = {};
+  const drivers: { tui?: TuiDriver; gui?: CdpClient; native?: NativeHost } = {};
 
   // The fixture is seeded before the client attaches. For the GUI leg
   // the app is already running (the wrapper started it), so the
@@ -929,6 +932,36 @@ export async function workflowPhase(opts: {
         await sleep(3000);
         return;
       }
+      if (opts.side === "native") {
+        // The product host mounts AppView::live over the isolated
+        // herdr session — the wrapper exports HERDR_SOCKET /
+        // XDG_STATE_HOME / HERDR_T3_CONFIG_DIR and they pass through
+        // the spawn env unchanged.
+        const bin =
+          opts.nativeBin ??
+          process.env.HERDR_PARITY_HOST_BIN ??
+          join(import.meta.dir, "..", "..", "target", "debug", "herdr-parity-host");
+        drivers.native = await startNativeHost({ binPath: bin });
+        // The bridge connect runs on a hub worker thread and needs
+        // real wall-clock time — `run_until_parked` does not advance
+        // it. Wait until the first snapshot lands (the sidebar's
+        // workspace rows are the honest readiness signal: an empty
+        // list means the client has not connected yet).
+        const readyBy = Date.now() + 30_000;
+        for (;;) {
+          const r = await drivers.native.call("observe", { assert: "state.workspaces" });
+          const rows = r.ok ? (r.value as unknown[]) : [];
+          if (rows.length > 0) break;
+          if (Date.now() > readyBy) {
+            throw new Error("the native client never connected to the herdr session");
+          }
+          await sleep(500);
+        }
+        // Attach streams + terminal mounts trail the first snapshot by
+        // a beat — the first observe/act pumps anyway.
+        await sleep(1500);
+        return;
+      }
       if (!opts.cdpPort) throw new Error("the gui leg needs a CDP port");
       // The call budget is generous on purpose: a loaded host delays
       // the renderer's answers, and the task deadline is what bounds
@@ -939,6 +972,7 @@ export async function workflowPhase(opts: {
     async stop(ctx) {
       await ctx.tui?.quit();
       await ctx.gui?.close();
+      await ctx.native?.close();
     },
   });
 
@@ -1414,7 +1448,15 @@ async function main(): Promise<number> {
         ? (JSON.parse(await Bun.file(fixturePath).text()) as WorkflowFixture)
         : undefined;
       const port = Number(opts["cdp-port"] ?? process.env.CDP_PORT ?? "0");
-      phases.push(await workflowPhase({ side, session, cdpPort: port || undefined, fixture }));
+      phases.push(
+        await workflowPhase({
+          side,
+          session,
+          cdpPort: port || undefined,
+          fixture,
+          nativeBin: opts["native-bin"] ?? process.env.HERDR_PARITY_HOST_BIN,
+        }),
+      );
       break;
     }
     case "baseline": {

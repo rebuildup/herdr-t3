@@ -1,0 +1,11 @@
+[package]
+name = "herdr-parity-host"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+gpui = { version = "0.2.2", features = ["test-support"] }
+herdr-ui = { path = "../herdr-ui" }
+serde_json = "1"

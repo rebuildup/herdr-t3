@@ -1,9 +1,11 @@
 /**
- * Native (gpui) client for the comparison corpus (issue #640).
+ * Native (gpui) client for the comparison corpus (issue #640, #705).
  *
  * The corpus speaks the client-agnostic surface (`ComparisonClient` in
  * `client.ts`); this module is the native implementation of it, speaking a
- * JSON-lines protocol to the **product** host (`crates/herdr-ui`'s binary).
+ * JSON-lines protocol to the **product** host — `herdr-parity-host`,
+ * which mounts the real `AppView::live` (BridgeHost → SessionHub →
+ * attach → TerminalView) under a test context.
  *
  * The protocol is the one the UI conformance harness already uses
  * (`harness/ui/adapters/gpui.ts`), so the framing is shared:
@@ -19,6 +21,7 @@
  *   observe "state.agents"          → [{id, label, state}]
  *   act     "select" "workspace.item" {id}          → select a workspace
  *   act     "select" "terminal.pane" {id}           → focus a pane
+ *   act     "scroll" "terminal.pane" {id, rows}     → scroll into scrollback
  *   act     "expand" "agent.shelf"   {name}          → expand an agent shelf
  *   act     "input.text"             {text}          → type into the focused surface
  *   act     "input.key"              {key}           → press a key
@@ -40,7 +43,7 @@ interface NativeReply {
 }
 
 export interface NativeClientOptions {
-  /** The product host binary (the `herdr-ui` binary). */
+  /** The product host binary (`herdr-parity-host`). */
   binPath: string;
   /** Extra arguments for the host. */
   args?: string[];
@@ -56,10 +59,24 @@ export interface NativeHost {
   ): Promise<NativeReply>;
   /** Stop the host. */
   close(): Promise<void>;
+  /**
+   * Kill the host process and spawn a fresh one — the client-restart
+   * leg of the corpus. The product state lives in the herdr server,
+   * so a respawned host must re-attach and see the same session.
+   */
+  restart(): Promise<void>;
 }
 
-/** Spawn the product host and speak the JSON-lines protocol with it. */
-export async function startNativeHost(opts: NativeClientOptions): Promise<NativeHost> {
+interface NativeSession {
+  call(
+    cmd: "act" | "observe" | "setup" | "shutdown",
+    extra: Record<string, unknown>,
+  ): Promise<NativeReply>;
+  close(): Promise<void>;
+}
+
+/** Spawn one host process and speak the JSON-lines protocol with it. */
+async function connect(opts: NativeClientOptions): Promise<NativeSession> {
   const proc: Subprocess = spawn([opts.binPath, ...(opts.args ?? [])], {
     stdin: "pipe",
     stdout: "pipe",
@@ -101,7 +118,10 @@ export async function startNativeHost(opts: NativeClientOptions): Promise<Native
     pending.clear();
   })();
 
-  const call = (cmd: NativeReply extends never ? never : "act" | "observe" | "setup" | "shutdown", extra: Record<string, unknown>): Promise<NativeReply> => {
+  const call = (
+    cmd: "act" | "observe" | "setup" | "shutdown",
+    extra: Record<string, unknown>,
+  ): Promise<NativeReply> => {
     if (closed) return Promise.resolve({ id: -1, ok: false, error: "host closed" });
     const id = nextId++;
     return new Promise((resolve) => {
@@ -120,6 +140,19 @@ export async function startNativeHost(opts: NativeClientOptions): Promise<Native
       } catch {
         /* already gone */
       }
+    },
+  };
+}
+
+/** Spawn the product host and speak the JSON-lines protocol with it. */
+export async function startNativeHost(opts: NativeClientOptions): Promise<NativeHost> {
+  let session = await connect(opts);
+  return {
+    call: (cmd, extra) => session.call(cmd, extra),
+    close: () => session.close(),
+    async restart() {
+      await session.close();
+      session = await connect(opts);
     },
   };
 }
@@ -171,16 +204,38 @@ export function createNativeClient(host: NativeHost): ComparisonClient {
     },
     async focusPane(paneId: string, workspaceLabel?: string): Promise<void> {
       if (workspaceLabel) {
-        await act("select", "workspace.item", { label: workspaceLabel });
+        // The product renders one workspace at a time and keys rows by
+        // id — resolve the label the way selectWorkspace does.
+        const rows = (await observe("state.workspaces")) as {
+          machine?: string;
+          workspace_id: string;
+          title?: string;
+        }[];
+        const row = rows.find((r) => r.title === workspaceLabel);
+        if (row) {
+          await act("select", "workspace.item", {
+            id: row.workspace_id,
+            machine: row.machine,
+          });
+        }
       }
       const ok = await act("select", "terminal.pane", { id: paneId });
       if (!ok) throw new Error(`the native client could not focus the pane ${paneId}`);
     },
     async sendText(text: string): Promise<void> {
-      await act("input.text", "terminal.pane", { text });
+      // Text/key delivery is core product behaviour, not an optional
+      // affordance — a host that refuses it is a real failure, so the
+      // error propagates instead of degrading silently.
+      const ok = await act("input.text", "terminal.pane", { text });
+      if (!ok) throw new Error("the native client could not deliver text to the focused pane");
     },
     async pressKey(key: string): Promise<void> {
-      await act("input.key", "terminal.pane", { key });
+      const ok = await act("input.key", "terminal.pane", { key });
+      if (!ok) throw new Error(`the native client could not deliver the key ${key}`);
+    },
+    async scrollUp(paneId: string, rows = 10): Promise<void> {
+      const ok = await act("scroll", "terminal.pane", { id: paneId, rows });
+      if (!ok) throw new Error(`the native client could not scroll pane ${paneId}`);
     },
   };
 }

@@ -2,7 +2,7 @@
   "format": "hoxay/tui-parity-baseline",
   "version": 1,
   "corpus": "quality/tui-parity/tasks.ts",
-  "updatedAt": "2026-11-29T00:18:30.071Z",
+  "updatedAt": "2026-11-29T11:31:39.320Z",
   "tasks": [
     {
       "id": "agents.blocked.prompt",
@@ -19,6 +19,12 @@
           "verdict": "pass",
           "measuredAt": "2026-11-29T00:18:30.063Z",
           "gitSha": "4db5ece86eef4132223755c4c09869de6593ee94"
+        },
+        "native": {
+          "verdict": "fail",
+          "measuredAt": "2026-11-29T11:31:39.320Z",
+          "gitSha": "24511b2d5dd2086a47bbb3b9f4ce8247bc6fbff3",
+          "note": "no agent is waiting for an answer"
         }
       }
     },
@@ -36,6 +42,12 @@
           "verdict": "pass",
           "measuredAt": "2026-11-29T00:18:30.063Z",
           "gitSha": "4db5ece86eef4132223755c4c09869de6593ee94"
+        },
+        "native": {
+          "verdict": "fail",
+          "measuredAt": "2026-11-29T11:31:39.320Z",
+          "gitSha": "24511b2d5dd2086a47bbb3b9f4ce8247bc6fbff3",
+          "note": "agents not visible in the client: gamma-rc97s"
         }
       }
     },
@@ -53,6 +65,11 @@
           "verdict": "pass",
           "measuredAt": "2026-11-29T00:18:30.063Z",
           "gitSha": "4db5ece86eef4132223755c4c09869de6593ee94"
+        },
+        "native": {
+          "verdict": "pass",
+          "measuredAt": "2026-11-29T11:31:39.320Z",
+          "gitSha": "24511b2d5dd2086a47bbb3b9f4ce8247bc6fbff3"
         }
       }
     },
@@ -70,6 +87,11 @@
           "verdict": "pass",
           "measuredAt": "2026-11-29T00:18:30.055Z",
           "gitSha": "4db5ece86eef4132223755c4c09869de6593ee94"
+        },
+        "native": {
+          "verdict": "pass",
+          "measuredAt": "2026-11-29T11:31:39.320Z",
+          "gitSha": "24511b2d5dd2086a47bbb3b9f4ce8247bc6fbff3"
         }
       }
     },
@@ -88,6 +110,11 @@
           "measuredAt": "2026-11-29T00:18:30.063Z",
           "gitSha": "4db5ece86eef4132223755c4c09869de6593ee94",
           "note": "terminal.scrollback.read.act: deadline of 30000ms exceeded"
+        },
+        "native": {
+          "verdict": "pass",
+          "measuredAt": "2026-11-29T11:31:39.320Z",
+          "gitSha": "24511b2d5dd2086a47bbb3b9f4ce8247bc6fbff3"
         }
       }
     },
@@ -105,6 +132,11 @@
           "verdict": "pass",
           "measuredAt": "2026-11-29T00:18:30.063Z",
           "gitSha": "4db5ece86eef4132223755c4c09869de6593ee94"
+        },
+        "native": {
+          "verdict": "pass",
+          "measuredAt": "2026-11-29T11:31:39.320Z",
+          "gitSha": "24511b2d5dd2086a47bbb3b9f4ce8247bc6fbff3"
         }
       }
     }

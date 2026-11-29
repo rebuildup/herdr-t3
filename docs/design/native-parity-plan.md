@@ -199,13 +199,22 @@ Electron 実装には一切触らない。
    `native` キーを記録する。差分は **native 実装側** の作業として issue 化する
 4. **残存項目の native 解決** — #638 / #684 を native 側で閉じていく
 
-## 8. 現状 (v0.8.0 公開時点)
+## 8. 現状 (issue #705 実施後)
 
 - native の **UI conformance** (意味論契約) は release baseline で 4/4 PASS
   (`harness/ui/evidence/gpui/`, `bun harness/ui/run.ts --adapter gpui`)
-- native の **実用性 corpus** (6 tasks) は未測定 — 上記 1〜3 が要る。GUI 脚の
-  task は既に client 抽象の上にあるので、native 実装を足すだけで同じ task が
-  走る
+- native の **実用性 corpus** (6 tasks) に **native 脚を追加済み**
+  (issue #705): `crates/herdr-parity-host` が `AppView::live` を
+  `TestAppContext` で mount し、`quality/tui-parity/native.sh` +
+  `run.ts workflow --side native` で実測。baseline.json の `native`
+  キーに記録済み。初回実測は 4/6 PASS — `agents.visibility` は
+  GPUI shell が agent 名を描画しない製品 gap、`agents.blocked.prompt`
+  は fixture の環境制約 (回答待ち agent 不在) で、いずれも正直な
+  FAIL として残る (docs/design/tui-parity.md §9.6)。
+- この脚の整備で **製品側の実 bug を 1 件修正**: `AppView` が
+  `machine_select` を起動時に宣言せず local session が summary
+  detail に留まり端末が mount されなかった (TS `useMachineSelection`
+  相当の欠落)。
 - 移行の gate は `bun scripts/check-migration-readiness.ts` (現状
   `READY-PENDING-RC`)、UI conformance は両 adapter それぞれの PASS evidence を
   要求する (`scripts/check-ui-scenarios.ts`)
