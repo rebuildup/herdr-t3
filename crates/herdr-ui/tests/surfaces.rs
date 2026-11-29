@@ -254,6 +254,105 @@ fn confirm_close_workspace_dialog_flow() {
     view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
 }
 
+/// Issue #753: settings search — `/` (or a click) activates the nav
+/// search field, typing filters the section nav and lists
+/// `SETTING_SEARCH` row results, a result click jumps to its section,
+/// the clear button restores the nav, and Escape clears-then-closes.
+#[test]
+fn settings_search_filters_and_jumps() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    click_selector(vcx, "palette.action.settings");
+    redraw(vcx);
+
+    // All six sections + the search field render before any query.
+    for label in [
+        "general",
+        "appearance",
+        "connections",
+        "terminal",
+        "diagnostics",
+        "about",
+    ] {
+        assert!(
+            vcx.debug_bounds(sel(&format!("settings.nav.{label}")))
+                .is_some(),
+            "missing settings.nav.{label}"
+        );
+    }
+    assert!(vcx.debug_bounds(sel("settings.search")).is_some());
+
+    // `/` activates the field; typing extends the query.
+    vcx.simulate_keystrokes("/");
+    redraw(vcx);
+    vcx.simulate_input("font");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.settings_query(), "font");
+        // "font" matches no section label → the nav sections hide;
+        // the SETTING_SEARCH rows for Font/Font size surface instead.
+        // (`debug_bounds` accumulates across frames in gpui 0.2.2, so
+        // filtered-out rows can't be asserted absent — the view-state
+        // accessors carry that half of the contract.)
+        assert!(v.settings_nav_sections().is_empty());
+        assert_eq!(
+            v.settings_search_anchors(),
+            vec!["setting-font", "setting-font-size"]
+        );
+    });
+    // First-paint bounds still prove the result rows rendered: these
+    // selectors never existed before this query.
+    assert!(vcx
+        .debug_bounds(sel("settings.search.result.setting-font"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("settings.search.result.setting-font-size"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("settings.search.result.setting-scrollback"))
+        .is_none());
+
+    // A result click jumps to its section; the query persists (the
+    // TS modal keeps `query` across `navigate`).
+    click_selector(vcx, "settings.search.result.setting-font-size");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.settings_section(), SettingsSection::Terminal);
+        assert_eq!(v.settings_query(), "font");
+    });
+    assert!(vcx
+        .debug_bounds(sel("settings.row.setting-font-size"))
+        .is_some());
+
+    // The clear button empties the query and restores the full nav.
+    click_selector(vcx, "settings.search.clear");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.settings_query(), "");
+        assert_eq!(v.settings_nav_sections(), SettingsSection::ALL.to_vec());
+        assert!(v.settings_search_anchors().is_empty());
+    });
+
+    // Escape while the search owns keys clears + releases the field;
+    // the next Escape closes the modal.
+    vcx.simulate_keystrokes("/");
+    vcx.simulate_input("abc");
+    redraw(vcx);
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.settings_open());
+        assert_eq!(v.settings_query(), "");
+    });
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert!(!v.settings_open()));
+}
+
 #[test]
 fn rename_dialog_submit_and_cancel() {
     let mut cx = TestAppContext::single();

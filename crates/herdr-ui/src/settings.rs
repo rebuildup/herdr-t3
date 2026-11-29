@@ -262,6 +262,177 @@ impl SettingsSection {
     }
 }
 
+/* ------------------------- settings search (#753) ---------------------- */
+
+/// One `SETTING_SEARCH` index row — the TS constant in
+/// `src/shell/SettingsModal.tsx`, adapted to the rows the GPUI modal
+/// actually renders. `anchor` keeps the TS `setting-*` vocabulary;
+/// the GPUI host has no scroll-to-anchor, so a result click switches
+/// `settings_section` — the `navigate(settingsHash)` half of the TS
+/// `openSetting`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettingSearchEntry {
+    pub anchor: &'static str,
+    pub label: &'static str,
+    pub section: SettingsSection,
+    pub terms: &'static str,
+}
+
+/// `SETTING_SEARCH` — every searchable row in the GPUI settings
+/// modal. Anchors mirror the TS ids where the same row exists;
+/// GPUI-only rows (Terminal engine in Diagnostics/About, Design
+/// system) get their own entries, and TS-only rows (Ghostty-engine
+/// WASM probe, motion-visibility gate, background image) are absent
+/// because the GPUI surface does not render them.
+pub const SETTING_SEARCH: &[SettingSearchEntry] = &[
+    SettingSearchEntry {
+        anchor: "setting-launch-at-login",
+        label: "Launch at login",
+        section: SettingsSection::General,
+        terms: "startup boot open at login",
+    },
+    SettingSearchEntry {
+        anchor: "setting-confirm-close",
+        label: "Confirm before closing workspace",
+        section: SettingsSection::General,
+        terms: "close ask confirm panes",
+    },
+    SettingSearchEntry {
+        anchor: "setting-notification-position",
+        label: "Notification position",
+        section: SettingsSection::General,
+        terms: "toast notice corner position top right bottom left center",
+    },
+    SettingSearchEntry {
+        anchor: "setting-theme-mode",
+        label: "Theme",
+        section: SettingsSection::Appearance,
+        terms: "theme mode light dark system color scheme appearance",
+    },
+    SettingSearchEntry {
+        anchor: "setting-ghostty-sync",
+        label: "Ghostty theme sync",
+        section: SettingsSection::Appearance,
+        terms: "ghostty terminal colors palette sync",
+    },
+    SettingSearchEntry {
+        anchor: "setting-add-machine",
+        label: "Add machine",
+        section: SettingsSection::Connections,
+        terms: "ssh remote endpoint add machine",
+    },
+    SettingSearchEntry {
+        anchor: "setting-font",
+        label: "Font",
+        section: SettingsSection::Terminal,
+        terms: "family monospace typeface",
+    },
+    SettingSearchEntry {
+        anchor: "setting-font-size",
+        label: "Font size",
+        section: SettingsSection::Terminal,
+        terms: "px size terminal",
+    },
+    SettingSearchEntry {
+        anchor: "setting-line-height",
+        label: "Line height",
+        section: SettingsSection::Terminal,
+        terms: "spacing rows height",
+    },
+    SettingSearchEntry {
+        anchor: "setting-scrollback",
+        label: "Scrollback lines",
+        section: SettingsSection::Terminal,
+        terms: "history buffer scroll",
+    },
+    SettingSearchEntry {
+        anchor: "setting-copy-on-select",
+        label: "Copy on select",
+        section: SettingsSection::Terminal,
+        terms: "selection clipboard copy automatic",
+    },
+    SettingSearchEntry {
+        anchor: "setting-bridge",
+        label: "Bridge",
+        section: SettingsSection::Diagnostics,
+        terms: "rpc connection websocket status",
+    },
+    SettingSearchEntry {
+        anchor: "setting-herdr",
+        label: "Herdr",
+        section: SettingsSection::Diagnostics,
+        terms: "version protocol socket reachable",
+    },
+    SettingSearchEntry {
+        anchor: "setting-engine",
+        label: "Terminal engine",
+        section: SettingsSection::Diagnostics,
+        terms: "libghostty native engine terminal core",
+    },
+    SettingSearchEntry {
+        anchor: "setting-app-version",
+        label: "App version",
+        section: SettingsSection::Diagnostics,
+        terms: "build version commit",
+    },
+    SettingSearchEntry {
+        anchor: "setting-about-app",
+        label: "herdr-t3",
+        section: SettingsSection::About,
+        terms: "version about application",
+    },
+    SettingSearchEntry {
+        anchor: "setting-design-system",
+        label: "Design system",
+        section: SettingsSection::About,
+        terms: "t3 code ui primitives tokens",
+    },
+    SettingSearchEntry {
+        anchor: "setting-terminal-engine",
+        label: "Terminal engine",
+        section: SettingsSection::About,
+        terms: "ghostty libghostty-vt terminal",
+    },
+    SettingSearchEntry {
+        anchor: "setting-license",
+        label: "License",
+        section: SettingsSection::About,
+        terms: "mit license notices",
+    },
+];
+
+/// `SETTING_SEARCH.filter(...)` — substring match (trimmed,
+/// lowercased) against label, terms, and the entry's section nav
+/// label, exactly like the TS predicate. A blank query yields no
+/// rows — the TS `searching` gate lives in the caller.
+pub fn setting_search_results(query: &str) -> Vec<&'static SettingSearchEntry> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    SETTING_SEARCH
+        .iter()
+        .filter(|r| {
+            r.label.to_lowercase().contains(&needle)
+                || r.terms.to_lowercase().contains(&needle)
+                || r.section.label().to_lowercase().contains(&needle)
+        })
+        .collect()
+}
+
+/// `visibleSections` — nav sections whose label contains the needle;
+/// a blank query keeps the full `SettingsSection::ALL` order.
+pub fn settings_sections_matching(query: &str) -> Vec<SettingsSection> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return SettingsSection::ALL.to_vec();
+    }
+    SettingsSection::ALL
+        .into_iter()
+        .filter(|s| s.label().to_lowercase().contains(&needle))
+        .collect()
+}
+
 /// Free-text settings fields the modal edits through the key handler —
 /// the DOM `<Input>` analogues. Only `FontFamily` is exposed by the
 /// TS settings modal; the copy-report patterns live in PaneCopyDialog
@@ -477,6 +648,61 @@ mod tests {
         assert_eq!(s.general, GENERAL_DEFAULTS);
         assert_eq!(s.terminal, TERMINAL_DEFAULTS);
         assert_eq!(s.notifications.position, NotificationPosition::BottomLeft);
+    }
+
+    #[test]
+    fn settings_search_blank_query_is_inactive() {
+        assert!(setting_search_results("").is_empty());
+        assert!(setting_search_results("   ").is_empty());
+        assert_eq!(
+            settings_sections_matching(""),
+            SettingsSection::ALL.to_vec()
+        );
+        assert_eq!(settings_sections_matching("  "), SettingsSection::ALL.to_vec());
+    }
+
+    #[test]
+    fn settings_search_matches_label_terms_and_section() {
+        // Label hits.
+        let anchors: Vec<&str> = setting_search_results("font")
+            .iter()
+            .map(|e| e.anchor)
+            .collect();
+        assert!(anchors.contains(&"setting-font"));
+        assert!(anchors.contains(&"setting-font-size"));
+        assert!(!anchors.contains(&"setting-scrollback"));
+        // Terms hit — "clipboard" only lives in copy-on-select terms.
+        let anchors: Vec<&str> = setting_search_results("clipboard")
+            .iter()
+            .map(|e| e.anchor)
+            .collect();
+        assert_eq!(anchors, vec!["setting-copy-on-select"]);
+        // Section-label hit — "about" surfaces every About row.
+        let about = setting_search_results("ABOUT");
+        assert!(!about.is_empty());
+        assert!(about.iter().all(|e| e.section == SettingsSection::About));
+        // Case-insensitive + trimmed.
+        assert_eq!(
+            setting_search_results("  ScRoLlBaCk ")
+                .iter()
+                .map(|e| e.anchor)
+                .collect::<Vec<_>>(),
+            vec!["setting-scrollback"]
+        );
+        assert!(setting_search_results("zzz-no-match").is_empty());
+    }
+
+    #[test]
+    fn settings_sections_filter_by_nav_label() {
+        assert_eq!(
+            settings_sections_matching("term"),
+            vec![SettingsSection::Terminal]
+        );
+        assert_eq!(
+            settings_sections_matching("connect"),
+            vec![SettingsSection::Connections]
+        );
+        assert!(settings_sections_matching("zzz").is_empty());
     }
 
     #[test]
