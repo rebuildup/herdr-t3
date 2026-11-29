@@ -16,11 +16,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     canvas, div, point, px, size, App, Bounds, ClipboardItem, Context, ElementInputHandler,
-    FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
-    ScrollDelta, ScrollWheelEvent, StatefulInteractiveElement, Styled, UTF16Selection, Window,
+    FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, ScrollDelta, ScrollWheelEvent, StatefulInteractiveElement, Styled, UTF16Selection,
+    Window,
 };
 use terminal_core::GhosttyPixels;
 use terminal_render::data_plane::HistoryFetch;
@@ -56,6 +58,17 @@ pub struct SurfaceHandlers {
     pub on_scroll_request: Option<Rc<dyn Fn(&'static str, u32)>>,
     pub on_scroll_viewport: Option<Rc<dyn Fn(u64)>>,
     pub on_history_fetch: Option<Rc<dyn Fn(&HistoryFetch)>>,
+    /// pointer cell probe for pane links (issue #751): `Some((col,row))`
+    /// in visible-viewport coordinates while the pointer is over the
+    /// grid, `None` when it leaves — the host debounces `Some` into
+    /// `pane.link.resolve` and clears regions on `None`.
+    pub on_link_probe: Option<Rc<dyn Fn(Option<(i64, i64)>)>>,
+    /// primary press inside a resolved link region — the host runs the
+    /// TS `onLinkPointerDown` tail: operator intent + `pane.focus`.
+    pub on_link_press: Option<Rc<dyn Fn(i64, i64)>>,
+    /// link press released on the same cell — the host sends
+    /// `pane.link.activate` (and opens the returned URL).
+    pub on_link_activate: Option<Rc<dyn Fn(i64, i64)>>,
 }
 
 /// Mount-time configuration.
@@ -307,6 +320,16 @@ impl TerminalView {
                     });
                 }
             }
+            SurfaceEvent::Action(HostAction::LinkPress { col, row }) => {
+                if let Some(cb) = &self.handlers.on_link_press {
+                    cb(*col, *row);
+                }
+            }
+            SurfaceEvent::Action(HostAction::LinkActivate { col, row }) => {
+                if let Some(cb) = &self.handlers.on_link_activate {
+                    cb(*col, *row);
+                }
+            }
             _ => {}
         }
         push_event_log(&mut self.events, &mut self.events_dropped, event);
@@ -497,6 +520,15 @@ impl TerminalView {
         )
     }
 
+    /// Viewport cell under a client point for the pane-link probe
+    /// (issue #751) — `None` outside the grid or before first measure.
+    fn link_probe_cell(&self, x: f64, y: f64) -> Option<(i64, i64)> {
+        let rect = self.surface_rect();
+        self.surface
+            .borrow()
+            .viewport_cell_at_client_point(x, y, rect)
+    }
+
     /// Monotonic ms clock for the selection-fx player — `Instant`-based
     /// so tests and the view share one implementation.
     fn now_ms() -> f64 {
@@ -596,13 +628,16 @@ impl Render for TerminalView {
         // The input-wait badge state (issue #686): the surface refreshes
         // it after every attach write / grid measure; the badge quotes
         // the program's own prompt verbatim like the TS host.
-        let (awaiting_prompt, badge_fg, badge_bg) = {
+        let (awaiting_prompt, badge_fg, badge_bg, link_hover) = {
             let s = self.surface.borrow();
             let colors = s.colors();
             (
                 s.awaiting_prompt().map(str::to_string),
                 colors.foreground.clone(),
                 colors.background.clone(),
+                // resolved pane link under the pointer → pointer cursor
+                // (the TS `.ghostty-surface.is-link` rule, issue #751)
+                s.link_hover_active(),
             )
         };
 
@@ -698,6 +733,9 @@ impl Render for TerminalView {
             .size_full()
             .track_focus(&self.focus_handle)
             .key_context("TerminalSurface")
+            // pointer cursor while a resolved pane link is hovered
+            // (issue #751 — the TS `.is-link` affordance)
+            .when(link_hover, |el| el.cursor_pointer())
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 // Pane-find chord (issue #750): the shell layer owns the
                 // find bar — swallow the keystroke so ⌃⇧F never reaches
@@ -813,7 +851,34 @@ impl Render for TerminalView {
                 let input = pointer_input(button, x, y, &event.modifiers, TerminalView::now_ms());
                 let rect = view.surface_rect();
                 view.run_op(|s| s.pointer_move(&input, rect), window, cx);
+                // pane-link hover probe (issue #751): the TS host's
+                // `pointermove` → debounced `pane.link.resolve`. Fires
+                // on every move — the host dedupes cells and debounces.
+                if let Some(cb) = view.handlers.on_link_probe.clone() {
+                    cb(view.link_probe_cell(x, y));
+                }
             }))
+            // a link press released outside the grid still ends the
+            // gesture — the cell lookup there yields `None`, so it can
+            // never activate (the TS `pointerup` sits on `window`)
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|view, event: &MouseUpEvent, window, cx| {
+                    if !view.surface.borrow().link_gesture_pending() {
+                        return;
+                    }
+                    let (x, y) = view.client_point(event.position);
+                    let input = pointer_input(
+                        dom_button(event.button),
+                        x,
+                        y,
+                        &event.modifiers,
+                        TerminalView::now_ms(),
+                    );
+                    let rect = view.surface_rect();
+                    view.run_op(|s| s.pointer_up(&input, rect), window, cx);
+                }),
+            )
             .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, window, cx| {
                 let (x, y) = view.client_point(event.position);
                 let (dx, dy) = match event.delta {
@@ -831,6 +896,19 @@ impl Render for TerminalView {
                 view.run_op(|s| s.wheel(&input, rect), window, cx);
             }))
             .child(canvas(prepaint, paint).size_full());
+
+        // pointer leaving the surface clears the link probe — the TS
+        // `pointerleave` → `clearLinkHover` (issue #751). The div is
+        // not stateful (no `.id()`), so the fluent `on_hover` is
+        // unavailable; the imperative `Interactivity` hook takes a
+        // plain closure — the probe callback is already an `Rc`.
+        if let Some(cb) = self.handlers.on_link_probe.clone() {
+            root.interactivity().on_hover(move |hovered, _window, _cx| {
+                if !*hovered {
+                    cb(None);
+                }
+            });
+        }
 
         // IME composition overlay — the TS `.ghostty-composition` div
         if let Some(text) = self.ime_view.text.clone() {

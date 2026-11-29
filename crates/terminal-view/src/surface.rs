@@ -414,6 +414,39 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         Ok(value)
     }
 
+    /// Typed viewport cell under a client point — the coordinate space
+    /// `pane.link.*` RPCs address (issue #751). Pure query, no effects.
+    pub fn viewport_cell_at_client_point(
+        &self,
+        client_x: f64,
+        client_y: f64,
+        rect: SurfaceRect,
+    ) -> Option<(i64, i64)> {
+        self.core.viewport_cell_at_client_point(client_x, client_y, rect)
+    }
+
+    /// Install `pane.link.resolve` regions — `[]` clears the hover
+    /// affordance (issue #751).
+    pub fn set_link_regions(
+        &mut self,
+        regions: Vec<terminal_surface::LinkRegion>,
+    ) -> Result<(), String> {
+        let r = self.core.set_link_regions(regions);
+        self.apply(r)
+    }
+
+    /// Whether resolved link regions are installed — drives the
+    /// pointer cursor (the TS `is-link` class).
+    pub fn link_hover_active(&self) -> bool {
+        self.core.link_hover_active()
+    }
+
+    /// A link press is mid-gesture — the view routes an
+    /// out-of-bounds release into `pointer_up` so it can end cleanly.
+    pub fn link_gesture_pending(&self) -> bool {
+        self.core.link_gesture_pending()
+    }
+
     /// Find matches of `needle`; an empty needle clears them. Returns
     /// the match count for the host's find bar (issue #750) — the core
     /// reports every match across screen + history, newest first, the

@@ -824,8 +824,14 @@ impl BridgeHost {
                     result: v.get("result").cloned(),
                     error: v.get("error").cloned(),
                 });
+                // Pane-link requests (`lnk-`, issue #751) are exempt for
+                // the same reason: a resolve/activate miss on a
+                // link-less pane or an older herdr is the designed inert
+                // fallback (the TS `.catch(() => {})`), not machine
+                // ill-health.
                 if v.get("ok").and_then(Value::as_bool) == Some(false)
                     && !id.starts_with(crate::plugins::PLUGIN_ID_PREFIX)
+                    && !id.starts_with(crate::pane_terminal::LINK_ID_PREFIX)
                 {
                     let msg = v
                         .pointer("/error/message")

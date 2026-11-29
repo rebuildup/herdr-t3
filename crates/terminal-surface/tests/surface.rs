@@ -819,3 +819,106 @@ fn focus_report_follows_mode_1004() {
         SurfaceEffect::Input { hex } if hex == "1b5b4f"
     )));
 }
+
+/* ---------------- issue #751: pane links ---------------------------- */
+
+use terminal_surface::LinkRegion;
+
+#[test]
+fn link_regions_install_and_clear_hover() {
+    let mut c = core(false, true, true);
+    measure(&mut c);
+    assert!(!c.link_hover_active());
+    c.set_link_regions(vec![LinkRegion {
+        row: 1,
+        start_col: 2,
+        end_col: 5,
+    }]);
+    assert!(c.link_hover_active());
+    c.set_link_regions(Vec::new());
+    assert!(!c.link_hover_active());
+}
+
+#[test]
+fn link_press_suppresses_gesture_and_release_activates() {
+    // The TS `onLinkPointerDown`/`onLinkPointerUp` pair: a primary
+    // press inside a resolved region emits LinkPress (focus + capture)
+    // and starts NO drag/selection/mouse report; release on the same
+    // viewport cell emits LinkActivate.
+    let mut c = core(false, true, true);
+    c.write(b"\x1b[?1000h\x1b[?1006h"); // mouse reporting on
+    measure(&mut c);
+    c.set_link_regions(vec![LinkRegion {
+        row: 1,
+        start_col: 2,
+        end_col: 5,
+    }]);
+
+    // cell (3,1) → client (35,30)
+    let down = c.pointer_down(&pointer(0, 35.0, 30.0, 1000.0), rect());
+    assert!(down.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::LinkPress { col: 3, row: 1 }
+    )));
+    assert!(!down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::RenderSetSelection { .. })));
+    assert!(!down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::MouseReport { .. })));
+    assert!(c.link_gesture_pending());
+
+    // motion mid-gesture is swallowed — no hover/drag output
+    let mv = c.pointer_move(&pointer(0, 45.0, 30.0, 1050.0), rect());
+    assert!(!mv
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::MouseReport { .. })));
+
+    // release on a different cell ends the gesture without activating
+    let up_far = c.pointer_up(&pointer(0, 75.0, 30.0, 1100.0), rect());
+    assert!(!up_far
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::LinkActivate { .. })));
+    assert!(!c.link_gesture_pending());
+
+    // press + release on the same cell activates
+    let down2 = c.pointer_down(&pointer(0, 35.0, 30.0, 2000.0), rect());
+    assert!(down2.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::LinkPress { col: 3, row: 1 }
+    )));
+    let up = c.pointer_up(&pointer(0, 35.0, 30.0, 2100.0), rect());
+    assert!(up.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::LinkActivate { col: 3, row: 1 }
+    )));
+    assert!(!c.link_gesture_pending());
+}
+
+#[test]
+fn link_press_outside_region_selects_normally() {
+    // A press outside every region keeps the ordinary selection/mouse
+    // path — links only intercept presses they cover.
+    let mut c = core(false, true, true);
+    measure(&mut c);
+    c.set_link_regions(vec![LinkRegion {
+        row: 1,
+        start_col: 2,
+        end_col: 5,
+    }]);
+    // cell (10,3) → client (105,70): outside the region
+    let down = c.pointer_down(&pointer(0, 105.0, 70.0, 1000.0), rect());
+    assert!(!down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::LinkPress { .. })));
+    assert!(down
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::RenderSetSelection { .. })));
+    assert!(!c.link_gesture_pending());
+}

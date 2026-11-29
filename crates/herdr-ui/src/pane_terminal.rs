@@ -298,6 +298,45 @@ impl PaneLink {
         }));
     }
 
+    /// `pane.focus` RPC — the link-press tail of the TS
+    /// `onLinkPointerDown` (issue #751): activating a link is an
+    /// explicit pane action, so the pane is focused first.
+    pub fn pane_focus(&self) {
+        self.send(json!({
+            "type": "rpc",
+            "id": format!("ui-focus-{}", herdr_ui_rpc_id()),
+            "method": "pane.focus",
+            "params": { "pane_id": self.pane_id },
+            "machine": self.machine,
+        }));
+    }
+
+    /// `pane.link.resolve` RPC with a caller-chosen id — the response
+    /// correlates back through `rpc_result` (issue #751). `col`/`row`
+    /// are visible-viewport cells (`viewport_row` on the wire).
+    pub fn pane_link_resolve(&self, id: &str, col: i64, row: i64) {
+        self.send(json!({
+            "type": "rpc",
+            "id": id,
+            "method": "pane.link.resolve",
+            "params": { "pane_id": self.pane_id, "col": col, "viewport_row": row },
+            "machine": self.machine,
+        }));
+    }
+
+    /// `pane.link.activate` RPC — the release-on-same-cell half of the
+    /// link gesture (issue #751); the `rpc_result` payload's `url` is
+    /// what the host opens in the OS browser.
+    pub fn pane_link_activate(&self, id: &str, col: i64, row: i64) {
+        self.send(json!({
+            "type": "rpc",
+            "id": id,
+            "method": "pane.link.activate",
+            "params": { "pane_id": self.pane_id, "col": col, "viewport_row": row },
+            "machine": self.machine,
+        }));
+    }
+
     /// Current writable state of the pane's attach slot — the egress
     /// `writable` probe. Fixture mounts report their fixture flag.
     pub fn writable(&self) -> bool {
@@ -317,10 +356,32 @@ impl PaneLink {
     }
 }
 
-fn herdr_ui_rpc_id() -> u64 {
+/// `rpc` id prefixes for the pane-link requests (issue #751). The
+/// umbrella `lnk-` prefix is what `BridgeHost` exempts from
+/// `machine_errors` — a resolve miss on a link-less pane or an older
+/// herdr without `pane.link.*` is the designed inert fallback, not
+/// machine ill-health (the TS `.catch(() => {})` parity).
+pub const LINK_ID_PREFIX: &str = "lnk-";
+pub const LINK_RESOLVE_PREFIX: &str = "lnk-res-";
+pub const LINK_ACTIVATE_PREFIX: &str = "lnk-act-";
+
+pub(crate) fn herdr_ui_rpc_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     N.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Debounce state for the `pane.link.resolve` hover probe (issue
+/// #751) — the TS `PaneTerminal.tsx` 120 ms timer: the cell under the
+/// pointer and when it was first seen. `sent` latches once the RPC is
+/// on the wire so a still pointer does not re-resolve every tick; a
+/// cell change or a `None` probe resets it.
+#[derive(Debug, Clone, Copy)]
+pub struct LinkProbe {
+    pub col: i64,
+    pub row: i64,
+    pub since: Instant,
+    pub sent: bool,
 }
 
 /// Mutable per-pane IO state shared between the view's event handlers
@@ -349,6 +410,12 @@ pub struct PaneIo {
     /// Diagnostics: history-page fetches the data plane asked for that
     /// could not be delivered (C3 has no v22 wire form).
     pub history_fetches_dropped: u64,
+    /// Pending `pane.link.resolve` hover probe (issue #751) — `None`
+    /// while the pointer is off the surface.
+    pub link_probe: Option<LinkProbe>,
+    /// Whether link regions are currently installed on the surface —
+    /// lets the sync pass skip redundant `set_link_regions` clears.
+    pub link_regions_active: bool,
 }
 
 impl PaneIo {
@@ -374,6 +441,31 @@ impl PaneIo {
             dead: None,
             bell_at: None,
             history_fetches_dropped: 0,
+            link_probe: None,
+            link_regions_active: false,
+        }
+    }
+
+    /// Record a pane-link hover probe (issue #751) — the
+    /// `on_link_probe` handler and the `inject_link_probe` test hook
+    /// share this. A repeat of the current cell keeps the running
+    /// debounce (the TS `link.cell` equality early-return); any other
+    /// cell restarts it; `None` (pointer leave) clears it.
+    pub fn set_link_probe(&mut self, cell: Option<(i64, i64)>) {
+        match cell {
+            Some((col, row))
+                if self
+                    .link_probe
+                    .is_some_and(|p| p.col == col && p.row == row) => {}
+            Some((col, row)) => {
+                self.link_probe = Some(LinkProbe {
+                    col,
+                    row,
+                    since: Instant::now(),
+                    sent: false,
+                });
+            }
+            None => self.link_probe = None,
         }
     }
 }
@@ -558,6 +650,35 @@ fn surface_handlers(io: &Rc<RefCell<PaneIo>>, link: &PaneLink) -> SurfaceHandler
         let io = Rc::clone(io);
         handlers.on_history_fetch = Some(Rc::new(move |_fetch| {
             io.borrow_mut().history_fetches_dropped += 1;
+        }));
+    }
+
+    // ---- pane links (issue #751): hover probe → debounced
+    // `pane.link.resolve` (the sync pass fires it), press → operator
+    // intent + `pane.focus`, release-on-cell → `pane.link.activate`.
+    {
+        let io = Rc::clone(io);
+        handlers.on_link_probe = Some(Rc::new(move |cell: Option<(i64, i64)>| {
+            io.borrow_mut().set_link_probe(cell);
+        }));
+    }
+    {
+        let link = link.clone();
+        handlers.on_link_press = Some(Rc::new(move |_col: i64, _row: i64| {
+            // TS `onLinkPointerDown`: activating a link is an explicit
+            // action on the pane — promote to operator, then focus
+            // (`intentRef.current?.()` + `pane.focus` rpc).
+            if let Some(hub) = &link.hub {
+                hub.operator_intent(&link.machine, &link.pane_id);
+            }
+            link.pane_focus();
+        }));
+    }
+    {
+        let link = link.clone();
+        handlers.on_link_activate = Some(Rc::new(move |col: i64, row: i64| {
+            let id = format!("{}{}", LINK_ACTIVATE_PREFIX, herdr_ui_rpc_id());
+            link.pane_link_activate(&id, col, row);
         }));
     }
 
