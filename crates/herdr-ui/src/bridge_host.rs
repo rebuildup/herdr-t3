@@ -59,6 +59,19 @@ pub struct RpcResultFrame {
     pub error: Option<Value>,
 }
 
+impl RpcResultFrame {
+    /// `error.code` on failure — the plugin-boundary vocabulary
+    /// (`plugin_*`, `machine_unavailable`, …) surfaces classify on.
+    pub fn error_code(&self) -> Option<&str> {
+        self.error.as_ref()?.get("code")?.as_str()
+    }
+
+    /// `error.message` on failure — rendered verbatim as detail.
+    pub fn error_message(&self) -> Option<&str> {
+        self.error.as_ref()?.get("message")?.as_str()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum TerminalInbound {
     /// `terminal_data` — attach-stream bytes for one pane.
@@ -272,6 +285,38 @@ impl BridgeHost {
         frame.insert("method".into(), json!(method));
         frame.insert("params".into(), params);
         frame.insert("machine".into(), json!(machine));
+        self.send_client_frame(Value::Object(frame))
+    }
+
+    /// `plugin_call` client frame (ADR-0011) — one plugin contract
+    /// command on `machine`; the result arrives as a correlated
+    /// `rpc_result` (the plugin's JSON document on success, a coded
+    /// `error` on failure). `args` maps to the frame's `args` array;
+    /// `timeout_ms` is omitted when `None`.
+    pub fn plugin_call(
+        &self,
+        machine: &str,
+        plugin: &str,
+        command: &str,
+        args: Vec<String>,
+        timeout_ms: Option<u64>,
+        id: &str,
+    ) -> Result<(), String> {
+        let mut frame = Map::new();
+        frame.insert("type".into(), json!("plugin_call"));
+        frame.insert("id".into(), json!(id));
+        frame.insert("machine".into(), json!(machine));
+        frame.insert("plugin".into(), json!(plugin));
+        frame.insert("command".into(), json!(command));
+        if !args.is_empty() {
+            frame.insert(
+                "args".into(),
+                Value::Array(args.into_iter().map(Value::String).collect()),
+            );
+        }
+        if let Some(ms) = timeout_ms {
+            frame.insert("timeout_ms".into(), json!(ms));
+        }
         self.send_client_frame(Value::Object(frame))
     }
 

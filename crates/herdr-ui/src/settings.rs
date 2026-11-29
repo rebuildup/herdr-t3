@@ -17,11 +17,11 @@
 //! boolean, strings are length-bounded, and `lineHeight: null` means
 //! "measure the font's own line height".
 //!
-//! Persistence boundary: B7 owns the Rust-side schema and storage
-//! (`settings-persistence@1` — "Rust side owns schema"). Until that
-//! lands, [`AppSettings`] lives in memory on the view — the same
-//! in-memory posture `palette::AppearanceMode` already documents for
-//! the appearance override. Nothing here writes to disk.
+//! Persistence: `persist.rs` (B7, `settings-persistence@1`) owns the
+//! Rust-side schema and storage — it serializes these sections under
+//! the same keys the TS store owns and reloads them tolerantly on
+//! launch. Fixture/test mounts keep [`AppSettings`] in memory only;
+//! nothing here writes to disk directly.
 
 use serde_json::{Map, Value};
 

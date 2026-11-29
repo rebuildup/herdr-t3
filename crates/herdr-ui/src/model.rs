@@ -99,6 +99,13 @@ pub struct MachineModel {
     pub tone: StatusTone,
     /// Whether a session snapshot has been delivered for this machine.
     pub has_snapshot: bool,
+    /// Registry fields the settings Connections row + machine dialog
+    /// render (`machine.target`/`session`/`detail`/`version` in the TS
+    /// `MachineRow`/`MachineDialog`).
+    pub target: Option<String>,
+    pub session: Option<String>,
+    pub detail: Option<String>,
+    pub version: Option<String>,
     /// Last bridge-reported error for this machine, if any.
     pub error: Option<String>,
     /// Whether this is the machine the hub routes unqualified frames to.
@@ -179,6 +186,10 @@ pub struct CanvasPane {
     /// takeover only for `attached client` closes, mirroring the TS
     /// `PaneTerminal` banner (issue #644).
     pub closed_reason: Option<String>,
+    /// The source `PaneInfo` — the dialog suite (details/message/copy/
+    /// git) consumes the same fields the TS `findPane` lookup hands to
+    /// `PaneInfo`-typed props (issue #667).
+    pub info: PaneInfo,
 }
 
 /// The selected workspace's content: breadcrumb + tab strip + canvas.
@@ -320,6 +331,7 @@ fn canvas_panes(
                 terminal_state: pane_terminal_state(cp.pane),
                 closed: closed.contains_key(&pane_id),
                 closed_reason: closed.get(&pane_id).cloned(),
+                info: cp.pane.clone(),
             }
         })
         .collect()
@@ -423,6 +435,10 @@ pub fn build_shell_model(
             status: status.clone(),
             tone: status_tone(m.status.as_deref()),
             has_snapshot: snapshot.is_some(),
+            target: m.target.clone(),
+            session: m.session.clone(),
+            detail: m.detail.clone(),
+            version: m.version.clone(),
             error: machine_errors.get(&id).cloned(),
             is_local: id == "local",
         };

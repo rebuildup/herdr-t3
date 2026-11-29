@@ -1,0 +1,254 @@
+//! B7 UI-state persistence — port of the renderer-side half of
+//! `settings-persistence@1`
+//! (`docs/migration/contracts/settings-persistence.md`, issue #667).
+//!
+//! The TS store keeps three `localStorage` keys plus the appearance
+//! mode from `src/lib/theme.ts`; the Rust host keeps the same keys in
+//! one JSON document under the profile-scoped config dir:
+//!
+//! - `herdr-t3:appearance` — `"system" | "light" | "dark"` (TS also
+//!   knows `"ghostty"`; the GPUI host has no Ghostty theme sync — the
+//!   settings modal already renders that row as unavailable — so a
+//!   foreign `"ghostty"` value parses back to `System`, the same
+//!   fallback an unknown value gets).
+//! - `herdr-t3:settings:terminal` / `:general` / `:notifications` —
+//!   the exact JSON shapes `settings.rs` already parses/serializes
+//!   (`terminal_settings_json` etc.), so the on-disk values are
+//!   byte-compatible with what the TS `set*Settings` writers produce.
+//!
+//! Contract rules honored:
+//! - one typed store per section, one key each — no second source of
+//!   truth;
+//! - missing/corrupt JSON falls back per-field to defaults via
+//!   `settings::parse_all` (never a crash, never a partial write
+//!   presented as saved);
+//! - profile-scoped dir: `HERDR_T3_CONFIG_DIR` overrides (tests/dev),
+//!   otherwise the platform config location for `herdr-t3`;
+//! - storage unavailable → `config_dir()` returns `None` and the view
+//!   stays in-memory, exactly the TS private-mode posture.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::palette::AppearanceMode;
+use crate::settings::{self, AppSettings};
+
+/// The TS `localStorage` key for the appearance mode (`src/lib/theme.ts`).
+pub const APPEARANCE_KEY: &str = "herdr-t3:appearance";
+/// File name inside the profile config dir.
+pub const STATE_FILE: &str = "ui-state.json";
+/// Env override for the profile dir — tests and dev builds redirect
+/// persistence without touching the real profile (the `userData`
+/// `herdr-t3-dev` analogue).
+pub const CONFIG_DIR_ENV: &str = "HERDR_T3_CONFIG_DIR";
+
+/// Everything the GPUI host persists across restarts — the B7 scope of
+/// this ticket. Machines/connections stay herdr-owned (`machine_*`
+/// frames); drafts stay in-memory by design.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiState {
+    pub appearance: AppearanceMode,
+    pub settings: AppSettings,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        UiState {
+            appearance: AppearanceMode::System,
+            settings: AppSettings::default(),
+        }
+    }
+}
+
+impl UiState {
+    /// Serialize to the flat key→value document — the same shape a
+    /// `localStorage` dump would have, so the file stays readable and
+    /// forward-compatible with the TS writers' JSON values.
+    pub fn to_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert(
+            APPEARANCE_KEY.to_string(),
+            Value::String(self.appearance.as_storage().to_string()),
+        );
+        for (key, value) in [
+            (settings::TERMINAL_KEY, settings::terminal_settings_json(&self.settings.terminal)),
+            (settings::GENERAL_KEY, settings::general_settings_json(&self.settings.general)),
+            (
+                settings::NOTIFICATIONS_KEY,
+                settings::notifications_settings_json(&self.settings.notifications),
+            ),
+        ] {
+            map.insert(key.to_string(), value);
+        }
+        Value::Object(map)
+    }
+
+    /// Tolerant load: non-object top level, missing keys and corrupt
+    /// values all fall back per-field via `settings::parse_all` and
+    /// `AppearanceMode::from_storage` — the contract's "reads tolerate
+    /// missing/corrupt JSON by falling back to defaults" rule.
+    /// Unknown keys in the file are ignored (the writer drops them on
+    /// the next save, matching the contract's drop-on-rewrite posture).
+    pub fn from_json(value: &Value) -> UiState {
+        let map = value.as_object();
+        let get = |key: &str| map.and_then(|m| m.get(key));
+        UiState {
+            appearance: get(APPEARANCE_KEY)
+                .and_then(Value::as_str)
+                .and_then(AppearanceMode::from_storage)
+                .unwrap_or_default(),
+            settings: settings::parse_all(
+                get(settings::TERMINAL_KEY),
+                get(settings::GENERAL_KEY),
+                get(settings::NOTIFICATIONS_KEY),
+            ),
+        }
+    }
+}
+
+/// Platform config dir for the `herdr-t3` profile, or `None` when no
+/// usable location exists (the contract's "storage unavailable →
+/// in-memory defaults" case — the caller simply does not persist).
+///
+/// - `HERDR_T3_CONFIG_DIR` (non-empty) wins — tests/dev.
+/// - macOS: `~/Library/Application Support/herdr-t3`
+/// - Windows: `%APPDATA%\herdr-t3`, falling back to
+///   `%LOCALAPPDATA%\herdr-t3` (Electron `userData` uses appData).
+/// - other (incl. Linux dev hosts): `$XDG_CONFIG_HOME/herdr-t3` or
+///   `~/.config/herdr-t3`.
+pub fn config_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var(CONFIG_DIR_ENV) {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)?;
+    #[cfg(target_os = "macos")]
+    {
+        Some(home.join("Library").join("Application Support").join("herdr-t3"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return Some(PathBuf::from(appdata).join("herdr-t3"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            return Some(PathBuf::from(local).join("herdr-t3"));
+        }
+        Some(home.join("AppData").join("Roaming").join("herdr-t3"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            let xdg = PathBuf::from(xdg);
+            if !xdg.as_os_str().is_empty() {
+                return Some(xdg.join("herdr-t3"));
+            }
+        }
+        Some(home.join(".config").join("herdr-t3"))
+    }
+}
+
+/// `dir/ui-state.json`.
+pub fn state_path(dir: &Path) -> PathBuf {
+    dir.join(STATE_FILE)
+}
+
+/// Load persisted state from `path`. Missing file → defaults; unreadable
+/// or corrupt JSON → defaults for every field (the per-key tolerance
+/// lives in [`UiState::from_json`]). I/O errors other than NotFound are
+/// treated the same way — the contract forbids crashing on storage
+/// failure.
+pub fn load(path: &Path) -> UiState {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(value) => UiState::from_json(&value),
+            Err(_) => UiState::default(),
+        },
+        Err(_) => UiState::default(),
+    }
+}
+
+/// Atomic-ish write: serialize, write `ui-state.json.tmp`, rename over
+/// the target. A crash mid-write can at worst leave the tmp file — the
+/// previous state stays intact, never a torn JSON.
+pub fn save(path: &Path, state: &UiState) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_string_pretty(&state.to_json())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_preserves_ts_key_shape() {
+        let mut state = UiState::default();
+        state.appearance = AppearanceMode::Dark;
+        state.settings.terminal.font_size = 15.0;
+        state.settings.general.confirm_close_workspace = true;
+        let json = state.to_json();
+        let obj = json.as_object().unwrap();
+        assert_eq!(obj[APPEARANCE_KEY], Value::String("dark".into()));
+        assert!(obj.contains_key(settings::TERMINAL_KEY));
+        assert!(obj.contains_key(settings::GENERAL_KEY));
+        assert!(obj.contains_key(settings::NOTIFICATIONS_KEY));
+        let back = UiState::from_json(&json);
+        assert_eq!(back, state);
+    }
+
+    #[test]
+    fn corrupt_and_missing_fall_back_to_defaults() {
+        assert_eq!(UiState::from_json(&Value::Null), UiState::default());
+        assert_eq!(UiState::from_json(&json_array()), UiState::default());
+        // Corrupt section values → per-field defaults, not a crash.
+        let v = serde_json::json!({
+            APPEARANCE_KEY: "ghostty", // TS-only mode: GPUI has no sync.
+            settings::TERMINAL_KEY: {"fontSize": "bogus", "copyOnSelect": true},
+            settings::GENERAL_KEY: "not-an-object",
+        });
+        let state = UiState::from_json(&v);
+        assert_eq!(state.appearance, AppearanceMode::System);
+        assert_eq!(state.settings.terminal.font_size, 13.0);
+        assert!(state.settings.terminal.copy_on_select);
+        assert!(!state.settings.general.confirm_close_workspace);
+    }
+
+    fn json_array() -> Value {
+        Value::Array(vec![])
+    }
+
+    #[test]
+    fn save_load_round_trip_on_disk() {
+        let dir = std::env::temp_dir().join(format!("herdr-ui-persist-{}", std::process::id()));
+        let path = state_path(&dir);
+        let mut state = UiState::default();
+        state.appearance = AppearanceMode::Light;
+        save(&path, &state).unwrap();
+        assert_eq!(load(&path), state);
+        // Missing file → defaults.
+        assert_eq!(load(&dir.join("nope.json")), UiState::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn appearance_storage_vocab() {
+        assert_eq!(AppearanceMode::System.as_storage(), "system");
+        assert_eq!(AppearanceMode::Light.as_storage(), "light");
+        assert_eq!(AppearanceMode::Dark.as_storage(), "dark");
+        assert_eq!(AppearanceMode::from_storage("dark"), Some(AppearanceMode::Dark));
+        assert_eq!(AppearanceMode::from_storage("GHOSTTY"), None);
+        assert_eq!(AppearanceMode::from_storage(""), None);
+    }
+}

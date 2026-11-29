@@ -2468,6 +2468,7 @@ dependencies = [
  "gpui",
  "herdr-bridge",
  "protocol-codec",
+ "regex",
  "serde_json",
  "state-projections",
  "terminal-core",
