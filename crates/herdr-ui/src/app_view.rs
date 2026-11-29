@@ -57,6 +57,7 @@ use ui_kit::{
 };
 
 use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
+use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
@@ -329,6 +330,11 @@ pub struct AppView {
     /// Fed every `rebuild_model` with each machine's latest snapshot;
     /// first snapshot per machine is a baseline and never notifies.
     attention: AttentionTracker,
+    /// Hover/detail card (issue #754) — set by `on_hover` on agent
+    /// shelf rows and pane bodies, cleared on hover-out/Escape. The
+    /// card is non-interactive (no hitbox, no occlusion): it never
+    /// steals clicks or blocks the surface beneath it.
+    hover_card: Option<HoverCard>,
 }
 
 /// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
@@ -356,6 +362,26 @@ struct ContextMenuState {
     position: Point<Pixels>,
     items: Vec<ContextMenuItem>,
     index: usize,
+}
+
+/// Open hover/detail card (issue #754) — the GPUI counterparts of the
+/// TS `AgentHoverCard` (Agents-shelf row hover) and the snapshot-
+/// honest subset of `PaneContextCard` (pane hover). `pos` is the
+/// cursor position captured at hover-start; content re-resolves from
+/// the live model every render, so a card whose row/pane disappeared
+/// simply stops painting.
+#[derive(Debug, Clone)]
+enum HoverCard {
+    Agent {
+        machine: String,
+        pane_id: Option<String>,
+        pos: Point<Pixels>,
+    },
+    Pane {
+        machine: String,
+        pane_id: String,
+        pos: Point<Pixels>,
+    },
 }
 
 /// What an in-flight dialog-suite request id resolves to — the
@@ -526,6 +552,7 @@ impl AppView {
             settings_pushes: 0,
             notice_store: NoticeStore::default(),
             attention: AttentionTracker::default(),
+            hover_card: None,
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -2510,6 +2537,280 @@ impl AppView {
         }
     }
 
+    /* ------------------------ hover cards (#754) ----------------------- */
+
+    /// `on_hover` entry/exit for an Agents-shelf row. Exit only clears
+    /// when the open card is *this* row's — GPUI does not guarantee
+    /// enter/leave ordering across adjacent rows, so an unconditional
+    /// clear could race a sibling's enter.
+    fn set_agent_hover_card(
+        &mut self,
+        machine: &str,
+        pane_id: &Option<String>,
+        hovered: bool,
+        pos: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        if hovered {
+            self.hover_card = Some(HoverCard::Agent {
+                machine: machine.to_string(),
+                pane_id: pane_id.clone(),
+                pos,
+            });
+        } else if matches!(
+            &self.hover_card,
+            Some(HoverCard::Agent { machine: m, pane_id: p, .. })
+                if m == machine && p == pane_id
+        ) {
+            self.hover_card = None;
+        }
+        cx.notify();
+    }
+
+    /// `on_hover` entry/exit for a canvas pane body — same contract as
+    /// [`Self::set_agent_hover_card`].
+    fn set_pane_hover_card(
+        &mut self,
+        machine: &str,
+        pane_id: &str,
+        hovered: bool,
+        pos: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        if hovered {
+            self.hover_card = Some(HoverCard::Pane {
+                machine: machine.to_string(),
+                pane_id: pane_id.to_string(),
+                pos,
+            });
+        } else if matches!(
+            &self.hover_card,
+            Some(HoverCard::Pane { machine: m, pane_id: p, .. })
+                if m == machine && p == pane_id
+        ) {
+            self.hover_card = None;
+        }
+        cx.notify();
+    }
+
+    /// Render the open hover card — resolves its identity against the
+    /// live model each pass (content is never cached, so a renamed or
+    /// removed row simply repaints or disappears). `None` while no
+    /// card is open or its target left the model.
+    fn render_hover_card(&self, p: &Palette, window: &Window) -> Option<gpui::AnyElement> {
+        let card = self.hover_card.as_ref()?;
+        let multi_machine = self.model.sidebar.len() > 1;
+        // Estimated heights for bottom-flip clamping — generous
+        // upper bounds so the card never overflows the viewport.
+        let (pos, content, est_h) = match card {
+            HoverCard::Agent {
+                machine,
+                pane_id,
+                pos,
+            } => {
+                let row = self
+                    .model
+                    .agents
+                    .iter()
+                    .flat_map(|s| s.rows.iter())
+                    .find(|r| &r.machine == machine && &r.pane_id == pane_id)?;
+                let model = cards::agent_card(row, multi_machine);
+                let content = self.agent_card_body(p, &model);
+                (*pos, content, 190.0_f32)
+            }
+            HoverCard::Pane {
+                machine,
+                pane_id,
+                pos,
+            } => {
+                let content_model = self
+                    .model
+                    .content
+                    .as_ref()
+                    .filter(|c| &c.machine == machine)?;
+                let pane = content_model
+                    .canvas
+                    .iter()
+                    .find(|pn| &pn.pane_id == pane_id)?;
+                let machine_label = multi_machine.then(|| {
+                    self.model
+                        .sidebar
+                        .iter()
+                        .map(|g| &g.machine)
+                        .find(|m| m.id == *machine)
+                        .map(|m| m.label.clone())
+                        .unwrap_or_else(|| machine.clone())
+                });
+                let tab_title = pane.info.tab_id.as_deref().and_then(|tid| {
+                    content_model
+                        .tabs
+                        .iter()
+                        .find(|t| t.tab_id == tid)
+                        .map(|t| t.title.clone())
+                });
+                // `relatedAgents` consumes the same AgentRow projection
+                // the shelves render — cloned once per card render
+                // (shelves are small; the borrow would otherwise tangle
+                // with `pane`'s borrow of `content_model`).
+                let agent_rows: Vec<crate::model::AgentRow> = self
+                    .model
+                    .agents
+                    .iter()
+                    .flat_map(|s| s.rows.iter().cloned())
+                    .collect();
+                let model = cards::pane_card(
+                    pane,
+                    machine_label.as_deref(),
+                    &content_model.title,
+                    tab_title.as_deref(),
+                    &agent_rows,
+                );
+                let content = self.pane_card_body(p, &model);
+                (*pos, content, 300.0_f32)
+            }
+        };
+        Some(self.hover_card_frame(p, window, pos, est_h, content))
+    }
+
+    /// Shared card chrome — floating panel at the cursor, clamped into
+    /// the viewport (flips left/up near edges). Deliberately no `id`,
+    /// no `occlude`: the card never intercepts input (the TS tooltip
+    /// is `pointer-events-none` in the same situations).
+    fn hover_card_frame(
+        &self,
+        p: &Palette,
+        window: &Window,
+        pos: Point<Pixels>,
+        est_height: f32,
+        content: gpui::AnyElement,
+    ) -> gpui::AnyElement {
+        const CARD_W: f32 = 300.0;
+        const EDGE: f32 = 8.0;
+        let viewport = window.viewport_size();
+        let mut left = pos.x + px(14.0);
+        if left + px(CARD_W) > viewport.width - px(EDGE) {
+            // Flip to the cursor's left when the right side lacks room.
+            left = pos.x - px(CARD_W + 14.0);
+        }
+        if left < px(EDGE) {
+            left = px(EDGE);
+        }
+        let mut top = pos.y + px(18.0);
+        if top + px(est_height) > viewport.height - px(EDGE) {
+            top = pos.y - px(est_height + 12.0);
+        }
+        if top < px(EDGE) {
+            top = px(EDGE);
+        }
+        div()
+            .absolute()
+            .left(left)
+            .top(top)
+            .w(px(CARD_W))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .p(px(10.0))
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.popover)
+                    .shadow_lg()
+                    .child(content),
+            )
+            .into_any_element()
+    }
+
+    /// `AgentHoverCard` body — title + detail lines, T3 tooltip-card
+    /// metrics (text-xs ≈ 12px, muted rows).
+    fn agent_card_body(&self, p: &Palette, model: &cards::AgentCard) -> gpui::AnyElement {
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.foreground)
+                    .child(model.title.clone()),
+            );
+        for line in &model.lines {
+            body = body.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(line.clone()),
+            );
+        }
+        body.into_any_element()
+    }
+
+    /// `PaneContextCard` body — title, workspace subtitle, identity
+    /// fields (`label` muted / `value` foreground, the dialog's row
+    /// shape) and the related-agents preview.
+    fn pane_card_body(&self, p: &Palette, model: &cards::PaneCard) -> gpui::AnyElement {
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.foreground)
+                    .child(model.title.clone()),
+            );
+        if let Some(subtitle) = &model.subtitle {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(subtitle.clone()),
+            );
+        }
+        let mut fields = div().flex().flex_col().gap(px(3.0));
+        for f in &model.fields {
+            fields = fields.child(
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .w(px(88.0))
+                            .flex_shrink_0()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(f.label.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_size(px(11.0))
+                            .text_color(p.foreground)
+                            .child(f.value.clone()),
+                    ),
+            );
+        }
+        body = body.child(fields);
+        if !model.agents.is_empty() {
+            let mut agents = div().flex().flex_col().gap(px(2.0)).pt(px(2.0));
+            for line in &model.agents {
+                agents = agents.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(line.clone()),
+                );
+            }
+            body = body.child(agents);
+        }
+        body.into_any_element()
+    }
+
     /* --------------------- palette / goto (issue #645) ------------------ */
 
     /// Snapshot lookup shared by goto entries and machine-target
@@ -3214,6 +3515,13 @@ impl AppView {
         }
         let ks = &event.keystroke;
         let mods = Mods::from_gpui(&ks.modifiers);
+        // Escape dismisses the hover card first — it is the only
+        // non-modal transient surface (issue #754).
+        if ks.key == "escape" && self.hover_card.is_some() {
+            self.hover_card = None;
+            cx.notify();
+            return;
+        }
         if shortcuts::palette_chord(&ks.key, &mods) {
             self.toggle_palette(window, cx);
             return;
@@ -6182,6 +6490,14 @@ impl Render for AppView {
         if self.plugin_panel_open {
             root = root.child(self.render_plugin_panel(&p, cx));
         }
+        // Hover/detail cards (issue #754) — non-interactive floating
+        // panels above the shell, below toasts and every modal
+        // overlay (the scrim hides them while a modal is open).
+        if self.hover_card.is_some() {
+            if let Some(card) = self.render_hover_card(&p, window) {
+                root = root.child(card);
+            }
+        }
         // Notice toasts (issue #752) — above the shell, below the
         // modal overlays (palette/settings/goto/dialog own the top
         // z-band while open).
@@ -6740,6 +7056,18 @@ impl AppView {
                     .child(meta),
             );
         }
+        // Hover card (issue #754) — `AgentHoverCard.tsx`: true
+        // mouse-enter/leave via gpui `on_hover`; the card content
+        // re-resolves from the model each render.
+        let hover_view = cx.entity().downgrade();
+        let hover_machine = row.machine.clone();
+        let hover_pane = row.pane_id.clone();
+        el = el.on_hover(move |hovered, window, cx| {
+            let pos = window.mouse_position();
+            let _ = hover_view.update(cx, |view, cx| {
+                view.set_agent_hover_card(&hover_machine, &hover_pane, *hovered, pos, cx);
+            });
+        });
         el.on_click(cx.listener(move |view, _ev, window, cx| {
             view.focus_agent_row(
                 machine.clone(),
@@ -7432,6 +7760,26 @@ impl AppView {
                                 .bg(p.primary)
                                 .debug_selector(|| "pane.bell".to_string()),
                         )
+                    })
+                    // Hover card (issue #754) — `PaneContextCard`
+                    // honest subset: pane/workspace identity +
+                    // related agents on mouse-enter.
+                    .on_hover({
+                        let hover_view = cx.entity().downgrade();
+                        let hover_machine = machine.to_string();
+                        let hover_pane = pane_id.clone();
+                        move |hovered, window, cx| {
+                            let pos = window.mouse_position();
+                            let _ = hover_view.update(cx, |view, cx| {
+                                view.set_pane_hover_card(
+                                    &hover_machine,
+                                    &hover_pane,
+                                    *hovered,
+                                    pos,
+                                    cx,
+                                );
+                            });
+                        }
                     })
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.focus_pane(pane_for_click.clone(), cx);

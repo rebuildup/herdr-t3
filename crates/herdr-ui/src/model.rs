@@ -19,9 +19,9 @@ use std::collections::{HashMap, HashSet};
 use protocol_codec::{MachineInfo, PaneInfo, SessionSnapshot, TabInfo, WorkspaceInfo};
 use serde_json::Number;
 use state_projections::{
-    agent_display_name, agent_section, agent_state_label, agent_work_target,
-    collect_agent_entries, compare_agents, derive_workspace, pane_canvas_view, workspace_title,
-    AgentSection, PaneFrameEmphasis, AGENT_SECTIONS,
+    agent_aux_state_labels, agent_display_name, agent_section, agent_state_label,
+    agent_work_target, collect_agent_entries, compare_agents, derive_workspace,
+    pane_canvas_view, workspace_title, AgentSection, PaneFrameEmphasis, AGENT_SECTIONS,
 };
 
 /* ------------------------- capability constants ------------------------ */
@@ -226,6 +226,17 @@ pub struct AgentRow {
     /// `agentWorkTarget` — live pane title first, then the agent
     /// record's title fields.
     pub work_target: Option<String>,
+    /// `agent.agent` — the provider kind. The hover card (issue #754)
+    /// uses it for the identity row and the "<kind>:" title-prefix
+    /// strip (`AgentHoverCard.tsx`).
+    pub agent_kind: Option<String>,
+    /// `agentAuxStateLabels` — non-status custom `state_labels`
+    /// entries, deduped, max 2 (hover-card state row suffix).
+    pub aux_labels: Vec<String>,
+    /// `agent.foreground_cwd ?? agent.cwd ?? pane.foreground_cwd ??
+    /// pane.cwd` — the hover card's directory row (`??` keeps empty
+    /// strings, matching the TS chain).
+    pub directory: Option<String>,
     /// `agentStateLabel` — `state_labels`-aware resolved state label.
     pub state_label: String,
     /// Raw herdr `agent_status` — the badge tone source.
@@ -308,6 +319,14 @@ fn agent_shelves(
                 .filter(|n| !n.is_empty() && *n != name),
             name,
             work_target: agent_work_target(agent, entry.pane),
+            agent_kind: agent.agent.clone(),
+            aux_labels: agent_aux_state_labels(agent),
+            directory: agent
+                .foreground_cwd
+                .clone()
+                .or_else(|| agent.cwd.clone())
+                .or_else(|| entry.pane.and_then(|p| p.foreground_cwd.clone()))
+                .or_else(|| entry.pane.and_then(|p| p.cwd.clone())),
             state_label: agent_state_label(agent),
             tone: status_tone(status.as_deref()),
             status,
