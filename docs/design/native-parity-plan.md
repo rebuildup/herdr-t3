@@ -98,19 +98,45 @@ native 電子の AppView は測定に必要な観測を既に公開している:
 つまり **観測面の追加は不要**で、必要なのは「プロトコルをspokenする
 transport」と「workspace 選択の入口 1 つ」だけ。
 
+### native プロトコルの契約 (harness 側に固定済み)
+
+`quality/tui-parity/lib/native.ts` が **harness 側** の実装で、要求する verb
+は次のとおり (UI conformance harness と同じ JSON-lines 枠組み:
+
+    request  {"id":N,"cmd":"act"|"observe"|"setup"|"shutdown","action":…,"target":…,"params":{…},"assert":…}
+    reply    {"id":N,"ok":true,"value":…} | {"id":N,"ok":false,"error":"…"}
+
+| verb | 意味 |
+| --- | --- |
+| observe `state.workspaces` | `[{machine, workspace_id, title, selected}]` |
+| observe `state.visible_text` | ユーザーが見えているテキスト |
+| observe `state.agents` | `[{id, label, state}]` |
+| act `select` `workspace.item` `{id}` | workspace を選ぶ |
+| act `select` `terminal.pane` `{id}` | pane に focus する |
+| act `expand` `agent.shelf` `{name}` | agent shelf を開く (未実装なら ok:false) |
+| act `input.text` `{text}` / `input.key` `{key}` | focus した面へ入力する |
+
+未実装の verb は `ok:false` を返し、client は「その affordance が無い」
+として扱う (TUI にも折りたたみ shelf はないのと同様)。だから
+「製品に無い操作」は run を落とさない。
+
+harness 側は mock host (`quality/tui-parity/lib/fixtures/native-host.ts`) と
+の契約テスト (`native.test.ts`) で検証済み。
+
 ### 実装手順 (native 脚)
 
-1. **製品ホストの観測 transport** — `crates/herdr-ui` に JSON-lines の
-   surface を追加する (verb は ui-test-host と同じ形:
-   `enumerate` / `act` / `observe` / `setup` / `shutdown`)。
+1. **製品ホストの観測 transport** — `crates/herdr-ui` に上の verb を
+   実装する (JSON-lines の枠組みは既存 conformance harness と同じ)。
    gpui は単一スレッドなので、stdin は thread で読み、channel で main
-   thread の task に渡し、返答を channel 経由で stdout へ書く —
+   thread の task に渡し、返答を stdout へ書く —
    `crates/ui-test-host` の bridge と同じパターン
 2. **製品側の選択入口** — `AppView::select_workspace` は private なので、
    surface から呼べる 1 語だけの公開へ広げる (他のロジックには触らない)
-3. **native driver** — `quality/tui-parity/lib/client.ts` に
-   `createNativeClient` を追加し、上の surface を speak する
-4. **native 脚の実行** — runner に native side を足し、候補 SHA で corpus を
+3. **native driver** — **実装済み**: `quality/tui-parity/lib/native.ts` の
+   `createNativeClient` が上の surface を speak する (契約テスト済み)。
+   残るのは runner に native side を足すだけ
+4. **native 脚の実行** — runner に native side を足す (製品ホストを
+   spawn し、`createNativeClient` を ctx に載せる)。候補 SHA で corpus を
    走らせ、共有 baseline に `native` キーを記録する
 
 ### なぜこの順か
