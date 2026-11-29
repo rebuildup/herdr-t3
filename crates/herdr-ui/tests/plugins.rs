@@ -29,6 +29,16 @@ fn palette_chord() -> &'static str {
     }
 }
 
+/// T3 `rightPanel.toggle` default (`mod+alt+b`): `cmd` is the macOS
+/// platform modifier, `ctrl` the `mod` elsewhere.
+fn right_panel_chord() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "alt-cmd-b"
+    } else {
+        "alt-ctrl-b"
+    }
+}
+
 fn fixture() -> FixtureData {
     let snap_v = json!({
         "version": "22", "protocol": 22,
@@ -542,5 +552,89 @@ fn remote_machine_platform_verdict_uses_reported_os() {
             Some(PluginVerdict::Usable),
             "unknown remote os must not fabricate an unsupported verdict"
         );
+    });
+}
+
+/* ---------------- issue #636: rightPanel.toggle ---------------------- */
+
+#[test]
+fn right_panel_chord_toggles_plugins_panel() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.plugin_panel_open());
+    });
+    assert!(vcx.debug_bounds(sel("plugins.panel")).is_none());
+
+    // mod+alt+b opens the docked panel and probes like the topbar
+    // toggle / `panel-plugins` palette row do.
+    vcx.simulate_keystrokes(right_panel_chord());
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.plugin_panel_open());
+        assert_eq!(v.plugin_probe_kind("local"), "loading");
+    });
+    assert!(vcx.debug_bounds(sel("plugins.panel")).is_some());
+
+    // Same chord hides it again — T3's `isOpen` flip, state kept.
+    // (`debug_bounds` accumulates across frames, so absence is only
+    // asserted through `plugin_panel_open()` here.)
+    vcx.simulate_keystrokes(right_panel_chord());
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.plugin_panel_open());
+    });
+}
+
+#[test]
+fn bare_mod_b_does_not_toggle_plugins_panel() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    // ⌘B is the sidebar chord; on macOS it must not also flip the
+    // right panel (the specs pin alt/shift so the chords are
+    // mutually exclusive).
+    let sidebar_chord = if cfg!(target_os = "macos") {
+        "cmd-b"
+    } else {
+        "ctrl-b"
+    };
+    vcx.simulate_keystrokes(sidebar_chord);
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.plugin_panel_open());
+    });
+}
+
+#[test]
+fn palette_toggle_plugins_panel_row_flips_visibility() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v
+            .palette_row_ids()
+            .contains(&"toggle-plugins-panel".to_string()));
+    });
+    click_selector(vcx, "palette.action.toggle-plugins-panel");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.plugin_panel_open());
+        assert!(!v.palette_open());
+    });
+
+    // Running the row again hides the panel — toggle, not open-only.
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    click_selector(vcx, "palette.action.toggle-plugins-panel");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.plugin_panel_open());
     });
 }
