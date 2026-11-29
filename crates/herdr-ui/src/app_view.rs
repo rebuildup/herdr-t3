@@ -46,7 +46,9 @@ use gpui::{
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
 use serde_json::Value;
-use state_projections::{build_goto_rows, filter_goto_rows, GotoRow};
+use state_projections::{
+    build_goto_rows, filter_goto_rows, AgentSection, GotoRow, PaneFrameEmphasis,
+};
 use terminal_render::memory_host::{MemoryHost, MemoryHostEvent};
 use terminal_surface::{HostScrollInfo, LinkRegion};
 use terminal_view::TerminalView;
@@ -57,6 +59,7 @@ use ui_kit::{
     tokens::{self, Palette},
 };
 
+use crate::agent_identity;
 use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
@@ -69,8 +72,10 @@ use crate::drag::{self, DragGhost, DropSide, PaneDrag, SidebarResize, TabDrag, W
 use crate::forensics::{self, Forensics};
 use crate::git::{self, GitStatusState};
 use crate::model::{
-    build_shell_model, status_label, status_tone, AgentRow, CanvasPane, PaneTerminalState,
-    ShellModel, StatusTone,
+    agent_shelf_default_expanded, agent_shelf_initial_limit, agent_shelf_page,
+    agent_shelf_uncapped, build_shell_model, resolve_canvas_session, shelf_rows, status_label,
+    status_tone, AgentRow, AgentShelf, CanvasPane, CanvasSessionInput, CanvasSessionState,
+    PaneTerminalState, ShellModel, StatusTone,
 };
 use crate::notices::{AttentionTracker, Notice, NoticeKind, NoticeStore};
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
@@ -375,6 +380,16 @@ pub struct AppView {
     /// bounds, cleared when the drag ends.
     tab_drag_hover: Option<DragHover>,
     workspace_drag_hover: Option<DragHover>,
+    /// Agents shelf expansion flags (issue #211/#418) — the TS
+    /// `agentShelves` store port: persisted per section under
+    /// `herdr-t3:sidebar:agents:<section>`, Attention defaults
+    /// expanded, the rest collapsed. Absent entries resolve through
+    /// `agent_shelf_default_expanded`.
+    agent_shelf_expanded: HashMap<AgentSection, bool>,
+    /// Session-scoped disclosure limits per shelf (issue #389/#418 —
+    /// T3's `settledTail` is not persisted either): each "Show N more"
+    /// adds one page on top of the section's current limit.
+    agent_shelf_limits: HashMap<AgentSection, usize>,
 }
 
 /// Sidebar geometry — the TS `AppShell.tsx` values (issue #749):
@@ -517,6 +532,19 @@ enum DialogRequest {
     GitSyncMutation { slot: GitSyncSlot, command: String },
 }
 
+/// Recovery action offered by a canvas session-state notice (issue
+/// #421) — mirrors the `EmptyContent` buttons of the TS
+/// `WorkspaceCanvas` session branches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CanvasAction {
+    /// `ensureMachine(machine)` — stale/down Retry+Reconnect.
+    Reconnect,
+    /// `ensureMachine(machine)` labelled Retry — the error branch.
+    Retry,
+    /// `navigate(settingsHash("connections"))` — the disabled branch.
+    OpenConnections,
+}
+
 /// Which `GitSyncSection`/`GitPrSection` feedback a
 /// [`DialogRequest::GitSyncMutation`] resolves into — the TS keeps a
 /// separate `useGitMutation` per control.
@@ -629,6 +657,11 @@ impl AppView {
             sidebar_resize: None,
             tab_drag_hover: None,
             workspace_drag_hover: None,
+            agent_shelf_expanded: state_projections::AGENT_SECTIONS
+                .iter()
+                .map(|s| (*s, agent_shelf_default_expanded(*s)))
+                .collect(),
+            agent_shelf_limits: HashMap::new(),
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -659,6 +692,17 @@ impl AppView {
             // the viewport-relative ceiling is enforced at render.
             if let Some(width) = state.sidebar_width {
                 view.sidebar_width = width.max(SIDEBAR_MIN_WIDTH);
+            }
+            // Issue #418: per-section Agents shelf expansion restores
+            // like the TS `herdr-t3:sidebar:agents:<section>` keys;
+            // absent sections keep the mount defaults.
+            for (name, expanded) in &state.agent_shelves {
+                if let Some(section) = state_projections::AGENT_SECTIONS
+                    .iter()
+                    .find(|s| s.as_str() == name)
+                {
+                    view.agent_shelf_expanded.insert(*section, *expanded);
+                }
             }
         }
         view.rebuild_model();
@@ -1182,6 +1226,35 @@ impl AppView {
     /// Ids of the currently visible go-to rows (post-filter).
     pub fn goto_row_ids(&self) -> Vec<String> {
         self.goto_rows().iter().map(|r| r.id.clone()).collect()
+    }
+
+    /// Disclosure state for one Agents shelf (issue #418) —
+    /// `(expanded, limit, hidden, visible row keys)` in render order.
+    /// `limit` is `None` for the uncapped Attention shelf. Read-only
+    /// test/diagnostic hook: `debug_bounds` accumulates stale entries
+    /// across frames, so "Show N more" disappearance and hidden-row
+    /// absence are asserted through this resolved state instead.
+    pub fn agent_shelf_state(
+        &self,
+        section: AgentSection,
+    ) -> Option<(bool, Option<usize>, usize, Vec<String>)> {
+        let shelf = self.model.agents.iter().find(|s| s.section == section)?;
+        let expanded = self.agent_shelf_expanded(section);
+        let limit = if agent_shelf_uncapped(section) {
+            None
+        } else {
+            Some(self.agent_shelf_limit(section))
+        };
+        let (visible, hidden) = shelf_rows(&shelf.rows, expanded, limit);
+        let row_keys = visible
+            .iter()
+            .map(|row| {
+                row.pane_id
+                    .clone()
+                    .unwrap_or_else(|| row.name.clone())
+            })
+            .collect();
+        Some((expanded, limit, hidden, row_keys))
     }
 
     /// Drain the bridge once; rebuild the model when frames landed.
@@ -2823,6 +2896,45 @@ impl AppView {
         }
     }
 
+    /* --------------------- agents shelves (#418) ----------------------- */
+
+    /// Effective expansion flag for one shelf — the persisted value
+    /// when present, else the per-section default (Attention open,
+    /// the rest collapsed; the TS `agentShelves` initializer).
+    fn agent_shelf_expanded(&self, section: AgentSection) -> bool {
+        self.agent_shelf_expanded
+            .get(&section)
+            .copied()
+            .unwrap_or_else(|| agent_shelf_default_expanded(section))
+    }
+
+    /// Effective disclosure limit — session-scoped like T3's
+    /// `settledTail`; starts at the section's initial window.
+    fn agent_shelf_limit(&self, section: AgentSection) -> usize {
+        self.agent_shelf_limits
+            .get(&section)
+            .copied()
+            .unwrap_or_else(|| agent_shelf_initial_limit(section))
+    }
+
+    /// `toggleAgentShelf` — flip the section's expansion and persist
+    /// it under `herdr-t3:sidebar:agents:<section>`.
+    fn toggle_agent_shelf(&mut self, section: AgentSection, cx: &mut Context<Self>) {
+        let next = !self.agent_shelf_expanded(section);
+        self.agent_shelf_expanded.insert(section, next);
+        self.persist_save();
+        cx.notify();
+    }
+
+    /// `showMoreShelfRows` — reveal one more page for the section.
+    /// Session-scoped: collapsing the shelf resets nothing because
+    /// the limit only matters while expanded (TS parity).
+    fn show_more_agent_shelf(&mut self, section: AgentSection, cx: &mut Context<Self>) {
+        let limit = self.agent_shelf_limit(section) + agent_shelf_page(section);
+        self.agent_shelf_limits.insert(section, limit);
+        cx.notify();
+    }
+
     /* ------------------------ hover cards (#754) ----------------------- */
 
     /// `on_hover` entry/exit for an Agents-shelf row. Exit only clears
@@ -4315,8 +4427,20 @@ impl AppView {
     /// `navigate(settingsHash(null))` — open the settings modal on the
     /// default (General) section, like the palette "Open settings" row.
     fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_section(SettingsSection::General, window, cx);
+    }
+
+    /// `open_settings` landing on a specific section — the canvas
+    /// disabled-state "Open Connections" action (issue #421) and the
+    /// settings-search `openSetting` path share this.
+    fn open_settings_section(
+        &mut self,
+        section: SettingsSection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings_open = true;
-        self.settings_section = SettingsSection::General;
+        self.settings_section = section;
         self.settings_editing = None;
         // Fresh search state per open — the TS modal remounts and
         // `useState("")` resets the query (issue #753).
@@ -4394,6 +4518,14 @@ impl AppView {
                 // as the default, same as the TS store.
                 sidebar_width: (self.sidebar_width != SIDEBAR_DEFAULT_WIDTH)
                     .then_some(self.sidebar_width),
+                // Every section is written explicitly — the TS store
+                // only writes on toggle, but an explicit value reads
+                // back identically and keeps the file self-describing.
+                agent_shelves: self
+                    .agent_shelf_expanded
+                    .iter()
+                    .map(|(s, e)| (s.as_str().to_string(), *e))
+                    .collect(),
             };
             let _ = persist::save(path, &state);
         }
@@ -7182,27 +7314,21 @@ impl AppView {
             }
         }
 
-        // Agents shelves (issue #729) — appended after the machine
-        // groups inside the same scroll region, mirroring the TS
-        // sidebar's inline (<md) shelf layout. Shelves are always
-        // expanded: the collapsible-shelf + organize-overlay behavior
-        // is a documented remainder, not silently faked.
-        for shelf in &model.agents {
-            body = body.child(
-                div()
-                    .px(px(8.0))
-                    .pt(px(10.0))
-                    .pb(px(2.0))
-                    .text_size(px(11.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(shelf.label),
-            );
-            for row in &shelf.rows {
-                body = body.child(self.render_agent_row(p, row, multi_machine, cx));
-            }
-        }
         sidebar = sidebar.child(body);
+
+        // Agents shelf dock (issues #211/#418, the `renderAgentShelfDock`
+        // port): pinned below the workspace scroll region so shelf
+        // headers never scroll away. Each shelf's toggle/count header
+        // sits outside its row list's own scroll container — scrolling
+        // Working rows cannot carry the Working toggle off — and the
+        // expanded lists share the dock's max-height like the TS
+        // `max-h-[45%]` dock. Collapsed shelves keep only the
+        // route-selected row; capped shelves disclose 4/10 initially
+        // and page by 4/25 (Working 4/4 per #418, others the T3
+        // settled-tail sizes; Attention is uncapped).
+        if !model.agents.is_empty() {
+            sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
+        }
 
         // Footer — connection status + last error (honest state, never
         // a fake "connected").
@@ -7601,6 +7727,186 @@ impl AppView {
         el
     }
 
+    /// The Agents shelf dock (issue #418) — the `md+` dock variant of
+    /// `renderAgentShelfDock`: a shrink-0 region pinned under the
+    /// workspace scroll with `max-h-[45%]` parity, where every shelf's
+    /// toggle/count header stays outside its row list's scroll
+    /// container. Expanded lists share the dock's height through
+    /// flex-shrink (`min-h-0` + `overflow_y_scroll`), so scrolling one
+    /// shelf's rows never carries any header away and the lists
+    /// divide the available area.
+    fn render_agents_dock(
+        &self,
+        p: &Palette,
+        model: &ShellModel,
+        multi_machine: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut dock = div()
+            .id("shell.sidebar.agents")
+            .debug_selector(|| "shell.sidebar.agents".to_string())
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .max_h(gpui::relative(0.45))
+            .min_h(px(0.0))
+            .overflow_hidden()
+            .border_t_1()
+            .border_color(p.sidebar_border)
+            .px(px(8.0))
+            .pt(px(4.0))
+            .pb(px(8.0))
+            .gap(px(2.0));
+        for shelf in &model.agents {
+            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, cx));
+        }
+        dock
+    }
+
+    /// One Agents shelf inside the dock — `CollapsibleSectionHeader`
+    /// (leading chevron, muted/warning tone, trailing count) outside
+    /// the row list's own scroll container, then the visible rows and
+    /// the "Show N more" disclosure row inside it.
+    fn render_agent_shelf(
+        &self,
+        p: &Palette,
+        shelf: &AgentShelf,
+        multi_machine: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let section = shelf.section;
+        let expanded = self.agent_shelf_expanded(section);
+        let limit = if agent_shelf_uncapped(section) {
+            None
+        } else {
+            Some(self.agent_shelf_limit(section))
+        };
+        let (visible, hidden) = shelf_rows(&shelf.rows, expanded, limit);
+
+        let mut el = div()
+            .id(SharedString::from(format!("agents.shelf.{}", section.as_str())))
+            .debug_selector({
+                let name = section.as_str().to_string();
+                move || format!("agents.shelf.{name}")
+            })
+            .flex()
+            .flex_col()
+            .flex_auto()
+            .min_h(px(0.0));
+
+        // Header — the fixed toggle/count row (never inside the row
+        // scroll container, issue #418).
+        let count = shelf.rows.len();
+        let toggle_section = section;
+        let header_tone = if section == AgentSection::Attention {
+            p.warning_foreground
+        } else {
+            p.sidebar_muted_foreground
+        };
+        let header_hover = p.sidebar_row_hover;
+        let header_fg = p.sidebar_foreground;
+        el = el.child(
+            div()
+                .id(SharedString::from(format!("agents.shelf.toggle.{}", section.as_str())))
+                .debug_selector({
+                    let name = section.as_str().to_string();
+                    move || format!("agents.shelf.toggle.{name}")
+                })
+                .h(px(32.0))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(8.0))
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .text_size(px(12.0))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(header_tone)
+                .hover(move |s| s.bg(header_hover).text_color(header_fg))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(10.0))
+                        .child(if expanded { "▾" } else { "▸" }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(shelf.label),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.0))
+                        .text_color(p.sidebar_muted_foreground)
+                        .child(count.to_string()),
+                )
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.toggle_agent_shelf(toggle_section, cx);
+                })),
+        );
+
+        if visible.is_empty() {
+            return el;
+        }
+
+        // Row list — its own scroll container inside the dock; the
+        // "Show N more" disclosure row rides at the bottom of the
+        // list like the TS `<li>` inside the shelf's `<ul>`.
+        let mut list = div()
+            .id(SharedString::from(format!("agents.shelf.list.{}", section.as_str())))
+            .debug_selector({
+                let name = section.as_str().to_string();
+                move || format!("agents.shelf.list.{name}")
+            })
+            .flex()
+            .flex_col()
+            .flex_auto()
+            .min_h(px(0.0))
+            .overflow_y_scroll();
+        for &row in &visible {
+            list = list.child(self.render_agent_row(p, row, multi_machine, cx));
+        }
+        if expanded && hidden > 0 {
+            let page = agent_shelf_page(section);
+            let remaining = hidden.min(page);
+            let more_section = section;
+            let more_hover = p.sidebar_row_hover;
+            list = list.child(
+                div()
+                    .id(SharedString::from(format!("agents.shelf.more.{}", section.as_str())))
+                    .debug_selector({
+                        let name = section.as_str().to_string();
+                        move || format!("agents.shelf.more.{name}")
+                    })
+                    .h(px(36.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .px(px(10.0))
+                    .mx(px(2.0))
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .hover(move |s| s.bg(more_hover).text_color(p.sidebar_foreground))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(10.0))
+                            .child("▾"),
+                    )
+                    .child(format!("Show {remaining} more"))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.show_more_agent_shelf(more_section, cx);
+                    })),
+            );
+        }
+        el.child(list)
+    }
+
     /// One Agents shelf row (issue #729) — the GPUI counterpart of the
     /// TS `AgentRow`'s two-line grammar, reduced to what the shell
     /// model honestly carries: context line (workspace · tab · machine),
@@ -7637,10 +7943,64 @@ impl AppView {
         .collect::<Vec<_>>()
         .join(" · ");
         let name = row.name.clone();
-        let state_label = row.state_label.clone();
         let focused = row.focused;
         let hover_bg = p.sidebar_row_hover;
         let selected_bg = p.sidebar_row_selected;
+        let icon_id = SharedString::from(format!(
+            "agent.identity.{}.{}",
+            row.machine,
+            row.pane_id.clone().unwrap_or_default()
+        ));
+        let agent_kind = row.agent_kind.clone();
+        let agent_status = row.status.clone();
+
+        // Issue #419: the left edge is the unified identity/status glyph
+        // (brand mark + perimeter ring + state marker), vertically
+        // centered against the two-line content block — the TS
+        // `AgentRow` flex pair. The resolved state name stays in the
+        // hover card/shelf, never printed on the row (issue #381).
+        let mut content = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(1.0));
+        if !context.is_empty() {
+            content = content.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(context),
+            );
+        }
+        let mut title_line = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_size(px(13.0))
+                    .font_weight(if focused {
+                        gpui::FontWeight::MEDIUM
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
+                    .text_color(p.sidebar_foreground)
+                    .child(name),
+            );
+        if !meta.is_empty() {
+            title_line = title_line.child(
+                div()
+                    .flex_shrink_0()
+                    .max_w(px(160.0))
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(meta),
+            );
+        }
+        content = content.child(title_line);
 
         let mut el = div()
             .id(SharedString::from(format!(
@@ -7657,59 +8017,20 @@ impl AppView {
             .py(px(4.0))
             .mb(px(2.0))
             .flex()
-            .flex_col()
-            .gap(px(1.0))
+            .items_center()
+            .gap(px(6.0))
             .rounded(px(6.0))
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
             .when(focused, move |el| el.bg(selected_bg))
-            .when(!context.is_empty(), |el| {
-                el.child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(p.sidebar_muted_foreground)
-                        .child(context),
-                )
-            })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(13.0))
-                            .font_weight(if focused {
-                                gpui::FontWeight::MEDIUM
-                            } else {
-                                gpui::FontWeight::NORMAL
-                            })
-                            .text_color(p.sidebar_foreground)
-                            .child(name),
-                    )
-                    .child(
-                        Badge::new(
-                            SharedString::from(format!(
-                                "agent.state.{}.{}",
-                                row.machine,
-                                row.pane_id.clone().unwrap_or_default()
-                            )),
-                            state_label,
-                        )
-                        .variant(badge_variant(row.tone))
-                        .size(ui_kit::primitives::BadgeSize::Sm)
-                        .render(p),
-                    ),
-            );
-        if !meta.is_empty() {
-            el = el.child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(meta),
-            );
-        }
+            .child(agent_identity::agent_identity_for_status(
+                p,
+                agent_kind.as_deref(),
+                agent_status.as_deref(),
+                agent_identity::AgentIconSize::Md,
+                icon_id,
+            ))
+            .child(content);
         // Hover card (issue #754) — `AgentHoverCard.tsx`: true
         // mouse-enter/leave via gpui `on_hover`; the card content
         // re-resolves from the model each render.
@@ -8210,6 +8531,174 @@ impl AppView {
         strip
     }
 
+    /// Canvas session-state resolution (issue #421) — the
+    /// `resolveCanvasSession` inputs assembled from the shell model +
+    /// data source. `summary` machines count as pending: their
+    /// snapshot is list data awaiting the full-detail upgrade, the
+    /// same `connecting` treatment the TS probe flag gets.
+    fn canvas_session_state(&self, model: &ShellModel) -> CanvasSessionState {
+        let machine = model.selected_machine.as_str();
+        let snapshot_held = self.snapshot_for(machine).is_some();
+        let summary = match &self.data {
+            DataSource::Live(b) => b.is_summary(machine),
+            DataSource::Fixture(_) => false,
+        };
+        let group = model.sidebar.iter().find(|g| g.machine.id == machine);
+        let mm = group.map(|g| &g.machine);
+        resolve_canvas_session(&CanvasSessionInput {
+            snapshot_held,
+            live: snapshot_held && !summary,
+            enabled: mm.map(|m| m.enabled).unwrap_or(true),
+            status: mm.map(|m| m.status.as_str()),
+            machine_error: mm.and_then(|m| m.error.as_deref()),
+            pending: model.pending_machines.iter().any(|m| m == machine) || summary,
+        })
+    }
+
+    /// Restrained session-state notice for the canvas (issue #421) —
+    /// the `Empty size="compact"` presentations of WorkspaceCanvas:
+    /// centered muted text, at most one recovery action. Loading and
+    /// connecting are plain status lines (no spinner pretending
+    /// progress); stale/down share the Reconnect affordance; disabled
+    /// points at Settings → Connections; error offers Retry.
+    fn render_canvas_session(
+        &self,
+        p: &Palette,
+        session: &CanvasSessionState,
+        model: &ShellModel,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let machine = model.selected_machine.clone();
+        let group = model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == machine)
+            .map(|g| &g.machine);
+        let label = group
+            .map(|m| m.label.clone())
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| machine.clone());
+
+        let (title, detail, action): (String, Option<String>, Option<CanvasAction>) =
+            match session {
+                CanvasSessionState::Connecting => {
+                    (format!("Connecting to {label}…"), None, None)
+                }
+                CanvasSessionState::Loading => {
+                    ("Loading session…".to_string(), None, None)
+                }
+                CanvasSessionState::Stale | CanvasSessionState::Down => {
+                    let status = group
+                        .map(|m| m.status.replace('_', " "))
+                        .filter(|s| !s.is_empty() && s != "unknown")
+                        .unwrap_or_else(|| "offline".to_string());
+                    (
+                        format!("{label} is {status}"),
+                        Some(
+                            group
+                                .and_then(|m| m.detail.clone())
+                                .filter(|d| !d.trim().is_empty())
+                                .unwrap_or_else(|| {
+                                    "Reconnect to view live panes.".to_string()
+                                }),
+                        ),
+                        Some(CanvasAction::Reconnect),
+                    )
+                }
+                CanvasSessionState::Disabled => (
+                    format!("{label} is disabled"),
+                    Some(
+                        "Enable this machine in Settings → Connections to view its panes."
+                            .to_string(),
+                    ),
+                    Some(CanvasAction::OpenConnections),
+                ),
+                CanvasSessionState::Error(message) => (
+                    format!("Could not reach {label}"),
+                    Some(message.clone()),
+                    Some(CanvasAction::Retry),
+                ),
+                // `Live` never reaches this renderer — render_canvas
+                // handles it; kept for exhaustiveness.
+                CanvasSessionState::Live => (String::new(), None, None),
+            };
+
+        let mut el = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child(title),
+            );
+        if let Some(detail) = detail.filter(|d| !d.is_empty()) {
+            el = el.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(detail),
+            );
+        }
+        match action {
+            Some(CanvasAction::Reconnect) | Some(CanvasAction::Retry) => {
+                let machine_for_click = machine.clone();
+                let label_text = if matches!(action, Some(CanvasAction::Retry)) {
+                    "Retry"
+                } else {
+                    "Reconnect"
+                };
+                el = el.child(
+                    div().pt(px(4.0)).child(
+                        Button::new(
+                            SharedString::from(format!("canvas.retry.{machine}")),
+                            label_text,
+                        )
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .selector(SharedString::from(format!("canvas.retry.{machine}")))
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            // `ensureMachine(machine)` — the
+                            // `machine_connect` client frame; fixture
+                            // mounts record it for assertions.
+                            view.machine_frame(serde_json::json!({
+                                "type": "machine_connect",
+                                "machine": machine_for_click,
+                            }));
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                    ),
+                );
+            }
+            Some(CanvasAction::OpenConnections) => {
+                el = el.child(
+                    div().pt(px(4.0)).child(
+                        Button::new("canvas.open-connections", "Open Connections")
+                            .variant(ButtonVariant::Outline)
+                            .size(ButtonSize::Sm)
+                            .selector("canvas.open-connections".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                view.open_settings_section(
+                                    SettingsSection::Connections,
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .render(p, false, false),
+                    ),
+                );
+            }
+            None => {}
+        }
+        el
+    }
+
     fn render_canvas(
         &self,
         p: &Palette,
@@ -8224,35 +8713,28 @@ impl AppView {
             .overflow_hidden()
             .p(px(8.0));
 
+        // Session-state contract (issue #421): stale/down/disabled/
+        // error/connecting/loading are distinct restrained states —
+        // never one explanatory empty canvas. Only `Live` renders the
+        // workspace view; a held snapshot on a stale machine stays
+        // last-known data and is NOT shown as live panes.
+        let session = self.canvas_session_state(model);
+        if session != CanvasSessionState::Live {
+            return canvas.child(self.render_canvas_session(p, &session, model, cx));
+        }
+
         match &model.content {
             None => {
+                // `Live` implies a held snapshot, which always builds
+                // content — this arm is a defensive fallback only.
                 canvas = canvas.child(
                     div()
                         .size_full()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .flex_col()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .text_size(px(15.0))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(p.muted_foreground)
-                                .child(if model.connected {
-                                    "Select a workspace".to_string()
-                                } else {
-                                    "Waiting for herdr…".to_string()
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .text_color(p.muted_foreground)
-                                .child(
-                                    "herdr-t3 GPUI host — workspace, tab and pane structure render from live snapshots; the terminal surface lands in #620.",
-                                ),
-                        ),
+                        .text_color(p.muted_foreground)
+                        .child("Loading session…"),
                 );
             }
             Some(content) => {
@@ -8276,15 +8758,91 @@ impl AppView {
                     );
                 }
                 if content.canvas.is_empty() {
-                    canvas = canvas.child(
-                        div()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(p.muted_foreground)
-                            .child("This workspace has no panes"),
-                    );
+                    if content.workspace_id.is_none() {
+                        // Genuine herdr empty state (issue #421): the
+                        // session survives its last workspace
+                        // (`close_workspaces` keeps the server alive),
+                        // so "No workspaces" gets the restrained
+                        // treatment + the `workspace.create` recovery
+                        // path — never the old catch-all explainer.
+                        let machine_for_click = content.machine.clone();
+                        let ws_label = model
+                            .sidebar
+                            .iter()
+                            .find(|g| g.machine.id == content.machine)
+                            .map(|g| g.machine.label.clone())
+                            .filter(|l| !l.trim().is_empty())
+                            .unwrap_or_else(|| content.machine.clone());
+                        canvas = canvas.child(
+                            div()
+                                .size_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_col()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .text_color(p.muted_foreground)
+                                        .child("No workspaces"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(p.muted_foreground)
+                                        .child(format!(
+                                            "{ws_label} has no workspaces in this herdr session."
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .pt(px(4.0))
+                                        .child(
+                                            Button::new(
+                                                "canvas.new-workspace",
+                                                "New workspace",
+                                            )
+                                            .variant(ButtonVariant::Outline)
+                                            .size(ButtonSize::Sm)
+                                            .selector("canvas.new-workspace".to_string())
+                                            .on_click(cx.listener(
+                                                move |view, _ev, _win, cx| {
+                                                    // `newWorkspace(machine)`:
+                                                    // `workspace.create
+                                                    // {focus:true}` then back
+                                                    // to the default route.
+                                                    view.bridge_rpc_mut(
+                                                        &machine_for_click,
+                                                        "workspace.create",
+                                                        serde_json::json!({
+                                                            "focus": true
+                                                        }),
+                                                    );
+                                                    view.selected_workspace = None;
+                                                    cx.notify();
+                                                },
+                                            ))
+                                            .render(p, false, false),
+                                        ),
+                                ),
+                        );
+                    } else {
+                        // Workspace resolved but zero panes — herdr
+                        // never persists a pane-less tab, so this is
+                        // anomalous/transient only; report plainly and
+                        // let the next pushed snapshot resolve it.
+                        canvas = canvas.child(
+                            div()
+                                .size_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_color(p.muted_foreground)
+                                .child("This workspace has no panes"),
+                        );
+                    }
                 }
                 for pane in &content.canvas {
                     canvas = canvas.child(self.render_pane(
@@ -8314,7 +8872,16 @@ impl AppView {
         let closed = pane.closed;
         let title = pane.title.clone();
         let state_text = pane_state_text(pane);
-        let border = if focused { p.ring } else { p.border };
+        // Split-boundary emphasis (issue #432, `PaneFrameEmphasis`
+        // from `pane_canvas_view`): single-pane and zoomed layouts
+        // draw no frame at all; multi-pane splits get a hairline —
+        // focused panes a slightly stronger neutral hairline, never
+        // a card frame or full-focus ring (interaction.md §1).
+        let frame_border = match pane.emphasis {
+            PaneFrameEmphasis::None => None,
+            PaneFrameEmphasis::Focused => Some(p.foreground.opacity(0.2)),
+            PaneFrameEmphasis::Unfocused => Some(p.border),
+        };
         let pane_for_click = pane_id.clone();
         let hover_border = p.input;
         // "Take over terminal" (issue #644): the TS banner offers it only
@@ -8384,12 +8951,15 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .rounded(px(8.0))
-                    .border_1()
-                    .border_color(border)
+                    .when_some(frame_border, |el, color| {
+                        el.border_1().border_color(color)
+                    })
                     .bg(p.card)
                     .overflow_hidden()
                     .cursor_pointer()
-                    .hover(move |s| s.border_color(hover_border))
+                    .when(frame_border.is_some(), move |el| {
+                        el.hover(move |s| s.border_color(hover_border))
+                    })
                     .child(
                         // Pane chrome strip: title + state badge —
                         // also the drag-swap handle (issue #749).

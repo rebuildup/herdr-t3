@@ -268,6 +268,105 @@ fn agent_section_label(section: AgentSection) -> &'static str {
     }
 }
 
+/// `MACHINE_STALE_STATUSES` from `src/shell/view.ts` — machines whose
+/// held data cannot be current. Shared by the go-to filter
+/// (`palette.rs` re-exports) and the canvas session-state resolver
+/// (issue #421).
+pub const MACHINE_STALE_STATUSES: [&str; 6] = [
+    "offline",
+    "unreachable",
+    "error",
+    "disabled",
+    "auth_required",
+    "incompatible",
+];
+
+/// `machineStale(info)` — status-string form (the GPUI host carries
+/// statuses as strings, not the TS `MachineStatus` enum).
+pub fn machine_stale(status: Option<&str>) -> bool {
+    status
+        .map(str::trim)
+        .is_some_and(|s| MACHINE_STALE_STATUSES.contains(&s))
+}
+
+/* --------------------- agents shelf disclosure (#418) ----------------- */
+
+/// Progressive-disclosure sizes — the `AGENT_SHELF_*` constants of
+/// `src/shell/agents.ts`: Working opens at 4 rows and reveals 4 per
+/// "Show N more" (issue #418); the other capped shelves keep the T3
+/// settled-tail 10/25. Attention is exempt — blocked agents must
+/// never sit behind a disclosure.
+pub const AGENT_SHELF_INITIAL_VISIBLE: usize = 10;
+pub const AGENT_SHELF_PAGE: usize = 25;
+pub const AGENT_SHELF_WORKING_INITIAL_VISIBLE: usize = 4;
+pub const AGENT_SHELF_WORKING_PAGE: usize = 4;
+
+/// `UNCAPPED_AGENT_SECTIONS` — Attention renders every row.
+pub fn agent_shelf_uncapped(section: AgentSection) -> bool {
+    matches!(section, AgentSection::Attention)
+}
+
+/// `agentShelfInitialLimit` — the row window an expanded capped shelf
+/// starts with.
+pub fn agent_shelf_initial_limit(section: AgentSection) -> usize {
+    if section == AgentSection::Working {
+        AGENT_SHELF_WORKING_INITIAL_VISIBLE
+    } else {
+        AGENT_SHELF_INITIAL_VISIBLE
+    }
+}
+
+/// `agentShelfPage` — rows revealed per "Show N more".
+pub fn agent_shelf_page(section: AgentSection) -> usize {
+    if section == AgentSection::Working {
+        AGENT_SHELF_WORKING_PAGE
+    } else {
+        AGENT_SHELF_PAGE
+    }
+}
+
+/// Shelf expansion default — the TS `agentShelves` initializer:
+/// Attention defaults expanded so blocked agents are never hidden;
+/// the other five default collapsed (T3 `useLocalStorage(..., false)`).
+pub fn agent_shelf_default_expanded(section: AgentSection) -> bool {
+    matches!(section, AgentSection::Attention)
+}
+
+/// `shelfRows` in agents.ts — which rows an expanded/collapsed shelf
+/// renders, with `hidden` counting rows still behind the disclosure:
+/// - collapsed: only the route-selected (`focused`) row survives —
+///   the shelf header count still reports full membership;
+/// - expanded + uncapped (`limit == None`): everything;
+/// - expanded + capped: first `limit` rows, with the focused row kept
+///   even when it falls beyond the cap (T3 appends the route row the
+///   same way — issue #418's "選択中の行を4件枠内に優先して残す").
+///
+/// `focused` is the GPUI analogue of the TS `routeAgentKey` match
+/// (`agent.focused` from the snapshot); several machines may each
+/// report a focused agent, so collapsed shelves can keep more than
+/// one row — the same "route row stays reachable" contract.
+pub fn shelf_rows<'a>(
+    rows: &'a [AgentRow],
+    expanded: bool,
+    limit: Option<usize>,
+) -> (Vec<&'a AgentRow>, usize) {
+    if !expanded {
+        let visible: Vec<&AgentRow> = rows.iter().filter(|r| r.focused).collect();
+        return (visible, 0);
+    }
+    let Some(limit) = limit else {
+        return (rows.iter().collect(), 0);
+    };
+    let mut visible: Vec<&AgentRow> = rows.iter().take(limit).collect();
+    if let Some(route) = rows.iter().find(|r| r.focused) {
+        if !visible.iter().any(|v| std::ptr::eq(*v, route)) {
+            visible.push(route);
+        }
+    }
+    let hidden = rows.len().saturating_sub(visible.len());
+    (visible, hidden)
+}
+
 /// Agents shelves for the sidebar — `collectAgentEntries` across every
 /// machine with a usable snapshot, sorted by `compareAgents` and
 /// bucketed by the natural `agentSection` mapping. This is the
@@ -640,4 +739,94 @@ pub fn build_shell_model(
     }
 
     model
+}
+
+/* --------------------- canvas session state (#421) -------------------- */
+
+/// `CanvasSessionState` — the `canvasState.ts` contract port (issue
+/// #421): loading, probe/summary-only, stale, down, disabled, error
+/// and genuinely-empty are distinct states with distinct
+/// presentations — never one "no workspaces" catch-all. State
+/// authority stays with herdr: this only decides what an
+/// already-fetched (or absent) snapshot may be presented as.
+///
+/// The TS resolver's `bridge` kind has no GPUI analogue: the native
+/// host *is* the bridge client (an in-process `SessionHub` against
+/// the local socket), so transport failure surfaces through machine
+/// status/error instead of a separate connection flag.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CanvasSessionState {
+    /// Machine is hard-down but a snapshot is held: last-known data,
+    /// not live.
+    Stale,
+    /// Machine is hard-down and nothing is held.
+    Down,
+    /// Machine is disabled in herdr's registry.
+    Disabled,
+    /// Last connect/fetch for this machine failed; nothing live held.
+    Error(String),
+    /// A connect+fetch is in flight, or only a probe/summary snapshot
+    /// is held (summary upgrades to full detail on selection, issue
+    /// #585 — same `connecting` treatment as the TS probe flag).
+    Connecting,
+    /// Awaiting the first snapshot with no error/pending signal yet.
+    Loading,
+    /// A live (non-summary) snapshot is held — render the workspace.
+    Live,
+}
+
+/// Inputs for [`resolve_canvas_session`] — assembled by the view from
+/// the shell model + data source; kept gpui-free for tests.
+pub struct CanvasSessionInput<'a> {
+    /// A snapshot (live, summary or probe-grade) is held for the
+    /// selected machine.
+    pub snapshot_held: bool,
+    /// `snapshot_held && !summary && !probe` — only a full live
+    /// snapshot may render panes.
+    pub live: bool,
+    pub enabled: bool,
+    /// Machine status string (`MachineModel.status`); `None` reads as
+    /// unknown.
+    pub status: Option<&'a str>,
+    /// `machine_errors[machine]` — last connect/fetch failure detail.
+    pub machine_error: Option<&'a str>,
+    /// Connect+fetch in flight, or only a summary/probe snapshot held.
+    pub pending: bool,
+}
+
+/// `resolveCanvasSession` ordering rules, preserved:
+/// - disabled beats stale: a disabled machine's held snapshot is not
+///   "last-known live data" the user can reconnect into;
+/// - hard-down with held data is `Stale`; hard-down with nothing held
+///   is `Down` — both get the same restrained notice + Reconnect
+///   affordance, and held data is never rendered as live panes;
+/// - probe/summary snapshots never reach `Live`: they are list data,
+///   so a summary-only machine resolves to `Connecting` while its
+///   session is being brought up;
+/// - `error` beats `connecting`/`loading`: a failed fetch must
+///   surface instead of spinning forever.
+pub fn resolve_canvas_session(input: &CanvasSessionInput<'_>) -> CanvasSessionState {
+    if !input.enabled {
+        return CanvasSessionState::Disabled;
+    }
+    if machine_stale(input.status) {
+        return if input.snapshot_held {
+            CanvasSessionState::Stale
+        } else {
+            CanvasSessionState::Down
+        };
+    }
+    if input.live {
+        return CanvasSessionState::Live;
+    }
+    if let Some(message) = input.machine_error {
+        return CanvasSessionState::Error(message.to_string());
+    }
+    if input.pending {
+        return CanvasSessionState::Connecting;
+    }
+    if matches!(input.status, Some("connecting") | Some("reconnecting")) {
+        return CanvasSessionState::Connecting;
+    }
+    CanvasSessionState::Loading
 }

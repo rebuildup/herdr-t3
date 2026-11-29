@@ -784,24 +784,11 @@ pub fn palette_groups(actions: Vec<PaletteAction>) -> Vec<(PaletteGroup, Vec<Pal
 
 /* ------------------------------ go-to --------------------------------- */
 
-/// `MACHINE_STALE_STATUSES` from `src/shell/view.ts` — machines whose
-/// held data cannot be current are excluded from go-to rows.
-pub const MACHINE_STALE_STATUSES: [&str; 6] = [
-    "offline",
-    "unreachable",
-    "error",
-    "disabled",
-    "auth_required",
-    "incompatible",
-];
-
-/// `machineStale(info)` — status-string form (the GPUI host carries
-/// statuses as strings, not the TS `MachineStatus` enum).
-pub fn machine_stale(status: Option<&str>) -> bool {
-    status
-        .map(str::trim)
-        .is_some_and(|s| MACHINE_STALE_STATUSES.contains(&s))
-}
+/// `MACHINE_STALE_STATUSES` + `machine_stale` live in `model.rs`
+/// (shared with the canvas session-state resolver, issue #421);
+/// re-exported here so existing `palette::machine_stale` callers and
+/// tests keep working.
+pub use crate::model::{machine_stale, MACHINE_STALE_STATUSES};
 
 /// One go-to group — `GotoGroup` in GotoDialog.tsx: consecutive rows
 /// sharing `machine:workspaceId` under a workspace header.

@@ -8,6 +8,7 @@ use gpui::{Modifiers, Point, TestAppContext};
 use herdr_ui::app_view::{AppView, FixtureData};
 use protocol_codec::parse_session_snapshot;
 use serde_json::json;
+use state_projections::AgentSection;
 
 fn sel(name: &str) -> &'static str {
     Box::leak(name.to_string().into_boxed_str())
@@ -169,7 +170,11 @@ fn agent_names_render_in_sidebar_and_visible_text() {
         serde_json::from_value(json!({
             "pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1",
             "name": "gamma-mount", "agent": "codex",
-            "agent_status": "working", "state_change_seq": 3
+            "agent_status": "working", "state_change_seq": 3,
+            // Issue #418: non-Attention shelves default collapsed and
+            // keep only the route-selected (`focused`) row — the
+            // fixture marks this agent focused so the row renders.
+            "focused": true
         }))
         .unwrap(),
     ]);
@@ -185,4 +190,119 @@ fn agent_names_render_in_sidebar_and_visible_text() {
     assert!(text.contains("gamma-mount"), "visible text: {text}");
     assert!(text.contains("Working"), "visible text: {text}");
     assert!(text.contains("working"), "visible text: {text}");
+}
+
+#[test]
+fn working_shelf_disclosure_and_toggle() {
+    // Issue #418: the Working shelf defaults collapsed (route row
+    // only), expands to its 4-row initial window, and pages by 4 via
+    // "Show N more" — the toggle header is a separate element from
+    // the row scroll container.
+    let mut data = fixture();
+    let agents: Vec<serde_json::Value> = (1..=6)
+        .map(|i| {
+            json!({
+                "pane_id": format!("w1:p{i}"), "workspace_id": "w1", "tab_id": "w1:t1",
+                "name": format!("worker-{i}"), "agent": "codex",
+                "agent_status": "working", "state_change_seq": i
+            })
+        })
+        .collect();
+    data.snapshots.get_mut("local").unwrap().agents = Some(
+        agents
+            .into_iter()
+            .map(|a| serde_json::from_value(a).unwrap())
+            .collect(),
+    );
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, data));
+    // Give the dock enough height for all six rows to paint; the
+    // default test window clips the last disclosure page inside the
+    // shelf's own scroll container.
+    vcx.simulate_resize(gpui::size(gpui::px(1024.0), gpui::px(1600.0)));
+    redraw(&mut vcx);
+
+    // Collapsed: no unfocused working rows render, but the shelf
+    // header with its count does.
+    assert!(vcx
+        .debug_bounds(sel("agents.shelf.toggle.working"))
+        .is_some());
+    assert!(vcx.debug_bounds(sel("agent.item.local:w1:p1")).is_none());
+    view.read_with(&vcx.cx, |v, _| {
+        let (expanded, limit, hidden, rows) = v
+            .agent_shelf_state(AgentSection::Working)
+            .expect("working shelf");
+        assert!(!expanded);
+        assert_eq!(limit, Some(4));
+        assert_eq!(hidden, 0);
+        assert!(rows.is_empty());
+    });
+
+    // Expand → initial window of 4 + "Show 2 more".
+    let bounds = vcx
+        .debug_bounds(sel("agents.shelf.toggle.working"))
+        .expect("working toggle bounds");
+    let center = bounds.center();
+    vcx.simulate_click(Point { x: center.x, y: center.y }, Modifiers::none());
+    vcx.run_until_parked();
+    redraw(&mut vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let (expanded, limit, hidden, rows) = v
+            .agent_shelf_state(AgentSection::Working)
+            .expect("working shelf");
+        assert!(expanded);
+        assert_eq!(limit, Some(4));
+        assert_eq!(hidden, 2);
+        assert_eq!(
+            rows,
+            vec!["w1:p6", "w1:p5", "w1:p4", "w1:p3"]
+                .into_iter()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        );
+    });
+
+    // `compare_agents` orders higher `state_change_seq` first, so the
+    // initial four-row window is p6..p3 and p2/p1 stay behind
+    // "Show 2 more".
+    for i in 3..=6 {
+        assert!(
+            vcx.debug_bounds(sel(&format!("agent.item.local:w1:p{i}")))
+                .is_some(),
+            "row {i} visible in initial window"
+        );
+    }
+    assert!(vcx.debug_bounds(sel("agent.item.local:w1:p2")).is_none());
+    assert!(vcx.debug_bounds(sel("agent.item.local:w1:p1")).is_none());
+    assert!(vcx
+        .debug_bounds(sel("agents.shelf.more.working"))
+        .is_some());
+
+    // Show more → all 6 reachable.
+    let bounds = vcx
+        .debug_bounds(sel("agents.shelf.more.working"))
+        .expect("show-more bounds");
+    let center = bounds.center();
+    vcx.simulate_click(Point { x: center.x, y: center.y }, Modifiers::none());
+    vcx.run_until_parked();
+    redraw(&mut vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let (expanded, limit, hidden, rows) = v
+            .agent_shelf_state(AgentSection::Working)
+            .expect("working shelf");
+        assert!(expanded);
+        assert_eq!(limit, Some(8));
+        assert_eq!(hidden, 0);
+        assert_eq!(rows.len(), 6);
+    });
+    for i in 1..=6 {
+        assert!(
+            vcx.debug_bounds(sel(&format!("agent.item.local:w1:p{i}")))
+                .is_some(),
+            "row {i} visible after disclosure"
+        );
+    }
 }

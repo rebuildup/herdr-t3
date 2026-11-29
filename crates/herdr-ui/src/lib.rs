@@ -28,6 +28,7 @@
 //! - Linux: not a target (AGENTS.md §1); gpui would run headless/X11
 //!   but nothing here is validated for it.
 
+pub mod agent_identity;
 pub mod app_view;
 pub mod bridge_host;
 pub mod cards;
@@ -165,7 +166,7 @@ pub fn run() {
     // on the native shell like it was on Electron.
     startup::init();
     startup::mark("app.init");
-    let app = gpui::Application::new();
+    let app = gpui::Application::new().with_assets(agent_identity::AgentIconAssets);
     app.run(|cx: &mut App| {
         let options = window_options();
         startup::mark("window.open");
