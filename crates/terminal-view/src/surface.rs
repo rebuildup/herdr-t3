@@ -206,6 +206,16 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             &mut self.pending_requests,
             &mut fx,
         )?;
+        // Repaint requests are idempotent — collapse consecutive
+        // `ScheduleFrame`s so a burst of attach bytes between renders
+        // queues one notify, not one per `write` (issue #688).
+        let mut last_was_schedule = false;
+        self.pending_actions.retain(|a| {
+            let is_schedule = matches!(a, HostAction::ScheduleFrame);
+            let keep = !(is_schedule && last_was_schedule);
+            last_was_schedule = is_schedule;
+            keep
+        });
         let now = self.now_ms;
         for request in fx {
             if let FxRequest {
@@ -505,6 +515,15 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
     }
 
     pub fn dispose(&mut self) -> Result<(), String> {
+        // Release the C3/C4 data plane with the surface: the viewport
+        // client detaches (its scroll offset must not leak to the next
+        // client, §C5.5) and the page store is dropped — with no
+        // consumers there is nothing to retain (issue #688; the plane
+        // previously outlived `dispose` until the last `Rc` did).
+        self.detach_viewport_client();
+        if let Some(plane) = self.data_plane.as_mut() {
+            plane.dispose();
+        }
         let r = self.core.dispose();
         self.apply(r)
     }
@@ -653,6 +672,14 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             .unwrap_or(false)
     }
 
+    /// Diagnostics/test accessor: the data plane's page store while a
+    /// client is attached — lets product-path tests assert the
+    /// [`terminal_render::history::HISTORY_PAGE_STORE_BUDGET_BYTES`]
+    /// bound end-to-end (issue #688).
+    pub fn page_store(&self) -> Option<&terminal_render::history::HistoryPageStore> {
+        self.data_plane.as_ref().and_then(|p| p.page_store())
+    }
+
     /// Register this surface with the [`MemoryHost`]: session byte probe
     /// + scene shedder (the `scene_probe`/`scene_shedder` helpers over
     /// the shared scene) + decoded-image shedder.
@@ -670,6 +697,15 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             format!("{id}-images"),
             Self::image_shedder(Arc::clone(&self.images)),
         );
+    }
+
+    /// Unregister everything [`Self::register_memory`] installed —
+    /// call on surface detach/dispose. Without this the budget kept
+    /// probing (and counting) dead sessions forever (issue #688).
+    pub fn unregister_memory(&self, host: &mut MemoryHost, id: &str) {
+        host.unregister_probe(&format!("{id}-session"));
+        host.unregister_shedder(&format!("{id}-scene"));
+        host.unregister_shedder(&format!("{id}-images"));
     }
 
     /// Shedder for the painter-side image caches — the view wraps its

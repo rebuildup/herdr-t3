@@ -133,6 +133,10 @@ pub struct AppView {
     memory_host: Option<MemoryHost>,
     /// Last memory-host tick — the 30 s watchdog interval.
     last_memory_tick: Instant,
+    /// Monotonic epoch for `MemoryHost::tick(now_ms)` — the watchdog's
+    /// baseline/slope math needs absolute uptime, not per-tick deltas
+    /// (issue #688).
+    memory_epoch: Instant,
     /// Panes the user asked to take over (`attached client` closes,
     /// issue #644) — keyed like `terminals`; consumed by
     /// [`PaneLink::takeover`] on the next mount and cleared on detach,
@@ -225,6 +229,12 @@ const TABSTRIP_HEIGHT: f32 = 36.0;
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Bound on `detached_outboxes` — diagnostic ledgers of unmounted pane
+/// terminals kept for tests/`terminal_frames`. Arbitrary-key eviction
+/// past the cap; the map is diagnostics-only and never gates sends
+/// (issue #688).
+const DETACHED_OUTBOX_MAX: usize = 64;
+
 /// What an in-flight dialog-suite request id resolves to — the
 /// `rpc_result` router in [`AppView::handle_dialog_result`]. Kinds
 /// mirror the TS async flows one-to-one; snapshot fields carry the
@@ -302,6 +312,7 @@ impl AppView {
             detached_outboxes: HashMap::new(),
             memory_host: MemoryHost::for_platform(),
             last_memory_tick: Instant::now(),
+            memory_epoch: Instant::now(),
             takeovers: HashSet::new(),
             root_focus: cx.focus_handle(),
             palette_focus: cx.focus_handle(),
@@ -548,27 +559,37 @@ impl AppView {
         if changed || rpc_index_changed {
             self.rebuild_model();
         }
-        if !inbound.is_empty() {
+        // Terminal-direction frames (attach data, mouse capture, scroll
+        // reports) are model-irrelevant but still need a view pass so
+        // the mounted surfaces repaint — `BridgeHost` reports them as
+        // non-changes, so the repaint signal is the non-empty inbound
+        // drain itself (issue #688).
+        let repaint = !inbound.is_empty();
+        if repaint {
             self.apply_terminal_inbound(inbound);
         }
         // Engine query replies + egress promotion/flush run on the poll
         // cadence so they are not gated on unrelated frame traffic.
         let io_changed = self.sync_terminal_io();
         // MemoryHost watchdog — 30 s cadence (its own interval constant).
-        if self
-            .last_memory_tick
-            .elapsed()
-            .as_millis()
-            .try_into()
-            .map(|ms: u64| ms >= 30_000)
-            .unwrap_or(true)
-        {
+        // `now_ms` is monotonic uptime from `memory_epoch`, NOT the
+        // delta since the last tick: the watchdog's slope/baseline math
+        // needs an absolute clock (issue #688 — the previous code reset
+        // `last_memory_tick` first and fed `elapsed()` of the fresh
+        // instant, so every sample landed at ~0 ms and the 2 h history
+        // window could never age out).
+        if self.last_memory_tick.elapsed() >= Duration::from_secs(30) {
             self.last_memory_tick = Instant::now();
+            let now_ms = self
+                .memory_epoch
+                .elapsed()
+                .as_millis()
+                .min(u64::MAX as u128) as u64;
             if let Some(host) = &mut self.memory_host {
-                host.tick(self.last_memory_tick.elapsed().as_millis() as u64);
+                host.tick(now_ms);
             }
         }
-        changed || io_changed || plugin_changed
+        changed || repaint || io_changed || plugin_changed
     }
 
     /// Route drained [`TerminalInbound`] frames to the mounted pane
@@ -751,6 +772,22 @@ impl AppView {
                     t.link.unsubscribe_terminal();
                 }
                 let _ = t.surface.borrow_mut().dispose();
+                // Release the memory-budget registrations with the
+                // surface — probes/shedders for a dead pane must not
+                // keep counting against the aggregate budget
+                // (issue #688).
+                if let Some(host) = &mut self.memory_host {
+                    t.surface.borrow().unregister_memory(host, &key);
+                }
+                // Bound the diagnostic ledger: detached panes never
+                // come back through `terminal_frames` once evicted, so
+                // cap the map instead of growing it for the process
+                // lifetime (issue #688).
+                if self.detached_outboxes.len() >= DETACHED_OUTBOX_MAX {
+                    if let Some(oldest) = self.detached_outboxes.keys().next().cloned() {
+                        self.detached_outboxes.remove(&oldest);
+                    }
+                }
                 self.detached_outboxes.insert(key.clone(), t.outbox);
                 // TS parity: unmount resets `takeover`/`closedReason`.
                 self.takeovers.remove(&key);
@@ -3400,7 +3437,12 @@ impl Render for AppView {
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
         self.maybe_refocus_pane_terminal(window, cx);
-        let model = self.model.clone();
+        // Borrow, don't clone: the model carries every sidebar row and
+        // canvas pane — cloning it per render was O(model) garbage on
+        // every repaint, including the 20 Hz attach-stream cadence
+        // (issue #688). All `render_*` helpers take `&self`, so the
+        // shared borrow is sufficient.
+        let model = &self.model;
         let multi_machine = model.sidebar.len() > 1;
 
         let mut root = div()
@@ -3418,9 +3460,9 @@ impl Render for AppView {
             }));
 
         if self.sidebar_open {
-            root = root.child(self.render_sidebar(&p, &model, multi_machine, cx));
+            root = root.child(self.render_sidebar(&p, model, multi_machine, cx));
         }
-        root = root.child(self.render_main(&p, &model, cx));
+        root = root.child(self.render_main(&p, model, cx));
         // Docked plugin panel (issue #668) — a right-hand column like
         // the TS ChatRightPanel, not a modal: terminal input and
         // scroll stay live while it is open.
