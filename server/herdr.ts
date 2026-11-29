@@ -15,6 +15,14 @@ import { socketConnector, type Connector, type SocketHandlers } from "./socket.t
 import { metricTimed } from "./metrics.ts";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+/**
+ * Bound on events.subscribe reaching `subscription_started` (issue #649):
+ * covers both a hung socket connect and a connected socket that never
+ * answers the subscribe request. Without it a dead subscription looked
+ * alive forever — `state.subscription` stayed non-null so nothing ever
+ * reopened it, and all structure/status events silently stopped.
+ */
+export const SUBSCRIBE_START_TIMEOUT_MS = 30_000;
 /** Per-line ceilings. herdr sets no finite max; these bound what we accept. */
 export const LARGE_REPLY_BYTES = 64 * 1024 * 1024;
 export const LINE_BYTES = 16 * 1024 * 1024;
@@ -256,6 +264,7 @@ export function subscribeEvents(
   handlers: SubscribeHandlers,
   connect?: Connector,
   socketPath: string = herdrSocketPath(),
+  startTimeoutMs: number = SUBSCRIBE_START_TIMEOUT_MS,
 ): Subscription {
   const open = connect ?? socketConnector(socketAddress(socketPath));
   let closed = false;
@@ -263,9 +272,18 @@ export function subscribeEvents(
   let started = false;
   const id = nextId();
 
+  const clearStartTimer = () => {
+    if (startTimer !== null) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
+  };
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
+
   const invalid = (reason: string, bytes: number) => {
     if (closed) return;
     closed = true;
+    clearStartTimer();
     try {
       handlers.onError?.(new HerdrError("bad_frame", `herdr sent an invalid events.subscribe frame (${reason}, ${bytes} bytes)`));
     } finally {
@@ -277,6 +295,33 @@ export function subscribeEvents(
       handlers.onClose?.();
     }
   };
+
+  // Start bound (issue #649): until `subscription_started` arrives the
+  // subscription is not real — fail it like a connect error so the
+  // session's recovery path (snapshot refetch + reopen) engages instead
+  // of leaving a silently dead subscription installed.
+  const failStart = (err: Error) => {
+    if (closed || started) return;
+    closed = true;
+    clearStartTimer();
+    try {
+      handlers.onError?.(err);
+    } finally {
+      try {
+        stream?.end();
+      } catch {
+        /* already closed */
+      }
+      handlers.onClose?.();
+    }
+  };
+  startTimer = setTimeout(() => {
+    startTimer = null;
+    failStart(
+      new HerdrError("timeout", `events.subscribe did not start within ${startTimeoutMs}ms`),
+    );
+  }, startTimeoutMs);
+  startTimer.unref?.();
 
   const onData = makeLineReader(LINE_BYTES, (line, bytes) => {
     if (closed) return;
@@ -298,6 +343,7 @@ export function subscribeEvents(
         invalid("unexpected acknowledgement", bytes);
       } else {
         started = true;
+        clearStartTimer();
         handlers.onStarted?.();
       }
       return;
@@ -317,6 +363,7 @@ export function subscribeEvents(
     close: () => {
       if (!closed) {
         closed = true;
+        clearStartTimer();
         handlers.onClose?.();
       }
     },
@@ -341,6 +388,7 @@ export function subscribeEvents(
       handlers.onError?.(new HerdrError("connect_failed", err.message));
       if (!closed) {
         closed = true;
+        clearStartTimer();
         handlers.onClose?.();
       }
     });
@@ -349,6 +397,7 @@ export function subscribeEvents(
     close() {
       if (closed) return;
       closed = true;
+      clearStartTimer();
       try {
         stream?.end();
       } catch {

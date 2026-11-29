@@ -1,6 +1,6 @@
 /*
  * Right-panel surface store (issue #333): T3 Code's rightPanelStore
- * pattern adapted to herdr-t3's machine/workspace scope. Surfaces are
+ * pattern adapted to hoxay's machine/workspace scope. Surfaces are
  * docked tabs beside the workspace canvas — never modal — so terminal
  * input and scroll stay live while a surface is open.
  *

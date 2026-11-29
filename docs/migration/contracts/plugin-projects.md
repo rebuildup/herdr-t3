@@ -6,7 +6,7 @@ run records remain schema v2). Scope: consuming
 `herdr-plugins.projects/v1` through `plugin_call` (ADR-0011 boundary,
 ADR-0014 pin amended by ADR-0015/ADR-0019/ADR-0020 at
 `rebuildup/hoxay-plugins@2dcb2abf`).
-The plugin owns the registry and script run records; herdr-t3 renders
+The plugin owns the registry and script run records; hoxay renders
 them and forwards explicit user operations only.
 
 ## Operations

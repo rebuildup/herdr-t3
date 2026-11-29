@@ -1,6 +1,6 @@
 # インタラクション・モーション原則 (v0.4.0 正本)
 
-T3 Code の実装から読み取った表現意図を herdr-t3 の操作体系へ適用する原則。
+T3 Code の実装から読み取った表現意図を hoxay の操作体系へ適用する原則。
 装飾のためのアニメーションは禁止。以下のいずれかに寄与するものだけを実装する:
 
 - **操作結果の理解** — 何が起きたか (移動・作成・削除・状態変化) が一目で分かる
@@ -14,7 +14,7 @@ surface 間で一貫した状態モデルを使う。各 interactive surface は
 以下を持つ:
 
 - **rest / hover / focus-visible / active(押下) / selected / disabled**
-- **attention** (blocked agent 等、herdr-t3 固有の意味状態)
+- **attention** (blocked agent 等、hoxay 固有の意味状態)
 - **transient** (connecting/reconnecting/offline/error — machine/bridge 状態)
 
 focus 表現は ring ではなく **Ghostty 本家の `unfocused-split-opacity`
@@ -30,7 +30,7 @@ focus 表現は ring ではなく **Ghostty 本家の `unfocused-split-opacity`
 - `prefers-reduced-motion` では位置・色の即時切替に縮退させる
   (`src/lib/visibleAnimation.ts` / `useMediaQuery` 基盤を拡張)。
 - D&D: drag 中は ghost/preview + insert indicator (herdr TUI の `│`
-  相当を herdr-t3 の視覚言語で)。完了時は移動先への短い highlight。
+  相当を hoxay の視覚言語で)。完了時は移動先への短い highlight。
 - tab/pane の出現・消滅: レイアウトシフトを抑える最小限の fade/slide。
   canvas 全体の再 mount アニメーションは禁止。
 - 状態バッジ (agent_status) の変化: 色・icon の即時切替を基本とし、

@@ -1,7 +1,7 @@
 /*
  * Attention diffing (issue #113, enriched for #428, docs/design/
  * herdr-parity.md §2 "通知 toast"): herdr's TUI raises toasts for agent
- * state changes; the JSON API has no notification list, so herdr-t3
+ * state changes; the JSON API has no notification list, so hoxay
  * derives them from snapshot diffs — an agent entering `blocked` or
  * `done` with a new state_change_seq is an attention event. Dedupe is
  * keyed on (machine, pane, status, seq) so reconnects and unrelated

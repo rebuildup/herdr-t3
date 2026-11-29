@@ -6,7 +6,7 @@ Version: 4. Scope: consuming `herdr-plugins.checkpoints/v1` through
 `rebuildup/hoxay-plugins@55df8d0a`, re-pinned by ADR-0024 at
 `rebuildup/hoxay-plugins@ae4f214`). The plugin owns capture, hidden git
 refs (`refs/herdr-plugins/checkpoints/<repo-key>/<id>`), the state
-index, and restore execution; herdr-t3 renders them and forwards
+index, and restore execution; hoxay renders them and forwards
 explicit user operations only. Upstream spec:
 `hoxay-plugins/docs/contracts/checkpoints-v1.md`.
 

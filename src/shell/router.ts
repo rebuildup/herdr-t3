@@ -6,6 +6,7 @@
  * can move.
  */
 import { useSyncExternalStore } from "react";
+import { noteNavigate } from "../lib/diagProbe.ts";
 
 export type ShellRoute =
   | { name: "workspace"; machine: string | null; workspaceId: string | null }
@@ -48,6 +49,10 @@ function parse(hash: string): ShellRoute {
 let lastMainHash = "#/";
 
 function emit() {
+  // Stall forensics (issue #649): every route emission is timestamped so a
+  // probe can tell "route never changed" apart from "route changed but the
+  // observation path stalled".
+  noteNavigate(currentHash());
   const next = parse(currentHash());
   if (next.name === "workspace") lastMainHash = currentHash();
   if (

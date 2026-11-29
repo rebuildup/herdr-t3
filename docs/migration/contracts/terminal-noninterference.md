@@ -2,7 +2,7 @@
 
 Version: 3 — interim contract amended by #584 (GUI pane focus separated
 from the inter-client operator role); capability specs C1–C5 added by
-#587. Scope: how herdr-t3 keeps merely *viewing* herdr panes from
+#587. Scope: how hoxay keeps merely *viewing* herdr panes from
 perturbing other clients (the TUI, a second GUI window, socket scripts).
 Binds the client↔bridge attach-mode contract implemented in
 `server/client-link.ts` / `server/bridge-core.ts` and specifies the
@@ -138,7 +138,7 @@ Consequences that shape this contract:
 For herdrdev/herdr (tracked via closed herdrdev/herdr#6188 → Ideas
 discussions; venue analysis in §Upstream venue below) **and** for the
 future hoxay native backend (program #568, GPUI path under ADR-0013 —
-amendment links #233). Each item names the consumer contract herdr-t3
+amendment links #233). Each item names the consumer contract hoxay
 already implements or will adopt behind the existing attach options.
 The five capabilities below are the canonical requirement set; §Capability
 specs gives each one a concrete wire shape, semantics, compatibility story
@@ -216,7 +216,7 @@ observe/promotion interim. A v23 client talking to a v22 server falls
 back to the interim contract — the fallback path already exists and is
 the differential oracle.
 
-**herdr-t3 consumer.** `server/client-link.ts` gains
+**hoxay consumer.** `server/client-link.ts` gains
 `msgAttachTerminalSharedSize` beside `msgAttachTerminal` /
 `msgObserveTerminal`; `subscribe_terminal` gains `manageSize?: boolean`
 (default true = current behavior). `server/bridge-core.ts` `TerminalSlot`
@@ -237,7 +237,7 @@ hoxay backend must support both concepts:
   `TerminalPending`. Today `resolve_terminal_session_target` requires
   `client_is_pending_terminal_mode` and *shuts the connection down* on a
   second mode message (headless.rs @ e8d7d97), which is why
-  herdr-t3's focus flips cost a reconnect per flip.
+  hoxay's focus flips cost a reconnect per flip.
 - **C2b — scoped input grant on observe.** `ObserveTerminal` (or a new
   `ObserveTerminalGrant`) accepts an input grant, e.g.
   `{ grant: { keys: bool, mouse: bool, scroll: bool } }`, routing only
@@ -266,7 +266,7 @@ mode messages; the client falls back to reconnect-per-flip (current
 behavior, already correct). C2b: additive variant or optional trailing
 field under a new protocol version.
 
-**herdr-t3 consumer.** `server/bridge-core.ts` `ensureTerminal` mode
+**hoxay consumer.** `server/bridge-core.ts` `ensureTerminal` mode
 negotiation (the `existing.writable !== writable` branch) becomes an
 in-place `ClientMessage` on the live link instead of close+reopen;
 `server/client-link.ts` exposes `switchMode(...)`. Input queued in the
@@ -344,7 +344,7 @@ unchanged. Bridge whitelists the new method only when the server
 advertises it (protocol version or `plugin_list`-style capability —
 recommend a `Welcome.capabilities` bitmask or version gate).
 
-**herdr-t3 consumer.** `server/client-link.ts` gains the message pair;
+**hoxay consumer.** `server/client-link.ts` gains the message pair;
 `server/bridge-core.ts` exposes `terminal_history` over `rpc` (new
 `RPC_METHODS` entry) and per-slot page cache; `PaneTerminal`/search fetch
 pages on demand at scroll-top and for deep search instead of relying on
@@ -358,7 +358,7 @@ today: `runtime.set_scroll_offset_from_bottom` (pane.scroll JSON API)
 and `AttachScroll` arbitration both mutate the single runtime value,
 `pane.scroll_changed` events carry no client scope, and the attach
 stream renders whatever the shared offset is. One client's wheel moves
-every other client's viewport — this is what forces herdr-t3 to
+every other client's viewport — this is what forces hoxay to
 *promote* an observe pane before scrolling it.
 
 **Wire shape (proposed).**
@@ -410,7 +410,7 @@ ClientMessage::AttachScrollViewport {        // new variant (v23+)
 **Backward compatibility.** New variant + additive event/API fields;
 v22 behavior (shared offset) is the default when the variant is unused.
 
-**herdr-t3 consumer.** `server/client-link.ts` gains
+**hoxay consumer.** `server/client-link.ts` gains
 `attachScrollViewport`; `server/bridge-core.ts` keeps per-slot scroll
 offsets (one per `TerminalSlot`, already refcounted) and sends
 `terminal_scroll` in viewport scope for observe panes — removing the
@@ -517,7 +517,7 @@ maintainer review and posting.
 ```text
 ### idea / problem
 
-GUI clients that attach to individual panes (herdr-t3 is one) currently
+GUI clients that attach to individual panes (hoxay is one) currently
 face a choice between two v22 attach modes, neither of which fits a
 multi-client viewer:
 
@@ -559,7 +559,7 @@ Five protocol capabilities, in priority order:
    modes, and Detach/close releasing all grants.
 
 Full spec with proposed wire shapes:
-herdr-t3 `docs/migration/contracts/terminal-noninterference.md`.
+hoxay `docs/migration/contracts/terminal-noninterference.md`.
 ```
 
 </details>
