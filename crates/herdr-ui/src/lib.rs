@@ -40,6 +40,7 @@ pub mod plugins;
 pub mod report_copy;
 pub mod settings;
 pub mod shortcuts;
+pub mod startup;
 pub mod worktrees;
 
 use gpui::{
@@ -153,9 +154,16 @@ fn window_options_shared() -> WindowOptions {
 
 /// Application entry: GPUI app + one main window hosting [`app_view::AppView`].
 pub fn run() {
+    // Issue #609: anchor the startup clock at the earliest Rust
+    // point, then mark each phase (`startup.*` records on stderr and
+    // `<config>/logs/herdr-ui.log`) so spawn→operable stays measurable
+    // on the native shell like it was on Electron.
+    startup::init();
+    startup::mark("app.init");
     let app = gpui::Application::new();
     app.run(|cx: &mut App| {
         let options = window_options();
+        startup::mark("window.open");
         if let Err(e) = cx.open_window(options, |window, cx| {
             cx.new(|cx| app_view::AppView::live(window, cx))
         }) {

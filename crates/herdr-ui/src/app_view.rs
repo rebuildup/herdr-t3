@@ -74,6 +74,7 @@ use crate::plugins::{
 use crate::report_copy::{self, ScrollbackInput};
 use crate::settings::{AppSettings, NotificationPosition, SettingsSection, SettingsTextField};
 use crate::shortcuts::{self, Mods};
+use crate::startup;
 use crate::worktrees::{self, WorktreeIndex};
 
 /* ------------------------------ data source ---------------------------- */
@@ -219,6 +220,9 @@ pub struct AppView {
     /// Whether the docked Plugins panel is visible (palette
     /// `panel-plugins` row / topbar toggle).
     plugin_panel_open: bool,
+    /// One-shot guard for the `view.firstFrame` startup mark — live
+    /// hosts only (issue #609); fixture mounts never mark.
+    first_frame_marked: bool,
 }
 
 /// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
@@ -321,6 +325,9 @@ impl AppView {
     pub fn live(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut view = Self::bare(DataSource::Live(BridgeHost::start()), cx);
         view.spawn_poll(cx);
+        // Issue #609: view + bridge wiring done — everything after this
+        // point is first-frame/operable work.
+        startup::mark("view.construct");
         view
     }
 
@@ -370,6 +377,7 @@ impl AppView {
             worktrees: WorktreeIndex::new(),
             plugins: PluginPanel::new(),
             plugin_panel_open: false,
+            first_frame_marked: false,
             root_focused: false,
             persist_path: None,
         };
@@ -4424,6 +4432,15 @@ fn badge_variant(tone: StatusTone) -> BadgeVariant {
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Issue #609: first rendered frame = operable shell (the bridge
+        // may still be connecting; the UI is interactive regardless).
+        // Live hosts only — fixture mounts stay silent.
+        if !self.first_frame_marked {
+            self.first_frame_marked = true;
+            if matches!(self.data, DataSource::Live(_)) {
+                startup::mark("view.firstFrame");
+            }
+        }
         self.ensure_appearance_observer(window, cx);
         self.ensure_root_focus(window);
         let p = palette_for(window.appearance(), self.appearance);

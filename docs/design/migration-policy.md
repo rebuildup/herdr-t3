@@ -290,3 +290,17 @@ Chromium multi-process spawn floor entirely; this measurement is
 the baseline the GPUI adapter must beat, and the phase breakdown
 (page target / ws / observe_ok / readyState) is the comparison
 schema for the #238 conformance suite's timing evidence.
+
+Native shell (issue #609): `herdr-ui` emits the same phase schema as
+`startup.*` records — `app.init`, `window.open`, `bridge.hostStart`,
+`view.construct`, `view.firstFrame`, `bridge.hubStart`,
+`bridge.hubStartDone`, `bridge.ready` (post-`view.construct` stages
+are asynchronous and may interleave) — to stderr and
+`<config>/logs/herdr-ui.log`
+(`HERDR_T3_STARTUP_DIAG=0` silences). The registry refresh that used
+to run synchronously inside view construction now runs on a hub
+worker thread, so first frame no longer waits on endpoints.json /
+ssh-metadata IO; the local session's `session.snapshot` fetch was
+already off-thread. Residual load-dependent costs (cold herdr
+snapshot under host load, plugin exec latency) are measured, not
+assumed away — the marks make them visible per phase.
