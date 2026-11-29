@@ -953,8 +953,36 @@ impl BridgeHost {
             .and_then(Value::as_u64)
             .map(|n| n as u32)
             .unwrap_or(0);
-        self.pane_scroll
-            .insert((machine.to_string(), pane_id.to_string()), (offset, max));
+        self.note_pane_scroll(machine, pane_id, offset, max, viewport_rows, true);
+        // Scroll reports move the surface viewport only — the shell
+        // model carries no scroll state, so this must not trigger a
+        // `rebuild_model` per wheel tick (issue #688).
+        false
+    }
+
+    /// Record a pane's server-authoritative scroll position and queue a
+    /// `ScrollChanged` for mounted surfaces. `force` preserves the
+    /// event path's always-queue semantics; snapshot seeds and
+    /// `pane.scroll` replies pass `false` so routine pushes do not
+    /// repaint every mounted terminal (issue #736: a terminal mounted
+    /// before the first full snapshot kept `ScrollInfo{0,0}` forever —
+    /// `observe_scroll_target` needs `max > 0`, so observe-mode wheel
+    /// gestures computed no target and the viewport never moved).
+    fn note_pane_scroll(
+        &mut self,
+        machine: &str,
+        pane_id: &str,
+        offset: i64,
+        max: i64,
+        viewport_rows: u32,
+        force: bool,
+    ) {
+        let key = (machine.to_string(), pane_id.to_string());
+        let stored = self.pane_scroll.get(&key).copied().unwrap_or((0, 0));
+        self.pane_scroll.insert(key, (offset, max));
+        if !force && stored == (offset, max) {
+            return;
+        }
         self.queue_terminal_inbound(TerminalInbound::ScrollChanged {
             machine: machine.to_string(),
             pane_id: pane_id.to_string(),
@@ -962,15 +990,14 @@ impl BridgeHost {
             max,
             viewport_rows,
         });
-        // Scroll reports move the surface viewport only — the shell
-        // model carries no scroll state, so this must not trigger a
-        // `rebuild_model` per wheel tick (issue #688).
-        false
     }
 
     /// Seed `pane_scroll` from a full snapshot's `panes[].scroll` — the
     /// TS `session.snapshot` seed in `PaneTerminal` (issue #433/#436).
     /// Summary snapshots strip `scroll`, so nothing is seeded for them.
+    /// A changed seed also reaches already-mounted terminals through
+    /// `ScrollChanged` — the mount path only reads `pane_scroll` once,
+    /// at construction (issue #736).
     fn seed_pane_scroll(&mut self, machine: &str, snap: &SessionSnapshot) {
         for pane in snap.panes.as_deref().unwrap_or(&[]) {
             let (Some(pane_id), Some(scroll)) = (&pane.pane_id, &pane.scroll) else {
@@ -988,8 +1015,13 @@ impl BridgeHost {
                 .get("max_offset_from_bottom")
                 .and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|u| u as i64)))
                 .unwrap_or(0);
-            self.pane_scroll
-                .insert((machine.to_string(), pane_id.clone()), (offset, max));
+            let viewport_rows = scroll
+                .viewport_rows
+                .as_ref()
+                .and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|u| u as i64)))
+                .unwrap_or(0)
+                .max(0) as u32;
+            self.note_pane_scroll(machine, pane_id, offset, max, viewport_rows, false);
         }
     }
 }
@@ -1252,6 +1284,46 @@ mod tests {
         assert_eq!(h.terminal_inbound.len(), 3);
         // Model-relevant frames still report changed.
         assert!(h.handle_frame_value(&snapshot_frame(None)));
+    }
+
+    /// Issue #736: a full snapshot's `panes[].scroll` seed must reach
+    /// already-mounted terminals — the mount path reads `pane_scroll`
+    /// once at construction, so a terminal mounted before the first
+    /// full snapshot (the summary→full upgrade every subscribe
+    /// triggers) kept `ScrollInfo{0,0}` and observe-mode wheel gestures
+    /// computed no `pane.scroll` target. The seed queues `ScrollChanged`
+    /// on change only: routine snapshot pushes must not repaint.
+    #[test]
+    fn snapshot_scroll_seed_reaches_mounted_terminals_once() {
+        let mut h = host();
+        let mut snap = snapshot_frame(None);
+        snap["snapshot"]["panes"][0]["scroll"] = json!({
+            "offset_from_bottom": 0,
+            "max_offset_from_bottom": 800,
+            "viewport_rows": 24
+        });
+        h.handle_frame_value(&snap);
+        let inbound = h.drain_terminal_inbound();
+        assert!(inbound.iter().any(|f| matches!(
+            f,
+            TerminalInbound::ScrollChanged { offset: 0, max: 800, viewport_rows: 24, .. }
+        )));
+        assert_eq!(h.pane_scroll("local", "w1:p1"), Some((0, 800)));
+
+        // Identical seed on the next snapshot push: recorded, not re-queued.
+        h.handle_frame_value(&snap);
+        assert!(h
+            .drain_terminal_inbound()
+            .iter()
+            .all(|f| !matches!(f, TerminalInbound::ScrollChanged { .. })));
+
+        // A moved seed queues again.
+        snap["snapshot"]["panes"][0]["scroll"]["offset_from_bottom"] = json!(12);
+        h.handle_frame_value(&snap);
+        assert!(h.drain_terminal_inbound().iter().any(|f| matches!(
+            f,
+            TerminalInbound::ScrollChanged { offset: 12, max: 800, .. }
+        )));
     }
 
     #[test]
