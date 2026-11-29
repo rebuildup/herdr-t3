@@ -39,8 +39,8 @@ const DEFAULT_DEADLINE_MS = 15_000;
 const DEFAULT_POLL_MS = 250;
 const DEFAULT_PROBE_TIMEOUT_MS = 2_000;
 
-function defaultProbe(timeoutMs: number): Promise<unknown> {
-  return herdrRpc(PROBE_METHOD, {}, { timeoutMs });
+function defaultProbe(socketPath: string, timeoutMs: number): Promise<unknown> {
+  return herdrRpc(PROBE_METHOD, {}, { timeoutMs, socketPath });
 }
 
 function defaultSpawn(args: string[]): Promise<void> {
@@ -104,7 +104,7 @@ export async function ensureHerdrServer(deps: EnsureHerdrDeps = {}): Promise<voi
   const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
   const probeTimeoutMs = deps.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const socketPath = deps.socketPath ?? herdrSocketPath();
-  const probe = deps.probe ?? (() => defaultProbe(probeTimeoutMs));
+  const probe = deps.probe ?? (() => defaultProbe(socketPath, probeTimeoutMs));
   const spawnServer = deps.spawnServer ?? defaultSpawn;
 
   let lastError: unknown;
