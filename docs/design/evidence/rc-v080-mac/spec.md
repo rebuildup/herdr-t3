@@ -123,13 +123,63 @@ cross-client standard the GPUI client is measured against.
 - **F-009 (TUI-side blocked agent)**: reproduced at the RC SHA after
   passing at 7e614847. The cause (client behaviour vs harness operation)
   is still not isolated.
-- **Windows leg**: not executed on this host (needs a Windows 11 machine).
 - **#499 memory incident**: root cause still unidentified; the defensive
   layers ship in this release.
 
-## 7. Windows leg
+## 7. Windows leg (real Windows 11 host)
 
-Not executed on this host. The Windows acceptance (NSIS install, Start Menu
-entry name `hoxay`, upgrade from the v0.7.0 install, real-device UI checks)
-requires a Windows 11 machine and stays open as the maintainer's step
-before the tag is cut.
+Executed on a real Windows 11 host with the `rebuildup/pc-setup` component
+(`components/hoxay`), against the same candidate SHA. The host had the
+**pre-rename v0.7.0 install** (state dir `%LOCALAPPDATA%\herdr-t3`,
+Start Menu entry `herdr-t3.lnk`), so the leg is a genuine upgrade run.
+
+| step | result |
+| --- | --- |
+| `update.ps1 -Ref 4db5ece` (clone → build → install) | PASS — `hoxay.exe` staged, legacy `herdr-t3.lnk` removed, state dir renamed `herdr-t3` → `hoxay` |
+| `verify.ps1` | PASS — bundle id, version and the Start Menu entry resolve to `hoxay.exe` |
+| `launch.ps1` | PASS |
+| `verify.ps1 -Live` | PASS — app running, herdr endpoint present (`%APPDATA%\herdr\herdr.sock`) |
+| `rollback.ps1` | PASS — the pre-rename release (`herdr-t3.exe`) is re-staged from its own build, no rebuild |
+| `verify.ps1` / `launch.ps1` after rollback | PASS |
+| `update.ps1 -Ref 4db5ece` over the running app | PASS after the fix below |
+
+### Delivery-path defects this leg found (fixed in pc-setup before the release)
+
+The Windows leg exposed three defects in the distribution path — not in the
+product. All three were fixed and the leg re-run green:
+
+| defect | symptom | fix |
+| --- | --- | --- |
+| mise stderr under PowerShell 5.1 | `mise install --locked` killed the install on the first call (Windows PowerShell turns native stderr into a terminating error) | pc-setup #257 / PR #264 — the native build steps run with the preference relaxed and stderr folded into stdout |
+| stale `current_app` after the state-dir rename | the pointer kept addressing the pre-rename directory | pc-setup #263 / PR #264 — the pointer is rewritten after the move |
+| a running app locks the Windows build | `update.ps1` over a running install failed in electron-builder (the app runs from the release dir) | pc-setup #265 / PR #266 — the managed app is stopped before the build |
+
+## 8. Visual review of the candidate
+
+Screenshots of the packaged candidate (macOS, 2880x1800 @2x) are in
+`shots/`; the raw PNGs stay local per the evidence policy.
+
+| shot | what it shows |
+| --- | --- |
+| `01-overview` | the shell: `hoxay` wordmark, sidebar rows with `1t · 1p Local` metadata, an attention badge on a workspace, the Attention (2) / Idle (1) agent shelves with the blocked agents listed |
+| `02-command-palette` | the palette overlay with the action list (New workspace, Toggle sidebar ⌘B, Open settings, Go to workspace…, Source Control, Projects, Project Scripts, Checkpoints, Worktrees) and the ↑↓/Enter/Esc hints |
+| `03-workspace-context-menu` | the workspace row context menu (Focus, Rename…, New workspace here, Copy workspace ID, Close in the destructive style) |
+| `04-terminal` | the pane area of the same session |
+| `05-narrow` | the 480 px layout: the top bar keeps the sidebar toggle, breadcrumb, tab chip and pane controls |
+| `06-terminal-focused` | the pane focused and a marker typed into it — the terminal renders the prompt (`mac:~ rebui$ hoxay-rc-render-check`) and the cursor; the terminal surface is transparent and the desktop wallpaper shows through, which is the intended backdrop |
+
+Review verdict: the shell chrome, the palette and the context menu render
+correctly and consistently with the T3 composition (spacing, hierarchy,
+icon set, focus state, destructive-action styling). The `hoxay` wordmark
+and the agent shelves are visible in the running app.
+
+Caveats, stated rather than hidden:
+
+- The stored v0.7.0 RC captures (`docs/design/evidence/rc-070-mac/`) are
+  mostly blank frames, so there is no usable pixel baseline for a
+  before/after comparison; the v0.7.0 narrow-sheet capture is the one
+  usable one and shows the same sheet structure.
+- The pane area shows no glyphs in `01`/`04` because the pane was not
+  focused in that capture round. `06-terminal-focused` closes the
+  question: with the pane focused, the terminal renders the prompt, the
+  typed marker and the cursor.
