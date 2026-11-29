@@ -24,6 +24,14 @@ export const CLIENT_PROTOCOL_VERSION = 22;
 const MAX_FRAME_SIZE = 2 * 1024 * 1024;
 /** Kitty graphics bulk frames may be larger; we never decode them but must skip them. */
 const MAX_SERVER_FRAME_SIZE = 32 * 1024 * 1024;
+/**
+ * Bound on connect -> Welcome -> attach-mode resolve (issue #649). The
+ * client socket connect has no timeout of its own, so a stalled transport
+ * used to leave the attach pending forever: the slot's op queue filled to
+ * its cap and the pane never attached — with no error to recover from.
+ * Matches the bridge's 20s herdr-RPC bound; well above a healthy attach.
+ */
+export const ATTACH_TIMEOUT_MS = 20_000;
 
 /* ------------------------- varint / primitives ------------------------- */
 
@@ -303,7 +311,7 @@ export function clientSocketPath(env: Record<string, string | undefined> = proce
  */
 export function openTerminalLink(
   terminalId: string,
-  options: { cols: number; rows: number; socketPath?: string; connect?: Connector; takeover?: boolean; writable?: boolean },
+  options: { cols: number; rows: number; socketPath?: string; connect?: Connector; takeover?: boolean; writable?: boolean; timeoutMs?: number },
   handlers: LinkHandlers,
 ): Promise<TerminalLink> {
   const connect =
@@ -314,6 +322,7 @@ export function openTerminalLink(
     let sock: { write(data: string | Uint8Array): unknown; end(): unknown } | null = null;
     let buffer = new Uint8Array(0);
     let closed = false;
+    let attachTimer: ReturnType<typeof setTimeout> | null = null;
     /**
      * Delivery-phase tracking for the demand-driven metrics (issue #572):
      * bytes delivered before the first AttachScroll on this link are the
@@ -327,8 +336,32 @@ export function openTerminalLink(
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
+      if (attachTimer !== null) {
+        clearTimeout(attachTimer);
+        attachTimer = null;
+      }
       fn();
     };
+
+    // Connect + handshake bound (issue #649): covers a hung socket connect
+    // and a connected socket that never sends Welcome. Once the link
+    // resolves the timer is already cleared — link lifetime is event-driven.
+    attachTimer = setTimeout(() => {
+      attachTimer = null;
+      finish(() =>
+        reject(
+          new Error(
+            `herdr client attach timed out after ${options.timeoutMs ?? ATTACH_TIMEOUT_MS}ms`,
+          ),
+        ),
+      );
+      try {
+        sock?.end();
+      } catch {
+        /* already closed */
+      }
+    }, options.timeoutMs ?? ATTACH_TIMEOUT_MS);
+    attachTimer.unref?.();
 
     const send = (payload: number[]) => {
       try {

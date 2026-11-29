@@ -10,7 +10,8 @@
  * Node.js runtime, so only node:* APIs and the electron module are used.
  */
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
 import { join } from "node:path";
@@ -172,11 +173,20 @@ const MEMORY_SLOPE_MB_PER_MIN = 96;
  */
 const OS_AVAILABLE_PRESSURE_PCT = 0.08;
 
-/** Bytes the OS can still give out without swapping, best-effort per platform. */
-function osAvailableBytes(): number {
+const execFileAsync = promisify(execFile);
+
+/**
+ * Bytes the OS can still give out without swapping, best-effort per
+ * platform. Async on purpose (issue #649): this runs inside the Electron
+ * main process on the same event loop that answers renderer IPC — a
+ * synchronous spawn here stalls every `herdr-t3:*` invoke and frame push
+ * for its duration, which is exactly the kind of main-process IPC stall
+ * the #649 soak is hunting.
+ */
+async function osAvailableBytes(): Promise<number> {
   try {
     if (process.platform === "darwin") {
-      const out = execFileSync("vm_stat", { encoding: "utf8" });
+      const { stdout: out } = await execFileAsync("vm_stat", { encoding: "utf8" });
       const page = Number(/page size of (\d+) bytes/.exec(out)?.[1] ?? 16384);
       const pages = (name: string): number =>
         Number(new RegExp(`${name}:\\s+(\\d+)\\.?`).exec(out)?.[1] ?? 0);
@@ -248,73 +258,85 @@ function evaluateMemoryLevel(totalMb: number, now: number, osAvailPct: number): 
   return level;
 }
 
-function sampleProcessMemory(): void {
+let memorySampling = false;
+async function sampleProcessMemory(): Promise<void> {
   // getAppMetrics is only meaningful once the app is ready; diagnostics must
   // never break the app, so a sampling failure is silently retried next tick.
-  const byType: Record<string, number> = {};
-  let totalKb = 0;
+  // Reentrancy-guarded: osAvailableBytes is now async, so a slow vm_stat
+  // must not stack overlapping samples.
+  if (memorySampling) return;
+  memorySampling = true;
   try {
-    for (const m of app.getAppMetrics()) {
-      const kb = m.memory?.workingSetSize ?? 0;
-      totalKb += kb;
-      byType[m.type] = (byType[m.type] ?? 0) + Math.round(kb / 1024);
+    const byType: Record<string, number> = {};
+    let totalKb = 0;
+    try {
+      for (const m of app.getAppMetrics()) {
+        const kb = m.memory?.workingSetSize ?? 0;
+        totalKb += kb;
+        byType[m.type] = (byType[m.type] ?? 0) + Math.round(kb / 1024);
+      }
+    } catch {
+      return;
     }
-  } catch {
-    return;
-  }
-  const now = Date.now();
-  const totalMb = Math.round(totalKb / 1024);
-  memoryHistory.push({ t: now, mb: totalMb });
-  const cutoff = now - MEMORY_HISTORY_MS;
-  while (memoryHistory.length > 0 && memoryHistory[0]!.t < cutoff) memoryHistory.shift();
-  const osAvailPct = Math.round((osAvailableBytes() / totalmem()) * 1000) / 10;
-  const level = evaluateMemoryLevel(totalMb, now, osAvailPct / 100);
-  lastMemory = {
-    totalMb,
-    byType,
-    level,
-    baselineMb: memoryBaselineMb(),
-    slopeMbPerMin: Math.round(memorySlopeMbPerMin(now) * 10) / 10,
-    osAvailPct,
-  };
-  recordMemorySample(lastMemory);
-  reportStatus(lastStatus.ok, lastStatus.detail);
-  if (level !== lastMemoryLevel) {
-    lastMemoryLevel = level;
-    if (win && !win.isDestroyed()) {
-      win.webContents.send("herdr-t3:memory-pressure", { level, totalMb, baselineMb: lastMemory.baselineMb });
+    const now = Date.now();
+    const totalMb = Math.round(totalKb / 1024);
+    memoryHistory.push({ t: now, mb: totalMb });
+    const cutoff = now - MEMORY_HISTORY_MS;
+    while (memoryHistory.length > 0 && memoryHistory[0]!.t < cutoff) memoryHistory.shift();
+    const osAvailBytes = await osAvailableBytes();
+    const osAvailPct = Math.round((osAvailBytes / totalmem()) * 1000) / 10;
+    const level = evaluateMemoryLevel(totalMb, now, osAvailPct / 100);
+    lastMemory = {
+      totalMb,
+      byType,
+      level,
+      baselineMb: memoryBaselineMb(),
+      slopeMbPerMin: Math.round(memorySlopeMbPerMin(now) * 10) / 10,
+      osAvailPct,
+    };
+    recordMemorySample(lastMemory);
+    reportStatus(lastStatus.ok, lastStatus.detail);
+    if (level !== lastMemoryLevel) {
+      lastMemoryLevel = level;
+      if (win && !win.isDestroyed()) {
+        win.webContents.send("herdr-t3:memory-pressure", { level, totalMb, baselineMb: lastMemory.baselineMb });
+      }
+      if (level === "critical" || level === "breach") {
+        diag("warn", "memory.pressure", `memory level ${level} at ${totalMb}MB total RSS`, {
+          breakdown: byType,
+          baselineMb: lastMemory.baselineMb,
+          slopeMbPerMin: lastMemory.slopeMbPerMin,
+          hardCapMb: MEMORY_HARD_CAP_MB,
+        });
+      }
     }
-    if (level === "critical" || level === "breach") {
-      diag("warn", "memory.pressure", `memory level ${level} at ${totalMb}MB total RSS`, {
-        breakdown: byType,
-        baselineMb: lastMemory.baselineMb,
-        slopeMbPerMin: lastMemory.slopeMbPerMin,
-        hardCapMb: MEMORY_HARD_CAP_MB,
-      });
+    if (level === "breach") {
+      if (!memoryBreached) {
+        memoryBreached = true;
+        preBreachStatus = { ...lastStatus };
+        diag("error", "memory.budgetExceeded", `total RSS ${totalMb}MB >= ${MEMORY_HARD_CAP_MB}MB`, {
+          breakdown: byType,
+        });
+        reportStatus(false, `memory budget exceeded: ${totalMb}MB`);
+      }
+      if (win && !win.isDestroyed() && Date.now() - lastMemoryReloadAt > MEMORY_RELOAD_COOLDOWN_MS) {
+        lastMemoryReloadAt = Date.now();
+        diag("warn", "memory.reload", `reloading renderer at ${totalMb}MB total RSS`);
+        win.reload();
+      }
+    } else if (memoryBreached) {
+      memoryBreached = false;
+      const restored = preBreachStatus ?? { ok: true, detail: "recovered" };
+      preBreachStatus = null;
+      reportStatus(restored.ok, restored.detail);
     }
-  }
-  if (level === "breach") {
-    if (!memoryBreached) {
-      memoryBreached = true;
-      preBreachStatus = { ...lastStatus };
-      diag("error", "memory.budgetExceeded", `total RSS ${totalMb}MB >= ${MEMORY_HARD_CAP_MB}MB`, {
-        breakdown: byType,
-      });
-      reportStatus(false, `memory budget exceeded: ${totalMb}MB`);
-    }
-    if (win && !win.isDestroyed() && Date.now() - lastMemoryReloadAt > MEMORY_RELOAD_COOLDOWN_MS) {
-      lastMemoryReloadAt = Date.now();
-      diag("warn", "memory.reload", `reloading renderer at ${totalMb}MB total RSS`);
-      win.reload();
-    }
-  } else if (memoryBreached) {
-    memoryBreached = false;
-    const restored = preBreachStatus ?? { ok: true, detail: "recovered" };
-    preBreachStatus = null;
-    reportStatus(restored.ok, restored.detail);
+  } finally {
+    memorySampling = false;
   }
 }
-setInterval(sampleProcessMemory, 30_000).unref();
+setInterval(() => {
+  void sampleProcessMemory();
+}, 30_000).unref();
 
 /*
  * Bounded forensic time series (issue #499): memoryHistory lives only in
@@ -483,6 +505,10 @@ function healthPayload(): Promise<Record<string, unknown>> {
         version: snapshot.version,
         protocol: snapshot.protocol,
       },
+      // Stall-forensics log location (issue #649): external verify tools
+      // (packaged.sh soaks) read the tail after a run to collect the
+      // renderer probe reports written through herdr-t3:diag.
+      diagLog: join(app.getPath("userData"), "logs", "herdr-t3.log"),
     }))
     .catch((error: unknown) => ({
       ok: true,
@@ -494,6 +520,7 @@ function healthPayload(): Promise<Record<string, unknown>> {
         socket: socketAddress(socket),
         error: error instanceof HerdrError ? `${error.code}: ${error.message}` : String(error),
       },
+      diagLog: join(app.getPath("userData"), "logs", "herdr-t3.log"),
     }));
 }
 
@@ -581,16 +608,34 @@ app.whenReady().then(() => {
   });
 
   // Renderer-reported JS errors (window.onerror / unhandledrejection forwarded
-  // by the preload). Shape-checked and truncated; never carries frame data.
+  // by the preload) plus stall-forensics reports from src/lib/diagProbe.ts
+  // (issue #649). Shape-checked and truncated; never carries frame data.
   ipcMain.on("herdr-t3:diag", (event, payload: unknown) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
     if (typeof payload !== "object" || payload === null) return;
-    const p = payload as { kind?: unknown; message?: unknown; stack?: unknown };
+    const p = payload as {
+      kind?: unknown;
+      message?: unknown;
+      stack?: unknown;
+      level?: unknown;
+      meta?: unknown;
+    };
     const kind = typeof p.kind === "string" ? p.kind : "error";
     const message = typeof p.message === "string" ? p.message : String(p.message ?? "");
-    diag("error", `renderer.${kind}`, message, {
+    // Probe reports carry an explicit level; legacy error reports default
+    // to error so nothing gets quieter by accident.
+    const level = p.level === "info" || p.level === "warn" || p.level === "error" ? p.level : "error";
+    const meta: Record<string, unknown> = {
       stack: typeof p.stack === "string" ? p.stack : undefined,
-    });
+    };
+    // Probe metadata is already summarized renderer-side; cap the key count
+    // so a malformed payload cannot bloat the log record.
+    if (typeof p.meta === "object" && p.meta !== null && !Array.isArray(p.meta)) {
+      for (const [k, v] of Object.entries(p.meta as Record<string, unknown>).slice(0, 24)) {
+        meta[k] = v;
+      }
+    }
+    diag(level, `renderer.${kind}`, message, meta);
   });
 
   // Ghostty theme sync (issue #35): resolved in the main process where the

@@ -7,6 +7,7 @@
 import { currentRoute } from "~/shell/router";
 import { getAppearanceMode } from "./theme";
 import { LOCAL_MACHINE, rpc } from "./api";
+import { noteObserveBound } from "./diagProbe.ts";
 import type { SessionSnapshot } from "../../shared/protocol";
 
 export interface UiState {
@@ -77,6 +78,12 @@ export async function observeUi(): Promise<UiState> {
       >,
       new Promise<null>((resolve) => setTimeout(() => resolve(null), SNAPSHOT_RPC_BOUND_MS)),
     ])) as { snapshot?: SessionSnapshot } | SessionSnapshot | null;
+    if (res === null) {
+      // The bound tripped: RPC-dependent fields degrade, but record it —
+      // a soak collecting __herdrT3Diag sees exactly when the RPC layer
+      // was too slow to answer inside 2.5s (issue #649).
+      noteObserveBound();
+    }
     const snap = res === null ? null : ((res as { snapshot?: SessionSnapshot }).snapshot ?? (res as SessionSnapshot));
     focusedTabId = snap?.focused_tab_id ?? null;
     focusedPaneId = snap?.focused_pane_id ?? null;

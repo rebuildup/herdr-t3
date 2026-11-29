@@ -21,11 +21,20 @@
  * the bridge metrics snapshot, then keeps soaking — the goal is evidence
  * for the next run, not a verdict.
  *
+ * Issue #649 follow-up: the packaged app now carries an always-on renderer
+ * probe (`window.__herdrT3Diag`, src/lib/diagProbe.ts) that timestamps
+ * navigations, bridge frames, snapshot pushes, in-flight RPCs and
+ * event-loop lag, and forwards stall-grade events to the main-process log
+ * (`herdr-t3:diag` -> <userData>/logs/herdr-t3.log, path exposed via
+ * `herdrT3.health().diagLog`). Every probe records a slimmed dump; stall
+ * records attach the full dump plus the log tail, so a recurrence says
+ * *which layer* stopped turning instead of only that it did.
+ *
  * Usage (inside packaged.sh, which exports CDP_PORT/HERDR_T3_FIXTURE):
  *   bun quality/tui-parity/soak-diag.ts --session NAME [--duration-ms M]
  *     [--interval-ms M] [--out FILE]
  */
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
 import { CdpClient, clickSelector, visibleBox, withDeadline } from "./lib/cdp.ts";
 import type { Fixture } from "./lib/fixture.ts";
 
@@ -37,6 +46,8 @@ interface Opts {
   intervalMs: number;
   out: string;
   cdpPort: number;
+  /** Copy of the app's diagnostic log tail, recorded at the end. */
+  diagLogOut: string | null;
 }
 
 function parseArgs(argv: string[]): Opts {
@@ -51,6 +62,7 @@ function parseArgs(argv: string[]): Opts {
     intervalMs: Number(opts["interval-ms"] ?? 5_000),
     out: opts["out"] ?? `/tmp/soak-diag-${Date.now()}.jsonl`,
     cdpPort: Number(opts["cdp-port"] ?? process.env.CDP_PORT ?? "0"),
+    diagLogOut: opts["diag-log-out"] ?? null,
   };
 }
 
@@ -62,6 +74,67 @@ async function timed<T>(label: string, ms: number, fn: () => Promise<T>): Promis
   } catch (e) {
     return { label, ms: Date.now() - t0, ok: false, error: (e as Error).message };
   }
+}
+
+/* ---------------- renderer probe + app log collection (issue #649) ------ */
+
+interface DiagDump {
+  now?: number;
+  pendingRpcs?: { method?: string; machine?: string; ageMs?: number }[];
+  pendingRpcCount?: number;
+  lastNavigate?: { at?: number; hash?: string | null; ageMs?: number | null } | null;
+  lastBridgeFrame?: { at?: number; ageMs?: number } | null;
+  lastSnapshotPush?: { at?: number; machine?: string | null; ageMs?: number } | null;
+  lastRpcResultAgeMs?: number | null;
+  eventLoopLagMs?: number;
+  bridgeFrameCounts?: Record<string, number>;
+  events?: { t?: number; kind?: string; [k: string]: unknown }[];
+}
+
+const DIAG_DUMP_EXPR =
+  "window.__herdrT3Diag ? window.__herdrT3Diag.dump() : null";
+
+/** Slim dump for per-probe records: ages + pending RPCs + last events. */
+function slimDiag(dump: DiagDump | null | undefined): Record<string, unknown> | null {
+  if (!dump || typeof dump !== "object") return null;
+  return {
+    pendingRpcCount: dump.pendingRpcCount ?? 0,
+    pendingRpcs: dump.pendingRpcs ?? [],
+    lastNavigateAgeMs: dump.lastNavigate?.ageMs ?? null,
+    lastNavigateHash: dump.lastNavigate?.hash ?? null,
+    lastBridgeFrameAgeMs: dump.lastBridgeFrame?.ageMs ?? null,
+    lastSnapshotPushAgeMs: dump.lastSnapshotPush?.ageMs ?? null,
+    lastRpcResultAgeMs: dump.lastRpcResultAgeMs ?? null,
+    eventLoopLagMs: dump.eventLoopLagMs ?? null,
+    recentEvents: (dump.events ?? []).slice(-12),
+  };
+}
+
+/** Last `maxBytes` of the app's diagnostic log, or null when unavailable. */
+function readLogTail(path: string | null, maxBytes = 256 * 1024): string[] | null {
+  if (!path) return null;
+  try {
+    const size = statSync(path).size;
+    const fd = openSync(path, "r");
+    try {
+      const start = Math.max(0, size - maxBytes);
+      const buf = Buffer.alloc(size - start);
+      readSync(fd, buf, 0, buf.length, start);
+      return buf.toString("utf8").split("\n").filter(Boolean);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Log lines relevant to stall forensics, plus a plain tail for context. */
+function stallLogLines(path: string | null): { matched: string[]; tail: string[] } | null {
+  const lines = readLogTail(path);
+  if (!lines) return null;
+  const matched = lines.filter((l) => /stall|probe\.|rpc_|timeout|observe/i.test(l));
+  return { matched: matched.slice(-60), tail: lines.slice(-15) };
 }
 
 async function main(): Promise<number> {
@@ -106,6 +179,21 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  // Locate the app's diagnostic log once (issue #649): health() exposes
+  // the path; stall records embed its tail so a recurrence attributes the
+  // stalled layer instead of only reporting the hang.
+  let diagLogPath: string | null = null;
+  try {
+    const health = await cdp.evaluate<{ diagLog?: string } | null>(
+      "window.herdrT3 ? window.herdrT3.health() : null",
+      10_000,
+    );
+    diagLogPath = typeof health?.diagLog === "string" ? health.diagLog : null;
+  } catch {
+    /* older app build without diagLog — probe dump still works */
+  }
+  record({ type: "diaglog", path: diagLogPath });
+
   const deadline = Date.now() + opts.durationMs;
   while (Date.now() < deadline) {
     const cycle = Date.now() - startedAt;
@@ -141,6 +229,12 @@ async function main(): Promise<number> {
         }
         await sleep(100);
       }
+      // Renderer probe dump (issue #649): pending RPCs, last navigation /
+      // bridge frame / snapshot push ages, event-loop lag, recent events.
+      const diagDump = await timed("diag", 3_000, () =>
+        cdp.evaluate<DiagDump | null>(DIAG_DUMP_EXPR),
+      );
+      rec["diag"] = diagDump.ok ? slimDiag(diagDump.value) : { error: diagDump.error };
       const observe = await observePromise;
       const evalAfter = await timed("eval", 3_000, () => cdp.evaluate("1+1"));
       // Bridge/main-process liveness: metrics() is an ipcRenderer.invoke
@@ -176,12 +270,35 @@ async function main(): Promise<number> {
       rec["stallObserve"] = await timed("observe-stall", 12_000, () =>
         cdp.evaluate<{ selected_workspace?: string | null }>("window.__herdrT3Ui.observe()"),
       ).catch(() => null);
+      // Full probe dump + the app-side diagnostic log tail: between the
+      // renderer timestamps and the forwarded stall events this says
+      // which layer (renderer JS / IPC / bridge / herdr) stopped turning.
+      const fullDump = await timed("diag-stall", 3_000, () =>
+        cdp.evaluate<DiagDump | null>(DIAG_DUMP_EXPR),
+      ).catch(() => null);
+      if (fullDump) rec["diagDump"] = fullDump;
+      const logLines = stallLogLines(diagLogPath);
+      if (logLines) rec["diagLog"] = logLines;
     }
     record(rec);
     console.log(`[${((Date.now() - startedAt) / 1000).toFixed(0)}s] probe ${rec["ok"] ? "ok" : "FAIL"} target=${target?.workspaceId}`);
     await sleep(opts.intervalMs);
   }
   record({ type: "done" });
+  // Optional: persist the app's diagnostic log tail for offline analysis.
+  if (opts.diagLogOut && diagLogPath) {
+    try {
+      const lines = readLogTail(diagLogPath, 1024 * 1024);
+      if (lines) writeFileSync(opts.diagLogOut, `${lines.join("\n")}\n`);
+      record({ type: "diaglog-saved", path: diagLogPath, out: opts.diagLogOut, lines: lines?.length ?? 0 });
+    } catch (e) {
+      record({ type: "diaglog-save-failed", error: (e as Error).message });
+    }
+  } else {
+    // Still record the tail inline when no output path was requested.
+    const lines = readLogTail(diagLogPath);
+    if (lines) record({ type: "diaglog-tail", lines: lines.slice(-200) });
+  }
   await cdp.close();
   return 0;
 }

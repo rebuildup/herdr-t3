@@ -10,6 +10,14 @@ import type {
   SessionSnapshot,
 } from "../../shared/protocol.ts";
 import { isReadOnlyRpcMethod } from "../../shared/protocol.ts";
+import {
+  noteBridgeFrame,
+  noteRpcResult,
+  noteRpcSent,
+  noteRpcSettled,
+  noteRpcTimeout,
+  noteSnapshotPush,
+} from "./diagProbe.ts";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -61,6 +69,14 @@ interface DesktopBridge {
   loginItem?(): Promise<unknown>;
   setLoginItem?(openAtLogin: boolean): Promise<unknown>;
   onMemoryPressure?(listener: (push: MemoryPressurePush) => void): () => void;
+  /** Renderer->main diagnostic report (stall forensics, issue #649). */
+  diag?(payload: {
+    kind: string;
+    message: string;
+    level?: "info" | "warn" | "error";
+    meta?: Record<string, unknown>;
+    stack?: string;
+  }): void;
 }
 
 /** Main-process memory watchdog push (issue #499). */
@@ -94,6 +110,16 @@ function waitForPushedSnapshot(machine: string): Promise<SessionSnapshot> {
   });
 }
 
+/**
+ * Bound on the desktop `herdr-t3:snapshot` invoke (issue #649). The main
+ * process answers from its own herdr fetch (20s bound) — but an invoke
+ * reply can also be delayed arbitrarily if the main event loop stalls.
+ * Past this bound we degrade to waiting for the next pushed snapshot
+ * instead of holding fetchSession (and every ensureMachine waiter behind
+ * it) open forever.
+ */
+const IPC_SNAPSHOT_BOUND_MS = 35_000;
+
 export async function fetchSession(machine: string = LOCAL_MACHINE): Promise<SessionSnapshot> {
   const ipc = desktopBridge();
   // /api/session only knows the local endpoint; remote machines (and the
@@ -110,7 +136,12 @@ export async function fetchSession(machine: string = LOCAL_MACHINE): Promise<Ses
   if (ipc && machine === LOCAL_MACHINE) {
     // No REST endpoint in the desktop app: ask the main process for the
     // snapshot its bridge session already holds (covers renderer reloads).
-    const res = (await ipc.snapshot()) as {
+    // Bounded (issue #649): a wedged main process must not pend this
+    // invoke forever — a timeout degrades to the pushed-snapshot wait.
+    const res = (await Promise.race([
+      ipc.snapshot(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), IPC_SNAPSHOT_BOUND_MS)),
+    ])) as {
       ok?: boolean;
       snapshot?: SessionSnapshot;
       error?: { code?: string; message?: string };
@@ -162,15 +193,30 @@ let rpcCounter = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let closed = false;
 
+/*
+ * WS reconnect backoff (issue #649): the dev-server path used a fixed
+ * 1.5s retry forever — a flapping socket turned into a connect storm.
+ * Exponential backoff with jitter, capped at 30s; a successful open
+ * resets the attempt count.
+ */
+const RECONNECT_BASE_MS = 1_500;
+const RECONNECT_MAX_MS = 30_000;
+const RECONNECT_JITTER_MS = 250;
+let reconnectAttempts = 0;
+
 function notifyStatus(state: "connecting" | "open" | "closed"): void {
   for (const listener of statusListeners) listener(state);
 }
 
 function handleFrame(frame: ServerFrame): void {
+  // Stall forensics (issue #649): every inbound frame refreshes the
+  // bridge-liveness timestamp the diag probe reports.
+  noteBridgeFrame(frame.type);
   switch (frame.type) {
     case "ready":
     case "snapshot": {
       const machine = frame.machine ?? LOCAL_MACHINE;
+      noteSnapshotPush(machine);
       // A pushed local snapshot proves the local bridge reached herdr again.
       if (desktopBridge() && machine === LOCAL_MACHINE) notifyStatus("open");
       // Probe snapshots (issue #212) are display data for machines without a
@@ -182,6 +228,8 @@ function handleFrame(frame: ServerFrame): void {
       return;
     }
     case "rpc_result": {
+      noteRpcResult();
+      noteRpcSettled(frame.id);
       const waiter = rpcWaiters.get(frame.id);
       if (!waiter) return;
       rpcWaiters.delete(frame.id);
@@ -246,6 +294,7 @@ function connect(): void {
   const socket = new WebSocket(`${proto}//${location.host}/ws`);
   ws = socket;
   socket.onopen = () => {
+    reconnectAttempts = 0;
     notifyStatus("open");
     socket.send(JSON.stringify({ type: "list_machines" }));
   };
@@ -263,9 +312,14 @@ function connect(): void {
       clearTimeout(waiter.timer);
       waiter.reject(new ApiError("disconnected", "bridge connection closed"));
     }
+    for (const id of rpcWaiters.keys()) noteRpcSettled(id);
     rpcWaiters.clear();
     if (!closed) {
-      reconnectTimer = setTimeout(connect, 1500);
+      const delay =
+        Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** reconnectAttempts) +
+        Math.floor(Math.random() * RECONNECT_JITTER_MS);
+      reconnectAttempts += 1;
+      reconnectTimer = setTimeout(connect, delay);
     }
   };
   socket.onerror = () => socket.close();
@@ -273,6 +327,7 @@ function connect(): void {
 
 export function connectBridge(): () => void {
   closed = false;
+  reconnectAttempts = 0;
   connect();
   return () => {
     closed = true;
@@ -464,12 +519,16 @@ function rpcOnce<T = unknown>(
       return;
     }
     const id = `c${++rpcCounter}`;
+    noteRpcSent(id, method, machine);
     const timer = setTimeout(() => {
       // The waiter may already be gone (result arrived between the timer
       // being queued and firing); only a live entry is timed out.
       const waiter = rpcWaiters.get(id);
       if (!waiter) return;
       rpcWaiters.delete(id);
+      // Stall forensics (issue #649): a timed-out waiter is the RPC-layer
+      // stall signal — record which layer looked alive at the time.
+      noteRpcTimeout(id, method, machine, timeoutMs);
       waiter.reject(
         new ApiError("timeout", `rpc ${method}: no result within ${timeoutMs}ms`),
       );
@@ -519,6 +578,11 @@ function machineCommand(frame: ClientFrame, timeoutMs?: number): Promise<unknown
       return;
     }
     const id = `m${++rpcCounter}`;
+    const frameMachine =
+      "machine" in frame && typeof frame.machine === "string" && frame.machine.length > 0
+        ? frame.machine
+        : "registry";
+    noteRpcSent(id, frame.type, frameMachine);
     const timer =
       timeoutMs === undefined
         ? null
@@ -526,6 +590,7 @@ function machineCommand(frame: ClientFrame, timeoutMs?: number): Promise<unknown
             const waiter = rpcWaiters.get(id);
             if (!waiter) return;
             rpcWaiters.delete(id);
+            noteRpcTimeout(id, frame.type, frameMachine, timeoutMs);
             waiter.reject(
               new ApiError("timeout", `${frame.type}: no result within ${timeoutMs}ms`),
             );
