@@ -5506,6 +5506,7 @@ dependencies = [
  "serde",
  "serde_json",
  "terminal-core",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]

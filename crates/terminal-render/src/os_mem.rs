@@ -1,9 +1,13 @@
 //! Platform memory probes for the host-side watchdog sampler (issue #553).
 //!
 //! Mirrors `osAvailableBytes()` / `totalmem()` / the RSS half of
-//! `sampleProcessMemory` in `desktop/main.ts`, std-only: no `unsafe`, no
-//! crates — the TS side shells out to `vm_stat` too, so spawning the same
-//! tools on the same cadence (30 s) is parity, not a shortcut.
+//! `sampleProcessMemory` in `desktop/main.ts`: Linux reads
+//! `/proc/meminfo` and `/proc/self/status`, macOS shells out to the same
+//! `sysctl`/`vm_stat`/`ps` tools the TS side does (spawning them on the
+//! same cadence — 30 s — is parity, not a shortcut), and Windows calls
+//! `GlobalMemoryStatusEx` / `K32GetProcessMemoryInfo` through `windows-sys`
+//! (issue #714). Only the Windows leg needs `unsafe`; it is confined to
+//! that `cfg`'d module.
 //!
 //! Every probe returns `Option`: a platform the host does not cover (or a
 //! failed tool call) yields `None` and the host falls back to its own
@@ -19,12 +23,15 @@
 //!   machine — the false-positive the TS comment documents, so the same
 //!   page-set is used here).
 //! - `process_rss_bytes`: this process's resident set. Linux
-//!   `/proc/self/status` `VmRSS`; macOS `ps -o rss= -p <pid>`.
+//!   `/proc/self/status` `VmRSS`; macOS `ps -o rss= -p <pid>`; Windows
+//!   `K32GetProcessMemoryInfo` `WorkingSetSize`.
 //!
-//! Windows returns `None` for all three until a `windows-sys` binding
-//! lands; the GPUI host injects its own sampler there (the contract is
-//! the `Option`, not the mechanism).
+//! Platforms outside linux/macos/windows return `None` for all three;
+//! the GPUI host injects its own sampler there (the contract is the
+//! `Option`, not the mechanism).
 
+// Only the macOS probes shell out; other platforms use std/fs or Win32.
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 /// Physical RAM in bytes, best-effort per platform.
@@ -173,11 +180,70 @@ mod platform {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "windows")]
 mod platform {
-    //! No std-only probe exists for other platforms (Windows needs
-    //! `GetPhysicallyInstalledSystemMemory`/`GlobalMemoryStatusEx` via
-    //! windows-sys; BSDs differ per flavour). Hosts inject a sampler.
+    //! Windows probes via `windows-sys` (issue #714) — the same Win32
+    //! quantities the other platforms report:
+    //! - total/available physical memory: `GlobalMemoryStatusEx`
+    //!   (`ullTotalPhys` / `ullAvailPhys`, kernel32.dll — present since
+    //!   Windows XP, so no version gate).
+    //! - process RSS: `K32GetProcessMemoryInfo` `WorkingSetSize` — the
+    //!   kernel32 export of the psapi counter, so no psapi.dll link is
+    //!   needed and the pseudo-handle from `GetCurrentProcess` applies
+    //!   to this process only.
+
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    fn memory_status_ex() -> Option<MEMORYSTATUSEX> {
+        let mut status = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `status` is a live, correctly-sized MEMORYSTATUSEX and
+        // `dwLength` is set before the call, as the API requires.
+        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+            return None;
+        }
+        Some(status)
+    }
+
+    pub fn total_memory_bytes() -> Option<u64> {
+        memory_status_ex().map(|s| s.ullTotalPhys)
+    }
+
+    /// `ullAvailPhys` — physical memory immediately available to
+    /// allocating processes without paging. This is the Windows
+    /// equivalent of the Linux `MemAvailable` / macOS page-set probes.
+    pub fn os_available_bytes() -> Option<u64> {
+        memory_status_ex().map(|s| s.ullAvailPhys)
+    }
+
+    /// `WorkingSetSize` — resident physical pages of this process, the
+    /// RSS analogue the watchdog slope math consumes.
+    pub fn process_rss_bytes() -> Option<u64> {
+        let mut counters = PROCESS_MEMORY_COUNTERS {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `GetCurrentProcess` returns a pseudo-handle (-1) valid
+        // for the calling process only; `counters` is a live, correctly
+        // sized/initialized PROCESS_MEMORY_COUNTERS.
+        if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) } == 0
+        {
+            return None;
+        }
+        Some(counters.WorkingSetSize as u64)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+mod platform {
+    //! No probe exists for other platforms (BSDs differ per flavour).
+    //! Hosts inject a sampler.
     pub fn total_memory_bytes() -> Option<u64> {
         None
     }
