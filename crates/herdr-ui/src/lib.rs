@@ -33,6 +33,7 @@ pub mod bridge_host;
 pub mod cards;
 pub mod context_menu;
 pub mod dialogs;
+pub mod drag;
 pub mod forensics;
 pub mod git;
 pub mod model;

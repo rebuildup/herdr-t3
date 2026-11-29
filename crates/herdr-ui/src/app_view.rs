@@ -39,9 +39,9 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    div, px, App, ClickEvent, Context, Div, FocusHandle, Hsla, KeyDownEvent, MouseButton,
-    MouseDownEvent, Point, Pixels, Render, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, Subscription, Window, WindowAppearance,
+    div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
+    KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle, SharedString,
+    Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
@@ -65,6 +65,7 @@ use crate::dialogs::{
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
     MachineDialogMode, PaneCopyDialog, RenameKind, RenameTarget,
 };
+use crate::drag::{self, DragGhost, DropSide, PaneDrag, SidebarResize, TabDrag, WorkspaceDrag};
 use crate::forensics::{self, Forensics};
 use crate::git::{self, GitStatusState};
 use crate::model::{
@@ -357,11 +358,31 @@ pub struct AppView {
     /// card is non-interactive (no hitbox, no occlusion): it never
     /// steals clicks or blocks the surface beneath it.
     hover_card: Option<HoverCard>,
+    /// Resizable sidebar width in px (issue #749) — the TS
+    /// `herdr-t3:sidebar-width` store / `useResizeDrag` port. Restored
+    /// from `UiState` at mount (floor-clamped like
+    /// `readInitialSidebarWidth`), clamped against the live viewport
+    /// at render, persisted on rail-drag commit.
+    sidebar_width: f32,
+    /// In-flight sidebar rail drag — set by the `on_drag` constructor
+    /// at drag start, applied by `on_drag_move`, committed and
+    /// persisted on the first render after gpui clears `active_drag`
+    /// (the `useResizeDrag` `finish(commit)` analogue).
+    sidebar_resize: Option<SidebarResizeSession>,
+    /// Insertion-indicator hover targets while a reorder drag is
+    /// active (issue #749) — written by each pill/row's
+    /// capture-phase `on_drag_move` when the pointer is inside its
+    /// bounds, cleared when the drag ends.
+    tab_drag_hover: Option<DragHover>,
+    workspace_drag_hover: Option<DragHover>,
 }
 
-/// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
-/// contract's default width until the rail/resize ticket lands.
-const SIDEBAR_WIDTH: f32 = 260.0;
+/// Sidebar geometry — the TS `AppShell.tsx` values (issue #749):
+/// default 16rem, floor 13rem, and the main content keeps ≥40rem
+/// (`MAIN_CONTENT_MIN_WIDTH` in the `maxWidth` clamp).
+const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0;
+const SIDEBAR_MIN_WIDTH: f32 = 208.0;
+const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0;
 const TOPBAR_HEIGHT: f32 = 52.0;
 const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
@@ -409,6 +430,26 @@ enum HoverCard {
         pane_id: String,
         pos: Point<Pixels>,
     },
+}
+
+/// Anchor for an in-flight sidebar rail drag (issue #749) — the
+/// `useResizeDrag` session's `startX`/`width` pair, captured by the
+/// `on_drag` constructor once gpui's drag threshold is passed.
+#[derive(Debug, Clone, Copy)]
+struct SidebarResizeSession {
+    start_x: Pixels,
+    start_width: f32,
+}
+
+/// Which drop target a reorder drag currently hovers (issue #749) —
+/// the TS `tabDrop`/`wsDrop` `useState` port. `id` is the tab_id
+/// (tab strip) or workspace_id (sidebar row); `side` picks the
+/// before/after insertion edge for the indicator and the
+/// `insert_index` math.
+#[derive(Debug, Clone)]
+struct DragHover {
+    id: String,
+    side: DropSide,
 }
 
 /// What an in-flight dialog-suite request id resolves to — the
@@ -584,6 +625,10 @@ impl AppView {
             notice_store: NoticeStore::default(),
             attention: AttentionTracker::default(),
             hover_card: None,
+            sidebar_width: SIDEBAR_DEFAULT_WIDTH,
+            sidebar_resize: None,
+            tab_drag_hover: None,
+            workspace_drag_hover: None,
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -610,6 +655,11 @@ impl AppView {
             // right-panel stores do.
             view.sidebar_open = state.sidebar_open;
             view.plugin_panel_open = state.plugins_panel_open;
+            // Issue #749: the TS `readInitialSidebarWidth` floor —
+            // the viewport-relative ceiling is enforced at render.
+            if let Some(width) = state.sidebar_width {
+                view.sidebar_width = width.max(SIDEBAR_MIN_WIDTH);
+            }
         }
         view.rebuild_model();
         view.spawn_forensics(cx);
@@ -693,6 +743,12 @@ impl AppView {
             },
         )
         .detach();
+    }
+
+    /// Current sidebar width in px (issue #749) — test/debug
+    /// accessor for the rail drag.
+    pub fn sidebar_width(&self) -> f32 {
+        self.sidebar_width
     }
 
     /// Current shell model — read-only accessor for tests/diagnostics.
@@ -3190,6 +3246,110 @@ impl AppView {
         }
     }
 
+    /// `tab.move` drop commit (issue #749) — the `TabStrip.tsx`
+    /// `onDrop` port: `insert_index` is a *pre-removal* insertion
+    /// point and adjacent drops are no-ops (`drag::move_insert_index`).
+    /// `side` comes from the last `on_drag_move` hover; a stale or
+    /// mismatched hover falls back to `before`, the same default the
+    /// TS `wsDrop?.key === key ? side : "before"` guard takes.
+    fn commit_tab_drop(&mut self, dragged_tab_id: &str, target_tab_id: &str) {
+        let Some(content) = &self.model.content else {
+            return;
+        };
+        let tabs = &content.tabs;
+        let (Some(from), Some(target)) = (
+            tabs.iter().position(|t| t.tab_id == dragged_tab_id),
+            tabs.iter().position(|t| t.tab_id == target_tab_id),
+        ) else {
+            return;
+        };
+        let side = self
+            .tab_drag_hover
+            .as_ref()
+            .filter(|h| h.id == target_tab_id)
+            .map(|h| h.side)
+            .unwrap_or(DropSide::Before);
+        let Some(insert_index) = drag::move_insert_index(from, target, side) else {
+            return;
+        };
+        let machine = content.machine.clone();
+        self.bridge_rpc_mut(
+            &machine,
+            "tab.move",
+            serde_json::json!({
+                "tab_id": dragged_tab_id,
+                "insert_index": insert_index,
+            }),
+        );
+    }
+
+    /// `workspace.move` drop commit (issue #749) — the
+    /// `WorkspaceSidebar.tsx` `onDrop` port. Reorder is scoped to the
+    /// dragged workspace's own machine (`wsDrag.machine !==
+    /// machineId` upstream, enforced earlier by `can_drop`); the
+    /// ordered id list is that machine's sidebar group order — the
+    /// TS `orderedIds` flat-mode equivalent.
+    fn commit_workspace_drop(&mut self, drag: &WorkspaceDrag, target_workspace_id: &str) {
+        let Some(group) = self
+            .model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == drag.machine)
+        else {
+            return;
+        };
+        let ids: Vec<&str> = group
+            .workspaces
+            .iter()
+            .map(|r| r.workspace_id.as_str())
+            .collect();
+        let (Some(from), Some(target)) = (
+            ids.iter().position(|id| *id == drag.workspace_id),
+            ids.iter().position(|id| *id == target_workspace_id),
+        ) else {
+            return;
+        };
+        let side = self
+            .workspace_drag_hover
+            .as_ref()
+            .filter(|h| h.id == target_workspace_id)
+            .map(|h| h.side)
+            .unwrap_or(DropSide::Before);
+        let Some(insert_index) = drag::move_insert_index(from, target, side) else {
+            return;
+        };
+        self.bridge_rpc_mut(
+            &drag.machine,
+            "workspace.move",
+            serde_json::json!({
+                "workspace_id": drag.workspace_id,
+                "insert_index": insert_index,
+            }),
+        );
+    }
+
+    /// `pane.swap` drop commit (issue #749) — the `WorkspaceCanvas.tsx`
+    /// `onDrop` port: explicit `source_pane_id`/`target_pane_id`
+    /// (herdr's `PaneSwapParams` explicit mode, distinct from the
+    /// palette's directional `pane_id`+`direction` form).
+    fn commit_pane_swap(&mut self, source_pane_id: &str, target_pane_id: &str) {
+        let Some(content) = &self.model.content else {
+            return;
+        };
+        if !content.can_drag_panes {
+            return;
+        }
+        let machine = content.machine.clone();
+        self.bridge_rpc_mut(
+            &machine,
+            "pane.swap",
+            serde_json::json!({
+                "source_pane_id": source_pane_id,
+                "target_pane_id": target_pane_id,
+            }),
+        );
+    }
+
     /// Machine row semantics (`Machine: <label>`): bring the session
     /// up, then select the machine's herdr-focused (or first)
     /// workspace — the palette `run` closure's ensureMachine+select
@@ -4229,6 +4389,11 @@ impl AppView {
                 settings: self.settings.clone(),
                 sidebar_open: self.sidebar_open,
                 plugins_panel_open: self.plugin_panel_open,
+                // `setLocalStorageNumber` parity: the key stays absent
+                // until a non-default width exists — absent reads back
+                // as the default, same as the TS store.
+                sidebar_width: (self.sidebar_width != SIDEBAR_DEFAULT_WIDTH)
+                    .then_some(self.sidebar_width),
             };
             let _ = persist::save(path, &state);
         }
@@ -6642,6 +6807,34 @@ impl AppView {
 
 /* ------------------------------- helpers ------------------------------- */
 
+/// `clampSidebarWidth` + the `AppShell.tsx` resizable bounds (issue
+/// #749): floor 13rem; ceiling leaves ≥`MAIN_CONTENT_MIN_WIDTH` for
+/// the main content and never drops below the floor itself.
+fn clamp_sidebar_width(width: f32, window: &Window) -> f32 {
+    let viewport = f32::from(window.viewport_size().width);
+    let max = (viewport - MAIN_CONTENT_MIN_WIDTH).max(SIDEBAR_MIN_WIDTH);
+    width.clamp(SIDEBAR_MIN_WIDTH, max)
+}
+
+/// Shared `on_drag` ghost constructor (issue #749): the chip renders
+/// in the effective palette (appearance override included). Drag-start
+/// bookkeeping — session anchors, hover resets — already ran in the
+/// caller's own `update`, so this only builds the entity.
+fn make_drag_ghost(
+    view: &gpui::WeakEntity<AppView>,
+    window: &Window,
+    cx: &mut App,
+) -> Entity<DragGhost> {
+    match view.update(cx, |view, cx| {
+        drag::ghost_entity(palette_for(window.appearance(), view.appearance), cx)
+    }) {
+        Ok(entity) => entity,
+        // View already released — the drag is ending anyway; a
+        // neutral ghost is fine for the remainder of the gesture.
+        Err(_) => drag::ghost_entity(tokens::dark(), cx),
+    }
+}
+
 /// Token palette for the effective appearance: the in-memory override
 /// wins, `System` follows the OS (`window.appearance()`).
 fn palette_for(appearance: WindowAppearance, override_mode: AppearanceMode) -> Palette {
@@ -6750,6 +6943,18 @@ impl Render for AppView {
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
         self.maybe_refocus_pane_terminal(window, cx);
+        // Drag & drop session bookkeeping (issue #749): gpui clears
+        // `active_drag` on mouse-up and repaints, so the first render
+        // that observes no active drag is the drag-end boundary —
+        // commit+persist the sidebar width (`useResizeDrag`
+        // `finish(commit)`) and drop stale insertion indicators.
+        if !cx.has_active_drag() {
+            if self.sidebar_resize.take().is_some() {
+                self.persist_save();
+            }
+            self.tab_drag_hover = None;
+            self.workspace_drag_hover = None;
+        }
         // Issue #684: when the focused element unmounts (pane/tab close,
         // workspace switch) gpui drops window focus to `None` and every
         // keystroke dead-ends until something claims a handle. The TS
@@ -6781,7 +6986,8 @@ impl Render for AppView {
             }));
 
         if self.sidebar_open {
-            root = root.child(self.render_sidebar(&p, model, multi_machine, cx));
+            root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx));
+            root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
         root = root.child(self.render_main(&p, model, cx));
         // Docked plugin panel (issue #668) — a right-hand column like
@@ -6902,10 +7108,14 @@ impl AppView {
         p: &Palette,
         model: &ShellModel,
         multi_machine: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut sidebar = div()
-            .w(px(SIDEBAR_WIDTH))
+            // `clampSidebarWidth` parity — the stored width is
+            // floor-clamped at load and re-clamped here against the
+            // live viewport (`maxWidth = viewport - 40rem`).
+            .w(px(clamp_sidebar_width(self.sidebar_width, window)))
             .h_full()
             .flex()
             .flex_col()
@@ -7057,6 +7267,66 @@ impl AppView {
         sidebar.child(footer)
     }
 
+    /// The draggable rail between sidebar and content — the
+    /// `SidebarRail` + `useResizeDrag` port (issue #749). gpui's drag
+    /// threshold (~2px of `MouseMoveEvent` travel) replaces the
+    /// pointer-capture session; `on_drag_move` applies the delta live
+    /// and the first render after `active_drag` clears commits +
+    /// persists the width (`finish(commit)`). Double-click resets to
+    /// the default like `SidebarRail onDoubleClick`.
+    fn render_sidebar_rail(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let _ = window;
+        let ghost_view = cx.entity().downgrade();
+        let move_view = cx.entity().downgrade();
+        div()
+            .id("shell.sidebar-rail")
+            .debug_selector(|| "shell.sidebar-rail".to_string())
+            .w(px(5.0))
+            .h_full()
+            .flex_shrink_0()
+            .cursor(CursorStyle::ResizeLeftRight)
+            .hover(|s| s.bg(p.sidebar_row_hover))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, ev: &MouseDownEvent, _win, cx| {
+                    if ev.click_count >= 2 {
+                        view.sidebar_width = SIDEBAR_DEFAULT_WIDTH;
+                        view.persist_save();
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_drag(SidebarResize, move |_payload, _offset, window, cx| {
+                // Drag start (past the threshold): anchor the session
+                // at the current width + pointer x — the
+                // `useResizeDrag` `startX`/`width` pair.
+                let _ = ghost_view.update(cx, |view, cx| {
+                    view.sidebar_resize = Some(SidebarResizeSession {
+                        start_x: window.mouse_position().x,
+                        start_width: view.sidebar_width,
+                    });
+                    cx.notify();
+                });
+                make_drag_ghost(&ghost_view, window, cx)
+            })
+            .on_drag_move::<SidebarResize>(move |ev: &DragMoveEvent<SidebarResize>, window, cx| {
+                let _ = move_view.update(cx, |view, cx| {
+                    if let Some(session) = view.sidebar_resize {
+                        let dx =
+                            f32::from(ev.event.position.x) - f32::from(session.start_x);
+                        view.sidebar_width =
+                            clamp_sidebar_width(session.start_width + dx, window);
+                    }
+                    cx.notify();
+                });
+            })
+    }
+
     fn render_machine_header(
         &self,
         p: &Palette,
@@ -7190,9 +7460,29 @@ impl AppView {
             .flex_col()
             .justify_center()
             .rounded(px(6.0))
+            .relative()
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
             .when(selected, move |el| el.bg(selected_bg))
+            // Insertion indicator (issue #749) — the TS `wsDrop`
+            // edge bar, top/bottom per the hovered half.
+            .when_some(
+                self.workspace_drag_hover
+                    .as_ref()
+                    .filter(|h| h.id == row.workspace_id),
+                |el, hover| {
+                    let bar = div()
+                        .absolute()
+                        .left(px(4.0))
+                        .right(px(4.0))
+                        .h(px(2.0))
+                        .bg(p.primary);
+                    el.child(match hover.side {
+                        DropSide::Before => bar.top(px(0.0)),
+                        DropSide::After => bar.bottom(px(0.0)),
+                    })
+                },
+            )
             .child(
                 div()
                     .flex()
@@ -7244,6 +7534,70 @@ impl AppView {
                 );
             }),
         );
+        // Drag-reorder (issue #749) — the `WorkspaceSidebar.tsx`
+        // `wsDragProps` port: the payload carries the machine so
+        // `can_drop` rejects cross-machine drops (`wsDrag.machine !==
+        // machineId` upstream); the commit computes the pre-removal
+        // `insert_index` inside that machine's ordered list.
+        let drag_machine = row.machine.clone();
+        let drag_ws = row.workspace_id.clone();
+        let ghost_view = cx.entity().downgrade();
+        let hover_view = cx.entity().downgrade();
+        let hover_ws = row.workspace_id.clone();
+        let drop_view = cx.entity().downgrade();
+        let drop_machine = row.machine.clone();
+        let drop_ws = row.workspace_id.clone();
+        let can_drop_ws = drop_ws.clone();
+        el = el
+            .on_drag(
+                WorkspaceDrag {
+                    machine: drag_machine,
+                    workspace_id: drag_ws,
+                },
+                move |_payload, _offset, window, cx| {
+                    make_drag_ghost(&ghost_view, window, cx)
+                },
+            )
+            .on_drag_move::<WorkspaceDrag>(
+                move |ev: &DragMoveEvent<WorkspaceDrag>, _window, cx| {
+                    if ev.bounds.contains(&ev.event.position) {
+                        let side = if ev.event.position.y < ev.bounds.center().y {
+                            DropSide::Before
+                        } else {
+                            DropSide::After
+                        };
+                        let _ = hover_view.update(cx, |view, cx| {
+                            view.workspace_drag_hover = Some(DragHover {
+                                id: hover_ws.clone(),
+                                side,
+                            });
+                            cx.notify();
+                        });
+                    }
+                },
+            )
+            .can_drop(move |value, _window, _cx| {
+                value
+                    .downcast_ref::<WorkspaceDrag>()
+                    .map(|d| d.machine == drop_machine && d.workspace_id != can_drop_ws)
+                    .unwrap_or(false)
+            })
+            .on_drop::<WorkspaceDrag>(move |payload, _window, cx| {
+                let machine = payload.machine.clone();
+                let dragged = payload.workspace_id.clone();
+                let _ = drop_view.update(cx, |view, _cx| {
+                    view.commit_workspace_drop(
+                        &WorkspaceDrag {
+                            machine,
+                            workspace_id: dragged,
+                        },
+                        &drop_ws,
+                    );
+                });
+            })
+            .drag_over::<WorkspaceDrag>(move |style, _drag, _window, _cx| {
+                style.bg(hover_bg)
+            });
         el
     }
 
@@ -7721,51 +8075,123 @@ impl AppView {
             .render(p, false, false)
             .opacity(0.0)
             .group_hover(group_name.clone(), |s| s.opacity(1.0));
-            strip = strip.child(
-                div()
-                    .id(SharedString::from(format!("tab.{}", tab.tab_id)))
-                    .debug_selector({
-                        let id = tab_id.clone();
-                        move || format!("tab.item.{id}")
-                    })
-                    .group(group_name)
-                    .h(px(28.0))
-                    .px(px(10.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .rounded(px(6.0))
-                    .cursor_pointer()
-                    .text_size(px(12.0))
-                    .when(selected, move |el| el.bg(selected_bg))
-                    .hover(move |s| s.bg(hover_bg))
-                    .child(title)
-                    .when_some(agent, |el, st| {
-                        el.child(
-                            Badge::new(SharedString::from(format!("tab.agent.{tab_id}")), st)
-                                .variant(badge_variant(status_tone(tab.agent_status.as_deref())))
-                                .size(ui_kit::primitives::BadgeSize::Sm)
-                                .render(p),
-                        )
-                    })
-                    .child(close_button)
-                    .on_click(cx.listener(move |view, _ev, _win, cx| {
-                        view.focus_tab(tab_id.clone(), cx);
-                    }))
-                    // Right-click opens the tab context menu (issue
-                    // #748) — Focus/Rename/Move/Close per `TabStrip.tsx`.
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
-                            view.open_tab_context_menu(
-                                tab_id_rc.clone(),
-                                ev.position,
-                                win,
-                                cx,
-                            );
-                        }),
-                    ),
-            );
+            // Drag-reorder captures (issue #749) — cloned before the
+            // pill chain moves `tab_id` into its click/context
+            // closures.
+            let drag_tab = tab_id.clone();
+            let hover_tab = tab_id.clone();
+            let drop_tab = tab_id.clone();
+            let can_drop_tab = tab_id.clone();
+            let ghost_view = cx.entity().downgrade();
+            let hover_view = cx.entity().downgrade();
+            let drop_view = cx.entity().downgrade();
+            let mut pill = div()
+                .id(SharedString::from(format!("tab.{}", tab.tab_id)))
+                .debug_selector({
+                    let id = tab_id.clone();
+                    move || format!("tab.item.{id}")
+                })
+                .group(group_name)
+                .relative()
+                .h(px(28.0))
+                .px(px(10.0))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .text_size(px(12.0))
+                .when(selected, move |el| el.bg(selected_bg))
+                .hover(move |s| s.bg(hover_bg))
+                // Insertion indicator (issue #749) — the TS
+                // `tabDrop` edge bar on the hovered pill's
+                // before/after half.
+                .when_some(
+                    self.tab_drag_hover
+                        .as_ref()
+                        .filter(|h| h.id == tab_id),
+                    |el, hover| {
+                        let bar = div()
+                            .absolute()
+                            .top(px(2.0))
+                            .bottom(px(2.0))
+                            .w(px(2.0))
+                            .bg(p.primary);
+                        el.child(match hover.side {
+                            DropSide::Before => bar.left(px(0.0)),
+                            DropSide::After => bar.right(px(0.0)),
+                        })
+                    },
+                )
+                .child(title)
+                .when_some(agent, |el, st| {
+                    el.child(
+                        Badge::new(SharedString::from(format!("tab.agent.{tab_id}")), st)
+                            .variant(badge_variant(status_tone(tab.agent_status.as_deref())))
+                            .size(ui_kit::primitives::BadgeSize::Sm)
+                            .render(p),
+                    )
+                })
+                .child(close_button)
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.focus_tab(tab_id.clone(), cx);
+                }))
+                // Right-click opens the tab context menu (issue
+                // #748) — Focus/Rename/Move/Close per `TabStrip.tsx`.
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                        view.open_tab_context_menu(
+                            tab_id_rc.clone(),
+                            ev.position,
+                            win,
+                            cx,
+                        );
+                    }),
+                );
+            // Drag-reorder (issue #749) — the `TabStrip.tsx` drag
+            // layer port: payload is the tab id, `can_drop` rejects
+            // self-drops, the commit maps the hovered half to the
+            // pre-removal `insert_index` (`tab.move`).
+            pill = pill
+                .on_drag(
+                    TabDrag {
+                        tab_id: drag_tab,
+                    },
+                    move |_payload, _offset, window, cx| {
+                        make_drag_ghost(&ghost_view, window, cx)
+                    },
+                )
+                .on_drag_move::<TabDrag>(move |ev: &DragMoveEvent<TabDrag>, _window, cx| {
+                    if ev.bounds.contains(&ev.event.position) {
+                        let side = if ev.event.position.x < ev.bounds.center().x {
+                            DropSide::Before
+                        } else {
+                            DropSide::After
+                        };
+                        let _ = hover_view.update(cx, |view, cx| {
+                            view.tab_drag_hover = Some(DragHover {
+                                id: hover_tab.clone(),
+                                side,
+                            });
+                            cx.notify();
+                        });
+                    }
+                })
+                .can_drop(move |value, _window, _cx| {
+                    value
+                        .downcast_ref::<TabDrag>()
+                        .map(|d| d.tab_id != can_drop_tab)
+                        .unwrap_or(false)
+                })
+                .on_drop::<TabDrag>(move |payload, _window, cx| {
+                    let dragged = payload.tab_id.clone();
+                    let _ = drop_view.update(cx, |view, _cx| {
+                        view.commit_tab_drop(&dragged, &drop_tab);
+                    });
+                })
+                .drag_over::<TabDrag>(move |style, _drag, _window, _cx| style.bg(hover_bg));
+            strip = strip.child(pill);
         }
         // Trailing "+" — the TS `HeaderIconButton` "New tab"
         // (`tab.create {workspace_id, focus: true}`).
@@ -7861,7 +8287,13 @@ impl AppView {
                     );
                 }
                 for pane in &content.canvas {
-                    canvas = canvas.child(self.render_pane(p, pane, &content.machine, cx));
+                    canvas = canvas.child(self.render_pane(
+                        p,
+                        pane,
+                        &content.machine,
+                        content.can_drag_panes,
+                        cx,
+                    ));
                 }
             }
         }
@@ -7873,6 +8305,7 @@ impl AppView {
         p: &Palette,
         pane: &CanvasPane,
         machine: &str,
+        can_drag_panes: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let (x, y, w, h) = pane.frame;
@@ -7894,6 +8327,19 @@ impl AppView {
                 .unwrap_or(false);
         let takeover_machine = machine.to_string();
         let takeover_pane = pane_id.clone();
+        // Pane drag-swap captures (issue #749) — the `WorkspaceCanvas.
+        // tsx` `paneDnd` port. The drag *source* is the 28px chrome
+        // strip only: a press-drag that starts over the terminal
+        // surface would race `TerminalView`'s own pointer reporting
+        // to the pty (the TS whole-frame HTML5 drag has no GPUI
+        // equivalent that stays clear of it), so the title bar is the
+        // honest handle; the drop target stays the whole pane body.
+        let pane_drag_id = pane_id.clone();
+        let pane_ghost_view = cx.entity().downgrade();
+        let pane_drop_view = cx.entity().downgrade();
+        let pane_drop_id = pane_id.clone();
+        let pane_drop_can_id = pane_id.clone();
+        let drop_ring = p.ring;
         // The mounted terminal surface for this pane (issue #641) —
         // `None` for no-terminal/closed/detached states, which keep
         // the honest placeholder caption.
@@ -7945,8 +8391,14 @@ impl AppView {
                     .cursor_pointer()
                     .hover(move |s| s.border_color(hover_border))
                     .child(
-                        // Pane chrome strip: title + state badge.
+                        // Pane chrome strip: title + state badge —
+                        // also the drag-swap handle (issue #749).
                         div()
+                            .id(SharedString::from(format!("pane.chrome.{pane_id}")))
+                            .debug_selector({
+                                let id = pane_id.clone();
+                                move || format!("pane.chrome.{id}")
+                            })
                             .h(px(28.0))
                             .flex()
                             .items_center()
@@ -7954,6 +8406,18 @@ impl AppView {
                             .px(px(8.0))
                             .border_b_1()
                             .border_color(p.border)
+                            .when(can_drag_panes, move |el| {
+                                let ghost_view = pane_ghost_view.clone();
+                                let payload = PaneDrag {
+                                    pane_id: pane_drag_id.clone(),
+                                };
+                                el.on_drag(
+                                    payload,
+                                    move |_p, _o, window, cx| {
+                                        make_drag_ghost(&ghost_view, window, cx)
+                                    },
+                                )
+                            })
                             .child(
                                 div()
                                     .flex_1()
@@ -8083,7 +8547,32 @@ impl AppView {
                     })
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.focus_pane(pane_for_click.clone(), cx);
-                    })),
+                    }))
+                    // Pane drag-swap drop target (issue #749) — the
+                    // TS `dnd.dropTarget` ring + `onDrop` →
+                    // `pane.swap {source_pane_id, target_pane_id}`.
+                    // Gated on `can_drag_panes` (!zoomed && >1 pane),
+                    // the same condition the TS `dnd` prop uses.
+                    .when(can_drag_panes, move |el| {
+                        let drop_view = pane_drop_view.clone();
+                        let drop_id = pane_drop_id.clone();
+                        let can_id = pane_drop_can_id.clone();
+                        el.on_drop::<PaneDrag>(move |payload, _window, cx| {
+                            let source = payload.pane_id.clone();
+                            let _ = drop_view.update(cx, |view, _cx| {
+                                view.commit_pane_swap(&source, &drop_id);
+                            });
+                        })
+                        .can_drop(move |value, _window, _cx| {
+                            value
+                                .downcast_ref::<PaneDrag>()
+                                .map(|d| d.pane_id != can_id)
+                                .unwrap_or(false)
+                        })
+                        .drag_over::<PaneDrag>(move |style, _drag, _window, _cx| {
+                            style.border_color(drop_ring)
+                        })
+                    })
             )
     }
 
