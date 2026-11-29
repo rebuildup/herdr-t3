@@ -59,6 +59,7 @@ fn fixture(persist_dir: std::path::PathBuf) -> FixtureData {
         persist_dir: Some(persist_dir),
         plugin_requests: Vec::new(),
         rpc_requests: Vec::new(),
+        client_frames: Vec::new(),
     }
 }
 

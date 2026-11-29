@@ -38,8 +38,9 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    div, px, App, ClickEvent, Context, Div, FocusHandle, Hsla, KeyDownEvent, Render, ScrollHandle,
-    SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
+    div, px, App, ClickEvent, Context, Div, FocusHandle, Hsla, KeyDownEvent, MouseButton,
+    MouseDownEvent, Point, Pixels, Render, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
@@ -48,11 +49,14 @@ use terminal_render::memory_host::{MemoryHost, MemoryHostEvent};
 use terminal_surface::HostScrollInfo;
 use terminal_view::TerminalView;
 use ui_kit::{
-    primitives::{Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Input, Kbd, Separator},
+    primitives::{
+        Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Input, Kbd, MenuItem, Separator,
+    },
     tokens::{self, Palette},
 };
 
 use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
+use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
@@ -107,6 +111,11 @@ pub struct FixtureData {
     /// headless tests can assert the wire params; live hosts send
     /// through the hub and leave this empty.
     pub rpc_requests: Vec<serde_json::Value>,
+    /// Uncorrelated client frames the shell chrome issued through
+    /// [`AppView::machine_frame`] (`machine_connect`/
+    /// `machine_disconnect`/`machine_update`, issue #748) — same
+    /// fixture-recording contract as `rpc_requests`.
+    pub client_frames: Vec<serde_json::Value>,
 }
 
 /// Where shell data comes from.
@@ -168,6 +177,12 @@ pub struct AppView {
     /// there is no surface-layer reload implementation yet, so each due
     /// event lands here (and in the log) instead of vanishing.
     memory_reload_deferred: u64,
+    /// Right-click context menu (issue #748) — cursor-anchored item
+    /// list for sidebar machine/workspace rows and tab-strip pills.
+    /// Replaced on each trigger; closes on outside press, Esc or item
+    /// activation. Rendered above every other overlay.
+    context_menu: Option<ContextMenuState>,
+    context_menu_focus: FocusHandle,
     /// Panes the user asked to take over (`attached client` closes,
     /// issue #644) — keyed like `terminals`; consumed by
     /// [`PaneLink::takeover`] on the next mount and cleared on detach,
@@ -288,6 +303,16 @@ const FORENSICS_HEARTBEAT: Duration = Duration::from_millis(forensics::HEARTBEAT
 /// past the cap; the map is diagnostics-only and never gates sends
 /// (issue #688).
 const DETACHED_OUTBOX_MAX: usize = 64;
+
+/// Open right-click context menu (issue #748): the item list is built
+/// by `context_menu::*` at trigger time and anchored at the cursor.
+/// `index` is the arrow-key highlight (item index, separators and
+/// disabled rows are skipped by the key handler).
+struct ContextMenuState {
+    position: Point<Pixels>,
+    items: Vec<ContextMenuItem>,
+    index: usize,
+}
 
 /// What an in-flight dialog-suite request id resolves to — the
 /// `rpc_result` router in [`AppView::handle_dialog_result`]. Kinds
@@ -416,6 +441,8 @@ impl AppView {
             memory_epoch: Instant::now(),
             memory_degraded: false,
             memory_reload_deferred: 0,
+            context_menu: None,
+            context_menu_focus: cx.focus_handle(),
             takeovers: HashSet::new(),
             root_focus: cx.focus_handle(),
             palette_focus: cx.focus_handle(),
@@ -612,9 +639,11 @@ impl AppView {
     }
 
     /// Test hook: which overlay focus handle currently holds window
-    /// focus (`settings`/`palette`/`goto`/`dialog`/`root`).
+    /// focus (`contextmenu`/`settings`/`palette`/`goto`/`dialog`/`root`).
     pub fn focused_overlay(&self, window: &Window) -> &'static str {
-        if self.settings_focus.is_focused(window) {
+        if self.context_menu_focus.is_focused(window) {
+            "contextmenu"
+        } else if self.settings_focus.is_focused(window) {
             "settings"
         } else if self.palette_focus.is_focused(window) {
             "palette"
@@ -2021,6 +2050,15 @@ impl AppView {
         }
     }
 
+    /// Uncorrelated client frames recorded by fixture mounts (see
+    /// [`FixtureData::client_frames`]); empty on live hosts.
+    pub fn client_frames(&self) -> Vec<serde_json::Value> {
+        match &self.data {
+            DataSource::Fixture(f) => f.client_frames.clone(),
+            DataSource::Live(_) => Vec::new(),
+        }
+    }
+
     /// Feed one `rpc_result` into the plugin panel — the fixture/test
     /// counterpart of `BridgeHost`'s drained frames (issue #668).
     /// `result`/`error` mirror the `rpc_result` payload fields.
@@ -2558,6 +2596,306 @@ impl AppView {
         cx.notify();
     }
 
+    /* -------------------- context menus (issue #748) ------------------- */
+
+    /// Test hook: whether the right-click context menu is open.
+    pub fn context_menu_open(&self) -> bool {
+        self.context_menu.is_some()
+    }
+
+    /// Test hook: the open menu's item ids in render order —
+    /// `""` for separators (mirrors `palette_row_ids`).
+    pub fn context_menu_item_ids(&self) -> Vec<String> {
+        self.context_menu
+            .as_ref()
+            .map(|m| m.items.iter().map(|i| i.id.to_string()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Shared open path: clamp the cursor anchor into the viewport
+    /// (estimated panel footprint — the real height settles on the
+    /// next frame), store the items, take keyboard focus like the
+    /// other overlays.
+    fn show_context_menu(
+        &mut self,
+        items: Vec<ContextMenuItem>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if items.is_empty() {
+            return;
+        }
+        // Estimated footprint for clamping: ~230px wide, 30px rows +
+        // padding. A slight overshoot at the bottom edge is acceptable
+        // — the panel never scrolls.
+        const EST_W: f32 = 240.0;
+        let est_h = 12.0 + items.len() as f32 * 30.0;
+        let vp = window.viewport_size();
+        let x = f32::from(position.x)
+            .max(0.0)
+            .min(f32::from(vp.width) - EST_W)
+            .max(0.0);
+        let y = f32::from(position.y)
+            .max(0.0)
+            .min(f32::from(vp.height) - est_h)
+            .max(0.0);
+        self.context_menu = Some(ContextMenuState {
+            position: gpui::point(px(x), px(y)),
+            items,
+            index: 0,
+        });
+        let fh = self.context_menu_focus.clone();
+        window.focus(&fh);
+        // The shell root's `track_focus` auto-focus listener runs later
+        // in the same mouse-down bubble and would steal focus straight
+        // back (any MouseDownEvent, any button) unless the event is
+        // marked handled — `prevent_default` is that mark.
+        window.prevent_default();
+        cx.notify();
+    }
+
+    /// Right-click on a sidebar machine-group header — items come from
+    /// the *current* model row, not the render-time clone, so a stale
+    /// snapshot never offers an action for a vanished machine.
+    fn open_machine_context_menu(
+        &mut self,
+        machine_id: String,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group) = self
+            .model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == machine_id)
+        else {
+            return;
+        };
+        let items = context_menu::machine_menu(&group.machine);
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// Right-click on a sidebar workspace row.
+    fn open_workspace_context_menu(
+        &mut self,
+        machine_id: String,
+        workspace_id: String,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(row) = self
+            .model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == machine_id)
+            .and_then(|g| {
+                g.workspaces
+                    .iter()
+                    .find(|w| w.workspace_id == workspace_id)
+            })
+        else {
+            return;
+        };
+        let items = context_menu::workspace_menu(row);
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// Right-click on a tab-strip pill — the strip only renders the
+    /// content workspace's tabs, so the menu's machine is the content
+    /// machine.
+    fn open_tab_context_menu(
+        &mut self,
+        tab_id: String,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.model.content.as_ref() else {
+            return;
+        };
+        let Some(index) = content
+            .tabs
+            .iter()
+            .position(|t| t.tab_id == tab_id)
+        else {
+            return;
+        };
+        let items = context_menu::tab_menu(content, &content.tabs[index], index);
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// Outside press / Esc — the menu is non-modal in TS but there is
+    /// no "click elsewhere keeps it open" case worth keeping; closing
+    /// restores focus to the topmost remaining overlay (or the shell).
+    fn close_context_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.context_menu.take().is_none() {
+            return;
+        }
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// Menu keyboard handling — Esc closes; Up/Down move the highlight
+    /// across activatable rows (separators and disabled items are
+    /// skipped, matching Base UI menu typeahead-free navigation);
+    /// Enter/Space activates.
+    fn handle_context_menu_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.context_menu.as_mut() else {
+            return;
+        };
+        // Indices of activatable rows, in order.
+        let nav: Vec<usize> = menu
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| !i.separator && !i.disabled && i.action.is_some())
+            .map(|(idx, _)| idx)
+            .collect();
+        if nav.is_empty() {
+            return;
+        }
+        // Current highlight position inside `nav` (the stored index is
+        // an item index; fall back to the first activatable row).
+        let pos = nav.iter().position(|i| *i == menu.index).unwrap_or(0);
+        match event.keystroke.key.as_str() {
+            "escape" => {
+                self.close_context_menu(window, cx);
+                return;
+            }
+            "up" => {
+                let next = if pos == 0 { nav.len() - 1 } else { pos - 1 };
+                self.context_menu.as_mut().unwrap().index = nav[next];
+            }
+            "down" => {
+                let next = (pos + 1) % nav.len();
+                self.context_menu.as_mut().unwrap().index = nav[next];
+            }
+            "enter" | "space" => {
+                let idx = nav[pos];
+                if let Some(action) = self
+                    .context_menu
+                    .as_ref()
+                    .and_then(|m| m.items.get(idx))
+                    .and_then(|i| i.action.clone())
+                {
+                    self.run_context_action(action, window, cx);
+                    return;
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    /// Activate one menu row — closes the menu, then runs the same
+    /// dispatch the palette `run` closures / row `on_click`s perform.
+    /// Mutating RPCs ride `bridge_rpc_mut`/`machine_frame`; fixture
+    /// mounts record them in `rpc_requests`/`client_frames`.
+    fn run_context_action(
+        &mut self,
+        action: ContextMenuAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menu = None;
+        match action {
+            ContextMenuAction::MachineConnect { machine } => self.machine_frame(
+                serde_json::json!({ "type": "machine_connect", "machine": machine }),
+            ),
+            ContextMenuAction::MachineDisconnect { machine } => self.machine_frame(
+                serde_json::json!({ "type": "machine_disconnect", "machine": machine }),
+            ),
+            ContextMenuAction::NewWorkspace { machine } => {
+                // `newWorkspace(machine)`: `workspace.create {focus:true}`
+                // then back to the default route — the herdr-focused
+                // workspace shows again.
+                self.bridge_rpc_mut(
+                    &machine,
+                    "workspace.create",
+                    serde_json::json!({ "focus": true }),
+                );
+                self.selected_workspace = None;
+            }
+            ContextMenuAction::FocusWorkspace {
+                machine,
+                workspace_id,
+            } => {
+                self.select_workspace(machine, workspace_id, cx);
+                // `requestFocusHandoff` — defer terminal focus like the
+                // go-to jump does (issue #657 mechanics).
+                self.pending_refocus = true;
+                self.armed_snapshot_seq = self.snapshot_seq;
+            }
+            ContextMenuAction::RenameWorkspace {
+                machine,
+                workspace_id,
+                label,
+            } => self.open_rename(
+                RenameKind::Workspace,
+                workspace_id,
+                label,
+                machine,
+                window,
+                cx,
+            ),
+            ContextMenuAction::CopyWorkspaceId { workspace_id } => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(workspace_id));
+            }
+            ContextMenuAction::CloseWorkspace {
+                machine,
+                workspace_id,
+                title,
+                pane_count,
+            } => self.request_workspace_close(
+                machine, workspace_id, title, pane_count, window, cx,
+            ),
+            ContextMenuAction::FocusTab { machine, tab_id } => {
+                self.bridge_rpc_mut(
+                    &machine,
+                    "tab.focus",
+                    serde_json::json!({ "tab_id": tab_id }),
+                );
+                // `requestFocusHandoff` — the focused pane's terminal
+                // takes window focus once the pushed snapshot lands.
+                self.pending_refocus = true;
+                self.armed_snapshot_seq = self.snapshot_seq;
+            }
+            ContextMenuAction::RenameTab {
+                machine,
+                tab_id,
+                label,
+            } => self.open_rename(RenameKind::Tab, tab_id, label, machine, window, cx),
+            ContextMenuAction::TabMove {
+                machine,
+                tab_id,
+                insert_index,
+            } => {
+                self.bridge_rpc_mut(
+                    &machine,
+                    "tab.move",
+                    serde_json::json!({ "tab_id": tab_id, "insert_index": insert_index }),
+                );
+            }
+            ContextMenuAction::CloseTab { machine, tab_id } => {
+                // Same dispatch as the tab-strip × (`close_tab`,
+                // issue #745) — `tab.close` and let the snapshot move
+                // focus; no deferred refocus arm.
+                self.close_tab(machine, tab_id, cx);
+            }
+        }
+        self.rebuild_model();
+        self.refocus_top(window);
+        cx.notify();
+    }
+
     /// Global chords — the `window` keydown listeners of App.tsx
     /// (⌘K/Ctrl+K palette) and AppShell.tsx (⌘B sidebar, macOS Meta
     /// only). While an overlay owns focus its own handler runs and this
@@ -2572,6 +2910,7 @@ impl AppView {
             || self.goto_open
             || self.settings_open
             || self.dialog.is_some()
+            || self.context_menu.is_some()
         {
             return;
         }
@@ -2734,7 +3073,9 @@ impl AppView {
     /// go-to > shell root. Replaces the #645 two-overlay `refocus_root`
     /// now that settings and dialogs join the stack.
     fn refocus_top(&mut self, window: &mut Window) {
-        let fh = if self.dialog.is_some() {
+        let fh = if self.context_menu.is_some() {
+            self.context_menu_focus.clone()
+        } else if self.dialog.is_some() {
             self.dialog_focus.clone()
         } else if self.palette_open {
             self.palette_focus.clone()
@@ -5283,6 +5624,11 @@ impl Render for AppView {
         if self.dialog.is_some() {
             root = root.child(self.render_dialog_overlay(&p, cx));
         }
+        // Context menu paints above everything — it is the topmost
+        // surface while open (issue #748).
+        if self.context_menu.is_some() {
+            root = root.child(self.render_context_menu(&p, cx));
+        }
         root
     }
 
@@ -5306,7 +5652,12 @@ impl AppView {
         // keystrokes to the terminal mid-typing (issue #684 — the
         // palette's Enter then reaches the pty and the row never runs).
         // The flag stays armed; the pass resolves on a later render.
-        if self.palette_open || self.goto_open || self.settings_open || self.dialog.is_some() {
+        if self.palette_open
+            || self.goto_open
+            || self.settings_open
+            || self.dialog.is_some()
+            || self.context_menu.is_some()
+        {
             return;
         }
         // Live bridge only: hold until a snapshot newer than the one
@@ -5519,6 +5870,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let machine_id = group.machine.id.clone();
+        let machine_id_rc = machine_id.clone();
         let label = group.machine.label.clone();
         let status = group.machine.status.clone();
         let tone = group.machine.tone;
@@ -5563,6 +5915,19 @@ impl AppView {
                     view.select_machine(machine_id.clone(), cx);
                 }))
             })
+            // Right-click opens the machine context menu (issue #748)
+            // even on disabled rows — the menu items gate themselves.
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                    view.open_machine_context_menu(
+                        machine_id_rc.clone(),
+                        ev.position,
+                        win,
+                        cx,
+                    );
+                }),
+            )
     }
 
     fn render_workspace_row(
@@ -5572,7 +5937,9 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let machine = row.machine.clone();
+        let machine_rc = machine.clone();
         let ws_id = row.workspace_id.clone();
+        let ws_id_rc = ws_id.clone();
         let title = row.title.clone();
         let agent_status = row.agent_status.clone();
         let meta = format!("{} tab(s) · {} pane(s)", row.tab_count, row.pane_count);
@@ -5668,6 +6035,21 @@ impl AppView {
         el = el.on_click(cx.listener(move |view, _ev, _win, cx| {
             view.select_workspace(machine.clone(), ws_id.clone(), cx);
         }));
+        // Right-click opens the workspace context menu (issue #748) —
+        // Focus/Rename/New workspace here/Copy ID/Close per
+        // `WorkspaceRow.tsx`.
+        el = el.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                view.open_workspace_context_menu(
+                    machine_rc.clone(),
+                    ws_id_rc.clone(),
+                    ev.position,
+                    win,
+                    cx,
+                );
+            }),
+        );
         el
     }
 
@@ -5906,6 +6288,7 @@ impl AppView {
         let content_machine = content.machine.clone();
         for tab in &content.tabs {
             let tab_id = tab.tab_id.clone();
+            let tab_id_rc = tab_id.clone();
             let selected = tab.selected;
             let title = tab.title.clone();
             let agent = tab.agent_status.clone();
@@ -5965,7 +6348,20 @@ impl AppView {
                     .child(close_button)
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.focus_tab(tab_id.clone(), cx);
-                    })),
+                    }))
+                    // Right-click opens the tab context menu (issue
+                    // #748) — Focus/Rename/Move/Close per `TabStrip.tsx`.
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                            view.open_tab_context_menu(
+                                tab_id_rc.clone(),
+                                ev.position,
+                                win,
+                                cx,
+                            );
+                        }),
+                    ),
             );
         }
         // Trailing "+" — the TS `HeaderIconButton` "New tab"
@@ -6426,6 +6822,109 @@ impl AppView {
             &["Esc"],
             "Close",
         ))
+    }
+
+    /// Right-click context menu overlay (issue #748) — cursor-anchored
+    /// popover, not a centered dialog: a full-window occluding backdrop
+    /// blocks the shell beneath (same trick as the palette scrim) and
+    /// the panel's `on_mouse_down_out` closes on any press outside it.
+    /// Rows are ui-kit `MenuItem`s; keyboard navigation rides the
+    /// menu focus handle (Esc/arrows/Enter).
+    fn render_context_menu(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let backdrop = div()
+            .id("contextmenu.backdrop")
+            .debug_selector(|| "contextmenu.backdrop".to_string())
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            // Modal-equivalent mouse block: while the menu is open the
+            // shell rows underneath are unreachable — the same posture
+            // the palette/goto scrims take (issue #657 note).
+            .occlude();
+        let Some(menu) = self.context_menu.as_ref() else {
+            return backdrop.into_any_element();
+        };
+        let position = menu.position;
+        let mut panel = div()
+            .id("contextmenu.panel")
+            .debug_selector(|| "contextmenu.panel".to_string())
+            .track_focus(&self.context_menu_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_context_menu_key(event, window, cx);
+            }))
+            // Any button pressed outside the panel bounds closes the
+            // menu — capture phase, so it runs before the target's own
+            // handlers (the backdrop swallows the press itself).
+            .on_mouse_down_out(cx.listener(|view, _ev, window, cx| {
+                view.close_context_menu(window, cx);
+            }))
+            .absolute()
+            .left(position.x)
+            .top(position.y)
+            .min_w(px(200.0))
+            .py(px(4.0))
+            .flex()
+            .flex_col()
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.popover)
+            .shadow_lg()
+            // The panel's own hitbox keeps presses on its padding from
+            // reaching the backdrop close path — `on_mouse_down_out`
+            // already excluded in-bounds presses, this just occludes.
+            .occlude();
+        for (idx, entry) in menu.items.iter().enumerate() {
+            panel = panel.child(self.render_context_menu_item(p, entry, idx, cx));
+        }
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(backdrop)
+            .child(panel)
+            .into_any_element()
+    }
+
+    fn render_context_menu_item(
+        &self,
+        p: &Palette,
+        entry: &ContextMenuItem,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        if entry.separator {
+            return Separator::new(SharedString::from(format!(
+                "contextmenu.sep.{index}"
+            )))
+            .render(p)
+            .mx(px(4.0))
+            .my(px(4.0))
+            .into_any_element();
+        }
+        let selected = self
+            .context_menu
+            .as_ref()
+            .map(|m| m.index == index)
+            .unwrap_or(false);
+        let mut item = MenuItem::new(
+            SharedString::from(format!("contextmenu.item.{}", entry.id)),
+            entry.label.clone(),
+        )
+        .destructive(entry.destructive)
+        .disabled(entry.disabled)
+        .selected(selected);
+        if let Some(action) = entry.action.clone() {
+            item = item.on_click(cx.listener(move |view, _ev, window, cx| {
+                view.run_context_action(action.clone(), window, cx);
+            }));
+        }
+        let selector_id = entry.id;
+        item.render(p)
+            .debug_selector(move || format!("contextmenu.item.{selector_id}"))
+            .into_any_element()
     }
 
     /// Go-to picker overlay — `GotoDialog.tsx`: same dialog chrome,
@@ -7621,8 +8120,13 @@ impl AppView {
     /// `machine_disconnect`) — the TS `sendFrame` calls carry no id;
     /// status changes arrive as machine/snapshot events.
     fn machine_frame(&mut self, frame: serde_json::Value) {
-        if let DataSource::Live(bridge) = &self.data {
-            let _ = bridge.send_client_frame(frame);
+        match &mut self.data {
+            DataSource::Live(bridge) => {
+                let _ = bridge.send_client_frame(frame);
+            }
+            // Fixture mounts record the frame verbatim so tests can
+            // assert `machine_connect`/`machine_disconnect` dispatch.
+            DataSource::Fixture(f) => f.client_frames.push(frame),
         }
     }
 
