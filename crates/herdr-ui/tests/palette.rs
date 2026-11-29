@@ -80,6 +80,7 @@ fn fixture() -> FixtureData {
         closed_panes: HashMap::new(),
         persist_dir: None,
         plugin_requests: Vec::new(),
+        rpc_requests: Vec::new(),
     }
 }
 

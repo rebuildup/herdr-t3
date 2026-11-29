@@ -58,6 +58,7 @@ fn fixture(persist_dir: std::path::PathBuf) -> FixtureData {
         closed_panes: HashMap::new(),
         persist_dir: Some(persist_dir),
         plugin_requests: Vec::new(),
+        rpc_requests: Vec::new(),
     }
 }
 
