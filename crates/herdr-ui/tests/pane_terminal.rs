@@ -273,8 +273,15 @@ fn wheel_scroll_sends_terminal_scroll_frame() {
             )
             .expect("wheel");
     });
-    // The view pumps surface host-output on its next render — the
-    // `Wheel` host action reaches `on_wheel` → `terminal_scroll`.
+    // The view pumps surface host-output on its next render. Issue
+    // #213: the wheel report is frame-coalesced — `wheel` only
+    // accumulates, the next painted frame's `tick` emits the single
+    // `Wheel` effect, and the frame after that pumps it to `on_wheel`
+    // → `terminal_scroll` (the TS `wheelAccum` + rAF flush). The
+    // `ScheduleFrame` the gesture queued notifies the entity for that
+    // follow-up frame — replicate it like the draw loop would.
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
     entity.update(&mut vcx.cx, |_, cx| cx.notify());
     vcx.run_until_parked();
 
