@@ -139,7 +139,31 @@ pub fn palette_chord(key: &str, mods: &Mods) -> bool {
 /// non-macOS `mod_active` reads Ctrl, which the TS handler's
 /// `metaKey` check would reject — so callers must also gate on
 /// [`is_mac`], exactly like the TS `shortcut:` hint does.
-pub const SHORTCUT_SIDEBAR: ShortcutSpec = ShortcutSpec::mod_key("b");
+///
+/// `alt`/`shift` are pinned `false` so the chord stays distinct from
+/// [`SHORTCUT_RIGHT_PANEL`] (`mod+alt+b`, issue #636): T3 resolves
+/// keybindings on the exact modifier set, so ⌥⌘B must not also fire
+/// `sidebar.toggle`.
+pub const SHORTCUT_SIDEBAR: ShortcutSpec = ShortcutSpec {
+    key: "b",
+    modifier: Some(true),
+    shift: Some(false),
+    alt: Some(false),
+};
+
+/// T3 `rightPanel.toggle` default binding — `mod+alt+b` (⌥⌘B on
+/// macOS, Ctrl+Alt+B elsewhere; `apps/server` default keybindings in
+/// t3code). Unlike the sidebar chord this one is platform-agnostic:
+/// `mod` resolves through [`mod_active`] on every OS, so no
+/// [`is_mac`] gate is needed (issue #636). The GPUI host's docked
+/// right panel is currently the Plugins panel (#668); the chord
+/// toggles its visibility like T3's `isOpen` flip.
+pub const SHORTCUT_RIGHT_PANEL: ShortcutSpec = ShortcutSpec {
+    key: "b",
+    modifier: Some(true),
+    shift: Some(false),
+    alt: Some(true),
+};
 
 /// Right-aligned palette hint for a pane-focus direction
 /// (`paneFocusShortcut` in `CommandMenu.tsx`): `⌘←` on macOS,
@@ -166,6 +190,17 @@ pub fn sidebar_hint() -> Option<&'static str> {
         Some("⌘B")
     } else {
         None
+    }
+}
+
+/// Display hint for the right-panel chord — `⌥⌘B` on macOS,
+/// `Ctrl+Alt+B` elsewhere. Unlike [`sidebar_hint`] the binding exists
+/// on every platform, so this always returns a label.
+pub fn right_panel_hint() -> &'static str {
+    if is_mac() {
+        "⌥⌘B"
+    } else {
+        "Ctrl+Alt+B"
     }
 }
 
@@ -253,5 +288,49 @@ mod tests {
     #[test]
     fn sidebar_hint_is_macos_only() {
         assert_eq!(sidebar_hint().is_some(), is_mac());
+    }
+
+    #[test]
+    fn right_panel_chord_is_mod_alt_b() {
+        // mod = platform on macOS, control elsewhere; alt required,
+        // shift rejected — the T3 `mod+alt+b` default.
+        let m = if is_mac() {
+            mods(false, true, false, true)
+        } else {
+            mods(true, true, false, false)
+        };
+        assert!(matches(&SHORTCUT_RIGHT_PANEL, "b", &m));
+        assert!(matches(&SHORTCUT_RIGHT_PANEL, "B", &m));
+        // Bare mod+b is the sidebar chord, not the panel chord.
+        let bare = Mods { alt: false, ..m };
+        assert!(!matches(&SHORTCUT_RIGHT_PANEL, "b", &bare));
+        // Shift held -> not the default binding.
+        let shifted = Mods { shift: true, ..m };
+        assert!(!matches(&SHORTCUT_RIGHT_PANEL, "b", &shifted));
+    }
+
+    #[test]
+    fn sidebar_and_panel_chords_are_mutually_exclusive() {
+        let panel = if is_mac() {
+            mods(false, true, false, true)
+        } else {
+            mods(true, true, false, false)
+        };
+        assert!(!matches(&SHORTCUT_SIDEBAR, "b", &panel));
+        let sidebar = if is_mac() {
+            mods(false, false, false, true)
+        } else {
+            mods(true, false, false, false)
+        };
+        assert!(matches(&SHORTCUT_SIDEBAR, "b", &sidebar));
+        assert!(!matches(&SHORTCUT_RIGHT_PANEL, "b", &sidebar));
+    }
+
+    #[test]
+    fn right_panel_hint_matches_platform() {
+        assert_eq!(
+            right_panel_hint(),
+            if is_mac() { "⌥⌘B" } else { "Ctrl+Alt+B" }
+        );
     }
 }

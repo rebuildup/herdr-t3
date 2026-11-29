@@ -191,6 +191,11 @@ pub enum PaletteCommand {
     /// is the `panel-plugins` equivalent — one docked panel listing
     /// the probed plugins and their `plugin_call` commands.
     OpenPlugins,
+    /// T3 `rightPanel.toggle` — show/hide the docked right panel
+    /// without discarding its state (issue #636). In the GPUI host
+    /// that panel is the Plugins panel, so this flips
+    /// `plugin_panel_open` exactly like the topbar toggle.
+    TogglePluginsPanel,
 }
 
 /// One palette row — `PaletteAction` minus the React `icon` (the GPUI
@@ -314,6 +319,19 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                 PaletteCommand::ToggleSidebar,
             );
             a.shortcut = shortcuts::sidebar_hint().map(str::to_string);
+            a
+        },
+        {
+            // T3 `rightPanel.toggle` — the persistent show/hide
+            // affordance for the docked right panel (issue #636).
+            let mut a = action(
+                "toggle-plugins-panel",
+                "Toggle plugins panel",
+                PaletteGroup::Actions,
+                "panel plugins right hide show toggle",
+                PaletteCommand::TogglePluginsPanel,
+            );
+            a.shortcut = Some(shortcuts::right_panel_hint().to_string());
             a
         },
         {

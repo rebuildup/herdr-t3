@@ -1787,6 +1787,7 @@ impl AppView {
             }
             PaletteCommand::OpenWorktrees => self.open_worktrees_dialog(window),
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
+            PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
         self.rebuild_model();
         // `refocusPane` rows: the TS handler defers
@@ -1821,6 +1822,13 @@ impl AppView {
         let mods = Mods::from_gpui(&ks.modifiers);
         if shortcuts::palette_chord(&ks.key, &mods) {
             self.toggle_palette(window, cx);
+            return;
+        }
+        // T3 `rightPanel.toggle` (`mod+alt+b`, issue #636) — flips the
+        // docked right panel's visibility like T3's `isOpen` toggle;
+        // the GPUI host's right panel is the Plugins panel.
+        if shortcuts::matches(&shortcuts::SHORTCUT_RIGHT_PANEL, &ks.key, &mods) {
+            self.toggle_plugins(cx);
             return;
         }
         // TS registers ⌘B unconditionally but `metaKey` only exists on
