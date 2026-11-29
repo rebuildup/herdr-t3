@@ -59,11 +59,19 @@ corpus の task を驱动できる**。移行済みの task (`agents.visibility`
 `workspace.switch.continuity`) は両脚で同じ判定を返している (証跡
 `docs/design/evidence/tui-parity/46b109a9/`)。
 
-残りは「terminal へキーを送る」「terminal の可視テキストを読む」「agent 一覧を
-観測する」「agent へ回答する」「client を再起動する」の 5 系統で、任务的
-evidence (terminal.editor.roundtrip / terminal.scrollback.read /
-agents.blocked.prompt / client.restart.continuity) が client 固有の
-操作を要求する分だけ、逐次この面に載せる。
+### 残りの task が要求する操作 (逐次この面へ載せる)
+
+| task | 必要な操作 | 脚ごとの差 |
+| --- | --- | --- |
+| `terminal.editor.roundtrip` | `paneReady(paneId)` / `sendText(text)` / `pressKey(key)` | TUI は弦で送る、Electron は CDP の insertText。**入力の到达はファイル内容で判定**するので證跡は共通 |
+| `terminal.scrollback.read` | `scrollUp(rows)` + 「戻ったか」の観測 | TUI は画面テキスト (SCROLL- マーカー)、Electron は報告された scroll offset。**証跡の形は脚ごとに違う**ので、観測は「戻ったか + 脚的サンプル」を返す形に統一する |
+| `agents.blocked.prompt` | `focusPane(paneId)` / `pressKey("ArrowDown")` / `pressKey("Enter")` | TUI は goto ピッカー経由で agent に到達、Electron は workspace を開いて pane を click。**TUI 側の picker 到達は corpus の外側の操作**として残す |
+| `client.restart.continuity` | client の再起動 | TUI は process を作り直し、Electron は renderer を reload。**driver の付け替えは ctx の責務**なので client 面ではなく runner 側 |
+
+この 4 つの task は証跡の形が脚ごとに違い、残りの操作も「driver の付け替え」
+を含むため、**native 実装の諸相 (どの面が何を報告するか) が決まってから**
+まとめて載せる。corpus 側は Step 1 (client 抽象) の 2 task が移行済みで、
+native driver は同じ task を同じ_surface 上で走らせられる。
 
 ## 4.1 判断: native 脚が駆動する面
 
