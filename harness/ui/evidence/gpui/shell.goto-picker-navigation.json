@@ -7,160 +7,191 @@
   "contract": "ui-shell@1",
   "fixture": "goto-picker",
   "pass": true,
+  "skipped": false,
+  "skip_reason": null,
+  "adapters_note": null,
   "injected_fault": null,
-  "git_sha": "47fe3de72db258170471468f940faa17f602d125",
-  "recorded_at": "2026-11-28T10:30:21.431Z",
+  "git_sha": "e53e5744a1ab0cc2bf2d08da020c4fc754eb76cb",
+  "recorded_at": "2026-11-29T08:11:40.083Z",
   "steps": [
     {
       "index": 0,
       "kind": "assert",
       "name": "state.goto_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 158
     },
     {
       "index": 1,
       "kind": "action",
       "name": "activate nav.goto",
-      "ok": true
+      "ok": true,
+      "duration_ms": 252
     },
     {
       "index": 2,
       "kind": "wait",
       "name": "wait state.goto_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 97
     },
     {
       "index": 3,
       "kind": "assert",
       "name": "goto.query",
-      "ok": true
+      "ok": true,
+      "duration_ms": 193
     },
     {
       "index": 4,
       "kind": "assert",
       "name": "goto.row_count",
-      "ok": true
+      "ok": true,
+      "duration_ms": 112
     },
     {
       "index": 5,
       "kind": "action",
       "name": "type goto.input",
-      "ok": true
+      "ok": true,
+      "duration_ms": 611
     },
     {
       "index": 6,
       "kind": "wait",
       "name": "wait goto.row_count",
-      "ok": true
+      "ok": true,
+      "duration_ms": 140
     },
     {
       "index": 7,
       "kind": "assert",
       "name": "goto.query",
-      "ok": true
+      "ok": true,
+      "duration_ms": 12
     },
     {
       "index": 8,
       "kind": "assert",
       "name": "goto.row_count",
-      "ok": true
+      "ok": true,
+      "duration_ms": 58
     },
     {
       "index": 9,
       "kind": "action",
       "name": "select goto.row",
-      "ok": true
+      "ok": true,
+      "duration_ms": 723
     },
     {
       "index": 10,
       "kind": "wait",
       "name": "wait state.goto_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 66
     },
     {
       "index": 11,
       "kind": "wait",
       "name": "wait state.selected_workspace",
-      "ok": true
+      "ok": true,
+      "duration_ms": 256
     },
     {
       "index": 12,
       "kind": "assert",
       "name": "state.selected_workspace",
-      "ok": true
+      "ok": true,
+      "duration_ms": 22
     },
     {
       "index": 13,
       "kind": "wait",
       "name": "wait state.focused_pane",
-      "ok": true
+      "ok": true,
+      "duration_ms": 4
     },
     {
       "index": 14,
       "kind": "assert",
       "name": "state.focused_pane",
-      "ok": true
+      "ok": true,
+      "duration_ms": 4
     },
     {
       "index": 15,
       "kind": "action",
       "name": "activate nav.goto",
-      "ok": true
+      "ok": true,
+      "duration_ms": 225
     },
     {
       "index": 16,
       "kind": "wait",
       "name": "wait state.goto_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 137
     },
     {
       "index": 17,
       "kind": "assert",
       "name": "goto.query",
-      "ok": true
+      "ok": true,
+      "duration_ms": 115
     },
     {
       "index": 18,
       "kind": "assert",
       "name": "goto.row_count",
-      "ok": true
+      "ok": true,
+      "duration_ms": 310
     },
     {
       "index": 19,
       "kind": "action",
       "name": "type goto.input",
-      "ok": true
+      "ok": true,
+      "duration_ms": 537
     },
     {
       "index": 20,
       "kind": "wait",
       "name": "wait goto.row_count",
-      "ok": true
+      "ok": true,
+      "duration_ms": 224
     },
     {
       "index": 21,
       "kind": "assert",
       "name": "goto.row_count",
-      "ok": true
+      "ok": true,
+      "duration_ms": 11
     },
     {
       "index": 22,
       "kind": "action",
       "name": "dismiss goto.dialog",
-      "ok": true
+      "ok": true,
+      "duration_ms": 39
     },
     {
       "index": 23,
       "kind": "wait",
       "name": "wait state.goto_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 17
     },
     {
       "index": 24,
       "kind": "assert",
       "name": "state.selected_workspace",
-      "ok": true
+      "ok": true,
+      "duration_ms": 24
     }
   ],
-  "error": null
+  "error": null,
+  "duration_ms": 6297,
+  "ready_ms": null,
+  "harness_ms": 1950
 }

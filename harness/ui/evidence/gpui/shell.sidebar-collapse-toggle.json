@@ -7,58 +7,72 @@
   "contract": "ui-shell@1",
   "fixture": "single-workspace",
   "pass": true,
+  "skipped": false,
+  "skip_reason": null,
+  "adapters_note": null,
   "injected_fault": null,
-  "git_sha": "47fe3de72db258170471468f940faa17f602d125",
-  "recorded_at": "2026-11-28T10:30:22.409Z",
+  "git_sha": "e53e5744a1ab0cc2bf2d08da020c4fc754eb76cb",
+  "recorded_at": "2026-11-29T08:11:42.715Z",
   "steps": [
     {
       "index": 0,
       "kind": "assert",
       "name": "state.sidebar_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 15
     },
     {
       "index": 1,
       "kind": "action",
       "name": "activate nav.sidebar-toggle",
-      "ok": true
+      "ok": true,
+      "duration_ms": 63
     },
     {
       "index": 2,
       "kind": "wait",
       "name": "wait state.sidebar_visible",
-      "ok": true
+      "ok": true,
+      "duration_ms": 5
     },
     {
       "index": 3,
       "kind": "assert",
       "name": "state.sidebar_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 4
     },
     {
       "index": 4,
       "kind": "assert",
       "name": "state.sidebar_visible",
-      "ok": true
+      "ok": true,
+      "duration_ms": 240
     },
     {
       "index": 5,
       "kind": "action",
       "name": "activate nav.sidebar-toggle",
-      "ok": true
+      "ok": true,
+      "duration_ms": 203
     },
     {
       "index": 6,
       "kind": "wait",
       "name": "wait state.sidebar_visible",
-      "ok": true
+      "ok": true,
+      "duration_ms": 83
     },
     {
       "index": 7,
       "kind": "assert",
       "name": "state.sidebar_open",
-      "ok": true
+      "ok": true,
+      "duration_ms": 12
     }
   ],
-  "error": null
+  "error": null,
+  "duration_ms": 648,
+  "ready_ms": null,
+  "harness_ms": 23
 }

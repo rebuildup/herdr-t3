@@ -1,0 +1,88 @@
+# Native parity plan — herdr TUI と同等以上の総合的実用性 (issue #640)
+
+## 1. 目的
+
+v0.8.0 を公開した (tag `v0.8.0`, merge commit `3c4bdb5`) 時点で、実用性の評価は
+Electron 版 client について確定している:
+
+| task | herdr TUI | hoxay (Electron, v0.8.0) |
+| --- | --- | --- |
+| `terminal.editor.roundtrip` | PASS | PASS |
+| `terminal.scrollback.read` | PASS | **FAIL** (#638) |
+| `agents.visibility` | PASS | PASS |
+| `agents.blocked.prompt` | **FAIL** (F-009, baseline 側) | PASS |
+| `workspace.switch.continuity` | PASS | PASS |
+| `client.restart.continuity` | PASS | PASS |
+
+**hoxay 5/6、herdr TUI 5/6** — 差分は scrollback 遡り 1 件のみ。
+
+次の目標は、この評価を **native 実装** に対して行い、TUI と同等以上に到達する
+こと。Electron 版は撤去対象であり、**旧実装への重複修正・再検証は行わない**。
+
+## 2. 評価の正本
+
+- 比較 corpus: `quality/tui-parity/tasks.ts` (6 tasks)
+- 共有 baseline: `quality/tui-parity/baseline.json`
+  — `clients` は `Record<string, …>` なので `native` という client キーを
+  追加するだけで、Electron 版と native 版を同じ基準で並べる
+- 実行系: `quality/tui-parity/run.ts` の phase (`workflow` / `pane-ops` /
+  `gui` / `tui`) と、共通 corpus を実行する harness
+- 証拠: `docs/design/evidence/tui-parity/<sha>/`
+
+## 3. 測定の仕組み (native 側で既に用意されているもの)
+
+native client を corpus で駆動する仕組みは、追加の基盤ではなく
+**既存のパーツの再利用**で足りる。
+
+| 部品 | 場所 | 何ができるか |
+| --- | --- | --- |
+| JSON-lines プロトコル | `crates/ui-test-host/src/main.rs` (`enumerate` / `act` / `observe` / `setup` / `shutdown`) | 実際の gpui window に描画し、**実際の入力 dispatch** (click / key / wheel) を通して操作し、描画された状態を観測する |
+| gpui adapter | `harness/ui/adapters/gpui.ts` | 上記プロトコルを speak する既存 adapter (`harness/ui/lib/types.ts` の `UiAdapter` 契約) |
+| live herdr fixture | `crates/ui-test-host/src/main.rs` の `live-herdr` (issue #329) | 実 herdr socket に接続し、live snapshot を gpui host に流す |
+
+つまり **native 脚は「既存 adapter を live fixture で駆動する」** ことで
+成立し，新的 transport は要らない。足りないのは *verb* 側だけ (§4)。
+
+## 4. task ごとの現状と不足
+
+| task | native 側の現状 (コード) | 測定に足りないもの |
+| --- | --- | --- |
+| `terminal.editor.roundtrip` | pane の入力経路 (key / IME / paste / wheel) は実装済み (`crates/herdr-ui/src/pane_terminal.rs`)、描画は `terminal-view` | 実 pane へ **キーを送る verb** (`act("type", "terminal.pane", …)`) と、編集結果 (ファイルの中身) の読み出し。Electron 脚は DOM ではなくファイル内容で判定している |
+| `terminal.scrollback.read` | writable pane の wheel は `terminal_scroll` を送り、observe モードは server-authoritative な `offset_from_bottom` を読む (同ファイル) | スクロール後の **可視テキスト** を読む verb (`observe("terminal.text", …)`)。Electron 脚は canvas の描画テキストを読む |
+| `agents.visibility` | agent 面の処理は存在 (`crates/herdr-ui/src/app_view.rs` の agent pane / `agent.explain` / `agent.read`、`crates/herdr-ui/src/model.rs` の attention) | sidebar の agent 一覧を観測する verb (`observe("state.agents", …)`) |
+| `agents.blocked.prompt` | agent への入力経路は pane 経由 | blocked agent へ回答を送る verb と、回答が届いたことの観測 |
+| `workspace.switch.continuity` | workspace 選択は `act("select", "workspace.item")` で可能 (既存) | server 側 postcondition (focus / pane 生存) の観測。live fixture があれば snapshot 側で判定できる |
+| `client.restart.continuity` | client プロセスの再起動は harness 側の操作 | native client を再起動した後の観測 (harness が process を持ち回す) |
+
+不足している verb は **全部 ui-test-host 側** に閉じる観測・操作の追加であり、
+Electron 実装には一切触らない。
+
+## 5. 残存項目の native 側承接
+
+| item | Electron 側 | native 側 |
+| --- | --- | --- |
+| #638 scrollback 遡り | **追加修正しない** (既知の制約として記録のみ) | 同じ基準 (`terminal.scrollback.read`) で PASS にすること。wheel → `terminal_scroll` は既に実装済み |
+| #684 pane-ops 正規操作列 | **追加修正しない** | `quality/tui-parity/lib/paneops.ts` の `OP_STEPS` を native で再現し、各 step の server 側 postcondition を満たすことを確証する |
+| #609 高負荷 5 秒起動契約 | 製品側コストは消化済み (残差は Electron spawn floor) | native shell が契約を下回ること (`docs/design/migration-policy.md` §8) |
+| #649 soak 中の切替遅延 | 長時間観測を継続 | native でも同じ soak で再検証 |
+| F-009 blocked agent (TUI 脚) | 該当なし (baseline 側) | 該当なし。ハーネス側の切り分けが要る |
+
+## 6. 手順
+
+1. **verb 追加** — `crates/ui-test-host` に、terminal への入力、terminal 可視
+   テキストの観測、agent 一覧の観測、agent への回答送信を追加する
+   (既存のプロトコル拡張。Electron 側・corpus・baseline には手を触らない)
+2. **native 脚の driver** — `quality/tui-parity/lib/workflow.ts` の `Side` に
+   `native` を足し、gpui adapter (live fixture) を駆動する driver を実装する
+3. **native での測定** — 候補 SHA で 6 task を実行し、共有 baseline に
+   `native` キーを記録する。差分は **native 実装側** の作業として issue 化する
+4. **残存項目の native 解決** — #638 / #684 を native 側で閉じていく
+
+## 7. 現状 (v0.8.0 公開時点)
+
+- native の **UI conformance** (意味論契約) は release baseline で 4/4 PASS
+  (`harness/ui/evidence/gpui/`, `bun harness/ui/run.ts --adapter gpui`)
+- native の **実用性 corpus** (6 tasks) は未測定 — 上記 1〜3 が要る
+- 移行の gate は `bun scripts/check-migration-readiness.ts` (現状
+  `READY-PENDING-RC`)、UI conformance は両 adapter それぞれの PASS evidence を
+  要求する (`scripts/check-ui-scenarios.ts`)
