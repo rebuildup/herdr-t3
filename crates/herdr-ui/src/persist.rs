@@ -47,6 +47,11 @@ pub const SIDEBAR_OPEN_KEY: &str = "herdr-t3:sidebar-open";
 /// global panel, so it gets its own key rather than a shape the TS
 /// reader would misparse.
 pub const PLUGINS_PANEL_OPEN_KEY: &str = "herdr-t3:plugins-panel-open";
+/// The TS `localStorage` key for the sidebar width
+/// (`src/shell/AppShell.tsx` `SIDEBAR_WIDTH_STORAGE_KEY`, issue
+/// #749) — same key and the same `setLocalStorageNumber` string
+/// encoding so the file stays interchangeable with the TS writer.
+pub const SIDEBAR_WIDTH_KEY: &str = "herdr-t3:sidebar-width";
 /// File name inside the profile config dir.
 pub const STATE_FILE: &str = "ui-state.json";
 /// Env override for the profile dir — tests and dev builds redirect
@@ -66,6 +71,10 @@ pub struct UiState {
     /// `herdr-t3:plugins-panel-open` — the docked Plugins panel's
     /// open flag (herdr-ui-owned key; see the constant's doc).
     pub plugins_panel_open: bool,
+    /// `herdr-t3:sidebar-width` — the resizable sidebar's width in px
+    /// (issue #749). `None` = key absent → the view's default width,
+    /// matching the TS `readInitialSidebarWidth` fallback.
+    pub sidebar_width: Option<f32>,
 }
 
 impl Default for UiState {
@@ -77,6 +86,7 @@ impl Default for UiState {
             // open-by-default posture.
             sidebar_open: true,
             plugins_panel_open: false,
+            sidebar_width: None,
         }
     }
 }
@@ -112,6 +122,14 @@ impl UiState {
             PLUGINS_PANEL_OPEN_KEY.to_string(),
             bool_storage(self.plugins_panel_open),
         );
+        // `setLocalStorageNumber` encoding — `String(value)`, written
+        // only once a width was actually chosen (absent = default).
+        if let Some(width) = self.sidebar_width {
+            map.insert(
+                SIDEBAR_WIDTH_KEY.to_string(),
+                Value::String(width.to_string()),
+            );
+        }
         Value::Object(map)
     }
 
@@ -140,8 +158,23 @@ impl UiState {
             plugins_panel_open: get(PLUGINS_PANEL_OPEN_KEY)
                 .and_then(bool_from_storage)
                 .unwrap_or_else(|| UiState::default().plugins_panel_open),
+            sidebar_width: get(SIDEBAR_WIDTH_KEY).and_then(number_from_storage),
         }
     }
+}
+
+/// Tolerant number read for `setLocalStorageNumber` values — the TS
+/// writer stores `String(value)` (a bare numeric string, not JSON);
+/// a JSON number is accepted too for hand-edited files. Non-finite
+/// and unparseable values → `None` → field default (the TS
+/// `Number.isFinite` guard).
+fn number_from_storage(v: &Value) -> Option<f32> {
+    let n = match v {
+        Value::Number(n) => n.as_f64()?,
+        Value::String(s) => s.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    (n.is_finite() && n > 0.0).then_some(n as f32)
 }
 
 /// `setLocalStorageBoolean` encoding — `"true"`/`"false"` strings.
