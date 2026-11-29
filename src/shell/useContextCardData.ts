@@ -40,65 +40,16 @@ import { fetchGitPrStatus, useGitStatus, type GitPrStatusResult, type GitStatusS
 import { useAutomationsState, type AutomationsTask } from "./automations";
 import { useConversationsState, type ConversationsSession } from "./conversations";
 import { useUsageState, type UsageQuotaReport } from "./usage";
+import {
+  fetchSlice,
+  freshSlice,
+  sliceCacheKey,
+  type SliceResult,
+} from "./sliceCache";
 
-export type ContextCardSlice<T> =
-  | { kind: "loading" }
-  | { kind: "ready"; data: T }
-  | { kind: "unavailable"; detail: string };
+export type ContextCardSlice<T> = SliceResult<T>;
 
 const LOADING: ContextCardSlice<never> = { kind: "loading" };
-
-function sliceError(error: unknown): ContextCardSlice<never> {
-  return {
-    kind: "unavailable",
-    detail: error instanceof Error ? error.message : String(error),
-  };
-}
-
-/* ------------------------- slice read cache --------------------------- */
-
-const SLICE_TTL_MS = 30_000;
-const SLICE_ERROR_TTL_MS = 10_000;
-
-type AnySlice = ContextCardSlice<unknown>;
-
-interface SliceCacheEntry {
-  slice: AnySlice;
-  at: number;
-}
-
-const sliceCache = new Map<string, SliceCacheEntry>();
-const sliceInflight = new Map<string, Promise<AnySlice>>();
-
-function sliceCacheKey(machine: string, key: string): string {
-  return `${machine}\n${key}`;
-}
-
-function freshSlice(cacheKey: string): AnySlice | undefined {
-  const entry = sliceCache.get(cacheKey);
-  if (entry === undefined) return undefined;
-  const ttl = entry.slice.kind === "unavailable" ? SLICE_ERROR_TTL_MS : SLICE_TTL_MS;
-  return Date.now() - entry.at < ttl ? entry.slice : undefined;
-}
-
-/** Fetch through the shared cache: concurrent callers share one exec. */
-function fetchSlice<T>(cacheKey: string, fetcher: () => Promise<T>): Promise<ContextCardSlice<T>> {
-  const running = sliceInflight.get(cacheKey);
-  if (running) return running as Promise<ContextCardSlice<T>>;
-  const pending: Promise<AnySlice> = (async () => {
-    try {
-      return { kind: "ready", data: await fetcher() };
-    } catch (error) {
-      return sliceError(error);
-    }
-  })();
-  sliceInflight.set(cacheKey, pending);
-  void pending.then((slice) => {
-    sliceInflight.delete(cacheKey);
-    sliceCache.set(cacheKey, { slice, at: Date.now() });
-  });
-  return pending as Promise<ContextCardSlice<T>>;
-}
 
 function useSlice<T>(
   machine: string,
