@@ -4995,8 +4995,8 @@ impl AppView {
     /* ---------------------------- worktrees --------------------------- */
 
     /// `setWorktreesOpen(true)` — the #333 docked surface rendered as a
-    /// modal (the GPUI host has no right panel yet). `listParams`
-    /// resolves exactly like the TS `useMemo`: `workspace_id` for
+    /// modal (the right panel currently hosts plugin surfaces only).
+    /// `listParams` resolves exactly like the TS `useMemo`: `workspace_id` for
     /// worktree-backed workspaces, else the workspace cwd, else the
     /// "not a git repository" empty state (no RPC issued).
     pub fn open_worktrees_dialog(&mut self, window: &mut Window) {
