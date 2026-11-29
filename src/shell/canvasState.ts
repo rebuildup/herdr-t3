@@ -32,7 +32,7 @@ export type CanvasSessionState =
   | { kind: "down" }
   /** Machine is disabled in herdr's registry; ensureMachine refuses it. */
   | { kind: "disabled" }
-  /** Bridge WS to the herdr-t3 server is not open and no live data is held. */
+  /** Bridge WS to the hoxay server is not open and no live data is held. */
   | { kind: "bridge"; connection: "connecting" | "closed" }
   /** Last connect/fetch for this machine failed; nothing live is held. */
   | { kind: "error"; message: string }

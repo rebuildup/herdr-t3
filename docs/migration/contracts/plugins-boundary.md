@@ -2,7 +2,7 @@
 
 Version: 1. Scope: consuming published `hoxay-plugins` contracts through
 `plugin_list`/`plugin_call` (ADR-0011), with per-host capability gating
-(ADR-0012). Plugins own feature state; herdr-t3 never opens plugin
+(ADR-0012). Plugins own feature state; hoxay never opens plugin
 state files and never duplicates plugin-owned capabilities via direct
 CLI implementations.
 
@@ -101,7 +101,7 @@ Audited 2026-11-27 against live upstream sources:
   stderr with exit 1/2. All 14 plugin CLIs accept `--socket`/
   `--session` as global pre-dispatch flags — the machines plugin's
   rejection of them was fixed upstream (herdr-plugins#264). No
-  drift requiring a herdr-t3 change.
+  drift requiring a hoxay change.
 - **Conformance fixture** — `server/plugins.test.ts` feeds the real
   captured `plugin_list` envelopes
   (`docs/design/evidence/rc-v060/section-z*-plugin-list-*.json|txt`,
@@ -121,7 +121,7 @@ revision ships:
 2. Re-run the conformance fixture; extend the capture set with a fresh
    `herdr plugin list --json` envelope from the new version if the
    schema legitimately changed.
-3. A herdr-t3 change is required only for **breaking** drift:
+3. A hoxay change is required only for **breaking** drift:
    renamed/removed `result.plugins[]` fields the bridge forwards
    (`plugin_id`, `name`, `version`, `enabled`, `plugin_root`,
    `description`, `min_herdr_version`, `platforms`), a changed
@@ -133,7 +133,7 @@ revision ships:
    Additive fields/commands (e.g. the `tui/v1` surface, new inbox
    commands) need no bridge change — capability gating already hides
    unadvertised surfaces.
-4. Pending upstream work that *will* require a herdr-t3 change when it
+4. Pending upstream work that *will* require a hoxay change when it
    lands: rebuildup/herdr-plugins#263 (per-command side-effect /
    idempotency / coalescibility / freshness / invalidation
    declarations) replaces the coarse `mutation_commands` read bit used

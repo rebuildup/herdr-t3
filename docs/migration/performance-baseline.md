@@ -473,8 +473,8 @@ legs with zero known plugins are recorded as skipped, never passed.
 **Honest scope:** this measures the bridge↔herdr↔plugin-CLI data plane.
 herdr *本体* workspace-switch latency inside its own TUI is a herdr-side
 metric and is tracked on #416 via the `herdr.rpc`/`machine.*` timers plus
-manual TUI observation — herdr-t3 cannot instrument herdr's renderer.
-CPU/RAM of the herdr-t3 process itself is covered by the deferred
+manual TUI observation — hoxay cannot instrument herdr's renderer.
+CPU/RAM of the hoxay process itself is covered by the deferred
 packaged-app startup/memory suite at RC freeze (see Coverage map).
 
 ## Demand-driven delivery & non-interference metrics (issue #572, program #568)

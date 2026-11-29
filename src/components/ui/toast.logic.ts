@@ -1,7 +1,7 @@
 /*
  * Toast layout helpers — ported from T3 Code (MIT, © 2026 T3 Tools Inc.).
  * Source: apps/web/src/components/ui/toast.logic.ts @ 9cc4018c.
- * Local changes: thread-scoped filtering removed (herdr-t3 notices are
+ * Local changes: thread-scoped filtering removed (hoxay notices are
  * app-global); types kept generic over the toast object.
  */
 

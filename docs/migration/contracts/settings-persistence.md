@@ -30,8 +30,11 @@ file formats may evolve only through the #239 compatibility rules.
   #239 decides whether corruption should surface instead).
 - Settings apply live where the UI supports it (terminal font/size,
   theme); others apply on next launch — the contract records which.
-- `userData` is profile-scoped: dev builds use `herdr-t3-dev` so they
-  never touch the stable profile (`desktop/main.ts`).
+- `userData` is profile-scoped: dev builds use `hoxay-dev` so they
+  never touch the stable profile (`desktop/main.ts`). The hoxay brand
+  migration copies a legacy `herdr-t3`/`herdr-t3-dev` profile forward
+  once at first launch (ADR-0038 §2); the legacy directory is retained
+  untouched.
 
 ## Errors
 

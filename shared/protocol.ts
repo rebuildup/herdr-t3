@@ -3,7 +3,7 @@
  *
  * The snapshot shapes mirror herdr's API schema (protocol 22 at the pinned
  * baseline, see docs/upstream.md). They are declared here rather than
- * generated because herdr-t3 only consumes the fields it renders; fields
+ * generated because hoxay only consumes the fields it renders; fields
  * herdr adds later are tolerated by the parser, not by these types.
  */
 
@@ -225,7 +225,7 @@ export interface SessionSnapshot {
 }
 
 /* ------------------------------------------------------------------ */
-/* herdr-t3 bridge <-> client contract                                  */
+/* hoxay bridge <-> client contract                                  */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -660,7 +660,7 @@ export function isReadOnlyRpcMethod(method: string): boolean {
 /* Plugin contract boundary types (ADR-0011)                            */
 /* ------------------------------------------------------------------ */
 
-/** One entry of a `plugin_list` result — the fields herdr-t3 consumes. */
+/** One entry of a `plugin_list` result — the fields hoxay consumes. */
 export interface PluginListEntry {
   plugin_id: string;
   name: string;

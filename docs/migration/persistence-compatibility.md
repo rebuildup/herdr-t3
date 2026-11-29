@@ -1,6 +1,6 @@
 # Persistence / OS compatibility contract (issue #239)
 
-Deep compatibility rules for every byte herdr-t3 persists or depends on,
+Deep compatibility rules for every byte hoxay persists or depends on,
 per `docs/migration/contracts/settings-persistence.md` (B7, v1) and
 `distribution.md` (B8). This document is the authority for format
 versions, migration, and rollback; the contract doc fixes observable
@@ -11,29 +11,31 @@ future Rust/GPUI implementation must read and write identically.
 
 | Store | Owner | Format | Location | Writers |
 |---|---|---|---|---|
-| `herdr-t3:settings:terminal` | herdr-t3 renderer | JSON object, unversioned | Chromium Local Storage under Electron `userData` | `src/lib/settings.ts` only |
-| `herdr-t3:settings:general` | herdr-t3 renderer | JSON object, unversioned | same | `src/lib/settings.ts` only |
-| `herdr-t3:appearance` | herdr-t3 renderer | bare string enum (`ghostty\|system\|dark\|light`) | same | `src/lib/theme.ts` only |
-| `herdr-t3:sidebar-open`, `herdr-t3:sidebar-width` | herdr-t3 renderer | boolean / number-as-string | same | `src/components/ui/sidebar.tsx` via `src/lib/localStorage.ts` |
+| `herdr-t3:settings:terminal` | hoxay renderer | JSON object, unversioned | Chromium Local Storage under Electron `userData` | `src/lib/settings.ts` only |
+| `herdr-t3:settings:general` | hoxay renderer | JSON object, unversioned | same | `src/lib/settings.ts` only |
+| `herdr-t3:appearance` | hoxay renderer | bare string enum (`ghostty\|system\|dark\|light`) | same | `src/lib/theme.ts` only |
+| `herdr-t3:sidebar-open`, `herdr-t3:sidebar-width` | hoxay renderer | boolean / number-as-string | same | `src/components/ui/sidebar.tsx` via `src/lib/localStorage.ts` |
 | `herdr-t3:sidebar:agents:organize` | **legacy** — superseded | JSON map `machine\npane → {kind, seq}` | same | read-once migration input only (`src/shell/agentOrganizeStore.ts`, ADR-0011 §8); never authoritative, never a fallback |
-| Drafts (unsent pane input) | herdr-t3 renderer | **in-memory only** | — | survives disconnect, never survives restart, never auto-sent (AGENTS.md §3) |
-| Keybindings / shortcuts | herdr-t3 renderer | code constants (`src/lib/shortcuts.ts`) | — | not user-persisted today |
-| Machine/connection definitions | **herdr** | `<state>/client/endpoints.json` `{version:1, ssh:[{id,label,target,session,enabled}]}` | `server/machines.ts` `stateDir()` | herdr only — herdr-t3 is read-only |
+| Drafts (unsent pane input) | hoxay renderer | **in-memory only** | — | survives disconnect, never survives restart, never auto-sent (AGENTS.md §3) |
+| Keybindings / shortcuts | hoxay renderer | code constants (`src/lib/shortcuts.ts`) | — | not user-persisted today |
+| Machine/connection definitions | **herdr** | `<state>/client/endpoints.json` `{version:1, ssh:[{id,label,target,session,enabled}]}` | `server/machines.ts` `stateDir()` | herdr only — hoxay is read-only |
 | Per-machine SSH metadata | **herdr** | `<state>/client/ssh-metadata/<id>.json` `{metadata:{os,executable}}` | same | herdr only |
 | Agent organize (canonical) | **plugin** `rebuildup.inbox` | plugin-owned records on target host | remote | plugin boundary only (ADR-0011) |
-| `userData/bridge-status.json` | herdr-t3 desktop | JSON status snapshot | Electron `userData` | `desktop/main.ts`; status only, grants nothing |
-| `userData/logs/` | herdr-t3 desktop | text logs | Electron `userData` | `desktop/main.cjs` diagnostics |
+| `userData/bridge-status.json` | hoxay desktop | JSON status snapshot | Electron `userData` | `desktop/main.ts`; status only, grants nothing |
+| `userData/logs/` | hoxay desktop | text logs | Electron `userData` | `desktop/main.cjs` diagnostics |
 | Launch at login | OS | OS-owned | OS | desktop IPC only; never duplicated in renderer storage |
 
-`userData` root: macOS `~/Library/Application Support/herdr-t3`
-(`herdr-t3-dev` for dev builds — stable profile is never touched);
-Windows `%APPDATA%\herdr-t3` (`%APPDATA%\herdr-t3-dev` dev). Evidence:
+`userData` root: macOS `~/Library/Application Support/hoxay`
+(`hoxay-dev` for dev builds — stable profile is never touched);
+Windows `%APPDATA%\hoxay` (`%APPDATA%\hoxay-dev` dev). The hoxay brand
+migration copy-forwards a legacy `herdr-t3`/`herdr-t3-dev` profile once
+at first launch and retains the legacy directory (ADR-0038 §2). Evidence:
 `docs/design/evidence/90/manifest.json` (v0.2.2→0.3.0 upgrade kept
 settings; rollback read the same state).
 
 herdr `stateDir()`: `$XDG_STATE_HOME/herdr` or `~/.local/state/herdr`
 on Unix; `%LOCALAPPDATA%\herdr` (fallback `%USERPROFILE%\AppData\Local\
-herdr`) on Windows. herdr-t3 must never write these paths.
+herdr`) on Windows. hoxay must never write these paths.
 
 ## 2. Format rules (current behavior, frozen as contract)
 
@@ -73,13 +75,13 @@ herdr`) on Windows. herdr-t3 must never write these paths.
 
 | Concern | macOS | Windows 11 | Contract |
 |---|---|---|---|
-| Renderer profile | `~/Library/Application Support/herdr-t3` | `%APPDATA%\herdr-t3` | dev builds use `-dev` suffix; never share |
-| herdr state | `$XDG_STATE_HOME` or `~/.local/state/herdr` | `%LOCALAPPDATA%\herdr` | read-only for herdr-t3 |
+| Renderer profile | `~/Library/Application Support/hoxay` | `%APPDATA%\hoxay` | dev builds use `-dev` suffix; never share |
+| herdr state | `$XDG_STATE_HOME` or `~/.local/state/herdr` | `%LOCALAPPDATA%\herdr` | read-only for hoxay |
 | herdr socket | unix socket `herdr.sock` | `herdr.sock` is a marker; named pipe `\\.\pipe\<path>` | AGENTS.md §3 |
 | SSH machines | `ssh` transport | same | `endpoints.json` schema identical |
 | Launch at login | OS login item via desktop IPC | same via IPC | never in renderer storage |
 | IME / clipboard / window lifecycle / keyboard / DPI | per-OS evidence required at RC | same | tracked under `os.*` capabilities; OS-real-device evidence is collected at release-candidate freeze, not per-ticket |
-| Distribution | electron-builder dir → pc-setup `install.sh` | `install.ps1`, `update.ps1`, `rollback.ps1` | `rebuildup/pc-setup` `components/herdr-t3` — **upstream dependency**; this repo must not modify pc-setup without an explicit upstream Issue. Rollback = pointer flip to `previous` build, no data migration (evidence/90 windows README) |
+| Distribution | electron-builder dir → pc-setup `install.sh` | `install.ps1`, `update.ps1`, `rollback.ps1` | `rebuildup/pc-setup` `components/hoxay` — **upstream dependency**; this repo must not modify pc-setup without an explicit upstream Issue. Rollback = pointer flip to `previous` build, no data migration (evidence/90 windows README) |
 
 ## 4. Migration / rollback rules for the future port
 

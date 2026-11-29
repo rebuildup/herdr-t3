@@ -1,6 +1,6 @@
 # App shell spec — T3 Code canonical structure (ADR-0008)
 
-Canonical UI structure for herdr-t3, reproduced from T3 Code @
+Canonical UI structure for hoxay, reproduced from T3 Code @
 `9cc4018c75ff4c61be8e86a6391d49a6c2d79830` (`docs/upstream.md`). This file
 defines *what the screen is*; `rules.md` defines the lint-level rules;
 `verification.md` defines how fidelity is proven.
@@ -53,7 +53,7 @@ persisted width, `SidebarRail` double-click resets width
   container with its own section navigation (T3:
   `WorkspacePageContainer` + `components/settings/SettingsSidebarNav.tsx`).
 - **Main view**: a 52px drag-region header containing a breadcrumb
-  (project › thread in T3; machine › workspace in herdr-t3), in-view
+  (project › thread in T3; machine › workspace in hoxay), in-view
   actions, and panel controls; below it the work canvas.
   v0.5.0: the header carries direct icon actions for the most frequent
   pane operations (split right/down, zoom) next to the overflow "⋯"
@@ -138,7 +138,7 @@ Rules:
   selecting a thread). Tab/Pane state lives inside that view.
 - Settings/Connections/Diagnostics are utility *routes* reachable from
   the sidebar footer. T3 renders them inside `AppRouteModal` — a routed
-  overlay with its own section nav and breadcrumb — and herdr-t3 keeps
+  overlay with its own section nav and breadcrumb — and hoxay keeps
   that structure. "Not modal dialogs" means no ad-hoc per-feature
   configuration dialogs; settings themselves are one consistent routed
   surface.
@@ -146,7 +146,7 @@ Rules:
 ## 3. Settings information architecture
 
 Mirror `SettingsSidebarNav` + `settingsLayout.tsx`: left section nav,
-right grouped settings pages. herdr-t3 sections:
+right grouped settings pages. hoxay sections:
 
 - **General** — app behavior, launch options, in-app notification
   position (issue #428; four corners + edge centers, persisted under
@@ -156,7 +156,7 @@ right grouped settings pages. herdr-t3 sections:
 - **Connections** — machines: add/edit/remove SSH endpoints, status,
   reconnect (replaces the sidebar machine list and `AddMachineDialog`)
 - **Terminal** — font, size, scrollback, cursor style (Ghostty surface
-  settings that exist in herdr-t3)
+  settings that exist in hoxay)
 - **Keybindings** — shortcut list/reference (if shipped)
 - **Diagnostics** — bridge status, logs, version/commit
 - **About** — version, licenses (THIRD_PARTY_NOTICES), upstream credits

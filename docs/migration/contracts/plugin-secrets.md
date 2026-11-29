@@ -27,7 +27,7 @@ only. Provider stderr/stdout are never echoed verbatim into any
 emitted envelope (sanitized `detail` carries only classified,
 exit-code-level diagnostics).
 
-herdr-t3 enforces the guarantee twice:
+hoxay enforces the guarantee twice:
 
 1. **Parser level** — `secretsCapabilityFromDoc` /
    `secretsResolveFromDoc` / `secretsInjectFromDoc` build models

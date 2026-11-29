@@ -1,6 +1,10 @@
-# AGENTS.md — herdr-t3 root agent contract
+# AGENTS.md — hoxay root agent contract (formerly herdr-t3)
 
-This is the always-on contract for AI agents working on `herdr-t3`.
+This is the always-on contract for AI agents working on `hoxay`
+(`rebuildup/hoxay`, renamed from `rebuildup/herdr-t3` per #664).
+The product brand is **hoxay** (see `docs/brand/README.md`, ADR-0038);
+persisted and wire identifiers intentionally keep `herdr-t3`/`herdr-plugins`
+names — do not "fix" them.
 
 The repository follows the `rebuildup/aude-skills` release-driven operating
 model. Keep this root contract project-specific; do not copy the complete
@@ -8,7 +12,7 @@ upstream initialization prompt here.
 
 ## 1. Project identity
 
-- `herdr-t3` is a personal GUI client for [herdr](https://github.com/herdrdev/herdr),
+- `hoxay` (formerly `herdr-t3`) is a personal GUI client for [herdr](https://github.com/herdrdev/herdr),
   the terminal multiplexer. It renders herdr workspaces, tabs and panes with the
   T3 Code design system.
 - herdr owns every pty, scrollback and agent state. This repository is only a
@@ -16,10 +20,11 @@ upstream initialization prompt here.
 - Targets: **macOS and Windows 11**. Linux keeps using the herdr TUI; no Linux
   GUI package is shipped.
 - Public repository. License: MIT. Canonical remote:
-  `https://github.com/rebuildup/herdr-t3.git`.
+  `https://github.com/rebuildup/hoxay.git` (the old
+  `rebuildup/herdr-t3` name redirects and stays reserved).
 - Source code, commit messages: **English**.
 - Internal development docs, Issues, PRs, reviews: **Japanese** is preferred.
-- herdr-t3 is not affiliated with T3 Tools Inc. or the Ovis project. T3 Code
+- hoxay is not affiliated with T3 Tools Inc. or the Ovis project. T3 Code
   and Ovis derived material is credited in `THIRD_PARTY_NOTICES.md`; keep those
   notices intact when vendoring or adapting.
 
@@ -53,7 +58,7 @@ real failure mode, not a style preference.
 - Tests never touch the user's live herdr session: they use an isolated test
   session (`HERDR_TEST_SESSION`-style isolation; refuse the default socket when
   a test env var is set).
-- An Ovis/herdr-t3 server an agent starts for someone to open binds to this
+- A hoxay server an agent starts for someone to open binds to this
   PC's Tailscale address, never `0.0.0.0`. For local development bind
   `127.0.0.1`.
 
