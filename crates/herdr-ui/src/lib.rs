@@ -33,6 +33,7 @@ pub mod app_view;
 pub mod bridge_host;
 pub mod cards;
 pub mod context_menu;
+pub mod conversations;
 pub mod dialogs;
 pub mod drag;
 pub mod forensics;
