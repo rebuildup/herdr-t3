@@ -452,6 +452,93 @@ impl Separator {
     }
 }
 
+/* ------------------------------- MenuItem ------------------------------ */
+
+/// Context-/dropdown-menu row (`src/components/ui/menu.tsx` item
+/// semantics): label, destructive role, disabled dimming, and a
+/// keyboard-highlight (`selected`) state. The menu container,
+/// positioning and item model stay with the host — this is the row
+/// visual + activation contract (issue #748).
+pub struct MenuItem {
+    pub id: ElementId,
+    pub label: gpui::SharedString,
+    /// `variant="destructive"` — destructive text role.
+    pub destructive: bool,
+    pub disabled: bool,
+    /// Arrow-key highlight — same accent fill a hovered row gets.
+    pub selected: bool,
+    pub on_click: Option<ClickHandler>,
+}
+
+impl MenuItem {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            destructive: false,
+            disabled: false,
+            selected: false,
+            on_click: None,
+        }
+    }
+
+    pub fn destructive(mut self, d: bool) -> Self {
+        self.destructive = d;
+        self
+    }
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.disabled = d;
+        self
+    }
+    pub fn selected(mut self, s: bool) -> Self {
+        self.selected = s;
+        self
+    }
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static) -> Self {
+        self.on_click = Some(Arc::new(f));
+        self
+    }
+
+    /// Menu row metrics mirror the palette row rhythm (mx 4 / h 30 /
+    /// px 8 / radius 6 / 13px) so overlays share one row grammar.
+    pub fn render(&self, theme: &Palette) -> Stateful<Div> {
+        let fg = if self.destructive {
+            theme.destructive
+        } else {
+            theme.foreground
+        };
+        // `hover` closures are 'static — copy the accent role out.
+        let accent = theme.accent;
+        let mut el = div()
+            .id(self.id.clone())
+            .mx(px(4.0))
+            .h(px(30.0))
+            .px(px(8.0))
+            .flex()
+            .items_center()
+            .rounded(px(6.0))
+            .text_size(px(13.0))
+            .text_color(fg)
+            .cursor_pointer()
+            .child(self.label.clone())
+            .when(self.disabled, |el| el.opacity(0.5))
+            .when(!self.disabled, |el| {
+                el.hover(move |s| s.bg(accent))
+            })
+            .when(self.selected && !self.disabled, |el| el.bg(theme.accent));
+        if let Some(cb) = &self.on_click {
+            let cb = cb.clone();
+            let disabled = self.disabled;
+            el = el.on_click(move |ev, window, cx| {
+                if !disabled {
+                    cb(ev, window, cx);
+                }
+            });
+        }
+        el
+    }
+}
+
 /* --------------------------------- Input -------------------------------- */
 
 /// Single-line text field (`input.tsx` semantics): bordered control,

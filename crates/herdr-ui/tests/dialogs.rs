@@ -82,6 +82,7 @@ fn fixture() -> FixtureData {
         persist_dir: None,
         plugin_requests: Vec::new(),
         rpc_requests: Vec::new(),
+        client_frames: Vec::new(),
     }
 }
 
