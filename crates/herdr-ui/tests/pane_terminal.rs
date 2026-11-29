@@ -292,6 +292,70 @@ fn wheel_scroll_sends_terminal_scroll_frame() {
     });
 }
 
+/* ---------------- issue #706: mouse → AttachMouse ------------------ */
+
+#[test]
+fn mouse_press_sends_terminal_mouse_frame() {
+    // The attach-path mouse contract (TS `onMouse` → `terminalMouse`):
+    // a pointer press on a mounted pane emits a structured
+    // `terminal_mouse` client frame. With `has_on_mouse` unset the core
+    // fell back to engine-encoded `Input` bytes — and dropped
+    // buttonless "moved" reports outright — so mouse-reporting programs
+    // never saw reports on the GPUI path (#706). The pane's capture
+    // state is unknown in the fixture, so the report forwards in
+    // parallel with local selection exactly like the TS surface; the
+    // server gates it on the pane's mouse mode.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .pointer_down(
+                &terminal_surface::PointerInput {
+                    button: 0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: 25.0,
+                    client_y: 45.0,
+                    at: 1000.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("pointer_down");
+    });
+    // The view pumps surface host-output on its next render — the
+    // `MouseReport` host action reaches `on_mouse_report` →
+    // `egress.mouse` → `terminal_mouse`.
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let mouse = frames
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(Value::as_str) == Some("terminal_mouse"))
+            .expect("terminal_mouse frame");
+        assert_eq!(mouse.get("paneId").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(mouse.get("action").and_then(Value::as_str), Some("press"));
+        assert_eq!(mouse.get("button").and_then(Value::as_str), Some("left"));
+        // v22 codec requires integer cell coordinates.
+        assert!(mouse.get("column").and_then(Value::as_i64).is_some());
+        assert!(mouse.get("row").and_then(Value::as_i64).is_some());
+        assert_eq!(mouse.get("modifiers").and_then(Value::as_u64), Some(0));
+    });
+}
+
 /* ---------------- issue #644: colors, theme re-push, revival --------- */
 
 #[test]

@@ -156,6 +156,100 @@ fn mouse_mode_drag_reports_press_motion_release_in_order() {
 }
 
 #[test]
+fn mouse_press_report_carries_attach_cell_and_modifiers() {
+    // issue #706: the structured AttachMouse report is the wire form the
+    // host turns into `terminal_mouse` — it must carry the pane-grid
+    // cell (attach viewport coords), the button name and the modifier
+    // bits, not engine-encoded bytes.
+    let mut c = core(false, true, true);
+    c.write(b"\x1b[?1000h\x1b[?1006h");
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let mut p = pointer(0, 25.0, 45.0, 1000.0);
+    p.ctrl_key = true;
+    let down = c.pointer_down(&p, rect());
+    let report = down
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            SurfaceEffect::MouseReport {
+                action,
+                button,
+                column,
+                row,
+                modifiers,
+            } => Some((*action, *button, *column, *row, *modifiers)),
+            _ => None,
+        })
+        .expect("structured press report");
+    assert_eq!(report.0, "press");
+    assert_eq!(report.1, Some("left"));
+    // cell coords are the clamped attach cell inside the 20x6 grid
+    assert!(report.2 >= 0.0 && report.2 < 20.0);
+    assert!(report.3 >= 0.0 && report.3 < 6.0);
+    assert_eq!(report.4, 4); // ctrl
+    // the structured path never double-sends engine-encoded bytes
+    assert!(!has_input(&down.effects));
+}
+
+#[test]
+fn hover_moved_report_is_buttonless_for_structured_hosts() {
+    // issue #706: buttonless "moved" reports only exist as structured
+    // reports — with `has_on_mouse` the host forwards them unconditionally
+    // (the server drops them unless the pane enabled any-motion
+    // reporting); without the flag they are silently dropped.
+    let mut c = core(false, true, true);
+    c.write(b"\x1b[?1003h\x1b[?1006h");
+    measure(&mut c);
+    c.pointer_move(&pointer(-1, 30.0, 45.0, 1000.0), rect());
+    let tick = c.tick();
+    let report = tick
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            SurfaceEffect::MouseReport {
+                action,
+                button,
+                modifiers,
+                ..
+            } => Some((*action, *button, *modifiers)),
+            _ => None,
+        })
+        .expect("structured moved report");
+    assert_eq!(report.0, "moved");
+    assert_eq!(report.1, None);
+    assert_eq!(report.2, 0);
+    assert!(!has_input(&tick.effects));
+}
+
+#[test]
+fn mouse_reports_fall_back_to_engine_bytes_without_on_mouse() {
+    // Non-attach surfaces (ui-test-host, local terminals) keep the
+    // engine-encoded path: press/motion/release become `Input` bytes and
+    // buttonless "moved" reports are dropped, exactly like the TS core
+    // with no `onMouse` callback.
+    let mut c = core(false, false, true);
+    c.write(b"\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+    measure(&mut c);
+    c.pointer_down(&pointer(0, 5.0, 25.0, 1000.0), rect());
+    c.pointer_move(&pointer(0, 15.0, 45.0, 1050.0), rect());
+    let up = c.pointer_up(&pointer(0, 15.0, 45.0, 1100.0), rect());
+    assert!(!up
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::MouseReport { .. })));
+    // press + motion + release were engine-encoded onto the attach stream
+    assert!(has_input(&up.effects));
+    // a buttonless hover move emits nothing at all
+    c.pointer_move(&pointer(-1, 30.0, 45.0, 1200.0), rect());
+    let tick = c.tick();
+    assert!(!tick.effects.iter().any(|e| matches!(
+        e,
+        SurfaceEffect::MouseReport { .. } | SurfaceEffect::Input { .. }
+    )));
+}
+
+#[test]
 fn shift_drag_selects_and_reports_text() {
     let mut c = core(false, true, true);
     c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
