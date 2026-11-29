@@ -107,6 +107,22 @@ pub fn key_input(keystroke: &Keystroke, is_held: bool, is_composing: bool) -> Ke
     }
 }
 
+/// Pane-find chord (issue #750) — the `PaneTerminal.tsx` `onFindKey`
+/// predicate ported to GPUI modifiers: `meta+f` without ctrl/alt, or
+/// `ctrl+shift+f` without meta/alt. Platform-agnostic exactly like the
+/// DOM check — both halves match on every OS (⌘⇧F also fires the meta
+/// branch since shift is unconstrained there). The view swallows the
+/// chord so it never reaches the pty; the shell layer owns the find
+/// bar UI. Keep in sync with `herdr_ui::shortcuts::find_chord`, which
+/// expresses the same predicate over the shell's `Mods` type.
+pub fn is_find_chord(keystroke: &Keystroke) -> bool {
+    if !keystroke.key.eq_ignore_ascii_case("f") || keystroke.modifiers.alt {
+        return false;
+    }
+    let m = &keystroke.modifiers;
+    (m.platform && !m.control) || (m.control && m.shift && !m.platform)
+}
+
 /// GPUI mouse button → DOM `event.button` numbering (0 left, 1 middle,
 /// 2 right, 3/4 navigate back/forward).
 pub fn dom_button(button: MouseButton) -> i64 {
@@ -212,6 +228,44 @@ mod tests {
         // so the bypass/text path must be preserved.
         let k = ks("space", Some(" "));
         assert_eq!(key_input(&k, false, false).key, " ");
+    }
+
+    #[test]
+    fn find_chord_matches_ts_predicate() {
+        let chord = |control, alt, shift, platform| Keystroke {
+            modifiers: Modifiers {
+                control,
+                alt,
+                shift,
+                platform,
+                function: false,
+            },
+            key: "f".to_string(),
+            key_char: None,
+        };
+        // meta+f (⌘F), shift unconstrained in this branch
+        assert!(is_find_chord(&chord(false, false, false, true)));
+        assert!(is_find_chord(&chord(false, false, true, true)));
+        // ctrl+shift+f (Ctrl+Shift+F)
+        assert!(is_find_chord(&chord(true, false, true, false)));
+        // rejections: alt held, ctrl without shift, both ctrl+meta,
+        // plain f, wrong key
+        assert!(!is_find_chord(&chord(false, true, false, true)));
+        assert!(!is_find_chord(&chord(true, false, false, false)));
+        assert!(!is_find_chord(&chord(true, false, false, true)));
+        assert!(!is_find_chord(&Keystroke {
+            modifiers: Modifiers::default(),
+            key: "f".to_string(),
+            key_char: None,
+        }));
+        assert!(!is_find_chord(&Keystroke {
+            modifiers: Modifiers {
+                platform: true,
+                ..Modifiers::default()
+            },
+            key: "g".to_string(),
+            key_char: None,
+        }));
     }
 
     #[test]

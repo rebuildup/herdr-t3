@@ -414,14 +414,24 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         Ok(value)
     }
 
-    pub fn search(&mut self, needle: &str) -> Result<(), String> {
+    /// Find matches of `needle`; an empty needle clears them. Returns
+    /// the match count for the host's find bar (issue #750) — the core
+    /// reports every match across screen + history, newest first, the
+    /// same set the TS `surface.search(needle).length` counted.
+    pub fn search(&mut self, needle: &str) -> Result<usize, String> {
         let r = self.core.search(needle);
-        self.apply(r)
+        let count = r.value.as_array().map_or(0, |a| a.len());
+        self.apply(r)?;
+        Ok(count)
     }
 
-    pub fn search_step(&mut self, toward: &str) -> Result<(), String> {
+    /// Select the next/previous match — returns whether a match was
+    /// selected (the core reports `null` when the searcher has none).
+    pub fn search_step(&mut self, toward: &str) -> Result<bool, String> {
         let r = self.core.search_step(toward);
-        self.apply(r)
+        let matched = !r.value.is_null();
+        self.apply(r)?;
+        Ok(matched)
     }
 
     pub fn set_colors(&mut self, colors: SurfaceColors) -> Result<(), String> {

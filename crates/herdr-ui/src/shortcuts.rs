@@ -165,6 +165,33 @@ pub const SHORTCUT_RIGHT_PANEL: ShortcutSpec = ShortcutSpec {
     alt: Some(true),
 };
 
+/// Pane find chord (issue #750) — the `PaneTerminal.tsx` `onFindKey`
+/// predicate, platform-agnostic like the DOM handler (it does NOT use
+/// the `modKey` rule): `meta+f` without ctrl/alt, or `ctrl+shift+f`
+/// without meta/alt. Both halves match on every OS — ⌘⇧F also fires
+/// the meta branch since shift is unconstrained there, and ⌃⇧F works
+/// on macOS too. The terminal view swallows the keystroke
+/// (`terminal_view::gpui_input::is_find_chord` — keep the two in
+/// sync); this predicate decides which focused pane the shell opens
+/// the find bar for.
+pub fn find_chord(key: &str, mods: &Mods) -> bool {
+    if !key.eq_ignore_ascii_case("f") || mods.alt {
+        return false;
+    }
+    (mods.platform && !mods.control) || (mods.control && mods.shift && !mods.platform)
+}
+
+/// Display hint for the find chord — `⌘F` on macOS, `Ctrl+Shift+F`
+/// elsewhere. Both chords actually work on every platform; the label
+/// just names the platform-primary one.
+pub fn find_hint() -> &'static str {
+    if is_mac() {
+        "⌘F"
+    } else {
+        "Ctrl+Shift+F"
+    }
+}
+
 /// Right-aligned palette hint for a pane-focus direction
 /// (`paneFocusShortcut` in `CommandMenu.tsx`): `⌘←` on macOS,
 /// `Ctrl+Alt+←` elsewhere.
@@ -324,6 +351,33 @@ mod tests {
         };
         assert!(matches(&SHORTCUT_SIDEBAR, "b", &sidebar));
         assert!(!matches(&SHORTCUT_RIGHT_PANEL, "b", &sidebar));
+    }
+
+    #[test]
+    fn find_chord_matches_ts_predicate() {
+        let chord = |control: bool, alt: bool, shift: bool, platform: bool| {
+            mods(control, alt, shift, platform)
+        };
+        // meta+f — shift unconstrained in this branch (⌘⇧F included)
+        assert!(find_chord("f", &chord(false, false, false, true)));
+        assert!(find_chord("F", &chord(false, false, true, true)));
+        // ctrl+shift+f
+        assert!(find_chord("f", &chord(true, false, true, false)));
+        // rejections: alt held, ctrl without shift, ctrl+meta together,
+        // plain f, wrong key
+        assert!(!find_chord("f", &chord(false, true, false, true)));
+        assert!(!find_chord("f", &chord(true, false, false, false)));
+        assert!(!find_chord("f", &chord(true, false, false, true)));
+        assert!(!find_chord("f", &Mods::NONE));
+        assert!(!find_chord("g", &chord(false, false, false, true)));
+    }
+
+    #[test]
+    fn find_hint_matches_platform() {
+        assert_eq!(
+            find_hint(),
+            if is_mac() { "⌘F" } else { "Ctrl+Shift+F" }
+        );
     }
 
     #[test]

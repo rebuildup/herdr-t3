@@ -27,7 +27,7 @@ use terminal_render::data_plane::HistoryFetch;
 use terminal_surface::SurfaceRect;
 
 use crate::effects::{HostAction, HostRequest};
-use crate::gpui_input::{dom_button, key_input, pointer_input, wheel_input};
+use crate::gpui_input::{dom_button, is_find_chord, key_input, pointer_input, wheel_input};
 use crate::painter::paint_ops;
 use crate::surface::{SurfaceConfig, TerminalSurface};
 use crate::text_metrics::GpuiTextMetrics;
@@ -699,6 +699,13 @@ impl Render for TerminalView {
             .track_focus(&self.focus_handle)
             .key_context("TerminalSurface")
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                // Pane-find chord (issue #750): the shell layer owns the
+                // find bar — swallow the keystroke so ⌃⇧F never reaches
+                // the pty. It still bubbles to the shell's key handler,
+                // which opens the bar for this focused surface.
+                if is_find_chord(&event.keystroke) {
+                    return;
+                }
                 let is_composing = view.surface.borrow().composition_active();
                 let input = key_input(&event.keystroke, event.is_held, is_composing);
                 view.run_op(|s| s.key_down(&input), window, cx);
