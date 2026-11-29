@@ -15,7 +15,8 @@
  * tasks actually use are declared, so nothing here is speculative.
  */
 
-import { CdpClient } from "./cdp.ts";
+import { CdpClient, clickSelector, visibleBox } from "./cdp.ts";
+import { terminalSelector } from "./hoxay.ts";
 import { TuiDriver } from "./tui.ts";
 
 /** Which client rendered the shell under measurement. */
@@ -39,6 +40,20 @@ export interface ComparisonClient {
    * shelf is open by default, every other section is behind one click.
    */
   expandAgentShelves(): Promise<void>;
+  /**
+   * Bring a pane into focus the way a user does. `workspaceLabel` is the
+   * label of the workspace the pane lives in — a client that renders one
+   * workspace at a time (the GUI, and later the native client) has to
+   * open it first; the TUI can focus a pane directly.
+   */
+  focusPane(paneId: string, workspaceLabel?: string): Promise<void>;
+  /** Deliver literal text to the focused surface. */
+  sendText(text: string): Promise<void>;
+  /**
+   * Deliver a key to the focused surface. The key is either a named key
+   * ("Enter", "Escape", "ArrowDown", …) or a single character ("i").
+   */
+  pressKey(key: string): Promise<void>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -48,6 +63,31 @@ export interface ComparisonClient {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const CTRL_B = 0x02;
+
+export type KeyName = "Enter" | "Escape" | "Tab" | "Backspace" | "ArrowUp" | "ArrowDown";
+
+const KEY_CODES: Record<KeyName, { key: string; code: string; vk: number }> = {
+  Enter: { key: "Enter", code: "Enter", vk: 13 },
+  Escape: { key: "Escape", code: "Escape", vk: 27 },
+  Tab: { key: "Tab", code: "Tab", vk: 9 },
+  Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+};
+
+/** Dispatch a key press to the Electron app (keyDown + keyUp). */
+export async function pressKey(cdp: CdpClient, key: KeyName): Promise<void> {
+  const spec = KEY_CODES[key];
+  for (const type of ["keyDown", "keyUp"] as const) {
+    await cdp.send("Input.dispatchKeyEvent", {
+      type,
+      key: spec.key,
+      code: spec.code,
+      windowsVirtualKeyCode: spec.vk,
+      nativeVirtualKeyCode: spec.vk,
+    });
+  }
+}
 
 /** Press a key on the Electron app (the CDP transport). */
 export async function pressChar(cdp: CdpClient, char: string): Promise<void> {
@@ -94,6 +134,77 @@ export async function clickByText(cdp: CdpClient, text: string): Promise<boolean
     })()`,
   );
   return clicked;
+}
+
+/**
+ * Focus a pane in the TUI: click it, then walk the focus with the prefix
+ * directions until the server agrees. The server's focused pane is the
+ * proof — the TUI's own screen is not.
+ */
+export async function focusPaneTui(
+  driver: TuiDriver,
+  herdrJson: HerdrJsonRunner,
+  paneId: string,
+): Promise<void> {
+  await driver.clickPane();
+  await sleep(400);
+  const directions: number[][] = [
+    [0x68], // prefix+h (left)
+    [0x6a], // prefix+j (down)
+    [0x6b], // prefix+k (up)
+    [0x6c], // prefix+l (right)
+  ];
+  for (const direction of directions) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (focusedPane(herdrJson) === paneId) return;
+      const before = focusedPane(herdrJson);
+      await driver.send(new Uint8Array([CTRL_B]));
+      await sleep(350);
+      await driver.send(new Uint8Array(direction));
+      await sleep(500);
+      if (focusedPane(herdrJson) !== before) break;
+    }
+    if (focusedPane(herdrJson) === paneId) return;
+  }
+  throw new Error(`the TUI could not focus pane ${paneId} (focused=${focusedPane(herdrJson)})`);
+}
+
+/**
+ * Open a workspace in the GUI and wait for its pane to be mounted.
+ *
+ * The GUI renders the selected workspace only, so a pane of another
+ * workspace is simply not in the DOM — clicking it is impossible, not
+ * merely slow.
+ */
+export async function openWorkspaceGui(
+  cdp: CdpClient,
+  label: string,
+  paneId: string,
+): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    if (await visibleBox(cdp, terminalSelector(paneId))) return;
+    if (Date.now() > deadline) {
+      throw new Error(`the pane ${paneId} of ${label} never appeared in the client`);
+    }
+    await clickByText(cdp, label);
+    await sleep(600);
+  }
+}
+
+/** Click a pane's terminal surface until it takes the click. */
+export async function focusPaneGui(cdp: CdpClient, paneSelector: string): Promise<void> {
+  const deadline = Date.now() + 8_000;
+  for (;;) {
+    try {
+      await clickSelector(cdp, paneSelector);
+      await sleep(120);
+      return;
+    } catch (e) {
+      if (Date.now() > deadline) throw e;
+      await sleep(300);
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -203,7 +314,34 @@ export function createTuiClient(
     async expandAgentShelves(): Promise<void> {
       // The TUI lists its agents in one flat section — nothing to expand.
     },
+    async focusPane(paneId: string): Promise<void> {
+      // The TUI can focus any pane directly — it does not render one
+      // workspace at a time.
+      await focusPaneTui(driver, herdrJson, paneId);
+    },
+    async sendText(text: string): Promise<void> {
+      await driver.sendText(text);
+    },
+    async pressKey(key: string): Promise<void> {
+      await driver.send(new Uint8Array(tuiKeyBytes(key)));
+    },
   };
+}
+
+const TUI_KEY_BYTES: Record<string, number[]> = {
+  Enter: [0x0d],
+  Escape: [0x1b],
+  Tab: [0x09],
+  Backspace: [0x7f],
+  ArrowUp: [0x1b, 0x5b, 0x41],
+  ArrowDown: [0x1b, 0x5b, 0x42],
+};
+
+/** The bytes a named key (or a single character) is sent as. */
+function tuiKeyBytes(key: string): number[] {
+  const named = TUI_KEY_BYTES[key];
+  if (named) return named;
+  return [...key].map((c) => c.charCodeAt(0));
 }
 
 /* ------------------------------------------------------------------ */
@@ -234,6 +372,25 @@ export function createElectronClient(cdp: CdpClient): ComparisonClient {
         })()`,
       );
       await sleep(800);
+    },
+    async focusPane(paneId: string, workspaceLabel?: string): Promise<void> {
+      // The GUI renders the selected workspace only, so a pane of another
+      // workspace is not in the DOM at all: open the workspace first, then
+      // click the pane's terminal.
+      if (workspaceLabel) {
+        await openWorkspaceGui(cdp, workspaceLabel, paneId);
+      }
+      await focusPaneGui(cdp, terminalSelector(paneId));
+    },
+    async sendText(text: string): Promise<void> {
+      await cdp.send("Input.insertText", { text });
+    },
+    async pressKey(key: string): Promise<void> {
+      if (key in KEY_CODES) {
+        await pressKey(cdp, key as KeyName);
+        return;
+      }
+      await pressChar(cdp, key);
     },
   };
 }
