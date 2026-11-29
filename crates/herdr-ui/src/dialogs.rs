@@ -20,7 +20,10 @@
 use serde_json::Value;
 
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
-use crate::git::{self, GitCapability, GitDiffResult, GitFilesResult, GitStatusState};
+use crate::git::{
+    self, GitCapability, GitCompareResult, GitDiffResult, GitFilesResult, GitLogCommit,
+    GitPrListResult, GitPrStatusResult, GitPrViewResult, GitRemoteResult, GitStatusState,
+};
 use protocol_codec::{PaneInfo, PaneProcessInfo, WorktreeListEntry};
 
 /// `RenameTarget` in `src/components/RenameDialog.tsx`.
@@ -550,7 +553,267 @@ pub struct GitMutationFeedback {
     pub notice: Option<String>,
 }
 
-/// `GitSurface` reduced to the changes+commit workflow as a dialog.
+/* ------------------------- #685: remaining sections ------------------- */
+
+/// `Section` ids — the TS `SECTIONS` order (changes/commit/history/
+/// compare/sync/pr).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitSection {
+    Changes,
+    Commit,
+    History,
+    Compare,
+    Sync,
+    Prs,
+}
+
+impl GitSection {
+    pub const ALL: [GitSection; 6] = [
+        GitSection::Changes,
+        GitSection::Commit,
+        GitSection::History,
+        GitSection::Compare,
+        GitSection::Sync,
+        GitSection::Prs,
+    ];
+
+    /// `SECTIONS[].label`.
+    pub fn label(self) -> &'static str {
+        match self {
+            GitSection::Changes => "Changes",
+            GitSection::Commit => "Commit",
+            GitSection::History => "History",
+            GitSection::Compare => "Compare",
+            GitSection::Sync => "Sync",
+            GitSection::Prs => "PRs",
+        }
+    }
+
+    /// `SECTIONS[].id` — stable selector fragment.
+    pub fn id(self) -> &'static str {
+        match self {
+            GitSection::Changes => "changes",
+            GitSection::Commit => "commit",
+            GitSection::History => "history",
+            GitSection::Compare => "compare",
+            GitSection::Sync => "sync",
+            GitSection::Prs => "pr",
+        }
+    }
+}
+
+/// `HistorySection` state — first page + `Load more` continuation.
+/// `loaded` marks the first fetch settled (success or error) so a
+/// section re-entry does not refire; `loading`/`loading_more` are the
+/// two in-flight flags the TS keeps separately.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GitHistorySection {
+    /// `limit` select value — one of `git::LOG_LIMITS`.
+    pub limit: u32,
+    pub commits: Vec<GitLogCommit>,
+    pub has_more: bool,
+    pub loaded: bool,
+    pub loading: bool,
+    pub loading_more: bool,
+    pub error: Option<String>,
+}
+
+impl Default for GitHistorySection {
+    fn default() -> Self {
+        Self {
+            limit: 50,
+            commits: Vec::new(),
+            has_more: false,
+            loaded: false,
+            loading: false,
+            loading_more: false,
+            error: None,
+        }
+    }
+}
+
+/// `compare` fetch phases.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitCompareState {
+    Idle,
+    Loading,
+    Ready(GitCompareResult),
+    Error(String),
+}
+
+impl Default for GitCompareState {
+    fn default() -> Self {
+        GitCompareState::Idle
+    }
+}
+
+/// `CompareSection` state — `ran` mirrors the TS lazy first-run gate
+/// (compare fires once when the section first opens, then only via
+/// the Compare button or a refresh while `ran`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GitCompareSection {
+    pub base: String,
+    pub head: String,
+    pub ran: bool,
+    pub state: GitCompareState,
+}
+
+/// `remote` list phases (`RemoteSyncBlock`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitRemoteState {
+    Idle,
+    Loading,
+    Ready(GitRemoteResult),
+    Error(String),
+}
+
+impl Default for GitRemoteState {
+    fn default() -> Self {
+        GitRemoteState::Idle
+    }
+}
+
+/// `SyncSection` — the three `SurfaceDetailsSection` blocks with their
+/// own `useGitMutation` feedback each (create/switch/upstream/fetch/
+/// push), plus the lazy `remote` list.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GitSyncSection {
+    // Branch block.
+    pub create_name: String,
+    pub switch_after_create: bool,
+    pub switch_name: String,
+    pub create_mut: GitMutationFeedback,
+    pub switch_mut: GitMutationFeedback,
+    // Upstream block.
+    pub upstream_ref: String,
+    pub upstream_mut: GitMutationFeedback,
+    // Remotes block.
+    /// `loaded` doubles as "auto-load attempted" like the TS flag.
+    pub remotes_loaded: bool,
+    pub remotes: GitRemoteState,
+    pub fetch_remote: String,
+    pub prune: bool,
+    pub push_remote: String,
+    pub refspec: String,
+    pub set_upstream: bool,
+    pub force_with_lease: bool,
+    pub fetch_mut: GitMutationFeedback,
+    pub push_mut: GitMutationFeedback,
+}
+
+/// `pr` read phases — one per surface block (status/list/view).
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitPrStatusState {
+    Idle,
+    Loading,
+    Ready(GitPrStatusResult),
+    Error(String),
+}
+
+impl Default for GitPrStatusState {
+    fn default() -> Self {
+        GitPrStatusState::Idle
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitPrListState {
+    Idle,
+    Loading,
+    Ready(GitPrListResult),
+    Error(String),
+}
+
+impl Default for GitPrListState {
+    fn default() -> Self {
+        GitPrListState::Idle
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitPrViewState {
+    Idle,
+    Loading,
+    Ready(GitPrViewResult),
+    Error(String),
+}
+
+impl Default for GitPrViewState {
+    fn default() -> Self {
+        GitPrViewState::Idle
+    }
+}
+
+/// `PrListState` — index into `git::PR_LIST_STATES`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitPrListFilter {
+    Open,
+    Closed,
+    Merged,
+    All,
+}
+
+impl GitPrListFilter {
+    pub const ALL: [GitPrListFilter; 4] = [
+        GitPrListFilter::Open,
+        GitPrListFilter::Closed,
+        GitPrListFilter::Merged,
+        GitPrListFilter::All,
+    ];
+
+    /// `PR_LIST_STATES` value passed as `--state`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GitPrListFilter::Open => "open",
+            GitPrListFilter::Closed => "closed",
+            GitPrListFilter::Merged => "merged",
+            GitPrListFilter::All => "all",
+        }
+    }
+
+    /// The label the segmented control shows.
+    pub fn label(self) -> &'static str {
+        self.as_str()
+    }
+}
+
+impl Default for GitPrListFilter {
+    fn default() -> Self {
+        GitPrListFilter::Open
+    }
+}
+
+/// `ForgeSection` state — branch status, PR list (+filters), selected
+/// view and the collapsible create form, each with its own feedback.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GitPrSection {
+    /// `--repo owner/name` override applied to every `pr` call.
+    pub repo: String,
+    pub status_loaded: bool,
+    pub status: GitPrStatusState,
+    pub list_filter: GitPrListFilter,
+    /// `head` filter text — applied on Reload/Enter like the TS ref.
+    pub head_filter: String,
+    pub list_loaded: bool,
+    pub list: GitPrListState,
+    /// Selected PR number (`selected` in TS).
+    pub selected: Option<f64>,
+    /// Detail for `selected` — rendered only when the numbers match.
+    pub view: GitPrViewState,
+    /// Create form (`showCreate` + fields).
+    pub show_create: bool,
+    pub create_title: String,
+    pub create_body: String,
+    pub create_base: String,
+    pub create_head: String,
+    pub create_draft: bool,
+    pub create_mut: GitMutationFeedback,
+}
+
+/// `GitSurface` as a dialog — all six `SECTIONS` behind a switcher.
+/// The changes+commit workflow keeps its original fields; the
+/// remaining sections each carry the state their TS counterpart
+/// holds in component state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GitDialog {
     pub machine: String,
@@ -563,13 +826,20 @@ pub struct GitDialog {
     /// Diff scope toggle — `staged` flag for the diff fetch.
     pub diff_staged: bool,
     pub diff: GitDiffState,
+    /// Active `SECTIONS` entry.
+    pub section: GitSection,
     /// Commit form.
     pub message: String,
     pub allow_empty: bool,
     /// Shared busy/error/notice for stage/unstage/commit mutations.
     pub mutation: GitMutationFeedback,
-    /// Manual refresh counter — bumped to refetch status/files.
+    /// Manual refresh counter — bumped to refetch status/files and
+    /// the active section's data (`refreshKey` in TS).
     pub refresh_key: u32,
+    pub history: GitHistorySection,
+    pub compare: GitCompareSection,
+    pub sync: GitSyncSection,
+    pub pr: GitPrSection,
 }
 
 impl GitDialog {
@@ -605,6 +875,27 @@ impl GitDialog {
             self.status,
             GitStatusState::Unavailable { .. } | GitStatusState::RepoError { .. }
         )
+    }
+
+    /// `currentBranch`/`currentUpstream` for the sync + forge
+    /// sections — `None` unless status is ready.
+    pub fn current_branch(&self) -> Option<&str> {
+        match &self.status {
+            GitStatusState::Ready(s) => Some(s.branch.name.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn current_upstream(&self) -> Option<&str> {
+        match &self.status {
+            GitStatusState::Ready(s) => s.branch.upstream.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// `canSubmit` for `pr create` — title required, mutation idle.
+    pub fn can_create_pr(&self) -> bool {
+        !self.pr.create_mut.busy && !self.pr.create_title.trim().is_empty()
     }
 }
 
@@ -643,7 +934,7 @@ pub enum DialogState {
     PaneCopy(PaneCopyDialog),
     /// `WorktreesSurface` as a modal (no right panel in GPUI yet).
     Worktrees(WorktreesDialog),
-    /// `GitSurface` changes+commit workflow as a modal.
+    /// `GitSurface` as a modal — all six sections (issue #685).
     Git(GitDialog),
 }
 
@@ -926,10 +1217,15 @@ mod tests {
             selected_path: None,
             diff_staged: false,
             diff: GitDiffState::Idle,
+            section: GitSection::Changes,
             message: String::new(),
             allow_empty: false,
             mutation: GitMutationFeedback::default(),
             refresh_key: 0,
+            history: GitHistorySection::default(),
+            compare: GitCompareSection::default(),
+            sync: GitSyncSection::default(),
+            pr: GitPrSection::default(),
         };
         assert_eq!(d.supports("files"), Some(true));
         assert_eq!(d.supports("log"), Some(false));

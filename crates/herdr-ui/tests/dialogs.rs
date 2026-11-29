@@ -379,6 +379,313 @@ fn palette_pane_rows_open_dialogs() {
     redraw(vcx);
 }
 
+/* ------------------------- git sections (#685) ------------------------ */
+
+/// Id of the most recent `plugin_call` frame for `command` issued by
+/// the open git dialog.
+fn git_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// `args` array of the most recent `plugin_call` frame for `command`.
+fn git_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("args").and_then(serde_json::Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|a| a.as_str().map(str::to_string))
+            .collect()
+    })
+}
+
+fn inject_dialog(
+    view: &gpui::Entity<AppView>,
+    vcx: &mut gpui::VisualTestContext,
+    id: &str,
+    result: serde_json::Value,
+) {
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| {
+            v.inject_dialog_result(id, true, Some(result), None, cx);
+        });
+    });
+    redraw(vcx);
+}
+
+fn open_git(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    let pane = view.read_with(&vcx.cx, |v, _| focused_pane(v));
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_git_dialog(&pane, window));
+    });
+    redraw(vcx);
+}
+
+fn git_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.git/v1",
+        "commands": ["status", "files", "diff", "log", "compare", "remote", "pr"],
+        "mutation_commands": ["stage", "unstage", "commit", "branch", "upstream", "fetch", "push", "pr"],
+        "read_only": false,
+    })
+}
+
+fn git_status_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.git/v1",
+        "pane_id": "w1:p1",
+        "repo": {"root": "/repo"},
+        "branch": {"name": "main", "detached": false, "upstream": "origin/main", "ahead": 1, "behind": 0},
+        "changes": {"staged": 0, "unstaged": 0, "untracked": 0, "conflicted": 0},
+        "warnings": [],
+    })
+}
+
+#[test]
+fn git_dialog_sections_lazy_load_on_switch() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_git(&view, vcx);
+
+    // Open issues capability + status immediately.
+    let cap_id = git_request_id(&view, vcx, "capability");
+    let status_id = git_request_id(&view, vcx, "status");
+    assert_eq!(git_request_args(&view, vcx, "status"), vec!["w1:p1"]);
+
+    // Resolve capability (advertises every command) then status.
+    inject_dialog(&view, vcx, &cap_id, git_capability_result());
+    // files loads once capability resolves.
+    let files_id = git_request_id(&view, vcx, "files");
+    inject_dialog(
+        &view,
+        vcx,
+        &files_id,
+        json!({"contract": "herdr-plugins.git/v1", "pane_id": "w1:p1", "files": []}),
+    );
+    inject_dialog(&view, vcx, &status_id, git_status_result());
+
+    // All six section tabs render.
+    for id in ["changes", "commit", "history", "compare", "sync", "pr"] {
+        assert!(
+            vcx.debug_bounds(sel(&format!("dialog.git.section.{id}"))).is_some(),
+            "missing section tab {id}"
+        );
+    }
+
+    // History — lazy `log` page 1 (`--limit 50` default, no `--skip`).
+    click_selector(vcx, "dialog.git.section.history");
+    assert_eq!(
+        git_request_args(&view, vcx, "log"),
+        vec!["w1:p1", "--limit", "50"]
+    );
+    let log_id = git_request_id(&view, vcx, "log");
+    inject_dialog(
+        &view,
+        vcx,
+        &log_id,
+        json!({
+            "contract": "herdr-plugins.git/v1",
+            "pane_id": "w1:p1",
+            "commits": [
+                {"sha": "abc1234def5678", "parents": [],
+                 "author": {"name": "A", "email": "a@x", "date": "2025-01-02T03:04:05Z"},
+                 "subject": "first commit"}
+            ],
+            "has_more": true,
+            "limit": 50,
+            "skip": 0,
+        }),
+    );
+    assert!(vcx.debug_bounds(sel("dialog.git.history.list")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.git.history.more")).is_some());
+
+    // Load more appends at skip = commits.len().
+    click_selector(vcx, "dialog.git.history.more");
+    assert_eq!(
+        git_request_args(&view, vcx, "log"),
+        vec!["w1:p1", "--limit", "50", "--skip", "1"]
+    );
+
+    // Compare — lazy first run with empty base/head encodes as
+    // `[pane --max-bytes N]`.
+    click_selector(vcx, "dialog.git.section.compare");
+    assert_eq!(
+        git_request_args(&view, vcx, "compare"),
+        vec!["w1:p1", "--max-bytes", "262144"]
+    );
+    let cmp_id = git_request_id(&view, vcx, "compare");
+    inject_dialog(
+        &view,
+        vcx,
+        &cmp_id,
+        json!({
+            "contract": "herdr-plugins.git/v1",
+            "pane_id": "w1:p1",
+            "base": "origin/main", "head": "HEAD", "merge_base": "mb",
+            "ahead": 1, "behind": 0,
+            "files": [{"status": "M", "path": "a.rs", "old_path": null}],
+            "stat": " a.rs | 1 +", "patch": "diff --git a/a.rs", "patch_truncated": false,
+        }),
+    );
+    assert!(vcx.debug_bounds(sel("dialog.git.compare.files")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.git.compare.patch")).is_some());
+
+    // Sync — lazy `remote` list.
+    click_selector(vcx, "dialog.git.section.sync");
+    assert_eq!(git_request_args(&view, vcx, "remote"), vec!["w1:p1"]);
+    let remote_id = git_request_id(&view, vcx, "remote");
+    inject_dialog(
+        &view,
+        vcx,
+        &remote_id,
+        json!({
+            "contract": "herdr-plugins.git/v1",
+            "ok": true, "command": "remote", "pane_id": "w1:p1",
+            "remotes": [{"name": "origin", "url": "https://x/r.git"}],
+        }),
+    );
+    assert!(vcx.debug_bounds(sel("dialog.git.sync.remotes")).is_some());
+
+    // PRs — lazy `pr status` + `pr list` pair (120s remote timeout).
+    click_selector(vcx, "dialog.git.section.pr");
+    // Both frames share command "pr"; the args distinguish them.
+    let pr_frames: Vec<Vec<String>> = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some("pr")
+            })
+            .map(|f| {
+                f.get("args")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(str::to_string))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect()
+    });
+    assert!(pr_frames.contains(&vec![
+        "status".to_string(),
+        "w1:p1".to_string()
+    ]));
+    assert!(pr_frames.contains(&vec![
+        "list".to_string(),
+        "w1:p1".to_string(),
+        "--state".to_string(),
+        "open".to_string()
+    ]));
+    // Remote-budget timeout rides on pr calls.
+    let timeout = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("command").and_then(serde_json::Value::as_str) == Some("pr")
+            })
+            .and_then(|f| f.get("timeout_ms").and_then(serde_json::Value::as_u64))
+    });
+    assert_eq!(timeout, Some(120_000));
+
+    // Resolve both pr reads; the list renders rows.
+    let pr_ids: Vec<String> = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some("pr")
+            })
+            .filter_map(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .collect()
+    });
+    for id in pr_ids {
+        let args = view.read_with(&vcx.cx, |v, _| {
+            v.plugin_requests()
+                .iter()
+                .find(|f| f.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str()))
+                .and_then(|f| {
+                    f.get("args")
+                        .and_then(serde_json::Value::as_array)
+                        .and_then(|a| a.first().and_then(|x| x.as_str()).map(str::to_string))
+                })
+        });
+        let doc = match args.as_deref() {
+            Some("status") => json!({
+                "contract": "herdr-plugins.git/v1", "command": "pr", "action": "status",
+                "pane_id": "w1:p1", "branch": "main", "detached": false, "pr": null,
+            }),
+            _ => json!({
+                "contract": "herdr-plugins.git/v1", "command": "pr", "action": "list",
+                "pane_id": "w1:p1", "repo": "o/r",
+                "prs": [{"number": 7, "title": "T", "state": "OPEN", "isDraft": false,
+                         "author": {"login": "me"}, "headRefName": "f", "baseRefName": "main",
+                         "updatedAt": "2025-01-01T00:00:00Z", "url": "https://x/pr/7"}],
+            }),
+        };
+        inject_dialog(&view, vcx, &id, doc);
+    }
+    assert!(vcx.debug_bounds(sel("dialog.git.pr.list")).is_some());
+}
+
+#[test]
+fn git_dialog_sections_disabled_on_status_error() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_git(&view, vcx);
+
+    let cap_id = git_request_id(&view, vcx, "capability");
+    let status_id = git_request_id(&view, vcx, "status");
+    inject_dialog(&view, vcx, &cap_id, git_capability_result());
+    // Status failure (`not_a_repo`) disables every section tab.
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| {
+            v.inject_dialog_result(
+                &status_id,
+                false,
+                None,
+                Some(json!({"code": "not_a_repo", "message": "not a git repository"})),
+                cx,
+            );
+        });
+    });
+    redraw(vcx);
+
+    let before = view.read_with(&vcx.cx, |v, _| v.plugin_requests().len());
+    // Clicking a disabled tab must not fire its lazy load.
+    click_selector(vcx, "dialog.git.section.history");
+    let after = view.read_with(&vcx.cx, |v, _| v.plugin_requests().len());
+    assert_eq!(before, after, "disabled section issued a request");
+}
+
 /* --------------------------- persistence (B7) ------------------------- */
 
 #[test]
