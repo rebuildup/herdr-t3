@@ -81,7 +81,10 @@ use crate::plugins::{
     self, CallState, CapabilityState, PluginEntry, PluginPanel, PluginVerdict, ProbeState,
 };
 use crate::report_copy::{self, ScrollbackInput};
-use crate::settings::{AppSettings, NotificationPosition, SettingsSection, SettingsTextField};
+use crate::settings::{
+    setting_search_results, settings_sections_matching, AppSettings, NotificationPosition,
+    SettingSearchEntry, SettingsSection, SettingsTextField,
+};
 use crate::shortcuts::{self, Mods};
 use crate::startup;
 use crate::worktrees::{self, WorktreeIndex};
@@ -242,6 +245,14 @@ pub struct AppView {
     settings_focus: FocusHandle,
     settings_editing: Option<SettingsTextField>,
     settings_draft: String,
+    /// Settings-search state (issue #753) — the TS `query` +
+    /// `searchRef` focus analogue: `settings_query` filters the
+    /// section nav and the `SETTING_SEARCH` row results;
+    /// `settings_search_active` marks the search field as the
+    /// keystroke target (click or `/`), mirroring DOM focus on the
+    /// SidebarInput.
+    settings_query: String,
+    settings_search_active: bool,
     /// Modal dialog state (`dialogs.rs`) — confirm-close-workspace,
     /// rename and the issue-#667 suite (machine/pane-details/
     /// pane-message/pane-copy/worktrees/git). Renders above every
@@ -530,6 +541,8 @@ impl AppView {
             settings_focus: cx.focus_handle(),
             settings_editing: None,
             settings_draft: String::new(),
+            settings_query: String::new(),
+            settings_search_active: false,
             dialog: None,
             dialog_focus: cx.focus_handle(),
             dialog_pending: HashMap::new(),
@@ -1016,6 +1029,28 @@ impl AppView {
     /// Current settings store — read-only (tests/diagnostics).
     pub fn settings(&self) -> &AppSettings {
         &self.settings
+    }
+
+    /// Live settings-search query (issue #753) — read-only.
+    pub fn settings_query(&self) -> &str {
+        &self.settings_query
+    }
+
+    /// Sections the settings nav currently shows for the live query —
+    /// the `visibleSections` filter result (issue #753; test/diagnostic
+    /// read since `debug_bounds` accumulates across frames and cannot
+    /// prove a filtered-out row is gone).
+    pub fn settings_nav_sections(&self) -> Vec<SettingsSection> {
+        settings_sections_matching(&self.settings_query)
+    }
+
+    /// Anchors of the `SETTING_SEARCH` rows the nav currently lists —
+    /// the `settingResults` filter result (issue #753).
+    pub fn settings_search_anchors(&self) -> Vec<&'static str> {
+        setting_search_results(&self.settings_query)
+            .iter()
+            .map(|e| e.anchor)
+            .collect()
     }
 
     /// Open dialog kind id (`"confirm"`/`"rename"`) or `None`.
@@ -3928,8 +3963,22 @@ impl AppView {
         self.settings_open = true;
         self.settings_section = SettingsSection::General;
         self.settings_editing = None;
+        // Fresh search state per open — the TS modal remounts and
+        // `useState("")` resets the query (issue #753).
+        self.settings_query.clear();
+        self.settings_search_active = false;
         let fh = self.settings_focus.clone();
         window.focus(&fh);
+        cx.notify();
+    }
+
+    /// `openSetting` — a `SETTING_SEARCH` result click switches the
+    /// section (the `navigate(settingsHash(r.section))` half); the
+    /// GPUI content scroller has no scroll-to-anchor, so landing on
+    /// the section top is the honest equivalent (issue #753).
+    fn open_settings_result(&mut self, entry: SettingSearchEntry, cx: &mut Context<Self>) {
+        self.settings_section = entry.section;
+        self.settings_editing = None;
         cx.notify();
     }
 
@@ -6135,6 +6184,31 @@ impl AppView {
             cx.notify();
             return;
         }
+        // Search field owns keystrokes while active (click or `/` —
+        // the TS SidebarInput focus analogue, issue #753): printable
+        // chars extend the query, Backspace pops, Escape clears the
+        // query and releases the field (a second Escape then closes
+        // the modal like the TS dialog).
+        if self.settings_search_active {
+            match ks.key.as_str() {
+                "escape" => {
+                    self.settings_query.clear();
+                    self.settings_search_active = false;
+                }
+                "backspace" => {
+                    self.settings_query.pop();
+                }
+                _ => {
+                    if let Some(c) = &ks.key_char {
+                        if !ks.modifiers.control && !ks.modifiers.platform {
+                            self.settings_query.push_str(c);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         if ks.key == "escape" {
             self.close_settings(window, cx);
             return;
@@ -6160,6 +6234,16 @@ impl AppView {
                     return;
                 }
             }
+        }
+        // `/` focuses the settings search (TS global keydown →
+        // `searchRef.current?.focus()` with preventDefault, so the
+        // slash itself is not inserted — issue #753).
+        if ks.key == "/"
+            && !ks.modifiers.control
+            && !ks.modifiers.platform
+            && !ks.modifiers.alt
+        {
+            self.settings_search_active = true;
         }
         cx.notify();
     }
@@ -8828,6 +8912,14 @@ impl AppView {
     /// instead of dead controls. Selectors use the `settings.*`
     /// vocabulary for conformance reuse.
     fn render_settings_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        // Settings search (issue #753) — the TS `query`/`SETTING_SEARCH`
+        // port: the nav search field filters section rows and lists
+        // row-level results under a "Settings" group; a result click
+        // switches the section (`openSetting`'s navigate half).
+        let searching = !self.settings_query.trim().is_empty();
+        let visible_sections = settings_sections_matching(&self.settings_query);
+        let search_results = setting_search_results(&self.settings_query);
+
         let mut nav = div()
             .id("settings.nav")
             .debug_selector(|| "settings.nav".to_string())
@@ -8840,7 +8932,64 @@ impl AppView {
             .border_r_1()
             .border_color(p.border)
             .overflow_y_scroll();
-        for section in SettingsSection::ALL {
+
+        // Search row — ui-kit Input is the visual contract; the query
+        // text is edited by `handle_settings_key` while
+        // `settings_search_active` (click or `/`). The trailing hint
+        // mirrors the TS `Kbd /` / clear-button swap.
+        let search_row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(2.0))
+            .pb(px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(
+                        Input::new("settings.search")
+                            .value(self.settings_query.clone())
+                            .placeholder("Search")
+                            .focused(self.settings_search_active)
+                            .render(p)
+                            .debug_selector(|| "settings.search".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.settings_search_active = true;
+                                cx.notify();
+                            })),
+                    ),
+            );
+        nav = nav.child(if searching {
+            search_row.child(
+                Button::new("settings.search.clear", "×")
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(ButtonSize::Micro)
+                    .selector("settings.search.clear".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.settings_query.clear();
+                        // TS refocuses the input after clearing.
+                        view.settings_search_active = true;
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            )
+        } else {
+            search_row.child(Kbd::new("settings.search.kbd", "/").render(p))
+        });
+
+        if searching && visible_sections.is_empty() && search_results.is_empty() {
+            nav = nav.child(
+                div()
+                    .px(px(10.0))
+                    .py(px(16.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("No settings found"),
+            );
+        }
+
+        for section in visible_sections {
             let active = section == self.settings_section;
             let sec = section;
             nav = nav.child(
@@ -8866,6 +9015,63 @@ impl AppView {
                         cx.notify();
                     })),
             );
+        }
+
+        // Row-level results — the TS "Settings" group under the
+        // filtered section nav; each row jumps to its section.
+        if !search_results.is_empty() {
+            nav = nav.child(
+                div()
+                    .px(px(10.0))
+                    .pt(px(8.0))
+                    .pb(px(2.0))
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(p.muted_foreground)
+                    .child("Settings"),
+            );
+            for entry in search_results {
+                let target = *entry;
+                nav = nav.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "settings.search.result.{}",
+                            entry.anchor
+                        )))
+                        .debug_selector({
+                            let a = entry.anchor;
+                            move || format!("settings.search.result.{a}")
+                        })
+                        .h(px(30.0))
+                        .px(px(10.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .rounded(px(6.0))
+                        .cursor_pointer()
+                        .text_size(px(13.0))
+                        .text_color(p.muted_foreground)
+                        .hover(move |st| st.bg(p.accent))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .child(entry.label),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(entry.section.label()),
+                        )
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            view.open_settings_result(target, cx);
+                        })),
+                );
+            }
         }
 
         // Header: section title + restore-defaults (TS `hasChanges`
