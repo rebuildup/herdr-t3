@@ -24,6 +24,14 @@ const ICON = join(ROOT, "build", "icon.icns");
 
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
 
+// crates/terminal-core links the native libghostty-vt archive; on a clean
+// checkout (managed installs, fresh clones) it must be built first —
+// ensure-native.sh is a no-op when the artifact already exists (#746).
+execFileSync(join(ROOT, "scripts", "ghostty-vt", "ensure-native.sh"), [], {
+  cwd: ROOT,
+  stdio: "inherit",
+});
+
 execFileSync("cargo", ["build", "-p", "herdr-ui", PROFILE].filter(Boolean), {
   cwd: ROOT,
   stdio: "inherit",
