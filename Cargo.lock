@@ -2455,8 +2455,26 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 name = "herdr-bridge"
 version = "0.0.0"
 dependencies = [
+ "libc",
+ "protocol-codec",
  "serde_json",
  "windows-sys 0.60.2",
+]
+
+[[package]]
+name = "herdr-ui"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "herdr-bridge",
+ "protocol-codec",
+ "serde_json",
+ "state-projections",
+ "terminal-core",
+ "terminal-render",
+ "terminal-surface",
+ "terminal-view",
+ "ui-kit",
 ]
 
 [[package]]
@@ -5500,6 +5518,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "terminal-view"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "image",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "terminal-core",
+ "terminal-render",
+ "terminal-surface",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5870,6 +5902,9 @@ dependencies = [
  "protocol-codec",
  "serde_json",
  "state-projections",
+ "terminal-core",
+ "terminal-render",
+ "terminal-view",
  "ui-kit",
 ]
 
@@ -6933,8 +6968,6 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 [[package]]
 name = "xattr"
 version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d1526bbe5aaeb5eb06885f4d987bcdfa5e23187055de9b83fe00156a821fabc"
 dependencies = [
  "libc",
 ]

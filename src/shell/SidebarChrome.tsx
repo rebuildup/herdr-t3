@@ -3,7 +3,7 @@
  * structure (issue #83, ADR-0008): topbar-height drag-region header with
  * brand + Electron history navigation + environment-identification pill,
  * and a footer utility icon row.
- * Local changes: herdr-t3 brand, real bridge machines for the pill, no
+ * Local changes: hoxay brand, real bridge machines for the pill, no
  * i18n/update-pill/undo-notice subsystems.
  */
 import { ArrowLeftIcon, ArrowRightIcon, CircleXIcon, SettingsIcon } from "lucide-react";

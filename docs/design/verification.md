@@ -13,7 +13,7 @@ For every UI surface, compare against the pinned T3 implementation:
 - layout/density: sidebar width, row padding, tab strip height, pane chrome
 
 Record each comparison in the ticket PR or `docs/design/evidence/` notes:
-what matches, what deviates, and why (herdr-t3 is a terminal multiplexer,
+what matches, what deviates, and why (hoxay is a terminal multiplexer,
 not a thread UI — deliberate deviations must be justified, not accidental).
 
 ## 2. State-by-state screen comparison
@@ -59,7 +59,7 @@ herdr --session ht3verify ...
 HERDR_SOCKET=~/.config/herdr/sessions/ht3verify/herdr.sock PORT=<port> bun run server
 bun run build
 # drive http://127.0.0.1:<port>/ with Playwright; save PNGs under
-# docs/design/evidence/<ticket>/ and note the herdr-t3 SHA + t3code SHA
+# docs/design/evidence/<ticket>/ and note the hoxay SHA + t3code SHA
 ```
 
 Compare each capture side-by-side with the equivalent T3 screen (or the
@@ -162,7 +162,7 @@ it is a starting point for diff review, not a fidelity claim.
   facts (`/api/session` layout `zoomed`, pane counts) for split/zoom.
 - `python3 scripts/build-evidence-sheets.py docs/design/evidence/<ticket>`
   converts raw PNG captures to committed WebP (q88) originals, builds
-  labeled contact sheets, side-by-side herdr-t3 vs T3 Code comparisons at
+  labeled contact sheets, side-by-side hoxay vs T3 Code comparisons at
   matched viewport/theme, and detail crops. Raw PNGs are gitignored local
   artifacts; `manifest.json` records dimensions and byte sizes.
 - T3 Code reference captures come from the pinned checkout's dev server

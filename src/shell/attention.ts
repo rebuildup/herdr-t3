@@ -1,7 +1,7 @@
 /*
  * Attention diffing (issue #113, enriched for #428, docs/design/
  * herdr-parity.md §2 "通知 toast"): herdr's TUI raises toasts for agent
- * state changes; the JSON API has no notification list, so herdr-t3
+ * state changes; the JSON API has no notification list, so hoxay
  * derives them from snapshot diffs — an agent entering `blocked` or
  * `done` with a new state_change_seq is an attention event. Dedupe is
  * keyed on (machine, pane, status, seq) so reconnects and unrelated
@@ -14,6 +14,8 @@
  * label via the sink, branch when the cache has resolved it. Nothing is
  * fabricated and no extra RPC runs per notification.
  */
+import { ArrowUpRightIcon } from "lucide-react";
+
 import type { AgentInfo, SessionSnapshot } from "../../shared/protocol";
 import { workspaceTitle } from "../lib/workspace";
 import { agentDisplayName, agentWorkTarget } from "./agents";
@@ -94,11 +96,13 @@ export function observeSnapshotAttention(
       pushNotice({
         kind: "attention",
         status: agent.agent_status,
+        agent: agent.agent ?? undefined,
         title: blocked ? "Agent needs input" : "Agent finished",
         body: joinParts([agentName, work]),
         context: joinParts([where, machineName, branch]),
         action: {
           label: "Open",
+          icon: ArrowUpRightIcon,
           run: () => sink.focusAgent(machine, agent.workspace_id, agent.pane_id),
         },
       });

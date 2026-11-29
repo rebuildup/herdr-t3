@@ -2,7 +2,7 @@
  * Ported from T3 Code (MIT, © 2026 T3 Tools Inc.).
  * Source: apps/web/src/components/ui/sidebar.tsx @ 9cc4018c.
  * Local changes: header comment; `gt()` strings replaced by literals
- * (herdr-t3 has no i18n runtime); effect-Schema localStorage replaced by
+ * (hoxay has no i18n runtime); effect-Schema localStorage replaced by
  * src/lib/localStorage helpers; panel animation duration is a constant 0
  * (T3 default, no settings store yet).
  */
@@ -305,7 +305,7 @@ function Sidebar({
   resizable?: boolean | SidebarResizableOptions;
 }) {
   const { isMobile, state, openMobile, setOpenMobile, setMobileSheetMounted } = useSidebar();
-  // T3 reads panelAnimationDurationMs from settings; herdr-t3 pins the T3
+  // T3 reads panelAnimationDurationMs from settings; hoxay pins the T3
   // default of 0, so mobile sheet transitions are instant until settings land.
   const panelAnimationDurationMs = PANEL_ANIMATION_DURATION_MS;
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");

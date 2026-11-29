@@ -14,9 +14,18 @@
 //!   max): 64 MiB for `pane.read`/`pane.selection.read`/`session.snapshot`,
 //!   16 MiB otherwise.
 
+pub mod attach;
+pub mod client_session;
+
+pub use client_session::{base64_decode, base64_encode};
+pub mod client_link;
+pub mod egress;
 pub mod io;
-pub mod session;
+pub mod machines;
 pub mod mem;
+pub mod plugins;
+pub mod session;
+pub mod ssh;
 
 use io::{ConnEvent, Connection, Connector};
 use serde_json::{json, Map, Value};
@@ -45,17 +54,23 @@ fn next_id() -> String {
 /// herdr-side failure with a stable `code` (same vocabulary as the TS
 /// `HerdrError`: `timeout`, `bad_frame`, `closed`, `socket_error`,
 /// `connect_failed`, plus codes herdr itself returns).
-#[derive(Debug)]
+///
+/// `fields` carries the bounded contract extras a plugin error may
+/// forward across the bridge (issue #257, `error.fields` on
+/// `rpc_result`) — populated only by the plugin boundary.
+#[derive(Debug, Clone)]
 pub struct HerdrError {
     pub code: String,
     pub message: String,
+    pub fields: Option<serde_json::Map<String, Value>>,
 }
 
 impl HerdrError {
-    fn new(code: &str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(code: &str, message: impl Into<String>) -> Self {
         Self {
             code: code.to_string(),
             message: message.into(),
+            fields: None,
         }
     }
 }
@@ -228,8 +243,30 @@ pub fn rpc(
     );
     if let Err(e) = conn.write(request.as_bytes()) {
         conn.end();
+        // A dead transport (e.g. ssh exited before reading the request)
+        // surfaces EPIPE here while the monitor reports the real terminal
+        // error on the event stream. Prefer that error so exit codes and
+        // stderr classification are not masked by the raw io error (#653).
+        // `join` consumes the connection, so drain first with a short
+        // grace window for the monitor's terminal event.
+        let mut terminal = None;
+        let grace = Instant::now() + Duration::from_millis(200);
+        loop {
+            let remaining = grace.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match conn.events.recv_timeout(remaining) {
+                Ok(ConnEvent::Error(err)) => terminal = Some(err),
+                Ok(ConnEvent::Closed) | Err(_) => break,
+                Ok(ConnEvent::Data(_)) => continue,
+            }
+        }
         conn.join();
-        return Err(HerdrError::new("socket_error", e.to_string()));
+        return Err(match terminal {
+            Some(err) => HerdrError::new("socket_error", err),
+            None => HerdrError::new("socket_error", e.to_string()),
+        });
     }
 
     let limit = if LARGE_REPLY_METHODS.contains(&method) {

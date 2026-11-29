@@ -1,7 +1,7 @@
 /*
  * Context menu primitive styled to match the vendored T3 `ui/menu`
  * popup (dropdown-glass, rounded-lg, p-1, T3 item metrics). T3 Code drives
- * context menus through the OS/native menu on desktop; herdr-t3 uses
+ * context menus through the OS/native menu on desktop; hoxay uses
  * Base UI's context-menu primitive for the same interaction.
  */
 import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu";

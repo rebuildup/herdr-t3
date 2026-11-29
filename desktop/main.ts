@@ -1,5 +1,5 @@
 /**
- * Electron Main for herdr-t3 (issue #21, ADR-0005).
+ * Electron Main for hoxay (issue #21, ADR-0005).
  *
  * Hosts the bridge session in-process and connects to the herdr socket
  * directly — no Bun HTTP/WebSocket server in production. The renderer gets
@@ -13,7 +13,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
 import { execFile } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ClientFrame, ServerFrame, SessionSnapshot } from "../shared/protocol.ts";
 import { isClientFrame } from "../shared/protocol.ts";
@@ -24,6 +24,7 @@ import { GhosttyThemeWatcher, ghosttyImageDataUrl } from "../server/ghostty.ts";
 import { herdrSocketPath, socketAddress, HerdrError } from "../server/herdr.ts";
 import { metricsSnapshot } from "../server/metrics.ts";
 import { diag, diagAttachApp, diagAttachWebContents, diagInit } from "./diagnostics.ts";
+import { adoptLegacyProfileDir } from "./profileMigration.ts";
 import pkg from "../package.json";
 
 const DEV_URL = process.env["HERDR_T3_DEV_URL"]; // e.g. http://localhost:5737
@@ -50,8 +51,8 @@ const APP_ROOT = app.getAppPath();
 // distinct name (Dock/⌘Tab) and userData (settings/state) from the packaged
 // stable build.
 if (process.env["HERDR_T3_PROFILE"] === "dev") {
-  app.setName("herdr-t3 Dev");
-  app.setPath("userData", join(app.getPath("appData"), "herdr-t3-dev"));
+  app.setName("hoxay Dev");
+  app.setPath("userData", join(app.getPath("appData"), "hoxay-dev"));
 }
 
 let win: BrowserWindow | null = null;
@@ -164,7 +165,7 @@ const MEMORY_SLOPE_MB_PER_MIN = 96;
  * OS-level memory pressure: when *available* RAM drops under this
  * fraction of physical memory the OS is already compressing/swapping —
  * shed caches early even if our own RSS has not crossed warn yet. OS
- * pressure alone never triggers breach: a small herdr-t3 on a busy
+ * pressure alone never triggers breach: a small hoxay on a busy
  * machine must not reload itself for pressure it did not cause.
  *
  * Availability is platform-aware: Node's `os.freemem()` on macOS counts
@@ -417,7 +418,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 960,
     minHeight: 600,
-    title: "herdr-t3",
+    title: "hoxay",
     show: false,
     autoHideMenuBar: true,
     backgroundColor: initialWindowBackgroundColor(shouldUseDarkColors),
@@ -527,6 +528,12 @@ function ensureManager(): void {
 }
 
 app.whenReady().then(() => {
+  const appDataDir = app.getPath("appData");
+  if (process.env["HERDR_T3_PROFILE"] === "dev") {
+    adoptLegacyProfileDir(appDataDir, "hoxay-dev", "herdr-t3-dev", diag);
+  } else {
+    adoptLegacyProfileDir(appDataDir, basename(app.getPath("userData")), "herdr-t3", diag);
+  }
   diagAttachApp();
   diag("info", "app.ready", "Electron app ready", { ms: startupMs() });
   // Window first (issue #611): the BrowserWindow ctor + renderer/GPU
@@ -541,7 +548,7 @@ app.whenReady().then(() => {
   diag("info", "startup.manager", "machine manager started", { ms: startupMs() });
   if (process.env["HERDR_T3_DEBUG"]) {
     setTimeout(() => {
-      console.log(`[herdr-t3] bridge: herdr=${herdrSocketPath()} machines=${manager?.list().length ?? 0}`);
+      console.log(`[hoxay] bridge: herdr=${herdrSocketPath()} machines=${manager?.list().length ?? 0}`);
     }, 1500);
   }
 

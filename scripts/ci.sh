@@ -12,12 +12,15 @@ bun run test
 
 printf 'Running differential harness (rust adapter)...\n'
 ./scripts/ghostty-vt/ensure-native.sh
-cargo build -p diff-adapter -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface
-cargo test -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface
+cargo build -p diff-adapter -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface -p terminal-view -p herdr-bridge -p herdr-ui
+cargo test -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface -p terminal-view -p herdr-bridge -p herdr-ui
 bun harness/run.ts harness/scenarios --adapters rust
 
 printf 'UI lint...\n'
 bun run lint:ui
+
+printf 'Stable identifiers (hoxay brand migration)...\n'
+bun scripts/check-stable-identifiers.ts
 
 printf 'Brand icon pipeline...\n'
 bun scripts/check-brand-icons.ts

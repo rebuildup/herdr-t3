@@ -1,6 +1,6 @@
 # ターミナル入出力契約 (v0.5.0 正本)
 
-herdr-t3 のターミナル surface (`src/lib/ghostty/surface.ts` +
+hoxay のターミナル surface (`src/lib/ghostty/surface.ts` +
 `src/lib/ghostty/session.ts` + `shared/ghostty/engine.ts`) が pane の pty と
 ユーザー入力の間で守るべき契約。Issue #150 の実装と #155 の契約テストは
 この文書に従う。upstream の参照実装: Ghostty (libghostty-vt が内包)、

@@ -1,7 +1,7 @@
 # Anti-case ledger — design-system quality loop (issue #407)
 
 Canonical ledger of known undesirable UI outcomes ("anti-cases") for the
-herdr-t3 design system, per the 2026-11-27 policy revision in #407 and the
+hoxay design system, per the 2026-11-27 policy revision in #407 and the
 application issue #534. Each entry records the case ID, evidence, root
 cause, applicable scope, the planned detection method, positive/negative
 fixtures, implementation status, and the scope the check does **not**
@@ -131,7 +131,7 @@ is not covered by the sm+ assertion.
 
 **Statement.** Row-level and section-accessory actions that T3 expresses
 as icon buttons (`size="icon-xs"`/`"icon-sm"`/`"icon-micro"` + accessible
-name + tooltip) are rendered in herdr-t3 as `size="xs"`/`"sm"` text
+name + tooltip) are rendered in hoxay as `size="xs"`/`"sm"` text
 buttons, often with redundant icons *and* explanatory labels, so dense
 surfaces accumulate text chrome T3 does not have.
 
