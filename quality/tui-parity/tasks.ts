@@ -23,7 +23,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  pressKey,
   wheelUpGui,
   wheelUpTui,
   type WorkflowCtx,
@@ -41,6 +40,33 @@ import { terminalSelector } from "./lib/hoxay.ts";
 /* ------------------------------------------------------------------ */
 /* fixture                                                             */
 /* ------------------------------------------------------------------ */
+
+/**
+ * The on-screen shapes a blocked agent legitimately waits on. This is
+ * deliberately a *prompt detector*, not a state guess: herdr's
+ * `agent_status` lags the pane (a CLI asking a question can still be
+ * reported `idle`), and each agent CLI words its gates differently —
+ * claude's workspace trust check and hooks review, codex's hooks
+ * review, the generic sign-in screens. Every alternative below was
+ * observed on a real pane; adding a shape means it was seen, not
+ * guessed.
+ */
+const AWAITING_PROMPT =
+  /Quick safety check|trust this folder|trust the contents|Hooks need review|Trust all and continue|Sign in|Log in|Welcome to/i;
+
+/** Recent pane output — the same window the verify step judges. */
+function paneTail(ctx: WorkflowCtx, paneId: string, lines = 60): string {
+  try {
+    return ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", String(lines)]);
+  } catch {
+    return "";
+  }
+}
+
+/** Whether the pane is showing a prompt the agent is waiting on. */
+function paneAwaitingAnswer(ctx: WorkflowCtx, paneId: string): boolean {
+  return AWAITING_PROMPT.test(paneTail(ctx, paneId));
+}
 
 export interface WorkflowFixture {
   tmpDir: string;
@@ -167,6 +193,12 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
   const agents: { label: string; state: string; paneId: string; awaiting: boolean }[] = [];
   for (const plan of agentPlan) {
     if (!plan.paneId) continue;
+    // `agent start` exits non-zero when the agent is still blocked
+    // during startup (`agent_not_ready`) — but herdr has already
+    // registered the agent, and a blocked-during-startup agent is
+    // exactly the situation this corpus exists to exercise. The
+    // `agent list` lookup below is the authority: if the server does
+    // not report an agent on the pane, it is excluded either way.
     try {
       ctx.herdr([
         "agent",
@@ -180,13 +212,22 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
         "45000",
       ]);
     } catch (e) {
-      ctx.log(`agent start ${plan.name} failed: ${(e as Error).message}`);
-      continue;
+      ctx.log(`agent start ${plan.name} exited non-zero: ${(e as Error).message}`);
     }
-    const listed = ctx.herdrJson<{
-      result?: { agents?: { name?: string; agent_status?: string; pane_id?: string }[] };
-    }>(["agent", "list"]);
-    const found = (listed.result?.agents ?? []).find((a) => a.pane_id === plan.paneId);
+    // Registration can lag a non-zero `agent start` (the launch is
+    // still in flight), so the list is polled briefly before giving up.
+    let found:
+      | { name?: string; agent_status?: string; pane_id?: string }
+      | undefined;
+    const listedBy = Date.now() + 10_000;
+    for (;;) {
+      const listed = ctx.herdrJson<{
+        result?: { agents?: { name?: string; agent_status?: string; pane_id?: string }[] };
+      }>(["agent", "list"]);
+      found = (listed.result?.agents ?? []).find((a) => a.pane_id === plan.paneId);
+      if (found || Date.now() > listedBy) break;
+      await new Promise((r) => setTimeout(r, 700));
+    }
     if (!found) {
       // The agent process started but the server does not know it as an
       // agent (detection depends on the agent's own integration). It is
@@ -201,16 +242,7 @@ export async function seedWorkflowFixture(ctx: WorkflowCtx): Promise<WorkflowFix
     let awaiting = false;
     const waitingBy = Date.now() + 25_000;
     for (;;) {
-      const paneTail = ctx.herdr([
-        "pane",
-        "read",
-        plan.paneId,
-        "--source",
-        "recent",
-        "--lines",
-        "60",
-      ]);
-      awaiting = /Quick safety check|trust this folder|Welcome to|Sign in|Log in/i.test(paneTail);
+      awaiting = paneAwaitingAnswer(ctx, plan.paneId);
       if (awaiting || Date.now() > waitingBy) break;
       await new Promise((r) => setTimeout(r, 700));
     }
@@ -252,12 +284,57 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  is retried once when the screen does not change: the first chord
  *  after attach/click is occasionally swallowed whole. */
 
-/** The agent that is waiting for an answer, if there is one. */
-function awaitingAgent(deps: TaskDeps): { label: string; paneId: string } | null {
-  const waiting = deps.fixture.agents.find((a) => a.awaiting);
-  if (waiting) return { label: waiting.label, paneId: waiting.paneId };
-  const blocked = deps.fixture.agents.find((a) => a.state === "blocked");
-  return blocked ? { label: blocked.label, paneId: blocked.paneId } : null;
+/** One fixture agent with its state re-read from the server *now*. */
+interface LiveAgent {
+  label: string;
+  paneId: string;
+  /** `agent_status` from `agent list`, falling back to the seed-time value. */
+  state: string;
+  /** The pane is showing a prompt right now (not the seed-time guess). */
+  awaiting: boolean;
+}
+
+/**
+ * The fixture agents with live state. `agent_status` and the on-screen
+ * prompt both move after seeding — an agent that was `idle` at seed
+ * can be blocked by the time the task runs, and vice versa — so the
+ * prompt task re-reads both instead of trusting the fixture snapshot.
+ */
+function liveAgents(ctx: WorkflowCtx, deps: TaskDeps): LiveAgent[] {
+  const statuses = new Map<string, string>();
+  try {
+    const listed = ctx.herdrJson<{
+      result?: { agents?: { pane_id?: string; agent_status?: string }[] };
+    }>(["agent", "list"]);
+    for (const a of listed.result?.agents ?? []) {
+      if (a.pane_id) statuses.set(a.pane_id, a.agent_status ?? "");
+    }
+  } catch {
+    // `agent list` unavailable — the seed-time states still apply.
+  }
+  return deps.fixture.agents.map((a) => ({
+    label: a.label,
+    paneId: a.paneId,
+    state: statuses.get(a.paneId) || a.state,
+    awaiting: paneAwaitingAnswer(ctx, a.paneId),
+  }));
+}
+
+/** The agent that is waiting for an answer right now, if there is one. */
+function awaitingAgent(ctx: WorkflowCtx, deps: TaskDeps): LiveAgent | null {
+  const agents = liveAgents(ctx, deps);
+  const waiting = agents.find((a) => a.awaiting);
+  if (waiting) return waiting;
+  const blocked = agents.find((a) => a.state === "blocked");
+  return blocked ?? null;
+}
+
+/** A diagnostic line for the "no awaiting agent" failure. */
+function describeAgents(agents: LiveAgent[]): string {
+  if (agents.length === 0) return "no agents were reported by the server";
+  return agents
+    .map((a) => `${a.label}=${a.state}${a.awaiting ? "/prompt" : ""}`)
+    .join(", ");
 }
 
 /* ------------------------------------------------------------------ */
@@ -522,15 +599,33 @@ export function agentVisibilityTask(deps: TaskDeps): WorkflowTask {
  */
 export function agentPromptTask(deps: TaskDeps): WorkflowTask {
   const answer = "Yes, I trust this folder";
+  // The pane `act` answered — `verify` must judge THAT pane, not
+  // whatever agent happens to be awaiting later.
+  let answeredPaneId = "";
   return {
     id: "agents.blocked.prompt",
     dimension: "agent-management",
     title: "Answer an agent that is blocked and waiting",
     deadlineMs: 60_000,
     async act(side, ctx) {
-      const target = awaitingAgent(deps);
-      const paneId = target?.paneId;
-      if (!paneId) throw new Error("no agent is waiting for an answer");
+      // Awaiting is a live property, not a seed-time one: an agent can
+      // reach its question after the fixture's polling window closed.
+      // Wait bounded for one to appear before declaring the
+      // precondition unmet.
+      let target: LiveAgent | null = null;
+      const targetBy = Date.now() + 20_000;
+      for (;;) {
+        target = awaitingAgent(ctx, deps);
+        if (target || Date.now() > targetBy) break;
+        await sleep(700);
+      }
+      if (!target) {
+        throw new Error(
+          `no agent is waiting for an answer (${describeAgents(liveAgents(ctx, deps))})`,
+        );
+      }
+      const paneId = target.paneId;
+      answeredPaneId = paneId;
       if (side === "tui") {
         // The picker's search covers agents, so the agent is reached the
         // way a user reaches it: search its name, not a pane id.
@@ -541,19 +636,12 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
           (focusedPaneId: string) => focusedPaneId === paneId,
         );
         await focusPaneTui(ctx.tui!, ctx.herdrJson, paneId);
-        // Move from the default choice to the accepting one, then pick it.
-        await ctx.tui!.send(new Uint8Array([0x1b, 0x5b, 0x42])); // ArrowDown
-        await sleep(400);
-        await ctx.tui!.send(new Uint8Array([0x0d])); // Enter
       } else if (side === "gui") {
         await openWorkspaceGui(ctx.gui!, deps.fixture.labels["wf-agents"] ?? "wf-agents", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
-        await pressKey(ctx.gui!, "ArrowDown");
-        await sleep(400);
-        await pressKey(ctx.gui!, "Enter");
       } else {
         // native: same user action through the client-agnostic surface —
-        // focus the agent's pane, move to the accepting choice, confirm.
+        // focus the agent's pane.
         const client = ctx.client;
         if (!client) throw new Error("no client driver");
         await client.selectWorkspace(
@@ -561,21 +649,40 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
           deps.fixture.workspaces["wf-agents"] ?? "",
         );
         await client.focusPane(paneId, deps.fixture.labels["wf-agents"] ?? "wf-agents");
+      }
+      // Let the focus land before the first key: on the native leg the
+      // window-focus half of `focusPane` is applied on the next render,
+      // and the first keystroke after a pane switch is occasionally
+      // swallowed whole (same failure mode the TUI chord retry covers).
+      await sleep(600);
+      // Move from the default choice to the accepting one, then pick
+      // it — and keep answering while the agent stacks another gate
+      // (a trust check followed by a hooks review is two prompts, and
+      // a user simply answers the next one). Bounded: an agent that
+      // still asks after this many answers is reported by verify.
+      // `client.pressKey` emits the same bytes/events the per-side
+      // drivers used before (ArrowDown + Enter), so the loop is
+      // client-agnostic.
+      const client = ctx.client;
+      if (!client) throw new Error("no client driver");
+      for (let attempt = 0; attempt < 4; attempt++) {
         await client.pressKey("ArrowDown");
         await sleep(400);
         await client.pressKey("Enter");
+        await sleep(2500);
+        if (!paneAwaitingAnswer(ctx, paneId)) break;
       }
-      await sleep(3000);
+      await sleep(500);
     },
     async verify(side, ctx) {
-      const paneId = awaitingAgent(deps)?.paneId ?? "";
+      const paneId = answeredPaneId || awaitingAgent(ctx, deps)?.paneId || "";
       // `pane read` returns scrollback too: a dismissed dialog's text
       // stays in history forever, so the whole window can never be the
       // signal. Only the tail — what is on screen NOW — tells whether
       // the agent is still asking.
       const output = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "80"]);
       const tail = output.trimEnd().split("\n").slice(-15).join("\n");
-      const stillAsking = /Quick safety check|trust this folder/i.test(tail);
+      const stillAsking = AWAITING_PROMPT.test(tail);
       const state = ctx.herdr(["agent", "list"]);
       const blocked = state.includes('"agent_status":"blocked"');
       const answered = !stillAsking;

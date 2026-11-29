@@ -427,6 +427,14 @@ watchdog リースを用意し、`run.ts workflow --side native` を実行する
     いない (claude agent が `agent_not_ready` で起動せず、codex の
     pane も待機 prompt を検出できず)。client の失敗ではなく
     環境/fixture の制約で、TUI/GUI 脚でも同じ前提を共有する。
+    → **#742 で fixture 側を修正済み**: `agent start` の非 0 終了
+    (`agent_not_ready`) でも server が agent を登録済みなら corpus に
+    残す、awaiting 判定を seed 時点の snapshot ではなく task 実行時の
+    live 状態 (agent list + pane tail) に変更、prompt 検出 regex を
+    実測の形状 (claude trust/hooks、codex hooks) に拡張。TUI 脚は
+    6/6 PASS を確認。native 脚では前提が成立するようになった後、
+    Enter キーが claude の dialog を confirm しない実 gap が残る
+    (矢印/Escape/文字は届く。#736 で追跡)。
 - **副次的な製品修正**: `AppView` が起動時に `machine_select` を
   一度も送っていなかったため、hub の全 session (local 含む) が
   summary detail のまま = **端末が一切 mount されない**状態だった
