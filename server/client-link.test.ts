@@ -134,6 +134,40 @@ describe("observe mode (issue #571)", () => {
   });
 });
 
+describe("attach bound (issue #649)", () => {
+  test("a connect that never resolves rejects instead of pending forever", async () => {
+    const promise = openTerminalLink(
+      "term-1",
+      {
+        cols: 80,
+        rows: 24,
+        timeoutMs: 40,
+        connect: () => new Promise<ByteStream>(() => {}),
+      },
+      { onEvent: () => {}, onClose: () => {} },
+    );
+    await expect(promise).rejects.toThrow(/timed out/);
+  });
+
+  test("a connected socket that never sends Welcome rejects the same way", async () => {
+    const stream: ByteStream = {
+      write() {},
+      end() {},
+    };
+    const promise = openTerminalLink(
+      "term-1",
+      {
+        cols: 80,
+        rows: 24,
+        timeoutMs: 40,
+        connect: () => Promise.resolve(stream),
+      },
+      { onEvent: () => {}, onClose: () => {} },
+    );
+    await expect(promise).rejects.toThrow(/timed out/);
+  });
+});
+
 describe("decodeServerMessage", () => {
   test("decodes Welcome with TerminalAnsi encoding", () => {
     // Captured from herdr 0.9.5: Welcome { version: 22, encoding: TerminalAnsi, error: None }

@@ -92,4 +92,13 @@ contextBridge.exposeInMainWorld("herdrT3", {
     ipcRenderer.on("herdr-t3:memory-pressure", handler);
     return () => ipcRenderer.removeListener("herdr-t3:memory-pressure", handler);
   },
+  /**
+   * Renderer->main diagnostic report (stall forensics, issue #649).
+   * Metadata only — the main process truncates every field before it hits
+   * the log. Used by src/lib/diagProbe.ts for rpc timeouts and
+   * event-loop stalls.
+   */
+  diag(payload) {
+    ipcRenderer.send("herdr-t3:diag", payload);
+  },
 });
