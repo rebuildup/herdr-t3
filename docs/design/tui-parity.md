@@ -426,6 +426,17 @@ Electron 固有の構造問題に対して製品コード側での延命修正�
 | `response.scroll` | wheel scroll で offset が 12 秒待っても不変 | **renderer/Ghostty 入力経路**: wheel イベントが scroll offset に届かない (#638) | クライアント側の入力配送問題であり herdr/bridge ではない。GPUI では input handling を再実装するため、Electron 側での修正は移行で置き換わる可能性がある — ただし「スクロールが動く」こと自体は baseline の必須条件 |
 | `stability.gui-soak` | 600 秒 soak 中に workspace 切替が 10 秒 deadline を超える probe が散発 (#649) | **Electron renderer の長時間劣化** (heap は平坦、stall 型) | 長時間安定性は GPUI 移行後も同じ soak (`soak-gui` 相当) で再検証が必要。Electron 固有かどうかは stall の stack 解析次第 |
 
+`response.scroll` の native 側対応 (#638): GPUI クライアント
+(`crates/herdr-ui`) には wheel → `terminal_scroll` (writable) /
+`pane.scroll` RPC (observe) の配線があったが、`SurfaceConfig.
+has_on_wheel` が未設定で wheel が engine の local scroll に落ち、
+server-authoritative な `offset_from_bottom` が更新されなかった。
+本 Issue で `has_on_wheel` を有効化し、`pane.scroll_changed` の
+`viewport_rows` 欠落時に計測済み grid rows へフォールバックする
+TS パリティも修正した。Electron 脚は撤去対象のため、issue #638 の
+引き継ぎコメントどおり既知の制約として残す (Electron への追加修正
+は行わない)。
+
 ### 10.3 統合・リファクタリングセッションとの共有
 
 - **品質基準の正本は `quality/tui-parity/`**。統合セッション

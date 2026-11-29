@@ -5,7 +5,7 @@
 use terminal_core::{GhosttySession, SessionOptions};
 use terminal_surface::{
     HostScrollInfo, MeasureInput, PointerInput, SurfaceColors, SurfaceCore, SurfaceEffect,
-    SurfaceRect,
+    SurfaceRect, WheelInput,
 };
 
 fn colors() -> SurfaceColors {
@@ -493,6 +493,95 @@ fn edge_auto_scroll_emits_scroll_request_until_pointer_returns() {
         .effects
         .iter()
         .any(|e| matches!(e, SurfaceEffect::ScrollRequest { .. })));
+}
+
+fn wheel(dy: f64) -> WheelInput {
+    WheelInput {
+        delta_x: 0.0,
+        delta_y: dy,
+        shift_key: false,
+        ctrl_key: false,
+        alt_key: false,
+        client_x: 10.0,
+        client_y: 10.0,
+    }
+}
+
+#[test]
+fn wheel_with_on_wheel_reports_to_host_instead_of_local_scroll() {
+    // issue #638: an attach-bound surface must hand wheel gestures to the
+    // host (`SurfaceEffect::Wheel` → AttachScroll / `pane.scroll`) — the
+    // TS `onWheel` contract — never scroll the engine's local viewport.
+    let mut c = core(false, false, true);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let r = c.wheel(&wheel(-120.0), rect());
+    let report = r
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            SurfaceEffect::Wheel {
+                direction,
+                lines,
+                modifiers,
+                ..
+            } => Some((*direction, *lines, *modifiers)),
+            _ => None,
+        })
+        .expect("wheel host report");
+    assert_eq!(report.0, "up");
+    assert_eq!(report.1, 3); // 120px / 40px-per-line
+    // the local engine viewport must not have moved
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+}
+
+#[test]
+fn wheel_without_on_wheel_scrolls_local_history() {
+    // The fallback for non-attach surfaces (ui-test-host, local
+    // terminals): wheel scrolls the engine's kept history.
+    let mut c = core(false, false, false);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let r = c.wheel(&wheel(-120.0), rect());
+    assert!(r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
+}
+
+#[test]
+fn wheel_under_mouse_reporting_encodes_button_reports() {
+    // A program that enabled mouse reporting owns the wheel: the gesture
+    // is encoded as wheel-button press/release input bytes for the pty,
+    // never a scroll and never a host scroll report (issue #638
+    // contract — same as the TS surface).
+    let mut c = core(false, false, true);
+    c.write(b"\x1b[?1000h\x1b[?1006h");
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    let r = c.wheel(&wheel(-120.0), rect());
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Wheel { .. })));
+    assert!(!r
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::Scroll { .. })));
+    // press + release for the wheel button reach the attach stream
+    let inputs = r
+        .effects
+        .iter()
+        .filter(|e| matches!(e, SurfaceEffect::Input { .. }))
+        .count();
+    assert_eq!(inputs, 2, "wheel press + release input reports");
 }
 
 #[test]

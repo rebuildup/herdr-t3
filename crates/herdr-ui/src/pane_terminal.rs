@@ -539,6 +539,12 @@ pub fn create_terminal_view<T>(
     let mut surface_config = SurfaceConfig::default();
     surface_config.colors = surface_colors(palette);
     surface_config.terminal_id = terminal_id.to_string();
+    // Every mounted surface is attach-bound: wheel must reach the host
+    // (`HostAction::Wheel` → `terminal_scroll` / `pane.scroll`) instead of
+    // scrolling the engine's local viewport — the TS `onWheel` callback
+    // contract (issue #638). With the flag unset the core silently fell
+    // through to `scroll_by`, so `offset_from_bottom` never moved.
+    surface_config.has_on_wheel = true;
     cx.new(|cx| {
         TerminalView::new(
             session_options(Arc::clone(replies)),

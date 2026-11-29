@@ -644,9 +644,21 @@ impl AppView {
                     let key = terminal_key(&machine, &pane_id);
                     if let Some(t) = self.terminals.get(&key) {
                         t.io.borrow_mut().scroll = ScrollInfo { offset, max };
-                        // viewport_rows <= 0 means "unknown" — the TS
-                        // host skips hostScrollChanged rather than
-                        // feeding a guess that would drop selection.
+                        // TS parity (`PaneTerminal.tsx`): `viewport_rows`
+                        // falls back to the surface's measured grid rows —
+                        // `scroll.viewport_rows ?? gridRef.current.rows` —
+                        // and only a resolved 0 skips `host_scroll_changed`
+                        // (a guessed 0 would drop selection). `PaneIo.grid`
+                        // is the same measurement the TS `gridRef` tracks.
+                        let mut viewport_rows = viewport_rows;
+                        if viewport_rows == 0 {
+                            viewport_rows = t
+                                .io
+                                .borrow()
+                                .grid
+                                .map(|(_, rows)| rows)
+                                .unwrap_or(0);
+                        }
                         if viewport_rows > 0 {
                             let _ = t.surface.borrow_mut().host_scroll_changed(
                                 HostScrollInfo {
