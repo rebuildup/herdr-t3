@@ -741,6 +741,70 @@ fn disposed_core_is_inert() {
 }
 
 #[test]
+fn commit_settles_after_release_during_scroll_flush() {
+    // issue #639: releasing a select drag while `pane.scroll` flushes are in
+    // flight defers the commit until the viewport version goes quiet; the
+    // committed text tracks the final selection range, not the stale
+    // pre-flush one that dropped the bottom rows.
+    let mut c = core(false, false, false);
+    c.write(b"l0\r\nl1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9");
+    measure(&mut c);
+    c.host_scroll_changed(host_scroll(0, 4, 6));
+    // drag onto the bottom edge so tick() emits scroll_request
+    c.pointer_down(&pointer(0, 2.0, 105.0, 2000.0), rect());
+    c.pointer_move(&pointer(0, 10.0, 105.0, 2050.0), rect());
+    let tick = c.tick();
+    assert!(tick
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::ScrollRequest { .. })));
+    let stale = c.get_selection_text();
+
+    // release mid-flush: no synchronous commit
+    let up = c.pointer_up(&pointer(0, 10.0, 105.0, 2100.0), rect());
+    assert!(!up
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::SelectionCommit { .. })));
+    assert!(!up
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::SelectionChange { .. })));
+
+    // the in-flight scroll lands mid-settle: still no commit
+    c.host_scroll_changed(host_scroll(1, 4, 6));
+    let mid = c.tick();
+    assert!(!mid
+        .effects
+        .iter()
+        .any(|e| matches!(e, SurfaceEffect::SelectionCommit { .. })));
+
+    // quiet ticks land the commit exactly once, with the final text
+    let mut committed = None;
+    for _ in 0..20 {
+        let t = c.tick();
+        if let Some(SurfaceEffect::SelectionCommit { text }) = t
+            .effects
+            .iter()
+            .find(|e| matches!(e, SurfaceEffect::SelectionCommit { .. }))
+        {
+            committed = Some(text.clone());
+            break;
+        }
+    }
+    let committed = committed.expect("deferred selection_commit");
+    let final_text = c.get_selection_text();
+    assert_eq!(
+        committed,
+        final_text.value.as_str().expect("selection text").to_string()
+    );
+    assert_ne!(
+        committed,
+        stale.value.as_str().expect("stale text").to_string()
+    );
+}
+
+#[test]
 fn focus_report_follows_mode_1004() {
     let mut c = core(false, false, false);
     c.write(b"\x1b[?1004h");

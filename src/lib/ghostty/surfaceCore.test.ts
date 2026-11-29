@@ -249,3 +249,86 @@ describe("surface core: selection fx (issue #441)", () => {
     session.dispose();
   });
 });
+
+function scrollRequests(effects: SurfaceEffect[]) {
+  return effects.flatMap((e) => (e.type === "scroll_request" ? [e] : []));
+}
+
+describe("surface core: commit settle on release during scroll flush (issue #639)", () => {
+  /** drag to the bottom edge so tick() emits scroll_request, then release */
+  async function edgeDrag() {
+    const made = await makeCore();
+    made.core.hostScrollChanged({ offsetFromBottom: 0, maxOffsetFromBottom: 4, viewportRows: 6 });
+    made.core.pointerDown(pointer(2, 105), RECT);
+    made.core.pointerMove(pointer(10, 105), RECT);
+    expect(scrollRequests(made.core.tick().effects)).toHaveLength(1);
+    return made;
+  }
+
+  it("defers the commit until the in-flight scroll flush goes quiet", async () => {
+    const { core, session } = await edgeDrag();
+    const staleText = core.getSelectionText().value;
+    const up = core.pointerUp({ ...pointer(10, 105), at: 2100 }, RECT).effects;
+    // no synchronous commit: the scroll flush may still be landing
+    expect(commits(up)).toEqual([]);
+    expect(changes(up)).toEqual([]);
+
+    // the in-flight pane.scroll lands mid-settle: end keeps tracking, no commit yet
+    core.hostScrollChanged({ offsetFromBottom: 1, maxOffsetFromBottom: 4, viewportRows: 6 });
+    const mid = core.tick().effects;
+    expect(commits(mid)).toEqual([]);
+    expect(scrollRequests(mid)).toEqual([]);
+
+    // once the viewport version stays quiet the commit lands exactly once,
+    // carrying the final tracked text — not the stale pre-flush range
+    let committed: string[] = [];
+    for (let i = 0; i < 20 && committed.length === 0; i++) {
+      committed = commits(core.tick().effects);
+    }
+    expect(committed).toHaveLength(1);
+    expect(committed[0]).toBe(core.getSelectionText().value);
+    expect(committed[0]!.length).toBeGreaterThan(0);
+    expect(committed[0]).not.toBe(staleText);
+    session.dispose();
+  });
+
+  it("also defers when the viewport moved mid-drag without edge auto-scroll", async () => {
+    const { core, session } = await makeCore();
+    core.hostScrollChanged({ offsetFromBottom: 0, maxOffsetFromBottom: 4, viewportRows: 6 });
+    core.pointerDown(pointer(2, 45), RECT);
+    core.pointerMove(pointer(10, 65), RECT);
+    // a host scroll report arrives while the drag is still in progress
+    core.hostScrollChanged({ offsetFromBottom: 1, maxOffsetFromBottom: 4, viewportRows: 6 });
+    const up = core.pointerUp({ ...pointer(10, 65), at: 2100 }, RECT).effects;
+    expect(commits(up)).toEqual([]);
+    let committed: string[] = [];
+    for (let i = 0; i < 20 && committed.length === 0; i++) {
+      committed = commits(core.tick().effects);
+    }
+    expect(committed).toHaveLength(1);
+    expect(committed[0]).toBe(core.getSelectionText().value);
+    session.dispose();
+  });
+
+  it("a new pointerDown flushes the pending commit exactly once", async () => {
+    const { core, session } = await edgeDrag();
+    core.pointerUp({ ...pointer(10, 105), at: 2100 }, RECT);
+    const down = core.pointerDown(pointer(2, 45), RECT).effects;
+    expect(commits(down)).toHaveLength(1);
+    // and the settle does not fire a second commit afterwards
+    for (let i = 0; i < 20; i++) {
+      expect(commits(core.tick().effects)).toEqual([]);
+    }
+    session.dispose();
+  });
+
+  it("clearSelection during the settle drops the commit entirely", async () => {
+    const { core, session } = await edgeDrag();
+    core.pointerUp({ ...pointer(10, 105), at: 2100 }, RECT);
+    core.clearSelection();
+    for (let i = 0; i < 20; i++) {
+      expect(commits(core.tick().effects)).toEqual([]);
+    }
+    session.dispose();
+  });
+});

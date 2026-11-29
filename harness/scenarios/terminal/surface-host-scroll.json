@@ -733,7 +733,309 @@
         "rect_top": 0,
         "at": 4200
       },
-      "note": "release stops the drag; no further scroll requests",
+      "note": "release during the scroll flush: commit deferred until the viewport settles (issue #639)",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle tick: still tracking, no commit",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "settle quiet -> deferred selection_commit lands",
       "expect": {
         "ok": true,
         "value": {
@@ -752,6 +1054,16 @@
             },
             {
               "type": "schedule"
+            },
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
             }
           ],
           "value": null
@@ -761,7 +1073,7 @@
     {
       "op": "surface_tick",
       "input": {},
-      "note": "after pointerup a tick emits no scroll_request",
+      "note": "post-commit tick stays quiet",
       "expect": {
         "ok": true,
         "value": {
@@ -778,6 +1090,41 @@
             }
           ],
           "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_tick",
+      "input": {},
+      "note": "post-commit tick stays quiet",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [
+            {
+              "type": "render_set_cursor_visible",
+              "visible": true
+            },
+            {
+              "type": "render_collect"
+            },
+            {
+              "type": "render_frame"
+            }
+          ],
+          "value": null
+        }
+      }
+    },
+    {
+      "op": "surface_get_selection_text",
+      "input": {},
+      "note": "committed selection text after settle",
+      "expect": {
+        "ok": true,
+        "value": {
+          "effects": [],
+          "value": "23\nl24\nl2"
         }
       }
     },
