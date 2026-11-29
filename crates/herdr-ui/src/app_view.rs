@@ -5270,7 +5270,7 @@ impl AppView {
             .flex()
             .justify_center()
             .pt(px(120.0))
-            .bg(gpui::rgba(0x00000055))
+            .bg(p.overlay_scrim)
             // Modal backdrop: block mouse pass-through to the canvas
             // beneath (terminal pointer/focus) — GPUI hitboxes don't
             // occlude implicitly (issue #657).
@@ -5463,7 +5463,7 @@ impl AppView {
             .flex()
             .justify_center()
             .pt(px(120.0))
-            .bg(gpui::rgba(0x00000055))
+            .bg(p.overlay_scrim)
             // Modal backdrop: block mouse pass-through to the canvas
             // beneath (terminal pointer/focus) — GPUI hitboxes don't
             // occlude implicitly (issue #657).
@@ -6191,7 +6191,7 @@ impl AppView {
             .flex()
             .items_center()
             .justify_center()
-            .bg(gpui::rgba(0x00000066))
+            .bg(p.overlay_scrim)
             // Same modal occlusion as the palette backdrop.
             .occlude()
             .child(panel)
@@ -7204,7 +7204,7 @@ impl AppView {
             .flex()
             .items_center()
             .justify_center()
-            .bg(gpui::rgba(0x00000066))
+            .bg(p.overlay_scrim)
             // Same modal occlusion as the other overlays.
             .occlude()
             .child(panel)
