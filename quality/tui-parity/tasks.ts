@@ -30,18 +30,13 @@ import {
   type WorkflowTask,
 } from "./lib/workflow.ts";
 import {
-  clickByText,
   focusPaneGui,
   focusPaneTui,
-  focusedPane,
   gotoTuiQuery,
-  guiText,
   openWorkspaceGui,
-  pressChar,
 } from "./lib/client.ts";
 import { TuiDriver } from "./lib/tui.ts";
 import { terminalSelector } from "./lib/hoxay.ts";
-import { visibleBox } from "./lib/cdp.ts";
 
 /* ------------------------------------------------------------------ */
 /* fixture                                                             */
@@ -359,19 +354,57 @@ export function scrollbackReadTask(deps: TaskDeps): WorkflowTask {
         // Enough wheel ticks to move well past 100 rows of scrollback —
         // the verify threshold is "the viewport left the bottom".
         await wheelUpTui(ctx.tui!, 3, 60);
-      } else {
+      } else if (side === "gui") {
         await openWorkspaceGui(ctx.gui!, deps.fixture.labels["wf-scroll"] ?? "wf-scroll", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         await wheelUpGui(ctx.gui!, terminalSelector(paneId), 10, 12);
         await sleep(600);
+      } else {
+        // native: the client-agnostic surface — the host turns the
+        // scroll verb into real wheel events on the mounted surface.
+        const client = ctx.client;
+        if (!client?.scrollUp) throw new Error("the native client has no scroll affordance");
+        await client.selectWorkspace(
+          deps.fixture.labels["wf-scroll"] ?? "wf-scroll",
+          deps.fixture.workspaces["wf-scroll"] ?? "",
+        );
+        await client.focusPane(paneId, deps.fixture.labels["wf-scroll"] ?? "wf-scroll");
+        // Well past the 100-row verify threshold: scroll is
+        // host-mediated (`pane.scroll` round-trips), so request
+        // generous headroom and give the last `scroll_changed` report
+        // time to land before verify reads the screen.
+        await client.scrollUp!(paneId, 600);
+        await sleep(2000);
       }
     },
     async verify(side, ctx) {
-      if (side === "tui") {
-        const screen = ctx.tui!.screenText();
+      if (side === "tui" || side === "native") {
+        // Both text-rendering clients are judged on what is on screen:
+        // the TUI's pty grid, the native host's rendered terminal rows.
+        // The native scroll is host-mediated — the last
+        // `pane.scroll_changed` can land after `act` returns, so the
+        // screen is re-read until the deadline instead of judged once.
+        let screen = "";
+        if (side === "tui") {
+          screen = ctx.tui!.screenText();
+        } else {
+          const readBy = Date.now() + 10_000;
+          for (;;) {
+            screen = await ctx.client!.visibleText();
+            const seen = [...screen.matchAll(/SCROLL-(\d+)/g)].map((m) => Number(m[1]));
+            if (seen.length > 0 && Math.min(...seen) < 700) break;
+            if (screen.includes("TOP-MARKER")) break;
+            if (Date.now() > readBy) break;
+            await sleep(500);
+          }
+        }
         const rows = [...screen.matchAll(/SCROLL-(\d+)/g)].map((m) => Number(m[1]));
         if (rows.length === 0) {
-          return { pass: false, failure: "no scrollback rows visible in the TUI", detail: { screen } };
+          return {
+            pass: false,
+            failure: `no scrollback rows visible in the ${side === "tui" ? "TUI" : "native client"}`,
+            detail: { screen },
+          };
         }
         const min = Math.min(...rows);
         const topMarker = screen.includes("TOP-MARKER");
@@ -512,12 +545,25 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
         await ctx.tui!.send(new Uint8Array([0x1b, 0x5b, 0x42])); // ArrowDown
         await sleep(400);
         await ctx.tui!.send(new Uint8Array([0x0d])); // Enter
-      } else {
+      } else if (side === "gui") {
         await openWorkspaceGui(ctx.gui!, deps.fixture.labels["wf-agents"] ?? "wf-agents", paneId);
         await focusPaneGui(ctx.gui!, terminalSelector(paneId));
         await pressKey(ctx.gui!, "ArrowDown");
         await sleep(400);
         await pressKey(ctx.gui!, "Enter");
+      } else {
+        // native: same user action through the client-agnostic surface —
+        // focus the agent's pane, move to the accepting choice, confirm.
+        const client = ctx.client;
+        if (!client) throw new Error("no client driver");
+        await client.selectWorkspace(
+          deps.fixture.labels["wf-agents"] ?? "wf-agents",
+          deps.fixture.workspaces["wf-agents"] ?? "",
+        );
+        await client.focusPane(paneId, deps.fixture.labels["wf-agents"] ?? "wf-agents");
+        await client.pressKey("ArrowDown");
+        await sleep(400);
+        await client.pressKey("Enter");
       }
       await sleep(3000);
     },
@@ -625,6 +671,22 @@ export function clientRestartTask(deps: TaskDeps): WorkflowTask {
         const restarted = await TuiDriver.start({ session: ctx.session, rows: 30, cols: 100 });
         ctx.tui = restarted;
         await sleep(2500);
+      } else if (side === "native") {
+        // The host process is the client: kill it and respawn — the
+        // herdr session, agents and panes all live server-side.
+        if (!ctx.native) throw new Error("no native host driver");
+        await ctx.native.restart();
+        // The respawned host re-attaches to the bridge; give the first
+        // snapshot + terminal mounts a moment before verifying.
+        const client = ctx.client;
+        if (!client) throw new Error("no client driver");
+        const deadline = Date.now() + 20_000;
+        for (;;) {
+          const text = await client.visibleText().catch(() => "");
+          if (text.trim().length > 0) break;
+          if (Date.now() > deadline) throw new Error("the native client never came back after restart");
+          await sleep(500);
+        }
       } else {
         await ctx.gui!.send("Page.reload", { ignoreCache: false });
         // The renderer needs a moment before __herdrT3Ui exists again —
@@ -645,7 +707,10 @@ export function clientRestartTask(deps: TaskDeps): WorkflowTask {
       const snapshot = ctx.herdr(["api", "snapshot"]);
       const labels = deps.fixture.agents.map((a) => a.label);
       const missing = labels.filter((label) => !snapshot.includes(label));
-      const text = side === "tui" ? ctx.tui!.screenText() : await guiText(ctx.gui!);
+      // The rendered-text clients are judged on what is on screen after
+      // the restart; the TUI on its pty grid.
+      const text =
+        side === "tui" ? ctx.tui!.screenText() : await ctx.client!.visibleText();
       const clientAlive = text.trim().length > 0;
       return {
         pass: missing.length === 0 && clientAlive,

@@ -140,6 +140,13 @@ impl TerminalView {
         Rc::clone(&self.surface)
     }
 
+    /// The text currently rendered in this pane's viewport — the
+    /// observation surface the parity corpus reads (issue #705).
+    /// Empty before the first measure/paint.
+    pub fn visible_text(&self) -> String {
+        self.surface.borrow_mut().visible_text()
+    }
+
     /// Live copy-on-select gate — `clipboard` config is mount-time;
     /// the settings surface flips it per commit like the TS
     /// `createSelectionCopy({ enabled: () => getTerminalSettings().

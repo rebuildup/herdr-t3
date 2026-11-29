@@ -401,6 +401,39 @@ key binding の対応表、1 タスクあたりの操作回数、起動時間。
 記録は finding 単位 (症状・再現手順・既存 Issue・重大度・verdict)。
 finding は**観測**であり、verdict は比較結果。両者を混ぜない。
 
+### 9.6 native (GPUI) 脚 (issue #705)
+
+3 本目の脚。`quality/tui-parity/native.sh` が隔離セッション +
+watchdog リースを用意し、`run.ts workflow --side native` を実行する。
+
+- **駆動対象は製品そのもの**: `crates/herdr-parity-host` が
+  `AppView::live` (BridgeHost → SessionHub → AttachManager →
+  TerminalView) を `TestAppContext` 上に mount し、corpus の
+  JSON-lines verb (`observe state.*` / `act select|input|scroll`) に
+  答える。mock でも fixture でもない — attach stream がそのまま動く。
+- **観測面**: `state.visible_text` / `terminal.text` は
+  `GhosttyScene::visible_text` → `TerminalSurface::visible_text` →
+  `TerminalView::visible_text` の accessor 経由で、**描画中の行**を
+  返す (attach stream の再読ではない、AGENTS.md §3)。
+- **実測 (2026-11-29, herdr 0.9.5)**: 6 task 中 4 PASS
+  (`terminal.editor.roundtrip` / `terminal.scrollback.read` /
+  `workspace.switch.continuity` / `client.restart.continuity`)。
+  失敗 2 件は製品側の実 gap:
+  - `agents.visibility` — GPUI shell は agent_status badge は出すが
+    **agent 名をどこにも描画しない** (model に agent 一覧が無い)。
+    server の `state.agents` には名前があるのに可視テキストに
+    現れない = 情報視認性の欠陥として記録。
+  - `agents.blocked.prompt` — fixture 段階で「回答待ちの agent」が
+    いない (claude agent が `agent_not_ready` で起動せず、codex の
+    pane も待機 prompt を検出できず)。client の失敗ではなく
+    環境/fixture の制約で、TUI/GUI 脚でも同じ前提を共有する。
+- **副次的な製品修正**: `AppView` が起動時に `machine_select` を
+  一度も送っていなかったため、hub の全 session (local 含む) が
+  summary detail のまま = **端末が一切 mount されない**状態だった
+  (TS の `useMachineSelection` 相当が欠落)。`poll_bridge` で選択機を
+  宣言するよう修正 — この修正が無いと native 脚は attach 経路を
+  一切測れなかった。
+
 ## 10. 負荷条件つき証拠と deficit の解決レイヤー (2026-11-29 追記)
 
 ### 10.1 負荷クラス別の証拠マージ

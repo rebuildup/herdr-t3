@@ -35,6 +35,7 @@ import {
   type ComparisonClient,
   type Side,
 } from "./client.ts";
+import { createNativeClient, type NativeHost } from "./native.ts";
 
 export type { Side } from "./client.ts";
 export { guiText, pressChar } from "./client.ts";
@@ -72,6 +73,8 @@ export interface WorkflowCtx {
   readFile(path: string): string;
   tui?: TuiDriver | undefined;
   gui?: CdpClient | undefined;
+  /** The native (gpui) host process, when the leg under test is `native`. */
+  native?: NativeHost | undefined;
   /**
    * The client under measurement, seen through the client-agnostic
    * surface (issue #640). The tasks use it instead of a driver, so the
@@ -126,7 +129,7 @@ export function herdrRunner(session: string) {
 export function makeCtx(
   session: string,
   tmpDir: string,
-  drivers: { tui?: TuiDriver | undefined; gui?: CdpClient | undefined },
+  drivers: { tui?: TuiDriver | undefined; gui?: CdpClient | undefined; native?: NativeHost | undefined },
 ): WorkflowCtx {
   const { run, runJson } = herdrRunner(session);
   mkdirSync(tmpDir, { recursive: true });
@@ -153,11 +156,17 @@ export function makeCtx(
     get gui(): CdpClient | undefined {
       return drivers.gui;
     },
+    get native(): NativeHost | undefined {
+      return drivers.native;
+    },
     // The client is derived from the live driver: the driver is attached
-    // after the context exists, so the surface has to follow it.
+    // after the context exists, so the surface has to follow it. The
+    // native host object survives `restart()` — the client keeps
+    // pointing at the same NativeHost whose session was respawned.
     get client(): ComparisonClient | undefined {
       if (drivers.tui) return createTuiClient(drivers.tui, runJson);
       if (drivers.gui) return createElectronClient(drivers.gui);
+      if (drivers.native) return createNativeClient(drivers.native);
       return undefined;
     },
     set gui(value: CdpClient | undefined) {
@@ -215,7 +224,11 @@ export interface WorkflowRunOptions {
   stop?: (ctx: WorkflowCtx) => Promise<void>;
   tmpDir?: string;
   /** The client drivers, bound into the context the tasks see. */
-  drivers?: { tui?: TuiDriver | undefined; gui?: CdpClient | undefined };
+  drivers?: {
+    tui?: TuiDriver | undefined;
+    gui?: CdpClient | undefined;
+    native?: NativeHost | undefined;
+  };
   /** Per-task context factory — lets a task keep its own scratch files. */
   taskCtx?: (ctx: WorkflowCtx, task: WorkflowTask) => WorkflowCtx;
 }
