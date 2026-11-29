@@ -115,6 +115,16 @@ pub struct TerminalSurface<M: TextMetrics> {
     measured_key: Option<(u64, u64, u64, String, u64)>,
     /// monotonic ms clock the host feeds via `tick_frame`
     now_ms: f64,
+    /// The live screen's own "press a key" prompt, when the bottom
+    /// rows show one (issue #686 — the `awaitingInput.ts` port). The
+    /// view paints it as an advisory badge; refreshed after every
+    /// attach `write` and grid `measure`, exactly like the TS host's
+    /// per-attach-frame `refreshAwaiting`.
+    awaiting_prompt: Option<String>,
+    /// Cell columns the engine grid currently has — `SessionOptions`
+    /// cols until the first `measure` reports real metrics. Feeds the
+    /// awaiting-input range so detection works before first paint.
+    grid_cols: u32,
     // ---- C3/C4 data plane (optional; interim path uses core scroll) ----
     data_plane: Option<TerminalDataPlane>,
     client_id: Option<u64>,
@@ -127,6 +137,7 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
     /// [`crate::GpuiTextMetrics`] in the GPUI view, a fixed stub in
     /// tests).
     pub fn new(options: SessionOptions, metrics: M, config: SurfaceConfig) -> Result<Self, String> {
+        let initial_cols = u32::from(options.cols);
         let session = GhosttySession::new(options)?;
         let scene_options = GhosttySceneOptions {
             font_family: config.font_family.clone(),
@@ -167,6 +178,8 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             last_metrics: None,
             measured_key: None,
             now_ms: 0.0,
+            awaiting_prompt: None,
+            grid_cols: initial_cols,
             data_plane: None,
             client_id: None,
             geometry: None,
@@ -193,6 +206,7 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         for e in &result.effects {
             if let SurfaceEffect::RenderSetMetrics { metrics } = e {
                 self.last_metrics = Some(metrics.clone());
+                self.grid_cols = metrics.cols;
                 self.frame_cache
                     .set_cell_metrics(metrics.cell_h, metrics.cols);
             }
@@ -292,7 +306,13 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
 
     pub fn write(&mut self, data: &[u8]) -> Result<(), String> {
         let r = self.core.write(data);
-        self.apply(r)
+        let out = self.apply(r);
+        // The TS host re-reads the screen's bottom rows after every
+        // attach frame (`refreshAwaiting`, issue #651): the engine
+        // parses synchronously inside `write`, so the check always
+        // sees the newest screen and clears on the next redraw.
+        self.refresh_awaiting_prompt();
+        out
     }
 
     pub fn measure_host(
@@ -310,7 +330,11 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             probe_line_height,
             dpr,
         });
-        self.apply(r)
+        let out = self.apply(r);
+        // A reflow (resize) moves the prompt rows — re-check like the
+        // TS host does on the next attach frame.
+        self.refresh_awaiting_prompt();
+        out
     }
 
     /// `measure_host` guarded by a (size, dpr, font) key — the per-frame
@@ -525,7 +549,34 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
             plane.dispose();
         }
         let r = self.core.dispose();
+        self.awaiting_prompt = None;
         self.apply(r)
+    }
+
+    /// The live screen's input-wait prompt (the screen's own words),
+    /// or `None` — drives the view's advisory badge (issue #686).
+    pub fn awaiting_prompt(&self) -> Option<&str> {
+        self.awaiting_prompt.as_deref()
+    }
+
+    /// Current surface colors — the badge chrome matches the
+    /// terminal's palette.
+    pub fn colors(&self) -> &SurfaceColors {
+        self.core.colors()
+    }
+
+    /// Re-read the screen's bottom rows for an input-wait prompt —
+    /// `awaitingInput(session, cols)` over the shared engine. Engine
+    /// errors map to `None` here (a dead engine is reported through
+    /// the normal `Dead` host-action path, never a badge).
+    fn refresh_awaiting_prompt(&mut self) {
+        if self.core.is_dead() || self.core.is_disposed() {
+            self.awaiting_prompt = None;
+            return;
+        }
+        let cols = self.grid_cols.min(u16::MAX as u32) as u16;
+        self.awaiting_prompt = self
+            .with_session(|s| crate::awaiting_input::awaiting_input(s, cols).unwrap_or(None));
     }
 
     pub fn is_dead(&self) -> bool {

@@ -410,3 +410,137 @@ fn panel_close_and_reopen_keeps_probe_state() {
         assert_eq!(v.plugin_requests().len(), 1);
     });
 }
+
+/* ------------------- remote platform verdict (issue #687) ------------ */
+
+/// Fixture with two saved SSH machines: `box` reports `os: "linux"`
+/// (herdr ssh-metadata), `mystery` reports no os at all.
+fn fixture_remote() -> FixtureData {
+    let mut data = fixture();
+    data.machines.push(
+        serde_json::from_value(json!({
+            "id": "box", "label": "Box", "kind": "ssh",
+            "enabled": true, "status": "online", "version": "0.9.0",
+            "os": "linux"
+        }))
+        .unwrap(),
+    );
+    data.machines.push(
+        serde_json::from_value(json!({
+            "id": "mystery", "label": "Mystery", "kind": "ssh",
+            "enabled": true, "status": "online", "version": "0.9.0"
+        }))
+        .unwrap(),
+    );
+    data
+}
+
+fn remote_plugin_list() -> Value {
+    json!({
+        "plugins": [
+            {"plugin_id": "rebuildup.macos-only", "name": "MacOnly",
+             "version": "1.0.0", "enabled": true,
+             "plugin_root": "/plugins/mac",
+             "platforms": ["macos"]},
+            {"plugin_id": "rebuildup.universal", "name": "Universal",
+             "version": "1.0.0", "enabled": true,
+             "plugin_root": "/plugins/all",
+             "platforms": ["linux", "macos", "windows"]}
+        ]
+    })
+}
+
+#[test]
+fn remote_machine_platform_verdict_uses_reported_os() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture_remote()));
+    redraw(vcx);
+
+    // Select the `box` machine through the palette Machine row —
+    // `plugin_machine()` then targets `box`. Filter+Enter (the
+    // Machines group sits below the fold for clicks).
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("box");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.palette_row_ids().contains(&"mc-box".to_string()));
+    });
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        // The machine selection landed (no snapshot → pending machine).
+        assert_eq!(v.shell_model().selected_machine, "box");
+    });
+
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| v.open_plugins(cx));
+    });
+    redraw(vcx);
+    let id = last_request_id(&view, vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(
+            v.plugin_requests().last().unwrap().get("machine").and_then(Value::as_str),
+            Some("box")
+        );
+    });
+    vcx.update(|_window, app| {
+        view.update(app, |v, _cx| {
+            v.inject_plugin_result(&id, true, Some(remote_plugin_list()), None);
+        });
+    });
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.plugin_probe_kind("box"), "ready");
+        // box reports os=linux: a macos-only plugin is honestly
+        // unsupported; a universal one stays usable.
+        match v.plugin_verdict("box", "rebuildup.macos-only") {
+            Some(PluginVerdict::UnsupportedPlatform { detail }) => {
+                assert!(detail.contains("linux"), "verdict detail: {detail}");
+            }
+            other => panic!("expected UnsupportedPlatform, got {other:?}"),
+        }
+        assert_eq!(
+            v.plugin_verdict("box", "rebuildup.universal"),
+            Some(PluginVerdict::Usable)
+        );
+    });
+
+    // `mystery` reports no os → the platform verdict stays undecided
+    // even though the plugin declares platforms. The panel re-probes
+    // the newly shown machine on the next render (`sync_plugins`).
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("mystery");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.palette_row_ids().contains(&"mc-mystery".to_string()));
+    });
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    redraw(vcx);
+    let id = last_request_id(&view, vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(
+            v.plugin_requests().last().unwrap().get("machine").and_then(Value::as_str),
+            Some("mystery")
+        );
+    });
+    vcx.update(|_window, app| {
+        view.update(app, |v, _cx| {
+            v.inject_plugin_result(&id, true, Some(remote_plugin_list()), None);
+        });
+    });
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.plugin_probe_kind("mystery"), "ready");
+        assert_eq!(
+            v.plugin_verdict("mystery", "rebuildup.macos-only"),
+            Some(PluginVerdict::Usable),
+            "unknown remote os must not fabricate an unsupported verdict"
+        );
+    });
+}

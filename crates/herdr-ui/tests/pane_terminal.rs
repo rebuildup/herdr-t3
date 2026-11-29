@@ -370,6 +370,109 @@ fn attached_client_close_offers_takeover_and_resubscribes() {
     });
 }
 
+/* ---------------- issue #686: awaiting-input badge ------------------ */
+
+#[test]
+fn awaiting_input_badge_and_send_enter() {
+    // The GPUI port of the #651 affordance: a hit-enter prompt on the
+    // live screen's bottom rows shows the badge, and Send Enter emits
+    // a real Enter keystroke through the egress-gated input path.
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    // CUP clamps to the bottom-right, so the prompt lands on the last
+    // screen row regardless of the measured grid size.
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[999;1HPress ENTER or type command to continue")
+            .expect("attach write");
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        assert_eq!(
+            tv.surface().borrow().awaiting_prompt(),
+            Some("Press ENTER or type command to continue")
+        );
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    redraw(&mut vcx);
+
+    assert!(vcx.debug_bounds(sel("terminal.awaiting-input")).is_some());
+    let enter_bounds = vcx
+        .debug_bounds(sel("terminal.awaiting-enter"))
+        .expect("Send Enter button");
+    let center = enter_bounds.center();
+    vcx.simulate_click(
+        Point {
+            x: center.x,
+            y: center.y,
+        },
+        Modifiers::none(),
+    );
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let input = frames
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(Value::as_str) == Some("terminal_input"))
+            .expect("terminal_input frame for Send Enter");
+        let data = input
+            .get("data")
+            .and_then(Value::as_str)
+            .and_then(herdr_bridge::base64_decode)
+            .expect("base64 input bytes");
+        // A real Enter keystroke — \r in the default keyboard mode.
+        assert_eq!(data, b"\r".to_vec());
+    });
+}
+
+#[test]
+fn awaiting_input_badge_clears_on_redraw() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[999;1H--More--")
+            .expect("attach write");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    redraw(&mut vcx);
+    assert!(vcx.debug_bounds(sel("terminal.awaiting-input")).is_some());
+
+    // The app redraws after the keypress — the prompt row is replaced
+    // and the badge clears, exactly like the TS host.
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .write(b"\x1b[2J\x1b[999;1Hordinary output")
+            .expect("attach write");
+    });
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    redraw(&mut vcx);
+    entity.read_with(&vcx.cx, |tv, _| {
+        assert_eq!(tv.surface().borrow().awaiting_prompt(), None);
+    });
+    // `debug_bounds` cannot prove the badge is gone: gpui's test-support
+    // map keeps a selector's last-painted bounds across frames (entries
+    // are overwritten, never removed). The cleared `awaiting_prompt`
+    // above is the state the render reads each frame, and the
+    // engine-level clear is covered by `awaiting_input`'s own tests.
+}
+
 /// Issue #688: memory-budget registration is symmetric — mounting a
 /// pane terminal registers its session probe/shedders, and detaching
 /// unregisters them so dead panes stop counting against the aggregate

@@ -54,8 +54,9 @@ use ui_kit::{
 
 use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::dialogs::{
-    self, DialogState, GitCapState, GitDiffState, GitFilesState, MachineAction, MachineDialogMode,
-    PaneCopyDialog, RenameKind, RenameTarget,
+    self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
+    GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
+    MachineDialogMode, PaneCopyDialog, RenameKind, RenameTarget,
 };
 use crate::git::{self, GitStatusState};
 use crate::model::{
@@ -278,9 +279,39 @@ enum DialogRequest {
     GitFiles,
     /// Git plugin `diff` — `staged`/`path` are the params issued.
     GitDiff { staged: bool, path: Option<String> },
+    /// Git plugin `log` — `skip` is the load-more offset (0 = first
+    /// page, which replaces the commit list).
+    GitLog { skip: usize },
+    /// Git plugin `compare` — args baked at issue time.
+    GitCompare,
+    /// Git plugin `remote` — the sync section's remote list.
+    GitRemote,
+    /// Git plugin `pr status`.
+    GitPrStatus,
+    /// Git plugin `pr list` — args (state/head/repo) baked at issue.
+    GitPrList,
+    /// Git plugin `pr view` — `number` is the requested PR.
+    GitPrView { number: f64 },
     /// Git mutation (`stage`/`unstage`/`commit`) — on success the
     /// status+files pair refetches (the TS `onChanged`).
     GitMutation { command: String },
+    /// Sync/forge mutation (`branch`/`upstream`/`fetch`/`push`/`pr
+    /// create`) — `slot` picks the feedback struct and the post-
+    /// mutation refetch set.
+    GitSyncMutation { slot: GitSyncSlot, command: String },
+}
+
+/// Which `GitSyncSection`/`GitPrSection` feedback a
+/// [`DialogRequest::GitSyncMutation`] resolves into — the TS keeps a
+/// separate `useGitMutation` per control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GitSyncSlot {
+    BranchCreate,
+    BranchSwitch,
+    Upstream,
+    Fetch,
+    Push,
+    PrCreate,
 }
 
 impl AppView {
@@ -363,6 +394,11 @@ impl AppView {
         {
             view.appearance = state.appearance;
             view.settings = state.settings;
+            // Issue #687: the sidebar and the docked Plugins panel
+            // restore their open flags like the TS `sidebar-open` /
+            // right-panel stores do.
+            view.sidebar_open = state.sidebar_open;
+            view.plugin_panel_open = state.plugins_panel_open;
         }
         view.rebuild_model();
         view
@@ -1197,6 +1233,26 @@ impl AppView {
             .and_then(|m| m.version.clone())
     }
 
+    /// The plugin `platforms` id this machine's OS maps to (issue
+    /// #687): the build host for `local`, the machine's reported
+    /// `MachineInfo.os` (herdr ssh-metadata) for remotes — `None` while
+    /// unknown, keeping the platform verdict undecided rather than
+    /// guessing.
+    fn host_platform(&self, machine: &str) -> Option<&'static str> {
+        if machine == LOCAL_MACHINE {
+            return Some(plugins::local_platform_id());
+        }
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        machines
+            .iter()
+            .find(|m| m.id.as_deref() == Some(machine))
+            .and_then(|m| m.os.as_deref())
+            .and_then(plugins::platform_id_for_os)
+    }
+
     /// Route one plugin-panel client frame: live hosts go through the
     /// hub's codec-guarded `send_client_frame`; fixtures record the
     /// request for tests (`FixtureData::plugin_requests`).
@@ -1229,12 +1285,14 @@ impl AppView {
     /// panel and (re)probe when the shown machine has no result yet.
     pub fn open_plugins(&mut self, cx: &mut Context<Self>) {
         self.plugin_panel_open = true;
+        self.persist_save();
         self.sync_plugins();
         cx.notify();
     }
 
     pub fn toggle_plugins(&mut self, cx: &mut Context<Self>) {
         self.plugin_panel_open = !self.plugin_panel_open;
+        self.persist_save();
         if self.plugin_panel_open {
             self.sync_plugins();
         }
@@ -1243,6 +1301,7 @@ impl AppView {
 
     pub fn close_plugins(&mut self, cx: &mut Context<Self>) {
         self.plugin_panel_open = false;
+        self.persist_save();
         cx.notify();
     }
 
@@ -1310,11 +1369,10 @@ impl AppView {
             .plugin_entries(machine)
             .into_iter()
             .find(|e| e.plugin_id == plugin_id)?;
-        let host_platform = (machine == LOCAL_MACHINE).then(|| plugins::local_platform_id());
         Some(plugins::plugin_verdict(
             &entry,
             self.machine_version(machine).as_deref(),
-            host_platform,
+            self.host_platform(machine),
         ))
     }
 
@@ -1388,6 +1446,7 @@ impl AppView {
         let prev_machine = std::mem::replace(&mut self.selected_machine, machine.clone());
         self.selected_workspace = Some(workspace_id.clone());
         self.sidebar_open = true;
+        self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
             bridge.select_workspace(&machine, &workspace_id, &prev_machine);
         }
@@ -1586,7 +1645,10 @@ impl AppView {
             .map(|c| c.machine.clone())
             .unwrap_or_else(|| self.selected_machine.clone());
         match &action.command {
-            PaletteCommand::ToggleSidebar => self.sidebar_open = !self.sidebar_open,
+            PaletteCommand::ToggleSidebar => {
+                self.sidebar_open = !self.sidebar_open;
+                self.persist_save();
+            }
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
             PaletteCommand::SetAppearance { mode } => {
@@ -1754,6 +1816,7 @@ impl AppView {
         // way (`isMacPlatform()`).
         if shortcuts::is_mac() && shortcuts::matches(&shortcuts::SHORTCUT_SIDEBAR, &ks.key, &mods) {
             self.sidebar_open = !self.sidebar_open;
+            self.persist_save();
             cx.notify();
         }
     }
@@ -1929,6 +1992,8 @@ impl AppView {
             let state = persist::UiState {
                 appearance: self.appearance,
                 settings: self.settings.clone(),
+                sidebar_open: self.sidebar_open,
+                plugins_panel_open: self.plugin_panel_open,
             };
             let _ = persist::save(path, &state);
         }
@@ -2040,7 +2105,7 @@ impl AppView {
             }
             DialogState::Machine(d) => self.submit_machine_dialog(d, window, cx),
             DialogState::PaneMessage(d) => self.submit_pane_message(d, window, cx),
-            DialogState::Git(d) => self.submit_git_commit(d, window, cx),
+            DialogState::Git(d) => self.submit_git_dialog(d, window, cx),
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -2104,10 +2169,65 @@ impl AppView {
         request: DialogRequest,
     ) {
         let id = self.next_dialog_id();
-        if let DataSource::Live(bridge) = &self.data {
-            let _ = bridge.plugin_call(machine, plugin, command, args, timeout_ms, &id);
+        match &mut self.data {
+            DataSource::Live(bridge) => {
+                // Dialog plugin calls never carry a stdin payload — the
+                // parameter exists so the full `plugin_call` form set is
+                // reachable (issue #687); `None` keeps the field off the
+                // wire entirely.
+                let _ = bridge.plugin_call(machine, plugin, command, args, None, timeout_ms, &id);
+            }
+            // Fixture mounts record the same frame shape
+            // `BridgeHost::plugin_call` emits so tests can assert the
+            // argv/timeout and answer via `inject_dialog_result`.
+            DataSource::Fixture(f) => {
+                let mut frame = serde_json::Map::new();
+                frame.insert("type".into(), serde_json::json!("plugin_call"));
+                frame.insert("id".into(), serde_json::json!(id));
+                frame.insert("machine".into(), serde_json::json!(machine));
+                frame.insert("plugin".into(), serde_json::json!(plugin));
+                frame.insert("command".into(), serde_json::json!(command));
+                if !args.is_empty() {
+                    frame.insert(
+                        "args".into(),
+                        serde_json::Value::Array(
+                            args.into_iter().map(serde_json::Value::String).collect(),
+                        ),
+                    );
+                }
+                if let Some(ms) = timeout_ms {
+                    frame.insert("timeout_ms".into(), serde_json::json!(ms));
+                }
+                f.plugin_requests.push(serde_json::Value::Object(frame));
+            }
         }
         self.dialog_pending.insert(id, request);
+    }
+
+    /// Test hook — resolve one pending dialog request the way
+    /// `poll_bridge`'s `rpc_result` drain does (fixture mounts have no
+    /// bridge). `error` mirrors the `rpc_result` `error` payload.
+    #[doc(hidden)]
+    pub fn inject_dialog_result(
+        &mut self,
+        id: &str,
+        ok: bool,
+        result: Option<serde_json::Value>,
+        error: Option<serde_json::Value>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(request) = self.dialog_pending.remove(id) else {
+            return;
+        };
+        let frame = crate::bridge_host::RpcResultFrame {
+            id: id.to_string(),
+            machine: String::new(),
+            ok,
+            result,
+            error,
+        };
+        self.handle_dialog_result(request, frame);
+        cx.notify();
     }
 
     /// Replace the open dialog — drops any pending requests of the
@@ -2566,10 +2686,11 @@ impl AppView {
 
     /* ------------------------------- git -------------------------------- */
 
-    /// `panel-git` palette row / surface open — the changes+commit
-    /// workflow of `GitSurface.tsx` as a modal. Capability, status and
-    /// files probe immediately; diff follows selection (issue #667 —
-    /// history/compare/sync/PR sections remain a documented remainder).
+    /// `panel-git` palette row / surface open — the full
+    /// `GitSurface.tsx` section set as a modal (issue #685): status +
+    /// capability probe immediately, files on capability resolve,
+    /// each remaining section lazy-loads on first activation like the
+    /// TS mount effects.
     pub fn open_git_dialog(&mut self, pane: &CanvasPane, window: &mut Window) {
         let machine = self.content_machine();
         let pane_id = pane.pane_id.clone();
@@ -2582,10 +2703,15 @@ impl AppView {
             selected_path: None,
             diff_staged: false,
             diff: GitDiffState::Idle,
+            section: GitSection::Changes,
             message: String::new(),
             allow_empty: false,
             mutation: dialogs::GitMutationFeedback::default(),
             refresh_key: 0,
+            history: dialogs::GitHistorySection::default(),
+            compare: dialogs::GitCompareSection::default(),
+            sync: GitSyncSection::default(),
+            pr: dialogs::GitPrSection::default(),
         });
         self.open_dialog(dialog, window);
         self.dialog_plugin_call(
@@ -2643,6 +2769,473 @@ impl AppView {
         );
     }
 
+    /* ------------------- #685: remaining git sections ----------------- */
+
+    /// `fetchGitLog` — `[pane] [--limit N] [--skip N]`; `skip == 0`
+    /// replaces the list, `skip > 0` appends (`Load more`).
+    fn issue_git_log(&mut self, machine: &str, pane_id: &str, limit: u32, skip: usize) {
+        let args = git::git_log_args(pane_id, limit, skip);
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "log",
+            args,
+            None,
+            DialogRequest::GitLog { skip },
+        );
+    }
+
+    /// `fetchGitCompare` — positional base/head encoding lives in
+    /// `git_compare_args`; `COMPARE_MAX_BYTES` bounds the patch.
+    fn issue_git_compare(&mut self, machine: &str, pane_id: &str, base: &str, head: &str) {
+        let args = git::git_compare_args(pane_id, base, head, Some(git::COMPARE_MAX_BYTES));
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "compare",
+            args,
+            None,
+            DialogRequest::GitCompare,
+        );
+    }
+
+    /// `gitRemote` — the sync section's remote list read.
+    fn issue_git_remote(&mut self, machine: &str, pane_id: &str) {
+        let args = git::git_remote_args(pane_id);
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "remote",
+            args,
+            None,
+            DialogRequest::GitRemote,
+        );
+    }
+
+    /// `fetchGitPrStatus` — `pr status <pane> [--repo]`.
+    fn issue_git_pr_status(&mut self, machine: &str, pane_id: &str, repo: &str) {
+        let args = git::git_pr_status_args(pane_id, repo);
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "pr",
+            args,
+            Some(git::GIT_REMOTE_TIMEOUT_MS),
+            DialogRequest::GitPrStatus,
+        );
+    }
+
+    /// `fetchGitPrList` — `pr list <pane> [--state] [--head] [--repo]`.
+    fn issue_git_pr_list(
+        &mut self,
+        machine: &str,
+        pane_id: &str,
+        filter: dialogs::GitPrListFilter,
+        head: &str,
+        repo: &str,
+    ) {
+        let args = git::git_pr_list_args(pane_id, Some(filter.as_str()), None, head, repo);
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "pr",
+            args,
+            Some(git::GIT_REMOTE_TIMEOUT_MS),
+            DialogRequest::GitPrList,
+        );
+    }
+
+    /// `fetchGitPrView` — `pr view <pane> <number> [--repo]`.
+    fn issue_git_pr_view(&mut self, machine: &str, pane_id: &str, number: f64, repo: &str) {
+        let args = git::git_pr_view_args(pane_id, number, repo);
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "pr",
+            args,
+            Some(git::GIT_REMOTE_TIMEOUT_MS),
+            DialogRequest::GitPrView { number },
+        );
+    }
+
+    /// Section switcher — sets the active `SECTIONS` entry and fires
+    /// the lazy first-load each TS section runs on mount (history
+    /// page 1, compare's implicit upstream run, the remote list, the
+    /// forge status+list pair). Capability gates mirror the TS
+    /// `supported === true` checks.
+    fn git_select_section(&mut self, section: GitSection, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.section == section {
+            return;
+        }
+        d.section = section;
+        self.dialog_field = 0;
+        self.git_lazy_load_active();
+        cx.notify();
+    }
+
+    /// Lazy first-load for the *active* section — the TS mount effects
+    /// (`supported === true` gates) shared by the section switcher and
+    /// the capability-resolve path: a section opened while the probe
+    /// is still in flight loads as soon as `cap` turns `Ready`.
+    fn git_lazy_load_active(&mut self) {
+        enum Plan {
+            Log { limit: u32 },
+            Compare,
+            Remote,
+            Pr { status: bool, list: bool },
+        }
+        let plan = {
+            let Some(DialogState::Git(d)) = &self.dialog else {
+                return;
+            };
+            match d.section {
+                GitSection::History => {
+                    if d.supports("log") == Some(true)
+                        && !d.history.loaded
+                        && !d.history.loading
+                    {
+                        Plan::Log {
+                            limit: d.history.limit,
+                        }
+                    } else {
+                        return;
+                    }
+                }
+                GitSection::Compare => {
+                    if d.supports("compare") == Some(true) && !d.compare.ran {
+                        Plan::Compare
+                    } else {
+                        return;
+                    }
+                }
+                GitSection::Sync => {
+                    // `RemoteSyncBlock` lazy-loads once `canList` resolves.
+                    if d.supports("remote") == Some(true) && !d.sync.remotes_loaded {
+                        Plan::Remote
+                    } else {
+                        return;
+                    }
+                }
+                GitSection::Prs => {
+                    if d.supports("pr") != Some(true) {
+                        return;
+                    }
+                    let status = !d.pr.status_loaded;
+                    let list = !d.pr.list_loaded;
+                    if !status && !list {
+                        return;
+                    }
+                    Plan::Pr { status, list }
+                }
+                _ => return,
+            }
+        };
+        let (machine, pane_id, pr_repo, pr_filter, pr_head, cmp_base, cmp_head) = {
+            let Some(DialogState::Git(d)) = &self.dialog else {
+                return;
+            };
+            (
+                d.machine.clone(),
+                d.pane_id.clone(),
+                d.pr.repo.clone(),
+                d.pr.list_filter,
+                d.pr.head_filter.clone(),
+                d.compare.base.clone(),
+                d.compare.head.clone(),
+            )
+        };
+        // Mark the in-flight flags under a mutable borrow.
+        if let Some(DialogState::Git(d)) = &mut self.dialog {
+            match plan {
+                Plan::Log { .. } => {
+                    d.history.loading = true;
+                    d.history.error = None;
+                }
+                Plan::Compare => {
+                    d.compare.ran = true;
+                    d.compare.state = GitCompareState::Loading;
+                }
+                Plan::Remote => {
+                    d.sync.remotes_loaded = true;
+                    d.sync.remotes = GitRemoteState::Loading;
+                }
+                Plan::Pr { status, list } => {
+                    if status {
+                        d.pr.status_loaded = true;
+                        d.pr.status = GitPrStatusState::Loading;
+                    }
+                    if list {
+                        d.pr.list_loaded = true;
+                        d.pr.list = GitPrListState::Loading;
+                    }
+                }
+            }
+        }
+        match plan {
+            Plan::Log { limit } => self.issue_git_log(&machine, &pane_id, limit, 0),
+            Plan::Compare => self.issue_git_compare(&machine, &pane_id, &cmp_base, &cmp_head),
+            Plan::Remote => self.issue_git_remote(&machine, &pane_id),
+            Plan::Pr { status, list } => {
+                if status {
+                    self.issue_git_pr_status(&machine, &pane_id, &pr_repo);
+                }
+                if list {
+                    self.issue_git_pr_list(&machine, &pane_id, pr_filter, &pr_head, &pr_repo);
+                }
+            }
+        }
+    }
+
+    /// History `limit` select — one of `LOG_LIMITS`; changing it
+    /// refetches page 1 like the TS `load` dep on `limit`.
+    fn git_history_set_limit(&mut self, limit: u32, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.section != GitSection::History || d.history.limit == limit {
+            return;
+        }
+        d.history.limit = limit;
+        d.history.commits.clear();
+        d.history.has_more = false;
+        d.history.loaded = false;
+        d.history.loading = true;
+        d.history.loading_more = false;
+        d.history.error = None;
+        let (machine, pane_id) = (d.machine.clone(), d.pane_id.clone());
+        self.issue_git_log(&machine, &pane_id, limit, 0);
+        cx.notify();
+    }
+
+    /// `Load more` — appends the next `limit`-sized page at
+    /// `skip = commits.len()`.
+    fn git_history_load_more(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        if !d.history.has_more || d.history.loading_more {
+            return;
+        }
+        let (machine, pane_id, limit, skip) = (
+            d.machine.clone(),
+            d.pane_id.clone(),
+            d.history.limit,
+            d.history.commits.len(),
+        );
+        d.history.loading_more = true;
+        d.history.error = None;
+        self.issue_git_log(&machine, &pane_id, limit, skip);
+        cx.notify();
+    }
+
+    /// `run` in CompareSection — issues `compare` with the current
+    /// base/head fields and marks `ran` (the lazy first-run gate).
+    fn git_compare_run(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        let (machine, pane_id, base, head) = (
+            d.machine.clone(),
+            d.pane_id.clone(),
+            d.compare.base.clone(),
+            d.compare.head.clone(),
+        );
+        d.compare.ran = true;
+        d.compare.state = GitCompareState::Loading;
+        self.issue_git_compare(&machine, &pane_id, &base, &head);
+        cx.notify();
+    }
+
+    /// Sync-section mutations — one `useGitMutation` per control;
+    /// `slot` selects the feedback struct. Network-facing `fetch`/
+    /// `push` carry the 120 s timeout like the TS `GIT_REMOTE_TIMEOUT_MS`.
+    fn git_sync_mutation(&mut self, slot: GitSyncSlot, command: &str, args: Vec<String>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        let feedback = match slot {
+            GitSyncSlot::BranchCreate => &mut d.sync.create_mut,
+            GitSyncSlot::BranchSwitch => &mut d.sync.switch_mut,
+            GitSyncSlot::Upstream => &mut d.sync.upstream_mut,
+            GitSyncSlot::Fetch => &mut d.sync.fetch_mut,
+            GitSyncSlot::Push => &mut d.sync.push_mut,
+            GitSyncSlot::PrCreate => &mut d.pr.create_mut,
+        };
+        if feedback.busy {
+            return;
+        }
+        feedback.busy = true;
+        feedback.error = None;
+        feedback.notice = None;
+        let (machine, pane_id) = (d.machine.clone(), d.pane_id.clone());
+        let timeout = matches!(command, "fetch" | "push" | "pr")
+            .then_some(git::GIT_REMOTE_TIMEOUT_MS);
+        self.dialog_plugin_call(
+            &machine,
+            git::GIT_PLUGIN_ID,
+            command,
+            args,
+            timeout,
+            DialogRequest::GitSyncMutation {
+                slot,
+                command: command.to_string(),
+            },
+        );
+        let _ = pane_id;
+    }
+
+    /// `gitBranchCreate`/`gitBranchSwitch` — `["branch", action, pane,
+    /// name]` (+`--switch` for create-with-switch).
+    fn git_branch_action(&mut self, action: &str, name: &str, switch_to: bool) {
+        let Some(DialogState::Git(d)) = &self.dialog else {
+            return;
+        };
+        let slot = if action == "create" {
+            GitSyncSlot::BranchCreate
+        } else {
+            GitSyncSlot::BranchSwitch
+        };
+        let args = git::git_branch_args(action, &d.pane_id, name, switch_to);
+        self.git_sync_mutation(slot, "branch", args);
+    }
+
+    /// `gitUpstream` — `["upstream", pane, ref]`.
+    fn git_upstream_set(&mut self, upstream: &str) {
+        let Some(DialogState::Git(d)) = &self.dialog else {
+            return;
+        };
+        let args = git::git_upstream_args(&d.pane_id, upstream);
+        self.git_sync_mutation(GitSyncSlot::Upstream, "upstream", args);
+    }
+
+    /// `gitFetch`/`gitPush` — remote argv builders; a push refspec
+    /// without a remote is a `usage` error surfaced in the feedback,
+    /// never sent (the TS `gitPushArgs` throw).
+    fn git_remote_action(&mut self, push: bool) {
+        let Some(DialogState::Git(d)) = &self.dialog else {
+            return;
+        };
+        let pane_id = d.pane_id.clone();
+        let result = if push {
+            git::git_push_args(
+                &pane_id,
+                &d.sync.push_remote,
+                &d.sync.refspec,
+                d.sync.set_upstream,
+                d.sync.force_with_lease,
+            )
+            .map(|args| (args, GitSyncSlot::Push, "push"))
+        } else {
+            Ok((
+                git::git_fetch_args(&pane_id, &d.sync.fetch_remote, d.sync.prune),
+                GitSyncSlot::Fetch,
+                "fetch",
+            ))
+        };
+        match result {
+            Ok((args, slot, command)) => self.git_sync_mutation(slot, command, args),
+            Err(message) => {
+                if let Some(DialogState::Git(cur)) = &mut self.dialog {
+                    cur.sync.push_mut.busy = false;
+                    cur.sync.push_mut.error = Some(message);
+                }
+            }
+        }
+    }
+
+    /// `gitPrCreate` — `pr create <pane> --title T …`; body is only
+    /// sent when non-empty (the `--body-file` alternative is not
+    /// exposed by the surface).
+    fn git_pr_create(&mut self) {
+        let Some(DialogState::Git(d)) = &self.dialog else {
+            return;
+        };
+        if !d.can_create_pr() {
+            return;
+        }
+        let (pane_id, title, body, draft, base, head, repo) = (
+            d.pane_id.clone(),
+            d.pr.create_title.trim().to_string(),
+            d.pr.create_body.clone(),
+            d.pr.create_draft,
+            d.pr.create_base.clone(),
+            d.pr.create_head.clone(),
+            d.pr.repo.clone(),
+        );
+        let args = git::git_pr_create_args(&pane_id, &title, &body, draft, &base, &head, &repo);
+        self.git_sync_mutation(GitSyncSlot::PrCreate, "pr", args);
+    }
+
+    /// PR row select — `setSelected` + `loadView`.
+    fn git_pr_select(&mut self, number: f64, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        d.pr.selected = Some(number);
+        d.pr.view = GitPrViewState::Loading;
+        let (machine, pane_id, repo) = (d.machine.clone(), d.pane_id.clone(), d.pr.repo.clone());
+        self.issue_git_pr_view(&machine, &pane_id, number, &repo);
+        cx.notify();
+    }
+
+    /// Branch-status `View` button — selects + loads the branch's PR.
+    fn git_pr_view_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        let number = match &d.pr.status {
+            GitPrStatusState::Ready(r) => r.pr.as_ref().map(|p| p.number),
+            _ => None,
+        };
+        let Some(number) = number else {
+            return;
+        };
+        self.git_pr_select(number, cx);
+    }
+
+    /// `pr status` refresh button.
+    fn git_pr_reload_status(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        let (machine, pane_id, repo) = (d.machine.clone(), d.pane_id.clone(), d.pr.repo.clone());
+        d.pr.status = GitPrStatusState::Loading;
+        self.issue_git_pr_status(&machine, &pane_id, &repo);
+        cx.notify();
+    }
+
+    /// `pr list` reload — applies the current state filter + head
+    /// filter + repo override (the TS Enter/Reload path).
+    fn git_pr_reload_list(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        let (machine, pane_id, filter, head, repo) = (
+            d.machine.clone(),
+            d.pane_id.clone(),
+            d.pr.list_filter,
+            d.pr.head_filter.clone(),
+            d.pr.repo.clone(),
+        );
+        d.pr.list = GitPrListState::Loading;
+        self.issue_git_pr_list(&machine, &pane_id, filter, &head, &repo);
+        cx.notify();
+    }
+
+    /// `remotes` reload button.
+    fn git_remote_reload(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        let (machine, pane_id) = (d.machine.clone(), d.pane_id.clone());
+        d.sync.remotes = GitRemoteState::Loading;
+        self.issue_git_remote(&machine, &pane_id);
+        cx.notify();
+    }
+
     /// Stage/unstage/commit — `mutations.run` in GitSurface: busy gate,
     /// classified error or one-line notice, then status+files refetch.
     fn git_mutation(&mut self, command: &str, args: Vec<String>) {
@@ -2670,6 +3263,24 @@ impl AppView {
             },
         );
         let _ = pane_id;
+    }
+
+    /// Footer/Enter submit — routed by the active `GitSection`:
+    /// Commit sends the message, Compare re-runs, the PRs head filter
+    /// reloads the list (TS `onKeyDown Enter → loadList`), every other
+    /// section submits through its own in-body buttons.
+    fn submit_git_dialog(
+        &mut self,
+        d: dialogs::GitDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match d.section {
+            GitSection::Commit => self.submit_git_commit(d, window, cx),
+            GitSection::Compare => self.git_compare_run(cx),
+            GitSection::Prs if self.dialog_field == 1 => self.git_pr_reload_list(cx),
+            _ => {}
+        }
     }
 
     /// `canSubmit` commit — `-m` per message line is built by
@@ -2888,7 +3499,9 @@ impl AppView {
                     }
                 }
                 // Files section loads once capability resolves
-                // (`supported === true` gate in TS).
+                // (`supported === true` gate in TS) — and so does the
+                // active section's lazy first-load (a section opened
+                // while the probe was in flight).
                 if let Some(DialogState::Git(d)) = &self.dialog {
                     if d.supports("files") == Some(true) {
                         let machine = d.machine.clone();
@@ -2896,6 +3509,7 @@ impl AppView {
                         self.issue_git_files(&machine, &pane_id);
                     }
                 }
+                self.git_lazy_load_active();
             }
             DialogRequest::GitStatus => {
                 if let Some(DialogState::Git(d)) = &mut self.dialog {
@@ -2964,6 +3578,168 @@ impl AppView {
                     }
                 }
             }
+            DialogRequest::GitLog { skip } => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    if skip == 0 {
+                        d.history.loading = false;
+                    } else {
+                        d.history.loading_more = false;
+                    }
+                    if result.ok {
+                        match result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_log_from_doc)
+                        {
+                            Some(log) => {
+                                if skip == 0 {
+                                    d.history.commits = log.commits;
+                                } else {
+                                    d.history.commits.extend(log.commits);
+                                }
+                                d.history.has_more = log.has_more;
+                                d.history.loaded = true;
+                                d.history.error = None;
+                            }
+                            None => {
+                                d.history.error = Some(
+                                    "git plugin returned an unrecognized log document"
+                                        .to_string(),
+                                );
+                                d.history.loaded = true;
+                            }
+                        }
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        d.history.error = Some(git::git_error_text(&classified));
+                        d.history.loaded = true;
+                    }
+                }
+            }
+            DialogRequest::GitCompare => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.compare.state = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_compare_from_doc)
+                            .map(GitCompareState::Ready)
+                            .unwrap_or_else(|| {
+                                GitCompareState::Error(
+                                    "git plugin returned an unrecognized compare document"
+                                        .to_string(),
+                                )
+                            })
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        GitCompareState::Error(git::git_error_text(&classified))
+                    };
+                }
+            }
+            DialogRequest::GitRemote => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.sync.remotes = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_remote_from_doc)
+                            .map(GitRemoteState::Ready)
+                            .unwrap_or_else(|| {
+                                GitRemoteState::Error(
+                                    "git plugin returned an unrecognized remote document"
+                                        .to_string(),
+                                )
+                            })
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        GitRemoteState::Error(git::git_error_text(&classified))
+                    };
+                }
+            }
+            DialogRequest::GitPrStatus => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.pr.status = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_pr_status_from_doc)
+                            .map(GitPrStatusState::Ready)
+                            .unwrap_or_else(|| {
+                                GitPrStatusState::Error(
+                                    "git plugin returned an unrecognized pr status document"
+                                        .to_string(),
+                                )
+                            })
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        GitPrStatusState::Error(git::git_error_text(&classified))
+                    };
+                }
+            }
+            DialogRequest::GitPrList => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.pr.list = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_pr_list_from_doc)
+                            .map(GitPrListState::Ready)
+                            .unwrap_or_else(|| {
+                                GitPrListState::Error(
+                                    "git plugin returned an unrecognized pr list document"
+                                        .to_string(),
+                                )
+                            })
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        GitPrListState::Error(git::git_error_text(&classified))
+                    };
+                }
+            }
+            DialogRequest::GitPrView { number } => {
+                if let Some(DialogState::Git(d)) = &mut self.dialog {
+                    d.pr.view = if result.ok {
+                        result
+                            .result
+                            .as_ref()
+                            .and_then(git::git_pr_view_from_result_doc)
+                            .map(GitPrViewState::Ready)
+                            .unwrap_or_else(|| {
+                                GitPrViewState::Error(
+                                    "git plugin returned an unrecognized pr view document"
+                                        .to_string(),
+                                )
+                            })
+                    } else {
+                        let classified = git::classify_git_error(
+                            result.error_code().unwrap_or("git_error"),
+                            &error_text,
+                        );
+                        GitPrViewState::Error(git::git_error_text(&classified))
+                    };
+                    // The render gate compares numbers like the TS
+                    // `view.pr.number === selected` check.
+                    let _ = number;
+                }
+            }
+            DialogRequest::GitSyncMutation { slot, command } => {
+                self.handle_git_sync_mutation(slot, &command, result, error_text);
+            }
             DialogRequest::GitMutation { command } => {
                 let mut refresh = false;
                 if let Some(DialogState::Git(d)) = &mut self.dialog {
@@ -3020,6 +3796,161 @@ impl AppView {
                         if files {
                             self.issue_git_files(&machine, &pane_id);
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `useGitMutation` result for the sync/forge slots — per-slot
+    /// feedback plus the `onChanged` refetch set: status+files after
+    /// every success, the remote list after fetch/push
+    /// (`afterRemoteOp`), and the `pr` read set after create.
+    /// `gh_missing`/`gh_error` keep their kind through
+    /// `classify_git_error` (`classifyForgeError` parity).
+    fn handle_git_sync_mutation(
+        &mut self,
+        slot: GitSyncSlot,
+        command: &str,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        /// Post-success refetch plan — resolved under the dialog
+        /// borrow, issued after it ends.
+        enum After {
+            /// `onChanged` only — status + files.
+            StatusFiles,
+            /// `afterRemoteOp` — status + files + the remote list.
+            RemoteOp,
+            /// Forge `afterMutation` — status + files + pr reads.
+            PrCreate { selected: Option<f64> },
+        }
+        let mut after = After::StatusFiles;
+        if let Some(DialogState::Git(d)) = &mut self.dialog {
+            // Hoisted so the notice closures below capture Copy values,
+            // not `d` (which `feedback` already borrows mutably).
+            let switch_after = d.sync.switch_after_create;
+            let selected_pr = d.pr.selected;
+            let feedback = match slot {
+                GitSyncSlot::BranchCreate => &mut d.sync.create_mut,
+                GitSyncSlot::BranchSwitch => &mut d.sync.switch_mut,
+                GitSyncSlot::Upstream => &mut d.sync.upstream_mut,
+                GitSyncSlot::Fetch => &mut d.sync.fetch_mut,
+                GitSyncSlot::Push => &mut d.sync.push_mut,
+                GitSyncSlot::PrCreate => &mut d.pr.create_mut,
+            };
+            feedback.busy = false;
+            if result.ok {
+                let doc = result.result.as_ref();
+                // Malformed mutation docs reject like the TS
+                // `baseOrThrow`/`prBadOutput` path — never a fake
+                // success notice.
+                let notice = match (slot, command) {
+                    (GitSyncSlot::BranchCreate, "branch") => doc
+                        .and_then(|v| git::git_branch_from_doc(v, "create"))
+                        .map(|r| {
+                            if switch_after {
+                                format!("created {} (switched)", r.name)
+                            } else {
+                                format!("created {}", r.name)
+                            }
+                        }),
+                    (GitSyncSlot::BranchSwitch, "branch") => doc
+                        .and_then(|v| git::git_branch_from_doc(v, "switch"))
+                        .map(|r| format!("switched to {}", r.name)),
+                    (GitSyncSlot::Upstream, "upstream") => doc
+                        .and_then(git::git_upstream_from_doc)
+                        .map(|r| format!("upstream set to {}", r.upstream)),
+                    (GitSyncSlot::Fetch, "fetch") => doc
+                        .and_then(git::git_fetch_from_doc)
+                        .map(|_| "fetch completed".to_string()),
+                    (GitSyncSlot::Push, "push") => doc
+                        .and_then(git::git_push_from_doc)
+                        .map(|_| "push completed".to_string()),
+                    (GitSyncSlot::PrCreate, "pr") => doc
+                        .and_then(git::git_pr_create_from_doc)
+                        .map(|r| match r.number {
+                            Some(n) => format!("created #{n} {}", r.url),
+                            None => format!("created {}", r.url),
+                        }),
+                    _ => None,
+                };
+                match notice {
+                    Some(notice) => {
+                        feedback.notice = Some(notice);
+                        feedback.error = None;
+                        // Success side-effects on the form: the TS clears
+                        // the submitted fields.
+                        match slot {
+                            GitSyncSlot::BranchCreate => d.sync.create_name.clear(),
+                            GitSyncSlot::BranchSwitch => d.sync.switch_name.clear(),
+                            GitSyncSlot::Upstream => d.sync.upstream_ref.clear(),
+                            GitSyncSlot::PrCreate => {
+                                d.pr.create_title.clear();
+                                d.pr.create_body.clear();
+                                d.pr.create_base.clear();
+                                d.pr.create_head.clear();
+                                d.pr.create_draft = false;
+                            }
+                            _ => {}
+                        }
+                        after = match slot {
+                            GitSyncSlot::Fetch | GitSyncSlot::Push => After::RemoteOp,
+                            GitSyncSlot::PrCreate => After::PrCreate {
+                                selected: selected_pr,
+                            },
+                            _ => After::StatusFiles,
+                        };
+                    }
+                    None => {
+                        let classified = git::classify_git_error(
+                            "plugin_bad_output",
+                            "git plugin returned an unrecognized mutation document",
+                        );
+                        feedback.error = Some(git::git_error_text(&classified));
+                    }
+                }
+            } else {
+                let classified = git::classify_git_error(
+                    result.error_code().unwrap_or("git_error"),
+                    &error_text,
+                );
+                feedback.error = Some(git::git_error_text(&classified));
+            }
+        }
+        let (machine, pane_id, files, can_remote, can_pr, pr_repo, pr_filter, pr_head) = {
+            let Some(DialogState::Git(d)) = &self.dialog else {
+                return;
+            };
+            (
+                d.machine.clone(),
+                d.pane_id.clone(),
+                d.supports("files") == Some(true),
+                d.supports("remote") == Some(true),
+                d.supports("pr") == Some(true),
+                d.pr.repo.clone(),
+                d.pr.list_filter,
+                d.pr.head_filter.clone(),
+            )
+        };
+        self.issue_git_status(&machine, &pane_id);
+        if files {
+            self.issue_git_files(&machine, &pane_id);
+        }
+        match after {
+            After::StatusFiles => {}
+            After::RemoteOp => {
+                // `afterRemoteOp` reloads the list when `canList`.
+                if can_remote {
+                    self.issue_git_remote(&machine, &pane_id);
+                }
+            }
+            After::PrCreate { selected } => {
+                if can_pr {
+                    self.issue_git_pr_status(&machine, &pane_id, &pr_repo);
+                    self.issue_git_pr_list(&machine, &pane_id, pr_filter, &pr_head, &pr_repo);
+                    if let Some(number) = selected {
+                        self.issue_git_pr_view(&machine, &pane_id, number, &pr_repo);
                     }
                 }
             }
@@ -3263,7 +4194,23 @@ impl AppView {
                     3
                 }
             }
-            Some(DialogState::Git(_)) => 1,
+            Some(DialogState::Git(d)) => match d.section {
+                // Field order mirrors the section renderers:
+                // compare base/head; sync create/switch/upstream/
+                // fetch-remote/push-remote/refspec; pr repo/head then
+                // the create form (title/body/base/head) when open.
+                GitSection::Commit => 1,
+                GitSection::Compare => 2,
+                GitSection::Sync => 6,
+                GitSection::Prs => {
+                    if d.pr.show_create {
+                        6
+                    } else {
+                        2
+                    }
+                }
+                _ => 0,
+            },
             _ => 0,
         }
     }
@@ -3294,7 +4241,33 @@ impl AppView {
                 2 => Some(&mut d.label),
                 _ => None,
             },
-            Some(DialogState::Git(d)) if idx == 0 => Some(&mut d.message),
+            Some(DialogState::Git(d)) => match d.section {
+                GitSection::Commit if idx == 0 => Some(&mut d.message),
+                GitSection::Compare => match idx {
+                    0 => Some(&mut d.compare.base),
+                    1 => Some(&mut d.compare.head),
+                    _ => None,
+                },
+                GitSection::Sync => match idx {
+                    0 => Some(&mut d.sync.create_name),
+                    1 => Some(&mut d.sync.switch_name),
+                    2 => Some(&mut d.sync.upstream_ref),
+                    3 => Some(&mut d.sync.fetch_remote),
+                    4 => Some(&mut d.sync.push_remote),
+                    5 => Some(&mut d.sync.refspec),
+                    _ => None,
+                },
+                GitSection::Prs => match idx {
+                    0 => Some(&mut d.pr.repo),
+                    1 => Some(&mut d.pr.head_filter),
+                    2 if d.pr.show_create => Some(&mut d.pr.create_title),
+                    3 if d.pr.show_create => Some(&mut d.pr.create_body),
+                    4 if d.pr.show_create => Some(&mut d.pr.create_base),
+                    5 if d.pr.show_create => Some(&mut d.pr.create_head),
+                    _ => None,
+                },
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -3363,11 +4336,18 @@ impl AppView {
             "enter" => {
                 // Multiline fields submit on ⌘/Ctrl+Enter only; plain
                 // Enter is a newline (PaneMessageDialog.tsx textarea,
-                // the git commit form).
-                let needs_chord = matches!(
-                    self.dialog,
-                    Some(DialogState::PaneMessage(_)) | Some(DialogState::Git(_))
-                );
+                // the git commit message, the PR body field). Every
+                // other git section field is single-line — plain Enter
+                // confirms like a native input.
+                let needs_chord = match &self.dialog {
+                    Some(DialogState::PaneMessage(_)) => true,
+                    Some(DialogState::Git(d)) => match d.section {
+                        GitSection::Commit => true,
+                        GitSection::Prs => d.pr.show_create && self.dialog_field == 3,
+                        _ => false,
+                    },
+                    _ => false,
+                };
                 let submit = !needs_chord || ks.modifiers.platform || ks.modifiers.control;
                 if submit {
                     self.confirm_dialog(window, cx);
@@ -3806,6 +4786,7 @@ impl AppView {
             .selector("nav.sidebar-toggle")
             .on_click(cx.listener(|view, _ev, _win, cx| {
                 view.sidebar_open = !view.sidebar_open;
+                view.persist_save();
                 cx.notify();
             }))
             .render(p, false, false),
@@ -4722,11 +5703,10 @@ impl AppView {
         entry: &PluginEntry,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let host_platform = (machine == LOCAL_MACHINE).then(|| plugins::local_platform_id());
         let verdict = plugins::plugin_verdict(
             entry,
             self.machine_version(machine).as_deref(),
-            host_platform,
+            self.host_platform(machine),
         );
         let expanded = self.plugins.is_expanded(machine, &entry.plugin_id);
         let usable = verdict.usable();
@@ -6465,13 +7445,25 @@ impl AppView {
             }
             DialogState::Git(d) => {
                 let body = self.git_body(d, p, cx);
-                let footer = dialog_footer(
-                    p,
-                    cx,
-                    "dialog.git",
-                    "Commit",
-                    |view, window, cx| view.confirm_dialog(window, cx),
-                );
+                // Primary footer action follows the active section —
+                // Commit/Compare submit, the rest close like the TS
+                // surface's implicit dismiss.
+                let footer = match d.section {
+                    GitSection::Commit | GitSection::Compare => dialog_footer(
+                        p,
+                        cx,
+                        "dialog.git",
+                        if d.section == GitSection::Commit {
+                            "Commit"
+                        } else {
+                            "Compare"
+                        },
+                        |view, window, cx| view.confirm_dialog(window, cx),
+                    ),
+                    _ => dialog_footer(p, cx, "dialog.git", "Close", |view, window, cx| {
+                        view.cancel_dialog(window, cx)
+                    }),
+                };
                 (
                     "git",
                     "Source Control".to_string(),
@@ -7405,10 +8397,26 @@ impl AppView {
         }
         body = body.child(
             div()
-                .text_size(px(11.0))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(p.muted_foreground)
-                .child("STATUS"),
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(p.muted_foreground)
+                        .child("STATUS"),
+                )
+                .child(
+                    Button::new("dialog.git.refresh", "Refresh")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector("dialog.git.refresh".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.git_refresh(cx);
+                        }))
+                        .render(p, false, false),
+                ),
         );
         match &d.status {
             GitStatusState::Loading => {
@@ -7475,6 +8483,57 @@ impl AppView {
                 );
             }
         }
+        // `ToggleGroup` section switcher — all six `SECTIONS` render;
+        // a broken status disables them and hides the section body
+        // (`sectionsDisabled`, issue #417/#480).
+        let sections_disabled = d.sections_disabled();
+        let mut tabs = div().flex().flex_wrap().gap(px(2.0));
+        for section in GitSection::ALL {
+            let active = d.section == section;
+            tabs = tabs.child(
+                Button::new(
+                    SharedString::from(format!("dialog.git.section.{}", section.id())),
+                    section.label(),
+                )
+                .variant(if active {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Xs)
+                .disabled(sections_disabled)
+                .pressed(active)
+                .selector(SharedString::from(format!(
+                    "dialog.git.section.{}",
+                    section.id()
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.git_select_section(section, cx);
+                }))
+                .render(p, false, false),
+            );
+        }
+        body = body.child(tabs);
+        if !sections_disabled {
+            match d.section {
+                GitSection::History => {
+                    body = body.child(self.git_history_section(d, p, cx));
+                }
+                GitSection::Compare => {
+                    body = body.child(self.git_compare_section(d, p, cx));
+                }
+                GitSection::Sync => {
+                    body = body.child(self.git_sync_section(d, p, cx));
+                }
+                GitSection::Prs => {
+                    body = body.child(self.git_prs_section(d, p, cx));
+                }
+                _ => {}
+            }
+        }
+        // Changes/Commit keep their original inline blocks below,
+        // gated to their section.
+        if d.section == GitSection::Changes {
         let files_supported = d.supports("files");
         if files_supported != Some(true) {
             body = body.child(
@@ -7764,7 +8823,9 @@ impl AppView {
                 }
             }
         }
-        if d.supports_mutation("commit") == Some(true) {
+        } // end Changes section
+        if d.section == GitSection::Commit {
+            if d.supports_mutation("commit") == Some(true) {
             body = body.child(
                 div()
                     .text_size(px(11.0))
@@ -7817,19 +8878,1436 @@ impl AppView {
                             }))
                             .render(p, false, false),
                         )
-                        .child(
-                            Button::new("dialog.git.refresh", "Refresh")
-                                .variant(ButtonVariant::Ghost)
-                                .size(ButtonSize::Xs)
-                                .selector("dialog.git.refresh".to_string())
-                                .on_click(cx.listener(|view, _ev, _win, cx| {
-                                    view.git_refresh(cx);
-                                }))
-                                .render(p, false, false),
-                        ),
                 );
+            } else if let Some(note) =
+                git_capability_note(d, d.supports_mutation("commit"))
+            {
+                body = body.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(note),
+                );
+            }
         }
         body.into_any_element()
+    }
+
+    /* ----------------- #685: section bodies (TS ports) ----------------- */
+
+    /// One muted note line — `SurfaceNote`/`SurfaceEmpty` text role.
+    fn git_note(&self, text: String, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(12.0))
+            .text_color(p.muted_foreground)
+            .child(text)
+            .into_any_element()
+    }
+
+    /// Labeled mono input bound to `dialog_field` index `index` — the
+    /// active field gets the ring border (dialog_field_row analogue,
+    /// compact variant for the git sections).
+    fn git_field_input(
+        &self,
+        id: &str,
+        value: &str,
+        index: usize,
+        p: &Palette,
+        placeholder: &str,
+    ) -> gpui::AnyElement {
+        div()
+            .flex_1()
+            .min_w(px(80.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(if self.dialog_field == index { p.ring } else { p.border })
+            .child(
+                Input::new(SharedString::from(id.to_string()))
+                    .value(value.to_string())
+                    .placeholder(placeholder.to_string())
+                    .render(p),
+            )
+            .into_any_element()
+    }
+
+    /// `HistorySection` — `LOG_LIMITS` segmented select, `Load more`
+    /// pagination and the commit rows (`sha7 subject author · rel`).
+    fn git_history_section(
+        &self,
+        d: &dialogs::GitDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(8.0));
+        if let Some(note) = git_capability_note(d, d.supports("log")) {
+            return el.child(self.git_note(note, p)).into_any_element();
+        }
+        let mut bar = div().flex().items_center().gap(px(4.0));
+        for limit in git::LOG_LIMITS {
+            let active = d.history.limit == limit;
+            bar = bar.child(
+                Button::new(
+                    SharedString::from(format!("dialog.git.history.limit.{limit}")),
+                    limit.to_string(),
+                )
+                .variant(if active {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Xs)
+                .pressed(active)
+                .selector(SharedString::from(format!(
+                    "dialog.git.history.limit.{limit}"
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.git_history_set_limit(limit, cx);
+                }))
+                .render(p, false, false),
+            );
+        }
+        if d.history.has_more {
+            bar = bar.child(
+                Button::new("dialog.git.history.more", "Load more")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .disabled(d.history.loading_more)
+                    .selector("dialog.git.history.more".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.git_history_load_more(cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        el = el.child(bar);
+        if let Some(error) = &d.history.error {
+            el = el.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(format!("history unavailable: {error}")),
+            );
+        } else if d.history.loading && d.history.commits.is_empty() {
+            el = el.child(self.git_note("loading history…".to_string(), p));
+        } else if d.history.loaded
+            && !d.history.loading
+            && d.history.commits.is_empty()
+        {
+            el = el.child(self.git_note("No commits".to_string(), p));
+        }
+        let mut list = div()
+            .id("dialog.git.history.list")
+            .debug_selector(|| "dialog.git.history.list".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .max_h(px(320.0))
+            .overflow_y_scroll();
+        for commit in &d.history.commits {
+            let sha: String = commit.sha.chars().take(7).collect();
+            let rel = git::relative_time(commit.author.date.as_deref());
+            let when = if rel.is_empty() {
+                String::new()
+            } else {
+                format!(" · {rel}")
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(8.0))
+                    .px(px(6.0))
+                    .py(px(4.0))
+                    .child(
+                        div()
+                            .w(px(56.0))
+                            .flex_shrink_0()
+                            .text_size(px(10.0))
+                            .font_family("Menlo")
+                            .text_color(p.muted_foreground)
+                            .child(sha),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_size(px(12.0))
+                            .child(commit.subject.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("{}{}", commit.author.name, when)),
+                    ),
+            );
+        }
+        el.child(list).into_any_element()
+    }
+
+    /// `CompareSection` — base/head inputs + Compare button, then the
+    /// range/stat/files/patch result blocks.
+    fn git_compare_section(
+        &self,
+        d: &dialogs::GitDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(8.0));
+        if let Some(note) = git_capability_note(d, d.supports("compare")) {
+            return el.child(self.git_note(note, p)).into_any_element();
+        }
+        let loading = matches!(d.compare.state, GitCompareState::Loading);
+        el = el.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(self.git_field_input(
+                    "dialog.git.compare.base",
+                    &d.compare.base,
+                    0,
+                    p,
+                    "base (default: upstream)",
+                ))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("…"),
+                )
+                .child(self.git_field_input(
+                    "dialog.git.compare.head",
+                    &d.compare.head,
+                    1,
+                    p,
+                    "head (default: HEAD)",
+                ))
+                .child(
+                    Button::new("dialog.git.compare.run", "Compare")
+                        .variant(ButtonVariant::Secondary)
+                        .size(ButtonSize::Xs)
+                        .disabled(loading)
+                        .selector("dialog.git.compare.run".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.git_compare_run(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+        );
+        match &d.compare.state {
+            GitCompareState::Idle => {}
+            GitCompareState::Loading => {
+                el = el.child(self.git_note("comparing…".to_string(), p));
+            }
+            GitCompareState::Error(error) => {
+                el = el.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!("compare unavailable: {error}")),
+                );
+            }
+            GitCompareState::Ready(result) => {
+                let base = result.base.clone().unwrap_or_else(|| "…".to_string());
+                let head = result.head.clone().unwrap_or_else(|| "…".to_string());
+                let mut meta = format!("{base}…{head}");
+                if result.ahead.is_some() || result.behind.is_some() {
+                    meta.push_str(&format!(
+                        " · {} ahead / {} behind",
+                        result.ahead.unwrap_or(0.0) as i64,
+                        result.behind.unwrap_or(0.0) as i64,
+                    ));
+                }
+                if let Some(merge_base) = &result.merge_base {
+                    let short: String = merge_base.chars().take(7).collect();
+                    meta.push_str(&format!(" · merge-base {short}"));
+                }
+                el = el.child(
+                    div()
+                        .text_size(px(11.0))
+                        .font_family("Menlo")
+                        .text_color(p.muted_foreground)
+                        .child(meta),
+                );
+                if let Some(stat) = result.stat.as_ref().filter(|s| !s.trim().is_empty()) {
+                    el = el.child(
+                        div()
+                            .id("dialog.git.compare.stat")
+                            .debug_selector(|| "dialog.git.compare.stat".to_string())
+                            .max_h(px(160.0))
+                            .overflow_y_scroll()
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(p.border)
+                            .p(px(8.0))
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .child(stat.clone()),
+                    );
+                }
+                if !result.files.is_empty() {
+                    let mut files = div()
+                        .id("dialog.git.compare.files")
+                        .debug_selector(|| "dialog.git.compare.files".to_string())
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .max_h(px(160.0))
+                        .overflow_y_scroll();
+                    for file in &result.files {
+                        let label = match &file.old_path {
+                            Some(old) => format!("{old} → {}", file.path),
+                            None => file.path.clone(),
+                        };
+                        files = files.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .px(px(6.0))
+                                .py(px(2.0))
+                                .child(
+                                    div()
+                                        .w(px(40.0))
+                                        .flex_shrink_0()
+                                        .text_size(px(10.0))
+                                        .font_family("Menlo")
+                                        .text_color(p.muted_foreground)
+                                        .child(file.status.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .text_size(px(11.0))
+                                        .font_family("Menlo")
+                                        .child(label),
+                                ),
+                        );
+                    }
+                    el = el.child(files);
+                }
+                if let Some(patch) = result.patch.as_ref().filter(|s| !s.trim().is_empty()) {
+                    if result.patch_truncated {
+                        let note = match result.patch_bytes {
+                            Some(bytes) => format!(
+                                "patch truncated at {bytes} bytes — narrow the range to see the rest"
+                            ),
+                            None => "patch truncated — narrow the range to see the rest".to_string(),
+                        };
+                        el = el.child(self.git_note(note, p));
+                    }
+                    el = el.child(
+                        div()
+                            .id("dialog.git.compare.patch")
+                            .debug_selector(|| "dialog.git.compare.patch".to_string())
+                            .max_h(px(288.0))
+                            .overflow_y_scroll()
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(p.border)
+                            .p(px(8.0))
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .child(patch.clone()),
+                    );
+                } else if result.files.is_empty() {
+                    el = el.child(self.git_note("No differences".to_string(), p));
+                }
+            }
+        }
+        el.into_any_element()
+    }
+
+    /// `SyncSection` — Branch / Upstream / Remotes blocks, each with
+    /// its own capability gate and `useGitMutation` feedback.
+    fn git_sync_section(
+        &self,
+        d: &dialogs::GitDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(12.0));
+
+        /* ---- Branch block ---- */
+        if let Some(note) = git_capability_note(d, d.supports_mutation("branch")) {
+            el = el.child(self.git_note(note, p));
+        } else {
+            let mut block = div().flex().flex_col().gap(px(6.0));
+            let mut title = div()
+                .flex()
+                .items_baseline()
+                .gap(px(6.0))
+                .child(git_block_title("Branch", p));
+            if let Some(branch) = d.current_branch() {
+                title = title.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("current: {branch}")),
+                );
+            }
+            block = block.child(title);
+            let busy = d.sync.create_mut.busy || d.sync.switch_mut.busy;
+            // create row — field 0 + switch-after toggle + Create
+            block = block.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(self.git_field_input(
+                        "dialog.git.sync.create-name",
+                        &d.sync.create_name,
+                        0,
+                        p,
+                        "new branch name",
+                    ))
+                    .child(
+                        Button::new(
+                            "dialog.git.sync.switch-after",
+                            if d.sync.switch_after_create {
+                                "switch after create: on"
+                            } else {
+                                "switch after create: off"
+                            },
+                        )
+                        .variant(if d.sync.switch_after_create {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(d.sync.switch_after_create)
+                        .selector("dialog.git.sync.switch-after".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                d.sync.switch_after_create = !d.sync.switch_after_create;
+                            }
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                    )
+                    .child(
+                        Button::new("dialog.git.sync.branch-create", "Create")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Xs)
+                            .disabled(busy || d.sync.create_name.trim().is_empty())
+                            .selector("dialog.git.sync.branch-create".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                let name = match &view.dialog {
+                                    Some(DialogState::Git(d)) => d.sync.create_name.trim().to_string(),
+                                    _ => String::new(),
+                                };
+                                let switch_to = match &view.dialog {
+                                    Some(DialogState::Git(d)) => d.sync.switch_after_create,
+                                    _ => false,
+                                };
+                                if !name.is_empty() {
+                                    view.git_branch_action("create", &name, switch_to);
+                                }
+                                cx.notify();
+                            }))
+                            .render(p, false, false),
+                    ),
+            );
+            block = block.child(git_feedback_lines(&d.sync.create_mut, p));
+            // switch row — field 1 + Switch
+            block = block.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(self.git_field_input(
+                        "dialog.git.sync.switch-name",
+                        &d.sync.switch_name,
+                        1,
+                        p,
+                        "branch to switch to",
+                    ))
+                    .child(
+                        Button::new("dialog.git.sync.branch-switch", "Switch")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Xs)
+                            .disabled(busy || d.sync.switch_name.trim().is_empty())
+                            .selector("dialog.git.sync.branch-switch".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                let name = match &view.dialog {
+                                    Some(DialogState::Git(d)) => d.sync.switch_name.trim().to_string(),
+                                    _ => String::new(),
+                                };
+                                if !name.is_empty() {
+                                    view.git_branch_action("switch", &name, false);
+                                }
+                                cx.notify();
+                            }))
+                            .render(p, false, false),
+                    ),
+            );
+            block = block.child(git_feedback_lines(&d.sync.switch_mut, p));
+            el = el.child(block);
+        }
+
+        /* ---- Upstream block ---- */
+        if let Some(note) = git_capability_note(d, d.supports_mutation("upstream")) {
+            el = el.child(self.git_note(note, p));
+        } else {
+            let mut block = div().flex().flex_col().gap(px(6.0));
+            let mut title = div()
+                .flex()
+                .items_baseline()
+                .gap(px(6.0))
+                .child(git_block_title("Upstream", p));
+            if let Some(upstream) = d.current_upstream() {
+                title = title.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("current: {upstream}")),
+                );
+            }
+            block = block.child(title);
+            block = block.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(self.git_field_input(
+                        "dialog.git.sync.upstream",
+                        &d.sync.upstream_ref,
+                        2,
+                        p,
+                        "e.g. origin/main",
+                    ))
+                    .child(
+                        Button::new("dialog.git.sync.upstream-set", "Set upstream")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Xs)
+                            .disabled(d.sync.upstream_mut.busy || d.sync.upstream_ref.trim().is_empty())
+                            .selector("dialog.git.sync.upstream-set".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                let upstream = match &view.dialog {
+                                    Some(DialogState::Git(d)) => d.sync.upstream_ref.trim().to_string(),
+                                    _ => String::new(),
+                                };
+                                if !upstream.is_empty() {
+                                    view.git_upstream_set(&upstream);
+                                }
+                                cx.notify();
+                            }))
+                            .render(p, false, false),
+                    ),
+            );
+            block = block.child(git_feedback_lines(&d.sync.upstream_mut, p));
+            el = el.child(block);
+        }
+
+        /* ---- Remotes block ---- */
+        let remote_read = d.supports("remote");
+        let fetch_mut = d.supports_mutation("fetch");
+        let push_mut = d.supports_mutation("push");
+        let remotes_supported = if remote_read == Some(true)
+            || fetch_mut == Some(true)
+            || push_mut == Some(true)
+        {
+            Some(true)
+        } else if remote_read.is_none() || fetch_mut.is_none() || push_mut.is_none() {
+            None
+        } else {
+            Some(false)
+        };
+        if let Some(note) = git_capability_note(d, remotes_supported) {
+            el = el.child(self.git_note(note, p));
+        } else {
+            let can_list = remote_read == Some(true);
+            let can_fetch = fetch_mut == Some(true);
+            let can_push = push_mut == Some(true);
+            let mut block = div().flex().flex_col().gap(px(8.0));
+            let mut title = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(git_block_title("Remotes", p));
+            if can_list {
+                title = title.child(
+                    Button::new("dialog.git.sync.remotes-reload", "Reload")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .disabled(matches!(d.sync.remotes, GitRemoteState::Loading))
+                        .selector("dialog.git.sync.remotes-reload".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.git_remote_reload(cx);
+                        }))
+                        .render(p, false, false),
+                );
+            }
+            block = block.child(title);
+            if can_list {
+                match &d.sync.remotes {
+                    GitRemoteState::Idle => {}
+                    GitRemoteState::Loading => {
+                        block = block.child(self.git_note("loading remotes…".to_string(), p));
+                    }
+                    GitRemoteState::Error(error) => {
+                        block = block.child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.destructive)
+                                .child(format!("remotes unavailable: {error}")),
+                        );
+                    }
+                    GitRemoteState::Ready(remotes) => {
+                        if remotes.remotes.is_empty() {
+                            block = block.child(self.git_note("No remotes configured".to_string(), p));
+                        } else {
+                            let mut list = div()
+                                .id("dialog.git.sync.remotes")
+                                .debug_selector(|| "dialog.git.sync.remotes".to_string())
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .max_h(px(128.0))
+                                .overflow_y_scroll();
+                            for remote in &remotes.remotes {
+                                list = list.child(
+                                    div()
+                                        .flex()
+                                        .items_baseline()
+                                        .gap(px(8.0))
+                                        .px(px(6.0))
+                                        .py(px(2.0))
+                                        .child(
+                                            div()
+                                                .text_size(px(11.0))
+                                                .font_family("Menlo")
+                                                .font_weight(gpui::FontWeight::MEDIUM)
+                                                .child(remote.name.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .text_size(px(11.0))
+                                                .font_family("Menlo")
+                                                .text_color(p.muted_foreground)
+                                                .child(remote.url.clone()),
+                                        )
+                                        .when(remote.push_url != remote.url, |el| {
+                                            el.child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w(px(0.0))
+                                                    .text_size(px(10.0))
+                                                    .font_family("Menlo")
+                                                    .text_color(p.muted_foreground)
+                                                    .child(format!("push: {}", remote.push_url)),
+                                            )
+                                        }),
+                                );
+                            }
+                            block = block.child(list);
+                        }
+                    }
+                }
+            }
+            if can_fetch {
+                block = block.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(self.git_field_input(
+                                    "dialog.git.sync.fetch-remote",
+                                    &d.sync.fetch_remote,
+                                    3,
+                                    p,
+                                    "remote (default)",
+                                ))
+                                .child(
+                                    Button::new(
+                                        "dialog.git.sync.prune",
+                                        if d.sync.prune { "prune: on" } else { "prune: off" },
+                                    )
+                                    .variant(if d.sync.prune {
+                                        ButtonVariant::Secondary
+                                    } else {
+                                        ButtonVariant::Outline
+                                    })
+                                    .size(ButtonSize::Xs)
+                                    .pressed(d.sync.prune)
+                                    .selector("dialog.git.sync.prune".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                            d.sync.prune = !d.sync.prune;
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .render(p, false, false),
+                                )
+                                .child(
+                                    Button::new("dialog.git.sync.fetch", "Fetch")
+                                        .variant(ButtonVariant::Secondary)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(d.sync.fetch_mut.busy)
+                                        .selector("dialog.git.sync.fetch".to_string())
+                                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                                            view.git_remote_action(false);
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                ),
+                        )
+                        .child(git_feedback_lines(&d.sync.fetch_mut, p)),
+                );
+            }
+            if can_push {
+                block = block.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(self.git_field_input(
+                                    "dialog.git.sync.push-remote",
+                                    &d.sync.push_remote,
+                                    4,
+                                    p,
+                                    "remote (default)",
+                                ))
+                                .child(self.git_field_input(
+                                    "dialog.git.sync.refspec",
+                                    &d.sync.refspec,
+                                    5,
+                                    p,
+                                    "refspec (optional)",
+                                ))
+                                .child(
+                                    Button::new("dialog.git.sync.push", "Push")
+                                        .variant(ButtonVariant::Secondary)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(d.sync.push_mut.busy)
+                                        .selector("dialog.git.sync.push".to_string())
+                                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                                            view.git_remote_action(true);
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(12.0))
+                                .child(
+                                    Button::new(
+                                        "dialog.git.sync.set-upstream",
+                                        if d.sync.set_upstream {
+                                            "set upstream: on"
+                                        } else {
+                                            "set upstream: off"
+                                        },
+                                    )
+                                    .variant(if d.sync.set_upstream {
+                                        ButtonVariant::Secondary
+                                    } else {
+                                        ButtonVariant::Outline
+                                    })
+                                    .size(ButtonSize::Xs)
+                                    .pressed(d.sync.set_upstream)
+                                    .selector("dialog.git.sync.set-upstream".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                            d.sync.set_upstream = !d.sync.set_upstream;
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .render(p, false, false),
+                                )
+                                .child(
+                                    Button::new(
+                                        "dialog.git.sync.force-lease",
+                                        if d.sync.force_with_lease {
+                                            "force with lease: on"
+                                        } else {
+                                            "force with lease: off"
+                                        },
+                                    )
+                                    .variant(if d.sync.force_with_lease {
+                                        ButtonVariant::Secondary
+                                    } else {
+                                        ButtonVariant::Outline
+                                    })
+                                    .size(ButtonSize::Xs)
+                                    .pressed(d.sync.force_with_lease)
+                                    .selector("dialog.git.sync.force-lease".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                            d.sync.force_with_lease = !d.sync.force_with_lease;
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .render(p, false, false),
+                                ),
+                        )
+                        .child(git_feedback_lines(&d.sync.push_mut, p)),
+                );
+            }
+            el = el.child(block);
+        }
+        el.into_any_element()
+    }
+
+    /// `ForgeSection` — branch status, PR list (+filters), the
+    /// collapsible create form and the selected PR detail. Reads gate
+    /// on `commands.pr`, create on `mutation_commands.pr`.
+    fn git_prs_section(
+        &self,
+        d: &dialogs::GitDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(12.0));
+        if let Some(note) = git_capability_note(d, d.supports("pr")) {
+            return el.child(self.git_note(note, p)).into_any_element();
+        }
+
+        /* ---- Current branch ---- */
+        let mut status_block = div().flex().flex_col().gap(px(6.0));
+        let mut status_title = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(git_block_title("Current branch", p));
+        status_title = status_title.child(
+            Button::new("dialog.git.pr.status-reload", "Reload")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(matches!(d.pr.status, GitPrStatusState::Loading))
+                .selector("dialog.git.pr.status-reload".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.git_pr_reload_status(cx);
+                }))
+                .render(p, false, false),
+        );
+        status_block = status_block.child(status_title);
+        match &d.pr.status {
+            GitPrStatusState::Idle => {}
+            GitPrStatusState::Loading => {
+                status_block =
+                    status_block.child(self.git_note("loading branch status…".to_string(), p));
+            }
+            GitPrStatusState::Error(error) => {
+                status_block = status_block.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!("status unavailable: {error}")),
+                );
+            }
+            GitPrStatusState::Ready(status) => {
+                let mut row = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_family("Menlo")
+                            .child(status.branch.clone()),
+                    );
+                if status.detached {
+                    row = row.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child("detached"),
+                    );
+                }
+                if let Some(repo) = status.base.repo.as_ref() {
+                    row = row.child(
+                        div()
+                            .text_size(px(10.0))
+                            .font_family("Menlo")
+                            .text_color(p.muted_foreground)
+                            .child(repo.clone()),
+                    );
+                }
+                status_block = status_block.child(row);
+                match &status.pr {
+                    Some(pr) => {
+                        let mut pr_row = div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_family("Menlo")
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("#{}", pr.number)),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .text_size(px(12.0))
+                                    .child(pr.title.clone()),
+                            );
+                        pr_row = pr_row.child(self.git_pr_badges(&pr.state, pr.is_draft, p));
+                        pr_row = pr_row.child(
+                            Button::new("dialog.git.pr.view-branch", "View")
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Xs)
+                                .selector("dialog.git.pr.view-branch".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.git_pr_view_branch(cx);
+                                }))
+                                .render(p, false, false),
+                        );
+                        status_block = status_block.child(pr_row);
+                    }
+                    None => {
+                        status_block = status_block
+                            .child(self.git_note("no open PR for this branch".to_string(), p));
+                    }
+                }
+            }
+        }
+        el = el.child(status_block);
+
+        /* ---- Pull requests ---- */
+        let mut list_block = div().flex().flex_col().gap(px(6.0));
+        let mut list_title = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(git_block_title("Pull requests", p));
+        list_title = list_title.child(
+            Button::new("dialog.git.pr.list-reload", "Reload")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(matches!(d.pr.list, GitPrListState::Loading))
+                .selector("dialog.git.pr.list-reload".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.git_pr_reload_list(cx);
+                }))
+                .render(p, false, false),
+        );
+        list_block = list_block.child(list_title);
+        // state filter segmented control
+        let mut filters = div().flex().items_center().gap(px(4.0));
+        for filter in dialogs::GitPrListFilter::ALL {
+            let active = d.pr.list_filter == filter;
+            filters = filters.child(
+                Button::new(
+                    SharedString::from(format!("dialog.git.pr.filter.{}", filter.as_str())),
+                    filter.label(),
+                )
+                .variant(if active {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Xs)
+                .pressed(active)
+                .selector(SharedString::from(format!(
+                    "dialog.git.pr.filter.{}",
+                    filter.as_str()
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.git_pr_set_filter(filter, cx);
+                }))
+                .render(p, false, false),
+            );
+        }
+        list_block = list_block.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(filters)
+                .child(self.git_field_input(
+                    "dialog.git.pr.head-filter",
+                    &d.pr.head_filter,
+                    1,
+                    p,
+                    "head branch (optional)",
+                )),
+        );
+        list_block = list_block.child(self.git_field_input(
+            "dialog.git.pr.repo",
+            &d.pr.repo,
+            0,
+            p,
+            "repo override owner/name (optional)",
+        ));
+        match &d.pr.list {
+            GitPrListState::Idle => {}
+            GitPrListState::Loading => {
+                list_block =
+                    list_block.child(self.git_note("loading pull requests…".to_string(), p));
+            }
+            GitPrListState::Error(error) => {
+                list_block = list_block.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!("list unavailable: {error}")),
+                );
+            }
+            GitPrListState::Ready(list) => {
+                if list.prs.is_empty() {
+                    list_block =
+                        list_block.child(self.git_note("No pull requests".to_string(), p));
+                } else {
+                    let mut rows = div()
+                        .id("dialog.git.pr.list")
+                        .debug_selector(|| "dialog.git.pr.list".to_string())
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .max_h(px(224.0))
+                        .overflow_y_scroll();
+                    for pr in &list.prs {
+                        let selected = d.pr.selected == Some(pr.number);
+                        let number = pr.number;
+                        rows = rows.child(
+                            div()
+                                .id(SharedString::from(format!(
+                                    "dialog.git.pr.row.{number}"
+                                )))
+                                .debug_selector({
+                                    let n = number;
+                                    move || format!("dialog.git.pr.row.{n}")
+                                })
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .px(px(6.0))
+                                .py(px(4.0))
+                                .rounded(px(6.0))
+                                .cursor_pointer()
+                                .when(selected, |el| el.bg(p.accent))
+                                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                    view.git_pr_select(number, cx);
+                                }))
+                                .child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .font_family("Menlo")
+                                        .text_color(p.muted_foreground)
+                                        .child(format!("#{number}")),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .text_size(px(12.0))
+                                        .child(pr.title.clone()),
+                                )
+                                .child(self.git_pr_badges(&pr.state, pr.is_draft, p))
+                                .child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .font_family("Menlo")
+                                        .text_color(p.muted_foreground)
+                                        .child(format!(
+                                            "{}→{}",
+                                            pr.head_ref_name, pr.base_ref_name
+                                        )),
+                                ),
+                        );
+                    }
+                    list_block = list_block.child(rows);
+                }
+            }
+        }
+        el = el.child(list_block);
+
+        /* ---- New pull request ---- */
+        match d.supports_mutation("pr") {
+            Some(true) => {
+                let mut create_block = div().flex().flex_col().gap(px(6.0));
+                let mut create_title = div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(git_block_title("New pull request", p));
+                create_title = create_title.child(
+                    Button::new("dialog.git.pr.create-toggle", "Toggle form")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector("dialog.git.pr.create-toggle".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                d.pr.show_create = !d.pr.show_create;
+                            }
+                            cx.notify();
+                        }))
+                        .render(p, false, false),
+                );
+                create_block = create_block.child(create_title);
+                if d.pr.show_create {
+                    create_block = create_block
+                        .child(
+                            div()
+                                .rounded(px(6.0))
+                                .border_1()
+                                .border_color(if self.dialog_field == 2 {
+                                    p.ring
+                                } else {
+                                    p.border
+                                })
+                                .child(
+                                    Input::new("dialog.git.pr.create-title")
+                                        .value(d.pr.create_title.clone())
+                                        .placeholder("Title (required)".to_string())
+                                        .render(p),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .rounded(px(6.0))
+                                .border_1()
+                                .border_color(if self.dialog_field == 3 {
+                                    p.ring
+                                } else {
+                                    p.border
+                                })
+                                .child(
+                                    Input::new("dialog.git.pr.create-body")
+                                        .value(d.pr.create_body.clone())
+                                        .placeholder("Body (optional)".to_string())
+                                        .render(p),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(self.git_field_input(
+                                    "dialog.git.pr.create-base",
+                                    &d.pr.create_base,
+                                    4,
+                                    p,
+                                    "base branch",
+                                ))
+                                .child(self.git_field_input(
+                                    "dialog.git.pr.create-head",
+                                    &d.pr.create_head,
+                                    5,
+                                    p,
+                                    "head branch",
+                                ))
+                                .child(
+                                    Button::new(
+                                        "dialog.git.pr.create-draft",
+                                        if d.pr.create_draft {
+                                            "draft: on"
+                                        } else {
+                                            "draft: off"
+                                        },
+                                    )
+                                    .variant(if d.pr.create_draft {
+                                        ButtonVariant::Secondary
+                                    } else {
+                                        ButtonVariant::Outline
+                                    })
+                                    .size(ButtonSize::Xs)
+                                    .pressed(d.pr.create_draft)
+                                    .selector("dialog.git.pr.create-draft".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        if let Some(DialogState::Git(d)) = &mut view.dialog {
+                                            d.pr.create_draft = !d.pr.create_draft;
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .render(p, false, false),
+                                )
+                                .child(
+                                    Button::new("dialog.git.pr.create", "Create PR")
+                                        .variant(ButtonVariant::Secondary)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(!d.can_create_pr())
+                                        .selector("dialog.git.pr.create".to_string())
+                                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                                            view.git_pr_create();
+                                            cx.notify();
+                                        }))
+                                        .render(p, false, false),
+                                ),
+                        )
+                        .child(git_feedback_lines(&d.pr.create_mut, p));
+                }
+                el = el.child(create_block);
+            }
+            None => {}
+            Some(false) => {
+                el = el.child(self.git_note(
+                    "not supported by this plugin version (pr create)".to_string(),
+                    p,
+                ));
+            }
+        }
+
+        /* ---- Selected PR detail ---- */
+        let mut detail_block = div().flex().flex_col().gap(px(6.0));
+        let detail_title = match d.pr.selected {
+            Some(number) => format!("PR #{number}"),
+            None => "Pull request".to_string(),
+        };
+        detail_block = detail_block.child(git_block_title(&detail_title, p));
+        match d.pr.selected {
+            None => {
+                detail_block = detail_block
+                    .child(self.git_note("Select a pull request to view it".to_string(), p));
+            }
+            Some(_) => match &d.pr.view {
+                GitPrViewState::Idle | GitPrViewState::Loading => {
+                    detail_block = detail_block
+                        .child(self.git_note("loading pull request…".to_string(), p));
+                }
+                GitPrViewState::Error(error) => {
+                    detail_block = detail_block.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.destructive)
+                            .child(format!("view unavailable: {error}")),
+                    );
+                }
+                GitPrViewState::Ready(view) => {
+                    let matches_selection = d.pr.selected == Some(view.pr.number);
+                    if matches_selection {
+                        detail_block = self.git_pr_detail(&view.pr, p, detail_block);
+                    }
+                }
+            },
+        }
+        el = el.child(detail_block);
+        el.into_any_element()
+    }
+
+    /// `prBadge` — draft + state chips as muted text badges.
+    fn git_pr_badges(
+        &self,
+        state: &str,
+        is_draft: bool,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().items_center().gap(px(4.0));
+        if is_draft {
+            el = el.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("draft"),
+            );
+        }
+        if !state.is_empty() {
+            el = el.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(state.to_lowercase()),
+            );
+        }
+        el.into_any_element()
+    }
+
+    /// `PrViewDetail` — number/title/badges, meta line, url, body,
+    /// checks and reviews for the selected PR.
+    fn git_pr_detail(
+        &self,
+        pr: &git::GitPrView,
+        p: &Palette,
+        mut block: gpui::Div,
+    ) -> gpui::Div {
+        block = block.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_family("Menlo")
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child(format!("#{}", pr.number)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_size(px(12.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child(pr.title.clone()),
+                )
+                .child(self.git_pr_badges(&pr.state, pr.is_draft, p)),
+        );
+
+        let mut meta_parts: Vec<String> = Vec::new();
+        if let Some(login) = pr.author.login.as_ref() {
+            meta_parts.push(format!("@{login}"));
+        }
+        meta_parts.push(format!("{} → {}", pr.head_ref_name, pr.base_ref_name));
+        if pr.additions.is_some() || pr.deletions.is_some() {
+            let mut stats = format!(
+                "+{} −{}",
+                pr.additions.unwrap_or(0.0) as i64,
+                pr.deletions.unwrap_or(0.0) as i64
+            );
+            if let Some(files) = pr.changed_files {
+                stats.push_str(&format!(" · {} files", files as i64));
+            }
+            meta_parts.push(stats);
+        }
+        if let Some(mergeable) = &pr.mergeable {
+            meta_parts.push(format!("mergeable: {mergeable}"));
+        }
+        if let Some(status) = &pr.merge_state_status {
+            meta_parts.push(status.clone());
+        }
+        if let Some(decision) = &pr.review_decision {
+            meta_parts.push(format!("review: {decision}"));
+        }
+        block = block.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(12.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(meta_parts.join("  ")),
+        );
+        if !pr.url.is_empty() {
+            block = block.child(
+                div()
+                    .text_size(px(10.0))
+                    .font_family("Menlo")
+                    .text_color(p.muted_foreground)
+                    .child(pr.url.clone()),
+            );
+        }
+        if !pr.body.trim().is_empty() {
+            block = block.child(
+                div()
+                    .id("dialog.git.pr.body")
+                    .debug_selector(|| "dialog.git.pr.body".to_string())
+                    .max_h(px(192.0))
+                    .overflow_y_scroll()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border)
+                    .p(px(8.0))
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .child(pr.body.clone()),
+            );
+        }
+        if pr.body_truncated {
+            block = block.child(self.git_note("body truncated at 8000 chars".to_string(), p));
+        }
+        if !pr.checks.is_empty() || pr.checks_truncated {
+            block = block.child(git_block_title("Checks", p));
+            if pr.checks_truncated {
+                block = block.child(self.git_note("check list truncated".to_string(), p));
+            }
+            let mut checks = div().flex().flex_col().gap(px(2.0));
+            for check in &pr.checks {
+                checks = checks.child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(6.0))
+                        .px(px(4.0))
+                        .text_size(px(10.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .child(check.name.clone().unwrap_or_else(|| "check".to_string())),
+                        )
+                        .child(
+                            div()
+                                .text_color(p.muted_foreground)
+                                .child(
+                                    check
+                                        .conclusion
+                                        .clone()
+                                        .or_else(|| check.status.clone())
+                                        .unwrap_or_default(),
+                                ),
+                        ),
+                );
+            }
+            block = block.child(checks);
+        }
+        if !pr.reviews.is_empty() {
+            block = block.child(git_block_title("Reviews", p));
+            let mut reviews = div().flex().flex_col().gap(px(2.0));
+            for review in &pr.reviews {
+                reviews = reviews.child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(6.0))
+                        .px(px(4.0))
+                        .text_size(px(10.0))
+                        .child(
+                            div()
+                                .child(review.author.clone().unwrap_or_else(|| "unknown".to_string())),
+                        )
+                        .child(
+                            div()
+                                .text_color(p.muted_foreground)
+                                .child(review.state.clone().unwrap_or_default()),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .text_color(p.muted_foreground)
+                                .child(git::relative_time(review.submitted_at.as_deref())),
+                        ),
+                );
+            }
+            block = block.child(reviews);
+        }
+        block
+    }
+
+    /// `pr list` state-filter change — applies immediately like the
+    /// TS `loadList` dep on `listState`.
+    fn git_pr_set_filter(&mut self, filter: dialogs::GitPrListFilter, cx: &mut Context<Self>) {
+        let Some(DialogState::Git(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.section != GitSection::Prs || d.pr.list_filter == filter {
+            return;
+        }
+        d.pr.list_filter = filter;
+        d.pr.list = GitPrListState::Loading;
+        let (machine, pane_id, head, repo) = (
+            d.machine.clone(),
+            d.pane_id.clone(),
+            d.pr.head_filter.clone(),
+            d.pr.repo.clone(),
+        );
+        self.issue_git_pr_list(&machine, &pane_id, filter, &head, &repo);
+        cx.notify();
     }
 
     /* ------------------- dialog action helpers (#667) ------------------ */
@@ -7866,8 +10344,19 @@ impl AppView {
         cx.notify();
     }
 
-    /// Manual refresh — status + files refetch (`refreshKey` bump).
+    /// Manual refresh — the TS `refreshKey` bump: status + files
+    /// always, plus the active section's reload effect (history page
+    /// 1, compare re-run while `ran`, the `pr` status+list pair).
+    /// Sync ignores `refreshKey` in TS (`RemoteSyncBlock` reloads only
+    /// via its own button/`afterRemoteOp`).
     fn git_refresh(&mut self, cx: &mut Context<Self>) {
+        enum SectionReload {
+            None,
+            Log { limit: u32 },
+            Compare,
+            Pr,
+        }
+        let mut reload = SectionReload::None;
         let targets = match &mut self.dialog {
             Some(DialogState::Git(d)) => {
                 d.refresh_key += 1;
@@ -7875,18 +10364,54 @@ impl AppView {
                 if matches!(d.files, GitFilesState::Ready(_)) {
                     d.files = GitFilesState::Loading;
                 }
+                reload = match d.section {
+                    GitSection::History
+                        if d.supports("log") == Some(true) && d.history.loaded =>
+                    {
+                        d.history.loading = true;
+                        d.history.error = None;
+                        SectionReload::Log {
+                            limit: d.history.limit,
+                        }
+                    }
+                    GitSection::Compare
+                        if d.supports("compare") == Some(true) && d.compare.ran =>
+                    {
+                        SectionReload::Compare
+                    }
+                    GitSection::Prs if d.supports("pr") == Some(true) => {
+                        d.pr.status = GitPrStatusState::Loading;
+                        d.pr.list = GitPrListState::Loading;
+                        SectionReload::Pr
+                    }
+                    _ => SectionReload::None,
+                };
                 Some((
                     d.machine.clone(),
                     d.pane_id.clone(),
                     d.supports("files") == Some(true),
+                    d.pr.repo.clone(),
+                    d.pr.list_filter,
+                    d.pr.head_filter.clone(),
                 ))
             }
             _ => None,
         };
-        if let Some((machine, pane_id, files)) = targets {
+        if let Some((machine, pane_id, files, pr_repo, pr_filter, pr_head)) = targets {
             self.issue_git_status(&machine, &pane_id);
             if files {
                 self.issue_git_files(&machine, &pane_id);
+            }
+            match reload {
+                SectionReload::None => {}
+                SectionReload::Log { limit } => {
+                    self.issue_git_log(&machine, &pane_id, limit, 0)
+                }
+                SectionReload::Compare => self.git_compare_run(cx),
+                SectionReload::Pr => {
+                    self.issue_git_pr_status(&machine, &pane_id, &pr_repo);
+                    self.issue_git_pr_list(&machine, &pane_id, pr_filter, &pr_head, &pr_repo);
+                }
             }
         }
         cx.notify();
@@ -7945,6 +10470,57 @@ impl AppView {
             DialogRequest::WorktreesRemove,
         );
     }
+}
+
+/// `CapabilityGate` text for one git section command — `None` when
+/// the probe resolved and the command is advertised; otherwise the
+/// honest reason (probe failed / still probing / not advertised).
+fn git_capability_note(d: &dialogs::GitDialog, supported: Option<bool>) -> Option<String> {
+    if supported == Some(true) {
+        return None;
+    }
+    Some(match &d.cap {
+        GitCapState::Failed => "git plugin unavailable".to_string(),
+        GitCapState::Probing => "checking plugin capabilities…".to_string(),
+        GitCapState::Ready(_) => "not supported by this plugin version".to_string(),
+    })
+}
+
+/// `MutationFeedback` — one-line classified error (destructive) or
+/// success notice per `useGitMutation` slot.
+fn git_feedback_lines(
+    feedback: &dialogs::GitMutationFeedback,
+    p: &Palette,
+) -> gpui::AnyElement {
+    let mut el = div().flex().flex_col().gap(px(2.0));
+    if let Some(error) = &feedback.error {
+        el = el.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.destructive)
+                .child(error.clone()),
+        );
+    }
+    if let Some(notice) = &feedback.notice {
+        el = el.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.success)
+                .child(notice.clone()),
+        );
+    }
+    el.into_any_element()
+}
+
+/// `SurfaceDetailsSection` title row — medium muted label, optional
+/// trailing actions slot already composed by the caller.
+fn git_block_title(text: &str, p: &Palette) -> gpui::AnyElement {
+    div()
+        .text_size(px(11.0))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .text_color(p.muted_foreground)
+        .child(text.to_string())
+        .into_any_element()
 }
 
 /// Standard dialog footer — Cancel (always `cancel_dialog`) plus a
