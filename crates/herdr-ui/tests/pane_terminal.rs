@@ -235,6 +235,63 @@ fn terminal_input_reaches_frame_ledger() {
     });
 }
 
+/* ---------------- issue #638: wheel → AttachScroll ------------------ */
+
+#[test]
+fn wheel_scroll_sends_terminal_scroll_frame() {
+    // The attach-path wheel contract (TS `onWheel` → `terminalScroll`):
+    // a wheel gesture on a writable pane emits a `terminal_scroll` client
+    // frame — it must never fall through to the engine's local scroll,
+    // which is what left `offset_from_bottom` frozen (#638).
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture()));
+    redraw(&mut vcx);
+
+    let entity = view.read_with(&vcx.cx, |v, _| {
+        v.terminal_entity("local", "w1:p1").expect("mounted")
+    });
+    entity.read_with(&vcx.cx, |tv, _| {
+        tv.surface()
+            .borrow_mut()
+            .wheel(
+                &terminal_surface::WheelInput {
+                    delta_x: 0.0,
+                    delta_y: -120.0,
+                    shift_key: false,
+                    ctrl_key: false,
+                    alt_key: false,
+                    client_x: 10.0,
+                    client_y: 10.0,
+                },
+                terminal_surface::SurfaceRect {
+                    left: 0.0,
+                    top: 0.0,
+                },
+            )
+            .expect("wheel");
+    });
+    // The view pumps surface host-output on its next render — the
+    // `Wheel` host action reaches `on_wheel` → `terminal_scroll`.
+    entity.update(&mut vcx.cx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.terminal_frames("local", "w1:p1");
+        let scroll = frames
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(Value::as_str) == Some("terminal_scroll"))
+            .expect("terminal_scroll frame");
+        assert_eq!(scroll.get("paneId").and_then(Value::as_str), Some("w1:p1"));
+        assert_eq!(
+            scroll.get("direction").and_then(Value::as_str),
+            Some("up")
+        );
+        assert_eq!(scroll.get("lines").and_then(Value::as_u64), Some(3));
+    });
+}
+
 /* ---------------- issue #644: colors, theme re-push, revival --------- */
 
 #[test]
