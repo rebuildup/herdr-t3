@@ -110,6 +110,34 @@ struct ImeViewState {
     color: String,
 }
 
+/// Cached result of the two font probes the canvas prepaint needs —
+/// `measure_advance`/`measure_line_height` each run a `shape_line`
+/// through the window text system. Their outputs only feed
+/// `measure_host_if_changed`, whose own key already covers
+/// (host size, dpr, font family, font size): re-shaping every prepaint
+/// was two shaping calls plus a `String` alloc per pane per painted
+/// frame for inputs that change only on font/size/display moves
+/// (issue #741). The cache key is exactly the probe-relevant subset of
+/// the measure key, so a cache miss coincides with a re-measure.
+#[derive(Debug)]
+struct FontProbe {
+    family: String,
+    size_bits: u64,
+    dpr_bits: u64,
+    advance: f64,
+    line_height: f64,
+}
+
+/// Probe cache shared between the view (test/diagnostic reads) and the
+/// canvas prepaint closure, which cannot reach back into the entity.
+#[derive(Default)]
+struct FontProbeCache {
+    probe: Option<FontProbe>,
+    /// Shaping runs since mount — the regression counter for the
+    /// per-frame probe waste (issue #741).
+    recomputes: u64,
+}
+
 /// The GPUI terminal surface entity.
 pub struct TerminalView {
     surface: Rc<RefCell<TerminalSurface<GpuiTextMetrics>>>,
@@ -130,6 +158,8 @@ pub struct TerminalView {
     input_handler: Option<Rc<dyn Fn(&[u8])>>,
     clipboard: bool,
     blink_task: Option<gpui::Task<()>>,
+    /// Font-probe cache shared with the prepaint closure (issue #741).
+    font_probe_cache: Rc<RefCell<FontProbeCache>>,
 }
 
 impl TerminalView {
@@ -155,6 +185,7 @@ impl TerminalView {
             input_handler: config.input_handler,
             clipboard: config.clipboard,
             blink_task: None,
+            font_probe_cache: Rc::new(RefCell::new(FontProbeCache::default())),
         }
     }
 
@@ -197,6 +228,14 @@ impl TerminalView {
     /// does not reset it.
     pub fn events_dropped(&self) -> u64 {
         self.events_dropped
+    }
+
+    /// Font-probe shaping runs since mount — should stay at ~1 per
+    /// (font family, size, dpr) change, not one per painted frame
+    /// (issue #741 regression counter).
+    #[doc(hidden)]
+    pub fn font_probe_recomputes(&self) -> u64 {
+        self.font_probe_cache.borrow().recomputes
     }
 
     /// Push one host output through callbacks + event log.
@@ -575,6 +614,7 @@ impl Render for TerminalView {
         let entity = cx.entity();
 
         let prepaint_surface = Rc::clone(&surface_rc);
+        let prepaint_probe = Rc::clone(&self.font_probe_cache);
         let prepaint = move |bounds: Bounds<Pixels>, window: &mut Window, _cx: &mut App| {
             *bounds_cell.borrow_mut() = bounds;
             let mut s = prepaint_surface.borrow_mut();
@@ -583,11 +623,39 @@ impl Render for TerminalView {
             let w = f64::from(f32::from(bounds.size.width));
             let h = f64::from(f32::from(bounds.size.height));
             if w > 0.0 && h > 0.0 {
-                let (font_family, font_size) = (s.font_family().to_string(), s.font_size());
-                let advance = measure_advance(window, &font_family, font_size);
-                let probe = measure_line_height(window, &font_family, font_size);
                 let dpr = f64::from(window.scale_factor());
-                let _ = s.measure_host_if_changed(w, h, advance, probe, dpr);
+                // Font probes are cacheable: their inputs are exactly the
+                // probe-relevant subset of the measure key, so an
+                // unchanged (family, size, dpr) reuses the last shaped
+                // metrics instead of running two `shape_line`s + a
+                // `String` alloc every painted frame (issue #741).
+                let (advance, probe_line_height) = {
+                    let mut cache = prepaint_probe.borrow_mut();
+                    let family = s.font_family();
+                    let size = s.font_size();
+                    let hit = cache.probe.as_ref().is_some_and(|p| {
+                        p.family == family
+                            && p.size_bits == size.to_bits()
+                            && p.dpr_bits == dpr.to_bits()
+                    });
+                    if hit {
+                        let p = cache.probe.as_ref().unwrap();
+                        (p.advance, p.line_height)
+                    } else {
+                        let advance = measure_advance(window, family, size);
+                        let line_height = measure_line_height(window, family, size);
+                        cache.recomputes += 1;
+                        cache.probe = Some(FontProbe {
+                            family: family.to_string(),
+                            size_bits: size.to_bits(),
+                            dpr_bits: dpr.to_bits(),
+                            advance,
+                            line_height,
+                        });
+                        (advance, line_height)
+                    }
+                };
+                let _ = s.measure_host_if_changed(w, h, advance, probe_line_height, dpr);
             }
             let now = TerminalView::now_ms();
             let _ = s.tick_frame(now);

@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    div, px, App, ClickEvent, Context, Div, FocusHandle, KeyDownEvent, Render, ScrollHandle,
+    div, px, App, ClickEvent, Context, Div, FocusHandle, Hsla, KeyDownEvent, Render, ScrollHandle,
     SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
@@ -66,7 +66,8 @@ use crate::model::{
 };
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
-    create_terminal_view, pane_client_id, surface_colors, PaneIo, PaneLink, PaneTerminal,
+    create_terminal_view, pane_client_id, surface_colors, AppliedSettings, PaneIo, PaneLink,
+    PaneTerminal,
 };
 use crate::persist;
 use crate::plugins::{
@@ -252,6 +253,17 @@ pub struct AppView {
     /// Always on — bounded and allocation-free in steady state; stall
     /// dumps append to `<config>/logs/diag.jsonl`.
     forensics: Arc<Mutex<Forensics>>,
+    /// Memoized terminal [`SurfaceColors`] + the palette inputs that
+    /// produced it (`sync_terminal_colors`, issue #741): the palette
+    /// resolves to one of two token sets, but tests may push arbitrary
+    /// palettes, so the key is the resolved terminal-color inputs
+    /// compared bit-exact. Unchanged themes skip the ~18-string
+    /// rebuild every render.
+    terminal_colors_memo: Option<(TerminalColorKey, terminal_surface::SurfaceColors)>,
+    /// Successful engine pushes from `sync_terminal_settings` — the
+    /// regression counter proving unchanged settings cost zero
+    /// `set_font`/`set_scrollback` calls per render (issue #741).
+    settings_pushes: u64,
 }
 
 /// Sidebar geometry — T3's sidebar is resizable; the scaffold uses the
@@ -428,6 +440,8 @@ impl AppView {
             root_focused: false,
             persist_path: None,
             forensics: forensics.clone(),
+            terminal_colors_memo: None,
+            settings_pushes: 0,
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -1239,39 +1253,29 @@ impl AppView {
         // downgrade) loses its closed mark, so returning to it mounts
         // fresh and resubscribes. Marks for panes still on the canvas
         // stay (they drive the closed badge + takeover affordance).
-        let visible: HashSet<String> = self
-            .model
-            .content
-            .as_ref()
-            .map(|c| {
-                c.canvas
-                    .iter()
-                    .map(|p| terminal_key(&c.machine, &p.pane_id))
-                    .collect()
-            })
-            .unwrap_or_default();
+        // `visible` only feeds `prune_closed_marks`, which iterates the
+        // closed-pane map — almost always empty. Skip building the
+        // per-pane key strings when there is nothing to prune
+        // (issue #741).
+        let has_closed = match &self.data {
+            DataSource::Live(b) => !b.closed_panes.is_empty(),
+            DataSource::Fixture(f) => !f.closed_panes.is_empty(),
+        };
+        let visible: HashSet<String> = if has_closed {
+            self.model
+                .content
+                .as_ref()
+                .map(|c| {
+                    c.canvas
+                        .iter()
+                        .map(|p| terminal_key(&c.machine, &p.pane_id))
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            HashSet::new()
+        };
         self.prune_closed_marks(&visible);
-
-        // Keys whose pane is closed *in the current canvas* — a detach
-        // of one of these is close-caused and must NOT clear the mark
-        // (that would resubscribe-loop an `attached client` refusal).
-        // Every other detach means the pane left the canvas (workspace
-        // switch, pane close, summary downgrade): the TS equivalent is
-        // a component unmount, which destroys `closedReason` — so the
-        // mark clears and a later return mounts fresh and resubscribes
-        // (issue #644).
-        let closed_keys: HashSet<String> = self
-            .model
-            .content
-            .as_ref()
-            .map(|c| {
-                c.canvas
-                    .iter()
-                    .filter(|p| p.closed)
-                    .map(|p| terminal_key(&c.machine, &p.pane_id))
-                    .collect()
-            })
-            .unwrap_or_default();
 
         // Detach: keys no longer desired (pane closed, workspace switch,
         // summary downgrade, no-terminal pane).
@@ -1281,6 +1285,30 @@ impl AppView {
             .filter(|k| !desired.contains_key(*k))
             .cloned()
             .collect();
+        // Keys whose pane is closed *in the current canvas* — a detach
+        // of one of these is close-caused and must NOT clear the mark
+        // (that would resubscribe-loop an `attached client` refusal).
+        // Every other detach means the pane left the canvas (workspace
+        // switch, pane close, summary downgrade): the TS equivalent is
+        // a component unmount, which destroys `closedReason` — so the
+        // mark clears and a later return mounts fresh and resubscribes
+        // (issue #644). Built only when `stale` is non-empty — the
+        // steady-state render pays nothing here (issue #741).
+        let closed_keys: HashSet<String> = if stale.is_empty() {
+            HashSet::new()
+        } else {
+            self.model
+                .content
+                .as_ref()
+                .map(|c| {
+                    c.canvas
+                        .iter()
+                        .filter(|p| p.closed)
+                        .map(|p| terminal_key(&c.machine, &p.pane_id))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
         for key in stale {
             if let Some(t) = self.terminals.remove(&key) {
                 if t.io.borrow().subscribed {
@@ -1362,9 +1390,20 @@ impl AppView {
     /// diagnostic hosts can drive a palette change directly (the
     /// headless `TestAppContext` cannot flip `window.appearance()`).
     pub fn sync_terminal_colors(&mut self, p: &Palette) {
-        let colors = surface_colors(p);
+        // Rebuild the ~18-string `SurfaceColors` only when the resolved
+        // terminal inputs changed — steady-state renders compare a
+        // `Copy` key and reuse the memo (issue #741).
+        let key = TerminalColorKey::of(p);
+        if self
+            .terminal_colors_memo
+            .as_ref()
+            .is_none_or(|(k, _)| *k != key)
+        {
+            self.terminal_colors_memo = Some((key, surface_colors(p)));
+        }
+        let colors = &self.terminal_colors_memo.as_ref().unwrap().1;
         for t in self.terminals.values_mut() {
-            if t.colors == colors {
+            if t.colors == *colors {
                 continue;
             }
             if t.surface.borrow_mut().set_colors(colors.clone()).is_ok() {
@@ -1375,31 +1414,38 @@ impl AppView {
 
     /// Push the terminal settings section into every mounted surface —
     /// `set_font`, the scrollback line cap and the copy-on-select
-    /// clipboard gate. Keyed per surface so unchanged settings cost a
-    /// string compare, not engine calls (issue #657).
+    /// clipboard gate. Compared field-wise per surface so unchanged
+    /// settings cost scalar compares, not a `format!` key build +
+    /// engine calls (issue #657; alloc-free hot path per issue #741).
     fn sync_terminal_settings(&mut self, cx: &mut Context<Self>) {
-        let t = self.settings.terminal.clone();
+        // Borrow the settings section — `self.terminals` is a disjoint
+        // field, so the per-render pass allocates nothing until an
+        // actual settings change (issue #741).
+        let t = &self.settings.terminal;
         // "" resolves the app monospace stack — `None` leaves the
-        // surface's configured family (SurfaceConfig default).
-        let family = if t.font_family.trim().is_empty() {
+        // surface's configured family (SurfaceConfig default). Kept as
+        // `&str` so the unchanged-settings pass allocates nothing; the
+        // owned `Option<String>` is materialized only on a real change.
+        let family_raw = if t.font_family.trim().is_empty() {
             None
         } else {
-            Some(t.font_family.clone())
+            Some(t.font_family.as_str())
         };
         let scrollback = t.scrollback_lines.min(u32::MAX as u64) as u32;
         let copy = t.copy_on_select;
         for term in self.terminals.values_mut() {
-            let key = format!(
-                "{}|{}|{:?}|{}|{}",
-                t.font_family,
-                t.font_size.to_bits(),
-                t.line_height.map(f64::to_bits),
-                scrollback,
-                copy
-            );
-            if term.settings_key.as_deref() == Some(key.as_str()) {
+            // Resolved-input compare — allocations happen only on an
+            // actual settings change.
+            if term.settings_applied.as_ref().is_some_and(|a| {
+                a.font_family.as_deref() == family_raw
+                    && a.font_size_bits == t.font_size.to_bits()
+                    && a.line_height_bits == t.line_height.map(f64::to_bits)
+                    && a.scrollback == scrollback
+                    && a.copy_on_select == copy
+            }) {
                 continue;
             }
+            let family = family_raw.map(str::to_string);
             let mut surface = term.surface.borrow_mut();
             // `Some(t.line_height)` — `None` inside means "auto"
             // (measure the font), matching the TS `lineHeight: null`.
@@ -1409,8 +1455,15 @@ impl AppView {
             let scroll_ok = surface.set_scrollback(scrollback).is_ok();
             drop(surface);
             if font_ok && scroll_ok {
+                self.settings_pushes += 1;
                 let _ = term.view.update(cx, |v, _| v.set_clipboard(copy));
-                term.settings_key = Some(key);
+                term.settings_applied = Some(AppliedSettings {
+                    font_family: family,
+                    font_size_bits: t.font_size.to_bits(),
+                    line_height_bits: t.line_height.map(f64::to_bits),
+                    scrollback,
+                    copy_on_select: copy,
+                });
             }
         }
     }
@@ -1527,12 +1580,19 @@ impl AppView {
                 replies,
                 outbox,
                 colors: surface_colors(p),
-                settings_key: None,
+                settings_applied: None,
             },
         );
     }
 
     /* ------------------------- test/diagnostic accessors --------------- */
+
+    /// Successful `set_font`/`set_scrollback` pushes since mount —
+    /// unchanged settings must not move this counter (issue #741).
+    #[doc(hidden)]
+    pub fn terminal_settings_pushes(&self) -> u64 {
+        self.settings_pushes
+    }
 
     /// Mounted terminal count (tests/diagnostics).
     pub fn terminal_count(&self) -> usize {
@@ -5035,6 +5095,29 @@ fn palette_for(appearance: WindowAppearance, override_mode: AppearanceMode) -> P
 /// `"{machine}:{pane_id}"` — pane ids are only unique per machine.
 fn terminal_key(machine: &str, pane_id: &str) -> String {
     format!("{machine}:{pane_id}")
+}
+
+/// The palette inputs [`surface_colors`] reads — memo key for
+/// [`AppView::sync_terminal_colors`] so an unchanged theme skips the
+/// per-render `SurfaceColors` string rebuild (issue #741). `Hsla` is
+/// `Copy` + `PartialEq`, so the key compares without allocating.
+#[derive(Clone, Copy, PartialEq)]
+struct TerminalColorKey {
+    foreground: Hsla,
+    background: Hsla,
+    cursor: Hsla,
+    ansi: [Hsla; 16],
+}
+
+impl TerminalColorKey {
+    fn of(p: &Palette) -> Self {
+        Self {
+            foreground: p.terminal_foreground,
+            background: p.terminal_background,
+            cursor: p.terminal_cursor,
+            ansi: p.terminal_ansi,
+        }
+    }
 }
 
 fn badge_variant(tone: StatusTone) -> BadgeVariant {

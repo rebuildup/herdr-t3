@@ -159,7 +159,13 @@ pub struct Forensics {
     /// `terminal_closed`, unsubscribe or pane detach). Input/resize/
     /// mouse/scroll frames are fire-and-forget on protocol v22 and are
     /// deliberately not ledgered.
-    pending_frames: HashMap<(String, String), PendingFrame>,
+    ///
+    /// Nested `machine → pane` so the per-frame resolve path
+    /// ([`Self::note_frame_resolved`], hit by every `terminal_data` at
+    /// attach cadence) looks up by `&str` with zero allocation — a flat
+    /// `(String, String)` key would allocate two Strings per attach
+    /// frame forever after the subscribe resolved (issue #741).
+    pending_frames: HashMap<String, HashMap<String, PendingFrame>>,
     /// Last workspace/machine navigation.
     last_navigate_at: Option<u64>,
     last_navigate_target: Option<String>,
@@ -375,38 +381,62 @@ impl Forensics {
         self.pending_rpcs.remove(id);
     }
 
+    /// Total pending attach frames across machines — the ledger cap
+    /// and dump counters read this (nested map has no single `len`).
+    fn pending_frame_count(&self) -> usize {
+        self.pending_frames.values().map(HashMap::len).sum()
+    }
+
     /// Register an attach-direction frame awaiting a wire reply —
     /// currently `subscribe_terminal`, resolved by the first
     /// `terminal_data` for the pane, a `terminal_closed`, an
     /// unsubscribe, or a detach. The pending-frame ledger analogue:
     /// send time, kind, peer.
     pub fn note_frame_sent(&mut self, kind: &'static str, machine: &str, pane_id: &str) {
-        if self.pending_frames.len() >= MAX_PENDING_FRAMES {
-            if let Some(oldest) = self
+        if self.pending_frame_count() >= MAX_PENDING_FRAMES {
+            // Evict the oldest — a full ledger means replies stopped
+            // arriving; keep the newest evidence.
+            let oldest = self
                 .pending_frames
                 .iter()
-                .min_by_key(|(_, f)| f.sent_at)
-                .map(|(k, _)| k.clone())
-            {
-                self.pending_frames.remove(&oldest);
+                .flat_map(|(m, panes)| panes.iter().map(move |(p, f)| ((m.clone(), p.clone()), f.sent_at)))
+                .min_by_key(|(_, sent_at)| *sent_at)
+                .map(|(key, _)| key);
+            if let Some((m, p)) = oldest {
+                if let Some(panes) = self.pending_frames.get_mut(&m) {
+                    panes.remove(&p);
+                    if panes.is_empty() {
+                        self.pending_frames.remove(&m);
+                    }
+                }
             }
         }
-        self.pending_frames.insert(
-            (machine.to_string(), pane_id.to_string()),
-            PendingFrame {
-                kind,
-                machine: machine.to_string(),
-                pane_id: pane_id.to_string(),
-                sent_at: self.now(),
-            },
-        );
+        let now = self.now();
+        self.pending_frames
+            .entry(machine.to_string())
+            .or_default()
+            .insert(
+                pane_id.to_string(),
+                PendingFrame {
+                    kind,
+                    machine: machine.to_string(),
+                    pane_id: pane_id.to_string(),
+                    sent_at: now,
+                },
+            );
     }
 
     /// Resolve/drop a pending attach frame for one pane (unsubscribe
-    /// sent, pane detached, or attach ended).
+    /// sent, pane detached, or attach ended). Hot path — runs once per
+    /// inbound `terminal_data`/`terminal_closed`, so it must not
+    /// allocate: the nested map resolves by `&str` (issue #741).
     pub fn note_frame_resolved(&mut self, machine: &str, pane_id: &str) {
-        self.pending_frames
-            .remove(&(machine.to_string(), pane_id.to_string()));
+        if let Some(panes) = self.pending_frames.get_mut(machine) {
+            panes.remove(pane_id);
+            if panes.is_empty() {
+                self.pending_frames.remove(machine);
+            }
+        }
     }
 
     /// First `terminal_data` for a pane resolves its pending subscribe
@@ -484,7 +514,7 @@ impl Forensics {
             let mut fields = Map::new();
             fields.insert("lagMs".into(), json!(lag));
             fields.insert("pendingRpcs".into(), json!(self.pending_rpcs.len()));
-            fields.insert("pendingFrames".into(), json!(self.pending_frames.len()));
+            fields.insert("pendingFrames".into(), json!(self.pending_frame_count()));
             fields.insert("egressPending".into(), json!(self.egress_pending));
             self.stall_event("event_loop_stall", fields);
         }
@@ -558,17 +588,23 @@ impl Forensics {
     /// Sweep attach subscribes unanswered past
     /// [`SUBSCRIBE_STALE_MS`] — the pending-frame ledger's drop path.
     fn sweep_stale_frames(&mut self, now: u64) {
+        // Filter on `sent_at` before cloning keys — the sweep runs every
+        // heartbeat and must stay allocation-free while nothing is stale.
         let stale: Vec<((String, String), u64)> = self
             .pending_frames
             .iter()
-            .filter(|(_, f)| now.saturating_sub(f.sent_at) >= SUBSCRIBE_STALE_MS)
-            .map(|(k, f)| (k.clone(), now.saturating_sub(f.sent_at)))
+            .flat_map(|(machine, panes)| {
+                panes.iter().filter_map(move |(pane, f)| {
+                    let age = now.saturating_sub(f.sent_at);
+                    (age >= SUBSCRIBE_STALE_MS).then(|| ((machine.clone(), pane.clone()), age))
+                })
+            })
             .collect();
         if stale.is_empty() {
             return;
         }
-        for (key, _) in &stale {
-            self.pending_frames.remove(key);
+        for ((machine, pane), _) in &stale {
+            self.note_frame_resolved(machine, pane);
         }
         let mut fields = Map::new();
         fields.insert("count".into(), json!(stale.len()));
@@ -608,7 +644,11 @@ impl Forensics {
 
     fn pending_frame_snapshot(&self) -> Vec<Value> {
         let now = self.now();
-        let mut pending: Vec<&PendingFrame> = self.pending_frames.values().collect();
+        let mut pending: Vec<&PendingFrame> = self
+            .pending_frames
+            .values()
+            .flat_map(HashMap::values)
+            .collect();
         pending.sort_by_key(|f| f.sent_at);
         pending
             .into_iter()
@@ -702,7 +742,7 @@ impl Forensics {
             "pendingRpcs": self.pending_snapshot(),
             "pendingRpcCount": self.pending_rpcs.len(),
             "pendingFrames": self.pending_frame_snapshot(),
-            "pendingFrameCount": self.pending_frames.len(),
+            "pendingFrameCount": self.pending_frame_count(),
             "lastNavigate": match self.last_navigate_at {
                 Some(at) => json!({
                     "at": self.started_unix_ms.saturating_add(at),
@@ -872,16 +912,37 @@ mod tests {
         let (mut f, now, path) = manual();
         f.note_frame_sent("subscribe_terminal", "local", "w1:p1");
         f.note_frame_sent("subscribe_terminal", "local", "w1:p2");
-        assert_eq!(f.pending_frames.len(), 2);
+        assert_eq!(f.pending_frame_count(), 2);
         // First terminal_data resolves p1 only.
         f.note_terminal_data("local", "w1:p1");
-        assert_eq!(f.pending_frames.len(), 1);
+        assert_eq!(f.pending_frame_count(), 1);
         // p2 goes stale → attach_stale.
         now.store(SUBSCRIBE_STALE_MS + HEARTBEAT_MS + 1, Ordering::Relaxed);
         f.heartbeat();
-        assert!(f.pending_frames.is_empty());
+        assert_eq!(f.pending_frame_count(), 0);
         assert!(f.events.iter().any(|e| e.kind == "attach_stale"));
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    /// Issue #741: `terminal_data`/`terminal_closed` for panes with no
+    /// pending subscribe resolve to a no-op — the hot path must not
+    /// create ledger entries (or machine buckets) for unattached panes.
+    #[test]
+    fn resolve_without_pending_is_noop() {
+        let (mut f, _, _) = manual();
+        f.note_terminal_data("local", "w9:p9");
+        f.note_terminal_data("local", "w9:p9");
+        f.note_terminal_closed("other", "w1:p1");
+        f.note_frame_resolved("local", "w9:p9");
+        assert_eq!(f.pending_frame_count(), 0);
+        assert!(f.pending_frames.is_empty());
+        let dump = f.dump_json("manual");
+        assert_eq!(dump["pendingFrameCount"], json!(0));
+        assert_eq!(
+            dump["pendingFrames"].as_array().unwrap().len(),
+            0,
+            "no phantom pending frames in dumps"
+        );
     }
 
     #[test]

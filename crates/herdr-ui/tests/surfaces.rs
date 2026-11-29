@@ -329,3 +329,53 @@ fn palette_refocus_pane_rows_arm_deferred_focus() {
         assert!(!v.pending_refocus(), "deferred refocus should resolve");
     });
 }
+
+/// Issue #741: `sync_terminal_settings` compares resolved inputs
+/// field-wise per surface — renders with unchanged settings must not
+/// re-push `set_font`/`set_scrollback` to the engine; a real settings
+/// change re-applies exactly once per mounted terminal.
+#[test]
+fn terminal_settings_sync_skips_unchanged_renders() {
+    let mut cx = TestAppContext::single();
+    let (view, mut vcx) = mount(&mut cx);
+    redraw(&mut vcx);
+
+    let terms = view.read_with(&vcx.cx, |v, _| v.terminal_count());
+    assert!(terms >= 1, "fixture mounts at least one terminal");
+    let pushes = |vcx: &mut gpui::VisualTestContext| {
+        view.read_with(&vcx.cx, |v, _| v.terminal_settings_pushes())
+    };
+    let mounted = pushes(&mut vcx);
+    assert!(
+        mounted >= terms as u64,
+        "mount applies settings once per terminal"
+    );
+
+    // Steady-state renders: zero engine pushes.
+    for _ in 0..3 {
+        view.update(&mut vcx.cx, |_, cx| cx.notify());
+        redraw(&mut vcx);
+    }
+    assert_eq!(
+        pushes(&mut vcx),
+        mounted,
+        "unchanged settings must not re-push to surfaces"
+    );
+
+    // A real settings change re-applies once per mounted terminal.
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(&mut vcx);
+    click_selector(&mut vcx, "palette.action.settings");
+    redraw(&mut vcx);
+    click_selector(&mut vcx, "settings.nav.terminal");
+    redraw(&mut vcx);
+    click_selector(&mut vcx, "settings.font-size.plus");
+    redraw(&mut vcx);
+
+    let after = pushes(&mut vcx);
+    assert_eq!(
+        after - mounted,
+        terms as u64,
+        "one settings change pushes once per mounted terminal"
+    );
+}
