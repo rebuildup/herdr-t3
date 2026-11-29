@@ -126,6 +126,20 @@ cross-client standard the GPUI client is measured against.
 - **#499 memory incident**: root cause still unidentified; the defensive
   layers ship in this release.
 
+## 6.1 The macOS install path through the pc-setup component
+
+The same component (`rebuildup/pc-setup` `components/hoxay`) was exercised on
+the macOS host that had the **pre-rename v0.7.0 install** (state dir
+`~/.local/share/herdr-t3`, staged `~/Applications/herdr-t3.app`):
+
+| step | result |
+| --- | --- |
+| `update.sh 4db5ece` (clone → build → stage) | PASS — the state dir was renamed to `hoxay`, `hoxay.app` was staged, the pre-rename `herdr-t3.app` stayed on disk |
+| `verify.sh` | PASS — bundle id, version, the coexisting artifact and the Launch Services resolution all check out |
+| `launch.sh` | PASS |
+| `verify.sh --live` | PASS — the running app reports a fresh herdr snapshot |
+| `rollback.sh` | **correctly refused** — this host never kept a v0.7.0 release checkout, so there is nothing to re-stage (the Windows host had one and the rollback worked there) |
+
 ## 7. Windows leg (real Windows 11 host)
 
 Executed on a real Windows 11 host with the `rebuildup/pc-setup` component
@@ -153,6 +167,7 @@ product. All three were fixed and the leg re-run green:
 | mise stderr under PowerShell 5.1 | `mise install --locked` killed the install on the first call (Windows PowerShell turns native stderr into a terminating error) | pc-setup #257 / PR #264 — the native build steps run with the preference relaxed and stderr folded into stdout |
 | stale `current_app` after the state-dir rename | the pointer kept addressing the pre-rename directory | pc-setup #263 / PR #264 — the pointer is rewritten after the move |
 | a running app locks the Windows build | `update.ps1` over a running install failed in electron-builder (the app runs from the release dir) | pc-setup #265 / PR #266 — the managed app is stopped before the build |
+| the Launch Services lookup right after an install | `verify.sh` failed right after the macOS update and passed two minutes later — both artifacts carry the same bundle id, so the resolution settles late | pc-setup #267 / PR #268 — the verdict window is 60 s instead of 15 s |
 
 ## 8. Visual review of the candidate
 
