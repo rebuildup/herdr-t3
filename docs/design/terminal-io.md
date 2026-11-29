@@ -266,6 +266,19 @@ highlight は engine の履歴座標 (absolute row) に保存したまま、
   (`AttachScroll`) は select drag 中には使わない — TUI の mouse
   report との arbitration を避けるため。pointerup/cancel/dispose で
   停止する。
+- **スクロール flush 中の release (issue #639)**: ドラッグ中に
+  `scroll_request` を出した、または gesture 中に viewport が動いた
+  場合、pointerup 時点では in-flight の `pane.scroll` /
+  `pane.scroll_changed` が未着で端点が確定できない。core はドラッグを
+  settle 状態に移し (edge scroll は停止)、移動端の再導出だけを
+  tick ごとに続け、`viewportVersion` が
+  `COMMIT_SETTLE_QUIET_TICKS` フレーム静穏になるか
+  `COMMIT_SETTLE_MAX_TICKS` に達した時点で `selection_commit` を
+  発行する。これにより clipboard 化は flush 完了後の確定座標で
+  `textOf` を引き、viewport 下端の数行が欠ける一過性 race を防ぐ。
+  settle 中の新規 pointerDown/pointerMove/pointerCancel/searchStep は
+  pending commit をその場で確定し、selection の clear/invalidate は
+  commit なしで破棄する。
 - アンカー契約は §5.2 (issue #427) を共有する: アンカーは engine
   履歴座標で固定、移動端は pointer の cell 座標から effective
   viewport top 経由で毎フレーム再導出するため、ホスト駆動の

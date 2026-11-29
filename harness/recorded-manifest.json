@@ -1,10 +1,45 @@
 {
   "format": "herdr-t3/recorded-manifest",
   "version": 1,
-  "recorded_at": "2026-11-27T04:11:03.851Z",
+  "recorded_at": "2026-11-29T08:41:42.311Z",
   "bun": "1.4.4",
-  "git": "b6ce859520dcaca1a126f59a5028d50638ad1999",
+  "git": "053aa43b67929fd8de9d5eb6d403c340a834c843",
   "scenarios": [
+    {
+      "id": "bridge.detach-releases-grants",
+      "path": "scenarios/bridge/detach-releases-grants.json",
+      "input_sha256": "d0e21ee588009c626b14851a3044754f2e4b985c54739f39339c89b48dee5e43"
+    },
+    {
+      "id": "bridge.mode-negotiation-ordering",
+      "path": "scenarios/bridge/mode-negotiation-ordering.json",
+      "input_sha256": "fc677364c7f186733970094a47b51bee061fce9ffad3c71f377727cf8b1107e0"
+    },
+    {
+      "id": "bridge.observe-input-grant",
+      "path": "scenarios/bridge/observe-input-grant.json",
+      "input_sha256": "6b3d5566a2ad5f70b0164940a8ac5446feae41233cb0f480e13efa43159d9230"
+    },
+    {
+      "id": "bridge.promotion-demotion-no-leak",
+      "path": "scenarios/bridge/promotion-demotion-no-leak.json",
+      "input_sha256": "5fd14bd7cec55434e01d41a1fc5470b2fd09a6446c0f45e0db02ead052bacbe4"
+    },
+    {
+      "id": "bridge.summary-detail-gates",
+      "path": "scenarios/bridge/summary-detail-gates.json",
+      "input_sha256": "c41dc1cc80cf722b3f8adcc33baae7170fba840841385280b832368a1cadf841"
+    },
+    {
+      "id": "bridge.takeover-arbitration",
+      "path": "scenarios/bridge/takeover-arbitration.json",
+      "input_sha256": "e772b0e9a72710eb898c6e49c99420965f34fef846d9e6b553d8a5be44088abe"
+    },
+    {
+      "id": "bridge.v22-capability-boundary",
+      "path": "scenarios/bridge/v22-capability-boundary.json",
+      "input_sha256": "5fe4e12fdc893b157ff2d39d9a519b920ead93a18bd61e09bf1d7eab843f091c"
+    },
     {
       "id": "codec.abnormal-inputs",
       "path": "scenarios/codec/abnormal-inputs.json",
@@ -18,7 +53,7 @@
     {
       "id": "codec.json-frames",
       "path": "scenarios/codec/json-frames.json",
-      "input_sha256": "2adca38fb8c444f33df2af6103a82b2b6d812647038f98371ae08759a64bb308"
+      "input_sha256": "a194d5be1cf2efdb1b7606f8c52b02311edd06725458d1440ff4aed332c99ad7"
     },
     {
       "id": "codec.server-messages",
@@ -44,6 +79,11 @@
       "id": "projection.agent-organize",
       "path": "scenarios/projection/agents-organize.json",
       "input_sha256": "973729475ca0c802ec7cbbbed23a0722fd35413df6c81d3f78a517212021831f"
+    },
+    {
+      "id": "projection.canvas",
+      "path": "scenarios/projection/canvas.json",
+      "input_sha256": "de560cc13a4addd265e460e251878e14cca6758d60ab63429f740345571fb852"
     },
     {
       "id": "projection.derive-workspace",
@@ -113,7 +153,7 @@
     {
       "id": "terminal.surface-host-scroll",
       "path": "scenarios/terminal/surface-host-scroll.json",
-      "input_sha256": "8d7924fddbedbde06f53b48554d521f9bcab9657523992cef72d511592a5e13b"
+      "input_sha256": "c6fc3f3bd0b31b10efb41bca2eb56c864afef53a46f97d15cb933b7813e7f244"
     },
     {
       "id": "terminal.surface-select-reverse",

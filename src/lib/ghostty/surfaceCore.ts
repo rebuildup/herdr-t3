@@ -280,6 +280,16 @@ export interface SurfaceRect {
 const WHEEL_PIXELS_PER_LINE = 40;
 const BLINK_DELAY_MS = 530;
 const DOUBLE_CLICK_MS = 500;
+/**
+ * Frames of unchanged viewport-scroll state before a deferred selection
+ * commit lands (issue #639): a select drag that coincided with host scroll
+ * keeps its moving end tracking until in-flight `pane.scroll` flushes
+ * report back through `hostScrollChanged`; the commit fires once the
+ * version has been quiet this many ticks, or at the hard cap.
+ */
+const COMMIT_SETTLE_QUIET_TICKS = 12;
+/** hard cap so continuous host scrolling cannot hold a commit forever */
+const COMMIT_SETTLE_MAX_TICKS = 300;
 
 function hex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -324,6 +334,16 @@ export class SurfaceCore {
     /** edge auto-scroll state while a select drag holds the pointer at a
      *  viewport edge */
     edge?: { direction: "up" | "down"; lines: number } | null;
+    /** a `scroll_request` was emitted during this drag (issue #639) */
+    scrolled: boolean;
+    /** `viewportVersion` at pointer-down — detects scroll mid-gesture */
+    downVersion: number;
+    /**
+     * Post-release settle (issue #639): set on pointer-up when the drag
+     * coincided with viewport activity; the moving end keeps tracking and
+     * the commit is deferred until the scroll flush goes quiet.
+     */
+    settle?: { quiet: number; ticks: number; lastVersion: number } | null;
   } | null = null;
   private readonly composition = new CompositionTracker();
   private imeAnchor: ScreenPoint | null = null;
@@ -355,6 +375,13 @@ export class SurfaceCore {
     appends: number;
   } | null = null;
   private highlightRanges: ScreenRange[] = [];
+  /**
+   * Monotonic counter bumped by every viewport-affecting update —
+   * `hostScrollChanged` and local `scrollTo` changes (issue #639). The
+   * commit settle compares it across ticks to detect an in-flight scroll
+   * flush; it carries no ordering meaning beyond "changed".
+   */
+  private viewportVersion = 0;
   private disposed = false;
   private dead = false;
   private deadMessage: string | null = null;
@@ -553,6 +580,7 @@ export class SurfaceCore {
     const next = Math.max(0, Math.min(rowsAboveBottom, max));
     if (next === this.scrollOffset) return ok(effects, undefined);
     this.scrollOffset = next;
+    this.viewportVersion += 1;
     const scrolled = this.trySession(effects, () => {
       this.session.scrollFromBottom(next);
     });
@@ -588,6 +616,9 @@ export class SurfaceCore {
     viewportRows: number;
   }): CoreResult {
     const effects: SurfaceEffect[] = [];
+    // every host scroll report is viewport activity for the commit settle
+    // (issue #639) — even a no-op one means the scroll pipeline is live
+    this.viewportVersion += 1;
     const prev = this.hostScroll;
     if (!prev) {
       const shift = Math.max(0, info.offsetFromBottom);
@@ -721,6 +752,9 @@ export class SurfaceCore {
   /** select the next match toward older or newer rows; null when there is none */
   searchStep(toward: "older" | "newer"): CoreResult<ScreenRange | null> {
     const effects: SurfaceEffect[] = [];
+    // a pending commit belongs to the drag's selection — land it before a
+    // programmatic match selection replaces the range (issue #639)
+    if (this.drag?.settle) this.finishCommitSettle(effects);
     const match = this.trySession(effects, () => this.session.searchStep(toward));
     if (match === undefined && this.dead) return ok(effects, null);
     if (match) {
@@ -890,6 +924,13 @@ export class SurfaceCore {
   private tickDragSelection(effects: SurfaceEffect[]): void {
     const drag = this.drag;
     if (!drag || drag.kind !== "select" || !drag.pointer) return;
+    const settling = drag.settle != null;
+    // the selection was cleared or replaced while the commit was pending —
+    // the gesture is over without a commit (issue #639)
+    if (settling && this.selection === null) {
+      this.drag = null;
+      return;
+    }
     const end = this.dragEndCell(drag, effects);
     if (end) {
       const range = ordered(drag.anchor, end);
@@ -906,10 +947,15 @@ export class SurfaceCore {
         effects.push({ type: "render_set_selection", range: empty ? null : range });
       }
       // a reverse drag that shrank to nothing and grows again re-fires
-      // the enter response (issue #441)
-      if (!wasPainted && !empty) {
+      // the enter response (issue #441); a settling gesture is already
+      // released, so it earns no enter
+      if (!wasPainted && !empty && !settling) {
         effects.push({ type: "render_selection_fx", kind: "enter" });
       }
+    }
+    if (settling) {
+      this.tickCommitSettle(drag, effects);
+      return;
     }
     if (drag.edge) {
       effects.push({
@@ -917,8 +963,66 @@ export class SurfaceCore {
         direction: drag.edge.direction,
         lines: drag.edge.lines,
       });
+      drag.scrolled = true;
       this.schedule(effects);
     }
+  }
+
+  /**
+   * Post-release settle for a select drag that coincided with host scroll
+   * (issue #639): each tick re-derives the moving end against the freshest
+   * viewport shift, so when the in-flight `pane.scroll` flush lands the
+   * stored range — and therefore the committed `textOf` — covers exactly
+   * the rows the user saw selected. The commit fires after
+   * `COMMIT_SETTLE_QUIET_TICKS` frames without viewport activity, or at
+   * `COMMIT_SETTLE_MAX_TICKS` so continuous scrolling cannot hold it.
+   */
+  private tickCommitSettle(
+    drag: NonNullable<SurfaceCore["drag"]>,
+    effects: SurfaceEffect[],
+  ): void {
+    const settle = drag.settle;
+    if (!settle) return;
+    settle.ticks += 1;
+    if (this.viewportVersion !== settle.lastVersion) {
+      settle.lastVersion = this.viewportVersion;
+      settle.quiet = 0;
+    } else {
+      settle.quiet += 1;
+    }
+    if (settle.quiet < COMMIT_SETTLE_QUIET_TICKS && settle.ticks < COMMIT_SETTLE_MAX_TICKS) {
+      this.schedule(effects);
+      return;
+    }
+    this.finishCommitSettle(effects);
+  }
+
+  /**
+   * Emit the deferred commit for a settled select drag (issue #639): same
+   * `selection_change` → `selection_commit` → commit-fx sequence
+   * `pointerUp` produces for an immediate commit, against the final
+   * tracked range. A cleared/emptied selection commits nothing.
+   */
+  private finishCommitSettle(effects: SurfaceEffect[]): void {
+    const drag = this.drag;
+    this.drag = null;
+    if (!drag?.settle) return;
+    const sel = this.selection;
+    if (!sel) return;
+    const empty = sel.start.x === sel.end.x && sel.start.y === sel.end.y;
+    if (empty) {
+      this.selection = null;
+      effects.push({ type: "render_set_selection", range: null });
+      effects.push({ type: "selection_change", text: null });
+    } else {
+      const text = this.trySession(effects, () => this.session.textOf(sel)) ?? "";
+      effects.push({ type: "selection_change", text: text || null });
+      if (text) {
+        effects.push({ type: "selection_commit", text });
+        effects.push({ type: "render_selection_fx", kind: "commit" });
+      }
+    }
+    this.schedule(effects);
   }
 
   /**
@@ -1276,6 +1380,9 @@ export class SurfaceCore {
     if (input.button !== 0 && input.button !== 1 && input.button !== 2) {
       return ok(effects, undefined);
     }
+    // a new gesture flushes a still-settling commit from the previous one
+    // (issue #639) — the old selection's text is already final
+    if (this.drag?.settle) this.finishCommitSettle(effects);
     this.hoverPoint = null;
     this.pendingDragMotion = null;
     effects.push({ type: "focus" });
@@ -1287,7 +1394,15 @@ export class SurfaceCore {
       input.shiftKey,
       this.mouseReporting(effects),
     ) === "mouse";
-    this.drag = { kind: toMouse ? "mouse" : "select", anchor: cell, moved: false, button };
+    this.drag = {
+      kind: toMouse ? "mouse" : "select",
+      anchor: cell,
+      moved: false,
+      button,
+      scrolled: false,
+      downVersion: this.viewportVersion,
+      settle: null,
+    };
     if (!toMouse) {
       const m = this.metrics;
       if (m) {
@@ -1319,6 +1434,9 @@ export class SurfaceCore {
 
   pointerMove(input: PointerInput, rect: SurfaceRect): CoreResult {
     const effects: SurfaceEffect[] = [];
+    // pointer travel after release ends the deferred commit early — the
+    // gesture is over, so this move is plain hover (issue #639)
+    if (this.drag?.settle) this.finishCommitSettle(effects);
     const drag = this.drag;
     if (!drag) {
       const mods: EngineMods = {};
@@ -1383,11 +1501,11 @@ export class SurfaceCore {
     const effects: SurfaceEffect[] = [];
     const drag = this.drag;
     if (!drag) return ok(effects, undefined);
-    this.drag = null;
     this.flushDragMotion(effects);
     const cell = this.cellAt(input.clientX, input.clientY, rect, effects) ?? drag.anchor;
     const mods = SurfaceCore.modsOf(input);
     if (drag.kind === "mouse") {
+      this.drag = null;
       if (drag.button) {
         this.sendStructuredMouse("release", drag.button, cell, mods, effects);
       }
@@ -1406,6 +1524,7 @@ export class SurfaceCore {
         count === 2 ? this.session.wordAt(point) : this.session.lineAt(point),
       );
       if (widened) {
+        this.drag = null;
         this.selection = widened;
         effects.push({ type: "render_set_selection", range: widened });
         const text = this.trySession(effects, () => this.session.textOf(widened));
@@ -1418,6 +1537,23 @@ export class SurfaceCore {
         return ok(effects, undefined);
       }
     }
+    // Release during a scroll flush (issue #639): the drag emitted
+    // scroll_requests or the viewport moved mid-gesture, so in-flight
+    // `pane.scroll` replies/`pane.scroll_changed` events may still be
+    // landing. Keep the drag's end-tracking alive — edge auto-scroll
+    // stops — and defer the commit until the viewport goes quiet; the
+    // stored range then covers exactly the rows the user saw selected.
+    if (
+      drag.moved &&
+      drag.pointer &&
+      (drag.scrolled || this.viewportVersion !== drag.downVersion)
+    ) {
+      drag.edge = null;
+      drag.settle = { quiet: 0, ticks: 0, lastVersion: this.viewportVersion };
+      this.schedule(effects);
+      return ok(effects, undefined);
+    }
+    this.drag = null;
     if (this.selection) {
       const empty =
         this.selection.start.x === this.selection.end.x &&
@@ -1440,10 +1576,14 @@ export class SurfaceCore {
   }
 
   pointerCancel(): CoreResult {
+    const effects: SurfaceEffect[] = [];
+    // a cancel during the post-release settle still commits — the
+    // selection was already finished by the earlier pointer-up (issue #639)
+    if (this.drag?.settle) this.finishCommitSettle(effects);
     this.drag = null;
     this.hoverPoint = null;
     this.pendingDragMotion = null;
-    return nofx(undefined);
+    return ok(effects, undefined);
   }
 
   pointerLeave(): CoreResult {
