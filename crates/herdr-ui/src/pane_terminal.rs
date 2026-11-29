@@ -545,6 +545,14 @@ pub fn create_terminal_view<T>(
     // contract (issue #638). With the flag unset the core silently fell
     // through to `scroll_by`, so `offset_from_bottom` never moved.
     surface_config.has_on_wheel = true;
+    // Same contract for pointer reports: `HostAction::MouseReport` →
+    // `on_mouse_report` → `egress.mouse` → `terminal_mouse` (the TS
+    // `onMouse` → `terminalMouse` path, issue #706). With the flag unset
+    // the core engine-encoded reports into `Input` bytes — or dropped
+    // buttonless "moved" reports entirely — so mouse-reporting programs
+    // (htop & co.) never saw structured reports on the GPUI path. The
+    // server still gates every report on the pane's mouse-capture mode.
+    surface_config.has_on_mouse = true;
     cx.new(|cx| {
         TerminalView::new(
             session_options(Arc::clone(replies)),
