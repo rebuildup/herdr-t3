@@ -1,12 +1,15 @@
 # Native parity plan — herdr TUI と同等以上の総合的実用性 (issue #640)
 
-> **Priority override (issue #718, 2026-11-29):** the two practical
-> blockers are now B1 herdr auto-start (#719 / ADR-0039) and B2 native
-> terminal on the product path (#720). This plan's native leg stops
-> being a measurement side-project and becomes the **acceptance path**
-> for B2: the GPUI host (`crates/herdr-ui`) is the desktop product
-> target, the web terminal remains fallback. Work that does not serve
-> #719/#720 yields.
+> **Priority override (issue #718, updated 2026-11-29):** B1 herdr
+> auto-start is resolved (ADR-0039 + #730/#737 amendments) and B2's
+> distribution leg landed — `hoxay.app` bundles via
+> `scripts/build-native.ts` (#728) and pc-setup installs it as the
+> canonical desktop flavor (ADR-0040; Electron/Web stay explicit
+> fallbacks). This plan's native leg is therefore no longer a
+> measurement side-project: it is the **product-path acceptance** for
+> the canonical client, and its FAILs (#729, #736, #716) are
+> release-blocking tickets, not benchmark noise. Work that does not
+> serve #718/#720 yields.
 
 ## 1. 目的
 
