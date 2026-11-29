@@ -31,6 +31,7 @@
 pub mod app_view;
 pub mod bridge_host;
 pub mod dialogs;
+pub mod forensics;
 pub mod git;
 pub mod model;
 pub mod palette;

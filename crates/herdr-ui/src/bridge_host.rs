@@ -26,8 +26,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use crate::forensics::Forensics;
 use crate::startup;
 use herdr_bridge::client_session::{ClientSession, ConnectFactory, SessionHub, SessionHubOptions};
 use herdr_bridge::io::Connector;
@@ -171,6 +172,11 @@ pub struct BridgeHost {
     rpc_results: VecDeque<RpcResultFrame>,
     /// One-shot guard for the `bridge.ready` startup mark (issue #609).
     ready_marked: bool,
+    /// Stall-forensics probe (issue #715) — shared with the view so
+    /// RPC sends/results and inbound frame types land in the same
+    /// ledger the heartbeat/dump reads. `None` in tests that build a
+    /// bare host.
+    forensics: Option<Arc<Mutex<Forensics>>>,
 }
 
 impl BridgeHost {
@@ -267,7 +273,15 @@ impl BridgeHost {
             summary_machines: HashSet::new(),
             rpc_results: VecDeque::new(),
             ready_marked: false,
+            forensics: None,
         }
+    }
+
+    /// Attach the shared stall-forensics probe (issue #715) — the view
+    /// owns it; the host records correlated client-frame sends and
+    /// inbound frame arrivals against it.
+    pub fn set_forensics(&mut self, forensics: Arc<Mutex<Forensics>>) {
+        self.forensics = Some(forensics);
     }
 
     /// Drain pending frames/messages. Returns `true` when anything
@@ -287,7 +301,72 @@ impl BridgeHost {
     pub fn send_client_frame(&self, frame_json: Value) -> Result<(), String> {
         let frame: ClientFrame = protocol_codec::decode_client_frame(&frame_json)?;
         self.hub.handle_frame(&frame);
+        self.note_rpc_sent(&frame);
         Ok(())
+    }
+
+    /// Forensics pending-RPC ledger (issue #715): every client frame
+    /// type whose result arrives on the `rpc_result` channel registers
+    /// with send time/kind/peer. Ids and labels only — params are never
+    /// recorded.
+    fn note_rpc_sent(&self, frame: &ClientFrame) {
+        let Some(forensics) = &self.forensics else {
+            return;
+        };
+        let (id, kind, method, peer): (&str, &str, String, String) = match frame {
+            ClientFrame::Rpc {
+                id,
+                method,
+                machine,
+                ..
+            } => (
+                id.as_str(),
+                "rpc",
+                method.clone(),
+                machine.clone().unwrap_or_else(|| LOCAL_MACHINE.to_string()),
+            ),
+            ClientFrame::PluginCall {
+                id,
+                machine,
+                plugin,
+                command,
+                ..
+            } => (
+                id.as_str(),
+                "plugin_call",
+                format!("{plugin}.{command}"),
+                machine.clone().unwrap_or_else(|| LOCAL_MACHINE.to_string()),
+            ),
+            ClientFrame::PluginList { id, machine, .. } => (
+                id.as_str(),
+                "plugin_list",
+                "plugin_list".to_string(),
+                machine.clone().unwrap_or_else(|| LOCAL_MACHINE.to_string()),
+            ),
+            ClientFrame::MachineAdd { id, target, .. } => (
+                id.as_str(),
+                "machine_add",
+                "machine_add".to_string(),
+                target.clone(),
+            ),
+            ClientFrame::MachineRemove { id, machine, .. } => (
+                id.as_str(),
+                "machine_remove",
+                "machine_remove".to_string(),
+                machine.clone(),
+            ),
+            ClientFrame::MachineUpdate { id, machine, .. } => (
+                id.as_str(),
+                "machine_update",
+                "machine_update".to_string(),
+                machine.clone(),
+            ),
+            _ => return,
+        };
+        forensics
+            .lock()
+            .unwrap()
+            .note_rpc_sent(id, kind, &method, &peer);
     }
 
     /// Convenience: `rpc` client frame for `machine`.
@@ -455,6 +534,11 @@ impl BridgeHost {
     /// changed.
     fn handle_frame_value(&mut self, v: &Value) -> bool {
         let ty = v.get("type").and_then(Value::as_str).unwrap_or("");
+        // Forensics frame counter + timestamp (issue #715) — O(1),
+        // allocation-free on the hot path.
+        if let Some(forensics) = &self.forensics {
+            forensics.lock().unwrap().note_bridge_frame(ty);
+        }
         let machine = v
             .get("machine")
             .and_then(Value::as_str)
@@ -462,6 +546,9 @@ impl BridgeHost {
             .to_string();
         match ty {
             "ready" | "snapshot" => {
+                if let Some(forensics) = &self.forensics {
+                    forensics.lock().unwrap().note_snapshot_push(&machine);
+                }
                 // Issue #609: the first `ready` frame means the local
                 // session's initial `session.snapshot` landed — the
                 // spawn→bridge-ready leg of the startup contract.
@@ -560,6 +647,13 @@ impl BridgeHost {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
+                // Forensics: any rpc_result arrival + settle the
+                // pending ledger entry for this id (issue #715).
+                if let Some(forensics) = &self.forensics {
+                    let mut f = forensics.lock().unwrap();
+                    f.note_rpc_result();
+                    f.note_rpc_settled(&id);
+                }
                 self.rpc_results.push_back(RpcResultFrame {
                     id: id.clone(),
                     machine: machine.clone(),
@@ -832,6 +926,7 @@ mod tests {
             summary_machines: HashSet::new(),
             rpc_results: VecDeque::new(),
             ready_marked: false,
+            forensics: None,
         }
     }
 
