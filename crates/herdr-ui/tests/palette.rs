@@ -246,3 +246,34 @@ fn palette_query_resets_on_reopen() {
         assert!(v.palette_row_ids().contains(&"new-workspace".to_string()));
     });
 }
+
+#[test]
+fn palette_pane_tab_lifecycle_rows_present() {
+    // Issue #684: the pane/tab op rows the corpus OP_STEPS drives —
+    // split down, close pane/tab, rename pane/tab — must be listed so
+    // the native leg can reach the same RPCs the Electron menu exposes.
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        let ids = v.palette_row_ids();
+        for expected in [
+            "split-right",
+            "split-down",
+            "toggle-zoom",
+            "close-pane",
+            "close-tab",
+            "rename-pane",
+            "rename-tab",
+            "new-tab",
+        ] {
+            assert!(
+                ids.contains(&expected.to_string()),
+                "missing palette row {expected} (rows: {ids:?})"
+            );
+        }
+    });
+}

@@ -123,6 +123,13 @@ pub struct AppView {
     /// declaration lands, every session — `local` included — runs in
     /// summary detail and `sync_terminals` mounts nothing.
     declared_machine: Option<String>,
+    /// Last `BridgeHost::snapshot_seq` seen by `poll_bridge` — the
+    /// deferred-focus gate compares it against the seq captured when
+    /// `pending_refocus` armed (issue #684).
+    snapshot_seq: u64,
+    /// `snapshot_seq` at the moment `pending_refocus` armed; the live
+    /// gate holds until a newer snapshot lands.
+    armed_snapshot_seq: u64,
     sidebar_scroll: ScrollHandle,
     _appearance_sub: Option<Subscription>,
     /// Mounted pane terminals, keyed `"{machine}:{pane_id}"` (issue
@@ -371,6 +378,8 @@ impl AppView {
             selected_machine: "local".to_string(),
             selected_workspace: None,
             declared_machine: None,
+            snapshot_seq: 0,
+            armed_snapshot_seq: 0,
             sidebar_scroll: ScrollHandle::new(),
             _appearance_sub: None,
             terminals: HashMap::new(),
@@ -516,6 +525,42 @@ impl AppView {
     /// Current shell model — read-only accessor for tests/diagnostics.
     pub fn shell_model(&self) -> &ShellModel {
         &self.model
+    }
+
+    /// Test/diagnostic accessor: mounted terminal keys plus each
+    /// surface's `FocusHandle` debug form — used by the live pane-ops
+    /// leg to identify focus that landed on a stale handle (issue #684).
+    #[doc(hidden)]
+    pub fn debug_terminal_focus_handles(&self, cx: &App) -> Vec<(String, String)> {
+        let mut out: Vec<_> = self
+            .terminals
+            .iter()
+            .map(|(k, t)| (k.clone(), format!("{:?}", t.view.read(cx).focus_handle())))
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// Test/diagnostic accessor: `(machine, zoomed)` per layout in the
+    /// bridge's latest parsed snapshot (live legs only).
+    #[doc(hidden)]
+    pub fn debug_snapshot_zoomed(&self) -> Vec<(String, Vec<(String, bool)>)> {
+        let DataSource::Live(b) = &self.data else {
+            return Vec::new();
+        };
+        b.snapshots
+            .iter()
+            .map(|(m, s)| {
+                (
+                    m.clone(),
+                    s.layouts
+                        .iter()
+                        .flatten()
+                        .map(|l| (l.tab_id.clone().unwrap_or_default(), l.zoomed == Some(true)))
+                        .collect(),
+                )
+            })
+            .collect()
     }
 
     /* -------- overlay state accessors (tests/diagnostics, #645) ------- */
@@ -893,6 +938,7 @@ impl AppView {
         // `declared_machine` too, so this only fires for selections the
         // view made without an explicit frame.
         if let DataSource::Live(bridge) = &self.data {
+            self.snapshot_seq = bridge.snapshot_seq();
             if self.declared_machine.as_deref() != Some(self.selected_machine.as_str()) {
                 let machine = self.selected_machine.clone();
                 let _ = bridge.send_client_frame(serde_json::json!({
@@ -1973,6 +2019,7 @@ impl AppView {
         // `focusPaneTerminal()` after every jump (GotoDialog.tsx) —
         // deferred like the palette `refocusPane` rows.
         self.pending_refocus = true;
+        self.armed_snapshot_seq = self.snapshot_seq;
         self.refocus_top(window);
         cx.notify();
     }
@@ -2081,6 +2128,59 @@ impl AppView {
                     );
                 }
             }
+            PaletteCommand::SplitDown { pane_id } => {
+                if let Some(pane_id) = pane_id {
+                    self.bridge_rpc(
+                        &content_machine,
+                        "pane.split",
+                        serde_json::json!({
+                            "direction": "down",
+                            "target_pane_id": pane_id,
+                            "focus": true,
+                        }),
+                    );
+                }
+            }
+            PaletteCommand::ClosePane { pane_id } => {
+                if let Some(pane_id) = pane_id {
+                    self.bridge_rpc(
+                        &content_machine,
+                        "pane.close",
+                        serde_json::json!({ "pane_id": pane_id }),
+                    );
+                }
+            }
+            PaletteCommand::CloseTab { tab_id } => {
+                self.bridge_rpc(
+                    &content_machine,
+                    "tab.close",
+                    serde_json::json!({ "tab_id": tab_id }),
+                );
+            }
+            PaletteCommand::RenamePane {
+                pane_id,
+                label,
+                machine,
+            } => self.open_rename(
+                RenameKind::Pane,
+                pane_id.clone(),
+                label.clone(),
+                machine.clone(),
+                window,
+                cx,
+            ),
+            PaletteCommand::RenameTab {
+                tab_id,
+                label,
+                machine,
+            } => self.open_rename(
+                RenameKind::Tab,
+                tab_id.clone(),
+                label.clone(),
+                machine.clone(),
+                window,
+                cx,
+            ),
             PaletteCommand::TabMove {
                 tab_id,
                 insert_index,
@@ -2162,6 +2262,7 @@ impl AppView {
         // retries until that pane's terminal is mounted (issue #657).
         if action.refocus_pane {
             self.pending_refocus = true;
+            self.armed_snapshot_seq = self.snapshot_seq;
         }
         self.refocus_top(window);
         cx.notify();
@@ -4815,6 +4916,14 @@ impl Render for AppView {
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
         self.maybe_refocus_pane_terminal(window, cx);
+        // Issue #684: when the focused element unmounts (pane/tab close,
+        // workspace switch) gpui drops window focus to `None` and every
+        // keystroke dead-ends until something claims a handle. The TS
+        // client listens on `window`, so chords always arrive — restore
+        // the top-level target the same way `ensure_root_focus` does.
+        if window.focused(cx).is_none() {
+            self.refocus_top(window);
+        }
         // Borrow, don't clone: the model carries every sidebar row and
         // canvas pane — cloning it per render was O(model) garbage on
         // every repaint, including the 20 Hz attach-stream cadence
@@ -4876,6 +4985,26 @@ impl AppView {
     /// terminal (the TS `focusPaneTerminal` no-ops the same way).
     fn maybe_refocus_pane_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.pending_refocus {
+            return;
+        }
+        // Never pull focus out of an open overlay: the deferred
+        // `focusPaneTerminal` retries on every render, so a snapshot
+        // landing while the palette/dialog/settings is up would move
+        // keystrokes to the terminal mid-typing (issue #684 — the
+        // palette's Enter then reaches the pty and the row never runs).
+        // The flag stays armed; the pass resolves on a later render.
+        if self.palette_open || self.goto_open || self.settings_open || self.dialog.is_some() {
+            return;
+        }
+        // Live bridge only: hold until a snapshot newer than the one
+        // current at arm time lands. The pre-RPC canvas still marks the
+        // pre-mutation focused pane — for `pane.close`/`tab.close` that
+        // is the pane being destroyed, so focusing its terminal lets
+        // the unmount drop window focus to `None` and every chord
+        // dead-ends (issue #684). Fixture mounts have no snapshot
+        // stream; the gate is live-only.
+        if matches!(self.data, DataSource::Live(_)) && self.snapshot_seq == self.armed_snapshot_seq
+        {
             return;
         }
         let target = self.model.content.as_ref().and_then(|content| {
