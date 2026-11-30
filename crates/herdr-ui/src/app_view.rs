@@ -24637,35 +24637,68 @@ impl AppView {
                 }))
                 .render(p, false, false),
         );
+        // `WorkspaceBreadcrumb` parity (issue #860): `Machine label /
+        // wsTitle · branch` — machine *label* (not id), "/" separator,
+        // and the workspace crumb appends `· branch` only when the
+        // branch adds information (`wsTitle !== branch`).
         let (crumb_machine, crumb_ws) = model
             .content
             .as_ref()
             .map(|c| (c.machine.clone(), c.title.clone()))
             .unwrap_or_else(|| (model.selected_machine.clone(), String::new()));
+        let machine_label = model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == crumb_machine)
+            .map(|g| g.machine.label.clone())
+            .unwrap_or_else(|| crumb_machine.clone());
+        let ws_display = model
+            .content
+            .as_ref()
+            .and_then(|c| c.workspace_id.as_deref())
+            .and_then(|wid| {
+                model
+                    .sidebar
+                    .iter()
+                    .flat_map(|g| g.workspaces.iter())
+                    .find(|r| r.workspace_id == wid)
+            })
+            .map(|row| match row.branch.as_deref() {
+                Some(b) if b != row.title => format!("{} · {}", row.title, b),
+                _ => row.title.clone(),
+            })
+            .filter(|s| !s.is_empty())
+            .or(if crumb_ws.is_empty() {
+                None
+            } else {
+                Some(crumb_ws.clone())
+            });
         topbar = topbar.child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.0))
+                .gap(px(8.0))
                 .min_w(px(0.0))
                 .overflow_hidden()
                 .child(
                     div()
-                        .text_size(px(13.0))
+                        .text_size(px(14.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(p.muted_foreground)
                         .min_w(px(0.0))
                         .overflow_hidden()
-                        .child(MiddleTruncate::new("shell.crumb.machine", crumb_machine).render()),
+                        .child(MiddleTruncate::new("shell.crumb.machine", machine_label).render()),
                 )
-                .when(!crumb_ws.is_empty(), |el| {
-                    el.child(div().text_color(p.muted_foreground).child("›"))
+                .when_some(ws_display, |el, ws| {
+                    el.child(div().text_color(p.muted_foreground).child("/"))
                         .child(
                             div()
-                                .text_size(px(13.0))
+                                .text_size(px(14.0))
                                 .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(p.foreground)
                                 .min_w(px(0.0))
                                 .overflow_hidden()
-                                .child(MiddleTruncate::new("shell.crumb.ws", crumb_ws).render()),
+                                .child(MiddleTruncate::new("shell.crumb.ws", ws).render()),
                         )
                 }),
         );
@@ -25109,7 +25142,9 @@ impl AppView {
         row.child(
             Button::new("tab.new", "+")
                 .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::IconMicro)
+                // `HeaderIconButton` icon-sm → 28px desktop hit area
+                // (issue #860); IconMicro read as a stray glyph.
+                .size(ButtonSize::IconXs)
                 .selector("tab.new".to_string())
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
