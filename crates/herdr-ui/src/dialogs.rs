@@ -27,6 +27,8 @@ use crate::handoffs::HandoffDialog;
 use crate::mcp::McpDialog;
 use crate::checkpoints::CheckpointsDialog;
 use crate::controls::{self, ControlsDialog};
+use crate::project_scripts::ProjectScriptsDialog;
+use crate::projects::ProjectsDialog;
 use crate::secrets::SecretsDialog;
 use crate::textgen::TextgenDialog;
 use crate::usage::UsageDialog;
@@ -987,6 +989,15 @@ pub enum DialogState {
     /// `rebuildup.checkpoints` plugin surface; the capability probe
     /// cache lives in the view's `CheckpointsStore`.
     Checkpoints(CheckpointsDialog),
+    /// `ProjectsSurface` as a modal (issue #716) — the
+    /// `rebuildup.projects` registry surface; the capability probe
+    /// cache lives in the view's `ProjectsStore` (shared with the
+    /// scripts surface — same plugin/contract).
+    Projects(ProjectsDialog),
+    /// `ProjectScriptsSurface` as a modal (issue #716) — the
+    /// `rebuildup.projects` `scripts *` surface; same shared
+    /// `ProjectsStore` probe cache.
+    ProjectScripts(ProjectScriptsDialog),
 }
 
 impl DialogState {
@@ -1012,6 +1023,8 @@ impl DialogState {
             DialogState::Secrets(_) => "secrets",
             DialogState::Controls(_) => "controls",
             DialogState::Checkpoints(_) => "checkpoints",
+            DialogState::Projects(_) => "projects",
+            DialogState::ProjectScripts(_) => "project-scripts",
         }
     }
 
@@ -1043,6 +1056,9 @@ impl DialogState {
             }
             // Any in-flight checkpoints mutation refuses close.
             DialogState::Checkpoints(d) => d.busy(),
+            // Any in-flight projects mutation refuses close.
+            DialogState::Projects(d) => d.busy(),
+            DialogState::ProjectScripts(d) => d.busy(),
             _ => false,
         }
     }

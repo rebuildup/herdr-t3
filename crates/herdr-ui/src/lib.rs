@@ -52,6 +52,8 @@ pub mod perf_driver;
 pub mod perf_report;
 pub mod persist;
 pub mod plugins;
+pub mod project_scripts;
+pub mod projects;
 pub mod report_copy;
 pub mod secrets;
 pub mod settings;

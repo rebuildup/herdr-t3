@@ -71,6 +71,8 @@ use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::mcp::{self, McpDialog, McpStore};
 use crate::checkpoints::{self, CheckpointsDialog};
 use crate::controls::{self, ControlsDialog, ControlsDialogKind, ControlsStore};
+use crate::project_scripts::{self, ProjectScriptsDialog};
+use crate::projects::{self, ProjectsDialog};
 use crate::secrets::{self, SecretsDialog, SecretsStore};
 use crate::textgen::{self, TextgenDialog, TextgenStore};
 use crate::usage::{self, UsageDialog, UsageStore};
@@ -377,6 +379,10 @@ pub struct AppView {
     /// Checkpoints surface — the `rebuildup.checkpoints` capability
     /// probe cache (issue #716).
     checkpoints: checkpoints::CheckpointsStore,
+    /// Projects surfaces — the `rebuildup.projects` capability probe
+    /// cache shared by the registry (`ProjectsSurface`) and scripts
+    /// (`ProjectScriptsSurface`) dialogs (issue #716).
+    projects: projects::ProjectsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -813,6 +819,69 @@ enum DialogRequest {
     CheckpointsGc { machine: String, dry_run: bool },
     /// `prune` — `dry_run` selects preview vs execute.
     CheckpointsPrune { machine: String, dry_run: bool },
+    /// Projects `capability` probe — feeds both projects surfaces'
+    /// gating (`cap` state; cached per `ProjectsStore` TTLs).
+    ProjectsProbe { machine: String },
+    /// Projects `list` — `--all` when the dialog's archived switch
+    /// is on; the result applies unconditionally like the TS
+    /// `loadList` (last write wins).
+    ProjectsList { machine: String },
+    /// `discover` — user-triggered repo discovery from session pane
+    /// cwds; failures surface as toasts.
+    ProjectsDiscover { machine: String },
+    /// `repos list <id>` — the detail section's live repo rows.
+    ProjectsRepos { machine: String, project_id: String },
+    /// `settings get <id>` — whole-map read for the detail section.
+    ProjectsSettingsGet { machine: String, project_id: String },
+    /// `register` submit — from the register form OR a discover row
+    /// (`root` distinguishes the notice/selection follow-up).
+    ProjectsRegister { machine: String, from_discover: bool },
+    /// `update` submit — the rename form (`--title` only).
+    ProjectsUpdate { machine: String, project_id: String },
+    /// `archive|unarchive|pin|unpin <id>` flag setter.
+    ProjectsFlag {
+        machine: String,
+        project_id: String,
+        flag: projects::ProjectsFlag,
+    },
+    /// `settings set <id> <key> <value>` submit — `key` is kept for
+    /// the `Set <key>` notice (the value stays baked in argv only).
+    ProjectsSettingsSet {
+        machine: String,
+        project_id: String,
+        key: String,
+    },
+    /// `settings unset <id> <key>` — `key` baked at issue time.
+    ProjectsSettingsUnset {
+        machine: String,
+        project_id: String,
+        key: String,
+    },
+    /// `repos add|remove <id> --path …` — `add` picks the subcommand;
+    /// paths are baked at issue time.
+    ProjectsReposMutation {
+        machine: String,
+        project_id: String,
+        add: bool,
+    },
+    /// Project-scripts picker `list` (no `--all` — non-archived
+    /// only, like the TS `fetchProjectsList(machine)`).
+    ProjectScriptsList { machine: String },
+    /// `scripts list <project> [--repo PATH]` — args baked at issue
+    /// time; `project_id` guards the pane identity.
+    ProjectScriptsScriptsList {
+        machine: String,
+        project_id: String,
+    },
+    /// `scripts run <project> <name> [--repo] [--shell]` — args baked
+    /// at issue time.
+    ProjectScriptsRun { machine: String },
+    /// `scripts stop <run-id>` — `run_id` baked at issue time.
+    ProjectScriptsStop { machine: String },
+    /// `scripts results` — the global run list (no project filter).
+    ProjectScriptsResults { machine: String },
+    /// `scripts logs <run-id>` — lazy per-selection read.
+    ProjectScriptsLogs { machine: String, run_id: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -936,6 +1005,7 @@ impl AppView {
             secrets: SecretsStore::new(),
             controls: ControlsStore::new(),
             checkpoints: checkpoints::CheckpointsStore::new(),
+            projects: projects::ProjectsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4234,6 +4304,24 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_checkpoints_dialog(&machine, window);
             }
+            PaletteCommand::OpenProjects => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_projects_dialog(&machine, window);
+            }
+            PaletteCommand::OpenProjectScripts => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_project_scripts_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -5365,6 +5453,11 @@ impl AppView {
                     _ => self.checkpoints_refresh(cx),
                 }
             }
+            // Projects/scripts surfaces have no global submit — Enter
+            // re-runs the surface refresh like the other read-only
+            // plugin dialogs.
+            DialogState::Projects(_) => self.projects_refresh(cx),
+            DialogState::ProjectScripts(_) => self.project_scripts_refresh(cx),
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -7918,6 +8011,103 @@ impl AppView {
             }
             DialogRequest::CheckpointsPrune { machine, dry_run } => {
                 self.handle_checkpoints_prune(machine, dry_run, result, error_text);
+            }
+            DialogRequest::ProjectsProbe { machine } => {
+                self.handle_projects_probe(machine, result);
+            }
+            DialogRequest::ProjectsList { machine } => {
+                self.handle_projects_list(machine, result, error_text);
+            }
+            DialogRequest::ProjectsDiscover { machine } => {
+                self.handle_projects_discover(machine, result, error_text);
+            }
+            DialogRequest::ProjectsRepos {
+                machine,
+                project_id,
+            } => {
+                self.handle_projects_repos(machine, project_id, result, error_text);
+            }
+            DialogRequest::ProjectsSettingsGet {
+                machine,
+                project_id,
+            } => {
+                self.handle_projects_settings_get(machine, project_id, result, error_text);
+            }
+            DialogRequest::ProjectsRegister {
+                machine,
+                from_discover,
+            } => {
+                self.handle_projects_register(machine, from_discover, result, error_text);
+            }
+            DialogRequest::ProjectsUpdate {
+                machine,
+                project_id,
+            } => {
+                self.handle_projects_mutation(
+                    machine,
+                    project_id,
+                    "update",
+                    result,
+                    error_text,
+                );
+            }
+            DialogRequest::ProjectsFlag {
+                machine,
+                project_id,
+                flag,
+            } => {
+                self.handle_projects_flag(machine, project_id, flag, result, error_text);
+            }
+            DialogRequest::ProjectsSettingsSet {
+                machine,
+                project_id,
+                key,
+            } => {
+                self.handle_projects_settings_set(machine, project_id, key, result, error_text);
+            }
+            DialogRequest::ProjectsSettingsUnset {
+                machine,
+                project_id,
+                key,
+            } => {
+                self.handle_projects_settings_unset(
+                    machine, project_id, key, result, error_text,
+                );
+            }
+            DialogRequest::ProjectsReposMutation {
+                machine,
+                project_id,
+                add,
+            } => {
+                self.handle_projects_repos_mutation(
+                    machine, project_id, add, result, error_text,
+                );
+            }
+            DialogRequest::ProjectScriptsList { machine } => {
+                self.handle_project_scripts_list(machine, result, error_text);
+            }
+            DialogRequest::ProjectScriptsScriptsList {
+                machine,
+                project_id,
+            } => {
+                self.handle_project_scripts_scripts_list(
+                    machine, project_id, result, error_text,
+                );
+            }
+            DialogRequest::ProjectScriptsRun { machine } => {
+                self.handle_project_scripts_run(machine, result, error_text);
+            }
+            DialogRequest::ProjectScriptsStop { machine } => {
+                self.handle_project_scripts_stop(machine, result, error_text);
+            }
+            DialogRequest::ProjectScriptsResults { machine } => {
+                self.handle_project_scripts_results(machine, result, error_text);
+            }
+            DialogRequest::ProjectScriptsLogs {
+                machine,
+                run_id,
+            } => {
+                self.handle_project_scripts_logs(machine, run_id, result, error_text);
             }
         }
     }
@@ -13534,6 +13724,70 @@ impl AppView {
         )
     }
 
+    #[doc(hidden)]
+    pub fn projects_selected_id(&self) -> Option<&str> {
+        match &self.dialog {
+            Some(DialogState::Projects(d)) => d.selected_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn projects_list_len(&self) -> usize {
+        match &self.dialog {
+            Some(DialogState::Projects(d)) => d
+                .list
+                .as_ref()
+                .map(|l| l.projects.len())
+                .unwrap_or(0),
+            _ => 0,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn projects_detail_exists(&self) -> bool {
+        matches!(&self.dialog, Some(DialogState::Projects(d)) if d.detail.is_some())
+    }
+
+    #[doc(hidden)]
+    pub fn project_scripts_selected_id(&self) -> Option<&str> {
+        match &self.dialog {
+            Some(DialogState::ProjectScripts(d)) => d.selected_project_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn project_scripts_script_count(&self) -> usize {
+        match &self.dialog {
+            Some(DialogState::ProjectScripts(d)) => d
+                .pane
+                .as_ref()
+                .and_then(|p| p.result.as_ref())
+                .map(|r| r.scripts.len())
+                .unwrap_or(0),
+            _ => 0,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn project_scripts_run_count(&self) -> usize {
+        match &self.dialog {
+            Some(DialogState::ProjectScripts(d)) => {
+                d.runs.as_ref().map(|r| r.len()).unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn project_scripts_selected_run_id(&self) -> Option<&str> {
+        match &self.dialog {
+            Some(DialogState::ProjectScripts(d)) => d.selected_run_id.as_deref(),
+            _ => None,
+        }
+    }
+
     /* ---- issue functions ---- */
 
     /// `checkpointsCapability(machine)` — the standalone probe
@@ -14318,6 +14572,26 @@ impl AppView {
         }
     }
 
+    /// `ProjectsPick` dispatcher — every select/switch on the two
+    /// projects surfaces routes here.
+    fn projects_pick(&mut self, pick: ProjectsPick, cx: &mut Context<Self>) {
+        match pick {
+            ProjectsPick::ShowArchived => {
+                let show = match &self.dialog {
+                    Some(DialogState::Projects(d)) => !d.show_archived,
+                    _ => return,
+                };
+                self.projects_set_show_archived(show, cx);
+            }
+            ProjectsPick::ScriptShell(shell) => {
+                self.project_scripts_set_shell(shell, cx);
+            }
+            ProjectsPick::ScriptRepo(root) => {
+                self.project_scripts_set_repo(&root, cx);
+            }
+        }
+    }
+
     /* ---- rpc_result handlers ---- */
 
     /// `capability` probe result — ANY failure caches `None` like
@@ -14810,6 +15084,2026 @@ impl AppView {
         }
     }
 
+    /* ----------------- projects wiring (#716) ---------------------- */
+
+    fn projects_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// The `cap` probe state shared by both projects surfaces —
+    /// `None` = probing, `Some(None)` = failed, `Some(Some)` = doc.
+    fn projects_capability(
+        &self,
+        machine: &str,
+    ) -> Option<Option<projects::ProjectsCapability>> {
+        self.projects
+            .cached_capability(machine, self.projects_now_ms())
+    }
+
+    /// Classified plugin error text for the registry surface's
+    /// inline/toast slots.
+    fn projects_error_text(result: &crate::bridge_host::RpcResultFrame) -> String {
+        let (code, detail, fields) = Self::conversations_error_parts(result);
+        let classified =
+            projects::classify_projects_error(&code, &detail, fields.as_ref());
+        projects::projects_error_text(&classified)
+    }
+
+    /// `plugin_bad_output` text for a registry parse miss.
+    fn projects_bad_output(command: &str) -> String {
+        let classified = projects::classify_projects_error(
+            "plugin_bad_output",
+            &projects::bad_output(command),
+            None,
+        );
+        projects::projects_error_text(&classified)
+    }
+
+    /// Classified plugin error text for the scripts surface.
+    fn project_scripts_error_text(
+        result: &crate::bridge_host::RpcResultFrame,
+    ) -> String {
+        let (code, detail, fields) = Self::conversations_error_parts(result);
+        let classified =
+            project_scripts::classify_project_scripts_error(&code, &detail, fields.as_ref());
+        project_scripts::projects_error_text(&classified)
+    }
+
+    /// Classified error for notice bodies that need the structured
+    /// form (`repo_ambiguous` candidates).
+    fn project_scripts_classified(
+        result: &crate::bridge_host::RpcResultFrame,
+    ) -> project_scripts::ClassifiedScriptsError {
+        let (code, detail, fields) = Self::conversations_error_parts(result);
+        project_scripts::classify_project_scripts_error(&code, &detail, fields.as_ref())
+    }
+
+    /// `plugin_bad_output` text for a scripts parse miss.
+    fn project_scripts_bad_output(command: &str) -> String {
+        let classified = project_scripts::classify_project_scripts_error(
+            "plugin_bad_output",
+            &project_scripts::bad_output(command),
+            None,
+        );
+        project_scripts::projects_error_text(&classified)
+    }
+
+    /// Mutation-failure notice shared by every projects write — the
+    /// TS `useProjectsMutation` catch (`"Projects mutation failed"`).
+    fn projects_mutation_failed(&mut self, body: String) {
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: "Projects mutation failed".to_string(),
+            body: Some(body),
+            context: None,
+            action: None,
+        });
+    }
+
+    /// Info notice shared by the projects/scripts mutations — the
+    /// TS `pushNotice({kind:"info", ...})` calls.
+    fn projects_info_notice(&mut self, title: String, body: Option<String>) {
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Info,
+            status: None,
+            agent: None,
+            title,
+            body,
+            context: None,
+            action: None,
+        });
+    }
+
+    /// `ProjectsDialog::field_specs` resolved against the probe
+    /// cache — the visible text inputs in Tab order.
+    fn projects_dialog_fields(&self) -> Vec<projects::ProjectsField> {
+        match &self.dialog {
+            Some(DialogState::Projects(d)) => {
+                let cap = self
+                    .projects_capability(&d.machine)
+                    .and_then(|o| o);
+                d.field_specs(cap.as_ref(), d.detail.as_ref())
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /* ---- issue functions ---- */
+
+    /// `projectsCapability(machine)` / `projectScriptsCapability` —
+    /// the shared probe feeding `cap`; cached per the store TTLs
+    /// with inflight dedup.
+    fn issue_projects_probe(&mut self, machine: &str) {
+        let now = self.projects_now_ms();
+        if self.projects.cached_capability(machine, now).is_some() {
+            return;
+        }
+        if !self.projects.begin_capability_probe(machine) {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::ProjectsProbe {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchProjectsList` — the `--all` switch is baked at issue
+    /// time; the result applies unconditionally.
+    fn issue_projects_list(&mut self, machine: &str) {
+        let (all, key) = match &self.dialog {
+            Some(DialogState::Projects(d)) => (d.list_all(), d.list_params_key()),
+            _ => return,
+        };
+        let args = projects::projects_list_args(all);
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.list_loading = true;
+            d.list_error = None;
+            d.list_issued_key = Some(key);
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "list",
+            args,
+            None,
+            DialogRequest::ProjectsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchProjectsDiscover` — user-triggered only.
+    fn issue_projects_discover(&mut self, machine: &str) {
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.discover.loading = true;
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "discover",
+            projects::projects_discover_args(),
+            None,
+            DialogRequest::ProjectsDiscover {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchProjectRepos` for the selected project.
+    fn issue_projects_repos(&mut self, machine: &str, project_id: &str) {
+        let issued = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.project_id != project_id {
+                return;
+            }
+            let key = projects::ProjectsDialog::detail_section_key(
+                project_id,
+                true,
+                d.refresh_key,
+            );
+            det.repos_loading = true;
+            det.repos_error = None;
+            det.repos_issued_key = Some(key);
+            true
+        };
+        if !issued {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "repos",
+            projects::projects_repos_list_args(project_id),
+            None,
+            DialogRequest::ProjectsRepos {
+                machine: machine.to_string(),
+                project_id: project_id.to_string(),
+            },
+        );
+    }
+
+    /// `fetchProjectSettings` (whole-map `get`) for the selected
+    /// project.
+    fn issue_projects_settings_get(&mut self, machine: &str, project_id: &str) {
+        let issued = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.project_id != project_id {
+                return;
+            }
+            let key = projects::ProjectsDialog::detail_section_key(
+                project_id,
+                true,
+                d.refresh_key,
+            );
+            det.settings_loading = true;
+            det.settings_error = None;
+            det.settings_issued_key = Some(key);
+            true
+        };
+        if !issued {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "settings",
+            projects::projects_settings_get_args(project_id, None),
+            None,
+            DialogRequest::ProjectsSettingsGet {
+                machine: machine.to_string(),
+                project_id: project_id.to_string(),
+            },
+        );
+    }
+
+    /// `registerProject` — the register form (`from_discover=false`,
+    /// args from the form fields) or a discover row
+    /// (`from_discover=true`, args from `busy_root`).
+    fn issue_projects_register(&mut self, machine: &str, from_discover: bool) {
+        let args = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            if from_discover {
+                let Some(root) = d.discover.busy_root.clone() else {
+                    return;
+                };
+                projects::projects_register_args(&root, None, None)
+            } else {
+                if d.register.path.trim().is_empty() {
+                    return;
+                }
+                d.register.busy = true;
+                projects::projects_register_args(
+                    d.register.path.trim(),
+                    Some(d.register.title.as_str()),
+                    Some(d.register.id.as_str()),
+                )
+            }
+        };
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "register",
+            args,
+            None,
+            DialogRequest::ProjectsRegister {
+                machine: machine.to_string(),
+                from_discover,
+            },
+        );
+    }
+
+    /* ---- open / sync / refresh ---- */
+
+    /// Open the projects registry surface — the `ProjectsSurface`
+    /// modal. Mount kicks the capability probe; the list issues once
+    /// `supports(cap, "list")` resolves.
+    pub fn open_projects_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(
+            DialogState::Projects(ProjectsDialog::new(machine)),
+            window,
+        );
+        self.issue_projects_probe(machine);
+    }
+
+    /// Per-render sync — machine prune, probe TTL refresh, the
+    /// `list`-gated list issue, and the detail repos/settings issues
+    /// keyed on `(project, supported, refreshKey)` like the TS
+    /// `useEffect` deps.
+    fn sync_projects(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.projects.prune(&keep);
+        }
+        let (machine, cap_doc) = {
+            let Some(DialogState::Projects(d)) = &self.dialog else {
+                return;
+            };
+            let machine = d.machine.clone();
+            let cap_doc = self
+                .projects_capability(&machine)
+                .and_then(|o| o);
+            (machine, cap_doc)
+        };
+        let now = self.projects_now_ms();
+        if self.projects.cached_capability(&machine, now).is_none() {
+            self.issue_projects_probe(&machine);
+        }
+        let lookup = cap_doc.as_ref().map(|c| Some(c));
+        let list_supported = projects::supports(lookup, "list") == Some(true);
+        // List issue — gated on `listSupported === true`; the key
+        // decides staleness (the archived switch + refresh collapse).
+        // While unsupported the issued-key clears so a capability
+        // flap refetches like the TS `useEffect` dep change.
+        let issue_list = {
+            let Some(DialogState::Projects(d)) = &self.dialog else {
+                return;
+            };
+            if !list_supported {
+                false
+            } else {
+                d.list_issued_key.as_deref() != Some(d.list_params_key().as_str())
+                    && !d.list_loading
+            }
+        };
+        if !list_supported {
+            self.projects_list_unsupported_reset();
+        }
+        if issue_list {
+            self.issue_projects_list(&machine);
+        }
+        // Detail sync — the TS DetailSection mounts for `selected`
+        // and its effects key on `(project.id, supported…, refreshKey)`.
+        let selected = {
+            let Some(DialogState::Projects(d)) = &self.dialog else {
+                return;
+            };
+            d.selected_project(d.list.as_ref()).cloned()
+        };
+        let Some(project) = selected else {
+            if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                d.detail = None;
+            }
+            return;
+        };
+        // Ensure the detail state exists for this project.
+        let needs_detail = {
+            let Some(DialogState::Projects(d)) = &self.dialog else {
+                return;
+            };
+            d.detail
+                .as_ref()
+                .map(|det| det.project_id != project.id)
+                .unwrap_or(true)
+        };
+        if needs_detail {
+            if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                d.detail = Some(projects::ProjectsDetailState {
+                    project_id: project.id.clone(),
+                    repos: None,
+                    repos_loading: false,
+                    repos_error: None,
+                    repos_issued_key: None,
+                    settings: None,
+                    settings_loading: false,
+                    settings_error: None,
+                    settings_issued_key: None,
+                    mutation_busy: false,
+                });
+            }
+        }
+        // `useEffect([project.id, project.title])` — reseed the draft.
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.sync_title_draft(&project);
+        }
+        // Repos + settings issues — the dep keys carry the resolved
+        // `supported` flag so a capability flap refetches.
+        let repos_supported = projects::supports(lookup, "repos") == Some(true);
+        let settings_supported = projects::supports(lookup, "settings") == Some(true);
+        let repos_key = projects::ProjectsDialog::detail_section_key(
+            &project.id,
+            repos_supported,
+            {
+                let Some(DialogState::Projects(d)) = &self.dialog else {
+                    return;
+                };
+                d.refresh_key
+            },
+        );
+        let settings_key = projects::ProjectsDialog::detail_section_key(
+            &project.id,
+            settings_supported,
+            {
+                let Some(DialogState::Projects(d)) = &self.dialog else {
+                    return;
+                };
+                d.refresh_key
+            },
+        );
+        let (issue_repos, issue_settings) = {
+            let Some(DialogState::Projects(d)) = &self.dialog else {
+                return;
+            };
+            let Some(det) = d.detail.as_ref() else {
+                return;
+            };
+            if det.project_id != project.id {
+                return;
+            }
+            let issue_repos = repos_supported
+                && det.repos_issued_key.as_deref() != Some(repos_key.as_str())
+                && !det.repos_loading;
+            let issue_settings = settings_supported
+                && det.settings_issued_key.as_deref() != Some(settings_key.as_str())
+                && !det.settings_loading;
+            (issue_repos, issue_settings)
+        };
+        if !repos_supported || !settings_supported {
+            if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                if let Some(det) = d.detail.as_mut() {
+                    if !repos_supported {
+                        det.repos_issued_key = None;
+                    }
+                    if !settings_supported {
+                        det.settings_issued_key = None;
+                    }
+                }
+            }
+        }
+        if issue_repos {
+            self.issue_projects_repos(&machine, &project.id);
+        }
+        if issue_settings {
+            self.issue_projects_settings_get(&machine, &project.id);
+        }
+    }
+
+    /// Clear the list issued-key while `list` is unsupported so a
+    /// capability flap refetches (the TS `useEffect` dep change).
+    fn projects_list_unsupported_reset(&mut self) {
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.list_issued_key = None;
+        }
+    }
+
+    /// Header refresh — the TS `bump` (`refreshKey` effect collapse).
+    pub fn projects_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.refresh_all();
+        }
+        cx.notify();
+    }
+
+    /// The "Show archived" switch.
+    pub fn projects_set_show_archived(&mut self, show: bool, cx: &mut Context<Self>) {
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.set_show_archived(show);
+        }
+        cx.notify();
+    }
+
+    /// Project-row click — `onSelect` (always sets, no toggle).
+    pub fn projects_select(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.select(id);
+        }
+        cx.notify();
+    }
+
+    /// Register-form submit — `registerProject(machine, {path, title?,
+    /// id?})`.
+    pub fn projects_register_submit(&mut self, cx: &mut Context<Self>) {
+        let machine = match &self.dialog {
+            Some(DialogState::Projects(d)) => d.machine.clone(),
+            _ => return,
+        };
+        self.issue_projects_register(&machine, false);
+        cx.notify();
+    }
+
+    /// Discover-section refresh button.
+    pub fn projects_discover_load(&mut self, cx: &mut Context<Self>) {
+        let machine = match &self.dialog {
+            Some(DialogState::Projects(d)) => d.machine.clone(),
+            _ => return,
+        };
+        self.issue_projects_discover(&machine);
+        cx.notify();
+    }
+
+    /// Discover-row Register — `registerProject(machine, {path:
+    /// repo.root})` with `busyRoot` gating every row's button.
+    pub fn projects_discover_register(&mut self, root: &str, cx: &mut Context<Self>) {
+        let machine = match &mut self.dialog {
+            Some(DialogState::Projects(d)) => {
+                d.discover.busy_root = Some(root.to_string());
+                d.machine.clone()
+            }
+            _ => return,
+        };
+        self.issue_projects_register(&machine, true);
+        cx.notify();
+    }
+
+    /// Rename submit — `updateProject(machine, id, {title:
+    /// titleDraft.trim()})`.
+    pub fn projects_rename_submit(&mut self, cx: &mut Context<Self>) {
+        let (machine, project_id, args) = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.list.as_ref()).cloned() else {
+                return;
+            };
+            if d.rename_disabled(&project) {
+                cx.notify();
+                return;
+            }
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.mutation_busy || det.project_id != project.id {
+                return;
+            }
+            det.mutation_busy = true;
+            let opts = d.rename_options();
+            (
+                d.machine.clone(),
+                project.id.clone(),
+                projects::projects_update_args(&project.id, &opts),
+            )
+        };
+        self.dialog_plugin_call(
+            &machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "update",
+            args,
+            None,
+            DialogRequest::ProjectsUpdate {
+                machine: machine.clone(),
+                project_id,
+            },
+        );
+        cx.notify();
+    }
+
+    /// Flag button — `setProjectFlag(machine, flag, id)`; the flag
+    /// word IS the command.
+    pub fn projects_flag(
+        &mut self,
+        flag: projects::ProjectsFlag,
+        cx: &mut Context<Self>,
+    ) {
+        let (machine, project_id, args) = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.list.as_ref()).cloned() else {
+                return;
+            };
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.mutation_busy || det.project_id != project.id {
+                return;
+            }
+            det.mutation_busy = true;
+            (
+                d.machine.clone(),
+                project.id.clone(),
+                projects::projects_flag_args(&project.id),
+            )
+        };
+        self.dialog_plugin_call(
+            &machine,
+            projects::PROJECTS_PLUGIN_ID,
+            flag.as_str(),
+            args,
+            None,
+            DialogRequest::ProjectsFlag {
+                machine: machine.clone(),
+                project_id,
+                flag,
+            },
+        );
+        cx.notify();
+    }
+
+    /// Settings set submit — `setProjectSetting(machine, id,
+    /// key.trim(), value)`; the value goes verbatim like the TS.
+    pub fn projects_settings_set_submit(&mut self, cx: &mut Context<Self>) {
+        let (machine, project_id, key, args) = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.list.as_ref()).cloned() else {
+                return;
+            };
+            if d.settings_set_disabled() {
+                cx.notify();
+                return;
+            }
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.mutation_busy || det.project_id != project.id {
+                return;
+            }
+            det.mutation_busy = true;
+            let key = d.setting_key.trim().to_string();
+            let value = d.setting_value.clone();
+            (
+                d.machine.clone(),
+                project.id.clone(),
+                key.clone(),
+                projects::projects_settings_set_args(
+                    &project.id,
+                    &key,
+                    &[value],
+                ),
+            )
+        };
+        self.dialog_plugin_call(
+            &machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "settings",
+            args,
+            None,
+            DialogRequest::ProjectsSettingsSet {
+                machine: machine.clone(),
+                project_id,
+                key,
+            },
+        );
+        cx.notify();
+    }
+
+    /// Per-row Unset — `unsetProjectSetting(machine, id, key)`.
+    pub fn projects_settings_unset(&mut self, key: &str, cx: &mut Context<Self>) {
+        let (machine, project_id, args) = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.list.as_ref()).cloned() else {
+                return;
+            };
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.mutation_busy || det.project_id != project.id {
+                return;
+            }
+            det.mutation_busy = true;
+            (
+                d.machine.clone(),
+                project.id.clone(),
+                projects::projects_settings_unset_args(&project.id, key),
+            )
+        };
+        self.dialog_plugin_call(
+            &machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "settings",
+            args,
+            None,
+            DialogRequest::ProjectsSettingsUnset {
+                machine: machine.clone(),
+                project_id,
+                key: key.to_string(),
+            },
+        );
+        cx.notify();
+    }
+
+    /// Repos add/remove submit — `addProjectRepos`/`removeProjectRepos`
+    /// with the parsed one-per-line paths.
+    pub fn projects_repos_mutation(&mut self, add: bool, cx: &mut Context<Self>) {
+        let (machine, project_id, args) = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.list.as_ref()).cloned() else {
+                return;
+            };
+            if d.repo_paths_disabled() {
+                cx.notify();
+                return;
+            }
+            let paths = d.parsed_repo_paths();
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.mutation_busy || det.project_id != project.id {
+                return;
+            }
+            det.mutation_busy = true;
+            (
+                d.machine.clone(),
+                project.id.clone(),
+                projects::projects_repos_paths_args(
+                    if add { "add" } else { "remove" },
+                    &project.id,
+                    &paths,
+                ),
+            )
+        };
+        self.dialog_plugin_call(
+            &machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "repos",
+            args,
+            None,
+            DialogRequest::ProjectsReposMutation {
+                machine: machine.clone(),
+                project_id,
+                add,
+            },
+        );
+        cx.notify();
+    }
+
+    /* ---- rpc_result handlers ---- */
+
+    /// `capability` probe result — shared by both projects dialogs.
+    fn handle_projects_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+    ) {
+        self.projects.end_capability_probe(&machine);
+        if !matches!(
+            self.dialog,
+            Some(DialogState::Projects(_)) | Some(DialogState::ProjectScripts(_))
+        ) {
+            return;
+        }
+        let cap = if result.ok {
+            result
+                .result
+                .as_ref()
+                .and_then(projects::projects_capability_from_doc)
+        } else {
+            None
+        };
+        let now = self.projects_now_ms();
+        self.projects.cache_capability(&machine, cap, now);
+    }
+
+    /// `list` result — applies unconditionally (last write wins).
+    fn handle_projects_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            d.list_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(projects::projects_list_from_doc)
+                {
+                    Some(list) => {
+                        d.list = Some(list);
+                        d.list_error = None;
+                        d.reconcile_selection();
+                    }
+                    None => {
+                        d.list = None;
+                        d.list_error = Some(Self::projects_bad_output("list"));
+                    }
+                }
+            } else {
+                d.list = None;
+                d.list_error = Some(Self::projects_error_text(&result));
+            }
+        }
+    }
+
+    /// `discover` result — the report renders verbatim; failures go
+    /// to the toast store like the TS `pushNotice`.
+    fn handle_projects_discover(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        let classified_text;
+        let outcome = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            d.discover.loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(projects::projects_discover_from_doc)
+                {
+                    Some(report) => {
+                        d.discover.result = Some(report);
+                        None
+                    }
+                    None => {
+                        d.discover.result = None;
+                        Some(Self::projects_bad_output("discover"))
+                    }
+                }
+            } else {
+                d.discover.result = None;
+                classified_text = Self::projects_error_text(&result);
+                Some(classified_text)
+            }
+        };
+        if let Some(body) = outcome {
+            self.notice_store.push(crate::notices::NoticeDraft {
+                kind: NoticeKind::Error,
+                status: None,
+                agent: None,
+                title: "Discover failed".to_string(),
+                body: Some(body),
+                context: None,
+                action: None,
+            });
+        }
+    }
+
+    /// `repos list` result — applies only while the detail still
+    /// targets this project.
+    fn handle_projects_repos(
+        &mut self,
+        machine: String,
+        project_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.project_id != project_id {
+                return;
+            }
+            det.repos_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(projects::project_repos_from_doc)
+                {
+                    Some(repos) => {
+                        det.repos = Some(repos);
+                        det.repos_error = None;
+                    }
+                    None => {
+                        det.repos = None;
+                        det.repos_error = Some(Self::projects_bad_output("repos list"));
+                    }
+                }
+            } else {
+                det.repos = None;
+                det.repos_error = Some(Self::projects_error_text(&result));
+            }
+        }
+    }
+
+    /// `settings get` result — same detail guard.
+    fn handle_projects_settings_get(
+        &mut self,
+        machine: String,
+        project_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Projects(d)) = &mut self.dialog {
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.project_id != project_id {
+                return;
+            }
+            det.settings_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(|doc| projects::project_settings_from_doc(doc, "get"))
+                {
+                    Some(settings) => {
+                        det.settings = Some(settings);
+                        det.settings_error = None;
+                    }
+                    None => {
+                        det.settings = None;
+                        det.settings_error =
+                            Some(Self::projects_bad_output("settings get"));
+                    }
+                }
+            } else {
+                det.settings = None;
+                det.settings_error = Some(Self::projects_error_text(&result));
+            }
+        }
+    }
+
+    /// `register` result — info notice `Registered "{title}"`, form
+    /// fields clear, then the `onRegistered` collapse
+    /// (`setSelectedId`+`bump` → `refresh_all`); discover rows also
+    /// re-run discovery like the TS `load()`.
+    fn handle_projects_register(
+        &mut self,
+        machine: String,
+        from_discover: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        enum Outcome {
+            Registered(String),
+            Failed(String),
+        }
+        let outcome = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            if from_discover {
+                d.discover.busy_root = None;
+            } else {
+                d.register.busy = false;
+            }
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(|doc| projects::project_mutation_from_doc(doc, "register"))
+                {
+                    Some(res) => Outcome::Registered(res.project.title),
+                    None => Outcome::Failed(Self::projects_bad_output("register")),
+                }
+            } else {
+                Outcome::Failed(Self::projects_error_text(&result))
+            }
+        };
+        match outcome {
+            Outcome::Registered(title) => {
+                self.projects_info_notice(
+                    format!("Registered \"{title}\""),
+                    None,
+                );
+                if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                    if !from_discover {
+                        d.register.path.clear();
+                        d.register.title.clear();
+                        d.register.id.clear();
+                    }
+                }
+                // `onRegistered` → `setSelectedId(id)` + `bump` — the
+                // refresh collapse clears the selection anyway; the
+                // discover section re-runs `load()` on its own path.
+                if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                    d.refresh_all();
+                }
+                if from_discover {
+                    self.issue_projects_discover(&machine);
+                }
+            }
+            Outcome::Failed(body) => {
+                self.notice_store.push(crate::notices::NoticeDraft {
+                    kind: NoticeKind::Error,
+                    status: None,
+                    agent: None,
+                    title: "Register failed".to_string(),
+                    body: Some(body),
+                    context: None,
+                    action: None,
+                });
+            }
+        }
+    }
+
+    /// `update` result — the rename mutation.
+    fn handle_projects_mutation(
+        &mut self,
+        machine: String,
+        project_id: String,
+        command: &str,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        self.handle_projects_doc_mutation(
+            machine,
+            project_id,
+            command,
+            result,
+            error_text,
+            |res| format!("Renamed to \"{}\"", res.project.title),
+        );
+    }
+
+    /// `archive|unarchive|pin|unpin` result — the flag word is both
+    /// the command and the notice verb (`"Pin web"`).
+    fn handle_projects_flag(
+        &mut self,
+        machine: String,
+        project_id: String,
+        flag: projects::ProjectsFlag,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let verb = match flag {
+            projects::ProjectsFlag::Archive => "Archive",
+            projects::ProjectsFlag::Unarchive => "Unarchive",
+            projects::ProjectsFlag::Pin => "Pin",
+            projects::ProjectsFlag::Unpin => "Unpin",
+        };
+        self.handle_projects_doc_mutation(
+            machine,
+            project_id,
+            flag.as_str(),
+            result,
+            error_text,
+            move |res| format!("{verb} {}", res.project.id),
+        );
+    }
+
+    /// Shared `{project}`-document mutation tail — `register`-style
+    /// docs (`project_mutation_from_doc`) with per-call notice text.
+    fn handle_projects_doc_mutation(
+        &mut self,
+        machine: String,
+        project_id: String,
+        command: &str,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+        notice_title: impl FnOnce(&projects::ProjectMutationResult) -> String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        enum Outcome {
+            Done(String),
+            Failed(String),
+        }
+        let outcome = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            if let Some(det) = d.detail.as_mut() {
+                if det.project_id == project_id {
+                    det.mutation_busy = false;
+                }
+            }
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(|doc| projects::project_mutation_from_doc(doc, command))
+                {
+                    Some(res) => Outcome::Done(notice_title(&res)),
+                    None => Outcome::Failed(Self::projects_bad_output(command)),
+                }
+            } else {
+                Outcome::Failed(Self::projects_error_text(&result))
+            }
+        };
+        match outcome {
+            Outcome::Done(title) => {
+                self.projects_info_notice(title, None);
+                // `onChanged` → `bump` — the refresh collapse.
+                if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                    d.refresh_all();
+                }
+            }
+            Outcome::Failed(body) => self.projects_mutation_failed(body),
+        }
+    }
+
+    /// `settings set` result — `Set <key>` notice + refresh.
+    fn handle_projects_settings_set(
+        &mut self,
+        machine: String,
+        project_id: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        self.handle_projects_settings_doc(
+            machine,
+            project_id,
+            "set",
+            key,
+            result,
+            error_text,
+            |key| format!("Set {key}"),
+        );
+    }
+
+    /// `settings unset` result — `Unset <key>` notice + refresh.
+    fn handle_projects_settings_unset(
+        &mut self,
+        machine: String,
+        project_id: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        self.handle_projects_settings_doc(
+            machine,
+            project_id,
+            "unset",
+            key,
+            result,
+            error_text,
+            |key| format!("Unset {key}"),
+        );
+    }
+
+    /// Shared `settings` mutation tail — parses the op-specific doc
+    /// (`project_settings_from_doc(doc, op)`).
+    fn handle_projects_settings_doc(
+        &mut self,
+        machine: String,
+        project_id: String,
+        op: &str,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+        notice_title: impl FnOnce(&str) -> String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Projects(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        enum Outcome {
+            Done(String),
+            Failed(String),
+        }
+        let outcome = {
+            let Some(DialogState::Projects(d)) = &mut self.dialog else {
+                return;
+            };
+            if let Some(det) = d.detail.as_mut() {
+                if det.project_id == project_id {
+                    det.mutation_busy = false;
+                }
+            }
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(|doc| projects::project_settings_from_doc(doc, op))
+                {
+                    Some(_) => Outcome::Done(notice_title(&key)),
+                    None => {
+                        Outcome::Failed(Self::projects_bad_output(&format!(
+                            "settings {op}"
+                        )))
+                    }
+                }
+            } else {
+                Outcome::Failed(Self::projects_error_text(&result))
+            }
+        };
+        match outcome {
+            Outcome::Done(title) => {
+                self.projects_info_notice(title, None);
+                if let Some(DialogState::Projects(d)) = &mut self.dialog {
+                    d.refresh_all();
+                }
+            }
+            Outcome::Failed(body) => self.projects_mutation_failed(body),
+        }
+    }
+
+    /// `repos add|remove` result — `Added repos to <id>` /
+    /// `Removed repos from <id>` notice + refresh.
+    fn handle_projects_repos_mutation(
+        &mut self,
+        machine: String,
+        project_id: String,
+        add: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let command = if add { "repos add" } else { "repos remove" };
+        self.handle_projects_doc_mutation(
+            machine,
+            project_id,
+            command,
+            result,
+            error_text,
+            move |res| {
+                if add {
+                    format!("Added repos to {}", res.project.id)
+                } else {
+                    format!("Removed repos from {}", res.project.id)
+                }
+            },
+        );
+    }
+
+    /* ----------------- project-scripts wiring (#716) ----------------- */
+
+    /// Open the project-scripts surface — the
+    /// `ProjectScriptsSurface` modal. Mount kicks the shared
+    /// capability probe; the picker list and runs issue once the
+    /// `list`/`scripts` words resolve.
+    pub fn open_project_scripts_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(
+            DialogState::ProjectScripts(ProjectScriptsDialog::new(machine)),
+            window,
+        );
+        self.issue_projects_probe(machine);
+    }
+
+    /// `fetchProjectsList(machine)` — the picker list (no `--all`).
+    fn issue_project_scripts_list(&mut self, machine: &str) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.projects_loading = true;
+            d.projects_error = None;
+            d.projects_issued_key = Some("list".to_string());
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "list",
+            Vec::new(),
+            None,
+            DialogRequest::ProjectScriptsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchProjectScriptsList` for the pane's project — args baked
+    /// at issue time (`list <id> [--repo PATH]`).
+    fn issue_project_scripts_scripts_list(
+        &mut self,
+        machine: &str,
+        project_id: &str,
+    ) {
+        let (args, key) = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.projects.as_ref()).cloned()
+            else {
+                return;
+            };
+            if project.id != project_id {
+                return;
+            }
+            let Some(pane) = d.pane.as_mut() else {
+                return;
+            };
+            if pane.project_id != project_id {
+                return;
+            }
+            let repo = pane.effective_repo(&project);
+            let args = project_scripts::project_scripts_list_args(
+                &project.id,
+                repo.as_deref(),
+            );
+            let key = pane.params_key(&project, d.refresh_key);
+            pane.loading = true;
+            pane.error = None;
+            pane.issued_key = Some(key.clone());
+            (args, key)
+        };
+        let _ = key;
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "scripts",
+            args,
+            None,
+            DialogRequest::ProjectScriptsScriptsList {
+                machine: machine.to_string(),
+                project_id: project_id.to_string(),
+            },
+        );
+    }
+
+    /// `runProjectScript` — args baked at issue time; `busy_name`
+    /// holds the clicked script name for the notice fallback.
+    fn issue_project_scripts_run(
+        &mut self,
+        machine: &str,
+        script_name: &str,
+    ) {
+        let args = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            let Some(project) = d.selected_project(d.projects.as_ref()).cloned()
+            else {
+                return;
+            };
+            let Some(pane) = d.pane.as_mut() else {
+                return;
+            };
+            if pane.project_id != project.id || pane.busy_name.is_some() {
+                return;
+            }
+            pane.busy_name = Some(script_name.to_string());
+            let repo = pane.effective_repo(&project);
+            project_scripts::project_scripts_run_args(
+                &project.id,
+                script_name,
+                repo.as_deref(),
+                pane.shell,
+            )
+        };
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "scripts",
+            args,
+            None,
+            DialogRequest::ProjectScriptsRun {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `stopProjectScripts(machine, runId)`.
+    fn issue_project_scripts_stop(&mut self, machine: &str, run_id: &str) {
+        let issued = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            if d.stop_busy {
+                return;
+            }
+            d.stop_busy = true;
+            true
+        };
+        if !issued {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "scripts",
+            project_scripts::project_scripts_stop_args(run_id),
+            None,
+            DialogRequest::ProjectScriptsStop {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchScriptResults(machine)` — the global run list.
+    fn issue_project_scripts_results(&mut self, machine: &str) {
+        let key = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            d.runs_loading = true;
+            d.runs_error = None;
+            d.runs_issued_key = Some(d.refresh_key.to_string());
+            d.refresh_key.to_string()
+        };
+        let _ = key;
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "scripts",
+            project_scripts::project_scripts_results_args(None),
+            None,
+            DialogRequest::ProjectScriptsResults {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchScriptLogs(machine, runId)` — lazy per-selection read.
+    fn issue_project_scripts_logs(&mut self, machine: &str, run_id: &str) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.run_detail = Some(project_scripts::ProjectScriptsRunDetail {
+                run_id: run_id.to_string(),
+                logs: None,
+                loading: true,
+                error: None,
+            });
+        }
+        self.dialog_plugin_call(
+            machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "scripts",
+            project_scripts::project_scripts_logs_args(run_id),
+            None,
+            DialogRequest::ProjectScriptsLogs {
+                machine: machine.to_string(),
+                run_id: run_id.to_string(),
+            },
+        );
+    }
+
+    /// Per-render sync — probe TTL, the `list`/`scripts`-gated picker,
+    /// runs and pane issues, pane/run-detail lifecycle.
+    fn sync_project_scripts(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.projects.prune(&keep);
+        }
+        let (machine, cap_doc) = {
+            let Some(DialogState::ProjectScripts(d)) = &self.dialog else {
+                return;
+            };
+            let machine = d.machine.clone();
+            let cap_doc = self
+                .projects_capability(&machine)
+                .and_then(|o| o);
+            (machine, cap_doc)
+        };
+        let now = self.projects_now_ms();
+        if self.projects.cached_capability(&machine, now).is_none() {
+            self.issue_projects_probe(&machine);
+        }
+        let lookup = cap_doc.as_ref().map(|c| Some(c));
+        let list_supported =
+            project_scripts::capability_supports(lookup, "list") == Some(true);
+        let scripts_supported =
+            project_scripts::capability_supports(lookup, "scripts") == Some(true);
+        // Picker list — `loadProjects` deps `(machine)` only; the
+        // constant key + explicit clears mirror `refreshAll`.
+        let (issue_projects, issue_runs) = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            let issue_projects = if list_supported {
+                d.projects_issued_key.is_none() && !d.projects_loading
+            } else {
+                d.projects_issued_key = None;
+                false
+            };
+            // Runs — `loadRuns` deps include `refreshKey`.
+            let issue_runs = if scripts_supported {
+                let key = d.refresh_key.to_string();
+                d.runs_issued_key.as_deref() != Some(key.as_str())
+                    && !d.runs_loading
+            } else {
+                d.runs_issued_key = None;
+                false
+            };
+            (issue_projects, issue_runs)
+        };
+        if issue_projects {
+            self.issue_project_scripts_list(&machine);
+        }
+        if issue_runs {
+            self.issue_project_scripts_results(&machine);
+        }
+        // Scripts pane — ensure it exists for the selection, then
+        // issue `scripts list` on the dep-tuple key.
+        let selected = {
+            let Some(DialogState::ProjectScripts(d)) = &self.dialog else {
+                return;
+            };
+            d.selected_project(d.projects.as_ref()).cloned()
+        };
+        let Some(project) = selected else {
+            if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+                d.pane = None;
+            }
+            return;
+        };
+        let pane_missing = {
+            let Some(DialogState::ProjectScripts(d)) = &self.dialog else {
+                return;
+            };
+            d.pane
+                .as_ref()
+                .map(|p| p.project_id != project.id)
+                .unwrap_or(true)
+        };
+        if pane_missing {
+            if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+                d.pane = Some(project_scripts::ProjectScriptsPane::new(&project));
+            }
+        }
+        if scripts_supported {
+            let expected_key = {
+                let Some(DialogState::ProjectScripts(d)) = &self.dialog else {
+                    return;
+                };
+                let Some(pane) = d.pane.as_ref() else {
+                    return;
+                };
+                pane.params_key(&project, d.refresh_key)
+            };
+            let issue = {
+                let Some(DialogState::ProjectScripts(d)) = &self.dialog else {
+                    return;
+                };
+                let Some(pane) = d.pane.as_ref() else {
+                    return;
+                };
+                pane.issued_key.as_deref() != Some(expected_key.as_str())
+                    && !pane.loading
+            };
+            if issue {
+                self.issue_project_scripts_scripts_list(&machine, &project.id);
+            }
+        } else {
+            if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+                if let Some(pane) = d.pane.as_mut() {
+                    pane.issued_key = None;
+                }
+            }
+        }
+        // Run detail — lazy `scripts logs` per selection.
+        let selected_run = {
+            let Some(DialogState::ProjectScripts(d)) = &self.dialog else {
+                return;
+            };
+            d.selected_run_id.clone()
+        };
+        match selected_run {
+            Some(run_id) => {
+                let need = {
+                    let Some(DialogState::ProjectScripts(d)) = &self.dialog
+                    else {
+                        return;
+                    };
+                    d.run_detail
+                        .as_ref()
+                        .map(|det| det.run_id != run_id)
+                        .unwrap_or(true)
+                };
+                if need {
+                    self.issue_project_scripts_logs(&machine, &run_id);
+                }
+            }
+            None => {
+                if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+                    d.run_detail = None;
+                }
+            }
+        }
+    }
+
+    /// Runs-pane refresh — the TS `refreshAll`.
+    pub fn project_scripts_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.refresh_all();
+        }
+        cx.notify();
+    }
+
+    /// Picker-section refresh — the TS `loadProjects` button: refetch
+    /// the picker only (no `refreshKey` bump, no runs reload).
+    pub fn project_scripts_refresh_picker(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.projects_issued_key = None;
+        }
+        cx.notify();
+    }
+
+    /// Picker-row click — selection + the reset effects (pane
+    /// remount, repo pick, run selection).
+    pub fn project_scripts_select(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.select_project(id);
+        }
+        cx.notify();
+    }
+
+    /// Runs-row click — `onSelectRun` toggle.
+    pub fn project_scripts_toggle_run(&mut self, run_id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.toggle_run(run_id);
+        }
+        cx.notify();
+    }
+
+    /// Script-row Run — `runProjectScript(machine, project.id,
+    /// script.name, {repo: effectiveRepo, shell})`.
+    pub fn project_scripts_run(
+        &mut self,
+        script_name: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let machine = match &self.dialog {
+            Some(DialogState::ProjectScripts(d)) => d.machine.clone(),
+            _ => return,
+        };
+        self.issue_project_scripts_run(&machine, script_name);
+        cx.notify();
+    }
+
+    /// Run-detail / active-row Stop — `stopProjectScripts(machine,
+    /// runId)`.
+    pub fn project_scripts_stop(&mut self, run_id: &str, cx: &mut Context<Self>) {
+        let machine = match &self.dialog {
+            Some(DialogState::ProjectScripts(d)) => d.machine.clone(),
+            _ => return,
+        };
+        self.issue_project_scripts_stop(&machine, run_id);
+        cx.notify();
+    }
+
+    /// Shell select — `auto` is the contract default.
+    pub fn project_scripts_set_shell(
+        &mut self,
+        shell: project_scripts::ProjectScriptShell,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            if let Some(pane) = d.pane.as_mut() {
+                pane.shell = shell;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Repo select (multi-repo projects only) — sets the explicit
+    /// `--repo` pick; the pane's dep key refetches `scripts list`.
+    pub fn project_scripts_set_repo(&mut self, root: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            if let Some(pane) = d.pane.as_mut() {
+                pane.repo_root = Some(root.to_string());
+                pane.issued_key = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /* ---- rpc_result handlers ---- */
+
+    /// Picker `list` result — auto-selects the first project when the
+    /// current selection no longer exists.
+    fn handle_project_scripts_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::ProjectScripts(d)) if d.machine == machine)
+        {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.projects_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::projects_list_from_doc)
+                {
+                    Some(list) => {
+                        d.projects = Some(list);
+                        d.projects_error = None;
+                        d.reconcile_selection();
+                    }
+                    None => {
+                        d.projects = None;
+                        d.projects_error =
+                            Some(Self::project_scripts_bad_output("list"));
+                    }
+                }
+            } else {
+                d.projects = None;
+                d.projects_error = Some(Self::project_scripts_error_text(&result));
+            }
+        }
+    }
+
+    /// `scripts list` result — applies only while the pane still
+    /// targets this project.
+    fn handle_project_scripts_scripts_list(
+        &mut self,
+        machine: String,
+        project_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::ProjectScripts(d)) if d.machine == machine)
+        {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            let Some(pane) = d.pane.as_mut() else {
+                return;
+            };
+            if pane.project_id != project_id {
+                return;
+            }
+            pane.loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::project_scripts_list_from_doc)
+                {
+                    Some(list) => {
+                        pane.result = Some(list);
+                        pane.error = None;
+                    }
+                    None => {
+                        pane.result = None;
+                        pane.error =
+                            Some(Self::project_scripts_bad_output("scripts list"));
+                    }
+                }
+            } else {
+                pane.result = None;
+                pane.error = Some(Self::project_scripts_error_text(&result));
+            }
+        }
+    }
+
+    /// `scripts run` result — `Started "<name>"` info notice with the
+    /// plugin-reported result as body, then `onRan` (refreshKey +
+    /// runs reload). `repo_ambiguous` appends the candidate roots.
+    fn handle_project_scripts_run(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::ProjectScripts(d)) if d.machine == machine)
+        {
+            return;
+        }
+        let _ = error_text;
+        enum Outcome {
+            Started { title: String, body: String },
+            Failed { title: String, body: String },
+        }
+        let outcome = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            let clicked = d
+                .pane
+                .as_mut()
+                .and_then(|p| p.busy_name.take())
+                .unwrap_or_default();
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::script_run_result_from_doc)
+                {
+                    Some(doc) => {
+                        let name = doc
+                            .run
+                            .script
+                            .as_ref()
+                            .and_then(|s| s.name.clone())
+                            .unwrap_or(clicked);
+                        Outcome::Started {
+                            title: format!("Started \"{name}\""),
+                            body: doc.run.result.clone(),
+                        }
+                    }
+                    None => Outcome::Failed {
+                        title: "Could not run script".to_string(),
+                        body: Self::project_scripts_bad_output("scripts run"),
+                    },
+                }
+            } else {
+                let classified = Self::project_scripts_classified(&result);
+                let mut body = project_scripts::projects_error_text(&classified);
+                if matches!(
+                    &classified,
+                    project_scripts::ClassifiedScriptsError::Plugin { code, .. }
+                        if code == "repo_ambiguous"
+                ) {
+                    // Issue #257: contract `fields.repos` first,
+                    // `list`-derived members as the fallback.
+                    let candidates = project_scripts::repo_ambiguous_repo_roots(
+                        &classified,
+                    )
+                    .or_else(|| {
+                        d.selected_project(d.projects.as_ref()).map(|p| {
+                            p.repos.iter().map(|r| r.root.clone()).collect()
+                        })
+                    });
+                    if let Some(candidates) = candidates {
+                        if !candidates.is_empty() {
+                            body.push_str(&format!(
+                                " — candidates: {}",
+                                candidates.join(", ")
+                            ));
+                        }
+                    }
+                }
+                Outcome::Failed {
+                    title: "Could not run script".to_string(),
+                    body,
+                }
+            }
+        };
+        match outcome {
+            Outcome::Started { title, body } => {
+                self.projects_info_notice(title, Some(body));
+                if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+                    d.on_ran();
+                }
+            }
+            Outcome::Failed { title, body } => {
+                self.notice_store.push(crate::notices::NoticeDraft {
+                    kind: NoticeKind::Error,
+                    status: None,
+                    agent: None,
+                    title,
+                    body: Some(body),
+                    context: None,
+                    action: None,
+                });
+            }
+        }
+    }
+
+    /// `scripts stop` result — `Stop requested` info notice with the
+    /// per-outcome summary, then `loadRuns`.
+    fn handle_project_scripts_stop(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::ProjectScripts(d)) if d.machine == machine)
+        {
+            return;
+        }
+        let _ = error_text;
+        enum Outcome {
+            Stopped(Option<String>),
+            Failed(String),
+        }
+        let outcome = {
+            let Some(DialogState::ProjectScripts(d)) = &mut self.dialog else {
+                return;
+            };
+            d.stop_busy = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::script_stop_from_doc)
+                {
+                    Some(doc) => {
+                        let summary = doc
+                            .outcomes
+                            .iter()
+                            .map(|o| {
+                                format!(
+                                    "{}: {}",
+                                    o.run.run_id,
+                                    project_scripts::stop_action_label(&o.action)
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        Outcome::Stopped((!summary.is_empty()).then_some(summary))
+                    }
+                    None => Outcome::Failed(
+                        Self::project_scripts_bad_output("scripts stop"),
+                    ),
+                }
+            } else {
+                Outcome::Failed(Self::project_scripts_error_text(&result))
+            }
+        };
+        match outcome {
+            Outcome::Stopped(body) => {
+                self.projects_info_notice("Stop requested".to_string(), body);
+                if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+                    d.runs_stale();
+                }
+            }
+            Outcome::Failed(body) => {
+                self.notice_store.push(crate::notices::NoticeDraft {
+                    kind: NoticeKind::Error,
+                    status: None,
+                    agent: None,
+                    title: "Could not stop script run".to_string(),
+                    body: Some(body),
+                    context: None,
+                    action: None,
+                });
+            }
+        }
+    }
+
+    /// `scripts results` result — the global run list.
+    fn handle_project_scripts_results(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::ProjectScripts(d)) if d.machine == machine)
+        {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            d.runs_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::script_results_from_doc)
+                {
+                    Some(doc) => {
+                        d.runs = Some(doc.runs);
+                        d.runs_error = None;
+                    }
+                    None => {
+                        d.runs = None;
+                        d.runs_error =
+                            Some(Self::project_scripts_bad_output("scripts results"));
+                    }
+                }
+            } else {
+                d.runs = None;
+                d.runs_error = Some(Self::project_scripts_error_text(&result));
+            }
+        }
+    }
+
+    /// `scripts logs` result — applies only while the detail still
+    /// targets this run.
+    fn handle_project_scripts_logs(
+        &mut self,
+        machine: String,
+        run_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::ProjectScripts(d)) if d.machine == machine)
+        {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
+            let Some(det) = d.run_detail.as_mut() else {
+                return;
+            };
+            if det.run_id != run_id {
+                return;
+            }
+            det.loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::script_logs_from_doc)
+                {
+                    Some(logs) => {
+                        det.logs = Some(logs);
+                        det.error = None;
+                    }
+                    None => {
+                        det.logs = None;
+                        det.error =
+                            Some(Self::project_scripts_bad_output("scripts logs"));
+                    }
+                }
+            } else {
+                det.logs = None;
+                det.error = Some(Self::project_scripts_error_text(&result));
+            }
+        }
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -15268,6 +17562,10 @@ impl AppView {
             // render order (`CheckpointsDialog::field_specs` against
             // the probe-cache capability + focused-pane presence).
             Some(DialogState::Checkpoints(_)) => self.checkpoints_dialog_fields().len(),
+            // The registry surface's visible text inputs in render
+            // order (`ProjectsDialog::field_specs` against the
+            // probe-cache capability + detail state).
+            Some(DialogState::Projects(_)) => self.projects_dialog_fields().len(),
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -15356,6 +17654,21 @@ impl AppView {
                 let pane_present =
                     Self::focused_pane_for(&self.data, &machine).is_some();
                 d.field_specs(cap.as_ref(), pane_present)
+                    .get(idx)
+                    .map(|f| d.field_slot(*f))
+            }
+            Some(DialogState::Projects(d)) => {
+                let machine = d.machine.clone();
+                let now = self
+                    .memory_epoch
+                    .elapsed()
+                    .as_millis()
+                    .min(u64::MAX as u128) as u64;
+                let cap = self
+                    .projects
+                    .cached_capability(&machine, now)
+                    .and_then(|o| o);
+                d.field_specs(cap.as_ref(), d.detail.as_ref())
                     .get(idx)
                     .map(|f| d.field_slot(*f))
             }
@@ -15510,6 +17823,12 @@ impl AppView {
                         .is_some_and(|f| {
                             *f == checkpoints::CheckpointsField::SaveReposText
                         }),
+                    // The detail repo-paths list is the TS `Textarea`
+                    // (one repo per line); plain Enter is a newline.
+                    Some(DialogState::Projects(_)) => self
+                        .projects_dialog_fields()
+                        .get(self.dialog_field)
+                        .is_some_and(|f| *f == projects::ProjectsField::RepoPaths),
                     _ => false,
                 };
                 let submit = !needs_chord || ks.modifiers.platform || ks.modifiers.control;
@@ -15859,6 +18178,18 @@ enum CheckpointsPick {
     DiffB(String),
 }
 
+/// `Select`/`Switch` callbacks on the projects + project-scripts
+/// surfaces reduced to one enum (issue #716).
+#[derive(Clone)]
+enum ProjectsPick {
+    /// Registry "Show archived" switch.
+    ShowArchived,
+    /// Scripts-pane shell select (`auto`/`sh`/`cmd`/`powershell`).
+    ScriptShell(project_scripts::ProjectScriptShell),
+    /// Scripts-pane repo select (a member root).
+    ScriptRepo(String),
+}
+
 /* -------------------------------- render -------------------------------- */
 
 impl Render for AppView {
@@ -15909,6 +18240,10 @@ impl Render for AppView {
         self.sync_controls();
         // Checkpoints surface probe/list/detail/diff sync (#716).
         self.sync_checkpoints();
+        // Projects registry surface probe/list/detail sync (#716).
+        self.sync_projects();
+        // Project-scripts surface probe/picker/pane/runs sync (#716).
+        self.sync_project_scripts();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -20809,6 +23144,15 @@ impl AppView {
             }
             DialogState::Checkpoints(d) => {
                 let (id, title, description, body, footer, width) = self.checkpoints_spec(d, p, cx);
+                (id, title, description, body, footer, width)
+            }
+            DialogState::Projects(d) => {
+                let (id, title, description, body, footer, width) = self.projects_spec(d, p, cx);
+                (id, title, description, body, footer, width)
+            }
+            DialogState::ProjectScripts(d) => {
+                let (id, title, description, body, footer, width) =
+                    self.project_scripts_spec(d, p, cx);
                 (id, title, description, body, footer, width)
             }
         }
@@ -38949,6 +41293,2312 @@ impl AppView {
                 )
             }
         }
+    }
+
+    /* ----------------- projects render layer (#716) ------------------- */
+
+    /// `StatusBadge` analogue for the projects surfaces — `Pinned`/
+    /// `Archived`/`Dirty`/run-result badges share the tone mapping.
+    fn projects_badge(
+        &self,
+        id: String,
+        label: String,
+        tone: StatusTone,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        Badge::new(SharedString::from(id), label)
+            .variant(badge_variant(tone))
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// Labeled text field bound to a `ProjectsField` — the active Tab
+    /// field gets the ring border (`checkpoints_field_row` analogue).
+    fn projects_field_row(
+        &self,
+        d: &ProjectsDialog,
+        fields: &[projects::ProjectsField],
+        field: projects::ProjectsField,
+        id: &str,
+        label: &str,
+        placeholder: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let index = fields.iter().position(|f| *f == field);
+        let active = index.is_some_and(|i| self.dialog_field == i);
+        let value = d.field_text(field).to_string();
+        let mut el = div().flex().flex_col().gap(px(4.0));
+        if !label.is_empty() {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            );
+        }
+        el.child(
+            div()
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(if active { p.ring } else { p.border })
+                .child(
+                    Input::new(SharedString::from(id.to_string()))
+                        .value(value)
+                        .placeholder(placeholder.to_string())
+                        .render(p),
+                ),
+        )
+        .into_any_element()
+    }
+
+    /// Option-button row for the projects selects — the TS
+    /// `Select`/`Switch` equivalent (`checkpoints_option_row`
+    /// analogue).
+    fn projects_option_row(
+        &self,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> ProjectsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let row_id = format!("{id_prefix}.row");
+        let sel = row_id.clone();
+        let mut row = div()
+            .id(SharedString::from(row_id))
+            .debug_selector(move || sel.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        for (value, label, active) in options {
+            let oid = format!("{id_prefix}.{value}");
+            let pick = make_pick(value);
+            row = row.child(
+                Button::new(SharedString::from(oid.clone()), label)
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(oid))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.projects_pick(pick.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// Labeled select row — `label` + option buttons.
+    fn projects_select_field(
+        &self,
+        label: &str,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> ProjectsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(self.projects_option_row(id_prefix, options, make_pick, p, cx))
+            .into_any_element()
+    }
+
+    /// Small ghost refresh button for section headers (`icon-sm`
+    /// analogue — the codebase convention is a text "Refresh").
+    fn projects_refresh_button(
+        &self,
+        id: &str,
+        label: &'static str,
+        disabled: bool,
+        on_click: impl Fn(&mut AppView, &mut Context<AppView>) + Send + Sync + 'static,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        Button::new(SharedString::from(id.to_string()), label)
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Xs)
+            .disabled(disabled)
+            .selector(SharedString::from(id.to_string()))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                on_click(view, cx);
+            }))
+            .render(p, false, false)
+            .into_any_element()
+    }
+
+    /// `ProjectsSurface` spec — one scroll body + Close footer.
+    fn projects_spec(
+        &self,
+        d: &ProjectsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> (
+        &'static str,
+        String,
+        Option<String>,
+        gpui::AnyElement,
+        gpui::AnyElement,
+        f32,
+    ) {
+        let body = self.projects_body(d, p, cx);
+        let footer = div()
+            .flex()
+            .gap(px(8.0))
+            .child(
+                Button::new("dialog.projects.close", "Close")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .selector("dialog.projects.close".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.cancel_dialog(window, cx);
+                    }))
+                    .render(p, false, false),
+            )
+            .into_any_element();
+        (
+            "projects",
+            "Projects".to_string(),
+            Some(
+                "Project registry on this host via the rebuildup.projects plugin — multi-repo grouping, pin/archive, settings overrides."
+                    .to_string(),
+            ),
+            body,
+            footer,
+            760.0,
+        )
+    }
+
+    /// `ProjectsSurface` main column — intro + Projects/Detail/
+    /// Discover/Register sections.
+    fn projects_body(
+        &self,
+        d: &ProjectsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let cap_res = self.projects_capability(&d.machine);
+        let lookup = cap_res.as_ref().map(|o| o.as_ref());
+        let fields = self.projects_dialog_fields();
+        let mut body = div()
+            .id("dialog.projects.scroll")
+            .debug_selector(|| "dialog.projects.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+        body = body.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(format!(
+                    "Project registry on {} via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.",
+                    d.machine
+                )),
+        );
+        let mut content = div().flex().flex_col().gap(px(16.0));
+        content = content.child(self.projects_list_section(d, lookup, p, cx));
+        if let Some(project) = d.selected_project(d.list.as_ref()).cloned() {
+            content = content.child(self.projects_detail_section(
+                d, &project, lookup, &fields, p, cx,
+            ));
+        }
+        content = content.child(self.projects_discover_section(d, lookup, p, cx));
+        content = content.child(self.projects_register_section(d, lookup, &fields, p, cx));
+        body = body.child(content);
+        body.into_any_element()
+    }
+
+    /// `Projects` list section — the `showArchived` switch + refresh
+    /// in the header; skeleton/unsupported/loading/error/empty/rows.
+    fn projects_list_section(
+        &self,
+        d: &ProjectsDialog,
+        lookup: projects::CapabilityLookup<'_>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let list_supported = projects::supports(lookup, "list");
+        // Header actions — the archived switch + refresh.
+        let mut actions = div().flex().items_center().gap(px(8.0));
+        actions = actions.child(
+            Button::new("dialog.projects.archived", "Show archived")
+                .variant(if d.show_archived {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Xs)
+                .pressed(d.show_archived)
+                .selector("dialog.projects.archived".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.projects_pick(ProjectsPick::ShowArchived, cx);
+                }))
+                .render(p, false, false),
+        );
+        actions = actions.child(div().child(self.projects_refresh_button(
+            "dialog.projects.refresh",
+            "Refresh",
+            false,
+            |view, cx| view.projects_refresh(cx),
+            p,
+            cx,
+        )));
+        let actions_el = actions.into_any_element();
+
+        let mut inner: Option<gpui::AnyElement> = None;
+        if list_supported.is_none() {
+            inner = Some(self.checkpoints_loading("Loading projects", 3, p));
+        } else if list_supported == Some(false) {
+            inner = Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .child(projects::UNSUPPORTED_TEXT.to_string()),
+                    )
+                    .into_any_element(),
+            );
+        } else if d.list_loading && d.list.is_none() {
+            inner = Some(self.checkpoints_loading("Loading projects", 3, p));
+        } else if let Some(error) = &d.list_error {
+            inner = Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("List failed".to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(error.clone()),
+                    )
+                    .into_any_element(),
+            );
+        } else if let Some(list) = &d.list {
+            if list.projects.is_empty() {
+                inner = Some(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child("No projects registered".to_string()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(
+                                    "Discover repos from session panes or register a repo path below."
+                                        .to_string(),
+                                ),
+                        )
+                        .into_any_element(),
+                );
+            } else {
+                let mut rows = div()
+                    .id("dialog.projects.list")
+                    .debug_selector(|| "dialog.projects.list".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0));
+                for (i, project) in list.projects.iter().enumerate() {
+                    rows = rows.child(self.projects_row(d, project, i, p, cx));
+                }
+                inner = Some(rows.into_any_element());
+            }
+        }
+        let body = inner.unwrap_or_else(|| div().into_any_element());
+        self.checkpoints_section("Projects", None, Some(actions_el), body, p)
+    }
+
+    /// `ProjectRow` — clickable selection row: title + id + badges +
+    /// repo count.
+    fn projects_row(
+        &self,
+        d: &ProjectsDialog,
+        project: &projects::Project,
+        index: usize,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let selected = d.selected_id.as_deref() == Some(project.id.as_str());
+        let pid = project.id.clone();
+        let sel_id = format!("dialog.projects.row.{index}");
+        let dbg = sel_id.clone();
+        let repo_count = project.repos.len();
+        let mut row = div()
+            .id(SharedString::from(sel_id))
+            .debug_selector(move || dbg.clone())
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(4.0))
+            .px(px(6.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .when(selected, |el| el.bg(p.accent))
+            .hover(move |s| s.bg(p.accent.opacity(0.6)))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.projects_select(&pid, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(project.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(project.id.clone()),
+                    ),
+            );
+        if project.pinned {
+            row = row.child(self.projects_badge(
+                format!("dialog.projects.row.{index}.pinned"),
+                "Pinned".to_string(),
+                StatusTone::Info,
+                p,
+            ));
+        }
+        if project.archived {
+            row = row.child(self.projects_badge(
+                format!("dialog.projects.row.{index}.archived"),
+                "Archived".to_string(),
+                StatusTone::Neutral,
+                p,
+            ));
+        }
+        row = row.child(
+            div()
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(format!(
+                    "{repo_count} repo{}",
+                    if repo_count == 1 { "" } else { "s" }
+                )),
+        );
+        row.into_any_element()
+    }
+
+    /// `DetailSection` — identity+flags row, Rename, Repos, Settings.
+    fn projects_detail_section(
+        &self,
+        d: &ProjectsDialog,
+        project: &projects::Project,
+        lookup: projects::CapabilityLookup<'_>,
+        fields: &[projects::ProjectsField],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let can_update = projects::supports_mutation(lookup, "update") == Some(true);
+        let can_flag = |flag: &str| {
+            projects::supports_mutation(lookup, flag) == Some(true)
+        };
+        let repos_supported = projects::supports(lookup, "repos");
+        let settings_supported = projects::supports(lookup, "settings");
+        let det = d.detail.as_ref();
+        let mutation_busy = det.is_some_and(|x| x.mutation_busy);
+
+        let mut el = div().flex().flex_col().gap(px(12.0));
+
+        // Identity + flags row.
+        let mut ident = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(project.id.clone()),
+            );
+        if project.pinned {
+            ident = ident.child(self.projects_badge(
+                "dialog.projects.detail.pinned".to_string(),
+                "Pinned".to_string(),
+                StatusTone::Info,
+                p,
+            ));
+        }
+        if project.archived {
+            ident = ident.child(self.projects_badge(
+                "dialog.projects.detail.archived".to_string(),
+                "Archived".to_string(),
+                StatusTone::Neutral,
+                p,
+            ));
+        }
+        for (flag, label) in [
+            (
+                if project.pinned {
+                    projects::ProjectsFlag::Unpin
+                } else {
+                    projects::ProjectsFlag::Pin
+                },
+                if project.pinned { "Unpin" } else { "Pin" },
+            ),
+            (
+                if project.archived {
+                    projects::ProjectsFlag::Unarchive
+                } else {
+                    projects::ProjectsFlag::Archive
+                },
+                if project.archived { "Unarchive" } else { "Archive" },
+            ),
+        ] {
+            if can_flag(flag.as_str()) {
+                let flag_copy = flag;
+                ident = ident.child(
+                    Button::new(
+                        SharedString::from(format!("dialog.projects.flag.{}", flag.as_str())),
+                        label,
+                    )
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .disabled(mutation_busy)
+                    .selector(SharedString::from(format!(
+                        "dialog.projects.flag.{}",
+                        flag.as_str()
+                    )))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.projects_flag(flag_copy, cx);
+                    }))
+                    .render(p, false, false),
+                );
+            }
+        }
+        el = el.child(ident);
+
+        // Rename.
+        if can_update {
+            let rename_disabled = d.rename_disabled(project) || mutation_busy;
+            el = el.child(
+                self.checkpoints_section(
+                    "Rename",
+                    None,
+                    None,
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.0))
+                        .child(
+                            div().w_full().child(self.projects_field_row(
+                                d,
+                                fields,
+                                projects::ProjectsField::TitleDraft,
+                                "dialog.projects.rename.title",
+                                "Title",
+                                &project.title,
+                                p,
+                            )),
+                        )
+                        .child(
+                            div().flex().child(
+                                Button::new("dialog.projects.rename.submit", "Rename")
+                                    .variant(ButtonVariant::Secondary)
+                                    .size(ButtonSize::Sm)
+                                    .disabled(rename_disabled)
+                                    .selector("dialog.projects.rename.submit".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        view.projects_rename_submit(cx);
+                                    }))
+                                    .render(p, false, false),
+                            ),
+                        )
+                        .into_any_element(),
+                    p,
+                ),
+            );
+        }
+
+        // Repos.
+        el = el.child(self.projects_repos_section(
+            d, det, repos_supported, lookup, fields, p, cx,
+        ));
+
+        // Settings.
+        el = el.child(self.projects_settings_section(
+            d, det, settings_supported, lookup, fields, p, cx,
+        ));
+
+        self.checkpoints_section(&project.title, None, None, el.into_any_element(), p)
+    }
+
+    /// Detail `Repos` section — tri-state support, live repo rows,
+    /// skipped members, and the add/remove mutation form.
+    #[allow(clippy::too_many_arguments)]
+    fn projects_repos_section(
+        &self,
+        d: &ProjectsDialog,
+        det: Option<&projects::ProjectsDetailState>,
+        repos_supported: Option<bool>,
+        lookup: projects::CapabilityLookup<'_>,
+        fields: &[projects::ProjectsField],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let can_add =
+            projects::supports_mutation(lookup, "repos add") == Some(true);
+        let can_remove =
+            projects::supports_mutation(lookup, "repos remove") == Some(true);
+        let mutation_busy = det.is_some_and(|x| x.mutation_busy);
+        let mut inner: Option<gpui::AnyElement> = None;
+        match repos_supported {
+            None => {
+                inner = Some(self.checkpoints_loading("Loading repos", 2, p));
+            }
+            Some(false) => {
+                inner = Some(
+                    div()
+                        .text_size(px(12.0))
+                        .child(projects::UNSUPPORTED_TEXT.to_string())
+                        .into_any_element(),
+                );
+            }
+            Some(true) => {
+                let det = det.expect("detail state exists while supported");
+                if det.repos_loading && det.repos.is_none() {
+                    inner = Some(self.checkpoints_loading("Loading repos", 2, p));
+                } else if let Some(error) = &det.repos_error {
+                    inner = Some(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child("Repos unavailable".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(error.clone()),
+                            )
+                            .into_any_element(),
+                    );
+                } else if let Some(repos) = &det.repos {
+                    let mut block = div().flex().flex_col().gap(px(8.0));
+                    if repos.repos.is_empty() && repos.skipped.is_empty() {
+                        block = block.child(
+                            div()
+                                .text_size(px(12.0))
+                                .child("No repos".to_string()),
+                        );
+                    } else {
+                        let mut rows = div().flex().flex_col().gap(px(4.0));
+                        for repo in &repos.repos {
+                            let mut line1 = div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .truncate()
+                                        .font_family("Menlo")
+                                        .text_size(px(11.0))
+                                        .child(repo.root.clone()),
+                                );
+                            if repo.dirty == Some(true) {
+                                line1 = line1.child(self.projects_badge(
+                                    format!("dialog.projects.repo.{}.dirty", repo.root),
+                                    "Dirty".to_string(),
+                                    StatusTone::Warning,
+                                    p,
+                                ));
+                            }
+                            if repo.has_submodules == Some(true) {
+                                line1 = line1.child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(p.muted_foreground)
+                                        .child("Submodules"),
+                                );
+                            }
+                            let mut line2 = format!(
+                                "{} · {}",
+                                repo.branch.as_deref().unwrap_or("branch unknown"),
+                                repo.remote
+                                    .as_deref()
+                                    .map(|r| r.to_string())
+                                    .unwrap_or_else(|| "no remote".to_string())
+                            );
+                            if repo.has_submodules.is_none() {
+                                line2.push_str(" · submodules unknown");
+                            }
+                            rows = rows.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .child(line1)
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child(line2),
+                                    ),
+                            );
+                        }
+                        for entry in &repos.skipped {
+                            rows = rows.child(
+                                div()
+                                    .font_family("Menlo")
+                                    .text_size(px(10.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!(
+                                        "{} — skipped ({})",
+                                        entry.root, entry.reason
+                                    )),
+                            );
+                        }
+                        block = block.child(rows);
+                    }
+                    // Mutation form — only when a repos mutation is
+                    // advertised AND the list loaded (field_specs
+                    // parity).
+                    if can_add || can_remove {
+                        let paths_disabled = d.repo_paths_disabled() || mutation_busy;
+                        let mut form = div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child("Repo paths (one per line)"),
+                            )
+                            .child(div().child(self.projects_field_row(
+                                d,
+                                fields,
+                                projects::ProjectsField::RepoPaths,
+                                "dialog.projects.repos.paths",
+                                "",
+                                "path/to/repo\npath/to/other-checkout",
+                                p,
+                            )));
+                        let mut btns = div().flex().gap(px(6.0));
+                        if can_add {
+                            btns = btns.child(
+                                Button::new("dialog.projects.repos.add", "Add repos")
+                                    .variant(ButtonVariant::Secondary)
+                                    .size(ButtonSize::Xs)
+                                    .disabled(paths_disabled)
+                                    .selector("dialog.projects.repos.add".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        view.projects_repos_mutation(true, cx);
+                                    }))
+                                    .render(p, false, false),
+                            );
+                        }
+                        if can_remove {
+                            btns = btns.child(
+                                Button::new("dialog.projects.repos.remove", "Remove repos")
+                                    .variant(ButtonVariant::Secondary)
+                                    .size(ButtonSize::Xs)
+                                    .disabled(paths_disabled)
+                                    .selector("dialog.projects.repos.remove".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        view.projects_repos_mutation(false, cx);
+                                    }))
+                                    .render(p, false, false),
+                            );
+                        }
+                        form = form.child(btns);
+                        block = block.child(form);
+                    }
+                    inner = Some(block.into_any_element());
+                }
+            }
+        }
+        self.checkpoints_section(
+            "Repos",
+            None,
+            None,
+            inner.unwrap_or_else(|| div().into_any_element()),
+            p,
+        )
+    }
+
+    /// Detail `Settings` section — whole-map rows with per-key Unset
+    /// plus the set form.
+    #[allow(clippy::too_many_arguments)]
+    fn projects_settings_section(
+        &self,
+        d: &ProjectsDialog,
+        det: Option<&projects::ProjectsDetailState>,
+        settings_supported: Option<bool>,
+        lookup: projects::CapabilityLookup<'_>,
+        fields: &[projects::ProjectsField],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let can_set =
+            projects::supports_mutation(lookup, "settings set") == Some(true);
+        let can_unset =
+            projects::supports_mutation(lookup, "settings unset") == Some(true);
+        let mutation_busy = det.is_some_and(|x| x.mutation_busy);
+        let mut inner: Option<gpui::AnyElement> = None;
+        match settings_supported {
+            None => {
+                inner = Some(self.checkpoints_loading("Loading settings", 2, p));
+            }
+            Some(false) => {
+                inner = Some(
+                    div()
+                        .text_size(px(12.0))
+                        .child(projects::UNSUPPORTED_TEXT.to_string())
+                        .into_any_element(),
+                );
+            }
+            Some(true) => {
+                let det = det.expect("detail state exists while supported");
+                if det.settings_loading && det.settings.is_none() {
+                    inner = Some(self.checkpoints_loading("Loading settings", 2, p));
+                } else if let Some(error) = &det.settings_error {
+                    inner = Some(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child("Settings unavailable".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(error.clone()),
+                            )
+                            .into_any_element(),
+                    );
+                } else if let Some(settings) = &det.settings {
+                    let mut block = div().flex().flex_col().gap(px(8.0));
+                    match &settings.settings {
+                        None => {}
+                        Some(map) if map.is_empty() => {
+                            block = block.child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .child("No settings overrides".to_string()),
+                            );
+                        }
+                        Some(map) => {
+                            let mut keys: Vec<&String> = map.keys().collect();
+                            keys.sort();
+                            let mut rows = div().flex().flex_col().gap(px(4.0));
+                            for key in keys {
+                                let value = map.get(key).cloned().unwrap_or_default();
+                                let mut row = div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .font_family("Menlo")
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child(key.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .truncate()
+                                            .font_family("Menlo")
+                                            .text_size(px(11.0))
+                                            .child(value),
+                                    );
+                                if can_unset {
+                                    let key_owned = key.clone();
+                                    row = row.child(
+                                        Button::new(
+                                            SharedString::from(format!(
+                                                "dialog.projects.settings.unset.{key_owned}"
+                                            )),
+                                            "Unset",
+                                        )
+                                        .variant(ButtonVariant::Ghost)
+                                        .size(ButtonSize::Xs)
+                                        .disabled(mutation_busy)
+                                        .selector(SharedString::from(format!(
+                                            "dialog.projects.settings.unset.{key_owned}"
+                                        )))
+                                        .on_click(cx.listener(
+                                            move |view, _ev, _win, cx| {
+                                                view.projects_settings_unset(
+                                                    &key_owned, cx,
+                                                );
+                                            },
+                                        ))
+                                        .render(p, false, false),
+                                    );
+                                }
+                                rows = rows.child(row);
+                            }
+                            block = block.child(rows);
+                        }
+                    }
+                    if can_set {
+                        let set_disabled = d.settings_set_disabled() || mutation_busy;
+                        block = block.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(8.0))
+                                .child(
+                                    // The TS `sm:flex-row sm:items-end`
+                                    // key/value/Set row.
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_end()
+                                        .gap(px(8.0))
+                                        .child(
+                                            div()
+                                                .w(px(160.0))
+                                                .child(self.projects_field_row(
+                                                    d,
+                                                    fields,
+                                                    projects::ProjectsField::SettingKey,
+                                                    "dialog.projects.settings.key",
+                                                    "Key",
+                                                    "display.title",
+                                                    p,
+                                                )),
+                                        )
+                                        .child(
+                                            div().flex_1().min_w(px(120.0)).child(
+                                                self.projects_field_row(
+                                                    d,
+                                                    fields,
+                                                    projects::ProjectsField::SettingValue,
+                                                    "dialog.projects.settings.value",
+                                                    "Value",
+                                                    "",
+                                                    p,
+                                                ),
+                                            ),
+                                        )
+                                        .child(
+                                            div().flex().child(
+                                                Button::new(
+                                                    "dialog.projects.settings.set",
+                                                    "Set",
+                                                )
+                                                .variant(ButtonVariant::Secondary)
+                                                .size(ButtonSize::Sm)
+                                                .disabled(set_disabled)
+                                                .selector(
+                                                    "dialog.projects.settings.set"
+                                                        .to_string(),
+                                                )
+                                                .on_click(cx.listener(
+                                                    |view, _ev, _win, cx| {
+                                                        view.projects_settings_set_submit(cx);
+                                                    },
+                                                ))
+                                                .render(p, false, false),
+                                            ),
+                                        ),
+                                ),
+                        );
+                    }
+                    inner = Some(block.into_any_element());
+                }
+            }
+        }
+        self.checkpoints_section(
+            "Settings",
+            None,
+            None,
+            inner.unwrap_or_else(|| div().into_any_element()),
+            p,
+        )
+    }
+
+    /// `DiscoverSection` — capability tri-state, user-triggered
+    /// refresh, repo rows with per-row Register, skipped rows.
+    fn projects_discover_section(
+        &self,
+        d: &ProjectsDialog,
+        lookup: projects::CapabilityLookup<'_>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let supported = projects::supports(lookup, "discover");
+        let can_register =
+            projects::supports_mutation(lookup, "register") == Some(true);
+        // `cap === null` in TS = probe FAILED → the unavailable row.
+        // `supported === null` = still probing → skeleton.
+        let cap_failed = matches!(lookup, Some(None));
+        let mut actions = div().flex().items_center().gap(px(8.0));
+        if !cap_failed && supported == Some(true) {
+            actions = actions.child(div().child(self.projects_refresh_button(
+                "dialog.projects.discover.refresh",
+                if d.discover.result.is_none() {
+                    "Discover"
+                } else {
+                    "Refresh"
+                },
+                d.discover.loading,
+                |view, cx| view.projects_discover_load(cx),
+                p,
+                cx,
+            )));
+        }
+        let actions_el = actions.into_any_element();
+
+        let mut inner: Option<gpui::AnyElement> = None;
+        if cap_failed {
+            inner = Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Projects plugin unavailable".to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(
+                                "Install or enable rebuildup.projects on this host and reopen."
+                                    .to_string(),
+                            ),
+                    )
+                    .into_any_element(),
+            );
+        } else if supported.is_none() {
+            inner = Some(self.checkpoints_loading("Checking plugin capabilities", 2, p));
+        } else if supported == Some(false) {
+            inner = Some(
+                div()
+                    .text_size(px(12.0))
+                    .child(projects::UNSUPPORTED_TEXT.to_string())
+                    .into_any_element(),
+            );
+        } else if let Some(result) = &d.discover.result {
+            if result.repos.is_empty() && result.skipped.is_empty() {
+                inner = Some(
+                    div()
+                        .text_size(px(12.0))
+                        .child("No git repositories found in session panes".to_string())
+                        .into_any_element(),
+                );
+            } else {
+                let mut rows = div()
+                    .id("dialog.projects.discover")
+                    .debug_selector(|| "dialog.projects.discover".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .max_h(px(240.0))
+                    .overflow_y_scroll();
+                for repo in &result.repos {
+                    rows = rows.child(self.projects_discover_row(d, repo, can_register, p, cx));
+                }
+                for entry in &result.skipped {
+                    rows = rows.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("{} — skipped ({})", entry.cwd, entry.reason)),
+                    );
+                }
+                inner = Some(rows.into_any_element());
+            }
+        }
+        let body = inner.unwrap_or_else(|| div().into_any_element());
+        self.checkpoints_section("Discover", None, Some(actions_el), body, p)
+    }
+
+    /// One discovered repo row — root + remote/cwd + registered id or
+    /// the Register button (`busyRoot` gates every row).
+    fn projects_discover_row(
+        &self,
+        d: &ProjectsDialog,
+        repo: &projects::DiscoveredRepo,
+        can_register: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let busy = d.discover.busy_root.is_some();
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(11.0))
+                            .child(repo.root.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "{} · cwd {}",
+                                repo.remote.as_deref().unwrap_or("no remote"),
+                                repo.cwd
+                            )),
+                    ),
+            );
+        if let Some(pid) = &repo.registered_project_id {
+            row = row.child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(pid.clone()),
+            );
+        } else if can_register {
+            let root = repo.root.clone();
+            row = row.child(
+                Button::new(
+                    SharedString::from(format!("dialog.projects.discover.register.{root}")),
+                    "Register",
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(busy)
+                .selector(SharedString::from(format!(
+                    "dialog.projects.discover.register.{root}"
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.projects_discover_register(&root, cx);
+                }))
+                .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `RegisterSection` — renders only when `register` is
+    /// advertised (`canRegister === true`).
+    fn projects_register_section(
+        &self,
+        d: &ProjectsDialog,
+        lookup: projects::CapabilityLookup<'_>,
+        fields: &[projects::ProjectsField],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        if projects::supports_mutation(lookup, "register") != Some(true) {
+            return div().into_any_element();
+        }
+        let path_empty = d.register.path.trim().is_empty();
+        let form = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                // The TS `sm:grid-cols-4` register row — repo path
+                // takes the flexible slot; title/id sit beside it.
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_end()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(200.0))
+                            .child(self.projects_field_row(
+                                d,
+                                fields,
+                                projects::ProjectsField::RegisterPath,
+                                "dialog.projects.register.path",
+                                "Repo path",
+                                "path/to/repo",
+                                p,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .w(px(160.0))
+                            .child(self.projects_field_row(
+                                d,
+                                fields,
+                                projects::ProjectsField::RegisterTitle,
+                                "dialog.projects.register.title",
+                                "Title",
+                                "optional",
+                                p,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .w(px(160.0))
+                            .child(self.projects_field_row(
+                                d,
+                                fields,
+                                projects::ProjectsField::RegisterId,
+                                "dialog.projects.register.id",
+                                "Id",
+                                "optional",
+                                p,
+                            )),
+                    ),
+            )
+            .child(
+                div().flex().child(
+                    Button::new("dialog.projects.register.submit", "Register")
+                        .variant(ButtonVariant::Secondary)
+                        .size(ButtonSize::Sm)
+                        .disabled(d.register.busy || path_empty)
+                        .selector("dialog.projects.register.submit".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.projects_register_submit(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+            )
+            .into_any_element();
+        self.checkpoints_section("Register project", None, None, form, p)
+    }
+
+    /* ----------------- project-scripts render layer (#716) -------------- */
+
+    /// `resultStatus` → `StatusTone` for the run badges.
+    fn project_scripts_run_tone(result: &str) -> StatusTone {
+        match project_scripts::result_status(result) {
+            project_scripts::ScriptRunBadge::Ok => StatusTone::Success,
+            project_scripts::ScriptRunBadge::Error => StatusTone::Error,
+            project_scripts::ScriptRunBadge::Warning => StatusTone::Warning,
+            project_scripts::ScriptRunBadge::Neutral => StatusTone::Neutral,
+        }
+    }
+
+    /// `CapabilityMessage` — the unavailable / probing /
+    /// unsupported tri-state shared by the scripts panes.
+    fn project_scripts_capability_message(
+        &self,
+        cap_failed: bool,
+        supported: Option<bool>,
+        command: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        if cap_failed {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child("Projects plugin unavailable".to_string()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "Install or enable rebuildup.projects on this host and reopen."
+                                .to_string(),
+                        ),
+                )
+                .into_any_element();
+        }
+        if supported.is_none() {
+            return self
+                .checkpoints_loading("Checking plugin capabilities", 2, p);
+        }
+        if supported == Some(false) {
+            return self.checkpoints_unsupported(command, p);
+        }
+        div().into_any_element()
+    }
+
+    /// `ProjectScriptsSurface` spec — one scroll body + Close footer.
+    fn project_scripts_spec(
+        &self,
+        d: &ProjectScriptsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> (
+        &'static str,
+        String,
+        Option<String>,
+        gpui::AnyElement,
+        gpui::AnyElement,
+        f32,
+    ) {
+        let body = self.project_scripts_body(d, p, cx);
+        let footer = div()
+            .flex()
+            .gap(px(8.0))
+            .child(
+                Button::new("dialog.project-scripts.close", "Close")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .selector("dialog.project-scripts.close".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.cancel_dialog(window, cx);
+                    }))
+                    .render(p, false, false),
+            )
+            .into_any_element();
+        (
+            "project-scripts",
+            "Project scripts".to_string(),
+            Some(
+                "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them."
+                    .to_string(),
+            ),
+            body,
+            footer,
+            880.0,
+        )
+    }
+
+    /// `ProjectScriptsSurface` main column — intro + picker/scripts
+    /// grid + runs section.
+    fn project_scripts_body(
+        &self,
+        d: &ProjectScriptsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let cap_res = self.projects_capability(&d.machine);
+        let lookup = cap_res.as_ref().map(|o| o.as_ref());
+        let mut body = div()
+            .id("dialog.project-scripts.scroll")
+            .debug_selector(|| "dialog.project-scripts.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+        body = body.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(
+                    "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
+                ),
+        );
+        match &cap_res {
+            // `cap === undefined` — still probing.
+            None => {
+                body = body.child(self.checkpoints_loading(
+                    "Checking plugin capabilities",
+                    3,
+                    p,
+                ));
+            }
+            // `cap === null` — probe failed.
+            Some(None) => {
+                body = body.child(self.project_scripts_capability_message(
+                    true,
+                    None,
+                    "list",
+                    p,
+                ));
+            }
+            Some(Some(_cap)) => {
+                // The TS `grid sm:grid-cols-2` — picker + scripts pane
+                // side by side, runs below.
+                let mut grid = div().flex().gap(px(16.0));
+                let picker = self.project_scripts_picker_section(d, lookup, p, cx);
+                let pane = self.project_scripts_pane_section(d, lookup, p, cx);
+                grid = grid
+                    .child(div().flex_1().min_w(px(0.0)).child(picker))
+                    .child(div().flex_1().min_w(px(0.0)).child(pane));
+                body = body.child(grid);
+                body = body.child(self.project_scripts_runs_section(d, lookup, p, cx));
+            }
+        }
+        body.into_any_element()
+    }
+
+    /// Left-column `Projects` picker — refresh action + tri-state +
+    /// clickable project rows.
+    fn project_scripts_picker_section(
+        &self,
+        d: &ProjectScriptsDialog,
+        lookup: projects::CapabilityLookup<'_>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let projects_supported = project_scripts::capability_supports(lookup, "list");
+        let actions = div()
+            .child(self.projects_refresh_button(
+                "dialog.project-scripts.projects.refresh",
+                "Refresh",
+                d.projects_loading,
+                |view, cx| {
+                    // `loadProjects` only — the picker button does NOT
+                    // bump refreshKey.
+                    view.project_scripts_refresh_picker(cx);
+                },
+                p,
+                cx,
+            ))
+            .into_any_element();
+        let inner = self.project_scripts_projects_inner(d, projects_supported, p, cx);
+        self.checkpoints_section("Projects", None, Some(actions), inner, p)
+    }
+
+    /// Picker body states — unsupported/loading/error/empty/rows.
+    fn project_scripts_projects_inner(
+        &self,
+        d: &ProjectScriptsDialog,
+        projects_supported: Option<bool>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        if projects_supported == Some(false) {
+            return self.checkpoints_unsupported("list", p);
+        }
+        if d.projects_loading && d.projects.is_none() {
+            return self.checkpoints_loading("Loading projects", 3, p);
+        }
+        if let Some(error) = &d.projects_error {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child("Projects unavailable".to_string()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(error.clone()),
+                )
+                .into_any_element();
+        }
+        if let Some(projects) = &d.projects {
+            if projects.projects.is_empty() {
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("No projects registered".to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(
+                                "Register a repo below or discover repos from session panes."
+                                    .to_string(),
+                            ),
+                    )
+                    .into_any_element();
+            }
+            let mut rows = div()
+                .id("dialog.project-scripts.projects")
+                .debug_selector(|| "dialog.project-scripts.projects".to_string())
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .max_h(px(240.0))
+                .overflow_y_scroll();
+            for (i, project) in projects.projects.iter().enumerate() {
+                rows = rows.child(self.project_scripts_project_row(d, project, i, p, cx));
+            }
+            return rows.into_any_element();
+        }
+        div().into_any_element()
+    }
+
+    /// Picker row — title + `id · N repos` + Pinned badge; click
+    /// selects (no toggle — re-clicking keeps selection, the TS
+    /// `setSelectedProjectId` only resets on id CHANGE).
+    fn project_scripts_project_row(
+        &self,
+        d: &ProjectScriptsDialog,
+        project: &project_scripts::ProjectSummary,
+        index: usize,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let selected = d.selected_project_id.as_deref() == Some(project.id.as_str());
+        let pid = project.id.clone();
+        let sel_id = format!("dialog.project-scripts.project.{index}");
+        let dbg = sel_id.clone();
+        let repo_count = project.repos.len();
+        let mut row = div()
+            .id(SharedString::from(sel_id))
+            .debug_selector(move || dbg.clone())
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(4.0))
+            .px(px(6.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .when(selected, |el| el.bg(p.accent))
+            .hover(move |s| s.bg(p.accent.opacity(0.6)))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.project_scripts_select(&pid, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(project.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "{} · {} repo{}",
+                                project.id,
+                                repo_count,
+                                if repo_count == 1 { "" } else { "s" }
+                            )),
+                    ),
+            );
+        if project.pinned {
+            row = row.child(self.projects_badge(
+                format!("dialog.project-scripts.project.{index}.pinned"),
+                "Pinned".to_string(),
+                StatusTone::Neutral,
+                p,
+            ));
+        }
+        row.into_any_element()
+    }
+
+    /// Right-column `ScriptsPane` — project header, repo/shell
+    /// selects, script rows with Run.
+    fn project_scripts_pane_section(
+        &self,
+        d: &ProjectScriptsDialog,
+        lookup: projects::CapabilityLookup<'_>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let selected = d.selected_project(d.projects.as_ref()).cloned();
+        let Some(project) = selected else {
+            let empty_projects = d
+                .projects
+                .as_ref()
+                .is_some_and(|l| l.projects.is_empty());
+            let body = if empty_projects {
+                div()
+                    .text_size(px(12.0))
+                    .child("No projects registered".to_string())
+                    .into_any_element()
+            } else {
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("Select a project to list its scripts".to_string())
+                    .into_any_element()
+            };
+            return self.checkpoints_section("Scripts", None, None, body, p);
+        };
+        let scripts_supported =
+            project_scripts::capability_supports(lookup, "scripts");
+        let can_run =
+            project_scripts::capability_supports_mutation(lookup, "scripts run");
+        let cap_failed = matches!(lookup, Some(None));
+        let pane = d.pane.as_ref();
+        let mut inner = div().flex().flex_col().gap(px(12.0));
+
+        // Capability gate — the whole pane collapses to the message.
+        if cap_failed || scripts_supported != Some(true) {
+            inner = inner.child(self.project_scripts_capability_message(
+                cap_failed,
+                scripts_supported,
+                "scripts",
+                p,
+            ));
+            return self.checkpoints_section("Scripts", None, None, inner.into_any_element(), p);
+        }
+
+        // Project header — title + id + Pinned badge.
+        let mut header = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(project.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(project.id.clone()),
+                    ),
+            );
+        if project.pinned {
+            header = header.child(self.projects_badge(
+                "dialog.project-scripts.pane.pinned".to_string(),
+                "Pinned".to_string(),
+                StatusTone::Neutral,
+                p,
+            ));
+        }
+        inner = inner.child(header);
+
+        // Repo selector — multi-repo projects get the explicit pick;
+        // single-repo shows the root; zero repos shows nothing here
+        // (the empty state below covers it).
+        if project.repos.len() > 1 {
+            let current = pane
+                .and_then(|pn| pn.repo_root.clone())
+                .or_else(|| project.repos.first().map(|r| r.root.clone()))
+                .unwrap_or_default();
+            let options: Vec<(String, String, bool)> = project
+                .repos
+                .iter()
+                .map(|r| {
+                    (
+                        r.root.clone(),
+                        r.root.clone(),
+                        current == r.root,
+                    )
+                })
+                .collect();
+            inner = inner.child(self.projects_select_field(
+                "Repo",
+                "dialog.project-scripts.repo",
+                options,
+                |v| ProjectsPick::ScriptRepo(v),
+                p,
+                cx,
+            ));
+        } else if project.repos.len() == 1 {
+            inner = inner.child(
+                div()
+                    .truncate()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(project.repos[0].root.clone()),
+            );
+        }
+
+        // Shell selector — only when `scripts run` is advertised.
+        if can_run == Some(true) {
+            let shell = pane.map(|pn| pn.shell).unwrap_or_default();
+            let options: Vec<(String, String, bool)> = [
+                ("auto", "Auto (detect)"),
+                ("sh", "sh"),
+                ("cmd", "cmd"),
+                ("powershell", "powershell"),
+            ]
+            .iter()
+            .map(|(v, label)| {
+                (
+                    v.to_string(),
+                    label.to_string(),
+                    shell.as_str() == *v,
+                )
+            })
+            .collect();
+            inner = inner.child(self.projects_select_field(
+                "Shell",
+                "dialog.project-scripts.shell",
+                options,
+                |v| {
+                    ProjectsPick::ScriptShell(match v.as_str() {
+                        "sh" => project_scripts::ProjectScriptShell::Sh,
+                        "cmd" => project_scripts::ProjectScriptShell::Cmd,
+                        "powershell" => {
+                            project_scripts::ProjectScriptShell::Powershell
+                        }
+                        _ => project_scripts::ProjectScriptShell::Auto,
+                    })
+                },
+                p,
+                cx,
+            ));
+        }
+
+        // Script list states.
+        if project.repos.is_empty() {
+            inner = inner.child(
+                div()
+                    .text_size(px(12.0))
+                    .child("This project has no repos".to_string())
+                    .into_any_element(),
+            );
+        } else {
+            let loading = pane.is_some_and(|pn| pn.loading);
+            let result = pane.and_then(|pn| pn.result.as_ref());
+            let error = pane.and_then(|pn| pn.error.as_deref());
+            if loading && result.is_none() {
+                inner = inner.child(self.checkpoints_loading("Loading scripts", 3, p));
+            } else if let Some(error) = error {
+                inner = inner.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child("Scripts unavailable".to_string()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(error.to_string()),
+                        )
+                        .into_any_element(),
+                );
+            } else if let Some(result) = result {
+                if result.scripts.is_empty() {
+                    inner = inner.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child("No scripts resolved".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(
+                                        "The plugin resolved no scripts for this project/repo."
+                                            .to_string(),
+                                    ),
+                            )
+                            .into_any_element(),
+                    );
+                } else {
+                    let mut rows = div()
+                        .id("dialog.project-scripts.scripts")
+                        .debug_selector(|| "dialog.project-scripts.scripts".to_string())
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .max_h(px(240.0))
+                        .overflow_y_scroll();
+                    for (i, script) in result.scripts.iter().enumerate() {
+                        rows = rows.child(self.project_scripts_script_row(
+                            d, &project, script, i, can_run == Some(true), p, cx,
+                        ));
+                    }
+                    inner = inner.child(rows);
+                }
+            }
+        }
+
+        // `canRun === false` → the unsupported note under the list.
+        if can_run == Some(false) {
+            inner = inner.child(self.checkpoints_unsupported("scripts run", p));
+        }
+
+        self.checkpoints_section(
+            "Scripts",
+            None,
+            None,
+            inner.into_any_element(),
+            p,
+        )
+    }
+
+    /// One script definition row — name + source label + command +
+    /// inert auto-flags + Run button.
+    fn project_scripts_script_row(
+        &self,
+        d: &ProjectScriptsDialog,
+        project: &project_scripts::ProjectSummary,
+        script: &project_scripts::ProjectScript,
+        index: usize,
+        can_run: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let _ = d;
+        let busy = d
+            .pane
+            .as_ref()
+            .and_then(|pn| pn.busy_name.as_deref())
+            == Some(script.name.as_str());
+        let mut row = div()
+            .flex()
+            .items_start()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(script.name.clone()),
+                            )
+                            .when(!script.source.is_empty(), |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(p.muted_foreground)
+                                        .child(project_scripts::script_source_label(
+                                            &script.source,
+                                        )),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(script.command.clone()),
+                    )
+                    .when_some(
+                        project_scripts::auto_flags_text(script),
+                        |el, text| {
+                            el.child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(text),
+                            )
+                        },
+                    ),
+            );
+        if can_run {
+            let name = script.name.clone();
+            row = row.child(
+                Button::new(
+                    SharedString::from(format!(
+                        "dialog.project-scripts.script-run.{index}"
+                    )),
+                    if busy { "Running…" } else { "Run" },
+                )
+                .variant(ButtonVariant::Secondary)
+                .size(ButtonSize::Xs)
+                .disabled(busy || project.repos.is_empty())
+                .selector(SharedString::from(format!(
+                    "dialog.project-scripts.script-run.{index}"
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.project_scripts_run(&name, cx);
+                }))
+                .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `RunsPane` — refresh action + tri-state + run rows + detail.
+    fn project_scripts_runs_section(
+        &self,
+        d: &ProjectScriptsDialog,
+        lookup: projects::CapabilityLookup<'_>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let scripts_supported =
+            project_scripts::capability_supports(lookup, "scripts");
+        let can_stop =
+            project_scripts::capability_supports_mutation(lookup, "scripts stop");
+        let cap_failed = matches!(lookup, Some(None));
+        let mut actions = div().flex().items_center().gap(px(8.0));
+        actions = actions.child(div().child(self.projects_refresh_button(
+            "dialog.project-scripts.runs.refresh",
+            "Refresh",
+            d.runs_loading,
+            |view, cx| view.project_scripts_refresh(cx),
+            p,
+            cx,
+        )));
+        let actions_el = actions.into_any_element();
+
+        let mut inner = div().flex().flex_col().gap(px(8.0));
+        if cap_failed || scripts_supported != Some(true) {
+            inner = inner.child(self.project_scripts_capability_message(
+                cap_failed,
+                scripts_supported,
+                "scripts",
+                p,
+            ));
+        } else if d.runs_loading && d.runs.is_none() {
+            inner = inner.child(self.checkpoints_loading("Loading runs", 3, p));
+        } else if let Some(error) = &d.runs_error {
+            inner = inner.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Runs unavailable".to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(error.clone()),
+                    )
+                    .into_any_element(),
+            );
+        } else if let Some(runs) = &d.runs {
+            if runs.is_empty() {
+                inner = inner.child(
+                    div()
+                        .text_size(px(12.0))
+                        .child("No script runs recorded".to_string())
+                        .into_any_element(),
+                );
+            } else {
+                let mut rows = div()
+                    .id("dialog.project-scripts.runs")
+                    .debug_selector(|| "dialog.project-scripts.runs".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .max_h(px(240.0))
+                    .overflow_y_scroll();
+                for (i, run) in runs.iter().enumerate() {
+                    rows = rows.child(self.project_scripts_run_row(d, run, i, p, cx));
+                }
+                inner = inner.child(rows);
+            }
+        }
+        if scripts_supported == Some(true) && can_stop == Some(false) {
+            inner = inner.child(self.checkpoints_unsupported("scripts stop", p));
+        }
+        // `RunDetail` for the selected run.
+        if let Some(run) = d
+            .runs
+            .as_ref()
+            .and_then(|runs| {
+                runs.iter()
+                    .find(|r| Some(r.run_id.as_str()) == d.selected_run_id.as_deref())
+            })
+            .cloned()
+        {
+            inner = inner.child(self.project_scripts_run_detail(
+                d, &run, can_stop == Some(true), p, cx,
+            ));
+        }
+        self.checkpoints_section("Runs", None, Some(actions_el), inner.into_any_element(), p)
+    }
+
+    /// One run row — result badge + script name/id + repo·time +
+    /// exit code; click toggles selection.
+    fn project_scripts_run_row(
+        &self,
+        d: &ProjectScriptsDialog,
+        run: &project_scripts::ScriptRun,
+        index: usize,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let selected = d.selected_run_id.as_deref() == Some(run.run_id.as_str());
+        let rid = run.run_id.clone();
+        let sel_id = format!("dialog.project-scripts.run.{index}");
+        let dbg = sel_id.clone();
+        let name = run
+            .script
+            .as_ref()
+            .and_then(|s| s.name.clone())
+            .or_else(|| run.script.as_ref().and_then(|s| s.id.clone()))
+            .unwrap_or_else(|| run.run_id.clone());
+        let sub = format!(
+            "{} · {}",
+            run.repo
+                .as_ref()
+                .and_then(|r| r.root.clone())
+                .or_else(|| run.cwd.clone())
+                .unwrap_or_else(|| run.run_id.clone()),
+            project_scripts::format_time(run.started_at.as_deref())
+        );
+        let mut row = div()
+            .id(SharedString::from(sel_id))
+            .debug_selector(move || dbg.clone())
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(4.0))
+            .px(px(6.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .when(selected, |el| el.bg(p.accent))
+            .hover(move |s| s.bg(p.accent.opacity(0.6)))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.project_scripts_toggle_run(&rid, cx);
+            }))
+            .child(self.projects_badge(
+                format!("dialog.project-scripts.run.{index}.badge"),
+                run.result.clone(),
+                Self::project_scripts_run_tone(&run.result),
+                p,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(sub),
+                    ),
+            );
+        if let Some(code) = run.exit_code {
+            row = row.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("exit {code}")),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `RunDetail` — header badges + Stop, dl fields, command line,
+    /// lazy log block.
+    fn project_scripts_run_detail(
+        &self,
+        d: &ProjectScriptsDialog,
+        run: &project_scripts::ScriptRun,
+        can_stop: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(8.0));
+
+        // Header — run_id + result badge + exit + Stop.
+        let mut header = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .child(run.run_id.clone()),
+            )
+            .child(self.projects_badge(
+                "dialog.project-scripts.detail.badge".to_string(),
+                run.result.clone(),
+                Self::project_scripts_run_tone(&run.result),
+                p,
+            ));
+        if let Some(code) = run.exit_code {
+            header = header.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("exit {code}")),
+            );
+        }
+        if project_scripts::is_active_script_run_result(&run.result) && can_stop {
+            let rid = run.run_id.clone();
+            header = header.child(
+                Button::new("dialog.project-scripts.detail.stop", "Stop")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .disabled(d.stop_busy)
+                    .selector("dialog.project-scripts.detail.stop".to_string())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.project_scripts_stop(&rid, cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        el = el.child(header);
+
+        // stopping / stop_unconfirmed honesty note.
+        if run.result == "stopping" || run.result == "stop_unconfirmed" {
+            let mut text = if run.result == "stopping" {
+                "Stop requested — awaiting exit confirmation".to_string()
+            } else {
+                "Stop requested but exit could not be confirmed — still reconciling"
+                    .to_string()
+            };
+            if let Some(at) = &run.stop_requested_at {
+                text.push_str(&format!(" (since {})", project_scripts::format_time(Some(at))));
+            }
+            el = el.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(text),
+            );
+        }
+
+        // dl fields.
+        let script_label = run
+            .script
+            .as_ref()
+            .and_then(|s| s.name.clone())
+            .or_else(|| run.script.as_ref().and_then(|s| s.id.clone()))
+            .unwrap_or_else(|| "—".to_string());
+        let repo_label = run
+            .repo
+            .as_ref()
+            .and_then(|r| r.root.clone())
+            .or_else(|| run.cwd.clone())
+            .unwrap_or_else(|| "—".to_string());
+        let mut dl = div().flex().flex_col().gap(px(4.0)).text_size(px(11.0));
+        dl = dl.child(self.checkpoints_dl_row(
+            "Script",
+            div().min_w(px(0.0)).truncate().child(script_label).into_any_element(),
+            p,
+        ));
+        dl = dl.child(self.checkpoints_dl_row(
+            "Repo",
+            div()
+                .min_w(px(0.0))
+                .truncate()
+                .font_family("Menlo")
+                .child(repo_label)
+                .into_any_element(),
+            p,
+        ));
+        dl = dl.child(self.checkpoints_dl_row(
+            "Started",
+            div()
+                .child(project_scripts::format_time(run.started_at.as_deref()))
+                .into_any_element(),
+            p,
+        ));
+        dl = dl.child(self.checkpoints_dl_row(
+            "Finished",
+            div()
+                .child(project_scripts::format_time(run.finished_at.as_deref()))
+                .into_any_element(),
+            p,
+        ));
+        if run.stop_requested_at.is_some() {
+            dl = dl.child(self.checkpoints_dl_row(
+                "Stop req.",
+                div()
+                    .child(project_scripts::format_time(
+                        run.stop_requested_at.as_deref(),
+                    ))
+                    .into_any_element(),
+                p,
+            ));
+        }
+        if let Some(family) = &run.shell_family {
+            let mut shell_text = family.clone();
+            if let Some(source) = &run.shell_source {
+                shell_text.push_str(&format!(
+                    " · {}",
+                    project_scripts::shell_source_label(source)
+                ));
+            }
+            dl = dl.child(self.checkpoints_dl_row(
+                "Shell",
+                div().min_w(px(0.0)).truncate().child(shell_text).into_any_element(),
+                p,
+            ));
+        }
+        if run.host.is_some() || run.session_key.is_some() {
+            let mut host_text = run.host.clone().unwrap_or_else(|| "—".to_string());
+            if let Some(key) = &run.session_key {
+                host_text.push_str(&format!(" · {key}"));
+            }
+            dl = dl.child(self.checkpoints_dl_row(
+                "Host",
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .font_family("Menlo")
+                    .child(host_text)
+                    .into_any_element(),
+                p,
+            ));
+        }
+        if let Some(error) = &run.error {
+            dl = dl.child(self.checkpoints_dl_row(
+                "Error",
+                div()
+                    .min_w(px(0.0))
+                    .text_color(p.destructive)
+                    .child(error.clone())
+                    .into_any_element(),
+                p,
+            ));
+        }
+        el = el.child(dl);
+
+        if let Some(command_line) = &run.command_line {
+            el = el.child(self.checkpoints_pre(
+                "dialog.project-scripts.detail.command",
+                command_line,
+                96.0,
+                p,
+            ));
+        }
+
+        // Log block — lazy `scripts logs` read.
+        el = el.child(
+            div()
+                .text_size(px(10.0))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(p.muted_foreground)
+                .child("Log"),
+        );
+        let detail = d.run_detail.as_ref();
+        if detail.is_some_and(|x| x.loading) {
+            el = el.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("Loading log…"),
+            );
+        } else if let Some(error) = detail.and_then(|x| x.error.as_deref()) {
+            el = el.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("Log unavailable: {error}")),
+            );
+        } else {
+            let log = detail.and_then(|x| x.logs.as_ref()).and_then(|l| l.log.as_deref());
+            match log {
+                Some(text) if !text.is_empty() => {
+                    el = el.child(self.checkpoints_pre(
+                        "dialog.project-scripts.detail.log",
+                        text,
+                        192.0,
+                        p,
+                    ));
+                }
+                _ => {
+                    el = el.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child("No log captured for this run"),
+                    );
+                }
+            }
+        }
+        el.into_any_element()
     }
 }
 

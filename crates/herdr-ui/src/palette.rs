@@ -229,6 +229,12 @@ pub enum PaletteCommand {
     /// `CheckpointsSurface` — the `panel-checkpoints` surface rendered
     /// as a dialog (issue #716).
     OpenCheckpoints,
+    /// `ProjectsSurface` — the `panel-projects` surface rendered as a
+    /// dialog (issue #716).
+    OpenProjects,
+    /// `ProjectScriptsSurface` — the `panel-scripts` surface rendered
+    /// as a dialog (issue #716).
+    OpenProjectScripts,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -702,6 +708,22 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
                 },
             ));
         }
+        // `panel-projects`/`panel-scripts` — machine-scoped like
+        // conversations (the registry is host-global).
+        list.push(action(
+            "panel-projects",
+            "Projects",
+            PaletteGroup::Actions,
+            "projects registry plugin",
+            PaletteCommand::OpenProjects,
+        ));
+        list.push(action(
+            "panel-scripts",
+            "Project Scripts",
+            PaletteGroup::Actions,
+            "scripts run project plugin",
+            PaletteCommand::OpenProjectScripts,
+        ));
         // `panel-worktrees` — workspace-scoped, no pane needed.
         list.push(action(
             "panel-worktrees",
