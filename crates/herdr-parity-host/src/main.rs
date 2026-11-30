@@ -237,7 +237,7 @@ fn observe(
             v.parity_visible_text(app)
         }))),
         "state.agents" => Ok(view.read_with(&vcx.cx, |v, _| v.parity_agents())),
-        "state.debug" => Ok(view.read_with(&vcx.cx, |v, _| v.parity_debug())),
+        "state.debug" => Ok(view.read_with(&vcx.cx, |v, app| v.parity_debug(app))),
         "terminal.text" => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             if id.is_empty() {

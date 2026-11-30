@@ -148,14 +148,66 @@ function resolveWindowId(): string {
   return id;
 }
 
+// `-l<windowid>` captures the window's backing store, but gpui gates its
+// display link on NSWindowOcclusionStateVisible: a fully occluded or
+// never-presented window keeps its last (possibly all-black) frame
+// forever. Re-raise the app before every capture so the surface is
+// on-screen and a fresh frame has presented.
+function ensureWindowVisible() {
+  spawnSync([
+    "osascript",
+    "-e",
+    'tell application "System Events" to set frontmost of first process whose name is "herdr-ui" to true',
+  ]);
+  spawnSync(["sleep", "0.4"]);
+}
+
 function captureWindow(shot: string) {
   for (let attempt = 0; attempt < 2; attempt++) {
+    ensureWindowVisible();
     windowId ??= resolveWindowId();
     const r = spawnSync(["screencapture", "-o", "-x", `-l${windowId}`, shot]);
     if (r.exitCode === 0) return;
     windowId = null; // refetch once — the window may have been recreated
   }
   throw new Error(`screencapture -l failed for ${shot}`);
+}
+
+/**
+ * gpui's display link is gated on NSWindowOcclusionStateVisible: an
+ * occluded window stops rendering entirely and `screencapture -l`
+ * keeps returning its last (possibly never-painted, all-black) frame.
+ * Observed live: chrome painted in the first frames, then the window
+ * was covered and every later capture stayed black — including a
+ * terminal that had mounted but never got a frame to paint into.
+ * Wait until the forensics clock reports a fresh render before
+ * screenshotting; throw rather than commit stale evidence.
+ */
+async function waitForLiveFrame(ctx: Ctx) {
+  const renderCount = async () => {
+    const r = await ctx.rpc({ cmd: "observe", assert: "state.render" });
+    return (r.value as { renders?: number } | undefined)?.renders ?? -1;
+  };
+  const before = await renderCount();
+  // Renders are invalidate-driven, not vsync: force one with a
+  // state-neutral pair of toggles, then require the counter to move.
+  // A frozen counter means the display link is dead (occluded window)
+  // and `screencapture -l` would return a stale frame.
+  await ctx.rpc({ cmd: "act", action: "sidebar.toggle" });
+  await ctx.rpc({ cmd: "act", action: "sidebar.toggle" });
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    ensureWindowVisible();
+    const now = await renderCount();
+    if (now > before) return;
+    if (Date.now() > deadline) {
+      throw new Error(
+        `window never repainted (renders ${before}→${now}) — ` +
+          `display link is occlusion-gated; bring the herdr-ui window on-screen`,
+      );
+    }
+    await new Promise((res) => setTimeout(res, 250));
+  }
 }
 
 interface RpcReply {
@@ -262,6 +314,13 @@ async function runState(ctx: Ctx, state: StateDef) {
     if (!r.ok) throw new Error(`${state.name}: act ${step.act} failed: ${r.error}`);
   }
   spawnSync(["sleep", String((state.settle_ms ?? SETTLE_MS) / 1000)]);
+  await waitForLiveFrame(ctx);
+  // Post-gate diagnostics: terminal mount/subscription/row counts and
+  // the frame counter prove the canvas had live content at capture
+  // time — a black canvas with `subscribed:true, rows>0` is a paint
+  // defect, while `rows:0`/missing keys is an attach defect.
+  const dbg = await ctx.rpc({ cmd: "observe", assert: "state.debug" });
+  ctx.log.push({ state: state.name, observe: "state.debug@capture", reply: dbg });
   const shot = join(OUT, `${state.file}.png`);
   captureWindow(shot);
   console.log(`captured ${shot}`);
