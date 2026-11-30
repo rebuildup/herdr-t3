@@ -1752,6 +1752,737 @@ impl CheckpointsStore {
     }
 }
 
+/* ------------------------- dialog view state -------------------------- */
+
+/// `LIMIT_OPTIONS` — the list-limit select choices.
+pub const LIMIT_OPTIONS: &[i64] = &[50, 100, 200, 500];
+
+/// Which nested modal is open over the surface. The TS renders
+/// `RestoreDialog`/`RestoreGroupDialog`/`MaintenanceDialog`/delete
+/// confirm as separate `<Dialog>`s above the docked surface; the
+/// GPUI port swaps the dialog body while the surface state below
+/// stays mounted (same state-preservation the TS gets from the
+/// parent staying mounted).
+#[derive(Debug, Clone, PartialEq)]
+pub enum CheckpointsOverlay {
+    /// `RestoreDialog` for one entry.
+    Restore { entry: CheckpointEntry },
+    /// `RestoreGroupDialog` — `members` are the visible list entries
+    /// sharing the group id (the plugin restores ALL state entries
+    /// under the id, so this may be a subset).
+    RestoreGroup {
+        group_id: String,
+        members: Vec<CheckpointEntry>,
+    },
+    /// `MaintenanceDialog` (gc + prune sections).
+    Maintenance,
+    /// Delete confirm for one entry.
+    Delete { entry: CheckpointEntry },
+}
+
+/// `GROUP_FORCE_KINDS` — failure kinds that make `--force` an honest
+/// retry option.
+pub fn group_force_kind(kind: &str) -> bool {
+    matches!(kind, "shared_worktree" | "session_unreachable")
+}
+
+/// `CreateForm` mode — `pane` targets the focused pane's repo;
+/// `repo` takes an explicit path. Without a focused pane the form
+/// effectively runs in `repo` mode (the TS `effectiveMode`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CheckpointCreateMode {
+    #[default]
+    Pane,
+    Repo,
+}
+
+/// `CreateForm` state — reset fields on submit success like the TS
+/// `setLabel("")` (mode/repoPath/auto persist).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CheckpointsCreateForm {
+    pub mode: CheckpointCreateMode,
+    pub repo_path: String,
+    pub label: String,
+    pub auto: bool,
+    pub busy: bool,
+    pub error: Option<String>,
+    pub notice: Option<String>,
+}
+
+/// `SaveGroupForm` mode — live discovery (default), the focused
+/// pane's repo, or an explicit repo list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CheckpointSaveMode {
+    #[default]
+    Discover,
+    Pane,
+    Repos,
+}
+
+/// `SaveGroupForm` state — `result` keeps the last save report
+/// visible until the next submit (the TS never clears it).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CheckpointsSaveForm {
+    pub mode: CheckpointSaveMode,
+    pub repos_text: String,
+    pub label: String,
+    pub busy: bool,
+    pub error: Option<String>,
+    pub result: Option<CheckpointSaveResult>,
+}
+
+/// `CheckpointDetail` load state — keyed by `entry_id`; the view
+/// clears + refetches when the selection changes (the TS
+/// `useEffect([machine, entry.id])`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckpointsDetailState {
+    pub entry_id: String,
+    pub show: Option<CheckpointShowResult>,
+    pub loading: bool,
+    pub error: Option<String>,
+}
+
+/// `RestoreDialog` state — fresh on every open (the TS mounts a new
+/// component per `restoreOpen`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CheckpointsRestoreState {
+    pub repo_override: String,
+    pub plan: Option<CheckpointPlanResult>,
+    pub plan_loading: bool,
+    pub plan_error: Option<String>,
+    pub busy: bool,
+    pub result: Option<CheckpointRestoreResult>,
+    pub failure: Option<ClassifiedCheckpointsError>,
+}
+
+impl CheckpointsRestoreState {
+    /// `repoArg` — trimmed override or `None`.
+    pub fn repo_arg(&self) -> Option<String> {
+        trimmed_nonempty(&self.repo_override)
+    }
+
+    /// `canForce` — the failure kind offers a labelled `--force`
+    /// retry (`shared_worktree`/`session_unreachable` only).
+    pub fn can_force(&self) -> bool {
+        matches!(
+            &self.failure,
+            Some(ClassifiedCheckpointsError::Plugin { code, .. })
+                if group_force_kind(code)
+        )
+    }
+
+    /// `sharingPanes` — `error.fields.panes` verbatim.
+    pub fn sharing_panes(&self) -> Vec<String> {
+        self.failure
+            .as_ref()
+            .map(|f| error_field_strings(f, "panes"))
+            .unwrap_or_default()
+    }
+
+    /// `preRestoreId` — `error.fields.pre_restore_checkpoint_id`.
+    pub fn pre_restore_id(&self) -> Option<String> {
+        self.failure
+            .as_ref()
+            .and_then(|f| error_field_string(f, "pre_restore_checkpoint_id"))
+    }
+}
+
+/// `RestoreGroupDialog` state.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CheckpointsRestoreGroupState {
+    pub busy: bool,
+    pub result: Option<CheckpointRestoreGroupResult>,
+    pub failure: Option<ClassifiedCheckpointsError>,
+}
+
+impl CheckpointsRestoreGroupState {
+    /// `canForce` — any FAILED member hit a force-eligible kind.
+    pub fn can_force(&self) -> bool {
+        self.result
+            .as_ref()
+            .map(|r| {
+                r.results.iter().any(|item| match item {
+                    CheckpointGroupRestoreResult::Fail(f) => group_force_kind(&f.kind),
+                    _ => false,
+                })
+            })
+            .unwrap_or(false)
+    }
+}
+
+/// `DiffPane` state — `side_a`/`side_b` are `"HEAD"` or a checkpoint
+/// id; the view resets them when the selected entry changes (the TS
+/// `useEffect([defaultA])`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckpointsDiffState {
+    pub side_a: String,
+    pub side_b: String,
+    pub result: Option<CheckpointDiffResult>,
+    pub loading: bool,
+    pub error: Option<String>,
+}
+
+impl Default for CheckpointsDiffState {
+    fn default() -> Self {
+        Self {
+            side_a: "HEAD".to_string(),
+            side_b: "HEAD".to_string(),
+            result: None,
+            loading: false,
+            error: None,
+        }
+    }
+}
+
+impl CheckpointsDiffState {
+    /// The TS `useEffect([defaultA])` reset — `sideA = defaultA ??
+    /// "HEAD"`, `sideB = "HEAD"`, result/error cleared.
+    pub fn reset_for(&mut self, default_a: Option<&str>) {
+        self.side_a = default_a.unwrap_or("HEAD").to_string();
+        self.side_b = "HEAD".to_string();
+        self.result = None;
+        self.error = None;
+        self.loading = false;
+    }
+}
+
+/// `busy` slot shared by the gc/prune sections — `"preview"` |
+/// `"run"` | null.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckpointsMaintBusy {
+    Preview,
+    Run,
+}
+
+/// `policyInt` — trimmed empty → unset; positive integer → value;
+/// anything else → invalid (`None` inside `Parsed`, surfaced as
+/// `params_valid == false`).
+fn policy_int(raw: &str) -> Result<Option<i64>, ()> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    match trimmed.parse::<i64>() {
+        Ok(v) if v > 0 => Ok(Some(v)),
+        _ => Err(()),
+    }
+}
+
+/// Parsed gc parameters — `None` fields are plugin defaults.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckpointsGcParsed {
+    pub repo: Option<String>,
+    pub max_count: Option<i64>,
+    pub max_age_days: Option<i64>,
+    pub protect_days: Option<i64>,
+}
+
+/// `GcSection` state — the execute button stays disabled until a
+/// dry-run preview of the SAME parameters lands (`paramsKey`
+/// equality, not assumption).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckpointsGcState {
+    pub repo: String,
+    pub max_count: String,
+    pub max_age_days: String,
+    pub protect_days: String,
+    pub busy: Option<CheckpointsMaintBusy>,
+    pub error: Option<String>,
+    pub preview: Option<CheckpointGcResult>,
+    pub preview_params: Option<String>,
+    pub executed: Option<CheckpointGcResult>,
+}
+
+impl Default for CheckpointsGcState {
+    fn default() -> Self {
+        Self {
+            repo: String::new(),
+            max_count: String::new(),
+            max_age_days: String::new(),
+            protect_days: String::new(),
+            busy: None,
+            error: None,
+            preview: None,
+            preview_params: None,
+            executed: None,
+        }
+    }
+}
+
+impl CheckpointsGcState {
+    /// `parsed` — `Err(())` when any non-empty policy field is not a
+    /// positive integer (`paramsValid === false`).
+    pub fn parsed(&self) -> Result<CheckpointsGcParsed, ()> {
+        Ok(CheckpointsGcParsed {
+            repo: trimmed_nonempty(&self.repo),
+            max_count: policy_int(&self.max_count)?,
+            max_age_days: policy_int(&self.max_age_days)?,
+            protect_days: policy_int(&self.protect_days)?,
+        })
+    }
+
+    /// `paramsKey` — canonical equality key for the parsed params
+    /// (the TS `JSON.stringify(parsed)`; only ever compared, never
+    /// displayed).
+    pub fn params_key(&self) -> Option<String> {
+        let parsed = self.parsed().ok()?;
+        Some(format!(
+            "{:?}|{:?}|{:?}|{:?}",
+            parsed.repo, parsed.max_count, parsed.max_age_days, parsed.protect_days
+        ))
+    }
+
+    /// `canRun` — a preview exists AND was taken with these params.
+    pub fn can_run(&self) -> bool {
+        match (self.preview.is_some(), self.params_key()) {
+            (true, Some(key)) => self.preview_params.as_deref() == Some(key.as_str()),
+            _ => false,
+        }
+    }
+
+    /// `run(dryRun)` bookkeeping — preview stores params, execute
+    /// consumes the preview (the TS `setPreview(null)`).
+    pub fn record_result(&mut self, dry_run: bool, result: CheckpointGcResult) {
+        if dry_run {
+            self.preview_params = self.params_key();
+            self.preview = Some(result);
+        } else {
+            self.executed = Some(result);
+            self.preview = None;
+            self.preview_params = None;
+        }
+    }
+}
+
+/// `PruneSection` state — same mandatory dry-run gate as gc.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckpointsPruneState {
+    pub repo: String,
+    pub busy: Option<CheckpointsMaintBusy>,
+    pub error: Option<String>,
+    pub preview: Option<CheckpointPruneResult>,
+    pub preview_params: Option<String>,
+    pub executed: Option<CheckpointPruneResult>,
+}
+
+impl Default for CheckpointsPruneState {
+    fn default() -> Self {
+        Self {
+            repo: String::new(),
+            busy: None,
+            error: None,
+            preview: None,
+            preview_params: None,
+            executed: None,
+        }
+    }
+}
+
+impl CheckpointsPruneState {
+    /// `repoArg`/`paramsKey` — `{repo: trimmed-or-null}`.
+    pub fn params_key(&self) -> String {
+        format!("{:?}", trimmed_nonempty(&self.repo))
+    }
+
+    /// `canRun`.
+    pub fn can_run(&self) -> bool {
+        self.preview.is_some() && self.preview_params.as_deref() == Some(self.params_key().as_str())
+    }
+
+    /// `run(dryRun)` bookkeeping.
+    pub fn record_result(&mut self, dry_run: bool, result: CheckpointPruneResult) {
+        if dry_run {
+            self.preview_params = Some(self.params_key());
+            self.preview = Some(result);
+        } else {
+            self.executed = Some(result);
+            self.preview = None;
+            self.preview_params = None;
+        }
+    }
+}
+
+/// `CheckpointsField` — the visible text inputs in render order,
+/// used by `dialog_field_count`/`dialog_field_text` plumbing. Selects
+/// and switches are pointer-only like the other plugin dialogs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckpointsField {
+    /// List filter "repo path" draft.
+    RepoDraft,
+    /// List filter "group id" draft.
+    GroupDraft,
+    /// Create form repo path (only in repo mode).
+    CreateRepoPath,
+    /// Create form label.
+    CreateLabel,
+    /// Save form repo list textarea (only in repos mode).
+    SaveReposText,
+    /// Save form label.
+    SaveLabel,
+    /// Restore dialog worktree override.
+    RestoreRepoOverride,
+    /// Gc repo scope.
+    GcRepo,
+    /// Gc max count.
+    GcMaxCount,
+    /// Gc max age days.
+    GcMaxAgeDays,
+    /// Gc pre-restore protect days.
+    GcProtectDays,
+    /// Prune repo scope.
+    PruneRepo,
+}
+
+/// `CheckpointsDialog` — the modal view state mirroring every
+/// `useState` slot of `CheckpointsSurface` plus its nested dialogs.
+/// Capability is NOT stored here: the view resolves it through
+/// `CheckpointsStore`'s probe cache (the TS module-level
+/// `capabilityCache`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckpointsDialog {
+    pub machine: String,
+    /* ---- list + filters ---- */
+    pub repo_draft: String,
+    pub repo_filter: String,
+    pub group_draft: String,
+    pub group_filter: String,
+    /// `limit` — one of `LIMIT_OPTIONS`, default 100.
+    pub limit: i64,
+    pub list: Option<CheckpointsListResult>,
+    pub list_loading: bool,
+    pub list_error: Option<String>,
+    pub selected_id: Option<String>,
+    /* ---- surface-level delete feedback ---- */
+    pub delete_busy: bool,
+    pub delete_error: Option<String>,
+    pub delete_notice: Option<String>,
+    /* ---- forms ---- */
+    pub create: CheckpointsCreateForm,
+    pub save: CheckpointsSaveForm,
+    pub detail: Option<CheckpointsDetailState>,
+    pub diff: CheckpointsDiffState,
+    pub gc: CheckpointsGcState,
+    pub prune: CheckpointsPruneState,
+    /* ---- nested overlay ---- */
+    pub overlay: Option<CheckpointsOverlay>,
+    pub restore: CheckpointsRestoreState,
+    pub restore_group: CheckpointsRestoreGroupState,
+}
+
+impl CheckpointsDialog {
+    pub fn new(machine: &str) -> Self {
+        Self {
+            machine: machine.to_string(),
+            repo_draft: String::new(),
+            repo_filter: String::new(),
+            group_draft: String::new(),
+            group_filter: String::new(),
+            limit: 100,
+            list: None,
+            list_loading: false,
+            list_error: None,
+            selected_id: None,
+            delete_busy: false,
+            delete_error: None,
+            delete_notice: None,
+            create: CheckpointsCreateForm {
+                mode: CheckpointCreateMode::Pane,
+                ..CheckpointsCreateForm::default()
+            },
+            save: CheckpointsSaveForm {
+                mode: CheckpointSaveMode::Discover,
+                ..CheckpointsSaveForm::default()
+            },
+            detail: None,
+            diff: CheckpointsDiffState::default(),
+            gc: CheckpointsGcState::default(),
+            prune: CheckpointsPruneState::default(),
+            overlay: None,
+            restore: CheckpointsRestoreState::default(),
+            restore_group: CheckpointsRestoreGroupState::default(),
+        }
+    }
+
+    /* ---------- derived selection helpers ---------- */
+
+    /// `selectedEntry` — the list entry matching `selected_id`.
+    pub fn selected_entry<'a>(&self, list: Option<&'a CheckpointsListResult>) -> Option<&'a CheckpointEntry> {
+        let id = self.selected_id.as_deref()?;
+        list?.checkpoints.iter().find(|e| e.id == id)
+    }
+
+    /// `onSelect` toggle — clicking the selected row clears it.
+    pub fn toggle_selected(&mut self, id: &str) {
+        self.selected_id = if self.selected_id.as_deref() == Some(id) {
+            None
+        } else {
+            Some(id.to_string())
+        };
+    }
+
+    /// `members` for a restore-group — every visible list entry
+    /// sharing the group id (falls back to the clicked entry like
+    /// the TS `?? [entry]`).
+    pub fn group_members(
+        &self,
+        group_id: &str,
+        fallback: &CheckpointEntry,
+        list: Option<&CheckpointsListResult>,
+    ) -> Vec<CheckpointEntry> {
+        let members: Vec<CheckpointEntry> = list
+            .map(|l| {
+                l.checkpoints
+                    .iter()
+                    .filter(|e| e.group_id.as_deref() == Some(group_id))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if members.is_empty() {
+            vec![fallback.clone()]
+        } else {
+            members
+        }
+    }
+
+    /// Unique member repo roots for the restore-group dialog, in
+    /// first-seen order (the TS `[...new Set(...)]`).
+    pub fn group_member_repos(members: &[CheckpointEntry]) -> Vec<String> {
+        let mut seen = Vec::new();
+        for m in members {
+            if !seen.contains(&m.repo_root) {
+                seen.push(m.repo_root.clone());
+            }
+        }
+        seen
+    }
+
+    /* ---------- create form ---------- */
+
+    /// `effectiveMode` — `pane` only when a focused pane exists.
+    pub fn create_effective_mode(&self, pane_present: bool) -> CheckpointCreateMode {
+        if pane_present && self.create.mode == CheckpointCreateMode::Pane {
+            CheckpointCreateMode::Pane
+        } else {
+            CheckpointCreateMode::Repo
+        }
+    }
+
+    /// `targetValid`.
+    pub fn create_target_valid(&self, pane_present: bool) -> bool {
+        match self.create_effective_mode(pane_present) {
+            CheckpointCreateMode::Pane => pane_present,
+            CheckpointCreateMode::Repo => !self.create.repo_path.trim().is_empty(),
+        }
+    }
+
+    /* ---------- save form ---------- */
+
+    /// `effectiveMode` — `pane` degrades to `discover` without a
+    /// focused pane.
+    pub fn save_effective_mode(&self, pane_present: bool) -> CheckpointSaveMode {
+        if self.save.mode == CheckpointSaveMode::Pane && !pane_present {
+            CheckpointSaveMode::Discover
+        } else {
+            self.save.mode
+        }
+    }
+
+    /// `repos` — non-empty trimmed lines of the textarea.
+    pub fn save_repos(&self) -> Vec<String> {
+        self.save
+            .repos_text
+            .split('\n')
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// `targetValid` — repos mode needs at least one path.
+    pub fn save_target_valid(&self, pane_present: bool) -> bool {
+        self.save_effective_mode(pane_present) != CheckpointSaveMode::Repos
+            || !self.save_repos().is_empty()
+    }
+
+    /* ---------- list filters ---------- */
+
+    /// Apply the drafts — the TS refresh button / Enter handler sets
+    /// `repoFilter`/`groupFilter` from the drafts and bumps
+    /// `refreshKey`.
+    pub fn apply_filters(&mut self) {
+        self.repo_filter = self.repo_draft.trim().to_string();
+        self.group_filter = self.group_draft.trim().to_string();
+    }
+
+    /// `fetchCheckpointsList` options from the applied filters.
+    pub fn list_opts(&self) -> CheckpointsListOpts {
+        CheckpointsListOpts {
+            repo: trimmed_nonempty(&self.repo_filter),
+            group: trimmed_nonempty(&self.group_filter),
+            limit: Some(self.limit),
+        }
+    }
+
+    /* ---------- overlay ---------- */
+
+    /// Open a nested overlay — resets its sub-state like a fresh TS
+    /// mount (restore state cleared; gc/prune live under
+    /// `Maintenance` and reset there).
+    pub fn open_overlay(&mut self, overlay: CheckpointsOverlay) {
+        match &overlay {
+            CheckpointsOverlay::Restore { .. } => {
+                self.restore = CheckpointsRestoreState::default();
+            }
+            CheckpointsOverlay::RestoreGroup { .. } => {
+                self.restore_group = CheckpointsRestoreGroupState::default();
+            }
+            CheckpointsOverlay::Maintenance => {
+                self.gc = CheckpointsGcState::default();
+                self.prune = CheckpointsPruneState::default();
+            }
+            CheckpointsOverlay::Delete { .. } => {}
+        }
+        self.overlay = Some(overlay);
+    }
+
+    /// `onClose`/`onOpenChange(false)` — clears the overlay AND its
+    /// sub-state (the TS unmounts the nested component).
+    pub fn close_overlay(&mut self) {
+        match self.overlay.take() {
+            Some(CheckpointsOverlay::Restore { .. }) => {
+                self.restore = CheckpointsRestoreState::default();
+            }
+            Some(CheckpointsOverlay::RestoreGroup { .. }) => {
+                self.restore_group = CheckpointsRestoreGroupState::default();
+            }
+            Some(CheckpointsOverlay::Maintenance) => {
+                self.gc = CheckpointsGcState::default();
+                self.prune = CheckpointsPruneState::default();
+            }
+            _ => {}
+        }
+    }
+
+    /// `close()` inside RestoreDialog — closes AND reports the
+    /// restored flag so the view can `refreshAll` (the TS
+    /// `onRestored` only fires when a result exists).
+    pub fn close_restore(&mut self) -> bool {
+        let had_result = self.restore.result.is_some();
+        self.close_overlay();
+        had_result
+    }
+
+    /// Same for the group dialog.
+    pub fn close_restore_group(&mut self) -> bool {
+        let had_result = self.restore_group.result.is_some();
+        self.close_overlay();
+        had_result
+    }
+
+    /* ---------- busy / close guards ---------- */
+
+    /// Any in-flight mutation — the view's `close_blocked` refuses
+    /// to dismiss the dialog mid-write (the TS dialogs have no
+    /// explicit guard but unmounting mid-flight loses the result).
+    pub fn busy(&self) -> bool {
+        self.create.busy
+            || self.save.busy
+            || self.delete_busy
+            || self.restore.busy
+            || self.restore_group.busy
+            || self.gc.busy.is_some()
+            || self.prune.busy.is_some()
+    }
+
+    /* ---------- field plumbing ---------- */
+
+    /// The visible text inputs in render order. `cap` gates the
+    /// maintenance fields (`canGc`/`canPrune` are
+    /// `supportsMutation` results resolved by the view); `pane_present`
+    /// selects the effective create/save modes. When an overlay is
+    /// open only ITS fields render — the surface body is swapped out
+    /// like the TS modal covering the panel.
+    pub fn field_specs(
+        &self,
+        cap: Option<&CheckpointsCapability>,
+        pane_present: bool,
+    ) -> Vec<CheckpointsField> {
+        let mut fields = Vec::new();
+        match &self.overlay {
+            Some(CheckpointsOverlay::Restore { .. }) => {
+                fields.push(CheckpointsField::RestoreRepoOverride);
+            }
+            Some(CheckpointsOverlay::Maintenance) => {
+                if let Some(cap) = cap {
+                    if supports_mutation(Some(Some(cap)), "gc") == Some(true) {
+                        fields.push(CheckpointsField::GcRepo);
+                        fields.push(CheckpointsField::GcMaxCount);
+                        fields.push(CheckpointsField::GcMaxAgeDays);
+                        fields.push(CheckpointsField::GcProtectDays);
+                    }
+                    if supports_mutation(Some(Some(cap)), "prune") == Some(true) {
+                        fields.push(CheckpointsField::PruneRepo);
+                    }
+                }
+            }
+            Some(CheckpointsOverlay::RestoreGroup { .. })
+            | Some(CheckpointsOverlay::Delete { .. }) => {}
+            None => {
+                fields.push(CheckpointsField::RepoDraft);
+                fields.push(CheckpointsField::GroupDraft);
+                if self.create_effective_mode(pane_present)
+                    == CheckpointCreateMode::Repo
+                {
+                    fields.push(CheckpointsField::CreateRepoPath);
+                }
+                fields.push(CheckpointsField::CreateLabel);
+                if self.save_effective_mode(pane_present) == CheckpointSaveMode::Repos {
+                    fields.push(CheckpointsField::SaveReposText);
+                }
+                fields.push(CheckpointsField::SaveLabel);
+            }
+        }
+        fields
+    }
+
+    /// `field_specs` field → its current text.
+    pub fn field_text(&self, field: CheckpointsField) -> &str {
+        match field {
+            CheckpointsField::RepoDraft => &self.repo_draft,
+            CheckpointsField::GroupDraft => &self.group_draft,
+            CheckpointsField::CreateRepoPath => &self.create.repo_path,
+            CheckpointsField::CreateLabel => &self.create.label,
+            CheckpointsField::SaveReposText => &self.save.repos_text,
+            CheckpointsField::SaveLabel => &self.save.label,
+            CheckpointsField::RestoreRepoOverride => &self.restore.repo_override,
+            CheckpointsField::GcRepo => &self.gc.repo,
+            CheckpointsField::GcMaxCount => &self.gc.max_count,
+            CheckpointsField::GcMaxAgeDays => &self.gc.max_age_days,
+            CheckpointsField::GcProtectDays => &self.gc.protect_days,
+            CheckpointsField::PruneRepo => &self.prune.repo,
+        }
+    }
+
+    /// `field_specs` field → mutable slot for edits.
+    pub fn field_slot(&mut self, field: CheckpointsField) -> &mut String {
+        match field {
+            CheckpointsField::RepoDraft => &mut self.repo_draft,
+            CheckpointsField::GroupDraft => &mut self.group_draft,
+            CheckpointsField::CreateRepoPath => &mut self.create.repo_path,
+            CheckpointsField::CreateLabel => &mut self.create.label,
+            CheckpointsField::SaveReposText => &mut self.save.repos_text,
+            CheckpointsField::SaveLabel => &mut self.save.label,
+            CheckpointsField::RestoreRepoOverride => &mut self.restore.repo_override,
+            CheckpointsField::GcRepo => &mut self.gc.repo,
+            CheckpointsField::GcMaxCount => &mut self.gc.max_count,
+            CheckpointsField::GcMaxAgeDays => &mut self.gc.max_age_days,
+            CheckpointsField::GcProtectDays => &mut self.gc.protect_days,
+            CheckpointsField::PruneRepo => &mut self.prune.repo,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2372,5 +3103,333 @@ mod tests {
         assert!(text.contains("w1:p1: no_pane_cwd"));
         assert!(text.contains("session unreachable"));
         assert!(describe_auto_captures(None).is_empty());
+    }
+
+    /* -------------------- dialog view state -------------------- */
+
+    fn dialog() -> CheckpointsDialog {
+        CheckpointsDialog::new("local")
+    }
+
+    fn cap_doc() -> CheckpointsCapability {
+        checkpoints_capability_from_doc(&json!({
+            "contract": "herdr-plugins.checkpoints/v1",
+            "commands": ["list", "show", "diff", "plan", "create", "save", "delete", "restore", "restore-group", "gc", "prune"],
+            "mutation_commands": ["create", "save", "delete", "restore", "restore-group", "gc", "prune"]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn create_effective_mode_and_target_valid() {
+        let mut d = dialog();
+        // Default mode is pane; without a pane it degrades to repo.
+        assert_eq!(d.create_effective_mode(false), CheckpointCreateMode::Repo);
+        assert!(!d.create_target_valid(false)); // empty repo path
+        assert!(d.create_target_valid(true)); // pane present
+        d.create.repo_path = "  /repo  ".into();
+        assert!(d.create_target_valid(false));
+        d.create.mode = CheckpointCreateMode::Repo;
+        assert_eq!(d.create_effective_mode(true), CheckpointCreateMode::Repo);
+    }
+
+    #[test]
+    fn save_effective_mode_repos_and_target_valid() {
+        let mut d = dialog();
+        assert_eq!(d.save_effective_mode(false), CheckpointSaveMode::Discover);
+        d.save.mode = CheckpointSaveMode::Pane;
+        // Pane mode without a pane degrades to discover.
+        assert_eq!(d.save_effective_mode(false), CheckpointSaveMode::Discover);
+        assert!(d.save_effective_mode(true) == CheckpointSaveMode::Pane);
+        d.save.mode = CheckpointSaveMode::Repos;
+        assert!(!d.save_target_valid(false));
+        d.save.repos_text = " /a \n\n /b \n".into();
+        assert_eq!(d.save_repos(), vec!["/a", "/b"]);
+        assert!(d.save_target_valid(false));
+    }
+
+    #[test]
+    fn apply_filters_and_list_opts() {
+        let mut d = dialog();
+        d.repo_draft = "  /repo  ".into();
+        d.group_draft = "grp-1".into();
+        d.limit = 200;
+        d.apply_filters();
+        assert_eq!(d.repo_filter, "/repo");
+        let opts = d.list_opts();
+        assert_eq!(opts.repo.as_deref(), Some("/repo"));
+        assert_eq!(opts.group.as_deref(), Some("grp-1"));
+        assert_eq!(opts.limit, Some(200));
+        // Empty drafts → unset filters.
+        d.repo_draft.clear();
+        d.apply_filters();
+        assert!(d.list_opts().repo.is_none());
+    }
+
+    #[test]
+    fn selection_toggle_and_group_members() {
+        let mut d = dialog();
+        let e1 = checkpoint_entry_from_doc(Some(&entry_json())).unwrap();
+        let mut e2 = e1.clone();
+        e2.id = "cp-2".into();
+        e2.group_id = Some("grp-1".into());
+        let mut e1g = e1.clone();
+        e1g.group_id = Some("grp-1".into());
+        let list = CheckpointsListResult {
+            repo_root: None,
+            group: None,
+            count: 2,
+            total: 2,
+            truncated: false,
+            checkpoints: vec![e1g.clone(), e2.clone()],
+            auto_captures: None,
+            generated_at: None,
+        };
+        d.toggle_selected("cp-1");
+        assert_eq!(d.selected_id.as_deref(), Some("cp-1"));
+        d.toggle_selected("cp-1");
+        assert!(d.selected_id.is_none());
+        // Members share the group id.
+        let members = d.group_members("grp-1", &e1, Some(&list));
+        assert_eq!(members.len(), 2);
+        // Unknown group falls back to the clicked entry.
+        let members = d.group_members("grp-x", &e1, Some(&list));
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].id, "cp-1");
+        // Unique repos in first-seen order.
+        let mut e3 = e2.clone();
+        e3.repo_root = "/other".into();
+        let repos = CheckpointsDialog::group_member_repos(&[e1g.clone(), e2.clone(), e3]);
+        assert_eq!(repos, vec!["/repo", "/other"]);
+    }
+
+    #[test]
+    fn overlay_open_close_resets_substate() {
+        let mut d = dialog();
+        let entry = checkpoint_entry_from_doc(Some(&entry_json())).unwrap();
+        // Restore overlay gets a fresh state.
+        d.restore.repo_override = "stale".into();
+        d.open_overlay(CheckpointsOverlay::Restore {
+            entry: entry.clone(),
+        });
+        assert!(d.restore.repo_override.is_empty());
+        assert!(matches!(
+            d.overlay,
+            Some(CheckpointsOverlay::Restore { .. })
+        ));
+        // Close resets again.
+        d.restore.repo_override = "x".into();
+        assert!(!d.close_restore());
+        assert!(d.overlay.is_none());
+        assert!(d.restore.repo_override.is_empty());
+        // Maintenance resets gc/prune.
+        d.gc.repo = "r".into();
+        d.open_overlay(CheckpointsOverlay::Maintenance);
+        assert!(d.gc.repo.is_empty());
+        d.close_overlay();
+        assert!(d.overlay.is_none());
+    }
+
+    #[test]
+    fn restore_state_force_and_fields() {
+        let mut d = dialog();
+        d.open_overlay(CheckpointsOverlay::Restore {
+            entry: checkpoint_entry_from_doc(Some(&entry_json())).unwrap(),
+        });
+        // No failure → no force, no panes.
+        assert!(!d.restore.can_force());
+        assert!(d.restore.sharing_panes().is_empty());
+        assert!(d.restore.pre_restore_id().is_none());
+        // shared_worktree failure → force + panes + pre_restore id.
+        let fields = json!({
+            "panes": ["w1:p1", "w1:p2"],
+            "pre_restore_checkpoint_id": "cp-pre"
+        });
+        d.restore.failure = Some(classify_checkpoints_error(
+            "shared_worktree",
+            "shared",
+            Some(&fields),
+        ));
+        assert!(d.restore.can_force());
+        assert_eq!(d.restore.sharing_panes(), vec!["w1:p1", "w1:p2"]);
+        assert_eq!(d.restore.pre_restore_id().as_deref(), Some("cp-pre"));
+        // repo_arg trims.
+        d.restore.repo_override = "  /wt  ".into();
+        assert_eq!(d.restore.repo_arg().as_deref(), Some("/wt"));
+        d.restore.repo_override = "   ".into();
+        assert!(d.restore.repo_arg().is_none());
+    }
+
+    #[test]
+    fn diff_state_reset_for_selection() {
+        let mut d = dialog();
+        d.diff.side_a = "cp-1".into();
+        d.diff.result = Some(CheckpointDiffResult {
+            repo_root: None,
+            a: CheckpointDiffSide {
+                kind: "checkpoint".into(),
+                id: Some("cp-1".into()),
+                rev: "r".into(),
+                commit: None,
+            },
+            b: CheckpointDiffSide {
+                kind: "head".into(),
+                id: None,
+                rev: "HEAD".into(),
+                commit: None,
+            },
+            patch: "p".into(),
+            truncated: false,
+            bytes: 1,
+            auto_captures: None,
+            generated_at: None,
+        });
+        d.diff.reset_for(Some("cp-2"));
+        assert_eq!(d.diff.side_a, "cp-2");
+        assert_eq!(d.diff.side_b, "HEAD");
+        assert!(d.diff.result.is_none());
+        d.diff.reset_for(None);
+        assert_eq!(d.diff.side_a, "HEAD");
+    }
+
+    #[test]
+    fn gc_params_validity_key_and_run_gate() {
+        let mut gc = CheckpointsGcState::default();
+        // Empty fields → valid, all unset.
+        let parsed = gc.parsed().unwrap();
+        assert_eq!(parsed.max_count, None);
+        let key = gc.params_key().unwrap();
+        // Invalid policy value → params_valid false.
+        gc.max_count = "abc".into();
+        assert!(gc.parsed().is_err());
+        assert!(gc.params_key().is_none());
+        gc.max_count = "0".into(); // not positive
+        assert!(gc.parsed().is_err());
+        gc.max_count = "10".into();
+        gc.max_age_days = "30".into();
+        gc.protect_days = "7".into();
+        gc.repo = " /repo ".into();
+        let key2 = gc.params_key().unwrap();
+        assert_ne!(key, key2);
+        // No preview → cannot run.
+        assert!(!gc.can_run());
+        // Preview with DIFFERENT params → cannot run.
+        gc.preview = Some(CheckpointGcResult {
+            ok: true,
+            dry_run: true,
+            policy: None,
+            repos: vec![],
+            unreachable: vec![],
+            totals: CheckpointGcTotals::default(),
+            error: None,
+            auto_captures: None,
+            generated_at: None,
+        });
+        gc.preview_params = Some("stale".into());
+        assert!(!gc.can_run());
+        // Preview with SAME params → can run; execute consumes it.
+        gc.preview_params = Some(key2.clone());
+        assert!(gc.can_run());
+        let executed = CheckpointGcResult {
+            dry_run: false,
+            ..gc.preview.clone().unwrap()
+        };
+        gc.record_result(false, executed);
+        assert!(gc.preview.is_none());
+        assert!(gc.executed.is_some());
+        assert!(!gc.can_run());
+        // Dry-run preview stores the params key.
+        gc.record_result(true, CheckpointGcResult {
+            dry_run: true,
+            ..gc.executed.clone().unwrap()
+        });
+        assert!(gc.can_run());
+    }
+
+    #[test]
+    fn prune_params_key_and_run_gate() {
+        let mut p = CheckpointsPruneState::default();
+        assert_eq!(p.params_key(), "None");
+        p.repo = " /repo ".into();
+        assert_eq!(p.params_key(), "Some(\"/repo\")");
+        assert!(!p.can_run());
+        p.preview = Some(CheckpointPruneResult {
+            ok: true,
+            dry_run: true,
+            repos: vec![],
+            unreachable: vec![],
+            totals: CheckpointPruneTotals::default(),
+            error: None,
+            auto_captures: None,
+            generated_at: None,
+        });
+        p.preview_params = Some(p.params_key());
+        assert!(p.can_run());
+        // Editing the repo invalidates the preview.
+        p.repo = "/other".into();
+        assert!(!p.can_run());
+    }
+
+    #[test]
+    fn field_specs_follow_overlay_and_modes() {
+        let mut d = dialog();
+        let cap = cap_doc();
+        // Surface fields: drafts + create/save labels; repo path hidden
+        // in pane mode (pane present), repos textarea hidden in
+        // discover mode.
+        let fields = d.field_specs(Some(&cap), true);
+        assert_eq!(
+            fields,
+            vec![
+                CheckpointsField::RepoDraft,
+                CheckpointsField::GroupDraft,
+                CheckpointsField::CreateLabel,
+                CheckpointsField::SaveLabel,
+            ]
+        );
+        // Repo mode + repos save mode reveal their fields.
+        d.create.mode = CheckpointCreateMode::Repo;
+        d.save.mode = CheckpointSaveMode::Repos;
+        let fields = d.field_specs(Some(&cap), false);
+        assert!(fields.contains(&CheckpointsField::CreateRepoPath));
+        assert!(fields.contains(&CheckpointsField::SaveReposText));
+        // Restore overlay → only the override field.
+        d.open_overlay(CheckpointsOverlay::Restore {
+            entry: checkpoint_entry_from_doc(Some(&entry_json())).unwrap(),
+        });
+        assert_eq!(
+            d.field_specs(Some(&cap), true),
+            vec![CheckpointsField::RestoreRepoOverride]
+        );
+        // Maintenance overlay → gc fields then prune field.
+        d.close_overlay();
+        d.open_overlay(CheckpointsOverlay::Maintenance);
+        let fields = d.field_specs(Some(&cap), true);
+        assert_eq!(
+            fields,
+            vec![
+                CheckpointsField::GcRepo,
+                CheckpointsField::GcMaxCount,
+                CheckpointsField::GcMaxAgeDays,
+                CheckpointsField::GcProtectDays,
+                CheckpointsField::PruneRepo,
+            ]
+        );
+        // field_text/field_slot round-trip.
+        d.field_slot(CheckpointsField::GcRepo).push_str("/x");
+        assert_eq!(d.field_text(CheckpointsField::GcRepo), "/x");
+    }
+
+    #[test]
+    fn busy_blocks_close() {
+        let mut d = dialog();
+        assert!(!d.busy());
+        d.create.busy = true;
+        assert!(d.busy());
+        d.create.busy = false;
+        d.gc.busy = Some(CheckpointsMaintBusy::Preview);
+        assert!(d.busy());
+        d.gc.busy = None;
+        assert!(!d.busy());
     }
 }
