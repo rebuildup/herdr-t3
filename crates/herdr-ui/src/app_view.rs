@@ -54,7 +54,8 @@ use terminal_surface::{HostScrollInfo, LinkRegion};
 use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
-        Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Input, Kbd, MenuItem, Separator,
+        Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Input, Kbd, MenuItem,
+        Separator,
     },
     tokens::{self, Palette},
 };
@@ -63,6 +64,7 @@ use crate::agent_identity;
 use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
+use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
@@ -327,6 +329,11 @@ pub struct AppView {
     plugin_args_focus: FocusHandle,
     plugin_args_active: Option<(String, String)>,
     plugin_args_drafts: HashMap<(String, String), String>,
+    /// Conversations surface store (`conversations.rs`, issue #716):
+    /// per-machine session/status projection behind the
+    /// `rebuildup.conversations` plugin dialog — refresh flow,
+    /// keep-last-good and capability TTLs live here.
+    conversations: ConversationsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -536,6 +543,32 @@ enum DialogRequest {
     /// create`) — `slot` picks the feedback struct and the post-
     /// mutation refetch set.
     GitSyncMutation { slot: GitSyncSlot, command: String },
+    /// Conversations refresh step 1: `plugin_list` discovery for the
+    /// open surface's machine.
+    ConversationsList { machine: String },
+    /// Conversations refresh step 2: the `capability` meta-command.
+    ConversationsCapability { machine: String },
+    /// Conversations refresh step 3: `sessions` — `contract`/`version`
+    /// are the capability verdict the ready status reports.
+    ConversationsSessions {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// `history` page for one expanded session — page one replaces,
+    /// a `--cursor` page appends like the TS `loadMore`.
+    ConversationsHistory {
+        session_key: String,
+        append: bool,
+    },
+    /// `search` page — same replace/append cursor rule.
+    ConversationsSearch { query: String, append: bool },
+    /// `show` resolution for one expanded event row; `key` is the
+    /// `conversations::show_key` the detail renders under.
+    ConversationsShow { key: String },
+    /// `index` mutation (120 s timeout) — on success the session list
+    /// refreshes like the TS `indexNow` `.then`.
+    ConversationsIndex { machine: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -649,6 +682,7 @@ impl AppView {
             plugin_args_focus: cx.focus_handle(),
             plugin_args_active: None,
             plugin_args_drafts: HashMap::new(),
+            conversations: ConversationsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -3708,6 +3742,15 @@ impl AppView {
                 }
             }
             PaletteCommand::OpenWorktrees => self.open_worktrees_dialog(window),
+            PaletteCommand::OpenConversations => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_conversations_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -4620,10 +4663,21 @@ impl AppView {
         cx.notify();
     }
 
-    fn cancel_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // In-flight dialog requests die with the dialog — the TS
-        // `cancelled` flag in each effect's cleanup.
+    /// Drop the open dialog's in-flight requests and release any
+    /// surface-owned async slots — in-flight dialog requests die with
+    /// the dialog (the TS `cancelled` flag in each effect's cleanup),
+    /// and the conversations store's refresh inflight slot must be
+    /// freed or the machine could never refresh again.
+    fn drop_dialog_state(&mut self) {
+        if let Some(DialogState::Conversations(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.conversations.end_refresh(&machine);
+        }
         self.dialog_pending.clear();
+    }
+
+    fn cancel_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_dialog_state();
         self.dialog = None;
         self.dialog_field = 0;
         self.refocus_top(window);
@@ -4663,6 +4717,8 @@ impl AppView {
             DialogState::Machine(d) => self.submit_machine_dialog(d, window, cx),
             DialogState::PaneMessage(d) => self.submit_pane_message(d, window, cx),
             DialogState::Git(d) => self.submit_git_dialog(d, window, cx),
+            // Enter in the search field submits like the TS form.
+            DialogState::Conversations(_) => self.conversations_search_submit(cx),
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -4761,6 +4817,37 @@ impl AppView {
         self.dialog_pending.insert(id, request);
     }
 
+    /// Correlated non-RPC client frame for the open dialog — the
+    /// conversations refresh's `plugin_list` discovery step (a client
+    /// frame like `plugin_call`, not an `rpc` method). Fixture mounts
+    /// record the same shape `BridgeHost::send_client_frame` emits.
+    fn dialog_client_frame(
+        &mut self,
+        machine: &str,
+        frame_type: &str,
+        extra: serde_json::Value,
+        request: DialogRequest,
+    ) {
+        let id = self.next_dialog_id();
+        let mut frame = serde_json::Map::new();
+        frame.insert("type".into(), serde_json::json!(frame_type));
+        frame.insert("id".into(), serde_json::json!(id));
+        frame.insert("machine".into(), serde_json::json!(machine));
+        if let serde_json::Value::Object(map) = extra {
+            for (k, v) in map {
+                frame.insert(k, v);
+            }
+        }
+        let frame = serde_json::Value::Object(frame);
+        match &mut self.data {
+            DataSource::Live(bridge) => {
+                let _ = bridge.send_client_frame(frame);
+            }
+            DataSource::Fixture(f) => f.plugin_requests.push(frame),
+        }
+        self.dialog_pending.insert(id, request);
+    }
+
     /// Test hook — resolve one pending dialog request the way
     /// `poll_bridge`'s `rpc_result` drain does (fixture mounts have no
     /// bridge). `error` mirrors the `rpc_result` `error` payload.
@@ -4790,7 +4877,7 @@ impl AppView {
     /// Replace the open dialog — drops any pending requests of the
     /// previous one (the TS `cancelled` cleanup) and claims focus.
     fn open_dialog(&mut self, dialog: DialogState, window: &mut Window) {
-        self.dialog_pending.clear();
+        self.drop_dialog_state();
         self.dialog = Some(dialog);
         self.dialog_field = 0;
         let fh = self.dialog_focus.clone();
@@ -5876,6 +5963,373 @@ impl AppView {
         self.git_mutation(command, args);
     }
 
+    /* ----------------- conversations surface (issue #716) --------------- */
+
+    /// Monotonic ms for the store's TTL/throttle math — the same
+    /// `memory_epoch` clock the watchdog uses.
+    fn conversations_now_ms(&self) -> u64 {
+        self.memory_epoch
+            .elapsed()
+            .as_millis()
+            .min(u64::MAX as u128) as u64
+    }
+
+    /// `refreshConversations` step 1 — `plugin_list` discovery through
+    /// a dialog-correlated client frame. The store's inflight dedup
+    /// makes repeat calls cheap; a closed dialog's pending frame is
+    /// dropped with `dialog_pending` and its inflight slot is
+    /// released by [`Self::drop_dialog_state`].
+    fn issue_conversations_refresh(&mut self, machine: &str) {
+        let now = self.conversations_now_ms();
+        if !self.conversations.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::ConversationsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2.
+    fn issue_conversations_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            conversations::CONVERSATIONS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::ConversationsCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call sessions` — refresh step 3; `contract`/`version`
+    /// ride the request so the ready status reports the capability
+    /// verdict exactly like the TS `cap` closure.
+    fn issue_conversations_sessions(&mut self, machine: &str, contract: &str, version: &str) {
+        self.dialog_plugin_call(
+            machine,
+            conversations::CONVERSATIONS_PLUGIN_ID,
+            "sessions",
+            conversations::sessions_args(false),
+            None,
+            DialogRequest::ConversationsSessions {
+                machine: machine.to_string(),
+                contract: contract.to_string(),
+                version: version.to_string(),
+            },
+        );
+    }
+
+    /// Open the conversations surface — the `ConversationsSurface`
+    /// modal. Session/status truth lives in [`ConversationsStore`];
+    /// the dialog state carries expansion/search/show bookkeeping.
+    /// The open kicks the same `plugin_list → capability → sessions`
+    /// refresh the TS mount effect + store trigger run.
+    pub fn open_conversations_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(
+            DialogState::Conversations(ConversationsDialog::new(machine)),
+            window,
+        );
+        self.issue_conversations_refresh(machine);
+    }
+
+    /// Per-render sync — the TS store's snapshot-push refresh reduced
+    /// to the dialog-open window: while the surface is mounted, a due
+    /// machine refreshes at most once per `SNAPSHOT_REFRESH_MIN_MS`
+    /// (the store's own throttle), so continuous herdr activity cannot
+    /// become a plugin-CLI spawn storm.
+    fn sync_conversations(&mut self) {
+        // `onMachines` cleanup — drop store entries for machines the
+        // bridge no longer reports.
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        // An empty machine list is "not reported yet", not "all gone" —
+        // fixtures/tests mount snapshots without a machine roster.
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.conversations.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Conversations(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.conversations_now_ms();
+        if self.conversations.refresh_due(&machine, now) {
+            self.issue_conversations_refresh(&machine);
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh flow
+    /// (the store dedups an in-flight one).
+    pub fn conversations_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Conversations(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_conversations_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// `SessionRow` expand/collapse — first expansion issues
+    /// `history --session-id <key> --limit 100`; collapse keeps the
+    /// pages (the TS component state survives collapse too).
+    fn conversations_toggle_session(&mut self, session_key: String, cx: &mut Context<Self>) {
+        let mut issue = None;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            if d.expanded.remove(&session_key) {
+                cx.notify();
+                return;
+            }
+            d.expanded.insert(session_key.clone());
+            let requested = d
+                .histories
+                .get(&session_key)
+                .map(|h| h.requested)
+                .unwrap_or(false);
+            if !requested {
+                d.histories.insert(
+                    session_key.clone(),
+                    conversations::SessionHistory {
+                        requested: true,
+                        ..Default::default()
+                    },
+                );
+                let opts = conversations::ReadOptions {
+                    session_id: Some(session_key.clone()),
+                    limit: Some(conversations::HISTORY_PAGE_LIMIT),
+                    ..Default::default()
+                };
+                issue = Some((d.machine.clone(), conversations::history_args(&opts)));
+            }
+        }
+        if let Some((machine, args)) = issue {
+            self.dialog_plugin_call(
+                &machine,
+                conversations::CONVERSATIONS_PLUGIN_ID,
+                "history",
+                args,
+                None,
+                DialogRequest::ConversationsHistory {
+                    session_key,
+                    append: false,
+                },
+            );
+        }
+        cx.notify();
+    }
+
+    /// `Load more` under a session history — `history --cursor <opaque>`
+    /// appends the next page (the cursor is passed back verbatim).
+    fn conversations_history_more(&mut self, session_key: String, cx: &mut Context<Self>) {
+        let mut issue = None;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            if let Some(hist) = d.histories.get_mut(&session_key) {
+                let cursor = hist
+                    .pages
+                    .last()
+                    .filter(|p| p.has_more)
+                    .and_then(|p| p.next_cursor.clone());
+                if let Some(cursor) = cursor {
+                    if !hist.loading_more {
+                        hist.loading_more = true;
+                        hist.error = None;
+                        let opts = conversations::ReadOptions {
+                            session_id: Some(session_key.clone()),
+                            limit: Some(conversations::HISTORY_PAGE_LIMIT),
+                            cursor: Some(cursor.clone()),
+                            ..Default::default()
+                        };
+                        issue = Some((d.machine.clone(), conversations::history_args(&opts)));
+                    }
+                }
+            }
+        }
+        if let Some((machine, args)) = issue {
+            self.dialog_plugin_call(
+                &machine,
+                conversations::CONVERSATIONS_PLUGIN_ID,
+                "history",
+                args,
+                None,
+                DialogRequest::ConversationsHistory {
+                    session_key,
+                    append: true,
+                },
+            );
+        }
+        cx.notify();
+    }
+
+    /// Search submit — `search <query> --limit 50`; Enter in the field
+    /// and the Search button share this path. Empty/whitespace or an
+    /// in-flight search is a silent no-op like the TS `runSearch`.
+    fn conversations_search_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue = None;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            let query = d.search.query.trim().to_string();
+            if query.is_empty() || d.search.loading {
+                cx.notify();
+                return;
+            }
+            d.search.loading = true;
+            d.search.loading_more = false;
+            d.search.error = None;
+            let opts = conversations::ReadOptions {
+                limit: Some(conversations::SEARCH_PAGE_LIMIT),
+                ..Default::default()
+            };
+            issue = Some((
+                d.machine.clone(),
+                query.clone(),
+                conversations::search_args(&query, &opts),
+            ));
+        }
+        if let Some((machine, query, args)) = issue {
+            self.dialog_plugin_call(
+                &machine,
+                conversations::CONVERSATIONS_PLUGIN_ID,
+                "search",
+                args,
+                None,
+                DialogRequest::ConversationsSearch {
+                    query,
+                    append: false,
+                },
+            );
+        }
+        cx.notify();
+    }
+
+    /// Search `Load more` — `search <query> --cursor <opaque> --limit 50`
+    /// appends the next page.
+    fn conversations_search_more(&mut self, cx: &mut Context<Self>) {
+        let mut issue = None;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            let last = d.search.pages.last();
+            let cursor = last
+                .filter(|p| p.has_more)
+                .and_then(|p| p.next_cursor.clone());
+            if let Some(cursor) = cursor {
+                if !d.search.loading_more && !d.search.loading {
+                    d.search.loading_more = true;
+                    d.search.error = None;
+                    let query = d.search.query.trim().to_string();
+                    let opts = conversations::ReadOptions {
+                        limit: Some(conversations::SEARCH_PAGE_LIMIT),
+                        cursor: Some(cursor.clone()),
+                        ..Default::default()
+                    };
+                    issue = Some((
+                        d.machine.clone(),
+                        query.clone(),
+                        conversations::search_args(&query, &opts),
+                    ));
+                }
+            }
+        }
+        if let Some((machine, query, args)) = issue {
+            self.dialog_plugin_call(
+                &machine,
+                conversations::CONVERSATIONS_PLUGIN_ID,
+                "search",
+                args,
+                None,
+                DialogRequest::ConversationsSearch {
+                    query,
+                    append: true,
+                },
+            );
+        }
+        cx.notify();
+    }
+
+    /// `ShowableEventRow` expand/collapse — first expansion issues
+    /// `show <ref> --session-id <key>` scoped to the session like the
+    /// TS `ShowDetail` effect; the ref comes from
+    /// [`conversations::show_ref`] and is never fabricated.
+    fn conversations_toggle_show(
+        &mut self,
+        session_key: String,
+        show_ref: String,
+        cx: &mut Context<Self>,
+    ) {
+        let key = conversations::show_key(&session_key, &show_ref);
+        let mut issue = None;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            if !d.open_shows.insert(key.clone()) {
+                d.open_shows.remove(&key);
+                cx.notify();
+                return;
+            }
+            if !d.shows.contains_key(&key) {
+                d.shows
+                    .insert(key.clone(), conversations::ConversationsShowState::Loading);
+                let opts = conversations::ReadOptions {
+                    session_id: Some(session_key.clone()),
+                    ..Default::default()
+                };
+                issue = Some((
+                    d.machine.clone(),
+                    key.clone(),
+                    conversations::show_args(&show_ref, &opts),
+                ));
+            }
+        }
+        if let Some((machine, key, args)) = issue {
+            self.dialog_plugin_call(
+                &machine,
+                conversations::CONVERSATIONS_PLUGIN_ID,
+                "show",
+                args,
+                None,
+                DialogRequest::ConversationsShow { key },
+            );
+        }
+        cx.notify();
+    }
+
+    /// `indexNow` — `plugin_call index` with the bridge-maximum 120 s
+    /// timeout, gated on `conversationsSupportsMutation`. Non-
+    /// destructive (plugin state only), so no confirm — progress is
+    /// the busy label and the result lands as a notice + refresh.
+    fn conversations_index(&mut self, cx: &mut Context<Self>) {
+        let now = self.conversations_now_ms();
+        let mut issue = None;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            let machine = d.machine.clone();
+            let cap = self.conversations.capability_lookup(&machine, now);
+            if d.index_busy
+                || conversations::supports_mutation(cap, "index") != Some(true)
+            {
+                cx.notify();
+                return;
+            }
+            d.index_busy = true;
+            issue = Some(machine);
+        }
+        if let Some(machine) = issue {
+            self.dialog_plugin_call(
+                &machine,
+                conversations::CONVERSATIONS_PLUGIN_ID,
+                "index",
+                Vec::new(),
+                Some(conversations::INDEX_TIMEOUT_MS),
+                DialogRequest::ConversationsIndex {
+                    machine: machine.clone(),
+                },
+            );
+        }
+        cx.notify();
+    }
+
     /* --------------------- rpc_result routing (#667) ------------------- */
 
     /// Route one correlated `rpc_result` into the open dialog — the
@@ -6356,7 +6810,430 @@ impl AppView {
                     }
                 }
             }
+            DialogRequest::ConversationsList { machine } => {
+                self.handle_conversations_list(machine, result, error_text);
+            }
+            DialogRequest::ConversationsCapability { machine } => {
+                self.handle_conversations_capability(machine, result, error_text);
+            }
+            DialogRequest::ConversationsSessions {
+                machine,
+                contract,
+                version,
+            } => {
+                self.handle_conversations_sessions(machine, contract, version, result, error_text);
+            }
+            DialogRequest::ConversationsHistory {
+                session_key,
+                append,
+            } => {
+                self.handle_conversations_history(session_key, append, result, error_text);
+            }
+            DialogRequest::ConversationsSearch { query, append } => {
+                self.handle_conversations_search(query, append, result, error_text);
+            }
+            DialogRequest::ConversationsShow { key } => {
+                self.handle_conversations_show(key, result, error_text);
+            }
+            DialogRequest::ConversationsIndex { machine } => {
+                self.handle_conversations_index(machine, result, error_text);
+            }
         }
+    }
+
+    /* ---------------- conversations rpc_result handlers (#716) --------- */
+
+    /// Bridge error triple for the conversations handlers — the same
+    /// `code`/`message`/`fields` extraction every plugin surface uses.
+    fn conversations_error_parts(
+        result: &crate::bridge_host::RpcResultFrame,
+    ) -> (String, String, Option<Value>) {
+        let code = result
+            .error_code()
+            .unwrap_or("plugin_error")
+            .to_string();
+        let detail = result.error_message().unwrap_or("").to_string();
+        let fields = result
+            .error
+            .as_ref()
+            .and_then(|e| e.get("fields"))
+            .cloned();
+        (code, detail, fields)
+    }
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_unavailable` + inflight release.
+    fn conversations_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = conversations::classify_conversations_error(code, detail);
+        let detail = if classified.detail.is_empty() {
+            None
+        } else {
+            Some(classified.detail)
+        };
+        self.conversations
+            .apply_unavailable(machine, classified.reason, detail);
+        self.conversations.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, `plugin_herdr_skew` →
+    /// `incompatible`, otherwise the capability probe fires (the TS
+    /// `refreshConversations` gate chain).
+    fn handle_conversations_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Conversations(_))) {
+            self.conversations.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.conversations_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.conversations.apply_unavailable(
+                &machine,
+                conversations::ConversationsUnavailableReason::Error,
+                Some("plugin_list returned an unrecognized document".to_string()),
+            );
+            self.conversations.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == conversations::CONVERSATIONS_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.conversations.apply_unavailable(
+                &machine,
+                conversations::ConversationsUnavailableReason::NotInstalled,
+                None,
+            );
+            self.conversations.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.conversations.apply_unavailable(
+                &machine,
+                conversations::ConversationsUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.conversations.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.conversations.apply_unavailable(
+                &machine,
+                conversations::ConversationsUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.conversations.end_refresh(&machine);
+            return;
+        }
+        self.issue_conversations_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + required commands) gates the `sessions` call; the
+    /// parsed document also feeds the surface's `supports`/
+    /// `supportsMutation` TTL cache like `conversationsCapability`.
+    fn handle_conversations_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Conversations(_))) {
+            self.conversations.end_refresh(&machine);
+            return;
+        }
+        let now = self.conversations_now_ms();
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = conversations::capability_ok(&doc) {
+                let cap = conversations::capability_from_doc(&doc);
+                self.conversations.cache_capability(&machine, cap, now);
+                self.issue_conversations_sessions(&machine, &contract, &version);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.conversations.cache_capability(&machine, None, now);
+            self.conversations.apply_unavailable(
+                &machine,
+                conversations::ConversationsUnavailableReason::Incompatible,
+                detail,
+            );
+            self.conversations.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.conversations.cache_capability(&machine, None, now);
+        let classified = conversations::classify_conversations_error(&code, &detail);
+        let detail = if classified.detail.is_empty() {
+            None
+        } else {
+            Some(classified.detail)
+        };
+        self.conversations
+            .apply_unavailable(&machine, classified.reason, detail);
+        self.conversations.end_refresh(&machine);
+        let _ = fields;
+    }
+
+    /// Refresh step 3 result — `sessions`: ready status + the parsed
+    /// list; a malformed document is the TS `badOutput` (`plugin_bad_output`
+    /// → incompatible), never a fabricated empty list.
+    fn handle_conversations_sessions(
+        &mut self,
+        machine: String,
+        contract: String,
+        version: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Conversations(_))) {
+            self.conversations.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(conversations::sessions_from_doc)
+            {
+                Some(sessions) => {
+                    self.conversations
+                        .apply_ready(&machine, contract, version, sessions);
+                    self.conversations.end_refresh(&machine);
+                }
+                None => {
+                    let classified = conversations::classify_conversations_error(
+                        "plugin_bad_output",
+                        "conversations plugin returned an unrecognized sessions document",
+                    );
+                    self.conversations.apply_unavailable(
+                        &machine,
+                        classified.reason,
+                        Some(classified.detail),
+                    );
+                    self.conversations.end_refresh(&machine);
+                }
+            }
+            return;
+        }
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        let classified = conversations::classify_conversations_error(&code, &detail);
+        let detail = if classified.detail.is_empty() {
+            None
+        } else {
+            Some(classified.detail)
+        };
+        self.conversations
+            .apply_unavailable(&machine, classified.reason, detail);
+        self.conversations.end_refresh(&machine);
+        let _ = fields;
+    }
+
+    /// `history` page result — replace on page one, append on
+    /// `--cursor` pages; errors render verbatim in the session block.
+    fn handle_conversations_history(
+        &mut self,
+        session_key: String,
+        append: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            let hist = d.histories.entry(session_key).or_default();
+            hist.loading_more = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(conversations::history_from_doc)
+                {
+                    Some(page) => {
+                        if append {
+                            hist.pages.push(page);
+                        } else {
+                            hist.pages = vec![page];
+                        }
+                        hist.error = None;
+                    }
+                    None => {
+                        hist.error = Some(
+                            "conversations plugin returned an unrecognized history document"
+                                .to_string(),
+                        );
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                hist.error = Some(conversations::error_text(
+                    &code,
+                    &detail,
+                    fields.as_ref(),
+                ));
+            }
+        }
+    }
+
+    /// `search` page result — `searched` only updates on success like
+    /// the TS `setSearched(q)` inside `.then`.
+    fn handle_conversations_search(
+        &mut self,
+        query: String,
+        append: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            let search = &mut d.search;
+            search.loading = false;
+            search.loading_more = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(conversations::search_from_doc)
+                {
+                    Some(page) => {
+                        search.searched = Some(query);
+                        if append {
+                            search.pages.push(page);
+                        } else {
+                            search.pages = vec![page];
+                        }
+                        search.error = None;
+                    }
+                    None => {
+                        search.error = Some(
+                            "conversations plugin returned an unrecognized search document"
+                                .to_string(),
+                        );
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                search.error = Some(conversations::error_text(
+                    &code,
+                    &detail,
+                    fields.as_ref(),
+                ));
+            }
+        }
+    }
+
+    /// `show` resolution result — stored under the `show_key` the
+    /// expanded row reads.
+    fn handle_conversations_show(
+        &mut self,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            let state = if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(conversations::show_from_doc)
+                {
+                    Some(page) => conversations::ConversationsShowState::Ready(page),
+                    None => conversations::ConversationsShowState::Error(
+                        "conversations plugin returned an unrecognized show document".to_string(),
+                    ),
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                conversations::ConversationsShowState::Error(conversations::error_text(
+                    &code,
+                    &detail,
+                    fields.as_ref(),
+                ))
+            };
+            d.shows.insert(key, state);
+        }
+    }
+
+    /// `index` result — the TS `pushNotice` pair: info with the
+    /// plugin-reported counts on success (then a session refresh),
+    /// error "Index failed" + classified text on failure.
+    fn handle_conversations_index(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if let Some(DialogState::Conversations(d)) = &mut self.dialog {
+            d.index_busy = false;
+        }
+        if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(conversations::index_from_doc)
+            {
+                Some(summary) => {
+                    self.notice_store.push(crate::notices::NoticeDraft {
+                        kind: NoticeKind::Info,
+                        status: None,
+                        agent: None,
+                        title: conversations::index_notice_text(&summary),
+                        body: None,
+                        context: None,
+                        action: None,
+                    });
+                    self.issue_conversations_refresh(&machine);
+                }
+                None => {
+                    let _ = error_text;
+                    self.notice_store.push(crate::notices::NoticeDraft {
+                        kind: NoticeKind::Error,
+                        status: None,
+                        agent: None,
+                        title: "Index failed".to_string(),
+                        body: Some(conversations::error_text(
+                            "plugin_bad_output",
+                            "conversations plugin returned an unrecognized index document",
+                            None,
+                        )),
+                        context: None,
+                        action: None,
+                    });
+                }
+            }
+            return;
+        }
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: "Index failed".to_string(),
+            body: Some(conversations::error_text(&code, &detail, fields.as_ref())),
+            context: None,
+            action: None,
+        });
     }
 
     /// `useGitMutation` result for the sync/forge slots — per-slot
@@ -6779,6 +7656,9 @@ impl AppView {
             },
             Some(DialogState::PaneMessage(_)) => 1,
             Some(DialogState::PaneCopy(_)) => 2,
+            // The search box is the surface's only text field (the TS
+            // `SearchPanel` input); Enter submits like the form.
+            Some(DialogState::Conversations(_)) => 1,
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -6822,6 +7702,7 @@ impl AppView {
                 _ => None,
             },
             Some(DialogState::PaneMessage(d)) if idx == 0 => Some(&mut d.text),
+            Some(DialogState::Conversations(d)) if idx == 0 => Some(&mut d.search.query),
             Some(DialogState::PaneCopy(d)) => match idx {
                 0 => Some(&mut d.start_pattern),
                 1 => Some(&mut d.end_pattern),
@@ -7096,6 +7977,9 @@ impl Render for AppView {
         // Plugin panel probe sync (issue #668) — issues `plugin_list`
         // when the shown machine has no result yet; no-op otherwise.
         self.sync_plugins();
+        // Conversations surface refresh sync (issue #716) — the open
+        // dialog's machine refreshes on the store's 15 s throttle.
+        self.sync_conversations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -11808,6 +12692,23 @@ impl AppView {
                     640.0,
                 )
             }
+            DialogState::Conversations(d) => {
+                let body = self.conversations_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.conversations", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "conversations",
+                    "Conversations".to_string(),
+                    Some(
+                        "Indexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    640.0,
+                )
+            }
         }
     }
 
@@ -14643,6 +15544,1025 @@ impl AppView {
         );
         self.issue_git_pr_list(&machine, &pane_id, filter, &head, &repo);
         cx.notify();
+    }
+
+    /* ------------- conversations surface body (#716, TS port) ----------- */
+
+    /// `BadgeVariant` for the session status badge — the TS
+    /// `sessionStatus` mapping (`ok`→ok, `missing`→warning,
+    /// `error`→error, else neutral).
+    fn conversations_status_badge(status: &str) -> BadgeVariant {
+        match conversations::session_status_variant(status) {
+            "success" => BadgeVariant::Success,
+            "warning" => BadgeVariant::Warning,
+            "error" => BadgeVariant::Error,
+            _ => BadgeVariant::Secondary,
+        }
+    }
+
+    /// `ConversationsSurface` body — header actions (Index now /
+    /// Refresh), the `SearchPanel`, status notes and the session rows
+    /// with paged history and `show` detail. Pure projection of
+    /// `ConversationsSurface.tsx`; all async truth lives in
+    /// `ConversationsStore`/`ConversationsDialog`.
+    fn conversations_body(
+        &self,
+        d: &ConversationsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine = d.machine.clone();
+        let now = self.conversations_now_ms();
+        let cap = self.conversations.capability_lookup(&machine, now);
+        let can_index = conversations::supports_mutation(cap, "index") == Some(true);
+        let can_show = conversations::supports(cap, "show") == Some(true);
+        let refreshing = self.conversations.is_refreshing(&machine);
+
+        let mut body = div()
+            .id("dialog.conversations.scroll")
+            .debug_selector(|| "dialog.conversations.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .max_h(px(520.0))
+            .overflow_y_scroll();
+
+        // Header actions — `SurfacePanelHeader` actions: Index now
+        // (capability-gated, busy label) + Refresh.
+        let mut actions = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(4.0));
+        if can_index {
+            actions = actions.child(
+                Button::new("dialog.conversations.index", "Index now")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .disabled(d.index_busy)
+                    .selector("dialog.conversations.index".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.conversations_index(cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        actions = actions.child(
+            Button::new(
+                "dialog.conversations.refresh",
+                if refreshing { "Refreshing…" } else { "Refresh" },
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Xs)
+            .disabled(refreshing)
+            .selector("dialog.conversations.refresh".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.conversations_refresh(cx);
+            }))
+            .render(p, false, false),
+        );
+        body = body.child(actions);
+
+        body = body.child(self.conversations_search_panel(d, p, cx));
+
+        let state = self.conversations.state(&machine);
+        let status = state.and_then(|s| s.status.as_ref());
+        let sessions: &[conversations::ConversationsSession] =
+            state.map(|s| s.sessions.as_slice()).unwrap_or(&[]);
+
+        if matches!(status, Some(conversations::ConversationsMachineStatus::Loading))
+            && sessions.is_empty()
+        {
+            body = body.child(self.git_note("Loading conversations…".to_string(), p));
+        }
+        if let Some(conversations::ConversationsMachineStatus::Unavailable { reason, detail }) =
+            status
+        {
+            let mut note = conversations::unavailable_label(*reason).to_string();
+            if let Some(detail) = detail {
+                note.push_str(" — ");
+                note.push_str(detail);
+            }
+            if !sessions.is_empty() {
+                note.push_str(" (showing last known sessions)");
+            }
+            body = body.child(self.git_note(note, p));
+        }
+        if matches!(status, Some(conversations::ConversationsMachineStatus::Ready { .. }))
+            && sessions.is_empty()
+        {
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("No indexed sessions".to_string()),
+                    )
+                    .child(self.git_note(
+                        "Run Index now to scan provider transcripts.".to_string(),
+                        p,
+                    )),
+            );
+        }
+
+        let mut list = div()
+            .id("dialog.conversations.sessions")
+            .debug_selector(|| "dialog.conversations.sessions".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(4.0));
+        for session in sessions {
+            list = list.child(self.conversations_session_row(d, session, can_show, p, cx));
+        }
+        if !sessions.is_empty() {
+            body = body.child(list);
+        }
+        body.into_any_element()
+    }
+
+    /// `SearchPanel` — the query input (dialog field 0; Enter submits
+    /// through `confirm_dialog`), the Search button, paged results and
+    /// the `restarted_sessions` note.
+    fn conversations_search_panel(
+        &self,
+        d: &ConversationsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .pb(px(6.0))
+            .border_b_1()
+            .border_color(p.border);
+        let query = d.search.query.clone();
+        let disabled = d.search.loading || query.trim().is_empty();
+        el = el.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(if self.dialog_field == 0 { p.ring } else { p.border })
+                        .child(
+                            Input::new("dialog.conversations.search")
+                                .value(query.clone())
+                                .placeholder("Search indexed transcripts…".to_string())
+                                .render(p),
+                        ),
+                )
+                .child(
+                    Button::new("dialog.conversations.search.submit", "Search")
+                        .variant(if disabled {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Default
+                        })
+                        .size(ButtonSize::Sm)
+                        .disabled(disabled)
+                        .selector("dialog.conversations.search.submit".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.conversations_search_submit(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+        );
+        if let Some(error) = &d.search.error {
+            el = el.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(format!("search failed: {error}")),
+            );
+        }
+        if let Some(searched) = &d.search.searched {
+            let mut results = div().flex().flex_col().gap(px(2.0));
+            let all: Vec<&conversations::ConversationsSearchResult> = d
+                .search
+                .pages
+                .iter()
+                .flat_map(|pg| pg.results.iter())
+                .collect();
+            if all.is_empty() && !d.search.loading {
+                results = results.child(self.git_note(
+                    format!("no matches for \"{searched}\""),
+                    p,
+                ));
+            }
+            for (index, result) in all.iter().enumerate() {
+                results = results.child(self.conversations_search_row(result, index, p));
+            }
+            let last = d.search.pages.last();
+            if let Some(last) = last {
+                if last.has_more && last.next_cursor.is_some() {
+                    results = results.child(
+                        div().child(
+                            Button::new("dialog.conversations.search.more", "Load more")
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Xs)
+                                .disabled(d.search.loading_more)
+                                .selector("dialog.conversations.search.more".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.conversations_search_more(cx);
+                                }))
+                                .render(p, false, false),
+                        ),
+                    );
+                }
+                if !last.restarted_sessions.is_empty() {
+                    results = results.child(self.git_note(
+                        format!(
+                            "restarted sessions (log rewritten): {}",
+                            last.restarted_sessions.join(", ")
+                        ),
+                        p,
+                    ));
+                }
+            }
+            el = el.child(results);
+        }
+        el.into_any_element()
+    }
+
+    /// `SearchResultRow` — session key, type, time, summary and the
+    /// matched-field chips.
+    fn conversations_search_row(
+        &self,
+        result: &conversations::ConversationsSearchResult,
+        index: usize,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut row = div()
+            .id(SharedString::from(format!(
+                "dialog.conversations.search.row.{index}"
+            )))
+            .debug_selector(move || {
+                format!("dialog.conversations.search.row.{index}")
+            })
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(6.0))
+            .py(px(4.0))
+            .rounded(px(4.0))
+            .text_size(px(12.0))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .max_w(px(160.0))
+                    .truncate()
+                    .font_family("Menlo")
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(result.session_key.clone()),
+            );
+        if let Some(t) = &result.event_type {
+            row = row.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(t.clone()),
+            );
+        }
+        row = row.child(
+            div()
+                .flex_shrink_0()
+                .text_color(p.muted_foreground)
+                .child(conversations::format_time(result.timestamp.as_deref())),
+        );
+        let summary = match &result.event {
+            Some(event) => conversations::event_summary(event),
+            None => result.event_id.clone().unwrap_or_else(|| "—".to_string()),
+        };
+        row = row.child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_color(p.muted_foreground)
+                .child(summary),
+        );
+        for field in &result.matched_fields {
+            row = row.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(field.clone()),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `SessionRow` — the bordered disclosure row: chevron, provider,
+    /// session id, cwd/event-count/last-event/pane meta line and the
+    /// stale/status/transcript badges. Expanded renders the paged
+    /// `SessionHistory` below.
+    fn conversations_session_row(
+        &self,
+        d: &ConversationsDialog,
+        session: &conversations::ConversationsSession,
+        can_show: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let expanded = d.expanded.contains(&session.key);
+        let pane_id = session
+            .identity
+            .as_ref()
+            .and_then(|i| i.pane_id.clone())
+            .or_else(|| session.live.as_ref().and_then(|l| l.pane_id.clone()));
+        let mut row = div()
+            .id(SharedString::from(format!(
+                "dialog.conversations.session.{}",
+                session.key
+            )))
+            .debug_selector({
+                let k = session.key.clone();
+                move || format!("dialog.conversations.session.{k}")
+            })
+            .flex()
+            .flex_col()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "dialog.conversations.session.toggle.{}",
+                        session.key
+                    )))
+                    .debug_selector({
+                        let k = session.key.clone();
+                        move || format!("dialog.conversations.session.toggle.{k}")
+                    })
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(p.accent.opacity(0.5)))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(if expanded { "▾" } else { "▸" }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_baseline()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child(session.provider.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .truncate()
+                                            .text_size(px(13.0))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .child(session.session_id.clone()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .text_size(px(10.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .truncate()
+                                            .child(
+                                                session
+                                                    .cwd
+                                                    .clone()
+                                                    .unwrap_or_else(|| "unknown cwd".to_string()),
+                                            ),
+                                    )
+                                    .child(format!(
+                                        "{} event{}",
+                                        session
+                                            .event_count
+                                            .map(|n| format!("{}", n as i64))
+                                            .unwrap_or_else(|| "?".to_string()),
+                                        if session.event_count == Some(1.0) {
+                                            ""
+                                        } else {
+                                            "s"
+                                        }
+                                    ))
+                                    .child(format!(
+                                        "last {}",
+                                        conversations::format_time(
+                                            session.last_event_at.as_deref()
+                                        )
+                                    ))
+                                    .when_some(pane_id.clone(), |el, pid| {
+                                        el.child(pid)
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .flex_shrink_0()
+                            .children(self.conversations_session_badges(session, p)),
+                    )
+                    .on_click(cx.listener({
+                        let key = session.key.clone();
+                        move |view, _ev, _win, cx| {
+                            view.conversations_toggle_session(key.clone(), cx);
+                        }
+                    })),
+            );
+        if expanded {
+            row = row.child(self.conversations_history(d, session, can_show, p, cx));
+        }
+        row.into_any_element()
+    }
+
+    /// The session row's trailing badges — `stale` (warning, reason in
+    /// the label like the TS `title` fallback), non-ok status, and
+    /// `transcript missing`.
+    fn conversations_session_badges(
+        &self,
+        session: &conversations::ConversationsSession,
+        p: &Palette,
+    ) -> Vec<gpui::AnyElement> {
+        let mut badges = Vec::new();
+        if session.stale {
+            let label = match &session.stale_reason {
+                Some(reason) if !reason.is_empty() => format!("stale: {reason}"),
+                _ => "stale".to_string(),
+            };
+            badges.push(
+                Badge::new(
+                    SharedString::from(format!("dialog.conversations.badge.stale.{}", session.key)),
+                    label,
+                )
+                .variant(BadgeVariant::Warning)
+                .size(BadgeSize::Sm)
+                .render(p)
+                .into_any_element(),
+            );
+        }
+        if session.status != "ok" {
+            let label = match &session.error {
+                Some(err) if !err.is_empty() => format!("{}: {err}", session.status),
+                _ => session.status.clone(),
+            };
+            badges.push(
+                Badge::new(
+                    SharedString::from(format!(
+                        "dialog.conversations.badge.status.{}",
+                        session.key
+                    )),
+                    label,
+                )
+                .variant(Self::conversations_status_badge(&session.status))
+                .size(BadgeSize::Sm)
+                .render(p)
+                .into_any_element(),
+            );
+        }
+        if session.transcript_present == Some(false) {
+            badges.push(
+                Badge::new(
+                    SharedString::from(format!(
+                        "dialog.conversations.badge.transcript.{}",
+                        session.key
+                    )),
+                    "transcript missing",
+                )
+                .variant(BadgeVariant::Secondary)
+                .size(BadgeSize::Sm)
+                .render(p)
+                .into_any_element(),
+            );
+        }
+        badges
+    }
+
+    /// `SessionHistory` — the expanded session's paged event log:
+    /// loading/error/empty notes, event rows (each expandable into
+    /// `show` detail when the capability advertises it), `Load more`
+    /// and the page notes line.
+    fn conversations_history(
+        &self,
+        d: &ConversationsDialog,
+        session: &conversations::ConversationsSession,
+        can_show: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .px(px(8.0))
+            .pb(px(8.0))
+            .pt(px(2.0));
+        let hist = d.histories.get(&session.key);
+        let requested = hist.map(|h| h.requested).unwrap_or(false);
+        let pages: &[conversations::ConversationsHistoryPage] =
+            hist.map(|h| h.pages.as_slice()).unwrap_or(&[]);
+        let error = hist.and_then(|h| h.error.as_deref());
+        let loading_more = hist.map(|h| h.loading_more).unwrap_or(false);
+
+        if !requested || (pages.is_empty() && error.is_none()) {
+            return el
+                .child(self.git_note("Loading history…".to_string(), p))
+                .into_any_element();
+        }
+        if error.is_some() && pages.is_empty() {
+            return el
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!("history failed: {}", error.unwrap_or_default())),
+                )
+                .into_any_element();
+        }
+        let events_present = pages
+            .last()
+            .and_then(|pg| pg.events_present)
+            .or(session.events_present);
+        let mut list = div()
+            .id(SharedString::from(format!(
+                "dialog.conversations.history.{}",
+                session.key
+            )))
+            .flex()
+            .flex_col()
+            .gap(px(1.0));
+        if events_present == Some(false) {
+            let mut note = "no event log on disk".to_string();
+            if session.status != "ok" {
+                note.push_str(&format!(
+                    " (status: {}{})",
+                    session.status,
+                    session
+                        .error
+                        .as_deref()
+                        .map(|e| format!(" — {e}"))
+                        .unwrap_or_default()
+                ));
+            }
+            list = list.child(self.git_note(note, p));
+        } else {
+            let mut any = false;
+            for page in pages {
+                for (index, event) in page.events.iter().enumerate() {
+                    any = true;
+                    let key = event
+                        .event_id
+                        .clone()
+                        .unwrap_or_else(|| format!("{}-{index}", session.key));
+                    list = list.child(self.conversations_event_row(
+                        d,
+                        session,
+                        event,
+                        &key,
+                        can_show,
+                        p,
+                        cx,
+                    ));
+                }
+            }
+            if !any {
+                list = list.child(self.git_note("no events".to_string(), p));
+            }
+        }
+        if let Some(error) = error {
+            el = el.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.destructive)
+                    .child(format!("load failed: {error}")),
+            );
+        }
+        let last = pages.last();
+        let loaded: usize = pages.iter().map(|pg| pg.events.len()).sum();
+        if let Some(last) = last {
+            if last.has_more && last.next_cursor.is_some() {
+                el = el.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(8.0))
+                        .py(px(4.0))
+                        .child(
+                            Button::new(
+                                SharedString::from(format!(
+                                    "dialog.conversations.history.more.{}",
+                                    session.key
+                                )),
+                                if loading_more { "Loading…" } else { "Load more" },
+                            )
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Xs)
+                            .disabled(loading_more)
+                            .selector(SharedString::from(format!(
+                                "dialog.conversations.history.more.{}",
+                                session.key
+                            )))
+                            .on_click(cx.listener({
+                                let key = session.key.clone();
+                                move |view, _ev, _win, cx| {
+                                    view.conversations_history_more(key.clone(), cx);
+                                }
+                            }))
+                            .render(p, false, false),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!(
+                                    "{loaded} event{} loaded",
+                                    if loaded == 1 { "" } else { "s" }
+                                )),
+                        ),
+                );
+            }
+            if last.malformed_lines > 0.0 || last.duplicates_skipped > 0.0 {
+                el = el.child(self.git_note(
+                    format!(
+                        "page notes: {} malformed line{} skipped, {} duplicate{} dropped",
+                        last.malformed_lines as i64,
+                        if last.malformed_lines == 1.0 { "" } else { "s" },
+                        last.duplicates_skipped as i64,
+                        if last.duplicates_skipped == 1.0 { "" } else { "s" }
+                    ),
+                    p,
+                ));
+            }
+        }
+        el.child(list).into_any_element()
+    }
+
+    /// `EventRow` (+ `ShowableEventRow`): type, turn index, sidechain/
+    /// error badges, timestamp, summary and model. When `can_show` and
+    /// the event carries a stable `show_ref` the row is a disclosure
+    /// button toggling the `show` detail.
+    fn conversations_event_row(
+        &self,
+        d: &ConversationsDialog,
+        session: &conversations::ConversationsSession,
+        event: &conversations::ConversationsEvent,
+        row_key: &str,
+        can_show: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let show_ref = if can_show {
+            conversations::show_ref(event)
+        } else {
+            None
+        };
+        let detail_key = show_ref
+            .as_deref()
+            .map(|r| conversations::show_key(&session.key, r));
+        let open = detail_key
+            .as_ref()
+            .map(|k| d.open_shows.contains(k))
+            .unwrap_or(false);
+
+        let mut row = div()
+            .id(SharedString::from(format!(
+                "dialog.conversations.event.{row_key}"
+            )))
+            .debug_selector({
+                let k = row_key.to_string();
+                move || format!("dialog.conversations.event.{k}")
+            })
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(6.0))
+            .py(px(4.0))
+            .rounded(px(4.0))
+            .text_size(px(12.0));
+        if show_ref.is_some() {
+            row = row.cursor_pointer().hover(move |s| s.bg(p.accent.opacity(0.5)));
+            row = row.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(if open { "▾" } else { "▸" }),
+            );
+        }
+        row = row
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(event.event_type.clone()),
+            )
+            .when_some(event.turn_index, |el, n| {
+                el.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("t{}", n as i64)),
+                )
+            })
+            .when(event.sidechain, |el| {
+                el.child(
+                    Badge::new(
+                        SharedString::from(format!("dialog.conversations.event.sidechain.{row_key}")),
+                        "sidechain",
+                    )
+                    .variant(BadgeVariant::Secondary)
+                    .size(BadgeSize::Sm)
+                    .render(p)
+                    .into_any_element(),
+                )
+            })
+            .when(event.is_error == Some(true), |el| {
+                el.child(
+                    Badge::new(
+                        SharedString::from(format!("dialog.conversations.event.error.{row_key}")),
+                        "error",
+                    )
+                    .variant(BadgeVariant::Error)
+                    .size(BadgeSize::Sm)
+                    .render(p)
+                    .into_any_element(),
+                )
+            })
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(p.muted_foreground)
+                    .child(conversations::format_time(event.timestamp.as_deref())),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_color(p.muted_foreground)
+                    .child(conversations::event_summary(event)),
+            )
+            .when_some(event.model.clone(), |el, m| {
+                el.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(m),
+                )
+            });
+        if let Some(show_ref) = show_ref.clone() {
+            let session_key = session.key.clone();
+            row = row.on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.conversations_toggle_show(session_key.clone(), show_ref.clone(), cx);
+            }));
+        }
+        let mut wrap = div().flex().flex_col().child(row);
+        if open {
+            if let Some(key) = detail_key {
+                wrap = wrap.child(self.conversations_show_detail(d, &session.key, &key, p));
+            }
+        }
+        wrap.into_any_element()
+    }
+
+    /// `ShowDetail` — the `show` resolution under an expanded event
+    /// row: resolving note, error, or the match summary + result rows
+    /// (`session_key`, matched fields, nested event row / "unparseable
+    /// event").
+    fn conversations_show_detail(
+        &self,
+        d: &ConversationsDialog,
+        session_key: &str,
+        key: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .pl(px(16.0))
+            .pb(px(4.0));
+        let show_ref = key
+            .rsplit('\u{0}')
+            .next()
+            .unwrap_or_default()
+            .to_string();
+        match d.shows.get(key) {
+            None | Some(conversations::ConversationsShowState::Loading) => {
+                el = el.child(self.git_note(
+                    format!("Resolving {show_ref}…"),
+                    p,
+                ));
+            }
+            Some(conversations::ConversationsShowState::Error(err)) => {
+                el = el.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.destructive)
+                        .child(format!("show failed: {err}")),
+                );
+            }
+            Some(conversations::ConversationsShowState::Ready(page)) => {
+                let matched = page.matched.unwrap_or(page.results.len() as f64);
+                let mut note = format!(
+                    "show {} → {} · {} match{} across {} session{}",
+                    page.reference.clone().unwrap_or_else(|| show_ref.clone()),
+                    page.resolved_kind.clone().unwrap_or_else(|| "?".to_string()),
+                    matched as i64,
+                    if matched == 1.0 { "" } else { "es" },
+                    page.sessions.len(),
+                    if page.sessions.len() == 1 { "" } else { "s" },
+                );
+                if page.truncated {
+                    note.push_str(" · truncated at the 200-result cap — narrow the session");
+                }
+                if let Some(selector) = &page.selector_note {
+                    note.push_str(&format!(" · {selector}"));
+                }
+                el = el.child(self.git_note(note, p));
+                if page.results.is_empty() {
+                    el = el.child(self.git_note("no matches".to_string(), p));
+                } else {
+                    let mut list = div().flex().flex_col().gap(px(2.0));
+                    for (index, item) in page.results.iter().enumerate() {
+                        let mut row = div()
+                            .id(SharedString::from(format!(
+                                "dialog.conversations.show.{session_key}.{index}"
+                            )))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .px(px(6.0))
+                            .py(px(2.0))
+                            .text_size(px(12.0))
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .max_w(px(200.0))
+                                    .truncate()
+                                    .font_family("Menlo")
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(item.session_key.clone()),
+                            );
+                        for field in &item.matched_fields {
+                            row = row.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_size(px(10.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(field.clone()),
+                            );
+                        }
+                        list = list.child(div().flex().flex_col().child(row));
+                        match &item.event {
+                            Some(event) => {
+                                // Nested event row — static (no further
+                                // `show` recursion, same as TS which
+                                // renders `EventRow` without a toggle).
+                                list = list.child(self.conversations_static_event_row(
+                                    event,
+                                    &format!("{session_key}.{index}"),
+                                    p,
+                                ));
+                            }
+                            None => {
+                                list = list.child(
+                                    div().px(px(6.0)).child(self.git_note(
+                                        "unparseable event".to_string(),
+                                        p,
+                                    )),
+                                );
+                            }
+                        }
+                    }
+                    el = el.child(list);
+                }
+            }
+        }
+        el.into_any_element()
+    }
+
+    /// Static `EventRow` — the non-disclosure variant used inside
+    /// `show` results (TS renders `EventRow` without `onToggle`).
+    fn conversations_static_event_row(
+        &self,
+        event: &conversations::ConversationsEvent,
+        row_key: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(6.0))
+            .py(px(2.0))
+            .pl(px(18.0))
+            .text_size(px(12.0))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(event.event_type.clone()),
+            )
+            .when_some(event.turn_index, |el, n| {
+                el.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("t{}", n as i64)),
+                )
+            })
+            .when(event.sidechain, |el| {
+                el.child(
+                    Badge::new(
+                        SharedString::from(format!(
+                            "dialog.conversations.event.static.sidechain.{row_key}"
+                        )),
+                        "sidechain",
+                    )
+                    .variant(BadgeVariant::Secondary)
+                    .size(BadgeSize::Sm)
+                    .render(p)
+                    .into_any_element(),
+                )
+            })
+            .when(event.is_error == Some(true), |el| {
+                el.child(
+                    Badge::new(
+                        SharedString::from(format!(
+                            "dialog.conversations.event.static.error.{row_key}"
+                        )),
+                        "error",
+                    )
+                    .variant(BadgeVariant::Error)
+                    .size(BadgeSize::Sm)
+                    .render(p)
+                    .into_any_element(),
+                )
+            })
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(p.muted_foreground)
+                    .child(conversations::format_time(event.timestamp.as_deref())),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_color(p.muted_foreground)
+                    .child(conversations::event_summary(event)),
+            )
+            .when_some(event.model.clone(), |el, m| {
+                el.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(m),
+                )
+            })
+            .into_any_element()
     }
 
     /* ------------------- dialog action helpers (#667) ------------------ */

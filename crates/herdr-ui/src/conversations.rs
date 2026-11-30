@@ -45,6 +45,8 @@ pub const CONVERSATIONS_MUTATION_COMMANDS: [&str; 2] = ["index", "refresh"];
 /// `TRANSCRIPT_PAGE_LIMIT`-style page size the surface uses for
 /// `history` (`HISTORY_PAGE_LIMIT` in the TS component).
 pub const HISTORY_PAGE_LIMIT: u32 = 100;
+/// `search` page size (`limit: 50` in `SearchPanel.runSearch`).
+pub const SEARCH_PAGE_LIMIT: u32 = 50;
 /// `index` carries the bridge maximum timeout (120s) — potentially
 /// slow, non-destructive (plugin state only).
 pub const INDEX_TIMEOUT_MS: u64 = 120_000;
@@ -720,6 +722,20 @@ pub enum ConversationsUnavailableReason {
     Error,
 }
 
+impl ConversationsUnavailableReason {
+    /// The TS `UNAVAILABLE_LABELS` keys (`not_installed`, …) — the
+    /// surface prefixes its own "conversations …" wording.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotInstalled => "not_installed",
+            Self::Disabled => "disabled",
+            Self::Incompatible => "incompatible",
+            Self::Unreachable => "unreachable",
+            Self::Error => "error",
+        }
+    }
+}
+
 /// `classifyConversationsError` — boundary codes map via the shared
 /// table plus `session_unreachable` (the plugin could not reach the
 /// herdr session for `index`); everything else is a plugin-side
@@ -1123,6 +1139,231 @@ impl ConversationsStore {
         self.capabilities.remove(machine);
         self.last_refresh_at.remove(machine);
         self.capability_inflight.remove(machine);
+    }
+
+    /// `onMachines` cleanup reduced to the render sync: drop every
+    /// machine no longer in the bridge's machine list.
+    pub fn prune(&mut self, keep: &HashSet<String>) {
+        self.states.retain(|m, _| keep.contains(m));
+        self.inflight.retain(|m| keep.contains(m));
+        self.capabilities.retain(|m, _| keep.contains(m));
+        self.last_refresh_at.retain(|m, _| keep.contains(m));
+        self.capability_inflight.retain(|m| keep.contains(m));
+    }
+
+    /// TTL-checked capability lookup by reference — the surface's
+    /// `conversationsSupports`/`supportsMutation` gate reads this
+    /// every render without cloning the document.
+    pub fn capability_lookup<'a>(
+        &'a self,
+        machine: &str,
+        now_ms: u64,
+    ) -> Option<Option<&'a ConversationsCapability>> {
+        let (cap, at) = self.capabilities.get(machine)?;
+        let ttl = if cap.is_some() {
+            CAPABILITY_TTL_MS
+        } else {
+            CAPABILITY_ERROR_TTL_MS
+        };
+        if now_ms.saturating_sub(*at) < ttl {
+            Some(cap.as_ref())
+        } else {
+            None
+        }
+    }
+}
+
+/// `eventSummary` in ConversationsSurface.tsx — the one-line summary
+/// an event row/search row renders: text verbatim (with the plugin's
+/// truncation marker), tool name + use id, system subtype, the turn
+/// boundary label, else the raw type.
+pub fn event_summary(event: &ConversationsEvent) -> String {
+    if let Some(text) = event.text.as_deref().filter(|t| !t.is_empty()) {
+        return if event.text_truncated {
+            format!("{text}…")
+        } else {
+            text.to_string()
+        };
+    }
+    if let Some(name) = event.tool_name.as_deref() {
+        return match event.tool_use_id.as_deref() {
+            Some(id) => format!("tool: {name} ({id})"),
+            None => format!("tool: {name}"),
+        };
+    }
+    if let Some(subtype) = event.subtype.as_deref() {
+        return format!("system: {subtype}");
+    }
+    if event.event_type == "turn" {
+        return "turn boundary".to_string();
+    }
+    event.event_type.clone()
+}
+
+/// `sessionStatus` in ConversationsSurface.tsx — the session row's
+/// status badge variant: ok→success, missing→warning, error→error,
+/// anything else neutral.
+pub fn session_status_variant(status: &str) -> &'static str {
+    match status {
+        "ok" => "success",
+        "missing" => "warning",
+        "error" => "error",
+        _ => "neutral",
+    }
+}
+
+/* ------------------------- surface presentation ------------------------ */
+
+/// `UNAVAILABLE_LABELS` in ConversationsSurface.tsx — the note text
+/// for a classified unavailability (detail appended by the caller).
+pub fn unavailable_label(reason: ConversationsUnavailableReason) -> &'static str {
+    match reason {
+        ConversationsUnavailableReason::NotInstalled => "conversations plugin not installed",
+        ConversationsUnavailableReason::Disabled => "conversations plugin disabled",
+        ConversationsUnavailableReason::Incompatible => "conversations contract incompatible",
+        ConversationsUnavailableReason::Unreachable => "conversations host unreachable",
+        ConversationsUnavailableReason::Error => "conversations unavailable",
+    }
+}
+
+/// `errorText` in ConversationsSurface.tsx — classified reason +
+/// plugin detail verbatim + the structured `error.hint` when the
+/// bridge carried `fields`.
+pub fn error_text(code: &str, detail: &str, fields: Option<&Value>) -> String {
+    let classified = classify_conversations_error(code, detail);
+    let mut text = classified.reason.as_str().to_string();
+    if !classified.detail.is_empty() {
+        text.push_str(" — ");
+        text.push_str(&classified.detail);
+    }
+    if let Some(hint) = conversations_error_hint(fields) {
+        text.push_str(" (");
+        text.push_str(&hint);
+        text.push(')');
+    }
+    text
+}
+
+/// `formatTime` — ISO-8601 renders as `YYYY-MM-DD HH:MM`; anything
+/// else (including `None`) stays verbatim like the TS `NaN` fallback.
+pub fn format_time(iso: Option<&str>) -> String {
+    let Some(iso) = iso else {
+        return "—".to_string();
+    };
+    let b = iso.as_bytes();
+    if b.len() >= 16
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && (b[10] == b'T' || b[10] == b' ')
+        && b[13] == b':'
+    {
+        let mut out = String::with_capacity(16);
+        out.push_str(&iso[..10]);
+        out.push(' ');
+        out.push_str(&iso[11..16]);
+        return out;
+    }
+    iso.to_string()
+}
+
+/// The `pushNotice` title `indexNow` builds — plugin-reported counts
+/// only; skipped reasons dedupe verbatim.
+pub fn index_notice_text(summary: &ConversationsIndexSummary) -> String {
+    let sessions = summary.sessions_indexed;
+    let events = summary.events_appended;
+    let mut text = format!(
+        "Index: {sessions} session{} indexed, {events} event{} appended",
+        if sessions == 1.0 { "" } else { "s" },
+        if events == 1.0 { "" } else { "s" },
+    );
+    if !summary.skipped.is_empty() {
+        let mut reasons: Vec<&str> = summary
+            .skipped
+            .iter()
+            .map(|s| s.reason.as_str())
+            .collect();
+        reasons.sort_unstable();
+        reasons.dedup();
+        text.push_str(&format!(
+            ", {} skipped ({})",
+            summary.skipped.len(),
+            reasons.join(", ")
+        ));
+    }
+    text
+}
+
+/* ------------------------- dialog view state --------------------------- */
+
+/// One expanded session's paged history — the TS `SessionHistory`
+/// `pages`/`error`/`loadingMore` triple. `requested` marks the first
+/// page fetch so re-expanding does not refetch.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SessionHistory {
+    pub requested: bool,
+    pub pages: Vec<ConversationsHistoryPage>,
+    pub error: Option<String>,
+    pub loading_more: bool,
+}
+
+/// The search panel's paged state — `pages`/`searched`/`loading`/
+/// `loadingMore`/`error` from `SearchPanel`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ConversationsSearchState {
+    pub query: String,
+    pub pages: Vec<ConversationsSearchPage>,
+    pub searched: Option<String>,
+    pub loading: bool,
+    pub loading_more: bool,
+    pub error: Option<String>,
+}
+
+/// `ShowDetail` resolution state for one expanded event row.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ConversationsShowState {
+    Loading,
+    Ready(ConversationsShowPage),
+    Error(String),
+}
+
+/// `show` request key — one detail per (session, ref) pair like the
+/// TS `requestKey = machine + sessionKey + showRef`.
+pub fn show_key(session_key: &str, show_ref: &str) -> String {
+    format!("{session_key}\u{0}{show_ref}")
+}
+
+/// The open `ConversationsSurface` dialog's client-side state —
+/// expansion/history/search/show bookkeeping. Session list + status
+/// truth lives in [`ConversationsStore`] (shared with the snapshot
+/// refresh path), exactly like the TS split between the store and the
+/// component's local state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConversationsDialog {
+    pub machine: String,
+    /// Expanded session keys (`SessionRow` `expanded`).
+    pub expanded: HashSet<String>,
+    /// `session.key` → paged history state.
+    pub histories: HashMap<String, SessionHistory>,
+    pub search: ConversationsSearchState,
+    /// `show_key` → resolution state.
+    pub shows: HashMap<String, ConversationsShowState>,
+    /// `show_key`s whose detail is expanded (`ShowableEventRow.open`).
+    pub open_shows: HashSet<String>,
+    /// `indexNow` in flight — disables the action, never blocks close.
+    pub index_busy: bool,
+}
+
+impl ConversationsDialog {
+    pub fn new(machine: &str) -> Self {
+        Self {
+            machine: machine.to_string(),
+            expanded: HashSet::new(),
+            histories: HashMap::new(),
+            search: ConversationsSearchState::default(),
+            shows: HashMap::new(),
+            open_shows: HashSet::new(),
+            index_busy: false,
+        }
     }
 }
 

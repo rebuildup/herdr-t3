@@ -199,6 +199,9 @@ pub enum PaletteCommand {
     /// `WorktreesSurface` — the `panel-worktrees` surface rendered as
     /// a dialog.
     OpenWorktrees,
+    /// `ConversationsSurface` — the `panel-conversations` surface
+    /// rendered as a dialog (issue #716).
+    OpenConversations,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -679,6 +682,15 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "git worktree branch checkout repo",
             PaletteCommand::OpenWorktrees,
+        ));
+        // `panel-conversations` — machine-scoped (the content machine,
+        // like `palette_machine`), no pane needed.
+        list.push(action(
+            "panel-conversations",
+            "Conversations",
+            PaletteGroup::Actions,
+            "conversations transcripts sessions history search index plugin",
+            PaletteCommand::OpenConversations,
         ));
     }
 
