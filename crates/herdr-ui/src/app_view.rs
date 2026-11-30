@@ -467,6 +467,14 @@ pub struct AppView {
     /// it back to the root handle so typing never leaks into the
     /// query after the user moves on.
     sidebar_search_focus: FocusHandle,
+    /// Inline tab rename (issue #805 — the TS `renamingTabId` /
+    /// `renameDraft` port): the tab-strip pill swaps its label for a
+    /// field while this is `Some`; double-click, the tab context
+    /// menu's "Rename…" and the ⋯ "Rename tab" row all land here.
+    tab_rename: Option<TabRenameDraft>,
+    /// Focus handle for the inline rename field — same manual
+    /// key-editing convention as `sidebar_search_focus`.
+    tab_rename_focus: FocusHandle,
     /// Per-machine folder collapse flags (issue #805 — the TS
     /// `collapsedMachines` `useState` port): session-scoped like the
     /// original, keyed by machine id.
@@ -553,6 +561,17 @@ struct SidebarResizeSession {
 struct DragHover {
     id: String,
     side: DropSide,
+}
+
+/// Inline tab-rename session (issue #805) — the TS `renamingTabId` +
+/// `renameDraft` pair. `draft` is the live field text seeded with the
+/// tab's current label; commit trims and sends `tab.rename`, empty
+/// cancels without an RPC (the `RenameDialog.submit` contract).
+#[derive(Debug, Clone)]
+struct TabRenameDraft {
+    tab_id: String,
+    machine: String,
+    draft: String,
 }
 
 /// What an in-flight dialog-suite request id resolves to — the
@@ -1051,6 +1070,8 @@ impl AppView {
             agent_shelf_limits: HashMap::new(),
             sidebar_query: String::new(),
             sidebar_search_focus: cx.focus_handle(),
+            tab_rename: None,
+            tab_rename_focus: cx.focus_handle(),
             sidebar_collapsed_machines: HashMap::new(),
             hovered_notice: None,
             window_active_probe: Rc::new(Cell::new(true)),
@@ -3317,6 +3338,9 @@ impl AppView {
         ));
         let prev_machine = std::mem::replace(&mut self.selected_machine, machine.clone());
         self.selected_workspace = Some(workspace_id.clone());
+        // A workspace switch unmounts the strip the rename field
+        // lives in — drop the session like the TS route change does.
+        self.tab_rename = None;
         self.sidebar_open = true;
         self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
@@ -4172,14 +4196,7 @@ impl AppView {
                 tab_id,
                 label,
                 machine,
-            } => self.open_rename(
-                RenameKind::Tab,
-                tab_id.clone(),
-                label.clone(),
-                machine.clone(),
-                window,
-                cx,
-            ),
+            } => self.start_tab_rename(&tab_id, &machine, &label, window, cx),
             PaletteCommand::TabMove {
                 tab_id,
                 insert_index,
@@ -4668,7 +4685,7 @@ impl AppView {
                 machine,
                 tab_id,
                 label,
-            } => self.open_rename(RenameKind::Tab, tab_id, label, machine, window, cx),
+            } => self.start_tab_rename(&tab_id, &machine, &label, window, cx),
             ContextMenuAction::TabMove {
                 machine,
                 tab_id,
@@ -5325,6 +5342,10 @@ impl AppView {
             self.settings_focus.clone()
         } else if self.goto_open {
             self.goto_focus.clone()
+        } else if self.tab_rename.is_some() {
+            // Inline tab rename owns focus until commit/cancel —
+            // overlay closes must not steal it back to the shell.
+            self.tab_rename_focus.clone()
         } else {
             self.root_focus.clone()
         };
@@ -18538,7 +18559,7 @@ impl Render for AppView {
             root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx));
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
-        root = root.child(self.render_main(&p, model, cx));
+        root = root.child(self.render_main(&p, model, window, cx));
         // Docked plugin panel (issue #668) — a right-hand column like
         // the TS ChatRightPanel, not a modal: terminal input and
         // scroll stay live while it is open.
@@ -19042,6 +19063,128 @@ impl AppView {
         }
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /* --------------------- inline tab rename (#805) --------------------- */
+
+    /// `onRenameStart` — the tab label's double-click, the tab context
+    /// menu's "Rename…" and the ⋯ "Rename tab" row all land here
+    /// (TabStrip's `renamingTabId`/`renameDraft` state port).
+    fn start_tab_rename(
+        &mut self,
+        tab_id: &str,
+        machine: &str,
+        label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_rename = Some(TabRenameDraft {
+            tab_id: tab_id.to_string(),
+            machine: machine.to_string(),
+            draft: label.to_string(),
+        });
+        let fh = self.tab_rename_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// `onRenameCommit` — trimmed-empty cancels without an RPC (the
+    /// `RenameDialog.submit` contract); otherwise `tab.rename`.
+    fn commit_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.tab_rename.take() else {
+            return;
+        };
+        let label = d.draft.trim();
+        if !label.is_empty() {
+            self.bridge_rpc(
+                &d.machine,
+                "tab.rename",
+                serde_json::json!({ "tab_id": d.tab_id, "label": label }),
+            );
+        }
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// `onRenameCancel` — Escape / blur-equivalent discard.
+    fn cancel_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_rename = None;
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// The inline field's keys — Enter commits, Escape cancels,
+    /// Backspace pops, printable text appends (the same manual
+    /// editing convention as `handle_sidebar_search_key`).
+    fn handle_tab_rename_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "enter" => {
+                self.commit_tab_rename(window, cx);
+                return;
+            }
+            "escape" => {
+                self.cancel_tab_rename(window, cx);
+                return;
+            }
+            "backspace" => {
+                if let Some(d) = &mut self.tab_rename {
+                    d.draft.pop();
+                }
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control
+                        && !ks.modifiers.platform
+                        && !ks.modifiers.alt
+                    {
+                        if let Some(d) = &mut self.tab_rename {
+                            d.draft.push_str(c);
+                        }
+                    }
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// The rename field that replaces the tab pill's label —
+    /// `TabStrip.tsx`'s `w-24` bordered input.
+    fn render_tab_rename_field(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let draft = self
+            .tab_rename
+            .as_ref()
+            .map(|d| d.draft.clone())
+            .unwrap_or_default();
+        div()
+            .w(px(96.0))
+            .track_focus(&self.tab_rename_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_tab_rename_key(event, window, cx);
+            }))
+            .child(
+                Input::new("tab.rename")
+                    .value(draft)
+                    .focused(self.tab_rename_focus.is_focused(window))
+                    .render(p)
+                    .debug_selector(|| "tab.rename".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        let fh = view.tab_rename_focus.clone();
+                        window.focus(&fh);
+                        cx.notify();
+                    })),
+            )
     }
 
     /// The fixed header row under the brand band — search field
@@ -20127,6 +20270,7 @@ impl AppView {
         &self,
         p: &Palette,
         model: &ShellModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut main = div().flex_1().h_full().flex().flex_col().bg(p.background);
@@ -20364,7 +20508,7 @@ impl AppView {
 
         // Tab strip for the selected workspace's active tab list.
         if let Some(content) = &model.content {
-            main = main.child(self.render_tabstrip(p, content, cx));
+            main = main.child(self.render_tabstrip(p, content, window, cx));
         }
 
         // Canvas.
@@ -20375,6 +20519,7 @@ impl AppView {
         &self,
         p: &Palette,
         content: &crate::model::ContentModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut strip = div()
@@ -20430,7 +20575,33 @@ impl AppView {
             }))
             .render(p, false, false)
             .opacity(0.0)
+            .when(tab_selected, |s| s.opacity(1.0))
             .group_hover(group_name.clone(), |s| s.opacity(1.0));
+            // Inline rename (issue #805) — the TS `renamingTabId`
+            // swap: the pill's icon+label give way to the w-24 field.
+            let renaming = self.tab_rename.as_ref().is_some_and(|r| {
+                r.tab_id == tab.tab_id && r.machine == content_machine
+            });
+            let label_el: gpui::AnyElement = if renaming {
+                self.render_tab_rename_field(p, window, cx)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    // `AgentIdentityIcon agent={null} status size="sm"`
+                    // — the unified agent-work mark ahead of the label.
+                    .child(agent_identity::agent_identity_for_status(
+                        p,
+                        None,
+                        agent.as_deref(),
+                        agent_identity::AgentIconSize::Sm,
+                        SharedString::from(format!("tab.icon.{}", tab.tab_id)),
+                    ))
+                    .child(title.clone())
+                    .into_any_element()
+            };
             // Drag-reorder captures (issue #749) — cloned before the
             // pill chain moves `tab_id` into its click/context
             // closures.
@@ -20438,6 +20609,9 @@ impl AppView {
             let hover_tab = tab_id.clone();
             let drop_tab = tab_id.clone();
             let can_drop_tab = tab_id.clone();
+            let dbl_tab = tab_id.clone();
+            let dbl_machine = content_machine.clone();
+            let dbl_label = title.clone();
             let ghost_view = cx.entity().downgrade();
             let hover_view = cx.entity().downgrade();
             let drop_view = cx.entity().downgrade();
@@ -20479,15 +20653,7 @@ impl AppView {
                         })
                     },
                 )
-                .child(title)
-                .when_some(agent, |el, st| {
-                    el.child(
-                        Badge::new(SharedString::from(format!("tab.agent.{tab_id}")), st)
-                            .variant(badge_variant(status_tone(tab.agent_status.as_deref())))
-                            .size(ui_kit::primitives::BadgeSize::Sm)
-                            .render(p),
-                    )
-                })
+                .child(label_el)
                 .child(close_button)
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     // Issue #435: the TS tab pill pairs `tab.focus`
@@ -20509,11 +20675,32 @@ impl AppView {
                             cx,
                         );
                     }),
+                )
+                // `onDoubleClick → onRenameStart` — the label's
+                // double-click starts the inline rename; a second
+                // double-click inside the open field must not reset
+                // the draft, so an active rename on this tab wins.
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                        if ev.click_count == 2
+                            && !view
+                                .tab_rename
+                                .as_ref()
+                                .is_some_and(|r| r.tab_id == dbl_tab)
+                        {
+                            view.start_tab_rename(
+                                &dbl_tab, &dbl_machine, &dbl_label, win, cx,
+                            );
+                        }
+                    }),
                 );
             // Drag-reorder (issue #749) — the `TabStrip.tsx` drag
             // layer port: payload is the tab id, `can_drop` rejects
             // self-drops, the commit maps the hovered half to the
-            // pre-removal `insert_index` (`tab.move`).
+            // pre-removal `insert_index` (`tab.move`). TS gates
+            // `draggable` on the pill not being mid-rename.
+            if !renaming {
             pill = pill
                 .on_drag(
                     TabDrag {
@@ -20552,6 +20739,7 @@ impl AppView {
                     });
                 })
                 .drag_over::<TabDrag>(move |style, _drag, _window, _cx| style.bg(hover_bg));
+            }
             strip = strip.child(pill);
         }
         // Trailing "+" — the TS `HeaderIconButton` "New tab"
