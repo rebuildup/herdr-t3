@@ -955,6 +955,114 @@ impl TextgenStore {
 
 /* ------------------------- dialog view state --------------------------- */
 
+/// `TextGenSurface` modal state — machine plus the `git-context`
+/// preview form and the `generate` form. Capability truth lives in
+/// the view's `TextgenStore` (the TS surface reads `state.capability`
+/// — there is no separate surface probe).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextgenDialog {
+    pub machine: String,
+    pub git_context: TextgenGitContextForm,
+    pub generate: TextgenGenerateForm,
+}
+
+impl TextgenDialog {
+    pub fn new(machine: &str) -> Self {
+        Self {
+            machine: machine.to_string(),
+            git_context: TextgenGitContextForm::default(),
+            generate: TextgenGenerateForm {
+                provider: "auto".to_string(),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// The generate form renders its inputs only when the section is
+    /// supported, the mutation is allowed and tasks are advertised
+    /// (the TS `allowed === true && tasks.length > 0` branch). `cap`
+    /// is the store's capability document — `None` while loading or
+    /// when the plugin answered without a parseable doc.
+    fn generate_form_visible(&self, cap: Option<&TextgenCapability>) -> bool {
+        let Some(cap) = cap else {
+            return false;
+        };
+        supports(Some(Some(cap)), "generate") == Some(true)
+            && supports_mutation(Some(Some(cap)), "generate") == Some(true)
+            && !cap.tasks.is_empty()
+    }
+
+    /// `git-context` section renders only when the command is
+    /// advertised.
+    fn git_context_visible(&self, cap: Option<&TextgenCapability>) -> bool {
+        cap.map(|cap| supports(Some(Some(cap)), "git-context") == Some(true))
+            .unwrap_or(false)
+    }
+
+    /// Text fields in render order — the generate form's model input,
+    /// the effective task's `input_fields`, the git-task pane/root
+    /// pair, cwd and timeout, then the git-context pane/root pair.
+    pub fn text_fields(&self, cap: Option<&TextgenCapability>) -> Vec<TextgenField> {
+        let mut fields = Vec::new();
+        if self.generate_form_visible(cap) {
+            let cap = cap.expect("visible implies capability");
+            fields.push(TextgenField::GenerateModel);
+            if let Some(task) = self.generate.task(cap) {
+                for name in &task.input_fields {
+                    fields.push(TextgenField::GenerateInput(name.clone()));
+                }
+            }
+            if self.generate.is_git_task(cap) {
+                fields.push(TextgenField::GeneratePaneId);
+                fields.push(TextgenField::GenerateGitRoot);
+            }
+            fields.push(TextgenField::GenerateCwd);
+            fields.push(TextgenField::GenerateTimeout);
+        }
+        if self.git_context_visible(cap) {
+            fields.push(TextgenField::GitContextPaneId);
+            fields.push(TextgenField::GitContextGitRoot);
+        }
+        fields
+    }
+
+    /// Mutable slot for text field `idx` — `None` when out of range
+    /// (the `dialog_field_text` arm).
+    pub fn text_field_slot(
+        &mut self,
+        cap: Option<&TextgenCapability>,
+        idx: usize,
+    ) -> Option<&mut String> {
+        let field = self.text_fields(cap).get(idx)?.clone();
+        match field {
+            TextgenField::GenerateModel => Some(&mut self.generate.model),
+            TextgenField::GenerateInput(name) => {
+                Some(self.generate.fields.entry(name).or_default())
+            }
+            TextgenField::GeneratePaneId => Some(&mut self.generate.pane_id),
+            TextgenField::GenerateGitRoot => Some(&mut self.generate.git_root),
+            TextgenField::GenerateCwd => Some(&mut self.generate.cwd),
+            TextgenField::GenerateTimeout => Some(&mut self.generate.timeout_sec),
+            TextgenField::GitContextPaneId => Some(&mut self.git_context.pane_id),
+            TextgenField::GitContextGitRoot => Some(&mut self.git_context.git_root),
+        }
+    }
+}
+
+/// One addressable text field of the dialog — mirrors
+/// [`TextgenDialog::text_fields`] order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextgenField {
+    GenerateModel,
+    GenerateInput(String),
+    GeneratePaneId,
+    GenerateGitRoot,
+    GenerateCwd,
+    GenerateTimeout,
+    GitContextPaneId,
+    GitContextGitRoot,
+}
+
 /// The surface-level capability probe state — the TS `cap`
 /// `useState<TextgenCapability | null | undefined>`: `undefined`
 /// while probing, `null` on boundary/foreign-contract failure.
@@ -967,7 +1075,7 @@ pub enum TextgenCapabilityProbe {
 
 /// `GitContextSection` — the read-only `git-context` preview form and
 /// its latest report.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextgenGitContextForm {
     pub task: String,
     pub pane_id: String,
@@ -1049,7 +1157,7 @@ pub const LONG_INPUT_FIELDS: [&str; 7] = [
 /// model selects, per-task input fields, git-pane collection options,
 /// cwd/timeout/allow-expensive, confirm dialog, running state and the
 /// transient latest result.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextgenGenerateForm {
     pub task_kind: String,
     /// Raw per-field text keyed by input-field name.

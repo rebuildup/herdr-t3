@@ -2317,3 +2317,438 @@ fn artifacts_unavailable_plugin_shows_note_without_reads() {
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
 }
+
+/* ------------------------------ textgen ------------------------------- */
+
+/// Id of the most recent `plugin_call` frame for `command` on the
+/// textgen plugin.
+fn textgen_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.textgen")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn textgen_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+/// `args` + `stdin` + `timeout_ms` of the most recent textgen
+/// `plugin_call`.
+fn textgen_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> (Vec<String>, Option<String>, Option<u64>) {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.textgen")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        let args = f
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let stdin = f
+            .get("stdin")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string);
+        let timeout = f
+            .get("timeout_ms")
+            .and_then(serde_json::Value::as_u64);
+        (args, stdin, timeout)
+    })
+}
+
+fn open_textgen(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_textgen_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn textgen_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.textgen",
+            "name": "TextGen",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/textgen"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` check
+/// (contract prefix + `capability` command) and the tolerant
+/// `textgen_capability_from_doc` parse — mirrors the TS test fixture.
+fn textgen_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.textgen/v1",
+        "command": "capability",
+        "plugin": "rebuildup.textgen",
+        "version": "0.9.0",
+        "integrations": {
+            "git": {
+                "status": "resolved",
+                "plugin_id": "rebuildup.git",
+                "plugin_root": "/plugins/git",
+                "resolved_via": "config.gitPluginRoot",
+                "contract": "herdr-plugins.git/v1",
+                "git_tasks": ["branch_name", "commit_message", "pr_content"]
+            }
+        },
+        "tasks": [
+            {
+                "kind": "thread_title",
+                "description": "Short title summarizing a conversation/thread context.",
+                "paths": ["agent", "api"],
+                "input_fields": ["context", "instruction"],
+                "required_input": ["context"],
+                "output": "text",
+                "max_output_chars": 200,
+                "requires_opt_in": false
+            },
+            {
+                "kind": "review_guide",
+                "description": "Read-only multi-step review guide.",
+                "paths": ["agent"],
+                "input_fields": ["target", "instructions", "cwd"],
+                "required_input": ["target"],
+                "output": "text",
+                "max_output_chars": 20000,
+                "requires_opt_in": true,
+                "opt_in": "guards.expensiveTaskOptIn in config.json or --allow-expensive"
+            }
+        ],
+        "guards": {
+            "expensive_task_opt_in": false,
+            "quota_check": {
+                "enabled": true,
+                "max_used_percent": 95,
+                "provider": "rebuildup.usage quota (read-only, soft dependency)"
+            }
+        },
+        "providers": {
+            "agent": [
+                {
+                    "id": "agent:claude",
+                    "path": "agent",
+                    "kind": "claude",
+                    "enabled": true,
+                    "availability": "manifest",
+                    "model": "claude-sonnet-4",
+                    "cost_note": "uses the provider's own subscription/CLI credentials via herdr"
+                },
+                {
+                    "id": "agent:gemini",
+                    "path": "agent",
+                    "kind": "gemini",
+                    "enabled": true,
+                    "availability": "not_in_manifests",
+                    "warning": "not listed in server.agent_manifests"
+                }
+            ],
+            "api": [
+                {
+                    "id": "api:openai",
+                    "path": "api",
+                    "generator": "openai",
+                    "kind": "openai",
+                    "endpoint": "https://api.openai.com",
+                    "model": "gpt-4o-mini",
+                    "enabled": true,
+                    "credential_configured": true,
+                    "cost_note": "per-token API billing; opt-in only (ADR-0018)"
+                }
+            ],
+            "cli": {
+                "status": "unsupported",
+                "reason": "headless provider CLI subprocess rejected by ADR-0017"
+            }
+        },
+        "agent_manifests": "queried",
+        "config": {"defaultProvider": "agent:claude"},
+        "config_warnings": ["unknown config key ignored: foo"],
+        "commands": ["capability", "generate", "git-context", "watch-next-prompt", "config"],
+        "mutation_commands": ["generate"],
+        "generated_at": "2026-01-03T00:00:00.000Z"
+    })
+}
+
+fn textgen_git_context_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.textgen/v1",
+        "command": "git-context",
+        "ok": true,
+        "task": "branch_name",
+        "pane_id": "w1:p1",
+        "git_plugin": {
+            "plugin_id": "rebuildup.git",
+            "plugin_root": "/plugins/git",
+            "resolved_via": "sibling"
+        },
+        "repo_root": "/repo",
+        "branch": "feature/x",
+        "input": {"diff": "diff --git a/f b/f", "conventions": "AGENTS.md"},
+        "sources": ["git-v1:status", "git-v1:diff --staged", "file:AGENTS.md"],
+        "warnings": ["forge context unavailable"],
+        "generated_at": "2026-01-03T00:00:00.000Z"
+    })
+}
+
+fn textgen_generate_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.textgen/v1",
+        "command": "generate",
+        "ok": true,
+        "task": "thread_title",
+        "provider": "agent:claude",
+        "path": "agent",
+        "model": null,
+        "result": "Add textgen surface",
+        "elapsed_ms": 12345,
+        "warnings": ["agent_availability_unverified"],
+        "git_context": null,
+        "generated_at": "2026-01-03T00:00:00.000Z"
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability and return
+/// once the capability sections are on screen. Unlike artifacts there
+/// is no surface probe and no third refresh doc — the capability
+/// document IS the eager read.
+fn textgen_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_textgen(view, vcx);
+
+    let list_id = textgen_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, textgen_plugin_list_result());
+    redraw(vcx);
+
+    let cap_id = textgen_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, textgen_capability_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.textgen.task.thread_title")).is_some(),
+        "task row missing after ready"
+    );
+}
+
+#[test]
+fn textgen_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("textgen");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("textgen"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.textgen.panel")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.textgen.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn textgen_refresh_chain_readies_surface() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    textgen_ready(&view, vcx);
+
+    // `capability` — no args, no custom timeout like the TS read.
+    let (args, stdin, timeout) = textgen_request_args(&view, vcx, "capability");
+    assert!(args.is_empty());
+    assert!(stdin.is_none());
+    assert_eq!(timeout, None);
+
+    // Sections: task registry, providers, guards, git integration,
+    // git-context preview and config warnings all render.
+    assert!(vcx.debug_bounds(sel("dialog.textgen.task.review_guide")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.textgen.generate.task.row")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.textgen.gitctx.preview")).is_some());
+}
+
+#[test]
+fn textgen_unavailable_plugin_shows_note_without_reads() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_textgen(&view, vcx);
+
+    let list_id = textgen_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("textgen"));
+    });
+    // The refresh chain stops at plugin_list — no capability/
+    // git-context/generate reads.
+    let calls = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.textgen")
+            })
+            .count()
+    });
+    assert_eq!(calls, 0);
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn textgen_git_context_preview_issues_read() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    textgen_ready(&view, vcx);
+
+    // The pane field is the 6th text field (model, context,
+    // instruction, cwd, timeout, pane, root) — Tab to it and type.
+    for _ in 0..5 {
+        vcx.simulate_keystrokes("tab");
+        redraw(vcx);
+    }
+    vcx.simulate_input("w1:p1");
+    redraw(vcx);
+
+    scroll_selector(vcx, "dialog.textgen.scroll", 40);
+    redraw(vcx);
+    click_selector(vcx, "dialog.textgen.gitctx.preview");
+    redraw(vcx);
+
+    // `git-context --task <kind> --git-pane <pane>` — the first
+    // advertised git task, no --git-root when empty.
+    let (args, stdin, timeout) = textgen_request_args(&view, vcx, "git-context");
+    assert_eq!(
+        args,
+        vec![
+            "--task".to_string(),
+            "branch_name".to_string(),
+            "--git-pane".to_string(),
+            "w1:p1".to_string()
+        ]
+    );
+    assert!(stdin.is_none());
+    assert_eq!(timeout, None);
+
+    let ctx_id = textgen_request_id(&view, vcx, "git-context");
+    inject_dialog(&view, vcx, &ctx_id, textgen_git_context_result());
+    redraw(vcx);
+    assert!(vcx.debug_bounds(sel("dialog.textgen.gitctx.input")).is_some());
+}
+
+#[test]
+fn textgen_generate_confirms_and_reports() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    textgen_ready(&view, vcx);
+
+    // Fill the required `context` field (index 1 — model is 0) so
+    // `canGenerate` opens.
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("summarize this thread");
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.textgen.generate.submit");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.textgen.generate.confirm"))
+        .is_some());
+
+    // Enter submits the open confirm like its Generate button.
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+
+    // `generate --task thread_title` — input on stdin, 600 s timeout.
+    let (args, stdin, timeout) = textgen_request_args(&view, vcx, "generate");
+    assert_eq!(
+        args,
+        vec!["--task".to_string(), "thread_title".to_string()]
+    );
+    let stdin = stdin.expect("generate carries stdin");
+    let parsed: serde_json::Value = serde_json::from_str(&stdin).unwrap();
+    assert_eq!(
+        parsed.get("context").and_then(serde_json::Value::as_str),
+        Some("summarize this thread")
+    );
+    assert_eq!(timeout, Some(600_000));
+
+    let gen_id = textgen_request_id(&view, vcx, "generate");
+    inject_dialog(&view, vcx, &gen_id, textgen_generate_result());
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.textgen.result.body"))
+        .is_some());
+}
+
+#[test]
+fn textgen_generate_error_shows_classified_text() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    textgen_ready(&view, vcx);
+
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("ctx");
+    redraw(vcx);
+    click_selector(vcx, "dialog.textgen.generate.submit");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+
+    let gen_id = textgen_request_id(&view, vcx, "generate");
+    inject_dialog_err(&view, vcx, &gen_id, "task_not_opted_in", "task requires opt-in");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.textgen.generate.error"))
+        .is_some());
+}

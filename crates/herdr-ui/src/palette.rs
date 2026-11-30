@@ -211,6 +211,9 @@ pub enum PaletteCommand {
     /// `ArtifactsSurface` — the `panel-artifacts` surface rendered as
     /// a dialog (issue #716).
     OpenArtifacts,
+    /// `TextGenSurface` — the `panel-textgen` surface rendered as a
+    /// dialog (issue #716).
+    OpenTextgen,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -724,6 +727,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "artifacts registry files deliver verify gc register plugin",
             PaletteCommand::OpenArtifacts,
+        ));
+        // `panel-textgen` — same machine scope as conversations.
+        list.push(action(
+            "panel-textgen",
+            "TextGen",
+            PaletteGroup::Actions,
+            "textgen generate text git-context providers tasks plugin",
+            PaletteCommand::OpenTextgen,
         ));
     }
 

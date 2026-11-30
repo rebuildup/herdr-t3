@@ -67,6 +67,7 @@ use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
+use crate::textgen::{self, TextgenDialog, TextgenStore};
 use crate::usage::{self, UsageDialog, UsageStore};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
@@ -352,6 +353,8 @@ pub struct AppView {
     /// `rebuildup.artifacts` plugin dialog — refresh flow,
     /// report-error retention and capability TTLs live here.
     artifacts: ArtifactsStore,
+    /// truth lives in the view's `TextgenStore` (issue #716).
+    textgen: TextgenStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -672,6 +675,16 @@ enum DialogRequest {
         machine: String,
         command: String,
     },
+    /// Textgen refresh step 1: `plugin_list` discovery.
+    TextgenList { machine: String },
+    /// Textgen refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` readies the machine and ends the refresh.
+    TextgenCapability { machine: String },
+    /// Lazy `git-context` preview read.
+    TextgenGitContext { machine: String },
+    /// `generate` mutation — argv + stdin + computed timeout; the
+    /// response applies unconditionally like the TS promise.
+    TextgenGenerate { machine: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -789,6 +802,7 @@ impl AppView {
             usage: UsageStore::new(),
             handoffs: HandoffStore::new(),
             artifacts: ArtifactsStore::new(),
+            textgen: TextgenStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -3958,6 +3972,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_artifacts_dialog(&machine, window);
             }
+            PaletteCommand::OpenTextgen => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_textgen_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -4894,6 +4917,10 @@ impl AppView {
             self.artifacts.end_refresh(&machine);
             self.artifacts.end_capability_probe(&machine);
         }
+        if let Some(DialogState::Textgen(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.textgen.end_refresh(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -4985,6 +5012,19 @@ impl AppView {
                     _ => self.artifacts_refresh(cx),
                 }
             }
+            // The open generate confirm submits like its Generate
+            // button; otherwise Enter re-runs the textgen refresh.
+            DialogState::Textgen(_) => {
+                let confirm_open = matches!(
+                    &self.dialog,
+                    Some(DialogState::Textgen(d)) if d.generate.confirm_open
+                );
+                if confirm_open {
+                    self.textgen_generate_run(cx);
+                } else {
+                    self.textgen_refresh(cx);
+                }
+            }
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -5047,18 +5087,39 @@ impl AppView {
         timeout_ms: Option<u64>,
         request: DialogRequest,
     ) {
+        self.dialog_plugin_call_stdin(
+            machine,
+            plugin,
+            command,
+            args,
+            None,
+            timeout_ms,
+            request,
+        );
+    }
+
+    /// `plugin_call` frame carrying an optional stdin payload — the
+    /// textgen `generate` command ships its input document on stdin
+    /// (issue #716); every other dialog call passes `None` and keeps
+    /// the field off the wire.
+    fn dialog_plugin_call_stdin(
+        &mut self,
+        machine: &str,
+        plugin: &str,
+        command: &str,
+        args: Vec<String>,
+        stdin: Option<String>,
+        timeout_ms: Option<u64>,
+        request: DialogRequest,
+    ) {
         let id = self.next_dialog_id();
         match &mut self.data {
             DataSource::Live(bridge) => {
-                // Dialog plugin calls never carry a stdin payload — the
-                // parameter exists so the full `plugin_call` form set is
-                // reachable (issue #687); `None` keeps the field off the
-                // wire entirely.
-                let _ = bridge.plugin_call(machine, plugin, command, args, None, timeout_ms, &id);
+                let _ = bridge.plugin_call(machine, plugin, command, args, stdin, timeout_ms, &id);
             }
             // Fixture mounts record the same frame shape
             // `BridgeHost::plugin_call` emits so tests can assert the
-            // argv/timeout and answer via `inject_dialog_result`.
+            // argv/stdin/timeout and answer via `inject_dialog_result`.
             DataSource::Fixture(f) => {
                 let mut frame = serde_json::Map::new();
                 frame.insert("type".into(), serde_json::json!("plugin_call"));
@@ -5073,6 +5134,9 @@ impl AppView {
                             args.into_iter().map(serde_json::Value::String).collect(),
                         ),
                     );
+                }
+                if let Some(stdin) = stdin {
+                    frame.insert("stdin".into(), serde_json::Value::String(stdin));
                 }
                 if let Some(ms) = timeout_ms {
                     frame.insert("timeout_ms".into(), serde_json::json!(ms));
@@ -7371,6 +7435,18 @@ impl AppView {
                 command,
             } => {
                 self.handle_artifacts_row_mutation(machine, command, result, error_text);
+            }
+            DialogRequest::TextgenList { machine } => {
+                self.handle_textgen_list(machine, result, error_text);
+            }
+            DialogRequest::TextgenCapability { machine } => {
+                self.handle_textgen_capability(machine, result, error_text);
+            }
+            DialogRequest::TextgenGitContext { machine } => {
+                self.handle_textgen_git_context(machine, result, error_text);
+            }
+            DialogRequest::TextgenGenerate { machine } => {
+                self.handle_textgen_generate(machine, result, error_text);
             }
         }
     }
@@ -10019,6 +10095,462 @@ impl AppView {
         }
     }
 
+    /* ----------------- textgen surface wiring (#716) ------------------- */
+
+    fn textgen_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshTextgen` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_textgen_refresh(&mut self, machine: &str) {
+        let now = self.textgen_now_ms();
+        if !self.textgen.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            Value::Null,
+            DialogRequest::TextgenList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2 (`capabilityOk`
+    /// gates `ready`; the result is NOT written to the surface probe
+    /// cache — the TS keeps the two paths separate).
+    fn issue_textgen_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            textgen::TEXTGEN_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::TextgenCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `git-context` preview — argv from the current form options.
+    fn issue_textgen_git_context(&mut self, machine: &str) {
+        let args = match &self.dialog {
+            Some(DialogState::Textgen(d)) if d.machine == machine => {
+                match self.textgen.state(&d.machine).and_then(|s| s.capability.as_ref()) {
+                    Some(cap) => textgen::textgen_git_context_args(&d.git_context.options(cap)),
+                    None => return,
+                }
+            }
+            _ => return,
+        };
+        self.dialog_plugin_call(
+            machine,
+            textgen::TEXTGEN_PLUGIN_ID,
+            "git-context",
+            args,
+            None,
+            DialogRequest::TextgenGitContext {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `generate` mutation — argv + stdin input document + computed
+    /// timeout (`GENERATE_TIMEOUT_MS` base + user timeout + 90 s
+    /// overhead, capped). The result applies unconditionally like the
+    /// TS promise (arrival order wins).
+    fn issue_textgen_generate(&mut self, machine: &str) {
+        let (args, stdin, timeout_ms) = match &self.dialog {
+            Some(DialogState::Textgen(d)) if d.machine == machine => {
+                let Some(cap) = self.textgen.state(&d.machine).and_then(|s| s.capability.as_ref())
+                else {
+                    return;
+                };
+                let Some(options) = d.generate.options(cap) else {
+                    return;
+                };
+                let Some(stdin) = d.generate.stdin_payload(cap) else {
+                    return;
+                };
+                (
+                    textgen::textgen_generate_args(&options),
+                    Some(stdin),
+                    Some(textgen::textgen_generate_timeout_ms(options.timeout_ms)),
+                )
+            }
+            _ => return,
+        };
+        self.dialog_plugin_call_stdin(
+            machine,
+            textgen::TEXTGEN_PLUGIN_ID,
+            "generate",
+            args,
+            stdin,
+            timeout_ms,
+            DialogRequest::TextgenGenerate {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Open the textgen surface — the `TextGenSurface` modal. The open
+    /// kicks the `plugin_list → capability` refresh the TS mount
+    /// effect runs.
+    pub fn open_textgen_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Textgen(TextgenDialog::new(machine)), window);
+        self.issue_textgen_refresh(machine);
+    }
+
+    /// Per-render sync — the dialog-open window throttle (same rule
+    /// as `sync_artifacts`).
+    fn sync_textgen(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.textgen.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Textgen(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.textgen_now_ms();
+        if self.textgen.refresh_due(&machine, now) {
+            self.issue_textgen_refresh(&machine);
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh flow
+    /// (the store dedups an in-flight one).
+    pub fn textgen_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Textgen(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_textgen_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Select/toggle picks — task/provider selects and the
+    /// allow-expensive switch reduced to one enum.
+    fn textgen_pick(&mut self, pick: TextgenPick, cx: &mut Context<Self>) {
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            match pick {
+                TextgenPick::GenerateTask(v) => d.generate.task_kind = v,
+                TextgenPick::GenerateProvider(v) => d.generate.provider = v,
+                TextgenPick::GenerateAllowExpensive => {
+                    d.generate.allow_expensive = !d.generate.allow_expensive
+                }
+                TextgenPick::GitContextTask(v) => d.git_context.task = v,
+            }
+        }
+        cx.notify();
+    }
+
+    /// `GitContextSection.runPreview` — guard (`can_preview`: pane id
+    /// required, not already loading, `git-context` supported), mark
+    /// loading and issue the read.
+    fn textgen_git_context_preview(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        let mut machine = String::new();
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            let can = self
+                .textgen
+                .state(&d.machine)
+                .and_then(|s| s.capability.as_ref())
+                .map(|cap| d.git_context.can_preview(cap))
+                .unwrap_or(false);
+            if can {
+                d.git_context.loading = true;
+                d.git_context.error = None;
+                machine = d.machine.clone();
+                issue = true;
+            }
+        }
+        if issue {
+            self.issue_textgen_git_context(&machine);
+        }
+        cx.notify();
+    }
+
+    /// `GenerateSection` Generate button — opens the confirm dialog
+    /// (`canGenerate` guard like the TS `disabled`).
+    fn textgen_generate_open_confirm(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            let can = self
+                .textgen
+                .state(&d.machine)
+                .and_then(|s| s.capability.as_ref())
+                .map(|cap| d.generate.can_generate(cap))
+                .unwrap_or(false);
+            if can {
+                d.generate.confirm_open = true;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Confirm dialog Cancel — closes without running.
+    fn textgen_generate_cancel(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            d.generate.confirm_open = false;
+        }
+        cx.notify();
+    }
+
+    /// Confirm dialog Generate — `runGenerate`: guard on
+    /// `can_generate` (the TS button's `disabled`), mark running and
+    /// issue the mutation.
+    fn textgen_generate_run(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        let mut machine = String::new();
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            let can = self
+                .textgen
+                .state(&d.machine)
+                .and_then(|s| s.capability.as_ref())
+                .map(|cap| d.generate.can_generate(cap))
+                .unwrap_or(false);
+            if can && !d.generate.running {
+                d.generate.running = true;
+                d.generate.error = None;
+                machine = d.machine.clone();
+                issue = true;
+            }
+        }
+        if issue {
+            self.issue_textgen_generate(&machine);
+        }
+        cx.notify();
+    }
+
+    /// `copyInput`/`copyResult` — clipboard writes; failures are
+    /// silent like the TS `.catch(() => {})`.
+    fn textgen_copy(&mut self, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        cx.notify();
+    }
+
+    /* ----------------- textgen rpc_result handlers (#716) -------------- */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` + inflight release.
+    fn textgen_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = textgen::classify_textgen_error(code, detail);
+        self.textgen
+            .apply_refresh_failed(machine, classified.reason, classified.detail);
+        self.textgen.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires.
+    fn handle_textgen_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Textgen(_))) {
+            self.textgen.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.textgen_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.textgen.apply_refresh_failed(
+                &machine,
+                textgen::TextgenUnavailableReason::Error,
+                "plugin_list returned an unrecognized document".to_string(),
+            );
+            self.textgen.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == textgen::TEXTGEN_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.textgen.apply_unavailable(
+                &machine,
+                textgen::TextgenUnavailableReason::NotInstalled,
+                None,
+            );
+            self.textgen.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.textgen.apply_unavailable(
+                &machine,
+                textgen::TextgenUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.textgen.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.textgen.apply_unavailable(
+                &machine,
+                textgen::TextgenUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.textgen.end_refresh(&machine);
+            return;
+        }
+        self.issue_textgen_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` gates
+    /// `ready` (contract miss → `incompatible` with the contract
+    /// string verbatim); the tolerant parser's `Option` feeds
+    /// `apply_ready` (`parsed ?? previous.capability` parity).
+    fn handle_textgen_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Textgen(_))) {
+            self.textgen.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = textgen::capability_ok(&doc) {
+                let parsed = textgen::textgen_capability_from_doc(&doc);
+                self.textgen.apply_ready(&machine, contract, version, parsed);
+                self.textgen.end_refresh(&machine);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.textgen.apply_unavailable(
+                &machine,
+                textgen::TextgenUnavailableReason::Incompatible,
+                detail,
+            );
+            self.textgen.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.textgen_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// `git-context` result — success stores the parsed report;
+    /// failure (or an unrecognized document — the TS `badOutput`
+    /// throw) stores the `errorText` phrasing. Either way loading
+    /// clears.
+    fn handle_textgen_git_context(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Textgen(_))) {
+            return;
+        }
+        let outcome = if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match textgen::textgen_git_context_from_doc(&doc) {
+                Some(report) => Ok(report),
+                None => {
+                    let classified = textgen::classify_textgen_error(
+                        "plugin_bad_output",
+                        "textgen plugin returned an unrecognized git-context document",
+                    );
+                    Err(textgen::error_text(&classified, None))
+                }
+            }
+        } else {
+            let _ = error_text;
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = textgen::classify_textgen_error(&code, &detail);
+            Err(textgen::error_text(
+                &classified,
+                textgen::error_hint(fields.as_ref()).as_deref(),
+            ))
+        };
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            if d.machine != machine {
+                return;
+            }
+            match outcome {
+                Ok(report) => {
+                    d.git_context.report = Some(report);
+                    d.git_context.error = None;
+                }
+                Err(e) => d.git_context.error = Some(e),
+            }
+            d.git_context.loading = false;
+        }
+    }
+
+    /// `generate` result — success stores the parsed report and closes
+    /// the confirm; failure stores the `errorText` phrasing and closes
+    /// the confirm; `running` clears either way (the TS `.finally`).
+    fn handle_textgen_generate(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Textgen(_))) {
+            return;
+        }
+        let outcome = if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match textgen::textgen_generate_from_doc(&doc) {
+                Some(report) => Ok(report),
+                None => {
+                    let classified = textgen::classify_textgen_error(
+                        "plugin_bad_output",
+                        "textgen plugin returned an unrecognized generate document",
+                    );
+                    Err(textgen::error_text(&classified, None))
+                }
+            }
+        } else {
+            let _ = error_text;
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = textgen::classify_textgen_error(&code, &detail);
+            Err(textgen::error_text(
+                &classified,
+                textgen::error_hint(fields.as_ref()).as_deref(),
+            ))
+        };
+        if let Some(DialogState::Textgen(d)) = &mut self.dialog {
+            if d.machine != machine {
+                return;
+            }
+            match outcome {
+                Ok(report) => {
+                    d.generate.report = Some(report);
+                    d.generate.error = None;
+                }
+                Err(e) => d.generate.error = Some(e),
+            }
+            d.generate.confirm_open = false;
+            d.generate.running = false;
+        }
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -10450,6 +10982,13 @@ impl AppView {
             // Pane filter + search query/since/until, then each open
             // mutation form's inputs in render order.
             Some(DialogState::Artifacts(d)) => artifacts_field_count(d),
+            // The generate/git-context forms' text inputs in render
+            // order (`TextgenDialog::text_fields` against the store's
+            // capability document).
+            Some(DialogState::Textgen(d)) => {
+                let cap = self.textgen.state(&d.machine).and_then(|s| s.capability.as_ref());
+                d.text_fields(cap).len()
+            }
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -10502,6 +11041,10 @@ impl AppView {
             },
             Some(DialogState::Handoffs(d)) => handoffs_mutation_field_slot(d, idx),
             Some(DialogState::Artifacts(d)) => artifacts_field_slot(d, idx),
+            Some(DialogState::Textgen(d)) => {
+                let cap = self.textgen.state(&d.machine).and_then(|s| s.capability.as_ref());
+                d.text_field_slot(cap, idx)
+            }
             Some(DialogState::PaneCopy(d)) => match idx {
                 0 => Some(&mut d.start_pattern),
                 1 => Some(&mut d.end_pattern),
@@ -10926,6 +11469,23 @@ fn artifacts_field_slot<'a>(
     None
 }
 
+/* ------------------ textgen dialog fields (#716) ----------------------- */
+
+/// Click payload for the textgen selects/toggles — the TS `Select`
+/// `onValueChange` and `Switch` `onCheckedChange` callbacks reduced
+/// to one enum.
+#[derive(Debug, Clone)]
+enum TextgenPick {
+    /// Generate form task select.
+    GenerateTask(String),
+    /// Generate form provider select (`"auto"` or a provider id).
+    GenerateProvider(String),
+    /// Generate form `allow_expensive` switch.
+    GenerateAllowExpensive,
+    /// Git-context preview task select.
+    GitContextTask(String),
+}
+
 /* -------------------------------- render -------------------------------- */
 
 impl Render for AppView {
@@ -10967,6 +11527,8 @@ impl Render for AppView {
         self.sync_handoffs();
         // Artifacts surface refresh + debounced registry sync (#716).
         self.sync_artifacts();
+        // Textgen surface refresh + probe sync (#716).
+        self.sync_textgen();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -15770,6 +16332,23 @@ impl AppView {
                     "Artifacts".to_string(),
                     Some(
                         "Artifact registry from the rebuildup.artifacts plugin — references to generated files with kind validation, integrity verify, deliver and gc. Mutations are offered per host capability behind confirmation dialogs; payloads are never rendered inline."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
+                )
+            }
+            DialogState::Textgen(d) => {
+                let body = self.textgen_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.textgen", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "textgen",
+                    "TextGen".to_string(),
+                    Some(
+                        "Text generation from the rebuildup.textgen plugin — task registry, provider matrix, guards and git context. generate runs on demand behind confirmation; results are shown once and never retained."
                             .to_string(),
                     ),
                     body,
@@ -25281,6 +25860,1515 @@ impl AppView {
         }
         if let Some(section) = self.artifacts_row_mutation_section(d, p, cx) {
             body = body.child(section);
+        }
+        body.into_any_element()
+    }
+
+    /* ------------------- textgen surface render (#716) ----------------- */
+
+    /// `StatusBadge` analogue — same shape as `artifacts_badge`.
+    fn textgen_badge(
+        &self,
+        id: String,
+        label: String,
+        variant_name: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let variant = match variant_name {
+            "success" | "ok" => BadgeVariant::Success,
+            "warning" => BadgeVariant::Warning,
+            "error" => BadgeVariant::Error,
+            "info" => BadgeVariant::Info,
+            _ => BadgeVariant::Secondary,
+        };
+        Badge::new(SharedString::from(id), label)
+            .variant(variant)
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// Option-button row for the textgen selects/switch — the TS
+    /// `Select`/`Switch` equivalent used across the surface (generate
+    /// task/provider, allow-expensive, git-context task).
+    /// `options` is `(value, label, active)`; `make_pick` maps a value
+    /// to the click payload.
+    fn textgen_option_row(
+        &self,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> TextgenPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let row_id = format!("{id_prefix}.row");
+        let sel = row_id.clone();
+        let mut row = div()
+            .id(SharedString::from(row_id))
+            .debug_selector(move || sel.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        for (value, label, active) in options {
+            let oid = format!("{id_prefix}.{value}");
+            let pick = make_pick(value);
+            row = row.child(
+                Button::new(SharedString::from(oid.clone()), label)
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(oid))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.textgen_pick(pick.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// Field index lookup — `TextgenField` position in
+    /// `text_fields()` order (the `dialog_field_row` index).
+    fn textgen_field_index(
+        d: &textgen::TextgenDialog,
+        cap: Option<&textgen::TextgenCapability>,
+        field: &textgen::TextgenField,
+    ) -> usize {
+        d.text_fields(cap)
+            .iter()
+            .position(|f| f == field)
+            .unwrap_or(0)
+    }
+
+    /// `formatTime` — ISO timestamp to locale string; unparseable
+    /// input renders verbatim, `None` renders `—`.
+    fn textgen_format_time(iso: Option<&str>) -> String {
+        let Some(iso) = iso else {
+            return "—".to_string();
+        };
+        // The Rust port keeps the ISO text — the TS `toLocaleString`
+        // has no stable equivalent here; verbatim is honest.
+        iso.to_string()
+    }
+
+    /// `availabilityStatus` — the provider availability badge variant.
+    fn textgen_availability_variant(availability: Option<&str>) -> &'static str {
+        match availability {
+            Some("manifest") => "ok",
+            Some("not_in_manifests") => "warning",
+            Some("unverified") => "info",
+            _ => "neutral",
+        }
+    }
+
+    /// `TaskRow` — one task-registry card.
+    fn textgen_task_row(
+        &self,
+        task: &textgen::TextgenTask,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let task_sel = format!("dialog.textgen.task.{}", task.kind);
+        let mut row = div()
+            .id(SharedString::from(task_sel.clone()))
+            .debug_selector(move || task_sel.clone())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(task.kind.clone()),
+                    )
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(
+                                task.description
+                                    .clone()
+                                    .unwrap_or_else(|| task.kind.clone()),
+                            ),
+                    )
+                    .when(task.requires_opt_in, |el| {
+                        el.child(self.textgen_badge(
+                            format!("dialog.textgen.task.{}.optin", task.kind),
+                            "opt-in".to_string(),
+                            "warning",
+                            p,
+                        ))
+                    }),
+            );
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(12.0))
+            .gap_y(px(2.0))
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground);
+        if !task.paths.is_empty() {
+            let mut paths = div().flex().items_center().gap(px(4.0));
+            for path in &task.paths {
+                paths = paths.child(
+                    div()
+                        .font_family("monospace")
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child(path.clone()),
+                );
+            }
+            meta = meta.child(paths);
+        }
+        if let Some(output) = &task.output {
+            let mut label = format!("output: {output}");
+            if let Some(max) = task.max_output_chars {
+                label.push_str(&format!(" (≤{max} chars)"));
+            }
+            meta = meta.child(div().child(label));
+        }
+        if !task.required_input.is_empty() {
+            meta = meta.child(
+                div()
+                    .min_w(px(0.0))
+                    .child(format!("requires: {}", task.required_input.join(", "))),
+            );
+        } else {
+            meta = meta.child(
+                div()
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child("no required input"),
+            );
+        }
+        row = row.child(meta);
+        if !task.input_fields.is_empty() {
+            row = row.child(
+                div()
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(format!("input fields: {}", task.input_fields.join(", "))),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `TasksSection` — the task registry.
+    fn textgen_tasks_section(
+        &self,
+        cap: &textgen::TextgenCapability,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.handoffs_heading("Task registry", p));
+        if cap.tasks.is_empty() {
+            section = section.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("no tasks advertised by this plugin build"),
+            );
+        } else {
+            let mut list = div().flex().flex_col().gap(px(4.0));
+            for task in &cap.tasks {
+                list = list.child(self.textgen_task_row(task, p));
+            }
+            section = section.child(list);
+        }
+        section.into_any_element()
+    }
+
+    /// `ProvidersSection` — agent/api provider matrix + cli path.
+    fn textgen_providers_section(
+        &self,
+        cap: &textgen::TextgenCapability,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.handoffs_heading("Providers", p));
+        let mut list = div().flex().flex_col().gap(px(4.0));
+        for provider in &cap.agent_providers {
+            let mut row = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .px(px(8.0))
+                .py(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground)
+                                .child("agent"),
+                        )
+                        .child(
+                            div()
+                                .min_w(px(0.0))
+                                .flex_1()
+                                .truncate()
+                                .font_family("monospace")
+                                .text_size(px(10.0))
+                                .child(provider.id.clone()),
+                        )
+                        .when(!provider.enabled, |el| {
+                            el.child(self.textgen_badge(
+                                format!("dialog.textgen.agent.{}.disabled", provider.id),
+                                "disabled".to_string(),
+                                "neutral",
+                                p,
+                            ))
+                        })
+                        .child(self.textgen_badge(
+                            format!("dialog.textgen.agent.{}.avail", provider.id),
+                            provider.availability.clone().unwrap_or_else(|| "unknown".to_string()),
+                            Self::textgen_availability_variant(provider.availability.as_deref()),
+                            p,
+                        )),
+                );
+            let mut meta = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .gap_y(px(2.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground);
+            if let Some(kind) = &provider.kind {
+                meta = meta.child(div().child(format!("kind {kind}")));
+            }
+            if let Some(model) = &provider.model {
+                meta = meta.child(
+                    div()
+                        .min_w(px(0.0))
+                        .child(format!("model {model}")),
+                );
+            }
+            if let Some(cost) = &provider.cost_note {
+                meta = meta.child(
+                    div()
+                        .min_w(px(0.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(cost.clone()),
+                );
+            }
+            row = row.child(meta);
+            if let Some(warning) = &provider.warning {
+                row = row.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.warning)
+                        .child(format!("warning: {warning}")),
+                );
+            }
+            list = list.child(row);
+        }
+        for provider in &cap.api_providers {
+            let mut row = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .px(px(8.0))
+                .py(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground)
+                                .child("api"),
+                        )
+                        .child(
+                            div()
+                                .min_w(px(0.0))
+                                .flex_1()
+                                .truncate()
+                                .font_family("monospace")
+                                .text_size(px(10.0))
+                                .child(provider.id.clone()),
+                        )
+                        .when(!provider.enabled, |el| {
+                            el.child(self.textgen_badge(
+                                format!("dialog.textgen.api.{}.disabled", provider.id),
+                                "disabled".to_string(),
+                                "neutral",
+                                p,
+                            ))
+                        })
+                        .child(self.textgen_badge(
+                            format!("dialog.textgen.api.{}.cred", provider.id),
+                            if provider.credential_configured {
+                                "credential ok".to_string()
+                            } else {
+                                "no credential".to_string()
+                            },
+                            if provider.credential_configured {
+                                "ok"
+                            } else {
+                                "warning"
+                            },
+                            p,
+                        )),
+                );
+            let mut meta = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .gap_y(px(2.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground);
+            if let Some(kind) = &provider.kind {
+                meta = meta.child(div().child(format!("kind {kind}")));
+            }
+            if let Some(endpoint) = &provider.endpoint {
+                meta = meta.child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .font_family("monospace")
+                        .child(endpoint.clone()),
+                );
+            }
+            if let Some(model) = &provider.model {
+                meta = meta.child(div().child(format!("model {model}")));
+            }
+            if let Some(cost) = &provider.cost_note {
+                meta = meta.child(
+                    div()
+                        .min_w(px(0.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(cost.clone()),
+                );
+            }
+            row = row.child(meta);
+            list = list.child(row);
+        }
+        if let Some(cli) = &cap.cli_provider {
+            list = list.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "cli path: {}{}",
+                        cli.status.clone().unwrap_or_else(|| "unsupported".to_string()),
+                        cli.reason
+                            .as_ref()
+                            .map(|r| format!(" — {r}"))
+                            .unwrap_or_default(),
+                    )),
+            );
+        }
+        if cap.agent_providers.is_empty()
+            && cap.api_providers.is_empty()
+            && cap.cli_provider.is_none()
+        {
+            list = list.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("no providers advertised"),
+            );
+        }
+        section = section.child(list);
+        section.into_any_element()
+    }
+
+    /// `GuardsSection` — guards badges row.
+    fn textgen_guards_section(
+        &self,
+        cap: &textgen::TextgenCapability,
+        p: &Palette,
+    ) -> Option<gpui::AnyElement> {
+        let guards = cap.guards.as_ref()?;
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground)
+            .child(self.textgen_badge(
+                "dialog.textgen.guards.expensive".to_string(),
+                format!(
+                    "expensiveTaskOptIn {}",
+                    if guards.expensive_task_opt_in { "on" } else { "off" }
+                ),
+                if guards.expensive_task_opt_in { "warning" } else { "neutral" },
+                p,
+            ))
+            .child(self.textgen_badge(
+                "dialog.textgen.guards.quota".to_string(),
+                format!(
+                    "quota check {}",
+                    if guards.quota_enabled { "enabled" } else { "disabled" }
+                ),
+                if guards.quota_enabled { "info" } else { "neutral" },
+                p,
+            ));
+        if guards.quota_enabled {
+            if let Some(max) = guards.quota_max_used_percent {
+                row = row.child(
+                    div()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("blocks at ≥{max}% used")),
+                );
+            }
+            if let Some(provider) = &guards.quota_provider {
+                row = row.child(
+                    div()
+                        .min_w(px(0.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("via {provider}")),
+                );
+            }
+        }
+        if let Some(manifests) = &cap.agent_manifests {
+            row = row.child(
+                div()
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(format!("agent manifests: {manifests}")),
+            );
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.handoffs_heading("Guards", p))
+                .child(row)
+                .into_any_element(),
+        )
+    }
+
+    /// `GitIntegrationSection` — git/forge context status card.
+    fn textgen_git_integration_section(
+        &self,
+        cap: &textgen::TextgenCapability,
+        p: &Palette,
+    ) -> Option<gpui::AnyElement> {
+        let git = cap.git_integration.as_ref()?;
+        let resolved = git.status.as_deref() == Some("resolved");
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(self.textgen_badge(
+                        "dialog.textgen.git.status".to_string(),
+                        git.status.clone().unwrap_or_else(|| "unknown".to_string()),
+                        if resolved { "ok" } else { "warning" },
+                        p,
+                    ))
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .truncate()
+                            .font_family("monospace")
+                            .text_size(px(10.0))
+                            .child(
+                                git.plugin_id
+                                    .clone()
+                                    .unwrap_or_else(|| "rebuildup.git".to_string()),
+                            ),
+                    ),
+            );
+        if resolved {
+            let mut meta = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .gap_y(px(2.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground);
+            if let Some(root) = &git.plugin_root {
+                meta = meta.child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .font_family("monospace")
+                        .child(root.clone()),
+                );
+            }
+            if let Some(via) = &git.resolved_via {
+                meta = meta.child(div().child(format!("via {via}")));
+            }
+            if !git.git_tasks.is_empty() {
+                meta = meta.child(div().child(format!("tasks: {}", git.git_tasks.join(", "))));
+            }
+            card = card.child(meta);
+        } else {
+            card = card.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "git context unavailable{}; git tasks fall back to manual input",
+                        git.error
+                            .as_ref()
+                            .map(|e| format!(" — {e}"))
+                            .unwrap_or_default(),
+                    )),
+            );
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.handoffs_heading("Git / forge context", p))
+                .child(card)
+                .into_any_element(),
+        )
+    }
+
+    /// `GenerateResultBody` — the contract's output shapes: string →
+    /// pre, array → ordered list, `{title, body}` record → title+body,
+    /// anything else → pretty JSON pre.
+    fn textgen_result_box(
+        &self,
+        content: impl IntoElement,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let sel = "dialog.textgen.result.body".to_string();
+        div()
+            .id(SharedString::from(sel.clone()))
+            .debug_selector(move || sel.clone())
+            .max_h(px(384.0))
+            .overflow_y_scroll()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .bg(p.muted.opacity(0.4))
+            .p(px(8.0))
+            .font_family("monospace")
+            .text_size(px(10.0))
+            .child(content)
+            .into_any_element()
+    }
+
+    fn textgen_generate_result_body(
+        &self,
+        report: &textgen::TextgenGenerateResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let result = &report.result;
+        if let Some(text) = result.as_str() {
+            return self.textgen_result_box(div().child(text.to_string()), p);
+        }
+        if let Some(items) = result.as_array() {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .pl(px(24.0));
+            for item in items {
+                let label = item
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| serde_json::to_string_pretty(item).unwrap_or_default());
+                list = list.child(div().child(label));
+            }
+            return self.textgen_result_box(list, p);
+        }
+        if let Some(obj) = result.as_object() {
+            if let Some(title) = obj.get("title").and_then(Value::as_str) {
+                let body = obj
+                    .get("body")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                return self.textgen_result_box(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child(title.to_string()),
+                        )
+                        .child(div().child(body.to_string())),
+                    p,
+                );
+            }
+        }
+        self.textgen_result_box(
+            div().child(serde_json::to_string_pretty(result).unwrap_or_default()),
+            p,
+        )
+    }
+
+    /// `GenerateSection` — the `generate` mutation form: selects,
+    /// per-task input fields, git-pane options, cwd/timeout/
+    /// allow-expensive, confirm panel, running state and the
+    /// transient latest result.
+    fn textgen_generate_section(
+        &self,
+        d: &textgen::TextgenDialog,
+        cap: &textgen::TextgenCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let supported = textgen::supports(Some(Some(cap)), "generate") == Some(true);
+        if !supported {
+            return div().into_any_element();
+        }
+        let allowed = textgen::supports_mutation(Some(Some(cap)), "generate");
+        let form = &d.generate;
+        // Form-derived values shared by the form box, the result card
+        // meta and the confirm copy — pure functions of `cap`+`form`.
+        let task = form.task(cap);
+        let effective_kind = form.effective_task_kind(cap);
+        let is_git_task = form.is_git_task(cap);
+        let git_pane_active = form.git_pane_active(cap);
+        let required_missing = task
+            .map(|t| form.required_missing(t))
+            .unwrap_or_default();
+        let can_generate = form.can_generate(cap);
+        let field_idx = |f: &textgen::TextgenField| {
+            Self::textgen_field_index(d, Some(cap), f)
+        };
+
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0));
+        // Header row — title + mutation badge.
+        section = section.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(self.handoffs_heading("Generate", p))
+                .child(match allowed {
+                    Some(true) => self.textgen_badge(
+                        "dialog.textgen.generate.badge".to_string(),
+                        "mutation".to_string(),
+                        "warning",
+                        p,
+                    ),
+                    _ => self.textgen_badge(
+                        "dialog.textgen.generate.badge".to_string(),
+                        "gated off".to_string(),
+                        "neutral",
+                        p,
+                    ),
+                }),
+        );
+        section = section.child(
+            div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child(
+                    "runs the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and not retained by the plugin; copy it before generating again.",
+                ),
+        );
+
+        if allowed != Some(true) {
+            section = section.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(if allowed.is_none() {
+                        "checking mutation support…".to_string()
+                    } else {
+                        "generate is not in this host's mutation_commands (or not allowlisted client-side)".to_string()
+                    }),
+            );
+        } else if cap.tasks.is_empty() {
+            section = section.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("no tasks advertised"),
+            );
+        } else {
+            // Form box.
+            let mut box_el = div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .p(px(8.0));
+
+            // Task + provider + model row.
+            let mut selects = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0));
+            let task_opts: Vec<(String, String, bool)> = cap
+                .tasks
+                .iter()
+                .map(|t| (t.kind.clone(), t.kind.clone(), t.kind == effective_kind))
+                .collect();
+            selects = selects.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child("task"),
+                    )
+                    .child(self.textgen_option_row(
+                        "dialog.textgen.generate.task",
+                        task_opts,
+                        |v| TextgenPick::GenerateTask(v),
+                        p,
+                        cx,
+                    )),
+            );
+            let provider_opts: Vec<(String, String, bool)> =
+                textgen::TextgenGenerateForm::provider_options(cap)
+                    .into_iter()
+                    .map(|(v, l)| {
+                        let active = form.provider == v;
+                        (v, l, active)
+                    })
+                    .collect();
+            selects = selects.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child("provider"),
+                    )
+                    .child(self.textgen_option_row(
+                        "dialog.textgen.generate.provider",
+                        provider_opts,
+                        |v| TextgenPick::GenerateProvider(v),
+                        p,
+                        cx,
+                    )),
+            );
+            selects = selects.child(self.dialog_field_row(
+                p,
+                "dialog.textgen.generate.model",
+                "model",
+                &form.model,
+                field_idx(&textgen::TextgenField::GenerateModel),
+                "model (optional)",
+            ));
+            box_el = box_el.child(selects);
+
+            // Per-task input fields.
+            if let Some(task) = task {
+                if !task.input_fields.is_empty() {
+                    let mut grid = div().flex().flex_col().gap(px(6.0));
+                    for name in &task.input_fields {
+                        let required = task.required_input.contains(name);
+                        let label = if required {
+                            format!("{name} *")
+                        } else {
+                            name.clone()
+                        };
+                        let value = form.fields.get(name).cloned().unwrap_or_default();
+                        let idx = field_idx(&textgen::TextgenField::GenerateInput(name.clone()));
+                        let placeholder = if *name == "candidates" {
+                            "1–5".to_string()
+                        } else {
+                            name.clone()
+                        };
+                        // LONG_INPUT_FIELDS would be a textarea in TS;
+                        // the dialog field row is the single-line
+                        // primitive every surface shares.
+                        grid = grid.child(self.dialog_field_row(
+                            p,
+                            &format!("dialog.textgen.generate.field.{name}"),
+                            &label,
+                            &value,
+                            idx,
+                            &placeholder,
+                        ));
+                    }
+                    box_el = box_el.child(grid);
+                }
+            }
+
+            // Git-pane collection options.
+            if is_git_task {
+                let mut git_row = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.0));
+                git_row = git_row.child(self.dialog_field_row(
+                    p,
+                    "dialog.textgen.generate.pane",
+                    "git pane",
+                    &form.pane_id,
+                    field_idx(&textgen::TextgenField::GeneratePaneId),
+                    "git pane id (optional — collects diff/commits via rebuildup.git)",
+                ));
+                git_row = git_row.child(self.dialog_field_row(
+                    p,
+                    "dialog.textgen.generate.git_root",
+                    "git root",
+                    &form.git_root,
+                    field_idx(&textgen::TextgenField::GenerateGitRoot),
+                    "git plugin root (optional)",
+                ));
+                box_el = box_el.child(git_row);
+            }
+
+            // cwd / timeout / allow-expensive / Generate button.
+            let mut bottom = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0));
+            bottom = bottom.child(self.dialog_field_row(
+                p,
+                "dialog.textgen.generate.cwd",
+                "cwd",
+                &form.cwd,
+                field_idx(&textgen::TextgenField::GenerateCwd),
+                "cwd (optional)",
+            ));
+            bottom = bottom.child(self.dialog_field_row(
+                p,
+                "dialog.textgen.generate.timeout",
+                "timeout s",
+                &form.timeout_sec,
+                field_idx(&textgen::TextgenField::GenerateTimeout),
+                "timeout s (optional)",
+            ));
+            if let Some(task) = task {
+                if task.requires_opt_in {
+                    let mut sw = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            Button::new(
+                                "dialog.textgen.generate.allow_expensive",
+                                if form.allow_expensive { "on" } else { "off" },
+                            )
+                            .variant(if form.allow_expensive {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Xs)
+                            .pressed(form.allow_expensive)
+                            .selector("dialog.textgen.generate.allow_expensive".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.textgen_pick(TextgenPick::GenerateAllowExpensive, cx);
+                            }))
+                            .render(p, false, false),
+                        )
+                        .child("allow expensive task");
+                    if cap.guards.as_ref().map(|g| g.expensive_task_opt_in).unwrap_or(false) {
+                        sw = sw.child("(config opt-in on)");
+                    }
+                    bottom = bottom.child(sw);
+                }
+            }
+            bottom = bottom.child(
+                div().ml_auto().child(
+                    Button::new("dialog.textgen.generate.submit", if form.running { "Generating…" } else { "Generate" })
+                        .variant(ButtonVariant::Default)
+                        .size(ButtonSize::Xs)
+                        .disabled(!can_generate)
+                        .selector("dialog.textgen.generate.submit".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.textgen_generate_open_confirm(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+            );
+            box_el = box_el.child(bottom);
+
+            if let Some(task) = task {
+                if !git_pane_active && !required_missing.is_empty() {
+                    box_el = box_el.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(format!("required: {}", required_missing.join(", "))),
+                    );
+                }
+                if let Some(opt_in) = &task.opt_in {
+                    if task.requires_opt_in {
+                        box_el = box_el.child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground.opacity(0.7))
+                                .child(opt_in.clone()),
+                        );
+                    }
+                }
+            }
+            section = section.child(box_el);
+        }
+
+        if let Some(error) = &form.error {
+            section = section.child(
+                div()
+                    .id("dialog.textgen.generate.error")
+                    .debug_selector(|| "dialog.textgen.generate.error".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("generate failed: {error}")),
+            );
+        }
+
+        if let Some(report) = &form.report {
+            let elapsed = report
+                .elapsed_ms
+                .map(|ms| format!("{:.1}s", ms / 1000.0));
+            let copy_text = textgen::generate_result_copy_text(&report.result);
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .p(px(8.0));
+            let mut meta = div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(
+                    div()
+                        .child(report.task.clone().unwrap_or_else(|| "?".to_string())),
+                )
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(format!(
+                            "{}{}{}",
+                            report.provider.clone().unwrap_or_else(|| "?".to_string()),
+                            report
+                                .model
+                                .as_ref()
+                                .map(|m| format!(" · {m}"))
+                                .unwrap_or_default(),
+                            report
+                                .path
+                                .as_ref()
+                                .map(|m| format!(" · {m}"))
+                                .unwrap_or_default(),
+                        )),
+                );
+            if let Some(elapsed) = elapsed {
+                meta = meta.child(div().child(elapsed));
+            }
+            meta = meta.child(self.textgen_badge(
+                "dialog.textgen.generate.notretained".to_string(),
+                "not retained".to_string(),
+                "neutral",
+                p,
+            ));
+            meta = meta.child(
+                Button::new("dialog.textgen.generate.copy", "copy")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.textgen.generate.copy".to_string())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.textgen_copy(copy_text.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+            card = card.child(meta);
+            card = card.child(self.textgen_generate_result_body(report, p));
+            if let Some(gc) = &report.git_context {
+                card = card.child(
+                    div()
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!(
+                            "git context: pane {}{}{}",
+                            gc.pane_id.clone().unwrap_or_else(|| "?".to_string()),
+                            gc.branch
+                                .as_ref()
+                                .map(|b| format!(" · {b}"))
+                                .unwrap_or_default(),
+                            gc.repo_root
+                                .as_ref()
+                                .map(|r| format!(" · {r}"))
+                                .unwrap_or_default(),
+                        )),
+                );
+            }
+            for warning in &report.warnings {
+                card = card.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.warning)
+                        .child(format!("warning: {warning}")),
+                );
+            }
+            section = section.child(card);
+        }
+
+        // Mutation confirm — inline panel like the other surfaces'
+        // stacked dialogs.
+        if form.confirm_open {
+            let desc = format!(
+                "Runs generate --task {}{}{} on {}. The agent path spawns a dedicated herdr pane; API providers spend per-token budget. The result appears here once and is not retained — copy it if you need it.",
+                effective_kind,
+                if form.provider != "" && form.provider != "auto" {
+                    format!(" --provider {}", form.provider)
+                } else {
+                    String::new()
+                },
+                if git_pane_active {
+                    format!(" --git-pane {}", form.pane_id.trim())
+                } else {
+                    String::new()
+                },
+                d.machine,
+            );
+            section = section.child(
+                div()
+                    .id("dialog.textgen.generate.confirm")
+                    .debug_selector(|| "dialog.textgen.generate.confirm".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.warning)
+                    .p(px(8.0))
+                    .child(self.handoffs_heading("Run generate?", p))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(desc),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap(px(8.0))
+                            .child(
+                                Button::new("dialog.textgen.generate.confirm.cancel", "Cancel")
+                                    .variant(ButtonVariant::Ghost)
+                                    .size(ButtonSize::Sm)
+                                    .disabled(form.running)
+                                    .selector("dialog.textgen.generate.confirm.cancel".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        view.textgen_generate_cancel(cx);
+                                    }))
+                                    .render(p, false, false),
+                            )
+                            .child(
+                                Button::new(
+                                    "dialog.textgen.generate.confirm.submit",
+                                    if form.running { "Generating…" } else { "Generate" },
+                                )
+                                .variant(ButtonVariant::Default)
+                                .size(ButtonSize::Sm)
+                                .disabled(form.running || !can_generate)
+                                .selector("dialog.textgen.generate.confirm.submit".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.textgen_generate_run(cx);
+                                }))
+                                .render(p, false, false),
+                            ),
+                    ),
+            );
+        }
+        section.into_any_element()
+    }
+
+    /// `GitContextSection` — read-only preview of the repository
+    /// input a git task would receive.
+    fn textgen_git_context_section(
+        &self,
+        d: &textgen::TextgenDialog,
+        cap: &textgen::TextgenCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if textgen::supports(Some(Some(cap)), "git-context") != Some(true) {
+            return None;
+        }
+        let form = &d.git_context;
+        let tasks = textgen::TextgenGitContextForm::git_tasks(cap);
+        let effective_task = form.effective_task(cap);
+        let can_preview = form.can_preview(cap);
+        let field_idx = |f: &textgen::TextgenField| {
+            Self::textgen_field_index(d, Some(cap), f)
+        };
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0));
+        section = section.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(self.handoffs_heading("Git context preview", p))
+                .child(
+                    Button::new("dialog.textgen.gitctx.preview", if form.loading { "Collecting…" } else { "Preview" })
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .disabled(!can_preview)
+                        .selector("dialog.textgen.gitctx.preview".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.textgen_git_context_preview(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+        );
+        section = section.child(
+            div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child(
+                    "read-only collection via rebuildup.git — the same fields generate --git-pane would feed, without invoking a provider",
+                ),
+        );
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0));
+        let task_opts: Vec<(String, String, bool)> = tasks
+            .iter()
+            .map(|t| (t.clone(), t.clone(), *t == effective_task))
+            .collect();
+        row = row.child(self.textgen_option_row(
+            "dialog.textgen.gitctx.task",
+            task_opts,
+            |v| TextgenPick::GitContextTask(v),
+            p,
+            cx,
+        ));
+        row = row.child(self.dialog_field_row(
+            p,
+            "dialog.textgen.gitctx.pane",
+            "git pane",
+            &form.pane_id,
+            field_idx(&textgen::TextgenField::GitContextPaneId),
+            "pane id (e.g. w1:p1)",
+        ));
+        row = row.child(self.dialog_field_row(
+            p,
+            "dialog.textgen.gitctx.root",
+            "git root",
+            &form.git_root,
+            field_idx(&textgen::TextgenField::GitContextGitRoot),
+            "git plugin root (optional)",
+        ));
+        section = section.child(row);
+        if let Some(error) = &form.error {
+            section = section.child(
+                div()
+                    .id("dialog.textgen.gitctx.error")
+                    .debug_selector(|| "dialog.textgen.gitctx.error".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("git-context failed: {error}")),
+            );
+        }
+        if let Some(report) = &form.report {
+            let input_json = form.input_json().unwrap_or_default();
+            let copy_text = input_json.clone();
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0));
+            let mut meta = div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(
+                    div().child(format!(
+                        "{} · pane {}",
+                        report.task.clone().unwrap_or_else(|| "?".to_string()),
+                        report.pane_id.clone().unwrap_or_else(|| "?".to_string()),
+                    )),
+                );
+            if let Some(branch) = &report.branch {
+                meta = meta.child(div().child(format!("branch {branch}")));
+            }
+            if let Some(root) = &report.repo_root {
+                meta = meta.child(
+                    div()
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .truncate()
+                        .font_family("monospace")
+                        .child(root.clone()),
+                );
+            }
+            meta = meta.child(
+                Button::new("dialog.textgen.gitctx.copy", "copy")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.textgen.gitctx.copy".to_string())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.textgen_copy(copy_text.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+            card = card.child(meta);
+            if let Some(root) = &report.git_plugin_root {
+                card = card.child(
+                    div()
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("git plugin: {root}")),
+                );
+            }
+            card = card.child(
+                div()
+                    .id("dialog.textgen.gitctx.input")
+                    .debug_selector(|| "dialog.textgen.gitctx.input".to_string())
+                    .max_h(px(256.0))
+                    .overflow_y_scroll()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border.opacity(0.6))
+                    .bg(p.muted.opacity(0.4))
+                    .p(px(8.0))
+                    .font_family("monospace")
+                    .text_size(px(10.0))
+                    .child(input_json),
+            );
+            if !report.sources.is_empty() {
+                card = card.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("sources: {}", report.sources.join(", "))),
+                );
+            }
+            for warning in &report.warnings {
+                card = card.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.warning)
+                        .child(format!("warning: {warning}")),
+                );
+            }
+            section = section.child(card);
+        }
+        Some(section.into_any_element())
+    }
+
+    /// `TextGenSurface` body — intro row, status lines, capability
+    /// error, then the capability sections (or the unavailable-doc
+    /// note) and the contract footer.
+    fn textgen_body(
+        &self,
+        d: &textgen::TextgenDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine_state = self.textgen.state(&d.machine);
+        let status = machine_state.and_then(|s| s.status.as_ref());
+        let capability = machine_state.and_then(|s| s.capability.as_ref());
+        let capability_error = machine_state.and_then(|s| s.capability_error.as_deref());
+        let ready = matches!(
+            status,
+            Some(textgen::TextgenMachineStatus::Ready { .. })
+        );
+
+        let mut body = div()
+            .id("dialog.textgen.scroll")
+            .debug_selector(|| "dialog.textgen.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Intro row — description + refresh.
+        body = body.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.",
+                        ),
+                )
+                .child(
+                    Button::new("dialog.textgen.refresh", "Refresh")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector("dialog.textgen.refresh".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.textgen_refresh(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+        );
+
+        // Machine status.
+        match status {
+            Some(textgen::TextgenMachineStatus::Loading) | None => {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading textgen…"),
+                );
+            }
+            Some(textgen::TextgenMachineStatus::Unavailable { reason, detail }) => {
+                let mut line = textgen::unavailable_label(*reason).to_string();
+                if let Some(detail) = detail {
+                    if !detail.is_empty() {
+                        line.push_str(&format!(" — {detail}"));
+                    }
+                }
+                if capability.is_some() {
+                    line.push_str(" (showing last known capability)");
+                }
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+            Some(textgen::TextgenMachineStatus::Ready { .. }) => {}
+        }
+        if let Some(error) = capability_error {
+            body = body.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("capability failed: {error}")),
+            );
+        }
+
+        if ready || capability.is_some() {
+            if let Some(cap) = capability {
+                let mut sections = div().flex().flex_col().gap(px(16.0));
+                sections = sections.child(self.textgen_generate_section(d, cap, p, cx));
+                sections = sections.child(self.textgen_tasks_section(cap, p));
+                sections = sections.child(self.textgen_providers_section(cap, p));
+                if let Some(guards) = self.textgen_guards_section(cap, p) {
+                    sections = sections.child(guards);
+                }
+                if let Some(git) = self.textgen_git_integration_section(cap, p) {
+                    sections = sections.child(git);
+                }
+                if let Some(gitctx) = self.textgen_git_context_section(d, cap, p, cx) {
+                    sections = sections.child(gitctx);
+                }
+                if !cap.config_warnings.is_empty() {
+                    let mut warn = div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .child(self.handoffs_heading("Config warnings", p));
+                    for warning in &cap.config_warnings {
+                        warn = warn.child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.warning)
+                                .child(warning.clone()),
+                        );
+                    }
+                    sections = sections.child(warn);
+                }
+                sections = sections.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!(
+                            "contract {} · plugin {} v{}{}",
+                            cap.contract,
+                            cap.plugin.clone().unwrap_or_else(|| "rebuildup.textgen".to_string()),
+                            if cap.version.is_empty() { "?" } else { &cap.version },
+                            cap.generated_at
+                                .as_ref()
+                                .map(|t| format!(" · reported {}", Self::textgen_format_time(Some(t))))
+                                .unwrap_or_default(),
+                        )),
+                );
+                body = body.child(sections);
+            } else {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("capability document unavailable on this host"),
+                );
+            }
         }
         body.into_any_element()
     }
