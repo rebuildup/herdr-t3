@@ -19,7 +19,8 @@ use terminal_render::history::{HistoryReadFormat, TerminalHistoryPage};
 use terminal_render::memory_host::MemoryHost;
 use terminal_render::viewport::HostScrollInfo as ViewportScrollInfo;
 use terminal_render::{
-    data_plane::ContentGeometry, GhosttyScene, GhosttySceneOptions, TextMetrics,
+    data_plane::ContentGeometry, GhosttyScene, GhosttySceneOptions, SceneBackgroundImage,
+    TextMetrics,
 };
 use terminal_surface::{
     CoreResult, HostScrollInfo, KeyInput, MeasureInput, PointerInput, SessionProvider,
@@ -475,6 +476,26 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
     pub fn set_background_opacity(&mut self, alpha: f64) -> Result<(), String> {
         let r = self.core.set_background_opacity(alpha);
         self.apply(r)
+    }
+
+    /// `background-image` placement spec — the TS `setBackgroundImage`
+    /// bypasses the core and hits the renderer directly (issue #807);
+    /// the decoded pixels arrive separately through
+    /// [`Self::images`] (`GpuiImageResolver::set_background`). `None`
+    /// clears the image and falls back to the plain background.
+    pub fn set_background_image(
+        &mut self,
+        spec: Option<SceneBackgroundImage>,
+    ) -> Result<(), String> {
+        {
+            let mut scene = self
+                .scene
+                .lock()
+                .map_err(|_| "scene mutex poisoned".to_string())?;
+            scene.set_background_image(spec);
+        }
+        self.pending_actions.push(HostAction::ScheduleFrame);
+        Ok(())
     }
 
     pub fn set_read_only(&mut self, read_only: bool) -> Result<(), String> {

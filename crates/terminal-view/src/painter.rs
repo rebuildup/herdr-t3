@@ -290,6 +290,38 @@ fn src_rect(src: Option<Rect>, width: u32, height: u32) -> (u32, u32, u32, u32) 
     }
 }
 
+/// Decoded-pixel ceiling for a `background-image` — 64 MP ≈ 256 MiB of
+/// RGBA, matching the resolver's per-surface image budget posture.
+const MAX_BACKGROUND_PIXELS: u64 = 64 * 1024 * 1024;
+
+/// Decode a PNG/JPEG `background-image` file to straight RGBA8 for
+/// [`GpuiImageResolver::set_background`] — the native stand-in for the
+/// Electron `ghosttyImage` bridge (issue #807). `None` on any failure
+/// (missing file, bad format, over the byte/pixel caps); the caller
+/// then falls back to the plain background like the TS `src === null`
+/// path.
+pub fn decode_background_file(
+    path: &std::path::Path,
+    max_bytes: u64,
+) -> Option<(u32, u32, Vec<u8>)> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > max_bytes {
+        return None;
+    }
+    let img = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?;
+    let (w, h) = (img.width() as u64, img.height() as u64);
+    if w == 0 || h == 0 || w.saturating_mul(h) > MAX_BACKGROUND_PIXELS {
+        return None;
+    }
+    let rgba = img.to_rgba8();
+    Some((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
 // ---------------------------------------------------------------------------
 // Op painting
 // ---------------------------------------------------------------------------
@@ -498,5 +530,31 @@ fn paint_op(
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_background_file_round_trips_and_rejects() {
+        let dir = std::env::temp_dir().join(format!("bg-decode-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("wall.png");
+        let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+            ImageBuffer::from_raw(2, 1, vec![255, 0, 0, 255, 0, 255, 0, 128]).unwrap();
+        img.save(&path).unwrap();
+        let (w, h, rgba) = decode_background_file(&path, 1 << 20).unwrap();
+        assert_eq!((w, h), (2, 1));
+        assert_eq!(rgba.len(), 8);
+        assert_eq!(&rgba[..4], &[255, 0, 0, 255]);
+        // Missing file, non-image bytes and the byte cap all → None.
+        assert!(decode_background_file(&dir.join("nope.png"), 1 << 20).is_none());
+        let fake = dir.join("fake.png");
+        std::fs::write(&fake, b"not an image").unwrap();
+        assert!(decode_background_file(&fake, 1 << 20).is_none());
+        assert!(decode_background_file(&path, 1).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

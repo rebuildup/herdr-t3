@@ -31,6 +31,7 @@ use gpui::{
     div, img, px, radians, svg, AnyElement, AssetSource, Animation, AnimationExt, ElementId,
     Hsla, IntoElement, ParentElement, SharedString, Styled, Transformation,
 };
+use ui_kit::metrics::reduced_motion;
 use ui_kit::tokens::Palette;
 
 const MANIFEST_JSON: &str = include_str!("../../../shared/agent-icons.json");
@@ -378,7 +379,9 @@ pub fn agent_identity(
         .path(SharedString::from(ring_path(status)))
         .size_full()
         .text_color(ring_color(status, p));
-    let ring_element: AnyElement = if status == AgentGlyphStatus::Working {
+    let ring_element: AnyElement = if status == AgentGlyphStatus::Working
+        && !reduced_motion()
+    {
         ring.with_animation(
             element_id,
             Animation::new(Duration::from_millis(1200)).repeat(),

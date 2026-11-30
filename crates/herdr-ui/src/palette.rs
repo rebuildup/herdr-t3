@@ -49,7 +49,7 @@ impl PaletteGroup {
     }
 }
 
-/// Appearance override — the TS `setAppearanceMode` trio. B7
+/// Appearance override — the TS `setAppearanceMode` quartet. B7
 /// (`persist.rs`, `settings-persistence@1`) writes the choice to disk
 /// and restores it on launch; the default is system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,6 +58,11 @@ pub enum AppearanceMode {
     System,
     Light,
     Dark,
+    /// `"ghostty"` — interface and terminal colors follow the user's
+    /// Ghostty configuration (issue #807; the `theme.ts` sync mode).
+    /// Falls back to the system-resolved theme while no Ghostty
+    /// palette resolves, exactly like `isGhosttyActive()` upstream.
+    Ghostty,
 }
 
 impl AppearanceMode {
@@ -66,30 +71,30 @@ impl AppearanceMode {
             AppearanceMode::System => "System",
             AppearanceMode::Light => "Light",
             AppearanceMode::Dark => "Dark",
+            AppearanceMode::Ghostty => "Ghostty",
         }
     }
 
     /// The `localStorage`/persisted spelling (`src/lib/theme.ts`
-    /// `AppearanceMode` values). The TS `"ghostty"` mode has no GPUI
-    /// counterpart — there is no Ghostty theme integration — so it is
-    /// deliberately absent from this vocabulary.
+    /// `AppearanceMode` values).
     pub fn as_storage(self) -> &'static str {
         match self {
             AppearanceMode::System => "system",
             AppearanceMode::Light => "light",
             AppearanceMode::Dark => "dark",
+            AppearanceMode::Ghostty => "ghostty",
         }
     }
 
-    /// Parse a persisted appearance value. `"ghostty"` and every other
-    /// unknown spelling return `None` — the caller falls back to
-    /// `System`, the same honest default an absent value gets (the
-    /// Ghostty-sync mode stays unavailable in this host).
+    /// Parse a persisted appearance value; unknown spellings return
+    /// `None` — the caller falls back to `System`, the same fallback
+    /// an absent value gets.
     pub fn from_storage(value: &str) -> Option<AppearanceMode> {
         match value {
             "system" => Some(AppearanceMode::System),
             "light" => Some(AppearanceMode::Light),
             "dark" => Some(AppearanceMode::Dark),
+            "ghostty" => Some(AppearanceMode::Ghostty),
             _ => None,
         }
     }

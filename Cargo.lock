@@ -2476,6 +2476,7 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "herdr-bridge",
+ "objc",
  "protocol-codec",
  "regex",
  "serde_json",
@@ -2485,6 +2486,7 @@ dependencies = [
  "terminal-surface",
  "terminal-view",
  "ui-kit",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]

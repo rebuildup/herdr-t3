@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
+use gpui::AnimationExt;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
     DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
@@ -51,6 +52,7 @@ use state_projections::{
     build_goto_rows, filter_goto_rows, AgentSection, GotoRow, PaneFrameEmphasis,
 };
 use terminal_render::memory_host::{MemoryHost, MemoryHostEvent};
+use terminal_render::SceneBackgroundImage;
 use terminal_surface::{HostScrollInfo, LinkRegion};
 use terminal_view::TerminalView;
 use ui_kit::{
@@ -99,10 +101,12 @@ use crate::model::{
     status_tone, AgentRow, AgentShelf, CanvasPane, CanvasSessionInput, CanvasSessionState,
     PaneTerminalState, ShellModel, StatusTone,
 };
+use crate::ghostty_theme::{self, GhosttyPalette};
 use crate::notices::{AttentionTracker, Notice, NoticeKind, NoticeStore};
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
     create_terminal_view, pane_client_id, surface_colors, AppliedSettings,
+    BackgroundImageState, TerminalBackgroundState,
     BELL_VISIBLE_MS, LinkProbe, PaneIo, PaneLink, PaneTerminal, LINK_ACTIVATE_PREFIX,
     LINK_RESOLVE_PREFIX,
 };
@@ -269,6 +273,20 @@ pub struct AppView {
     /// follows `window.appearance()`. Persistence is B7 — see
     /// `palette::AppearanceMode`.
     appearance: AppearanceMode,
+    /// Resolved Ghostty palette while `AppearanceMode::Ghostty` is
+    /// active (issue #807; the `theme.ts` `ghosttyPalette` slot).
+    /// `None` = sync unavailable → the mode falls back to the system
+    /// theme, matching upstream `isGhosttyActive()`.
+    ghostty_palette: Option<GhosttyPalette>,
+    /// Last `load_palette` attempt — the Electron host uses a config
+    /// watcher (`onGhosttyTheme`); the bounded native equivalent
+    /// re-resolves on this TTL while ghostty mode is active.
+    ghostty_checked_at: Option<Instant>,
+    /// Decoded `background-image` pixels keyed by configured path —
+    /// the native `backgroundImageCache` (issue #807). `Some(None)`
+    /// caches a decode failure so a missing file is not re-read every
+    /// sync; entries never invalidate, matching the TS `Map`.
+    bg_image_pixels: HashMap<String, Option<(u32, u32, Arc<Vec<u8>>)>>,
     /// App settings (`src/lib/settings.ts` port, issue #657) —
     /// in-memory until the B7 Rust-owned schema lands
     /// (`settings-persistence@1`).
@@ -453,7 +471,7 @@ pub struct AppView {
     /// palettes, so the key is the resolved terminal-color inputs
     /// compared bit-exact. Unchanged themes skip the ~18-string
     /// rebuild every render.
-    terminal_colors_memo: Option<(TerminalColorKey, terminal_surface::SurfaceColors)>,
+    terminal_colors_memo: Option<(TerminalThemeKey, terminal_surface::SurfaceColors)>,
     /// Successful engine pushes from `sync_terminal_settings` — the
     /// regression counter proving unchanged settings cost zero
     /// `set_font`/`set_scrollback` calls per render (issue #741).
@@ -505,6 +523,18 @@ pub struct AppView {
     /// state port): filters workspace rows across machines and hides
     /// the agent shelves while non-empty, matching `searching`.
     sidebar_query: String,
+    /// Sidebar list-motion state (`sidebarListMotion.ts`, issue #807):
+    /// the last rendered workspace-row order, the FLIP settle offsets
+    /// in px (old-top minus new-top), the entering-row set for the
+    /// fade, and an epoch that re-keys `with_animation` so each order
+    /// diff restarts the settle. The first populated order primes
+    /// silently — upstream's initial `update` has no previous
+    /// positions, so nothing animates on first paint.
+    sidebar_row_order: Vec<String>,
+    sidebar_flip_primed: bool,
+    sidebar_flip_epoch: u64,
+    sidebar_flip_offsets: HashMap<String, f32>,
+    sidebar_flip_entering: HashSet<String>,
     /// Focus handle for the sidebar search field — the TS
     /// `SidebarInput` focus analogue. Clicking a sidebar row releases
     /// it back to the root handle so typing never leaks into the
@@ -570,6 +600,16 @@ const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0;
 const SIDEBAR_MIN_WIDTH: f32 = 208.0;
 const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0;
 const TOPBAR_HEIGHT: f32 = 52.0;
+
+/// `sidebarListMotion.ts` constants (issue #807): the FLIP settle is
+/// `--motion-duration-fast` (150 ms fallback) ease-out; `rowTravel` is
+/// `min(row height, 40)`; the workspace row pitch is h-44 + mb-0.5.
+const SIDEBAR_FLIP_MS: u64 = 150;
+const SIDEBAR_ROW_PITCH: f32 = 46.0;
+const SIDEBAR_ROW_TRAVEL: f32 = 40.0;
+/// Sanity clamp on the index-derived pixel delta — cross-group moves
+/// cross machine headers whose height differs from the row pitch.
+const SIDEBAR_FLIP_MAX_PX: f32 = 480.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -1146,6 +1186,9 @@ impl AppView {
             goto_query: String::new(),
             goto_index: 0,
             appearance: AppearanceMode::System,
+            ghostty_palette: None,
+            ghostty_checked_at: None,
+            bg_image_pixels: HashMap::new(),
             settings: AppSettings::default(),
             settings_open: false,
             settings_section: SettingsSection::General,
@@ -1209,6 +1252,11 @@ impl AppView {
                 .collect(),
             agent_shelf_limits: HashMap::new(),
             sidebar_query: String::new(),
+            sidebar_row_order: Vec::new(),
+            sidebar_flip_primed: false,
+            sidebar_flip_epoch: 0,
+            sidebar_flip_offsets: HashMap::new(),
+            sidebar_flip_entering: HashSet::new(),
             sidebar_search_focus: cx.focus_handle(),
             tab_rename: None,
             tab_rename_focus: cx.focus_handle(),
@@ -1936,6 +1984,54 @@ impl AppView {
         self.appearance
     }
 
+    /// `setAppearanceMode` — records the override and forces a fresh
+    /// Ghostty resolution on the next palette build so toggling sync
+    /// on does not wait out the TTL.
+    fn set_appearance(&mut self, mode: AppearanceMode) {
+        self.appearance = mode;
+        self.ghostty_checked_at = None;
+    }
+
+    /// The palette for the current render — resolves (and TTL-refreshes)
+    /// the Ghostty palette while `AppearanceMode::Ghostty` is active
+    /// (issue #807; `theme.ts` resolves once via the bridge and then on
+    /// `onGhosttyTheme` pushes — the native poll is the equivalent).
+    fn effective_palette(&mut self, appearance: WindowAppearance) -> Palette {
+        if self.appearance == AppearanceMode::Ghostty {
+            let stale = self
+                .ghostty_checked_at
+                .is_none_or(|t| t.elapsed() >= GHOSTTY_PALETTE_TTL);
+            if stale {
+                self.ghostty_checked_at = Some(Instant::now());
+                // `theme = dark:…,light:…` picks the variant from the
+                // OS preference — the same input `resolve_ghostty_palette`
+                // takes upstream.
+                let prefer_dark = !matches!(
+                    appearance,
+                    WindowAppearance::Light | WindowAppearance::VibrantLight
+                );
+                self.ghostty_palette = ghostty_theme::load_palette(prefer_dark);
+            }
+        }
+        palette_for(
+            appearance,
+            self.appearance,
+            self.ghostty_palette.as_ref(),
+        )
+    }
+
+    /// `cursor-text` while Ghostty sync is active — the resolver's
+    /// normalized value; the surface resolves `cell-*` keywords at
+    /// paint time like upstream issue #382.
+    fn ghostty_cursor_text(&self) -> Option<String> {
+        if self.appearance != AppearanceMode::Ghostty {
+            return None;
+        }
+        self.ghostty_palette
+            .as_ref()
+            .and_then(|g| g.cursor_text.clone())
+    }
+
     /// Ids of the currently visible palette rows (post-filter, in
     /// display order) — `debug_bounds` accumulates stale entries across
     /// frames in gpui's test support, so row *absence* is asserted
@@ -2593,6 +2689,9 @@ impl AppView {
         // mounted surface's last colors and pushes `set_colors` on
         // change, like the TS `onTerminalThemeChange` → `applyTheme`.
         self.sync_terminal_colors(p);
+        // `applyTheme`'s background half (issue #807):
+        // `background-opacity` + decoded `background-image`.
+        self.sync_terminal_background();
         // Settings apply (issue #657): font family/size/line-height,
         // scrollback cap and copy-on-select push live to every mounted
         // surface — the TS settings store notifies open panes the same
@@ -2610,13 +2709,18 @@ impl AppView {
         // Rebuild the ~18-string `SurfaceColors` only when the resolved
         // terminal inputs changed — steady-state renders compare a
         // `Copy` key and reuse the memo (issue #741).
-        let key = TerminalColorKey::of(p);
+        let cursor_text = self.ghostty_cursor_text();
+        let key = TerminalThemeKey {
+            colors: TerminalColorKey::of(p),
+            cursor_text: cursor_text.clone(),
+        };
         if self
             .terminal_colors_memo
             .as_ref()
             .is_none_or(|(k, _)| *k != key)
         {
-            self.terminal_colors_memo = Some((key, surface_colors(p)));
+            self.terminal_colors_memo =
+                Some((key, surface_colors(p, cursor_text.as_deref())));
         }
         let colors = &self.terminal_colors_memo.as_ref().unwrap().1;
         for t in self.terminals.values_mut() {
@@ -2625,6 +2729,103 @@ impl AppView {
             }
             if t.surface.borrow_mut().set_colors(colors.clone()).is_ok() {
                 t.colors = colors.clone();
+            }
+        }
+    }
+
+    /// The `applyTheme` background half (issue #807): push
+    /// `background-opacity` and the decoded `background-image` into
+    /// every mounted surface — the TS `setBackgroundOpacity` +
+    /// `setBackgroundImage` pair. Compared per surface through
+    /// [`PaneTerminal::bg_applied`] so unchanged state costs scalar
+    /// compares only; decode failures cache like the TS
+    /// `backgroundImageCache` and fall back to the plain background.
+    fn sync_terminal_background(&mut self) {
+        // `getTerminalBackground` is only populated while sync is
+        // active — outside ghostty mode (or while no palette resolved)
+        // the desired state is the upstream `{ opacity: 1, image: null }`.
+        let g = if self.appearance == AppearanceMode::Ghostty {
+            self.ghostty_palette.as_ref()
+        } else {
+            None
+        };
+        let bg = ghostty_theme::terminal_background(g);
+        // Resolve the configured image once per render — decode is
+        // cached per path for the app run.
+        let image = bg.image.as_ref().and_then(|img| {
+            let (width, height, rgba) = self
+                .bg_image_pixels
+                .entry(img.path.clone())
+                .or_insert_with(|| {
+                    terminal_view::decode_background_file(
+                        std::path::Path::new(&img.path),
+                        ghostty_theme::MAX_IMAGE_BYTES,
+                    )
+                    .map(|(w, h, rgba)| (w, h, Arc::new(rgba)))
+                })
+                .clone()?;
+            // The TS `setBackgroundImage` call-site defaults.
+            let opacity = img.opacity.unwrap_or(1.0);
+            let position = img
+                .position
+                .clone()
+                .unwrap_or_else(|| "center".to_string());
+            let fit = img.fit.clone().unwrap_or_else(|| "contain".to_string());
+            let repeat = img.repeat.unwrap_or(false);
+            Some((
+                BackgroundImageState {
+                    path: img.path.clone(),
+                    opacity,
+                    position: position.clone(),
+                    fit: fit.clone(),
+                    repeat,
+                    width,
+                    height,
+                },
+                SceneBackgroundImage {
+                    width: width as f64,
+                    height: height as f64,
+                    opacity,
+                    position,
+                    fit,
+                    repeat,
+                },
+                rgba,
+            ))
+        });
+        for t in self.terminals.values_mut() {
+            let desired = TerminalBackgroundState {
+                opacity: bg.opacity,
+                image: image.as_ref().map(|(s, _, _)| s.clone()),
+            };
+            if t.bg_applied.as_ref() == Some(&desired) {
+                continue;
+            }
+            // Pixels land in the resolver before the spec so the next
+            // painted frame can serve `ImageRef::Background`.
+            let images = t.surface.borrow().images();
+            let mut surface = t.surface.borrow_mut();
+            let mut ok = surface.set_background_opacity(bg.opacity).is_ok();
+            if ok {
+                match &image {
+                    Some((state, spec, rgba)) => {
+                        images
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .set_background(state.width, state.height, (**rgba).clone());
+                        ok = surface.set_background_image(Some(spec.clone())).is_ok();
+                    }
+                    None => {
+                        images
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clear_background();
+                        ok = surface.set_background_image(None).is_ok();
+                    }
+                }
+            }
+            if ok {
+                t.bg_applied = Some(desired);
             }
         }
     }
@@ -2776,6 +2977,7 @@ impl AppView {
         // the first settings sync (issue #713).
         let scrollback_lines =
             self.settings.terminal.scrollback_lines.min(u32::MAX as u64) as u32;
+        let cursor_text = self.ghostty_cursor_text();
         let view = create_terminal_view(
             terminal_id,
             p,
@@ -2784,6 +2986,7 @@ impl AppView {
             &replies,
             &bells,
             scrollback_lines,
+            cursor_text.as_deref(),
             cx,
         );
         let surface = view.read(cx).surface();
@@ -2806,8 +3009,9 @@ impl AppView {
                 replies,
                 bells,
                 outbox,
-                colors: surface_colors(p),
+                colors: surface_colors(p, cursor_text.as_deref()),
                 settings_applied: None,
+                bg_applied: None,
             },
         );
     }
@@ -6365,7 +6569,7 @@ impl AppView {
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
             PaletteCommand::SetAppearance { mode } => {
-                self.appearance = *mode;
+                self.set_appearance(*mode);
                 self.persist_save();
             }
             PaletteCommand::SelectWorkspace {
@@ -21510,7 +21714,8 @@ fn make_drag_ghost(
     cx: &mut App,
 ) -> Entity<DragGhost> {
     match view.update(cx, |view, cx| {
-        drag::ghost_entity(palette_for(window.appearance(), view.appearance), cx)
+        let wa = window.appearance();
+        drag::ghost_entity(view.effective_palette(wa), cx)
     }) {
         Ok(entity) => entity,
         // View already released — the drag is ending anyway; a
@@ -21519,18 +21724,47 @@ fn make_drag_ghost(
     }
 }
 
+/// `palette_for` system fallback — `System` mode (and Ghostty sync
+/// while no palette resolves, upstream `isGhosttyActive()` false)
+/// follows the OS appearance.
+fn system_palette(appearance: WindowAppearance) -> Palette {
+    match appearance {
+        WindowAppearance::Light | WindowAppearance::VibrantLight => tokens::light(),
+        _ => tokens::dark(),
+    }
+}
+
 /// Token palette for the effective appearance: the in-memory override
-/// wins, `System` follows the OS (`window.appearance()`).
-fn palette_for(appearance: WindowAppearance, override_mode: AppearanceMode) -> Palette {
+/// wins, `System` follows the OS (`window.appearance()`). `Ghostty`
+/// derives the `:root[data-appearance="ghostty"]` remap from the
+/// resolved palette (issue #807) — `ghostty: None` is the upstream
+/// "sync selected but unavailable" fallback to the system theme.
+fn palette_for(
+    appearance: WindowAppearance,
+    override_mode: AppearanceMode,
+    ghostty: Option<&GhosttyPalette>,
+) -> Palette {
     match override_mode {
         AppearanceMode::Light => tokens::light(),
         AppearanceMode::Dark => tokens::dark(),
-        AppearanceMode::System => match appearance {
-            WindowAppearance::Light | WindowAppearance::VibrantLight => tokens::light(),
-            _ => tokens::dark(),
+        AppearanceMode::System => system_palette(appearance),
+        AppearanceMode::Ghostty => match ghostty {
+            Some(g) => {
+                let base = match g.mode {
+                    ghostty_theme::GhosttyMode::Dark => tokens::dark(),
+                    ghostty_theme::GhosttyMode::Light => tokens::light(),
+                };
+                ghostty_theme::derive_palette(&base, g)
+            }
+            None => system_palette(appearance),
         },
     }
 }
+
+/// How often the Ghostty config/theme files are re-read while
+/// `AppearanceMode::Ghostty` is active — the bounded native stand-in
+/// for the Electron `onGhosttyTheme` watcher.
+const GHOSTTY_PALETTE_TTL: Duration = Duration::from_secs(2);
 
 /// `"{machine}:{pane_id}"` — pane ids are only unique per machine.
 fn terminal_key(machine: &str, pane_id: &str) -> String {
@@ -21579,6 +21813,15 @@ impl TerminalColorKey {
             ansi: p.terminal_ansi,
         }
     }
+}
+
+/// Full memo key for [`AppView::sync_terminal_colors`] — the palette
+/// inputs plus the Ghostty `cursor-text` string (issue #807), which
+/// lives outside `Palette`.
+#[derive(Clone, PartialEq)]
+struct TerminalThemeKey {
+    colors: TerminalColorKey,
+    cursor_text: Option<String>,
 }
 
 fn badge_variant(tone: StatusTone) -> BadgeVariant {
@@ -21844,6 +22087,9 @@ impl Render for AppView {
         self.forensics.lock().unwrap().note_render();
         self.ensure_appearance_observer(window, cx);
         self.ensure_root_focus(window);
+        // `prefers-reduced-motion` sample (issue #807) — published for
+        // the animated primitives like the upstream media-query gate.
+        ui_kit::metrics::set_reduced_motion(crate::motion::os_reduced_motion());
         // Window-activity operator gate (issue #808 — the #600 port):
         // a blurred/inactive window releases every session's operator
         // role; regaining focus only re-arms `operator_intent`, it
@@ -21858,7 +22104,7 @@ impl Render for AppView {
                 bridge.hub().set_window_active(window_active);
             }
         }
-        let p = palette_for(window.appearance(), self.appearance);
+        let p = self.effective_palette(window.appearance());
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.
         self.sync_terminals(&p, cx);
@@ -21939,6 +22185,9 @@ impl Render for AppView {
         // every repaint, including the 20 Hz attach-stream cadence
         // (issue #688). All `render_*` helpers take `&self`, so the
         // shared borrow is sufficient.
+        // Sidebar FLIP diff (issue #807) — runs before `model` is
+        // borrowed so the &mut self pass can read `self.model` itself.
+        self.sync_sidebar_flip();
         let model = &self.model;
         let multi_machine = model.sidebar.len() > 1;
 
@@ -22144,6 +22393,82 @@ impl AppView {
     }
 
     /* ------------------------------ sidebar ------------------------------ */
+
+    /// Sidebar FLIP bookkeeping (`createSidebarListMotion.update`,
+    /// issue #807): diff the rendered workspace-row order against the
+    /// previous frame and publish per-row settle offsets. Rows that
+    /// appear get the enter treatment (fade + `rowTravel` slide);
+    /// rows whose index moved get a translate from their old position
+    /// scaled by the uniform row pitch — an index approximation of the
+    /// upstream `offsetTop` delta, exact within a machine group and
+    /// clamped across group boundaries. Searching and collapsed
+    /// folders hide rows, so those transitions resync silently like
+    /// upstream's hidden-list suspension; `reduced_motion` skips the
+    /// animation entirely. Removed rows get no exit clone-fade — GPUI
+    /// has no detached-node equivalent; recorded as a port-ledger diff.
+    fn sync_sidebar_flip(&mut self) {
+        self.sidebar_flip_offsets.clear();
+        self.sidebar_flip_entering.clear();
+        let searching = !self.sidebar_query.trim().is_empty();
+        let multi_machine = self.model.sidebar.len() > 1;
+        let mut current: Vec<String> = Vec::new();
+        for group in &self.model.sidebar {
+            // Collapsed machine folders hide their rows — mirror
+            // `render_sidebar`'s skip (only meaningful multi-machine).
+            if !searching
+                && multi_machine
+                && self.sidebar_machine_collapsed(&group.machine.id)
+            {
+                continue;
+            }
+            for row in &group.workspaces {
+                if searching && !sidebar_row_matches(row, &self.sidebar_query) {
+                    continue;
+                }
+                current.push(format!("{}.{}", row.machine, row.workspace_id));
+            }
+        }
+        if !self.sidebar_flip_primed {
+            self.sidebar_row_order = current;
+            self.sidebar_flip_primed = true;
+            return;
+        }
+        if current == self.sidebar_row_order {
+            return;
+        }
+        let prev = std::mem::take(&mut self.sidebar_row_order);
+        self.sidebar_row_order = current.clone();
+        // Filter transitions and reduced motion resync silently — the
+        // next real reorder diffs against the settled order.
+        if searching || ui_kit::metrics::reduced_motion() {
+            return;
+        }
+        let mut moved = false;
+        for (idx, key) in current.iter().enumerate() {
+            match prev.iter().position(|k| k == key) {
+                None => {
+                    self.sidebar_flip_entering.insert(key.clone());
+                    self.sidebar_flip_offsets
+                        .insert(key.clone(), -SIDEBAR_ROW_TRAVEL);
+                    moved = true;
+                }
+                Some(p) if p != idx => {
+                    let offset = ((p as f32) - (idx as f32)) * SIDEBAR_ROW_PITCH;
+                    self.sidebar_flip_offsets.insert(
+                        key.clone(),
+                        offset.clamp(-SIDEBAR_FLIP_MAX_PX, SIDEBAR_FLIP_MAX_PX),
+                    );
+                    moved = true;
+                }
+                _ => {}
+            }
+        }
+        // Bump the epoch only when something actually moved so stable
+        // orders keep their completed animations from restarting.
+        if moved {
+            self.sidebar_flip_epoch += 1;
+        }
+    }
 
     fn render_sidebar(
         &self,
@@ -23109,7 +23434,42 @@ impl AppView {
                 style.bg(hover_bg)
             });
         }
-        el
+        // FLIP settle (issue #807) — `sidebarListMotion.ts` move/enter
+        // keyframes: translate from the pre-diff position (or the
+        // `rowTravel` enter offset) to zero over 150 ms ease-out;
+        // entering rows also fade in. `sync_sidebar_flip` gates on
+        // reduced motion, so an empty map means render statically.
+        let flip_key = format!("{}.{}", row.machine, row.workspace_id);
+        match self.sidebar_flip_offsets.get(&flip_key).copied() {
+            Some(offset) => {
+                let entering = self.sidebar_flip_entering.contains(&flip_key);
+                let epoch = self.sidebar_flip_epoch;
+                el.with_animation(
+                    gpui::ElementId::Name(SharedString::from(format!(
+                        "workspace.flip.{flip_key}.{epoch}"
+                    ))),
+                    gpui::Animation::new(Duration::from_millis(SIDEBAR_FLIP_MS))
+                        .with_easing(ui_kit::metrics::motion().ease_standard.easing()),
+                    move |el, delta| {
+                        // GPUI divs have no translate transform (only
+                        // svg does), so the settle offset rides on
+                        // margins: `mt` carries the row visually while
+                        // `mb` compensates the 2 px row gap so the
+                        // flow position — and every sibling — stays
+                        // put, matching upstream's transform-only FLIP.
+                        let shift = offset * (1.0 - delta);
+                        let el = el.mt(px(shift)).mb(px(2.0 - shift));
+                        if entering {
+                            el.opacity(delta)
+                        } else {
+                            el
+                        }
+                    },
+                )
+                .into_any_element()
+            }
+            None => el.into_any_element(),
+        }
     }
 
     /// The Agents shelf dock (issue #418) — the `md+` dock variant of
@@ -26683,7 +27043,7 @@ impl AppView {
                 .selector("settings.restore".to_string())
                 .on_click(cx.listener(|view, _ev, _win, cx| {
                     view.settings.restore_defaults();
-                    view.appearance = AppearanceMode::System;
+                    view.set_appearance(AppearanceMode::System);
                     view.persist_save();
                     cx.notify();
                 }))
@@ -26850,7 +27210,7 @@ impl AppView {
                     mode.label().to_lowercase()
                 )))
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
-                    view.appearance = m;
+                    view.set_appearance(m);
                     view.persist_save();
                     cx.notify();
                 }))
@@ -26861,13 +27221,99 @@ impl AppView {
         page = page.child(theme);
 
         let mut term = self.settings_group(p, "Terminal");
+        // `setting-ghostty-sync` (SettingsModal.tsx): the switch is the
+        // `"ghostty"` appearance mode itself — on → ghostty, off →
+        // system. The description mirrors the three upstream states.
+        let ghostty_selected = self.appearance == AppearanceMode::Ghostty;
+        let ghostty_ready = ghostty_selected && self.ghostty_palette.is_some();
+        let ghostty_desc = if ghostty_selected {
+            if ghostty_ready {
+                match self
+                    .ghostty_palette
+                    .as_ref()
+                    .and_then(|g| g.theme_name.clone())
+                {
+                    Some(name) => format!(
+                        "Interface and terminal colors follow your Ghostty theme ({name})."
+                    ),
+                    None => {
+                        "Interface and terminal colors follow your Ghostty theme.".to_string()
+                    }
+                }
+            } else {
+                "Ghostty sync selected, but no Ghostty palette is available — the default theme is used.".to_string()
+            }
+        } else {
+            "Interface and terminal colors follow your Ghostty configuration.".to_string()
+        };
         term = term.child(self.settings_row(
             p,
             "setting-ghostty-sync",
             "Ghostty theme sync",
-            "Not applicable in the GPUI host — there is no Ghostty theme integration; interface and terminal colors follow the app palette and theme mode.",
-            self.settings_disabled_toggle(p, "settings.ghostty-sync"),
+            &ghostty_desc,
+            self.settings_toggle(
+                p,
+                "settings.ghostty-sync",
+                ghostty_selected,
+                // `onCheckedChange`: ghostty when on, system when off.
+                cx.listener(|view, _ev, _win, cx| {
+                    view.set_appearance(if view.appearance == AppearanceMode::Ghostty {
+                        AppearanceMode::System
+                    } else {
+                        AppearanceMode::Ghostty
+                    });
+                    view.persist_save();
+                    cx.notify();
+                }),
+            ),
         ));
+        // `setting-ghostty-background-image` — the read-only row
+        // SettingsModal renders only while a `background-image` is
+        // configured and sync resolves a palette.
+        if ghostty_selected {
+            if let Some(img) = self
+                .ghostty_palette
+                .as_ref()
+                .and_then(|g| g.background_image.as_ref())
+            {
+                let mut parts: Vec<String> =
+                    vec![img.fit.clone().unwrap_or_else(|| "contain".to_string())];
+                if let Some(pos) = &img.position {
+                    if pos != "center" {
+                        parts.push(pos.clone());
+                    }
+                }
+                if img.repeat.unwrap_or(false) {
+                    parts.push("repeat".to_string());
+                }
+                if let Some(o) = img.opacity {
+                    if o != 1.0 {
+                        parts.push(format!("opacity {o}"));
+                    }
+                }
+                if let Some(o) = self
+                    .ghostty_palette
+                    .as_ref()
+                    .and_then(|g| g.background_opacity)
+                {
+                    if o != 1.0 {
+                        parts.push(format!("background opacity {o}"));
+                    }
+                }
+                let desc = if parts.is_empty() {
+                    img.path.clone()
+                } else {
+                    format!("{} — {}", img.path, parts.join(", "))
+                };
+                term = term.child(self.settings_row(
+                    p,
+                    "setting-ghostty-background-image",
+                    "Terminal background image",
+                    &desc,
+                    div(),
+                ));
+            }
+        }
         page.child(term)
     }
 
