@@ -55,8 +55,9 @@ use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
         Alert, AlertVariant, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant,
-        Empty, EmptySize, Input, Kbd, MenuItem, Separator, Skeleton, SkeletonShape,
+        Empty, EmptySize, Input, Kbd, MenuItem, Separator,
     },
+    surface::{SurfaceEmpty, SurfaceLoadingRows},
     tokens::{self, Palette},
 };
 
@@ -20659,44 +20660,6 @@ impl AppView {
             .into_any_element()
     }
 
-    /// `SurfaceLoadingRows` analogue (`surfaceLayout.tsx`): `rows`
-    /// skeleton rows — a fixed 40×12 pill plus a fraction-width pill
-    /// cycling w-3/5, w-2/5, w-1/2 — standing in for a loading list.
-    fn loading_rows(&self, id: &str, rows: usize, p: &Palette) -> gpui::AnyElement {
-        const FRACTIONS: [f32; 3] = [0.6, 0.4, 0.5];
-        let mut col = div().flex().flex_col().gap(px(6.0));
-        for i in 0..rows {
-            col = col.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .px(px(6.0))
-                    .py(px(6.0))
-                    .child(
-                        Skeleton::new(
-                            SharedString::from(format!("{id}.{i}.tag")),
-                            40.0,
-                            12.0,
-                        )
-                        .shape(SkeletonShape::Pill)
-                        .render(p),
-                    )
-                    .child(
-                        Skeleton::new(
-                            SharedString::from(format!("{id}.{i}.bar")),
-                            0.0,
-                            12.0,
-                        )
-                        .shape(SkeletonShape::Pill)
-                        .frac_width(FRACTIONS[i % 3])
-                        .render(p),
-                    ),
-            );
-        }
-        col.into_any_element()
-    }
-
     /// Labeled mono input bound to `dialog_field` index `index` — the
     /// active field gets the ring border (dialog_field_row analogue,
     /// compact variant for the git sections).
@@ -31059,7 +31022,7 @@ impl AppView {
                     .id("dialog.automations.loading")
                     .debug_selector(|| "dialog.automations.loading".to_string())
                     .py(px(16.0))
-                    .child(self.loading_rows("dialog.automations.loading", 4, p)),
+                    .child(SurfaceLoadingRows::new("dialog.automations.loading").render(p)),
             );
         }
         if let Some(automations::AutomationsMachineStatus::Unavailable { reason, detail }) =
@@ -31089,10 +31052,13 @@ impl AppView {
                 div()
                     .id("dialog.automations.empty")
                     .debug_selector(|| "dialog.automations.empty".to_string())
-                    .py(px(16.0))
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("No scheduled tasks"),
+                    .child(
+                        SurfaceEmpty::new(
+                            "dialog.automations.empty.state",
+                            "No scheduled tasks",
+                        )
+                        .render(p),
+                    ),
             );
         }
 
@@ -31423,7 +31389,7 @@ impl AppView {
                 block = block.child(
                     div()
                         .py(px(4.0))
-                        .child(self.loading_rows("dialog.automations.runs", 3, p)),
+                        .child(SurfaceLoadingRows::new("dialog.automations.runs").rows(3).render(p)),
                 );
             }
             Some(automations::AutomationsRunsState::Error(detail)) => {

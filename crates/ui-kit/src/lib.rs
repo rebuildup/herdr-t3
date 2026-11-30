@@ -7,4 +7,5 @@
 
 pub mod metrics;
 pub mod primitives;
+pub mod surface;
 pub mod tokens;
