@@ -208,6 +208,9 @@ pub enum PaletteCommand {
     /// `HandoffsSurface` — the `panel-handoffs` surface rendered as a
     /// dialog (issue #716).
     OpenHandoffs,
+    /// `ArtifactsSurface` — the `panel-artifacts` surface rendered as
+    /// a dialog (issue #716).
+    OpenArtifacts,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -713,6 +716,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "handoffs delegation transfer records resume lineage plugin",
             PaletteCommand::OpenHandoffs,
+        ));
+        // `panel-artifacts` — same machine scope as conversations.
+        list.push(action(
+            "panel-artifacts",
+            "Artifacts",
+            PaletteGroup::Actions,
+            "artifacts registry files deliver verify gc register plugin",
+            PaletteCommand::OpenArtifacts,
         ));
     }
 

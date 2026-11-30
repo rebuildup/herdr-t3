@@ -65,6 +65,7 @@ use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
+use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::usage::{self, UsageDialog, UsageStore};
 use crate::dialogs::{
@@ -346,6 +347,11 @@ pub struct AppView {
     /// dialog — refresh flow, list-error retention and capability
     /// TTLs live here.
     handoffs: HandoffStore,
+    /// Artifacts surface store (`artifacts.rs`, issue #716):
+    /// per-machine status/report projection behind the
+    /// `rebuildup.artifacts` plugin dialog — refresh flow,
+    /// report-error retention and capability TTLs live here.
+    artifacts: ArtifactsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -637,6 +643,35 @@ enum DialogRequest {
         command: String,
         key: String,
     },
+    /// Artifacts refresh step 1: `plugin_list` discovery.
+    ArtifactsList { machine: String },
+    /// Artifacts refresh step 2: the `capability` meta-command
+    /// (`capabilityOk` gates the `export` call).
+    ArtifactsCapability { machine: String },
+    /// Artifacts refresh step 3: unfiltered `export` — the store's
+    /// last-known registry report.
+    ArtifactsExport { machine: String },
+    /// Surface `artifactsCapability` probe — feeds the mutation
+    /// gating and kind select (separate from the refresh capability
+    /// call, like the TS store/surface split).
+    ArtifactsProbe { machine: String },
+    /// Registry-section `export` with the debounced filter args —
+    /// `key` is the `nonce\nkind|pane|created_by` fetch signature.
+    ArtifactsRegistry { machine: String, key: String },
+    /// `search` — user-triggered; applies unconditionally like the
+    /// TS promise (arrival order wins).
+    ArtifactsSearch { machine: String },
+    /// `verify` — user-triggered whole-index integrity re-check.
+    ArtifactsVerify { machine: String },
+    /// `register` mutation (60 s timeout).
+    ArtifactsRegister { machine: String },
+    /// `gc` mutation (60 s timeout).
+    ArtifactsGc { machine: String },
+    /// `deliver`/`delete` row mutation (60 s timeout).
+    ArtifactsRowMutation {
+        machine: String,
+        command: String,
+    },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -753,6 +788,7 @@ impl AppView {
             conversations: ConversationsStore::new(),
             usage: UsageStore::new(),
             handoffs: HandoffStore::new(),
+            artifacts: ArtifactsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -3913,6 +3949,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_handoffs_dialog(&machine, window);
             }
+            PaletteCommand::OpenArtifacts => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_artifacts_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -4844,6 +4889,11 @@ impl AppView {
             self.handoffs.end_refresh(&machine);
             self.handoffs.end_capability_probe(&machine);
         }
+        if let Some(DialogState::Artifacts(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.artifacts.end_refresh(&machine);
+            self.artifacts.end_capability_probe(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -4904,6 +4954,35 @@ impl AppView {
                     self.handoffs_mutation_submit(cx);
                 } else {
                     self.handoffs_refresh(cx);
+                }
+            }
+            // An open mutation form submits like its confirm button
+            // (register → gc → row mutation precedence like the TS
+            // stacked dialogs' top-most); Enter in the search query
+            // field submits the search form; otherwise Enter re-runs
+            // the artifacts refresh.
+            DialogState::Artifacts(_) => {
+                let (form, query_field) = match &self.dialog {
+                    Some(DialogState::Artifacts(d)) => (
+                        if d.register.is_some() {
+                            Some(0u8)
+                        } else if d.gc.is_some() {
+                            Some(1u8)
+                        } else if d.row_mutation.is_some() {
+                            Some(2u8)
+                        } else {
+                            None
+                        },
+                        self.dialog_field == 1,
+                    ),
+                    _ => (None, false),
+                };
+                match form {
+                    Some(0) => self.artifacts_register_submit(cx),
+                    Some(1) => self.artifacts_gc_submit(cx),
+                    Some(2) => self.artifacts_row_mutation_submit(cx),
+                    None if query_field => self.artifacts_search_submit(cx),
+                    _ => self.artifacts_refresh(cx),
                 }
             }
             // Read-only/browse dialogs: Enter closes like Esc.
@@ -7260,6 +7339,39 @@ impl AppView {
             } => {
                 self.handle_handoffs_mutation(machine, command, key, result, error_text);
             }
+            DialogRequest::ArtifactsList { machine } => {
+                self.handle_artifacts_list(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsCapability { machine } => {
+                self.handle_artifacts_capability(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsExport { machine } => {
+                self.handle_artifacts_export(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsProbe { machine } => {
+                self.handle_artifacts_probe(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsRegistry { machine, key } => {
+                self.handle_artifacts_registry(machine, key, result, error_text);
+            }
+            DialogRequest::ArtifactsSearch { machine } => {
+                self.handle_artifacts_search(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsVerify { machine } => {
+                self.handle_artifacts_verify(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsRegister { machine } => {
+                self.handle_artifacts_register(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsGc { machine } => {
+                self.handle_artifacts_gc(machine, result, error_text);
+            }
+            DialogRequest::ArtifactsRowMutation {
+                machine,
+                command,
+            } => {
+                self.handle_artifacts_row_mutation(machine, command, result, error_text);
+            }
         }
     }
 
@@ -7982,6 +8094,10 @@ impl AppView {
     /// Monotonic ms for the handoffs store's TTL/throttle math — same
     /// `memory_epoch` clock as the sibling plugin stores.
     fn handoffs_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    fn artifacts_now_ms(&self) -> u64 {
         self.conversations_now_ms()
     }
 
@@ -8821,6 +8937,1088 @@ impl AppView {
         }
     }
 
+    /* ---------------- artifacts surface wiring (#716) ----------------- */
+
+    /// `refreshArtifacts` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_artifacts_refresh(&mut self, machine: &str) {
+        let now = self.artifacts_now_ms();
+        if !self.artifacts.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::ArtifactsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2 (`capabilityOk`
+    /// gates the `export` call; the result is NOT written to the
+    /// surface probe cache — the TS keeps the two paths separate).
+    fn issue_artifacts_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::ArtifactsCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call export` — refresh step 3, the unfiltered index
+    /// report (the store's last-known registry truth).
+    fn issue_artifacts_export(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            "export",
+            Vec::new(),
+            None,
+            DialogRequest::ArtifactsExport {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Surface `artifactsCapability` probe — the TTL-cached capability
+    /// document feeding `artifactsSupports`/`supportsMutation`. A
+    /// valid cache entry applies without a request.
+    fn ensure_artifacts_probe(&mut self) {
+        let now = self.artifacts_now_ms();
+        let machine = match &self.dialog {
+            Some(DialogState::Artifacts(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let probing = match &self.dialog {
+            Some(DialogState::Artifacts(d)) => {
+                matches!(d.capability, artifacts::ArtifactsCapabilityProbe::Probing)
+            }
+            _ => false,
+        };
+        if !probing {
+            return;
+        }
+        if let Some(cached) = self.artifacts.cached_capability(&machine, now) {
+            if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+                d.capability = match cached {
+                    Some(cap) => artifacts::ArtifactsCapabilityProbe::Ready(cap),
+                    None => artifacts::ArtifactsCapabilityProbe::Failed,
+                };
+            }
+            return;
+        }
+        if !self.artifacts.begin_capability_probe(&machine) {
+            return;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::ArtifactsProbe {
+                machine: machine.clone(),
+            },
+        );
+    }
+
+    /// Debounced registry `export` — the filter args come from the
+    /// dialog's current `read_options`; `key` is the issued
+    /// `nonce\nsig` signature carried on the request for staleness.
+    fn issue_artifacts_registry(&mut self, machine: &str, key: &str) {
+        let args = match &self.dialog {
+            Some(DialogState::Artifacts(d)) if d.machine == machine => {
+                artifacts::artifacts_read_args(&d.read_options())
+            }
+            _ => return,
+        };
+        self.dialog_plugin_call(
+            machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            "export",
+            args,
+            None,
+            DialogRequest::ArtifactsRegistry {
+                machine: machine.to_string(),
+                key: key.to_string(),
+            },
+        );
+    }
+
+    /// `search <query> [filters] [--since] [--until]` — user-triggered;
+    /// the promise applies unconditionally like the TS (arrival order
+    /// wins, no staleness key).
+    fn issue_artifacts_search(&mut self, machine: &str) {
+        let (query, args) = match &self.dialog {
+            Some(DialogState::Artifacts(d)) if d.machine == machine => {
+                (
+                    d.query.clone(),
+                    artifacts::artifacts_search_args(
+                        &d.query,
+                        &d.read_options(),
+                        (!d.since.trim().is_empty()).then(|| d.since.as_str()),
+                        (!d.until.trim().is_empty()).then(|| d.until.as_str()),
+                    ),
+                )
+            }
+            _ => return,
+        };
+        let _ = query;
+        self.dialog_plugin_call(
+            machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            "search",
+            args,
+            None,
+            DialogRequest::ArtifactsSearch {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `verify` — user-triggered whole-index integrity re-check.
+    fn issue_artifacts_verify(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            "verify",
+            artifacts::artifacts_verify_args(None),
+            None,
+            DialogRequest::ArtifactsVerify {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `register`/`gc`/`deliver`/`delete` mutation — 60 s timeout like
+    /// `MUTATION_TIMEOUT_MS`; the argv comes from the open form.
+    fn issue_artifacts_mutation(
+        &mut self,
+        machine: &str,
+        command: &str,
+        request: DialogRequest,
+        args: Vec<String>,
+    ) {
+        self.dialog_plugin_call(
+            machine,
+            artifacts::ARTIFACTS_PLUGIN_ID,
+            command,
+            args,
+            Some(artifacts::MUTATION_TIMEOUT_MS),
+            request,
+        );
+    }
+
+    /// Open the artifacts surface — the `ArtifactsSurface` modal. The
+    /// open kicks the same `plugin_list → capability → export`
+    /// refresh plus the surface `artifactsCapability` probe the TS
+    /// mount effects run.
+    pub fn open_artifacts_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Artifacts(ArtifactsDialog::new(machine)), window);
+        self.issue_artifacts_refresh(machine);
+        self.ensure_artifacts_probe();
+    }
+
+    /// Per-render sync — the TS store's snapshot-push refresh reduced
+    /// to the dialog-open window (same rule as `sync_handoffs`), plus
+    /// the debounced registry `export` each time its due key differs
+    /// from the issued one.
+    fn sync_artifacts(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.artifacts.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Artifacts(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.artifacts_now_ms();
+        if self.artifacts.refresh_due(&machine, now) {
+            self.issue_artifacts_refresh(&machine);
+        }
+        self.ensure_artifacts_probe();
+        // The TS mounts `RegistrySection` only under
+        // `ready || report !== null` — its export effect (and so the
+        // debounced read) must not fire while loading/unavailable.
+        let sections_live = match self.artifacts.state(&machine) {
+            Some(s) => {
+                matches!(
+                    s.status.as_ref(),
+                    Some(artifacts::ArtifactsMachineStatus::Ready { .. })
+                ) || s.report.is_some()
+            }
+            None => false,
+        };
+        if !sections_live {
+            return;
+        }
+        let registry_due = match &self.dialog {
+            Some(DialogState::Artifacts(d)) => d.registry_due(now),
+            _ => None,
+        };
+        if let Some(key) = registry_due {
+            self.issue_artifacts_registry(&machine, &key);
+            if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+                d.note_registry_issued(key);
+            }
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh flow
+    /// (the store dedups an in-flight one). Registry/search/verify
+    /// reads keep their issued keys like the TS manual refresh, which
+    /// only touches the store.
+    pub fn artifacts_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Artifacts(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_artifacts_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Filter-bar/select edits — kind/pane/created-by are option
+    /// buttons, `pane_id` is the one text field; every change arms the
+    /// registry debounce via `note_filters_changed` (the TS
+    /// `onFiltersChange`).
+    fn artifacts_set_filter(&mut self, f: impl FnOnce(&mut artifacts::ArtifactFilters), cx: &mut Context<Self>) {
+        let now = self.artifacts_now_ms();
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            f(&mut d.filters);
+            d.note_filters_changed(now);
+        }
+        cx.notify();
+    }
+
+    /// Search query submit — `runSearch` guard + begin; the result
+    /// applies unconditionally on arrival.
+    fn artifacts_search_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.search_can_submit() {
+                d.begin_search();
+                issue = true;
+            }
+        }
+        if issue {
+            if let Some(DialogState::Artifacts(d)) = &self.dialog {
+                let machine = d.machine.clone();
+                self.issue_artifacts_search(&machine);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Verify submit — `runVerify` guard + begin; whole-index check.
+    fn artifacts_verify_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.verify_can_submit() {
+                d.begin_verify();
+                issue = true;
+            }
+        }
+        if issue {
+            if let Some(DialogState::Artifacts(d)) = &self.dialog {
+                let machine = d.machine.clone();
+                self.issue_artifacts_verify(&machine);
+            }
+        }
+        cx.notify();
+    }
+
+    /// `RegisterArtifactDialog` open — gated on the `register`
+    /// mutation command like the TS button.
+    fn artifacts_open_register(&mut self, cx: &mut Context<Self>) {
+        let now = self.artifacts_now_ms();
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            let cap = d.capability_lookup();
+            let _ = now;
+            if artifacts::supports_mutation(cap, "register") == Some(true)
+                && d.register.is_none()
+                && d.gc.is_none()
+            {
+                d.register = Some(artifacts::ArtifactsRegisterForm::default());
+            }
+        }
+        cx.notify();
+    }
+
+    /// Close the register form (blocked while `busy`, like the TS
+    /// dialog's busy guard).
+    fn artifacts_close_register(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.register.as_ref().is_some_and(|f| !f.busy) {
+                d.register = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Register form text/select edits.
+    fn artifacts_register_edit(
+        &mut self,
+        f: impl FnOnce(&mut artifacts::ArtifactsRegisterForm),
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if let Some(form) = &mut d.register {
+                f(form);
+            }
+        }
+        cx.notify();
+    }
+
+    /// `RegisterArtifactDialog.submit` — validates, marks busy, builds
+    /// the register argv and issues the `plugin_call`.
+    fn artifacts_register_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if let Some(form) = &mut d.register {
+                if !form.busy && form.record.is_none() && form.form_valid() {
+                    form.busy = true;
+                    form.error = None;
+                    issue = true;
+                }
+            }
+        }
+        if issue {
+            let mut req = None;
+            if let Some(DialogState::Artifacts(d)) = &self.dialog {
+                if let Some(form) = &d.register {
+                    req = Some((
+                        d.machine.clone(),
+                        form.args(),
+                    ));
+                }
+            }
+            if let Some((machine, args)) = req {
+                self.issue_artifacts_mutation(
+                    &machine,
+                    "register",
+                    DialogRequest::ArtifactsRegister {
+                        machine: machine.clone(),
+                    },
+                    args,
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    /// `GcArtifactsDialog` open — gated on the `gc` mutation command.
+    fn artifacts_open_gc(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            let cap = d.capability_lookup();
+            if artifacts::supports_mutation(cap, "gc") == Some(true)
+                && d.gc.is_none()
+                && d.register.is_none()
+            {
+                d.gc = Some(artifacts::ArtifactsGcForm::default());
+            }
+        }
+        cx.notify();
+    }
+
+    /// Close the gc form (blocked while `busy`).
+    fn artifacts_close_gc(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.gc.as_ref().is_some_and(|f| !f.busy) {
+                d.gc = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Gc form edits — `older_than` text or the `dry_run` toggle.
+    fn artifacts_gc_edit(
+        &mut self,
+        f: impl FnOnce(&mut artifacts::ArtifactsGcForm),
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if let Some(form) = &mut d.gc {
+                f(form);
+            }
+        }
+        cx.notify();
+    }
+
+    /// `GcArtifactsDialog.submit`.
+    fn artifacts_gc_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if let Some(form) = &mut d.gc {
+                if !form.busy && form.report.is_none() && form.form_valid() {
+                    form.busy = true;
+                    form.error = None;
+                    issue = true;
+                }
+            }
+        }
+        if issue {
+            let mut req = None;
+            if let Some(DialogState::Artifacts(d)) = &self.dialog {
+                if let Some(form) = &d.gc {
+                    req = Some((d.machine.clone(), form.args()));
+                }
+            }
+            if let Some((machine, args)) = req {
+                self.issue_artifacts_mutation(
+                    &machine,
+                    "gc",
+                    DialogRequest::ArtifactsGc {
+                        machine: machine.clone(),
+                    },
+                    args,
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    /// Open the row mutation (`deliver`/`delete`) for a registry row —
+    /// gated on `supports_mutation` like the TS row buttons.
+    fn artifacts_open_row_mutation(
+        &mut self,
+        action: artifacts::ArtifactRowAction,
+        record: artifacts::ArtifactRecord,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            let cap = d.capability_lookup();
+            if artifacts::supports_mutation(cap, action.command()) == Some(true)
+                && d.row_mutation.is_none()
+                && d.register.is_none()
+                && d.gc.is_none()
+            {
+                d.row_mutation = Some(artifacts::ArtifactRowMutation::new(action, &record));
+            }
+        }
+        cx.notify();
+    }
+
+    /// Close the row mutation (blocked while `busy`).
+    fn artifacts_close_row_mutation(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.row_mutation.as_ref().is_some_and(|m| !m.busy) {
+                d.row_mutation = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Row mutation edits — pane/note text, deliver target kind, the
+    /// delete `force` opt-in.
+    fn artifacts_row_mutation_edit(
+        &mut self,
+        f: impl FnOnce(&mut artifacts::ArtifactRowMutation),
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if let Some(m) = &mut d.row_mutation {
+                f(m);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Route an option-button pick to the right form/filter setter.
+    fn artifacts_pick(&mut self, pick: ArtifactsPick, cx: &mut Context<Self>) {
+        match pick {
+            ArtifactsPick::FilterKind(v) => {
+                self.artifacts_set_filter(move |f| f.kind = v, cx)
+            }
+            ArtifactsPick::FilterCreatedBy(v) => {
+                self.artifacts_set_filter(move |f| f.created_by = v, cx)
+            }
+            ArtifactsPick::RegKind(v) => {
+                self.artifacts_register_edit(move |f| f.kind = v, cx)
+            }
+            ArtifactsPick::RegStorage(v) => {
+                self.artifacts_register_edit(move |f| f.storage = v, cx)
+            }
+            ArtifactsPick::RegCreatedBy(v) => {
+                self.artifacts_register_edit(move |f| f.created_by = v, cx)
+            }
+            ArtifactsPick::TargetKind(k) => {
+                self.artifacts_row_mutation_edit(move |m| m.target_kind = k, cx)
+            }
+        }
+    }
+
+    /// `ArtifactMutationDialog.submit` — validates, marks busy, builds
+    /// the argv and issues the `plugin_call` (`deliver`/`delete`).
+    fn artifacts_row_mutation_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue = false;
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if let Some(m) = &mut d.row_mutation {
+                if !m.busy && m.result.is_none() && m.form_valid() {
+                    m.busy = true;
+                    m.error = None;
+                    issue = true;
+                }
+            }
+        }
+        if issue {
+            let mut req = None;
+            if let Some(DialogState::Artifacts(d)) = &self.dialog {
+                if let Some(m) = &d.row_mutation {
+                    req = Some((
+                        d.machine.clone(),
+                        m.action.command().to_string(),
+                        m.args(),
+                    ));
+                }
+            }
+            if let Some((machine, command, args)) = req {
+                self.issue_artifacts_mutation(
+                    &machine,
+                    &command,
+                    DialogRequest::ArtifactsRowMutation {
+                        machine: machine.clone(),
+                        command: command.clone(),
+                    },
+                    args,
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    /* ---------------- artifacts rpc_result handlers (#716) ----------- */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` (keeps the last good report like the TS
+    /// outer `catch`) + inflight release.
+    fn artifacts_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = artifacts::classify_artifacts_error(code, detail);
+        self.artifacts.apply_refresh_failed(
+            machine,
+            classified.reason,
+            classified.detail,
+        );
+        self.artifacts.end_refresh(machine);
+    }
+
+    /// `onMutated` tail — bump the registry nonce (the debounced
+    /// `export` refetches the post-mutation index on the next sync)
+    /// and re-run the store refresh.
+    fn artifacts_note_mutated(&mut self, machine: &str) {
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.machine == machine {
+                d.note_mutated();
+            }
+        }
+        self.issue_artifacts_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires (the TS `refreshArtifacts`
+    /// gate chain; a transport/parse failure lands in the outer
+    /// `catch` → `apply_refresh_failed`).
+    fn handle_artifacts_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Artifacts(_))) {
+            self.artifacts.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.artifacts_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.artifacts.apply_refresh_failed(
+                &machine,
+                artifacts::ArtifactsUnavailableReason::Error,
+                "plugin_list returned an unrecognized document".to_string(),
+            );
+            self.artifacts.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == artifacts::ARTIFACTS_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.artifacts.apply_unavailable(
+                &machine,
+                artifacts::ArtifactsUnavailableReason::NotInstalled,
+                None,
+            );
+            self.artifacts.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.artifacts.apply_unavailable(
+                &machine,
+                artifacts::ArtifactsUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.artifacts.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.artifacts.apply_unavailable(
+                &machine,
+                artifacts::ArtifactsUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.artifacts.end_refresh(&machine);
+            return;
+        }
+        self.issue_artifacts_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + all three required commands) flips the machine to
+    /// `ready` and fires the unfiltered `export`; a contract miss is
+    /// the hard `incompatible` early exit, a transport failure the
+    /// outer `catch` (`apply_refresh_failed`). The refresh stays
+    /// inflight until the export settles.
+    fn handle_artifacts_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Artifacts(_))) {
+            self.artifacts.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = artifacts::capability_ok(&doc) {
+                self.artifacts
+                    .apply_ready_kept(&machine, contract, version);
+                self.issue_artifacts_export(&machine);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.artifacts.apply_unavailable(
+                &machine,
+                artifacts::ArtifactsUnavailableReason::Incompatible,
+                detail,
+            );
+            self.artifacts.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.artifacts_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// Refresh step 3 result — unfiltered `export`: success applies
+    /// the parsed report; failure keeps the machine `ready` with
+    /// `report_error` set and retains the last-good report
+    /// (`apply_export_error`). Either way the refresh settles.
+    fn handle_artifacts_export(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(self.dialog, Some(DialogState::Artifacts(_))) {
+            self.artifacts.end_refresh(&machine);
+            return;
+        }
+        // `apply_export_error` needs the ready contract/version only
+        // when the machine is not already `ready`; read the current
+        // status defensively (the capability step always sets it).
+        let (contract, version) = match self.artifacts.state(&machine) {
+            Some(artifacts::ArtifactsMachineState {
+                status:
+                    Some(artifacts::ArtifactsMachineStatus::Ready {
+                        contract,
+                        version,
+                    }),
+                ..
+            }) => (contract.clone(), version.clone()),
+            _ => (String::new(), String::new()),
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match artifacts::artifacts_export_from_doc(&doc) {
+                Some(report) => self.artifacts.apply_export(&machine, report),
+                None => {
+                    let classified = artifacts::classify_artifacts_error(
+                        "plugin_bad_output",
+                        "artifacts plugin returned an unrecognized export document",
+                    );
+                    self.artifacts.apply_export_error(
+                        &machine,
+                        contract,
+                        version,
+                        artifacts::report_error_text(&classified),
+                    );
+                }
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let classified = artifacts::classify_artifacts_error(&code, &detail);
+            self.artifacts.apply_export_error(
+                &machine,
+                contract,
+                version,
+                artifacts::report_error_text(&classified),
+            );
+        }
+        self.artifacts.end_refresh(&machine);
+    }
+
+    /// Debounced registry `export` result — applies only while the
+    /// issued `nonce\nsig` signature is still current (the TS
+    /// `cancelled` cleanup); failures render `errorText` (reason +
+    /// detail + hint) like the TS section catch.
+    fn handle_artifacts_registry(
+        &mut self,
+        machine: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let stale = match &self.dialog {
+            Some(DialogState::Artifacts(d)) => {
+                d.machine != machine || d.registry_issued.as_deref() != Some(key.as_str())
+            }
+            _ => true,
+        };
+        if stale {
+            return;
+        }
+        let Some(DialogState::Artifacts(d)) = &mut self.dialog else {
+            return;
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match artifacts::artifacts_export_from_doc(&doc) {
+                Some(report) => d.apply_registry_report(&key, report),
+                None => {
+                    let classified = artifacts::classify_artifacts_error(
+                        "plugin_bad_output",
+                        "artifacts plugin returned an unrecognized export document",
+                    );
+                    d.apply_registry_error(&key, artifacts::error_text(&classified, None));
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = artifacts::classify_artifacts_error(&code, &detail);
+            let hint = artifacts::error_hint(fields.as_ref());
+            let text = artifacts::error_text(&classified, hint.as_deref());
+            let _ = error_text;
+            d.apply_registry_error(&key, text);
+        }
+    }
+
+    /// `search` result — applies unconditionally while the dialog is
+    /// still on the same machine (the TS promise has no staleness
+    /// guard; arrival order wins).
+    fn handle_artifacts_search(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let live = matches!(
+            &self.dialog,
+            Some(DialogState::Artifacts(d)) if d.machine == machine
+        );
+        if !live {
+            return;
+        }
+        let Some(DialogState::Artifacts(d)) = &mut self.dialog else {
+            return;
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match artifacts::artifacts_search_from_doc(&doc) {
+                Some(report) => d.apply_search_report(report),
+                None => {
+                    let classified = artifacts::classify_artifacts_error(
+                        "plugin_bad_output",
+                        "artifacts plugin returned an unrecognized search document",
+                    );
+                    d.apply_search_error(artifacts::error_text(&classified, None));
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = artifacts::classify_artifacts_error(&code, &detail);
+            let hint = artifacts::error_hint(fields.as_ref());
+            d.apply_search_error(artifacts::error_text(&classified, hint.as_deref()));
+            let _ = error_text;
+        }
+    }
+
+    /// `verify` result — same unconditional-apply shape as search.
+    fn handle_artifacts_verify(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let live = matches!(
+            &self.dialog,
+            Some(DialogState::Artifacts(d)) if d.machine == machine
+        );
+        if !live {
+            return;
+        }
+        let Some(DialogState::Artifacts(d)) = &mut self.dialog else {
+            return;
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match artifacts::artifacts_verify_from_doc(&doc) {
+                Some(report) => d.apply_verify_report(report),
+                None => {
+                    let classified = artifacts::classify_artifacts_error(
+                        "plugin_bad_output",
+                        "artifacts plugin returned an unrecognized verify document",
+                    );
+                    d.apply_verify_error(artifacts::error_text(&classified, None));
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = artifacts::classify_artifacts_error(&code, &detail);
+            let hint = artifacts::error_hint(fields.as_ref());
+            d.apply_verify_error(artifacts::error_text(&classified, hint.as_deref()));
+            let _ = error_text;
+        }
+    }
+
+    /// Surface `artifactsCapability` probe result — caches the parsed
+    /// document (or the boundary failure) in the store's TTL cache and
+    /// mirrors it into the dialog's probe state; the inflight slot is
+    /// released on every settle path.
+    fn handle_artifacts_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let now = self.artifacts_now_ms();
+        let cap = if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            artifacts::artifacts_capability_from_doc(&doc)
+        } else {
+            let _ = error_text;
+            None
+        };
+        self.artifacts.cache_capability(&machine, cap.clone(), now);
+        self.artifacts.end_capability_probe(&machine);
+        if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
+            if d.machine == machine {
+                d.capability = match cap {
+                    Some(cap) => artifacts::ArtifactsCapabilityProbe::Ready(cap),
+                    None => artifacts::ArtifactsCapabilityProbe::Failed,
+                };
+            }
+        }
+    }
+
+    /// `register` result — applies only while the form is still busy
+    /// (one outstanding submit per form). Success stores the parsed
+    /// record (the dialog's done state), runs `onMutated` and clears
+    /// busy; failure stores the `errorText` phrasing.
+    fn handle_artifacts_register(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let mut mutated = false;
+        {
+            let Some(DialogState::Artifacts(d)) = &mut self.dialog else {
+                return;
+            };
+            if d.machine != machine {
+                return;
+            }
+            let Some(form) = &mut d.register else {
+                return;
+            };
+            if !form.busy {
+                return;
+            }
+            form.busy = false;
+            if result.ok {
+                let doc = result.result.clone().unwrap_or(Value::Null);
+                match artifacts::artifact_record_from_doc(&doc) {
+                    Some(record) => {
+                        form.record = Some(record);
+                        form.error = None;
+                        mutated = true;
+                    }
+                    None => {
+                        let classified = artifacts::classify_artifacts_error(
+                            "plugin_bad_output",
+                            "artifacts plugin returned an unrecognized register document",
+                        );
+                        form.error = Some(artifacts::error_text(&classified, None));
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                let classified = artifacts::classify_artifacts_error(&code, &detail);
+                let hint = artifacts::error_hint(fields.as_ref());
+                form.error = Some(artifacts::error_text(&classified, hint.as_deref()));
+                let _ = error_text;
+            }
+        }
+        if mutated {
+            self.artifacts_note_mutated(&machine);
+        }
+    }
+
+    /// `gc` result — same busy-gated shape; success stores the parsed
+    /// `ArtifactsGcReport` (the dry-run/apply summary), failure the
+    /// `errorText` phrasing.
+    fn handle_artifacts_gc(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let mut mutated = false;
+        {
+            let Some(DialogState::Artifacts(d)) = &mut self.dialog else {
+                return;
+            };
+            if d.machine != machine {
+                return;
+            }
+            let Some(form) = &mut d.gc else {
+                return;
+            };
+            if !form.busy {
+                return;
+            }
+            form.busy = false;
+            if result.ok {
+                let doc = result.result.clone().unwrap_or(Value::Null);
+                match artifacts::artifacts_gc_from_doc(&doc) {
+                    Some(report) => {
+                        form.report = Some(report);
+                        form.error = None;
+                        mutated = true;
+                    }
+                    None => {
+                        let classified = artifacts::classify_artifacts_error(
+                            "plugin_bad_output",
+                            "artifacts plugin returned an unrecognized gc document",
+                        );
+                        form.error = Some(artifacts::error_text(&classified, None));
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                let classified = artifacts::classify_artifacts_error(&code, &detail);
+                let hint = artifacts::error_hint(fields.as_ref());
+                form.error = Some(artifacts::error_text(&classified, hint.as_deref()));
+                let _ = error_text;
+            }
+        }
+        if mutated {
+            self.artifacts_note_mutated(&machine);
+        }
+    }
+
+    /// `deliver`/`delete` row-mutation result — applies only while
+    /// the form is still busy. Success stores the verbatim
+    /// `ArtifactMutationResult`, runs `onMutated` (registry nonce +
+    /// store refresh) and clears busy; failure stores the
+    /// `errorText` phrasing.
+    fn handle_artifacts_row_mutation(
+        &mut self,
+        machine: String,
+        command: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let mut mutated = false;
+        {
+            let Some(DialogState::Artifacts(d)) = &mut self.dialog else {
+                return;
+            };
+            if d.machine != machine {
+                return;
+            }
+            let Some(m) = &mut d.row_mutation else {
+                return;
+            };
+            if !m.busy {
+                return;
+            }
+            m.busy = false;
+            if result.ok {
+                let doc = result.result.clone().unwrap_or(Value::Null);
+                let parsed = if command == "deliver" {
+                    artifacts::artifacts_deliver_from_doc(&doc)
+                        .map(artifacts::ArtifactMutationResult::Deliver)
+                } else {
+                    artifacts::artifacts_delete_from_doc(&doc)
+                        .map(artifacts::ArtifactMutationResult::Delete)
+                };
+                match parsed {
+                    Some(mres) => {
+                        m.result = Some(mres);
+                        m.error = None;
+                        mutated = true;
+                    }
+                    None => {
+                        let classified = artifacts::classify_artifacts_error(
+                            "plugin_bad_output",
+                            &format!(
+                                "artifacts plugin returned an unrecognized {command} document"
+                            ),
+                        );
+                        m.error = Some(artifacts::error_text(&classified, None));
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                let classified = artifacts::classify_artifacts_error(&code, &detail);
+                let hint = artifacts::error_hint(fields.as_ref());
+                m.error = Some(artifacts::error_text(&classified, hint.as_deref()));
+                let _ = error_text;
+            }
+        }
+        if mutated {
+            self.artifacts_note_mutated(&machine);
+        }
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -9249,6 +10447,9 @@ impl AppView {
             // The surface itself has no text fields; the open mutation
             // form contributes its conditional inputs.
             Some(DialogState::Handoffs(d)) => handoffs_mutation_field_count(d),
+            // Pane filter + search query/since/until, then each open
+            // mutation form's inputs in render order.
+            Some(DialogState::Artifacts(d)) => artifacts_field_count(d),
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -9300,6 +10501,7 @@ impl AppView {
                 _ => None,
             },
             Some(DialogState::Handoffs(d)) => handoffs_mutation_field_slot(d, idx),
+            Some(DialogState::Artifacts(d)) => artifacts_field_slot(d, idx),
             Some(DialogState::PaneCopy(d)) => match idx {
                 0 => Some(&mut d.start_pattern),
                 1 => Some(&mut d.end_pattern),
@@ -9360,6 +10562,15 @@ impl AppView {
         if matches!(self.dialog, Some(DialogState::Usage(_))) {
             let now = self.usage_now_ms();
             if let Some(DialogState::Usage(d)) = &mut self.dialog {
+                d.note_filters_changed(now);
+            }
+        }
+        // Artifacts: only field 0 (the pane filter) arms the registry
+        // debounce — query/since/until and the mutation forms do not
+        // feed `read_options` (the TS `onFiltersChange` scope).
+        if matches!(self.dialog, Some(DialogState::Artifacts(_))) && idx == 0 {
+            let now = self.artifacts_now_ms();
+            if let Some(DialogState::Artifacts(d)) = &mut self.dialog {
                 d.note_filters_changed(now);
             }
         }
@@ -9637,6 +10848,84 @@ fn handoffs_mutation_field_slot<'a>(
     None
 }
 
+/* ----------------- artifacts dialog fields (#716) --------------------- */
+
+/// Click payload for the artifacts option-button selects — the TS
+/// `Select`/`Switch` `onValueChange` callbacks reduced to one enum.
+#[derive(Debug, Clone)]
+enum ArtifactsPick {
+    /// Registry/search shared `kind` filter.
+    FilterKind(String),
+    /// Registry/search shared `created_by` filter.
+    FilterCreatedBy(String),
+    /// Register form `kind` ("" = auto/infer).
+    RegKind(String),
+    /// Register form `storage` ("" = default/state_copy).
+    RegStorage(String),
+    /// Register form `created_by` ("" = plugin default).
+    RegCreatedBy(String),
+    /// Row-mutation deliver `target_kind`.
+    TargetKind(artifacts::ArtifactsDeliverTargetKind),
+}
+
+/// Text-field count of the artifacts dialog — the surface's four
+/// inputs in render order (pane filter, search query, since, until)
+/// then each open mutation form's inputs (register path/title/pane/
+/// refs, gc older-than, deliver pane/note).
+fn artifacts_field_count(d: &artifacts::ArtifactsDialog) -> usize {
+    let mut n = 4usize;
+    if d.register.is_some() {
+        n += 4;
+    }
+    if d.gc.is_some() {
+        n += 1;
+    }
+    if let Some(m) = &d.row_mutation {
+        if m.action == artifacts::ArtifactRowAction::Deliver {
+            n += 2;
+        }
+    }
+    n
+}
+
+/// Field `idx` of the artifacts dialog in render order — the
+/// `dialog_field_text` arm. `None` when `idx` is out of range.
+fn artifacts_field_slot<'a>(
+    d: &'a mut artifacts::ArtifactsDialog,
+    idx: usize,
+) -> Option<&'a mut String> {
+    let mut i = 0usize;
+    macro_rules! slot {
+        ($field:expr) => {{
+            if i == idx {
+                return Some(&mut $field);
+            }
+            i += 1;
+        }};
+    }
+    slot!(d.filters.pane_id);
+    slot!(d.query);
+    slot!(d.since);
+    slot!(d.until);
+    if let Some(form) = &mut d.register {
+        slot!(form.path);
+        slot!(form.title);
+        slot!(form.pane_id);
+        slot!(form.refs);
+    }
+    if let Some(form) = &mut d.gc {
+        slot!(form.older_than);
+    }
+    if let Some(m) = &mut d.row_mutation {
+        if m.action == artifacts::ArtifactRowAction::Deliver {
+            slot!(m.pane_id);
+            slot!(m.note);
+        }
+    }
+    let _ = i;
+    None
+}
+
 /* -------------------------------- render -------------------------------- */
 
 impl Render for AppView {
@@ -9676,6 +10965,8 @@ impl Render for AppView {
         self.sync_usage();
         // Handoffs surface refresh + lazy fetch sync (issue #716).
         self.sync_handoffs();
+        // Artifacts surface refresh + debounced registry sync (#716).
+        self.sync_artifacts();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -14467,6 +15758,23 @@ impl AppView {
                     body,
                     footer,
                     680.0,
+                )
+            }
+            DialogState::Artifacts(d) => {
+                let body = self.artifacts_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.artifacts", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "artifacts",
+                    "Artifacts".to_string(),
+                    Some(
+                        "Artifact registry from the rebuildup.artifacts plugin — references to generated files with kind validation, integrity verify, deliver and gc. Mutations are offered per host capability behind confirmation dialogs; payloads are never rendered inline."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
                 )
             }
         }
@@ -22027,6 +23335,1952 @@ impl AppView {
 
         if let Some(mutation) = self.handoffs_mutation_section(d, p, cx) {
             body = body.child(mutation);
+        }
+        body.into_any_element()
+    }
+
+    /* ------------------- artifacts surface render (#716) -------------- */
+
+    /// `StatusBadge` analogue — same shape as `handoffs_badge`.
+    fn artifacts_badge(
+        &self,
+        id: String,
+        label: String,
+        variant_name: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let variant = match variant_name {
+            "success" | "ok" => BadgeVariant::Success,
+            "warning" => BadgeVariant::Warning,
+            "error" => BadgeVariant::Error,
+            "info" => BadgeVariant::Info,
+            _ => BadgeVariant::Secondary,
+        };
+        Badge::new(SharedString::from(id), label)
+            .variant(variant)
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// Option-button row for the artifacts selects — the TS
+    /// `Select`/`Switch`-free equivalent used across the surface
+    /// (filter kind/creator, register kind/storage/created-by, deliver
+    /// target kind). `options` is `(value, label, active)`; `make_pick`
+    /// maps a value to the click payload.
+    fn artifacts_option_row(
+        &self,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> ArtifactsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let row_id = format!("{id_prefix}.row");
+        let sel = row_id.clone();
+        let mut row = div()
+            .id(SharedString::from(row_id))
+            .debug_selector(move || sel.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        for (value, label, active) in options {
+            let oid = format!("{id_prefix}.{value}");
+            let pick = make_pick(value);
+            row = row.child(
+                Button::new(SharedString::from(oid.clone()), label)
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(oid))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.artifacts_pick(pick.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// Labeled select row — `label` + option buttons (the TS
+    /// `<span>label<Select/></span>` pair).
+    fn artifacts_select_field(
+        &self,
+        label: &str,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> ArtifactsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(label.to_string()),
+            )
+            .child(self.artifacts_option_row(id_prefix, options, make_pick, p, cx))
+            .into_any_element()
+    }
+
+    /// `HonestyFooter` — truncation/orphans/corrupt lines shared by the
+    /// export/search/verify/gc reports. `complete`/`returned`/`total`
+    /// are `None` for report kinds that do not carry them.
+    fn artifacts_honesty_footer(
+        &self,
+        complete: Option<bool>,
+        returned: Option<f64>,
+        total: Option<f64>,
+        orphans: &[String],
+        corrupt: &[String],
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut col = div().flex().flex_col().gap(px(2.0));
+        if complete == Some(false) {
+            col = col.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.warning)
+                    .child(format!(
+                        "export truncated — showing {} of {} artifacts",
+                        returned.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                        total.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                    )),
+            );
+        }
+        if !orphans.is_empty() {
+            col = col.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "{} orphan payload dir{} (no index record): {}",
+                        orphans.len(),
+                        if orphans.len() == 1 { "" } else { "s" },
+                        orphans.join(", ")
+                    )),
+            );
+        }
+        if !corrupt.is_empty() {
+            col = col.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "{} corrupt index record{} (failed parsing): {}",
+                        corrupt.len(),
+                        if corrupt.len() == 1 { "" } else { "s" },
+                        corrupt.join(", ")
+                    )),
+            );
+        }
+        col.into_any_element()
+    }
+
+    /// `HonestFlags` — the verbatim degradation badges
+    /// (`missing_ref`/`owner_stale`/`oversize` + merged warnings).
+    fn artifacts_honest_flags(&self, record: &artifacts::ArtifactRecord, p: &Palette) -> gpui::AnyElement {
+        let mut row = div().flex().items_center().gap(px(4.0));
+        if record.missing_ref {
+            row = row.child(self.artifacts_badge(
+                format!("dialog.artifacts.badge.missing.{}", record.artifact_id),
+                "missing_ref".to_string(),
+                "error",
+                p,
+            ));
+        }
+        if record.owner_stale {
+            row = row.child(self.artifacts_badge(
+                format!("dialog.artifacts.badge.stale.{}", record.artifact_id),
+                "owner_stale".to_string(),
+                "warning",
+                p,
+            ));
+        }
+        if record.oversize {
+            row = row.child(self.artifacts_badge(
+                format!("dialog.artifacts.badge.oversize.{}", record.artifact_id),
+                "oversize".to_string(),
+                "warning",
+                p,
+            ));
+        }
+        for warning in artifacts::extra_warnings(record) {
+            row = row.child(self.artifacts_badge(
+                format!("dialog.artifacts.badge.warn.{}.{}", record.artifact_id, warning),
+                warning.to_string(),
+                "neutral",
+                p,
+            ));
+        }
+        row.into_any_element()
+    }
+
+    /// `ArtifactActions` — the per-row `Deliver…`/`Delete` buttons,
+    /// gated on `artifactsSupportsMutation` per command.
+    fn artifacts_row_actions(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        record: &artifacts::ArtifactRecord,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let cap = d.capability_lookup();
+        let can_deliver = artifacts::supports_mutation(cap, "deliver") == Some(true);
+        let can_delete = artifacts::supports_mutation(cap, "delete") == Some(true);
+        if !can_deliver && !can_delete {
+            return None;
+        }
+        let mut row = div()
+            .id(SharedString::from(format!(
+                "dialog.artifacts.actions.{}",
+                record.artifact_id
+            )))
+            .debug_selector({
+                let id = record.artifact_id.clone();
+                move || format!("dialog.artifacts.actions.{id}")
+            })
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        if can_deliver {
+            let rec = record.clone();
+            row = row.child(
+                Button::new(
+                    SharedString::from(format!("dialog.artifacts.deliver.{}", record.artifact_id)),
+                    "Deliver…",
+                )
+                .variant(ButtonVariant::Outline)
+                .size(ButtonSize::Xs)
+                .selector(SharedString::from(format!(
+                    "dialog.artifacts.deliver.{}",
+                    record.artifact_id
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.artifacts_open_row_mutation(
+                        artifacts::ArtifactRowAction::Deliver,
+                        rec.clone(),
+                        cx,
+                    );
+                }))
+                .render(p, false, false),
+            );
+        }
+        if can_delete {
+            let rec = record.clone();
+            row = row.child(
+                Button::new(
+                    SharedString::from(format!("dialog.artifacts.delete.{}", record.artifact_id)),
+                    "Delete",
+                )
+                .variant(ButtonVariant::Destructive)
+                .size(ButtonSize::Xs)
+                .selector(SharedString::from(format!(
+                    "dialog.artifacts.delete.{}",
+                    record.artifact_id
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.artifacts_open_row_mutation(
+                        artifacts::ArtifactRowAction::Delete,
+                        rec.clone(),
+                        cx,
+                    );
+                }))
+                .render(p, false, false),
+            );
+        }
+        Some(row.into_any_element())
+    }
+
+    /// `ArtifactRow` — one registry/search record card.
+    fn artifacts_record_row(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        record: &artifacts::ArtifactRecord,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let resolved = record.storage.resolved_path.clone();
+        let owner_bits = artifacts::owner_bits(record);
+        let host_session = artifacts::host_session_text(record);
+        let filename = artifacts::artifact_filename(record);
+        let title = record.title.clone().unwrap_or_else(|| filename.clone());
+        let kind = record.kind.clone().unwrap_or_else(|| "unknown".to_string());
+        let created = artifacts::format_time(record.created_at.as_deref());
+        let size = artifacts::format_bytes(record.size);
+        let mime = record.mime.clone();
+        let mode = record.storage.mode.clone();
+        let refs = record.refs.clone();
+        let is_html = record.kind.as_deref() == Some("html")
+            && record.meta.as_ref().and_then(|m| m.render.as_ref()).is_some();
+        let id = record.artifact_id.clone();
+
+        let mut card = div()
+            .id(SharedString::from(format!("dialog.artifacts.row.{id}")))
+            .debug_selector({
+                let i = id.clone();
+                move || format!("dialog.artifacts.row.{i}")
+            })
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0));
+
+        // Top row: kind · title · id · honest flags.
+        let mut top = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(kind),
+            )
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(title),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .font_family("mono")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(id.clone()),
+            );
+        let flags = self.artifacts_honest_flags(record, p);
+        top = top.child(flags);
+        card = card.child(top);
+
+        // Meta row.
+        let mut meta_bits: Vec<String> = vec![created, size];
+        if let Some(mime) = mime {
+            meta_bits.push(mime);
+        }
+        if let Some(mode) = mode {
+            meta_bits.push(mode);
+        }
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(12.0))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(meta_bits.join("  ")),
+            );
+        if !owner_bits.is_empty() {
+            meta = meta.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(owner_bits),
+            );
+        }
+        if let Some(hs) = host_session {
+            meta = meta.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(hs),
+            );
+        }
+        card = card.child(meta);
+
+        // resolved_path + copy affordance (payloads are never inline).
+        match resolved {
+            Some(path) => {
+                let copy_path = path.clone();
+                let mut line = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .truncate()
+                            .font_family("mono")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(path),
+                    );
+                line = line.child(
+                    Button::new(
+                        SharedString::from(format!("dialog.artifacts.copy.{id}")),
+                        "copy",
+                    )
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .selector(SharedString::from(format!("dialog.artifacts.copy.{id}")))
+                    .on_click(cx.listener(move |_, _ev, _win, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                            copy_path.clone(),
+                        ));
+                    }))
+                    .render(p, false, false),
+                );
+                card = card.child(line);
+            }
+            None => {
+                card = card.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child("no resolved_path reported"),
+                );
+            }
+        }
+
+        if is_html {
+            card = card.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(
+                        "html — render isolation required, sandbox/CSP is client-side; open the resolved path externally (never rendered inline)",
+                    ),
+            );
+        }
+        if !refs.is_empty() {
+            card = card.child(
+                div()
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(format!("refs: {}", refs.join(", "))),
+            );
+        }
+        if let Some(actions) = self.artifacts_row_actions(d, record, p, cx) {
+            card = card.child(actions);
+        }
+        card.into_any_element()
+    }
+
+    /// `RegistrySection` — heading + debounced filtered `export`
+    /// rows + honesty footer.
+    fn artifacts_registry_section(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let active = artifacts::filters_active(&d.filters);
+        let heading_text = if active {
+            "Registry (filtered)".to_string()
+        } else {
+            "Registry".to_string()
+        };
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.handoffs_heading(&heading_text, p));
+
+        let report = d.registry.report.as_ref();
+        if d.registry.loading && report.is_none() {
+            section = section.child(self.git_note("loading artifacts…".to_string(), p));
+        }
+        if let Some(error) = &d.registry.error {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("export failed: {error}")),
+            );
+        }
+        if let Some(report) = report {
+            if report.artifacts.is_empty() {
+                let mut empty = div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(if active {
+                                "no artifacts match these filters".to_string()
+                            } else {
+                                "no artifacts registered — producer plugins may not exist yet; an empty registry is honest, not an error".to_string()
+                            }),
+                    );
+                if !active {
+                    let cap = d.capability_lookup();
+                    if artifacts::supports_mutation(cap, "register") == Some(true) {
+                        empty = empty.child(
+                            Button::new("dialog.artifacts.register.empty", "Register artifact…")
+                                .size(ButtonSize::Sm)
+                                .selector("dialog.artifacts.register.empty".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.artifacts_open_register(cx);
+                                }))
+                                .render(p, false, false),
+                        );
+                    }
+                }
+                section = section.child(empty);
+            } else {
+                let mut rows = div()
+                    .id("dialog.artifacts.registry.rows")
+                    .debug_selector(|| "dialog.artifacts.registry.rows".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0));
+                for record in &report.artifacts {
+                    rows = rows.child(self.artifacts_record_row(d, record, p, cx));
+                }
+                section = section.child(rows);
+            }
+            if let Some(total) = report.total {
+                let mut line = format!(
+                    "{} of {} artifact{}",
+                    report.artifacts.len(),
+                    total as i64,
+                    if total == 1.0 { "" } else { "s" }
+                );
+                if let Some(session) = &report.session {
+                    line.push_str(&format!(" · session {session}"));
+                }
+                section = section.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(line),
+                );
+            }
+            section = section.child(self.artifacts_honesty_footer(
+                report.complete,
+                report.returned,
+                report.total,
+                &report.orphans,
+                &report.corrupt,
+                p,
+            ));
+        }
+        section.into_any_element()
+    }
+
+    /// `SearchSection` — query + since/until + results.
+    fn artifacts_search_section(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.handoffs_heading("Search", p));
+
+        // Form row: query (field 1) + from (2) + to (3) + button.
+        let can_submit = d.search_can_submit();
+        let mut form = div()
+            .id("dialog.artifacts.search.form")
+            .debug_selector(|| "dialog.artifacts.search.form".to_string())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0));
+        form = form.child(self.dialog_field_row(
+            p,
+            "dialog.artifacts.search.query",
+            "",
+            &d.query,
+            1,
+            "Search artifact metadata…",
+        ));
+        form = form.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child("from"),
+                )
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.artifacts.search.since",
+                    "",
+                    &d.since,
+                    2,
+                    "YYYY-MM-DDTHH:MM",
+                )),
+        );
+        form = form.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child("to"),
+                )
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.artifacts.search.until",
+                    "",
+                    &d.until,
+                    3,
+                    "YYYY-MM-DDTHH:MM",
+                )),
+        );
+        form = form.child(
+            Button::new("dialog.artifacts.search.submit", if d.search.loading { "Searching…" } else { "Search" })
+                .variant(if can_submit {
+                    ButtonVariant::Default
+                } else {
+                    ButtonVariant::Secondary
+                })
+                .size(ButtonSize::Sm)
+                .disabled(!can_submit)
+                .selector("dialog.artifacts.search.submit".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_search_submit(cx);
+                }))
+                .render(p, d.search.loading, false),
+        );
+        section = section.child(form);
+
+        if let Some(error) = &d.search.error {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("search failed: {error}")),
+            );
+        }
+        if let (Some(searched), Some(report)) = (&d.searched, d.search.report.as_ref()) {
+            let mut results = div()
+                .id("dialog.artifacts.search.results")
+                .debug_selector(|| "dialog.artifacts.search.results".to_string())
+                .flex()
+                .flex_col()
+                .gap(px(4.0));
+            if report.artifacts.is_empty() {
+                results = results.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("no artifacts match \"{searched}\"")),
+                );
+            } else {
+                let mut count_line = format!(
+                    "{} of {} match",
+                    report.artifacts.len(),
+                    report.total.map(|t| format!("{t}")).unwrap_or_else(|| report.artifacts.len().to_string())
+                );
+                if let Some(total) = report.total {
+                    if (report.artifacts.len() as f64) < total {
+                        count_line.push_str(" (truncated by limit)");
+                    }
+                }
+                results = results.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(count_line),
+                );
+                for record in &report.artifacts {
+                    results = results.child(self.artifacts_record_row(d, record, p, cx));
+                }
+            }
+            results = results.child(self.artifacts_honesty_footer(
+                report.complete,
+                report.returned,
+                report.total,
+                &report.orphans,
+                &report.corrupt,
+                p,
+            ));
+            section = section.child(results);
+        }
+        section.into_any_element()
+    }
+
+    /// `VerifySection` — heading + Verify button + summary + rows.
+    fn artifacts_verify_section(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut head = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Integrity verify", p));
+        head = head.child(
+            Button::new(
+                "dialog.artifacts.verify.submit",
+                if d.verify.loading { "Verifying…" } else { "Verify" },
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Xs)
+            .disabled(d.verify.loading)
+            .selector("dialog.artifacts.verify.submit".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.artifacts_verify_submit(cx);
+            }))
+            .render(p, d.verify.loading, false),
+        );
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(head)
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child("read-only health report — ok | corrupt | missing per artifact"),
+            );
+
+        if let Some(error) = &d.verify.error {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("verify failed: {error}")),
+            );
+        }
+        if let Some(report) = &d.verify.report {
+            let summary = &report.summary;
+            let total = summary.total.unwrap_or(report.results.len() as f64);
+            let mut sum = div()
+                .id("dialog.artifacts.verify.summary")
+                .debug_selector(|| "dialog.artifacts.verify.summary".to_string())
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(format!("{} checked — ", total as i64));
+            sum = sum.child(
+                div()
+                    .text_color(p.success)
+                    .child(format!("{} ok", summary.ok.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()))),
+            );
+            sum = sum.child(",");
+            sum = sum.child(
+                div()
+                    .text_color(p.destructive)
+                    .child(format!("{} corrupt", summary.corrupt.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()))),
+            );
+            sum = sum.child(",");
+            sum = sum.child(
+                div()
+                    .text_color(p.warning)
+                    .child(format!("{} missing", summary.missing.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()))),
+            );
+            section = section.child(sum);
+
+            if report.results.is_empty() {
+                section = section.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("no artifacts to verify"),
+                );
+            } else {
+                let mut rows = div()
+                    .id("dialog.artifacts.verify.rows")
+                    .debug_selector(|| "dialog.artifacts.verify.rows".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0));
+                for result in &report.results {
+                    rows = rows.child(self.artifacts_verify_row(result, p));
+                }
+                section = section.child(rows);
+            }
+            section = section.child(self.artifacts_honesty_footer(
+                None, None, None, &report.orphans, &report.corrupt, p,
+            ));
+        }
+        section.into_any_element()
+    }
+
+    /// `VerifyRow` — one per-artifact integrity verdict.
+    fn artifacts_verify_row(
+        &self,
+        result: &artifacts::ArtifactVerification,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let id = result.artifact_id.clone();
+        let mut card = div()
+            .id(SharedString::from(format!("dialog.artifacts.verify.row.{id}")))
+            .debug_selector({
+                let i = id.clone();
+                move || format!("dialog.artifacts.verify.row.{i}")
+            })
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0));
+        let mut top = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(self.artifacts_badge(
+                format!("dialog.artifacts.verify.badge.{id}"),
+                result.status.clone(),
+                artifacts::verify_status_variant(&result.status),
+                p,
+            ))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .font_family("mono")
+                    .text_size(px(10.0))
+                    .child(id),
+            );
+        if let Some(kind) = result.artifact.as_ref().and_then(|r| r.kind.clone()) {
+            top = top.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(kind),
+            );
+        }
+        card = card.child(top);
+        if !result.issues.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("issues: {}", result.issues.join(", "))),
+            );
+        }
+        let failed: Vec<&str> = [
+            ("payload_exists", result.checks.payload_exists),
+            ("sha256_match", result.checks.sha256_match),
+            ("size_match", result.checks.size_match),
+            ("mime_match", result.checks.mime_match),
+        ]
+        .iter()
+        .filter(|(_, v)| *v == Some(false))
+        .map(|(n, _)| *n)
+        .collect();
+        if !failed.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(format!("failed checks: {}", failed.join(", "))),
+            );
+        }
+        if let Some(title) = result.artifact.as_ref().and_then(|r| r.title.clone()) {
+            card = card.child(
+                div()
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(title),
+            );
+        }
+        card.into_any_element()
+    }
+
+    /// `RegisterArtifactDialog` — the register form section.
+    fn artifacts_register_section(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let form = d.register.as_ref()?;
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Register artifact?", p))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(
+                        "Registers an existing file on this host into the artifact registry. state_copy (default) copies the payload into plugin state; path_ref stores only the resolved path. HTML payloads must open like a document — the plugin validates shape, never renders.",
+                    ),
+            );
+
+        // Field grid — indices 4..8 (after the four surface fields).
+        let mut grid = div().flex().flex_col().gap(px(6.0));
+        grid = grid.child(self.dialog_field_row(
+            p,
+            "dialog.artifacts.register.path",
+            "path",
+            &form.path,
+            4,
+            "/absolute/path/to/file",
+        ));
+        // kind select — "" is auto (infer).
+        let mut kind_opts = vec![(String::new(), "auto (infer from extension/MIME)".to_string(), form.kind.is_empty())];
+        for k in d.kind_options() {
+            let active = form.kind == k;
+            kind_opts.push((k.clone(), k, active));
+        }
+        grid = grid.child(self.artifacts_select_field(
+            "kind",
+            "dialog.artifacts.register.kind",
+            kind_opts,
+            |v| ArtifactsPick::RegKind(v),
+            p,
+            cx,
+        ));
+        // storage select — "" is default (state_copy).
+        grid = grid.child(self.artifacts_select_field(
+            "storage",
+            "dialog.artifacts.register.storage",
+            vec![
+                (String::new(), "default (state_copy)".to_string(), form.storage.is_empty()),
+                ("state_copy".to_string(), "state_copy".to_string(), form.storage == "state_copy"),
+                ("path_ref".to_string(), "path_ref".to_string(), form.storage == "path_ref"),
+            ],
+            |v| ArtifactsPick::RegStorage(v),
+            p,
+            cx,
+        ));
+        grid = grid.child(self.dialog_field_row(
+            p,
+            "dialog.artifacts.register.title",
+            "title",
+            &form.title,
+            5,
+            "optional display name",
+        ));
+        grid = grid.child(self.dialog_field_row(
+            p,
+            "dialog.artifacts.register.pane",
+            "pane",
+            &form.pane_id,
+            6,
+            "owner pane id (e.g. w1:p1)",
+        ));
+        // created-by select — "" is plugin default.
+        let mut cb_opts = vec![(String::new(), "plugin default".to_string(), form.created_by.is_empty())];
+        for v in artifacts::CREATED_BY_VALUES {
+            cb_opts.push((v.to_string(), v.to_string(), form.created_by == v));
+        }
+        grid = grid.child(self.artifacts_select_field(
+            "created by",
+            "dialog.artifacts.register.created_by",
+            cb_opts,
+            |v| ArtifactsPick::RegCreatedBy(v),
+            p,
+            cx,
+        ));
+        section = section.child(grid);
+
+        // refs — one per line.
+        section = section.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child("refs (optional — one per line, e.g. conversations:event/evt-1; referenced records refuse delete/gc without force)"),
+                )
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.artifacts.register.refs",
+                    "",
+                    &form.refs,
+                    7,
+                    "conversations:event/evt-1\nhandoff:record/h-1",
+                )),
+        );
+
+        if !form.path.trim().is_empty() {
+            let mut preview = format!("registers {}", form.path.trim());
+            if !form.kind.is_empty() {
+                preview.push_str(&format!(" as {}", form.kind));
+            }
+            if !form.storage.is_empty() {
+                preview.push_str(&format!(" ({})", form.storage));
+            }
+            section = section.child(
+                div()
+                    .font_family("mono")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(preview),
+            );
+        }
+        if let Some(error) = &form.error {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("register failed: {error}")),
+            );
+        }
+        if let Some(record) = &form.record {
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border)
+                .p(px(8.0))
+                .text_size(px(11.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground)
+                                .child(record.kind.clone().unwrap_or_else(|| "unknown".to_string())),
+                        )
+                        .child(
+                            div()
+                                .font_family("mono")
+                                .text_color(p.muted_foreground)
+                                .child(record.artifact_id.clone()),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "{}{}",
+                            record.title.clone().unwrap_or_else(|| artifacts::artifact_filename(record)),
+                            record
+                                .storage
+                                .resolved_path
+                                .as_ref()
+                                .map(|p| format!(" · {p}"))
+                                .unwrap_or_default(),
+                        )),
+                );
+            if !record.warnings.is_empty() {
+                card = card.child(
+                    div()
+                        .text_color(p.muted_foreground)
+                        .child(format!("warnings: {}", record.warnings.join(", "))),
+                );
+            }
+            section = section.child(card);
+        }
+
+        // Footer: Cancel/Done + Register.
+        let done = form.record.is_some();
+        let mut footer = div()
+            .id("dialog.artifacts.register.footer")
+            .debug_selector(|| "dialog.artifacts.register.footer".to_string())
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(8.0));
+        footer = footer.child(
+            Button::new("dialog.artifacts.register.cancel", if done { "Done" } else { "Cancel" })
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .disabled(form.busy)
+                .selector("dialog.artifacts.register.cancel".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_close_register(cx);
+                }))
+                .render(p, form.busy, false),
+        );
+        if !done {
+            footer = footer.child(
+                Button::new(
+                    "dialog.artifacts.register.submit",
+                    if form.busy { "Working…" } else { "Register" },
+                )
+                .size(ButtonSize::Sm)
+                .disabled(form.busy || !form.form_valid())
+                .selector("dialog.artifacts.register.submit".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_register_submit(cx);
+                }))
+                .render(p, form.busy, false),
+            );
+        }
+        section = section.child(footer);
+        Some(section.into_any_element())
+    }
+
+    /// `GcArtifactsDialog` — the gc form section.
+    fn artifacts_gc_section(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let form = d.gc.as_ref()?;
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Collect old artifacts?", p))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(
+                        "Removes unreferenced artifact records created strictly before the cutoff. state_copy payloads are deleted with the record; path_ref external files are never touched. Referenced records are always skipped. Dry run previews the full evaluation with zero mutation.",
+                    ),
+            );
+
+        // older_than field — index 4 (+4 when register is also open).
+        let older_idx = if d.register.is_some() { 8 } else { 4 };
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(self.dialog_field_row(
+                p,
+                "dialog.artifacts.gc.older_than",
+                "",
+                &form.older_than,
+                older_idx,
+                "YYYY-MM-DDTHH:MM",
+            ));
+        // dry-run toggle — option buttons.
+        row = row.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    Button::new("dialog.artifacts.gc.dry_run", "dry run")
+                        .variant(if form.dry_run {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(form.dry_run)
+                        .selector("dialog.artifacts.gc.dry_run".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.artifacts_gc_edit(|f| f.dry_run = !f.dry_run, cx);
+                        }))
+                        .render(p, false, false),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("dry run (evaluate only, no mutation)"),
+                ),
+        );
+        section = section.child(row);
+
+        if !form.older_than.is_empty() && !form.older_than_valid() {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child("enter a valid date/time"),
+            );
+        }
+        if let Some(error) = &form.error {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("gc failed: {error}")),
+            );
+        }
+
+        if let Some(report) = &form.report {
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border)
+                .p(px(8.0))
+                .text_size(px(11.0));
+            let head = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(self.artifacts_badge(
+                    "dialog.artifacts.gc.report.badge".to_string(),
+                    if report.dry_run == Some(true) { "dry run" } else { "collected" }.to_string(),
+                    if report.dry_run == Some(true) { "info" } else { "success" },
+                    p,
+                ))
+                .child(
+                    div()
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "older than {} · evaluated {} · expired {}",
+                            report.older_than.clone().unwrap_or_else(|| "?".to_string()),
+                            report.evaluated.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                            report.expired.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                        )),
+                );
+            card = card.child(head);
+            let t = &report.totals;
+            let mut totals = format!(
+                "{} deleted · {} would delete · {} skipped (referenced) · {} skipped (other) · {} kept",
+                t.deleted.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                t.would_delete.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                t.skipped_referenced.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                t.skipped_other.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+                t.kept.map(|v| format!("{v}")).unwrap_or_else(|| "?".to_string()),
+            );
+            if t.errors.unwrap_or(0.0) > 0.0 {
+                let n = t.errors.unwrap_or(0.0) as i64;
+                totals.push_str(&format!(" · {n} error{}", if n == 1 { "" } else { "s" }));
+            }
+            card = card.child(
+                div()
+                    .text_color(p.muted_foreground)
+                    .child(totals),
+            );
+            if report.entries.is_empty() {
+                card = card.child(
+                    div()
+                        .text_color(p.muted_foreground)
+                        .child("no entries reported"),
+                );
+            } else {
+                let mut entries = div()
+                    .id("dialog.artifacts.gc.entries")
+                    .debug_selector(|| "dialog.artifacts.gc.entries".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0));
+                for entry in &report.entries {
+                    let eid = entry.artifact_id.clone();
+                    let mut erow = div()
+                        .id(SharedString::from(format!("dialog.artifacts.gc.entry.{eid}")))
+                        .debug_selector({
+                            let i = eid.clone();
+                            move || format!("dialog.artifacts.gc.entry.{i}")
+                        })
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(4.0))
+                        .py(px(2.0))
+                        .child(self.artifacts_badge(
+                            format!("dialog.artifacts.gc.entry.badge.{eid}"),
+                            entry.action.clone().unwrap_or_else(|| "?".to_string()),
+                            artifacts::gc_action_variant(entry.action.as_deref().unwrap_or("")),
+                            p,
+                        ))
+                        .child(
+                            div()
+                                .min_w(px(0.0))
+                                .flex_1()
+                                .truncate()
+                                .font_family("mono")
+                                .child(eid),
+                        );
+                    let mut detail = entry
+                        .reason
+                        .clone()
+                        .or_else(|| entry.storage_mode.clone())
+                        .unwrap_or_default();
+                    if entry.removed_payload == Some(true) {
+                        if !detail.is_empty() {
+                            detail.push_str(" · ");
+                        }
+                        detail.push_str("payload removed");
+                    }
+                    if let Some(err) = &entry.error {
+                        if !detail.is_empty() {
+                            detail.push_str(" · ");
+                        }
+                        detail.push_str(err);
+                    }
+                    if !detail.is_empty() {
+                        erow = erow.child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground.opacity(0.7))
+                                .child(detail),
+                        );
+                    }
+                    entries = entries.child(erow);
+                }
+                card = card.child(entries);
+            }
+            if !report.orphans.is_empty() || !report.corrupt.is_empty() {
+                let mut line = String::new();
+                if !report.orphans.is_empty() {
+                    line.push_str(&format!(
+                        "{} orphan payload dir(s): {}",
+                        report.orphans.len(),
+                        report.orphans.join(", ")
+                    ));
+                }
+                if !report.orphans.is_empty() && !report.corrupt.is_empty() {
+                    line.push_str(" · ");
+                }
+                if !report.corrupt.is_empty() {
+                    line.push_str(&format!(
+                        "{} corrupt index record(s): {}",
+                        report.corrupt.len(),
+                        report.corrupt.join(", ")
+                    ));
+                }
+                card = card.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(line),
+                );
+            }
+            section = section.child(card);
+        }
+
+        // Footer: Cancel/Done + Preview|Collect.
+        let done = form.report.is_some();
+        let mut footer = div()
+            .id("dialog.artifacts.gc.footer")
+            .debug_selector(|| "dialog.artifacts.gc.footer".to_string())
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(8.0));
+        footer = footer.child(
+            Button::new("dialog.artifacts.gc.cancel", if done { "Done" } else { "Cancel" })
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .disabled(form.busy)
+                .selector("dialog.artifacts.gc.cancel".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_close_gc(cx);
+                }))
+                .render(p, form.busy, false),
+        );
+        if !done {
+            footer = footer.child(
+                Button::new(
+                    "dialog.artifacts.gc.submit",
+                    if form.busy {
+                        "Working…".to_string()
+                    } else if form.dry_run {
+                        "Preview".to_string()
+                    } else {
+                        "Collect".to_string()
+                    },
+                )
+                .variant(if form.dry_run {
+                    ButtonVariant::Default
+                } else {
+                    ButtonVariant::Destructive
+                })
+                .size(ButtonSize::Sm)
+                .disabled(form.busy || !form.form_valid())
+                .selector("dialog.artifacts.gc.submit".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_gc_submit(cx);
+                }))
+                .render(p, form.busy, false),
+            );
+        }
+        section = section.child(footer);
+        Some(section.into_any_element())
+    }
+
+    /// `ArtifactMutationResultView` — the verbatim result card.
+    fn artifacts_mutation_result(
+        &self,
+        result: &artifacts::ArtifactMutationResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let result_sel = match result {
+            artifacts::ArtifactMutationResult::Deliver(_) => {
+                "dialog.artifacts.mutation.result.deliver"
+            }
+            artifacts::ArtifactMutationResult::Delete(_) => {
+                "dialog.artifacts.mutation.result.delete"
+            }
+        }
+        .to_string();
+        let mut card = div()
+            .debug_selector(move || result_sel.clone())
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .p(px(8.0))
+            .text_size(px(11.0));
+        match result {
+            artifacts::ArtifactMutationResult::Deliver(r) => {
+                let head = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(self.artifacts_badge(
+                        "dialog.artifacts.mutation.deliver.badge".to_string(),
+                        "delivered".to_string(),
+                        "success",
+                        p,
+                    ))
+                    .child(
+                        div()
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "{} → {} {}",
+                                r.method.clone().unwrap_or_else(|| "?".to_string()),
+                                r.target.kind.clone().unwrap_or_else(|| "?".to_string()),
+                                r.target.pane_id.clone().unwrap_or_else(|| "?".to_string()),
+                            )),
+                    );
+                card = card.child(head);
+                card = card.child(
+                    div()
+                        .font_family("mono")
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "artifact {}",
+                            r.artifact_id.clone().unwrap_or_else(|| "?".to_string())
+                        )),
+                );
+                if let Some(message) = &r.message {
+                    card = card.child(
+                        div()
+                            .font_family("mono")
+                            .text_color(p.muted_foreground)
+                            .child(message.clone()),
+                    );
+                }
+            }
+            artifacts::ArtifactMutationResult::Delete(r) => {
+                let payload = match r.removed_payload {
+                    Some(true) => "removed",
+                    Some(false) => "kept (path_ref external file)",
+                    None => "?",
+                };
+                card = card
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(self.artifacts_badge(
+                                "dialog.artifacts.mutation.delete.badge".to_string(),
+                                "deleted".to_string(),
+                                "success",
+                                p,
+                            ))
+                            .child(
+                                div()
+                                    .font_family("mono")
+                                    .text_color(p.muted_foreground)
+                                    .child(r.artifact_id.clone().unwrap_or_else(|| "?".to_string())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "storage {} · payload {payload}",
+                                r.storage_mode.clone().unwrap_or_else(|| "?".to_string()),
+                            )),
+                    );
+            }
+        }
+        card.into_any_element()
+    }
+
+    /// `ArtifactMutationDialog` — the row mutation section
+    /// (`deliver`/`delete`).
+    fn artifacts_row_mutation_section(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let m = d.row_mutation.as_ref()?;
+        let is_deliver = m.action == artifacts::ArtifactRowAction::Deliver;
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(self.handoffs_heading(m.action.title(), p))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(if is_deliver {
+                        "Sends the artifact's resolved path inside agent.prompt (--agent) or pane.send_text (--pane) text — v1 delivery is the path embedded in the message, there is no structured attachment API. --pane delivers literal text: embedded newlines reach the PTY as Enter, so prefer --agent for agent panes. The plugin refuses missing payloads (missing_ref) and stale/absent targets (target_not_found/agent_not_found)."
+                    } else {
+                        "Removes the index record permanently; state_copy payloads are deleted too, while path_ref external files are NEVER removed by the plugin. Records carrying refs (handoff/conversations/checkpoint back-references) refuse without --force — tick 'force' only when you accept breaking those references."
+                    }),
+            );
+
+        // Identity block — `artifactIdentityLines`.
+        let mut identity = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0));
+        for line in artifacts::artifact_identity_lines(&m.record) {
+            identity = identity.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        section = section.child(identity);
+
+        if is_deliver {
+            // Target kind select + pane + note. Field indices: base 4
+            // + register(4) + gc(1) then pane_id, note.
+            let base = 4
+                + if d.register.is_some() { 4 } else { 0 }
+                + if d.gc.is_some() { 1 } else { 0 };
+            let mut fields = div().flex().flex_col().gap(px(6.0));
+            fields = fields.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(self.artifacts_select_field(
+                        "target",
+                        "dialog.artifacts.mutation.target_kind",
+                        vec![
+                            (
+                                "agent".to_string(),
+                                "agent (agent.prompt)".to_string(),
+                                m.target_kind == artifacts::ArtifactsDeliverTargetKind::Agent,
+                            ),
+                            (
+                                "pane".to_string(),
+                                "pane (send_text)".to_string(),
+                                m.target_kind == artifacts::ArtifactsDeliverTargetKind::Pane,
+                            ),
+                        ],
+                        |v| {
+                            ArtifactsPick::TargetKind(if v == "pane" {
+                                artifacts::ArtifactsDeliverTargetKind::Pane
+                            } else {
+                                artifacts::ArtifactsDeliverTargetKind::Agent
+                            })
+                        },
+                        p,
+                        cx,
+                    ))
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.artifacts.mutation.pane",
+                        "",
+                        &m.pane_id,
+                        base,
+                        "target pane id (e.g. w1:p1)",
+                    )),
+            );
+            if m.target_kind == artifacts::ArtifactsDeliverTargetKind::Pane {
+                fields = fields.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(
+                            "pane target sends literal text via pane.send_text — embedded newlines reach the PTY as Enter",
+                        ),
+                );
+            }
+            fields = fields.child(self.dialog_field_row(
+                p,
+                "dialog.artifacts.mutation.note",
+                "",
+                &m.note,
+                base + 1,
+                "note (optional — appended to the delivered message)",
+            ));
+            section = section.child(fields);
+        } else {
+            let mut del = div().flex().flex_col().gap(px(6.0));
+            if m.referenced() {
+                del = del
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.warning)
+                            .child(format!(
+                                "this record carries {} ref{} — delete refuses without --force",
+                                m.record.refs.len(),
+                                if m.record.refs.len() == 1 { "" } else { "s" }
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(
+                                Button::new("dialog.artifacts.mutation.force", "force")
+                                    .variant(if m.force {
+                                        ButtonVariant::Secondary
+                                    } else {
+                                        ButtonVariant::Outline
+                                    })
+                                    .size(ButtonSize::Xs)
+                                    .pressed(m.force)
+                                    .selector("dialog.artifacts.mutation.force".to_string())
+                                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                                        view.artifacts_row_mutation_edit(
+                                            |mm| mm.force = !mm.force,
+                                            cx,
+                                        );
+                                    }))
+                                    .render(p, false, false),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(
+                                        "Force delete (--force) — removes the record despite its back-references; consumers of those refs will dangle",
+                                    ),
+                            ),
+                    );
+            }
+            if m.record.storage.mode.as_deref() == Some("path_ref") {
+                del = del.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(
+                            "path_ref storage: only the index record is removed — the external file at the resolved path is never touched",
+                        ),
+                );
+            }
+            section = section.child(del);
+        }
+
+        if let Some(error) = &m.error {
+            section = section.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("mutation failed: {error}")),
+            );
+        }
+        if let Some(result) = &m.result {
+            section = section.child(self.artifacts_mutation_result(result, p));
+        }
+
+        // Footer: Cancel/Done + confirm.
+        let done = m.result.is_some();
+        let mut footer = div()
+            .id("dialog.artifacts.mutation.footer")
+            .debug_selector(|| "dialog.artifacts.mutation.footer".to_string())
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(8.0));
+        footer = footer.child(
+            Button::new(
+                "dialog.artifacts.mutation.cancel",
+                if done { "Done" } else { "Cancel" },
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .disabled(m.busy)
+            .selector("dialog.artifacts.mutation.cancel".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.artifacts_close_row_mutation(cx);
+            }))
+            .render(p, m.busy, false),
+        );
+        if !done {
+            footer = footer.child(
+                Button::new(
+                    "dialog.artifacts.mutation.submit",
+                    if m.busy {
+                        "Working…".to_string()
+                    } else {
+                        m.action.confirm_label().to_string()
+                    },
+                )
+                .variant(if m.action == artifacts::ArtifactRowAction::Delete {
+                    ButtonVariant::Destructive
+                } else {
+                    ButtonVariant::Default
+                })
+                .size(ButtonSize::Sm)
+                .disabled(m.busy || !m.form_valid())
+                .selector("dialog.artifacts.mutation.submit".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_row_mutation_submit(cx);
+                }))
+                .render(p, m.busy, false),
+            );
+        }
+        section = section.child(footer);
+        Some(section.into_any_element())
+    }
+
+    /// `artifacts_body` — the `ArtifactsSurface` modal body: intro +
+    /// actions, machine status, filter bar, registry/search/verify
+    /// sections, then any open mutation forms.
+    fn artifacts_body(
+        &self,
+        d: &artifacts::ArtifactsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine_state = self.artifacts.state(&d.machine);
+        let status = machine_state.and_then(|s| s.status.as_ref());
+        let report = machine_state.and_then(|s| s.report.as_ref());
+        let report_error = machine_state.and_then(|s| s.report_error.as_deref());
+        let ready = matches!(
+            status,
+            Some(artifacts::ArtifactsMachineStatus::Ready { .. })
+        );
+
+        let cap = d.capability_lookup();
+        let can_register = artifacts::supports_mutation(cap, "register") == Some(true);
+        let can_gc = artifacts::supports_mutation(cap, "gc") == Some(true);
+
+        let mut body = div()
+            .id("dialog.artifacts.scroll")
+            .debug_selector(|| "dialog.artifacts.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Intro row — description + action buttons.
+        let mut intro = div()
+            .flex()
+            .flex_wrap()
+            .items_start()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(
+                        "Artifact registry from the rebuildup.artifacts plugin — references to generated files (html/image/pdf/file/other) with kind validation and integrity checks. Reads: export/search/verify; mutations (register/delete/deliver/gc) are offered per host capability behind confirmation dialogs. Payloads are never rendered inline — resolved_path is shown for external open.",
+                    ),
+            );
+        let mut actions = div()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap(px(4.0));
+        if can_register {
+            actions = actions.child(
+                Button::new("dialog.artifacts.register.open", "Register…")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.artifacts.register.open".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.artifacts_open_register(cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        if can_gc {
+            actions = actions.child(
+                Button::new("dialog.artifacts.gc.open", "GC…")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.artifacts.gc.open".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.artifacts_open_gc(cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        actions = actions.child(
+            Button::new("dialog.artifacts.refresh", "Refresh")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .selector("dialog.artifacts.refresh".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.artifacts_refresh(cx);
+                }))
+                .render(p, false, false),
+        );
+        intro = intro.child(actions);
+        body = body.child(intro);
+
+        // Machine status.
+        match status {
+            Some(artifacts::ArtifactsMachineStatus::Loading) | None => {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading artifacts…"),
+                );
+            }
+            Some(artifacts::ArtifactsMachineStatus::Unavailable { reason, detail }) => {
+                let mut line = artifacts::unavailable_label(*reason).to_string();
+                if let Some(detail) = detail {
+                    if !detail.is_empty() {
+                        line.push_str(&format!(" — {detail}"));
+                    }
+                }
+                if report.is_some() {
+                    line.push_str(" (showing last known registry)");
+                }
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+            Some(artifacts::ArtifactsMachineStatus::Ready { .. }) => {}
+        }
+        if let Some(error) = report_error {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("export failed: {error}")),
+            );
+        }
+
+        if ready || report.is_some() {
+            // Filter bar — kind select, pane field (0), creator select.
+            let kind_opts = {
+                let mut v = vec![(String::new(), "all kinds".to_string(), d.filters.kind.is_empty())];
+                for k in d.kind_options() {
+                    let active = d.filters.kind == k;
+                    v.push((k.clone(), k, active));
+                }
+                v
+            };
+            let cb_opts = {
+                let mut v = vec![(String::new(), "any creator".to_string(), d.filters.created_by.is_empty())];
+                for c in artifacts::CREATED_BY_VALUES {
+                    v.push((c.to_string(), c.to_string(), d.filters.created_by == c));
+                }
+                v
+            };
+            let mut filter_bar = div()
+                .id("dialog.artifacts.filters")
+                .debug_selector(|| "dialog.artifacts.filters".to_string())
+                .flex()
+                .flex_col()
+                .gap(px(6.0));
+            let mut bar = div().flex().flex_wrap().items_center().gap(px(8.0));
+            bar = bar.child(self.artifacts_select_field(
+                "kind",
+                "dialog.artifacts.filter.kind",
+                kind_opts,
+                |v| ArtifactsPick::FilterKind(v),
+                p,
+                cx,
+            ));
+            bar = bar.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child("pane"),
+                    )
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.artifacts.filter.pane",
+                        "",
+                        &d.filters.pane_id,
+                        0,
+                        "e.g. w1:p1",
+                    )),
+            );
+            bar = bar.child(self.artifacts_select_field(
+                "creator",
+                "dialog.artifacts.filter.created_by",
+                cb_opts,
+                |v| ArtifactsPick::FilterCreatedBy(v),
+                p,
+                cx,
+            ));
+            filter_bar = filter_bar.child(bar);
+            body = body.child(filter_bar);
+
+            body = body.child(self.artifacts_registry_section(d, p, cx));
+            body = body.child(self.artifacts_search_section(d, p, cx));
+            body = body.child(self.artifacts_verify_section(d, p, cx));
+        }
+
+        if let Some(section) = self.artifacts_register_section(d, p, cx) {
+            body = body.child(section);
+        }
+        if let Some(section) = self.artifacts_gc_section(d, p, cx) {
+            body = body.child(section);
+        }
+        if let Some(section) = self.artifacts_row_mutation_section(d, p, cx) {
+            body = body.child(section);
         }
         body.into_any_element()
     }

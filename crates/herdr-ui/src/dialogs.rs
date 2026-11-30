@@ -20,6 +20,7 @@
 
 use serde_json::Value;
 
+use crate::artifacts::ArtifactsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
 use crate::usage::UsageDialog;
@@ -953,6 +954,10 @@ pub enum DialogState {
     /// `rebuildup.handoff` plugin surface; machine status/list truth
     /// lives in the view's `HandoffStore`.
     Handoffs(HandoffDialog),
+    /// `ArtifactsSurface` as a modal (issue #716) — the
+    /// `rebuildup.artifacts` plugin surface; machine status/report
+    /// truth lives in the view's `ArtifactsStore`.
+    Artifacts(ArtifactsDialog),
 }
 
 impl DialogState {
@@ -971,6 +976,7 @@ impl DialogState {
             DialogState::Conversations(_) => "conversations",
             DialogState::Usage(_) => "usage",
             DialogState::Handoffs(_) => "handoffs",
+            DialogState::Artifacts(_) => "artifacts",
         }
     }
 
