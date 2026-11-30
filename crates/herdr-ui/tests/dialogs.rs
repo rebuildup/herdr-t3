@@ -5988,6 +5988,16 @@ fn machines_probe_row_failure_sets_row_error() {
     let (view, vcx) = mount(&mut cx);
     redraw(vcx);
     machines_ready(&view, vcx);
+    // Baseline `plugin_list` count — the failed probe must not add
+    // another (inbox sync and peers issue their own).
+    let plugin_lists_before_probe = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list")
+            })
+            .count()
+    });
 
     click_selector(vcx, "dialog.machines.row.0.probe");
     redraw(vcx);
@@ -6007,6 +6017,10 @@ fn machines_probe_row_failure_sets_row_error() {
     });
     // The error line renders under the row — no refresh follows a
     // failed probe (the TS `runProbe` catch skips `refreshMachines`).
+    // `plugin_list` traffic is not probe-exclusive — the app-wide
+    // inbox sync (#808) and other surfaces issue their own — so the
+    // assertion is "count unchanged since before the probe", captured
+    // before the click below.
     let plugin_lists = view
         .read_with(&vcx.cx, |v, _| {
             v.plugin_requests()
@@ -6017,5 +6031,5 @@ fn machines_probe_row_failure_sets_row_error() {
                 })
                 .count()
         });
-    assert_eq!(plugin_lists, 1);
+    assert_eq!(plugin_lists, plugin_lists_before_probe);
 }

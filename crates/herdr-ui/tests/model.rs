@@ -108,6 +108,7 @@ fn sidebar_lists_workspaces_in_herdr_order() {
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
         &HashMap::new(),
+        &HashMap::new(),
     );
     assert_eq!(model.sidebar.len(), 1);
     let group = &model.sidebar[0];
@@ -127,6 +128,7 @@ fn content_uses_derive_workspace_defaults() {
     let (machines, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
         &HashMap::new(),
     );
     let content = model.content.expect("content for selected machine");
@@ -160,6 +162,7 @@ fn workspace_override_selects_other_workspace() {
         "local",
         Some("w2"),
         &HashMap::new(),
+        &HashMap::new(),
     );
     let content = model.content.unwrap();
     assert_eq!(content.workspace_id.as_deref(), Some("w2"));
@@ -189,6 +192,7 @@ fn missing_layout_falls_back_to_equal_stack() {
         "local",
         None,
         &HashMap::new(),
+        &HashMap::new(),
     );
     let canvas = &model.content.unwrap().canvas;
     assert_eq!(canvas.len(), 2);
@@ -214,6 +218,7 @@ fn pane_without_terminal_id_is_unavailable_not_faked() {
         "local",
         None,
         &HashMap::new(),
+        &HashMap::new(),
     );
     let canvas = &model.content.unwrap().canvas;
     assert_eq!(canvas.len(), 1);
@@ -234,6 +239,7 @@ fn unadvertised_capabilities_are_surfaced() {
         "local",
         None,
         &HashMap::new(),
+        &HashMap::new(),
     );
     let unavailable = &model.content.unwrap().unavailable;
     assert_eq!(unavailable.len(), 5);
@@ -245,6 +251,7 @@ fn advertised_capabilities_produce_empty_unavailable() {
     let (machines, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
         &HashMap::new(),
     );
     assert!(model.content.unwrap().unavailable.is_empty());
@@ -263,6 +270,7 @@ fn machine_without_snapshot_is_pending_not_dropped() {
     let (_m, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
         &HashMap::new(),
     );
     assert_eq!(model.sidebar.len(), 2);
@@ -283,6 +291,7 @@ fn closed_panes_are_marked() {
     );
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
         &HashMap::new(),
     );
     let canvas = &model.content.unwrap().canvas;
@@ -342,6 +351,7 @@ fn agents_populate_shelves_in_section_order() {
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
         &HashMap::new(),
+        &HashMap::new(),
     );
 
     // Non-empty shelves only, in AGENT_SECTIONS order: blocked lands
@@ -377,6 +387,7 @@ fn agents_empty_without_agent_records() {
     let (machines, snapshots, caps, errors, closed) = fixture();
     let model = build_shell_model(
         &machines, &snapshots, &caps, &errors, &closed, "local", None,
+        &HashMap::new(),
         &HashMap::new(),
     );
     assert!(model.agents.is_empty());
@@ -419,6 +430,7 @@ fn shelf_row_set(status: &str, n: usize, focused: Option<usize>) -> Vec<AgentRow
         &closed,
         "local",
         None,
+        &HashMap::new(),
         &HashMap::new(),
     );
     // All rows land in the section `agent_status` maps to; find the

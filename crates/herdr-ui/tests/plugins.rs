@@ -108,14 +108,32 @@ fn click_selector(vcx: &mut gpui::VisualTestContext, selector: &str) {
     vcx.run_until_parked();
 }
 
-/// Id of the most recently issued plugin request frame.
-fn last_request_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+/// Panel-scoped probe frames — `plugin_requests` records every
+/// plugin-bound frame, including the app-wide inbox/dialog `dlg-`
+/// traffic (#808); the plugins panel's own requests carry `plg-` ids.
+fn panel_requests(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+) -> Vec<serde_json::Value> {
     view.read_with(&vcx.cx, |v, _| {
         v.plugin_requests()
-            .last()
-            .and_then(|f| f.get("id").and_then(Value::as_str).map(str::to_string))
-            .expect("expected a plugin request frame")
+            .into_iter()
+            .filter(|f| {
+                f.get("id")
+                    .and_then(Value::as_str)
+                    .map(|s| s.starts_with("plg-"))
+                    .unwrap_or(false)
+            })
+            .collect()
     })
+}
+
+/// Id of the most recently issued *panel* request frame.
+fn last_request_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    panel_requests(view, vcx)
+        .last()
+        .and_then(|f| f.get("id").and_then(Value::as_str).map(str::to_string))
+        .expect("expected a plugin request frame")
 }
 
 fn plugin_list_result() -> Value {
@@ -152,7 +170,7 @@ fn palette_plugins_row_opens_panel_and_probes() {
         assert!(v.plugin_panel_open());
         assert!(!v.palette_open());
         assert_eq!(v.plugin_probe_kind("local"), "loading");
-        let requests = v.plugin_requests();
+        let requests = panel_requests(&view, vcx);
         assert_eq!(requests.len(), 1);
         assert_eq!(
             requests[0].get("type").and_then(Value::as_str),
@@ -474,8 +492,9 @@ fn plugin_probe_failure_surfaces_error_and_retry() {
     view.read_with(&vcx.cx, |v, _| {
         assert_eq!(v.plugin_probe_kind("local"), "failed");
         assert_eq!(v.plugin_entries("local").len(), 0);
-        // No auto-retry: still exactly one request after the failure.
-        assert_eq!(v.plugin_requests().len(), 1);
+        // No auto-retry: still exactly one *panel* request after the
+        // failure (inbox/dialog `dlg-` frames are not panel probes).
+        assert_eq!(panel_requests(&view, vcx).len(), 1);
     });
     assert!(vcx.debug_bounds(sel("plugins.probe-error")).is_some());
 
@@ -485,7 +504,7 @@ fn plugin_probe_failure_surfaces_error_and_retry() {
     });
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| {
-        assert_eq!(v.plugin_requests().len(), 2);
+        assert_eq!(panel_requests(&view, vcx).len(), 2);
         assert_eq!(v.plugin_probe_kind("local"), "loading");
     });
 }
@@ -518,7 +537,7 @@ fn panel_close_and_reopen_keeps_probe_state() {
         // Probe state is retained — reopening does not re-probe.
         assert_eq!(v.plugin_probe_kind("local"), "ready");
         assert_eq!(v.plugin_entries("local").len(), 3);
-        assert_eq!(v.plugin_requests().len(), 1);
+        assert_eq!(panel_requests(&view, vcx).len(), 1);
     });
 }
 

@@ -19,10 +19,13 @@ use std::collections::{HashMap, HashSet};
 use protocol_codec::{MachineInfo, PaneInfo, SessionSnapshot, TabInfo, WorkspaceInfo};
 use serde_json::Number;
 use state_projections::{
-    agent_aux_state_labels, agent_display_name, agent_section, agent_state_label,
-    agent_work_target, collect_agent_entries, compare_agents, derive_workspace,
-    pane_canvas_view, workspace_title, AgentSection, PaneFrameEmphasis, AGENT_SECTIONS,
+    agent_aux_state_labels, agent_display_name, agent_organize_key, agent_section,
+    agent_state_label, agent_state_seq, agent_work_target, collect_agent_entries,
+    compare_agents, derive_workspace, pane_canvas_view, workspace_title, AgentSection,
+    PaneFrameEmphasis, AGENT_SECTIONS,
 };
+
+use crate::inbox::{AgentOrganizeKind, AgentOrganizeMap};
 
 /* ------------------------- capability constants ------------------------ */
 
@@ -243,8 +246,12 @@ pub struct AgentRow {
     pub status: Option<String>,
     pub tone: StatusTone,
     pub focused: bool,
-    /// Shelf this row sits in (`agentSection` of `agent_status`).
+    /// Shelf this row sits in (`agentSection` of `agent_status`, or the
+    /// organize overlay's settled/snoozed shelf).
     pub section: AgentSection,
+    /// Plugin-reported snooze deadline (snoozed rows only) — the TS
+    /// `snoozedUntil` row prop.
+    pub snoozed_until: Option<String>,
 }
 
 /// One Agents shelf: a labelled, non-empty section of agent rows in
@@ -369,15 +376,17 @@ pub fn shelf_rows<'a>(
 
 /// Agents shelves for the sidebar — `collectAgentEntries` across every
 /// machine with a usable snapshot, sorted by `compareAgents` and
-/// bucketed by the natural `agentSection` mapping. This is the
-/// `partitionAgents` path *without* the organize overlay: the GPUI
-/// shell does not consume the inbox plugin's settle/snooze records
-/// yet, so the Snoozed/Settled shelves stay empty — honest absence,
-/// not a fabricated section (issue #729 remainder).
+/// bucketed by the natural `agentSection` mapping, then overlaid by
+/// the inbox plugin's settle/snooze records (`partitionAgents` in
+/// agents.ts, issue #808): settled rows go to Settled, snoozed rows
+/// to Snoozed, and either returns to its natural section once
+/// `state_change_seq` advances past the recorded value. Attention
+/// (blocked) is never organized (ADR-0011 §9).
 fn agent_shelves(
     machines: &[MachineInfo],
     snapshots: &HashMap<String, SessionSnapshot>,
     branches: &HashMap<String, String>,
+    organize: &AgentOrganizeMap,
 ) -> Vec<AgentShelf> {
     // `stale` marks machines whose snapshot is last-known state; here
     // a machine without a snapshot simply yields no entries inside
@@ -398,6 +407,35 @@ fn agent_shelves(
         let agent = entry.agent;
         let status = agent.agent_status.clone();
         let name = agent_display_name(agent);
+        // `partitionAgents` organize overlay: a record shelves the row
+        // only while the agent has not advanced past the recorded seq
+        // (`NaN` — missing seq — never satisfies `<=`, matching the
+        // TS `undefined <= seq` false). Attention is exempt.
+        let mut section = agent_section(agent.agent_status.as_deref());
+        let mut snoozed_until = None;
+        let attention = agent.agent_status.as_deref() == Some("blocked");
+        if !attention {
+            if let (Some(machine_id), Some(pane_id)) =
+                (entry.machine.id.as_deref(), agent.pane_id.as_deref())
+            {
+                let key = agent_organize_key(machine_id, pane_id);
+                if let Some(record) = organize.get(&key) {
+                    let seq = agent_state_seq(agent)
+                        .as_ref()
+                        .and_then(Number::as_f64)
+                        .unwrap_or(f64::NAN);
+                    if seq <= record.seq {
+                        section = match record.kind {
+                            AgentOrganizeKind::Settled => AgentSection::Settled,
+                            AgentOrganizeKind::Snoozed => AgentSection::Snoozed,
+                        };
+                        if record.kind == AgentOrganizeKind::Snoozed {
+                            snoozed_until = record.until.clone();
+                        }
+                    }
+                }
+            }
+        }
         let row = AgentRow {
             machine: entry.machine.id.clone().unwrap_or_default(),
             machine_label: entry
@@ -430,7 +468,8 @@ fn agent_shelves(
             tone: status_tone(status.as_deref()),
             status,
             focused: agent.focused == Some(true),
-            section: agent_section(agent.agent_status.as_deref()),
+            section,
+            snoozed_until,
         };
         if let Some(shelf) = shelves.iter_mut().find(|s| s.section == row.section) {
             shelf.rows.push(row);
@@ -658,6 +697,7 @@ pub fn build_shell_model(
     selected_machine: &str,
     selected_workspace: Option<&str>,
     branches: &HashMap<String, String>,
+    organize: &AgentOrganizeMap,
 ) -> ShellModel {
     let mut model = ShellModel {
         selected_machine: selected_machine.to_string(),
@@ -722,7 +762,7 @@ pub fn build_shell_model(
     // Agents shelves — every agent across machines with a usable
     // snapshot (TS hides the region only while searching / on stale
     // machines; machines without snapshots contribute no entries).
-    model.agents = agent_shelves(machines, snapshots, branches);
+    model.agents = agent_shelves(machines, snapshots, branches, organize);
 
     // Content area: selected machine only.
     let empty_closed = std::collections::HashMap::new();

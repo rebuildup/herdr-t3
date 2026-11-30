@@ -1037,6 +1037,7 @@ mod tests {
             "local",
             None,
             &HashMap::new(),
+            &HashMap::new(),
         )
     }
 

@@ -327,3 +327,208 @@ fn menu_closes_on_escape_and_outside_press() {
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| assert!(!v.context_menu_open()));
 }
+
+/* ---------------- agent row menu + inbox organize (issue #808) -------- */
+
+/// The two-machine fixture plus one focused working agent on `local` —
+/// collapsed shelves keep only the route-selected row, so `focused`
+/// keeps `w1:p1` rendered.
+fn fixture_with_agent() -> FixtureData {
+    let mut data = fixture();
+    data.snapshots.get_mut("local").unwrap().agents = Some(vec![
+        serde_json::from_value(json!({
+            "pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1",
+            "name": "gamma-agent", "agent": "claude",
+            "agent_status": "working", "state_change_seq": 3,
+            "focused": true
+        }))
+        .unwrap(),
+    ]);
+    data
+}
+
+fn mount_data(
+    cx: &mut TestAppContext,
+    data: FixtureData,
+) -> (gpui::Entity<AppView>, &mut gpui::VisualTestContext) {
+    cx.add_window_view(|window, cx| AppView::with_model(window, cx, data))
+}
+
+/// Ids of recorded plugin frames matching `pred` — the fixture records
+/// every `plugin_list`/`plugin_call` the view issues.
+fn plugin_frame_ids(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    pred: impl Fn(&serde_json::Value) -> bool,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| pred(f))
+            .filter_map(|f| f.get("id").and_then(|i| i.as_str()).map(str::to_string))
+            .collect()
+    })
+}
+
+fn inject_dialog(
+    view: &gpui::Entity<AppView>,
+    vcx: &mut gpui::VisualTestContext,
+    id: &str,
+    result: serde_json::Value,
+) {
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| {
+            v.inject_dialog_result(id, true, Some(result), None, cx);
+        });
+    });
+    redraw(vcx);
+}
+
+/// Answer every pending `plugin_list` discovery frame with a list
+/// carrying only the inbox plugin — other surfaces find their plugin
+/// absent and stop at the boundary, leaving the inbox chain as the
+/// only live caller.
+fn respond_plugin_lists(
+    view: &gpui::Entity<AppView>,
+    vcx: &mut gpui::VisualTestContext,
+) {
+    let ids = plugin_frame_ids(view, vcx, |f| f["type"] == "plugin_list");
+    for id in ids {
+        inject_dialog(
+            view,
+            vcx,
+            &id,
+            json!({"plugins": [{
+                "plugin_id": "rebuildup.inbox", "name": "Inbox",
+                "version": "1.0.0", "enabled": true,
+                "plugin_root": "/plugins/inbox"
+            }]}),
+        );
+    }
+}
+
+/// Drive the inbox refresh chain to `ready` — `plugin_list` →
+/// `capability` → `list` — answering each correlated frame. `items`
+/// is the `list` payload's organize projection.
+fn drive_inbox_ready(
+    view: &gpui::Entity<AppView>,
+    vcx: &mut gpui::VisualTestContext,
+    items: serde_json::Value,
+) {
+    respond_plugin_lists(view, vcx);
+    let ids = plugin_frame_ids(view, vcx, |f| f["command"] == "capability");
+    for id in ids {
+        inject_dialog(
+            view,
+            vcx,
+            &id,
+            json!({
+                "contract": "herdr-plugins.inbox/1",
+                "version": "1.0.0",
+                "commands": ["list", "settle", "snooze", "restore"]
+            }),
+        );
+    }
+    let ids = plugin_frame_ids(view, vcx, |f| f["command"] == "list");
+    for id in ids {
+        inject_dialog(view, vcx, &id, json!({"items": items}));
+    }
+}
+
+#[test]
+fn agent_row_menu_shows_unavailable_gate_before_refresh() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+
+    right_click_selector(vcx, "agent.item.local:w1:p1");
+    view.read_with(&vcx.cx, |v, _| {
+        let ids = v.context_menu_item_ids();
+        assert!(ids.contains(&"agent.focus".to_string()), "{ids:?}");
+        assert!(ids.contains(&"agent.details".to_string()), "{ids:?}");
+        assert!(ids.contains(&"agent.copy_pane_id".to_string()), "{ids:?}");
+        // Inbox still loading → the disabled reason row, never silent.
+        assert!(ids.contains(&"agent.organize.unavailable".to_string()), "{ids:?}");
+        assert!(!ids.iter().any(|i| i.starts_with("agent.organize.settle")), "{ids:?}");
+    });
+}
+
+#[test]
+fn agent_row_menu_offers_organize_when_inbox_ready() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    drive_inbox_ready(&view, vcx, json!([]));
+
+    right_click_selector(vcx, "agent.item.local:w1:p1");
+    view.read_with(&vcx.cx, |v, _| {
+        let ids = v.context_menu_item_ids();
+        assert!(ids.contains(&"agent.organize.settle".to_string()), "{ids:?}");
+        for preset in ["agent.organize.snooze.1h", "agent.organize.snooze.1d", "agent.organize.snooze.1w"] {
+            assert!(ids.iter().any(|i| i == preset), "missing {preset} in {ids:?}");
+        }
+        // A natural-section row offers no Restore.
+        assert!(!ids.iter().any(|i| i == "agent.organize.restore"), "{ids:?}");
+    });
+}
+
+#[test]
+fn settled_agent_moves_shelf_and_menu_offers_restore() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    drive_inbox_ready(
+        &view,
+        vcx,
+        json!([{"pane_id": "w1:p1", "organize": {"kind": "settled"}}]),
+    );
+    redraw(vcx);
+
+    // The organize overlay re-shelves the row — assert the resolved
+    // model state (`debug_bounds` accumulates stale entries).
+    view.read_with(&vcx.cx, |v, _| {
+        let settled = v
+            .agent_shelf_state(state_projections::AgentSection::Settled)
+            .expect("expected a settled shelf");
+        assert_eq!(settled.3, vec!["w1:p1".to_string()]);
+        assert!(
+            v.agent_shelf_state(state_projections::AgentSection::Working)
+                .is_none(),
+            "working shelf should be empty after the move"
+        );
+    });
+    // The focused row stays visible inside the collapsed Settled
+    // shelf, so the context-menu trigger still resolves.
+    assert!(vcx.debug_bounds(sel("agent.item.local:w1:p1")).is_some());
+
+    right_click_selector(vcx, "agent.item.local:w1:p1");
+    view.read_with(&vcx.cx, |v, _| {
+        let ids = v.context_menu_item_ids();
+        assert!(ids.contains(&"agent.organize.restore".to_string()), "{ids:?}");
+        assert!(ids.contains(&"agent.organize.settle".to_string()), "{ids:?}");
+        // Settled rows cannot be re-snoozed (TS `shelf !== "settled"`).
+        assert!(!ids.iter().any(|i| i.contains("snooze")), "{ids:?}");
+    });
+}
+
+#[test]
+fn organize_settle_issues_plugin_call_with_pane_arg() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    drive_inbox_ready(&view, vcx, json!([]));
+
+    right_click_selector(vcx, "agent.item.local:w1:p1");
+    click_selector(vcx, "contextmenu.item.agent.organize.settle");
+
+    view.read_with(&vcx.cx, |v, _| {
+        let frames = v.plugin_requests();
+        assert!(
+            frames.iter().any(|f| f["type"] == "plugin_call"
+                && f["plugin"] == "rebuildup.inbox"
+                && f["command"] == "settle"
+                && f["args"] == json!(["w1:p1"])),
+            "expected settle plugin_call, got {frames:?}"
+        );
+    });
+}

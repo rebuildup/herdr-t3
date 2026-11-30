@@ -70,6 +70,7 @@ use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
+use crate::inbox::{self, InboxListStep, InboxStep, InboxStore};
 use crate::machines;
 use crate::mcp::{self, McpDialog, McpStore};
 use crate::checkpoints::{self, CheckpointsDialog};
@@ -392,6 +393,19 @@ pub struct AppView {
     /// refresh inflight dedup and the render-sync revalidation
     /// throttle live here.
     machines: machines::MachinesStore,
+    /// Inbox organize state (`inbox.rs`, issue #808): per-machine
+    /// `rebuildup.inbox` settle/snooze projections consumed by the
+    /// Agents shelves — the TS module-level `states` map.
+    inbox: InboxStore,
+    /// #173 legacy-migration queue per machine — drained one
+    /// `plugin_call` at a time like the TS `migrateLegacy` serial
+    /// `await`s; cleared when the pass completes or fails.
+    inbox_migrations: HashMap<String, Vec<InboxMigrationCall>>,
+    /// Legacy `herdr-t3:sidebar:agents:organize` map loaded from
+    /// `ui-state.json` — the #173 migration source; machine keys are
+    /// removed as each pass completes (ADR-0011 §8). Never applied to
+    /// the shelves directly — the plugin projection is canonical.
+    inbox_legacy_organize: serde_json::Map<String, Value>,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -528,6 +542,14 @@ const FORENSICS_HEARTBEAT: Duration = Duration::from_millis(forensics::HEARTBEAT
 /// past the cap; the map is diagnostics-only and never gates sends
 /// (issue #688).
 const DETACHED_OUTBOX_MAX: usize = 64;
+
+/// One queued #173 legacy-migration call — `command` is the plugin
+/// command (`settle`/`snooze`), `args` the baked argv.
+#[derive(Debug, Clone)]
+struct InboxMigrationCall {
+    command: &'static str,
+    args: Vec<String>,
+}
 
 /// Open right-click context menu (issue #748): the item list is built
 /// by `context_menu::*` at trigger time and anchored at the cursor.
@@ -956,6 +978,22 @@ enum DialogRequest {
     /// `probe <selector|--all>` — `selector` is `None` for `--all`;
     /// issued at the maximum `plugin_call` timeout.
     MachinesProbe { machine: String, selector: Option<String> },
+    /// Inbox refresh step 1: `plugin_list` discovery for one machine
+    /// (issue #808 — the app-wide organize store, not a dialog).
+    InboxList { machine: String },
+    /// Inbox refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` gates the `list` step.
+    InboxCapability { machine: String },
+    /// Inbox refresh step 3: `list` — the organize projection source.
+    InboxItems { machine: String },
+    /// `settle`/`snooze`/`restore` mutation — args baked at issue
+    /// time; used by the #173 legacy migration today (the agent-row
+    /// organize menu is a follow-up).
+    InboxMutation {
+        machine: String,
+        command: String,
+        args: Vec<String>,
+    },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -1081,6 +1119,9 @@ impl AppView {
             checkpoints: checkpoints::CheckpointsStore::new(),
             projects: projects::ProjectsStore::new(),
             machines: machines::MachinesStore::new(),
+            inbox: InboxStore::new(),
+            inbox_migrations: HashMap::new(),
+            inbox_legacy_organize: serde_json::Map::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -1152,6 +1193,9 @@ impl AppView {
                     view.agent_shelf_expanded.insert(*section, *expanded);
                 }
             }
+            // Issue #808: the #173 legacy organize map restores for
+            // the inbox migration pass (ADR-0011 §8).
+            view.inbox_legacy_organize = state.agent_organize;
         }
         view.rebuild_model();
         view.spawn_forensics(cx);
@@ -2938,6 +2982,9 @@ impl AppView {
                 &f.closed_panes,
             ),
         };
+        // Inbox organize overlay (issue #808) — merged plugin
+        // projections; empty until a machine's inbox reaches `ready`.
+        let inbox_organize = self.inbox.merged_organize();
         self.model = build_shell_model(
             machines,
             snapshots,
@@ -2947,6 +2994,7 @@ impl AppView {
             &self.selected_machine,
             self.selected_workspace.as_deref(),
             self.worktrees.index(),
+            &inbox_organize,
         );
         // Attention notices (issue #752): diff each machine's latest
         // snapshot against the tracker's previous agents — the
@@ -4663,6 +4711,63 @@ impl AppView {
         self.show_context_menu(items, position, window, cx);
     }
 
+    /// Right-click on an Agents shelf row (issue #808) — the TS
+    /// `AgentRow` context menu: Focus/Details plus the plugin-backed
+    /// organize block gated on the live inbox readiness for the row's
+    /// machine. `shelf` derives from the section the row currently
+    /// sits in (only Settled/Snoozed carry organize state).
+    fn open_agent_context_menu(
+        &mut self,
+        machine: String,
+        workspace_id: Option<String>,
+        pane_id: String,
+        section: AgentSection,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if pane_id.is_empty() {
+            return;
+        }
+        let has_pane_info = self.snapshot_pane_info(&machine, &pane_id).is_some();
+        let inbox = match self.inbox.state(&machine).map(|s| &s.status) {
+            Some(inbox::InboxMachineStatus::Ready { .. }) => {
+                context_menu::InboxMenuGate::Ready
+            }
+            Some(inbox::InboxMachineStatus::Unavailable { reason, .. }) => {
+                context_menu::InboxMenuGate::Unavailable(Some(*reason))
+            }
+            _ => context_menu::InboxMenuGate::Unavailable(None),
+        };
+        let shelf = match section {
+            AgentSection::Settled => Some("settled"),
+            AgentSection::Snoozed => Some("snoozed"),
+            _ => None,
+        };
+        let items = context_menu::agent_menu(
+            &machine,
+            workspace_id.as_deref(),
+            &pane_id,
+            has_pane_info,
+            shelf,
+            inbox,
+        );
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// `PaneInfo` for `pane_id` on `machine` from the held snapshot —
+    /// the agent-row Details menu's `entry.pane` resolution (the TS
+    /// `AgentListEntry.pane` comes from the same snapshot panes).
+    fn snapshot_pane_info(
+        &self,
+        machine: &str,
+        pane_id: &str,
+    ) -> Option<protocol_codec::PaneInfo> {
+        self.controls_snapshot_panes(machine)
+            .into_iter()
+            .find(|p| p.pane_id.as_deref() == Some(pane_id))
+    }
+
     /// Right-click on a tab-strip pill — the strip only renders the
     /// content workspace's tabs, so the menu's machine is the content
     /// machine.
@@ -4930,6 +5035,37 @@ impl AppView {
             }
             ContextMenuAction::OpenPanel { surface } => {
                 self.open_panel_surface(surface, window)
+            }
+            // Agents shelf row actions (issue #808).
+            ContextMenuAction::FocusAgent {
+                machine,
+                workspace_id,
+                pane_id,
+            } => {
+                self.focus_agent_row(machine, workspace_id, Some(pane_id), window, cx);
+            }
+            ContextMenuAction::AgentDetails { machine, pane_id } => {
+                if let Some(info) = self.snapshot_pane_info(&machine, &pane_id) {
+                    self.open_pane_details_for(machine, pane_id, info, window);
+                }
+            }
+            ContextMenuAction::AgentOrganize {
+                machine,
+                pane_id,
+                action,
+                snooze_spec,
+            } => {
+                use context_menu::AgentOrganizeMenuAction as A;
+                let (command, spec) = match action {
+                    A::Settle => ("settle", None),
+                    A::Restore => ("restore", None),
+                    A::Snooze => ("snooze", snooze_spec.as_deref()),
+                };
+                let args = inbox::organize_args(&pane_id, command, spec);
+                self.issue_inbox_mutation(&machine, command, args);
+            }
+            ContextMenuAction::CopyPaneId { pane_id } => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(pane_id));
             }
         }
         self.rebuild_model();
@@ -5541,6 +5677,7 @@ impl AppView {
                     .iter()
                     .map(|(s, e)| (s.as_str().to_string(), *e))
                     .collect(),
+                agent_organize: self.inbox_legacy_organize.clone(),
             };
             let _ = persist::save(path, &state);
         }
@@ -6131,9 +6268,24 @@ impl AppView {
     /// `agent.explain` + `agent.read` only for agent panes. Each fails
     /// on its own so older herdr versions degrade field by field.
     pub fn open_pane_details(&mut self, pane: &CanvasPane, window: &mut Window) {
-        let info = &pane.info;
-        let pane_id = pane.pane_id.clone();
         let machine = self.content_machine();
+        let pane_id = pane.pane_id.clone();
+        let info = pane.info.clone();
+        self.open_pane_details_for(machine, pane_id, info, window);
+    }
+
+    /// `PaneDetailsDialog` for an explicit `(machine, pane_id, info)` —
+    /// the canvas-pane path resolves all three from the shown content;
+    /// the agent-row Details menu resolves them from the machine's
+    /// snapshot instead (the TS `agentDetails` state carries `pane`
+    /// directly, no canvas requirement).
+    fn open_pane_details_for(
+        &mut self,
+        machine: String,
+        pane_id: String,
+        info: protocol_codec::PaneInfo,
+        window: &mut Window,
+    ) {
         let is_agent = info
             .agent
             .as_deref()
@@ -8508,6 +8660,22 @@ impl AppView {
             }
             DialogRequest::MachinesProbe { machine, selector } => {
                 self.handle_machines_probe(machine, selector, result, error_text);
+            }
+            DialogRequest::InboxList { machine } => {
+                self.handle_inbox_list(machine, result, error_text);
+            }
+            DialogRequest::InboxCapability { machine } => {
+                self.handle_inbox_capability(machine, result, error_text);
+            }
+            DialogRequest::InboxItems { machine } => {
+                self.handle_inbox_items(machine, result, error_text);
+            }
+            DialogRequest::InboxMutation {
+                machine,
+                command,
+                args,
+            } => {
+                self.handle_inbox_mutation(machine, command, args, result, error_text);
             }
         }
     }
@@ -17659,6 +17827,354 @@ impl AppView {
         }
     }
 
+    /* ------------------- inbox organize store (issue #808) -------------- */
+
+    /// Inbox refresh step 1 — `plugin_list` discovery for one machine,
+    /// dialog-correlated like every plugin surface.
+    fn issue_inbox_list(&mut self, machine: &str) {
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::InboxList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2.
+    fn issue_inbox_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            inbox::INBOX_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::InboxCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call list` — refresh step 3.
+    fn issue_inbox_items(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            inbox::INBOX_PLUGIN_ID,
+            "list",
+            Vec::new(),
+            None,
+            DialogRequest::InboxItems {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call <command>` for settle/snooze/restore — args baked
+    /// at issue time (the #173 migration and the future agent-row
+    /// organize menu share this path).
+    fn issue_inbox_mutation(&mut self, machine: &str, command: &str, args: Vec<String>) {
+        self.dialog_plugin_call(
+            machine,
+            inbox::INBOX_PLUGIN_ID,
+            command,
+            args.clone(),
+            None,
+            DialogRequest::InboxMutation {
+                machine: machine.to_string(),
+                command: command.to_string(),
+                args,
+            },
+        );
+    }
+
+    /// Render-sync for the app-wide inbox store — the TS `initInbox`
+    /// wiring (`onMachines`/`onMachineStatus`/debounced `onSnapshot`)
+    /// collapsed into the per-render throttle pass: every known
+    /// machine refreshes on the store's 15 s cadence, offline/disabled
+    /// machines drop their state, and departed machines are pruned.
+    fn sync_inbox(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        let now = self.conversations_now_ms();
+        let mut keep = HashSet::new();
+        let mut due = Vec::new();
+        for m in machines.iter() {
+            let Some(id) = m.id.clone().filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            keep.insert(id.clone());
+            let status = m.status.as_deref().unwrap_or("");
+            if status == "offline" || status == "disabled" {
+                self.inbox.remove_machine(&id);
+                continue;
+            }
+            if self.inbox.refresh_due(&id, now) && self.inbox.begin_refresh(&id, now) {
+                due.push(id);
+            }
+        }
+        self.inbox.prune(&keep);
+        for id in due {
+            self.issue_inbox_list(&id);
+        }
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: the store's
+    /// gate chain (missing → `not_installed`, disabled → `disabled`,
+    /// skew → `incompatible`) then `capability` (the TS
+    /// `refreshInbox` gate order).
+    fn handle_inbox_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let parsed = if result.ok {
+            match plugins::parse_plugin_list(result.result.as_ref()) {
+                Some(entries) => Ok(entries),
+                None => Err((
+                    "plugin_bad_output".to_string(),
+                    "plugin_list result carried no plugins array".to_string(),
+                )),
+            }
+        } else {
+            Err((
+                result.error_code().unwrap_or("plugin_error").to_string(),
+                result.error_message().unwrap_or("").to_string(),
+            ))
+        };
+        match self.inbox.apply_list(&machine, parsed) {
+            InboxListStep::Done => {}
+            InboxListStep::Capability(entry) => {
+                let skew = herdr_bridge::plugins::plugin_herdr_skew(
+                    entry.min_herdr_version.as_deref(),
+                    self.machine_version(&machine).as_deref(),
+                );
+                if let Some(detail) = skew {
+                    self.inbox.apply_skew(&machine, Some(detail));
+                } else {
+                    self.issue_inbox_capability(&machine);
+                }
+            }
+        }
+        // Status transitions change `merged_organize`'s ready-set —
+        // the TS external store re-renders; here the model rebuild is
+        // explicit.
+        self.rebuild_model();
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + all four commands) advances to `list`; a contract
+    /// miss is the hard `incompatible` exit, a transport failure the
+    /// classified `unavailable` (the TS `cap === null` / `catch`).
+    fn handle_inbox_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let doc = result.result.clone().unwrap_or(Value::Null);
+        let parsed: Result<&Value, (String, String)> = if result.ok {
+            Ok(&doc)
+        } else {
+            Err((
+                result.error_code().unwrap_or("plugin_error").to_string(),
+                result.error_message().unwrap_or("").to_string(),
+            ))
+        };
+        match self.inbox.apply_capability(&machine, parsed) {
+            InboxStep::List => self.issue_inbox_items(&machine),
+            InboxStep::Done => {}
+        }
+        self.rebuild_model();
+    }
+
+    /// Refresh step 3 result — `list`: the organize projection lands
+    /// and a ready machine kicks the one-shot #173 migration.
+    fn handle_inbox_items(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if self.inbox.apply_items(&machine, &doc) {
+                self.start_inbox_migration(&machine);
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            self.inbox.apply_items_error(&machine, &code, &detail);
+        }
+        // The organize projection feeds `build_shell_model`'s shelf
+        // overlay — rebuild so settled/snoozed rows re-section now,
+        // not on the next unrelated model change.
+        self.rebuild_model();
+    }
+
+    /// `migrateLegacy`/`inboxOrganize` post-mutation refresh — bypasses
+    /// the 15 s throttle (plugin state just changed) but dedups an
+    /// in-flight chain.
+    fn inbox_refresh_now(&mut self, machine: &str) {
+        let now = self.conversations_now_ms();
+        if self.inbox.begin_refresh_forced(machine, now) {
+            self.issue_inbox_list(machine);
+        }
+    }
+
+    /// `settle`/`snooze`/`restore` result — two callers share this
+    /// frame: the #173 migration queue drains one call at a time, and
+    /// a user organize action (agent-row context menu) refreshes the
+    /// projection on success. A migration `snooze` `usage` error falls
+    /// back to `settle` like the TS `try/catch` (no configured
+    /// `defaultSnooze` → settle preserves auto-return semantics); the
+    /// user path surfaces the plugin's detail verbatim.
+    fn handle_inbox_mutation(
+        &mut self,
+        machine: String,
+        command: String,
+        args: Vec<String>,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let migrating = self.inbox_migrations.contains_key(&machine);
+        if result.ok {
+            if migrating {
+                self.inbox_migration_next(&machine);
+            } else {
+                self.inbox_refresh_now(&machine);
+            }
+            return;
+        }
+        let code = result.error_code().unwrap_or("plugin_error");
+        if migrating {
+            if command == "snooze" && code == "usage" {
+                // No `--until` and no configured `defaultSnooze` — the
+                // TS fallback settles the same pane.
+                if let Some(pane_id) = args.first().cloned() {
+                    self.issue_inbox_mutation(&machine, "settle", vec![pane_id]);
+                    return;
+                }
+            }
+            // Partial failure: keep the legacy keys for the next app
+            // session and surface the gap (the TS `migratedAll = false`
+            // branch) — the machine stays marked migrated so refreshes
+            // do not retry-loop.
+            self.inbox_migrations.remove(&machine);
+            let _ = error_text;
+            self.notice_store.push(crate::notices::NoticeDraft {
+                kind: NoticeKind::Error,
+                status: None,
+                agent: None,
+                title: "Inbox migration incomplete".to_string(),
+                body: Some(format!(
+                    "Some settle/snooze entries on {machine} could not be migrated to the inbox plugin."
+                )),
+                context: None,
+                action: None,
+            });
+            return;
+        }
+        // User organize action — `inboxOrganize`'s catch: notice with
+        // the classified detail, projection untouched.
+        let (_code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: "Inbox action failed".to_string(),
+            body: Some(if detail.is_empty() {
+                format!("The inbox plugin rejected the {command} call on {machine}.")
+            } else {
+                detail
+            }),
+            context: None,
+            action: None,
+        });
+    }
+
+    /// Queue the next pending migration call for `machine`, or finish
+    /// the pass: drop the machine's legacy keys, persist, and refresh
+    /// the inbox (the TS `clearLegacyOrganize` + `refreshInbox`).
+    fn inbox_migration_next(&mut self, machine: &str) {
+        let Some(queue) = self.inbox_migrations.get_mut(machine) else {
+            return;
+        };
+        if queue.is_empty() {
+            self.inbox_migrations.remove(machine);
+            let prefix = format!("{machine}\n");
+            self.inbox_legacy_organize
+                .retain(|k, _| !k.starts_with(&prefix));
+            self.persist_save();
+            // `refreshInbox` — forced: the migration just changed
+            // plugin state, the 15 s throttle must not hide it.
+            self.inbox_refresh_now(machine);
+            return;
+        }
+        let call = queue.remove(0);
+        self.issue_inbox_mutation(machine, call.command, call.args);
+    }
+
+    /// `migrateLegacy` — one-shot #173 pass per machine per session:
+    /// legacy persisted organize records become plugin
+    /// `settle`/`snooze` calls, serialized through
+    /// [`Self::inbox_migrations`]. Records for panes absent from the
+    /// snapshot are skipped — the plugin cannot address them and the
+    /// keys drop on success (TS `paneIds` guard).
+    fn start_inbox_migration(&mut self, machine: &str) {
+        if self.inbox_migrations.contains_key(machine) {
+            return;
+        }
+        let legacy = inbox::legacy_organize_for(
+            machine,
+            Some(&Value::Object(self.inbox_legacy_organize.clone())),
+        );
+        if legacy.is_empty() {
+            return;
+        }
+        let pane_ids: HashSet<String> = match &self.data {
+            DataSource::Live(b) => b
+                .snapshots
+                .get(machine)
+                .and_then(|s| s.panes.clone())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|p| p.pane_id.clone())
+                .collect(),
+            DataSource::Fixture(f) => f
+                .snapshots
+                .get(machine)
+                .and_then(|s| s.panes.clone())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|p| p.pane_id.clone())
+                .collect(),
+        };
+        let mut queue = Vec::new();
+        for (key, record) in legacy {
+            let pane_id = key[key.find('\n').map(|i| i + 1).unwrap_or(0)..].to_string();
+            if !pane_ids.contains(&pane_id) {
+                continue;
+            }
+            let command = match record.kind {
+                inbox::AgentOrganizeKind::Settled => "settle",
+                inbox::AgentOrganizeKind::Snoozed => "snooze",
+            };
+            queue.push(InboxMigrationCall {
+                command,
+                args: inbox::organize_args(&pane_id, command, None),
+            });
+        }
+        self.inbox_migrations.insert(machine.to_string(), queue);
+        self.inbox_migration_next(machine);
+    }
+
     /// Header refresh action — an explicit `refreshMachines` re-run
     /// (the store dedups an in-flight one).
     pub fn machines_refresh(&mut self, cx: &mut Context<Self>) {
@@ -19107,6 +19623,9 @@ impl Render for AppView {
         self.sync_project_scripts();
         // Machines surface refresh sync (#716).
         self.sync_machines();
+        // Inbox organize refresh sync (#808) — app-wide, every known
+        // machine on the store's 15 s throttle.
+        self.sync_inbox();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -20519,16 +21038,23 @@ impl AppView {
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-        let meta = [
-            row.work_target.clone(),
-            // The server-reported `name` stays visible when a display
-            // alias leads the row (issue #729).
-            row.agent_name.clone(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ");
+        let mut meta_parts = [row.work_target.clone(), row.agent_name.clone()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+        // `AgentRow.tsx` metaParts — snoozed shelf rows append the
+        // plugin-reported deadline (`until …`); unparseable values drop
+        // like the TS `formatSnoozeUntil` `NaN` → `null`.
+        if row.section == AgentSection::Snoozed {
+            if let Some(until) = row
+                .snoozed_until
+                .as_deref()
+                .and_then(inbox::format_snooze_until)
+            {
+                meta_parts.push(format!("until {until}"));
+            }
+        }
+        let meta = meta_parts.join(" · ");
         let name = row.name.clone();
         let focused = row.focused;
         let hover_bg = p.sidebar_row_hover;
@@ -20630,6 +21156,27 @@ impl AppView {
                 view.set_agent_hover_card(&hover_machine, &hover_pane, *hovered, pos, cx);
             });
         });
+        // Right-click opens the agent context menu (issue #808) — the
+        // TS `AgentRow` `ContextMenuTrigger`: Focus/Details plus the
+        // plugin-backed organize actions.
+        let rc_machine = row.machine.clone();
+        let rc_workspace = row.workspace_id.clone();
+        let rc_pane = row.pane_id.clone();
+        let rc_section = row.section;
+        el = el.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                view.open_agent_context_menu(
+                    rc_machine.clone(),
+                    rc_workspace.clone(),
+                    rc_pane.clone().unwrap_or_default(),
+                    rc_section,
+                    ev.position,
+                    win,
+                    cx,
+                );
+            }),
+        );
         el.on_click(cx.listener(move |view, _ev, window, cx| {
             view.focus_agent_row(
                 machine.clone(),
