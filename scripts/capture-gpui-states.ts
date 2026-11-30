@@ -327,35 +327,55 @@ function states(ws: string[]): StateDef[] {
       file: "18-theme-system",
       steps: [{ act: "appearance.set", params: { mode: "system" } }, { observe: "state.appearance_mode" }],
     },
+    {
+      name: "context-menu-workspace",
+      file: "19-context-menu-workspace",
+      steps: [
+        { act: "contextmenu.open", params: { kind: "workspace", id: a } },
+        { observe: "state.context_menu_open" },
+      ],
+    },
+    {
+      name: "context-menu-pane",
+      file: "20-context-menu-pane",
+      steps: [
+        { act: "contextmenu.close" },
+        { act: "contextmenu.open", params: { kind: "pane" } },
+        { observe: "state.context_menu_open" },
+      ],
+    },
+    {
+      name: "context-menu-closed",
+      file: "21-context-menu-closed",
+      steps: [{ act: "contextmenu.close" }, { observe: "state.context_menu_open" }],
+    },
+    {
+      name: "right-panel-plugins",
+      file: "22-right-panel-plugins",
+      steps: [
+        { act: "panel.open", params: { surface: "plugins" } },
+        { observe: "state.panel_open" },
+      ],
+    },
+    {
+      name: "right-panel-closed",
+      file: "23-right-panel-closed",
+      steps: [{ act: "panel.close" }, { observe: "state.panel_open" }],
+    },
     /* Transport gaps — recorded, never faked:
-       - context menus (sidebar/tab/workspace/pane): needs a
-         pointer-anchored contextmenu verb
        - notices/toasts: needs a notice-injection verb
-       - right panel surfaces: needs panel.open verb
        - narrow viewport (<980px sheet, <768px shelves): needs a
          window-resize verb
     */
     {
-      name: "context-menu-sidebar",
-      file: "19-context-menu-sidebar",
-      skip: "no contextmenu verb in HOXAY_UI_RPC yet",
-      steps: [],
-    },
-    {
       name: "notices-toast",
-      file: "20-notices-toast",
+      file: "24-notices-toast",
       skip: "no notice-injection verb in HOXAY_UI_RPC yet",
       steps: [],
     },
     {
-      name: "right-panel",
-      file: "21-right-panel",
-      skip: "no panel.open verb in HOXAY_UI_RPC yet",
-      steps: [],
-    },
-    {
       name: "narrow-viewport",
-      file: "22-narrow-viewport",
+      file: "25-narrow-viewport",
       skip: "no window-resize verb in HOXAY_UI_RPC yet",
       steps: [],
     },

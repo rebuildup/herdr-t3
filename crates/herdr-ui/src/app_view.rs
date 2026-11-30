@@ -1600,6 +1600,11 @@ impl AppView {
                 model.content.as_ref().map(|c| c.zoomed).unwrap_or(false)
             ),
             "state.connected" => serde_json::json!(model.connected),
+            "state.context_menu_open" => serde_json::json!(self.context_menu.is_some()),
+            "state.panel_open" => serde_json::json!(self
+                .right_panel_scope()
+                .map(|s| self.right_panel.state(&s).is_open)
+                .unwrap_or(false)),
             "state.workspace_ids" => serde_json::json!(model
                 .sidebar
                 .iter()
@@ -1711,6 +1716,127 @@ impl AppView {
                     serde_json::json!({ "pane_id": pane_id }),
                 );
                 Ok(serde_json::json!({ "zoom": pane_id }))
+            }
+            // Context menus (#809 captures): the transport has no
+            // pointer, so `kind` selects which real open_* handler runs
+            // and the anchor is a fixed point inside that surface's
+            // region — menu contents are identical to a right-click;
+            // only the popover position is approximated.
+            "contextmenu.open" => {
+                let kind = param_str("kind").ok_or("missing params.kind")?;
+                let (x, y) = match kind.as_str() {
+                    // Sidebar list / machine header / tabstrip pill /
+                    // topbar ⋯ cluster, in window coordinates.
+                    "workspace" => (220.0, 360.0),
+                    "machine" => (220.0, 170.0),
+                    "tab" => (640.0, 30.0),
+                    "pane" => (1180.0, 30.0),
+                    other => return Err(format!("unknown contextmenu kind {other}")),
+                };
+                let position = gpui::point(px(x), px(y));
+                match kind.as_str() {
+                    "workspace" => {
+                        let id = param_str("id").ok_or("missing params.id")?;
+                        for group in &self.model.sidebar {
+                            for row in &group.workspaces {
+                                if row.workspace_id == id {
+                                    let machine = row.machine.clone();
+                                    let ws = row.workspace_id.clone();
+                                    self.open_workspace_context_menu(
+                                        machine, ws, position, window, cx,
+                                    );
+                                    return Ok(serde_json::json!({ "menu": "workspace" }));
+                                }
+                            }
+                        }
+                        return Err(format!("unknown workspace {id}"));
+                    }
+                    "machine" => {
+                        let id = param_str("id").ok_or("missing params.id")?;
+                        if !self.model.sidebar.iter().any(|g| g.machine.id == id) {
+                            return Err(format!("unknown machine {id}"));
+                        }
+                        self.open_machine_context_menu(id, position, window, cx);
+                    }
+                    "tab" => {
+                        let id = param_str("id").ok_or("missing params.id")?;
+                        self.open_tab_context_menu(id, position, window, cx);
+                    }
+                    "pane" => {
+                        self.open_pane_context_menu(position, window, cx);
+                    }
+                    _ => unreachable!(),
+                }
+                Ok(serde_json::json!({ "menu": kind }))
+            }
+            "contextmenu.close" => {
+                self.close_context_menu(window, cx);
+                Ok(serde_json::json!({ "menu": false }))
+            }
+            // Docked right panel (#806 store): `panel.open {surface}`
+            // maps the surface vocabulary onto `DockedSurface` and
+            // rides `open_surface` — the same path the "Open a
+            // surface" empty state and tab-strip "+" take.
+            "panel.open" => {
+                let name = param_str("surface").ok_or("missing params.surface")?;
+                let surface = match name.as_str() {
+                    "plugins" => crate::right_panel::DockedSurface::Plugins,
+                    "git" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Git { pane_id: None },
+                    ),
+                    "scripts" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Scripts,
+                    ),
+                    "worktrees" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Worktrees,
+                    ),
+                    "projects" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Projects,
+                    ),
+                    "checkpoints" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Checkpoints { pane_id: None },
+                    ),
+                    "automations" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Automations,
+                    ),
+                    "conversations" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Conversations,
+                    ),
+                    "usage" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Usage,
+                    ),
+                    "artifacts" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Artifacts,
+                    ),
+                    "handoffs" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Handoffs,
+                    ),
+                    "controls" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Controls,
+                    ),
+                    "textgen" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Textgen,
+                    ),
+                    "secrets" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Secrets,
+                    ),
+                    "mcp" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Mcp,
+                    ),
+                    other => return Err(format!("unknown panel surface {other}")),
+                };
+                let scope = self.right_panel_scope().ok_or("no panel scope")?;
+                self.right_panel.open_surface(&scope, surface);
+                self.persist_save();
+                cx.notify();
+                Ok(serde_json::json!({ "panel": name }))
+            }
+            "panel.close" => {
+                let scope = self.right_panel_scope().ok_or("no panel scope")?;
+                self.right_panel.set_open(&scope, false);
+                self.persist_save();
+                cx.notify();
+                Ok(serde_json::json!({ "panel_open": false }))
             }
             other => Err(format!("unknown action {other}")),
         }

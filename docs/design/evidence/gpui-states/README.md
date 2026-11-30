@@ -15,26 +15,43 @@ through arbitrary states via the `HOXAY_UI_RPC` JSON-lines transport
   dispatches through `WindowHandle::update` on the UI thread — the
   same handlers user input reaches (`select_workspace`,
   `toggle_palette`, `open_settings_section`, `bridge_rpc` pane ops,
-  `set_appearance` + `persist_save`).
+  `set_appearance` + `persist_save`, `open_*_context_menu`,
+  `right_panel.open_surface`/`set_open`).
+- Context menus have no pointer in the transport, so
+  `contextmenu.open {kind}` picks the real open handler and anchors
+  the popover at a fixed point inside that surface's region — menu
+  contents are identical to a right-click; only the position is
+  approximated.
 - Each state: act/observe steps → settle → `screencapture` of the
   1440x900 window at 40,40 → `NN-name.png` + `manifest.json` (every
   RPC reply recorded; gitignored PNGs, committed manifest).
 
-## Coverage (18 captured states)
+## Coverage (23 captured states)
 
 shell-default, workspace select (b→a), sidebar collapse/restore,
 command palette open/close, goto picker open/close, settings
 general/appearance open + close, pane split-right, pane zoom
-on/off, theme light/dark/system.
+on/off, theme light/dark/system, context menus
+(workspace/pane/closed), right panel plugins open/closed.
 
-Identical-md5 pairs are the honest return-to-baseline states
-(03==05==07==09==12 all resolve to the shell-default frame).
+Identical-md5 groups are the honest return-to-baseline states:
+
+- `03==05==07==09==12` — workspace/sidebar/palette/goto/settings
+  close all resolve to the same dark shell frame.
+- `13==15==17==18==21` — split-right is the post-split baseline;
+  unzoom, dark theme, system theme (resolves dark here) and
+  context-menu close all land on it.
+
+`23-right-panel-closed` differs from `21` only in terminal
+selection-wash pixels (`terminal_selection_background`): a stored
+per-pane selection repaints at a different anchor after the panel
+focus round-trip. The panel column itself is fully closed (no
+layout-region diff) and `state.panel_open` observed `false` —
+recorded as a transient paint artifact, not a panel-state defect.
 
 ## Recorded skips (transport gaps — never faked)
 
-- `context-menu-*` — no pointer-anchored contextmenu verb yet
 - `notices-toast` — no notice-injection verb yet
-- `right-panel` — no `panel.open` verb yet
 - `narrow-viewport` — no window-resize verb yet
 
 ## Pairing
