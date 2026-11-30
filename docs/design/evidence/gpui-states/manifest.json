@@ -1,15 +1,15 @@
 {
- "generated_at": "2026-11-30T18:03:51.534Z",
+ "generated_at": "2026-11-30T19:18:50.236Z",
  "session": "ht3gpui",
  "socket": "/Users/rebui/.config/herdr/sessions/ht3gpui/herdr.sock",
  "fixture": {
   "workspaces": [
-   "wY",
-   "wZ"
+   "w1A",
+   "w1B"
   ],
   "panes": [
-   "wY:p1",
-   "wZ:p1"
+   "w1A:p1",
+   "w1B:p1"
   ]
  },
  "settle_ms": 1200,
@@ -30,7 +30,7 @@
     "id": 2,
     "ok": true,
     "value": {
-     "selected": "wZ"
+     "selected": "w1B"
     }
    }
   },
@@ -40,7 +40,7 @@
    "reply": {
     "id": 3,
     "ok": true,
-    "value": "wZ"
+    "value": "w1B"
    }
   },
   {
@@ -50,7 +50,7 @@
     "id": 4,
     "ok": true,
     "value": {
-     "selected": "wY"
+     "selected": "w1A"
     }
    }
   },
@@ -60,7 +60,7 @@
    "reply": {
     "id": 5,
     "ok": true,
-    "value": "wY"
+    "value": "w1A"
    }
   },
   {
@@ -261,7 +261,7 @@
     "id": 25,
     "ok": true,
     "value": {
-     "zoom": "wY:p2"
+     "zoom": "w1A:p2"
     }
    }
   },
@@ -281,7 +281,7 @@
     "id": 27,
     "ok": true,
     "value": {
-     "zoom": "wY:p2"
+     "zoom": "w1A:p2"
     }
    }
   },
