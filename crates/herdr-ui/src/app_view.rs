@@ -1553,6 +1553,185 @@ impl AppView {
         self.settings_open
     }
 
+    /* -------------------- conformance transport (#809) ------------------ */
+
+    /// `HOXAY_UI_RPC` dispatch (`ui_rpc` module): `observe` reads live
+    /// view state, `act` drives the same handlers user input reaches —
+    /// never a render-only backdoor. Kept in one method so the wire
+    /// contract and private-field access stay together.
+    pub(crate) fn ui_rpc_handle(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        req: &Value,
+    ) -> Result<Value, String> {
+        match req.get("cmd").and_then(Value::as_str).unwrap_or("") {
+            "observe" => {
+                let assert = req.get("assert").and_then(Value::as_str).unwrap_or("");
+                self.ui_rpc_observe(assert)
+            }
+            "act" => {
+                let action = req.get("action").and_then(Value::as_str).unwrap_or("");
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                self.ui_rpc_act(action, &params, window, cx)
+            }
+            other => Err(format!("unknown cmd {other}")),
+        }
+    }
+
+    fn ui_rpc_observe(&self, assert: &str) -> Result<Value, String> {
+        let model = &self.model;
+        Ok(match assert {
+            "state.selected_workspace" => serde_json::json!(model.selected_workspace),
+            "state.sidebar_open" => serde_json::json!(self.sidebar_open),
+            "state.appearance_mode" => serde_json::json!(self.appearance.as_storage()),
+            "state.settings_open" => serde_json::json!(self.settings_open),
+            "state.settings_section" => {
+                serde_json::json!(self.settings_section.label().to_lowercase())
+            }
+            "state.palette_open" => serde_json::json!(self.palette_open),
+            "state.goto_open" => serde_json::json!(self.goto_open),
+            "state.focused_pane" => serde_json::json!(model
+                .content
+                .as_ref()
+                .and_then(|c| c.canvas.iter().find(|p| p.focused))
+                .map(|p| p.pane_id.clone())),
+            "state.zoomed" => serde_json::json!(
+                model.content.as_ref().map(|c| c.zoomed).unwrap_or(false)
+            ),
+            "state.connected" => serde_json::json!(model.connected),
+            "state.workspace_ids" => serde_json::json!(model
+                .sidebar
+                .iter()
+                .flat_map(|g| g.workspaces.iter().map(|w| w.workspace_id.clone()))
+                .collect::<Vec<_>>()),
+            _ => return Err(format!("unknown assert {assert}")),
+        })
+    }
+
+    fn ui_rpc_act(
+        &mut self,
+        action: &str,
+        params: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Value, String> {
+        let param_str = |key: &str| {
+            params
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        match action {
+            // `select workspace.item {id}` — resolves the row across
+            // machine groups, then the real `select_workspace` path.
+            "select.workspace" => {
+                let id = param_str("id").ok_or("missing params.id")?;
+                for group in &self.model.sidebar {
+                    for row in &group.workspaces {
+                        if row.workspace_id == id {
+                            let machine = row.machine.clone();
+                            let ws = row.workspace_id.clone();
+                            self.select_workspace(machine, ws, cx);
+                            return Ok(serde_json::json!({ "selected": id }));
+                        }
+                    }
+                }
+                Err(format!("unknown workspace {id}"))
+            }
+            "appearance.set" => {
+                let mode = param_str("mode").ok_or("missing params.mode")?;
+                let mode = AppearanceMode::from_storage(&mode)
+                    .ok_or_else(|| format!("unknown appearance mode {mode}"))?;
+                self.set_appearance(mode);
+                self.persist_save();
+                cx.notify();
+                Ok(serde_json::json!({ "appearance": mode.as_storage() }))
+            }
+            "sidebar.toggle" => {
+                self.sidebar_open = !self.sidebar_open;
+                cx.notify();
+                Ok(serde_json::json!({ "sidebar_open": self.sidebar_open }))
+            }
+            "palette.toggle" => {
+                self.toggle_palette(window, cx);
+                Ok(serde_json::json!({ "palette_open": self.palette_open }))
+            }
+            "goto.open" => {
+                self.open_goto(window, cx);
+                Ok(serde_json::json!({ "goto_open": true }))
+            }
+            "goto.close" => {
+                self.close_goto(window, cx);
+                Ok(serde_json::json!({ "goto_open": false }))
+            }
+            "settings.open" => {
+                let section = match param_str("section").as_deref() {
+                    None | Some("general") => crate::settings::SettingsSection::General,
+                    Some("appearance") => crate::settings::SettingsSection::Appearance,
+                    Some("connections") => crate::settings::SettingsSection::Connections,
+                    Some("terminal") => crate::settings::SettingsSection::Terminal,
+                    Some("diagnostics") => crate::settings::SettingsSection::Diagnostics,
+                    Some("about") => crate::settings::SettingsSection::About,
+                    Some(other) => {
+                        return Err(format!("unknown settings section {other}"))
+                    }
+                };
+                self.open_settings_section(section, window, cx);
+                Ok(serde_json::json!({ "settings_open": true }))
+            }
+            "settings.close" => {
+                self.close_settings(window, cx);
+                Ok(serde_json::json!({ "settings_open": false }))
+            }
+            // Pane ops ride `bridge_rpc` against the focused pane —
+            // the same payloads the palette/context-menu rows send.
+            "pane.split" => {
+                let direction = param_str("direction").unwrap_or_else(|| "right".into());
+                if direction != "right" && direction != "down" {
+                    return Err(format!("unknown split direction {direction}"));
+                }
+                let (machine, pane_id) = self.focused_pane_target()?;
+                self.bridge_rpc(
+                    &machine,
+                    "pane.split",
+                    serde_json::json!({
+                        "direction": direction,
+                        "target_pane_id": pane_id,
+                        "focus": true,
+                    }),
+                );
+                Ok(serde_json::json!({ "split": direction }))
+            }
+            "pane.zoom" => {
+                let (machine, pane_id) = self.focused_pane_target()?;
+                self.bridge_rpc(
+                    &machine,
+                    "pane.zoom",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+                Ok(serde_json::json!({ "zoom": pane_id }))
+            }
+            other => Err(format!("unknown action {other}")),
+        }
+    }
+
+    /// `(machine, pane_id)` of the canvas's focused pane — the target
+    /// pane-scoped RPCs need; errors when nothing is focused.
+    fn focused_pane_target(&self) -> Result<(String, String), String> {
+        let content = self
+            .model
+            .content
+            .as_ref()
+            .ok_or("no content model")?;
+        let pane = content
+            .canvas
+            .iter()
+            .find(|p| p.focused)
+            .ok_or("no focused pane")?;
+        Ok((content.machine.clone(), pane.pane_id.clone()))
+    }
+
     /// Whether the in-pane find bar is open (issue #750).
     pub fn find_open(&self) -> bool {
         self.find.is_some()
