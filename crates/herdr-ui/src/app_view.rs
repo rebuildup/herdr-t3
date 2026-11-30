@@ -69,6 +69,7 @@ use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::mcp::{self, McpDialog, McpStore};
+use crate::secrets::{self, SecretsDialog, SecretsStore};
 use crate::textgen::{self, TextgenDialog, TextgenStore};
 use crate::usage::{self, UsageDialog, UsageStore};
 use crate::dialogs::{
@@ -364,6 +365,9 @@ pub struct AppView {
     /// status/task truth plus the capability probe cache live in the
     /// view's `AutomationsStore`.
     automations: AutomationsStore,
+    /// The `rebuildup.secrets` surface (issue #716) — machine
+    /// status/capability truth lives in the view's `SecretsStore`.
+    secrets: SecretsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -728,6 +732,23 @@ enum DialogRequest {
     AutomationsDelete { machine: String, task_id: String },
     /// Header `reconcile` action — materializes derived missed runs.
     AutomationsReconcile { machine: String },
+    /// Secrets refresh step 1: `plugin_list` discovery.
+    SecretsList { machine: String },
+    /// Secrets refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` gates `ready`; the capability document IS the
+    /// eager read.
+    SecretsCapability { machine: String },
+    /// `resolve --binding ...` — the metadata-only preview for the
+    /// selected bindings.
+    SecretsResolve { machine: String },
+    /// `capability --probe` — on-demand provider reachability/auth
+    /// classification via a guaranteed-absent sentinel.
+    SecretsProbe { machine: String },
+    /// `inject` mutation — env names + surface ids only come back.
+    SecretsInject { machine: String },
+    /// `run` mutation — the child's stdio is not streamed; a silent
+    /// success surfaces as a bridge-level error, never fabricated.
+    SecretsRun { machine: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -848,6 +869,7 @@ impl AppView {
             textgen: TextgenStore::new(),
             mcp: McpStore::new(),
             automations: AutomationsStore::new(),
+            secrets: SecretsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4119,6 +4141,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_automations_dialog(&machine, window);
             }
+            PaletteCommand::OpenSecrets => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_secrets_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -5068,6 +5099,10 @@ impl AppView {
             self.automations.end_refresh(&machine);
             self.automations.end_capability_probe(&machine);
         }
+        if let Some(DialogState::Secrets(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.secrets.end_refresh(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -5186,6 +5221,19 @@ impl AppView {
                     self.automations_pending_confirm(cx);
                 } else {
                     self.automations_refresh(cx);
+                }
+            }
+            // The open secrets mutation confirm submits like its
+            // confirm button; otherwise Enter re-runs the refresh.
+            DialogState::Secrets(_) => {
+                let pending = matches!(
+                    &self.dialog,
+                    Some(DialogState::Secrets(d)) if d.pending.is_some()
+                );
+                if pending {
+                    self.secrets_pending_confirm(cx);
+                } else {
+                    self.secrets_refresh(cx);
                 }
             }
             // Read-only/browse dialogs: Enter closes like Esc.
@@ -7649,6 +7697,24 @@ impl AppView {
             }
             DialogRequest::AutomationsReconcile { machine } => {
                 self.handle_automations_reconcile(machine, result, error_text);
+            }
+            DialogRequest::SecretsList { machine } => {
+                self.handle_secrets_list(machine, result, error_text);
+            }
+            DialogRequest::SecretsCapability { machine } => {
+                self.handle_secrets_capability(machine, result, error_text);
+            }
+            DialogRequest::SecretsResolve { machine } => {
+                self.handle_secrets_resolve(machine, result, error_text);
+            }
+            DialogRequest::SecretsProbe { machine } => {
+                self.handle_secrets_probe(machine, result, error_text);
+            }
+            DialogRequest::SecretsInject { machine } => {
+                self.handle_secrets_inject(machine, result, error_text);
+            }
+            DialogRequest::SecretsRun { machine } => {
+                self.handle_secrets_run(machine, result, error_text);
             }
         }
     }
@@ -11720,6 +11786,613 @@ impl AppView {
         }
     }
 
+    /* ------------------- secrets surface wiring (#716) ----------------- */
+
+    fn secrets_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshSecrets` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_secrets_refresh(&mut self, machine: &str) {
+        let now = self.secrets_now_ms();
+        if !self.secrets.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            Value::Null,
+            DialogRequest::SecretsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `refreshSecrets` step 2 — `plugin_call capability`; the
+    /// capability document IS the eager read (provider block +
+    /// binding declarations + invalid bindings + warnings).
+    fn issue_secrets_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            secrets::SECRETS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::SecretsCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchSecretsResolve` — `resolve --binding <name>...`; the TS
+    /// `runResolve` guards: a selection, not already loading, and
+    /// `secretsSupports(capability, "resolve") === true`.
+    fn issue_secrets_resolve(&mut self, machine: &str) {
+        let names = {
+            let Some(DialogState::Secrets(d)) = &self.dialog else {
+                return;
+            };
+            if d.resolve_loading {
+                return;
+            }
+            let cap = self
+                .secrets
+                .state(machine)
+                .and_then(|s| s.capability.as_ref());
+            if secrets::supports(cap.map(|c| Some(c)), "resolve") != Some(true) {
+                return;
+            }
+            let names = cap.map(|c| d.selected_names(c)).unwrap_or_default();
+            if names.is_empty() {
+                return;
+            }
+            names
+        };
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            d.resolve_loading = true;
+            d.resolve_error = None;
+        }
+        self.dialog_plugin_call(
+            machine,
+            secrets::SECRETS_PLUGIN_ID,
+            "resolve",
+            secrets::secrets_resolve_args(&names),
+            None,
+            DialogRequest::SecretsResolve {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `runProbe` — `capability --probe`; on-demand only (spawns the
+    /// provider CLI) and classifies reachability/auth via a
+    /// guaranteed-absent sentinel — never a real value.
+    fn issue_secrets_probe(&mut self, machine: &str) {
+        {
+            let Some(DialogState::Secrets(d)) = &self.dialog else {
+                return;
+            };
+            if d.probe_busy {
+                return;
+            }
+        }
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            d.probe_busy = true;
+            d.probe_error = None;
+        }
+        self.dialog_plugin_call(
+            machine,
+            secrets::SECRETS_PLUGIN_ID,
+            "capability",
+            vec!["--probe".to_string()],
+            None,
+            DialogRequest::SecretsProbe {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Shared mutation issue — `inject`/`run` mark the dialog busy,
+    /// clear the inline error/notice and fire the `plugin_call`; the
+    /// result handler settles `mutation_busy`/`pending` (the TS
+    /// `confirmPending` busy/error/notice reset plus `done`).
+    fn issue_secrets_mutation(
+        &mut self,
+        machine: &str,
+        command: &str,
+        args: Vec<String>,
+        timeout_ms: Option<u64>,
+        request: DialogRequest,
+    ) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            d.mutation_busy = true;
+            d.mutation_error = None;
+            d.notice = None;
+        }
+        self.dialog_plugin_call(
+            machine,
+            secrets::SECRETS_PLUGIN_ID,
+            command,
+            args,
+            timeout_ms,
+            request,
+        );
+    }
+
+    /// Open the secrets surface — the `SecretsSurface` modal. The
+    /// open kicks the `plugin_list → capability` refresh.
+    pub fn open_secrets_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Secrets(SecretsDialog::new(machine)), window);
+        self.issue_secrets_refresh(machine);
+    }
+
+    /// Per-render sync — the dialog-open window throttle plus the
+    /// machine prune (same rule as `sync_mcp`).
+    fn sync_secrets(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.secrets.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Secrets(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.secrets_now_ms();
+        if self.secrets.refresh_due(&machine, now) {
+            self.issue_secrets_refresh(&machine);
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh
+    /// flow (the store dedups an in-flight one).
+    pub fn secrets_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_secrets_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Binding-row toggle — `toggleBinding`.
+    pub fn secrets_toggle_binding(&mut self, name: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            d.toggle_binding(name);
+        }
+        cx.notify();
+    }
+
+    /// ProviderSection probe button — `runProbe`.
+    pub fn secrets_run_probe(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_secrets_probe(&machine);
+        }
+        cx.notify();
+    }
+
+    /// ResolveSection preview button — `runResolve`.
+    pub fn secrets_run_resolve(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_secrets_resolve(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Inject surface select — the TS `Select onValueChange`.
+    pub fn secrets_set_inject_surface(&mut self, surface: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            d.inject_surface = surface.to_string();
+        }
+        cx.notify();
+    }
+
+    /// Split direction select — the TS `Select onValueChange`.
+    pub fn secrets_set_inject_direction(&mut self, direction: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            d.inject_direction = direction.to_string();
+        }
+        cx.notify();
+    }
+
+    /// `setPending({kind:"inject"})` — snapshot the inject options
+    /// the way the TS `Inject…` button does.
+    pub fn secrets_open_pending_inject(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            if d.mutation_busy {
+                return;
+            }
+            let options = d.inject_options();
+            d.pending = Some(secrets::SecretsPendingMutation::Inject { options });
+        }
+        cx.notify();
+    }
+
+    /// `setPending({kind:"run"})` — the TS `Run…` button snapshots
+    /// the trimmed command and the raw args string.
+    pub fn secrets_open_pending_run(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            if d.mutation_busy || d.run_command.trim().is_empty() {
+                return;
+            }
+            d.pending = Some(secrets::SecretsPendingMutation::Run {
+                command: d.run_command.trim().to_string(),
+                args: d.run_args.clone(),
+            });
+        }
+        cx.notify();
+    }
+
+    /// Confirm-dialog cancel — `setPending(null)` while not busy.
+    pub fn secrets_pending_cancel(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Secrets(d)) = &mut self.dialog {
+            if !d.mutation_busy {
+                d.pending = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// `confirmPending` — resolve the open confirm into its mutation
+    /// (`inject` → surface creation, `run` → wrapped command with the
+    /// 120s timeout). The TS guards: pending set, not busy, at least
+    /// one selected binding.
+    pub fn secrets_pending_confirm(&mut self, cx: &mut Context<Self>) {
+        let (machine, pending, names) = {
+            let Some(DialogState::Secrets(d)) = &self.dialog else {
+                return;
+            };
+            if d.mutation_busy {
+                return;
+            }
+            let Some(pending) = d.pending.clone() else {
+                return;
+            };
+            let cap = self
+                .secrets
+                .state(&d.machine)
+                .and_then(|s| s.capability.as_ref());
+            let names = cap.map(|c| d.selected_names(c)).unwrap_or_default();
+            if names.is_empty() {
+                return;
+            }
+            (d.machine.clone(), pending, names)
+        };
+        match pending {
+            secrets::SecretsPendingMutation::Inject { options } => {
+                let args = secrets::secrets_inject_args(&names, &options);
+                self.issue_secrets_mutation(
+                    &machine,
+                    "inject",
+                    args,
+                    None,
+                    DialogRequest::SecretsInject {
+                        machine: machine.clone(),
+                    },
+                );
+            }
+            secrets::SecretsPendingMutation::Run { command, args } => {
+                // `pending.args.trim() === "" ? [] : trim().split(/\s+/)`.
+                let trimmed = args.trim();
+                let cmd_args: Vec<String> = if trimmed.is_empty() {
+                    Vec::new()
+                } else {
+                    trimmed.split_whitespace().map(str::to_string).collect()
+                };
+                let argv = secrets::secrets_run_args(&names, &command, &cmd_args);
+                self.issue_secrets_mutation(
+                    &machine,
+                    "run",
+                    argv,
+                    Some(secrets::RUN_TIMEOUT_MS),
+                    DialogRequest::SecretsRun {
+                        machine: machine.clone(),
+                    },
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    /* ----------------- secrets rpc_result handlers (#716) -------------- */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` + inflight release.
+    fn secrets_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = secrets::classify_secrets_error(code, detail);
+        self.secrets.apply_refresh_failed(machine, &classified);
+        self.secrets.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires.
+    fn handle_secrets_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Secrets(_))) {
+            self.secrets.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.secrets_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.secrets.apply_refresh_failed(
+                &machine,
+                &secrets::ClassifiedSecretsError {
+                    reason: secrets::SecretsUnavailableReason::Error,
+                    detail: "plugin_list returned an unrecognized document".to_string(),
+                },
+            );
+            self.secrets.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == secrets::SECRETS_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.secrets.apply_unavailable(
+                &machine,
+                secrets::SecretsUnavailableReason::NotInstalled,
+                None,
+            );
+            self.secrets.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.secrets.apply_unavailable(
+                &machine,
+                secrets::SecretsUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.secrets.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.secrets.apply_unavailable(
+                &machine,
+                secrets::SecretsUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.secrets.end_refresh(&machine);
+            return;
+        }
+        self.issue_secrets_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` gates
+    /// `ready` (contract miss → `incompatible` with the contract
+    /// string verbatim); the tolerant parser's `Option` feeds
+    /// `apply_ready` (`parsed ?? previous.capability` parity).
+    fn handle_secrets_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Secrets(_))) {
+            self.secrets.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = secrets::capability_ok(&doc) {
+                let parsed = secrets::secrets_capability_from_doc(&doc);
+                self.secrets.apply_ready(&machine, contract, version, parsed);
+                self.secrets.end_refresh(&machine);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.secrets.apply_unavailable(
+                &machine,
+                secrets::SecretsUnavailableReason::Incompatible,
+                detail,
+            );
+            self.secrets.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.secrets_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// `resolve` result — `ok:false` is a REPORT (per-binding
+    /// statuses ARE the answer), rendered verbatim; a parse miss is
+    /// the TS `badOutput("resolve")` throw; a boundary failure lands
+    /// in `resolve_error` via `errorText`.
+    fn handle_secrets_resolve(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Secrets(d)) if d.machine == machine) {
+            return;
+        }
+        let Some(DialogState::Secrets(d)) = &mut self.dialog else {
+            return;
+        };
+        d.resolve_loading = false;
+        if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(secrets::secrets_resolve_from_doc)
+            {
+                Some(report) => {
+                    d.resolve_report = Some(report);
+                    d.resolve_error = None;
+                }
+                None => {
+                    let _ = error_text;
+                    d.resolve_report = None;
+                    let classified = secrets::classify_secrets_error(
+                        "plugin_bad_output",
+                        &secrets::bad_output("resolve"),
+                    );
+                    d.resolve_error = Some(secrets::secrets_error_text(&classified, None));
+                }
+            }
+            return;
+        }
+        d.resolve_report = None;
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        let classified = secrets::classify_secrets_error(&code, &detail);
+        d.resolve_error = Some(secrets::secrets_error_text(&classified, fields.as_ref()));
+    }
+
+    /// `capability --probe` result — the probe document's provider
+    /// reachability block replaces the displayed one (`probed now`);
+    /// a parse miss or boundary failure lands in `probe_error` via
+    /// `errorText` while the last probe stays.
+    fn handle_secrets_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Secrets(d)) if d.machine == machine) {
+            return;
+        }
+        let Some(DialogState::Secrets(d)) = &mut self.dialog else {
+            return;
+        };
+        d.probe_busy = false;
+        if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(secrets::secrets_capability_from_doc)
+            {
+                Some(cap) => {
+                    d.probe_result = cap.provider.and_then(|p| p.reachability);
+                    d.probe_error = None;
+                }
+                None => {
+                    let _ = error_text;
+                    let classified = secrets::classify_secrets_error(
+                        "plugin_bad_output",
+                        &secrets::bad_output("capability --probe"),
+                    );
+                    d.probe_error = Some(secrets::secrets_error_text(&classified, None));
+                }
+            }
+            return;
+        }
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        let classified = secrets::classify_secrets_error(&code, &detail);
+        d.probe_error = Some(secrets::secrets_error_text(&classified, fields.as_ref()));
+    }
+
+    /// `inject` result — success parses the env-names/ids document
+    /// (`badOutput("inject")` on a miss) and sets the result card +
+    /// `surface created — env: …` notice; failures render `errorText`
+    /// verbatim in the inline mutation error.
+    fn handle_secrets_inject(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Secrets(d)) if d.machine == machine) {
+            return;
+        }
+        let Some(DialogState::Secrets(d)) = &mut self.dialog else {
+            return;
+        };
+        d.mutation_busy = false;
+        d.pending = None;
+        if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(secrets::secrets_inject_from_doc)
+            {
+                Some(res) => {
+                    let env = if res.env_names.is_empty() {
+                        "(none)".to_string()
+                    } else {
+                        res.env_names.join(", ")
+                    };
+                    d.notice = Some(format!("surface created — env: {env}"));
+                    d.inject_result = Some(res);
+                    d.mutation_error = None;
+                }
+                None => {
+                    let _ = error_text;
+                    let classified = secrets::classify_secrets_error(
+                        "plugin_bad_output",
+                        &secrets::bad_output("inject"),
+                    );
+                    d.mutation_error = Some(secrets::secrets_error_text(&classified, None));
+                }
+            }
+            return;
+        }
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        let classified = secrets::classify_secrets_error(&code, &detail);
+        d.mutation_error = Some(secrets::secrets_error_text(&classified, fields.as_ref()));
+    }
+
+    /// `run` result — a silent successful child can only surface as a
+    /// bridge-level error; `ok:true` is unreachable in practice but
+    /// the TS keeps the honest "run completed" notice rather than
+    /// fabricating. Any failure renders `errorText` verbatim —
+    /// `resolution_failed`/`spawn_failed` contract errors AND
+    /// `plugin_bad_output`/`plugin_error` from a silent child alike.
+    fn handle_secrets_run(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Secrets(d)) if d.machine == machine) {
+            return;
+        }
+        let Some(DialogState::Secrets(d)) = &mut self.dialog else {
+            return;
+        };
+        d.mutation_busy = false;
+        d.pending = None;
+        if result.ok {
+            d.notice = Some(
+                "run completed (child output is not streamed through this surface)".to_string(),
+            );
+            d.mutation_error = None;
+            return;
+        }
+        let (code, detail, fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        let classified = secrets::classify_secrets_error(&code, &detail);
+        d.mutation_error = Some(secrets::secrets_error_text(&classified, fields.as_ref()));
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -12158,6 +12831,13 @@ impl AppView {
                 let cap = self.textgen.state(&d.machine).and_then(|s| s.capability.as_ref());
                 d.text_fields(cap).len()
             }
+            // The mutations section's conditional inputs in render
+            // order (`SecretsDialog::field_specs` against the store's
+            // capability document).
+            Some(DialogState::Secrets(d)) => {
+                let cap = self.secrets.state(&d.machine).and_then(|s| s.capability.as_ref());
+                d.field_specs(cap).len()
+            }
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -12213,6 +12893,12 @@ impl AppView {
             Some(DialogState::Textgen(d)) => {
                 let cap = self.textgen.state(&d.machine).and_then(|s| s.capability.as_ref());
                 d.text_field_slot(cap, idx)
+            }
+            Some(DialogState::Secrets(d)) => {
+                let cap = self.secrets.state(&d.machine).and_then(|s| s.capability.as_ref());
+                d.field_specs(cap)
+                    .get(idx)
+                    .map(|f| d.field_slot(*f))
             }
             Some(DialogState::PaneCopy(d)) => match idx {
                 0 => Some(&mut d.start_pattern),
@@ -12700,6 +13386,7 @@ impl Render for AppView {
         self.sync_textgen();
         // Mcp surface refresh sync (#716).
         self.sync_mcp();
+        self.sync_secrets();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -17557,6 +18244,23 @@ impl AppView {
                     "Automations".to_string(),
                     Some(
                         "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
+                )
+            }
+            DialogState::Secrets(d) => {
+                let body = self.secrets_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.secrets", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "secrets",
+                    "Secrets".to_string(),
+                    Some(
+                        "Secret bindings from the rebuildup.secrets plugin — declared env names resolved against Infisical and injected into child processes or new herdr surfaces. Secret values are never displayed, logged, or placed in argv (ADR-0027); resolve reports statuses only."
                             .to_string(),
                     ),
                     body,
@@ -29927,6 +30631,1084 @@ impl AppView {
                         .selector("dialog.automations.pending.confirm".to_string())
                         .on_click(cx.listener(|view, _ev, _win, cx| {
                             view.automations_pending_confirm(cx);
+                        }))
+                        .render(p, false, false),
+                    ),
+            );
+        panel.into_any_element()
+    }
+
+    /* ----------------- secrets surface body (#716) --------------------- */
+
+    /// `resolveStatus` — the TS badge mapping for per-binding
+    /// statuses: resolved/ok → ok; unresolved/auth_missing/
+    /// config_error → error; provider_unreachable/provider_error →
+    /// warning; anything else neutral — verbatim, never guessed.
+    fn secrets_resolve_status(status: &str) -> &'static str {
+        match status {
+            "resolved" | "ok" => "ok",
+            "unresolved" | "auth_missing" | "config_error" => "error",
+            "provider_unreachable" | "provider_error" => "warning",
+            _ => "neutral",
+        }
+    }
+
+    /// Compact bordered input for the mutations row — the
+    /// `git_field_input` analogue; the active `dialog_field` gets
+    /// the ring border.
+    fn secrets_field_input(
+        &self,
+        id: &str,
+        value: &str,
+        index: usize,
+        p: &Palette,
+        placeholder: &str,
+        min_w: f32,
+    ) -> gpui::AnyElement {
+        div()
+            .flex_1()
+            .min_w(px(min_w))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(if self.dialog_field == index { p.ring } else { p.border })
+            .child(
+                Input::new(SharedString::from(id.to_string()))
+                    .value(value.to_string())
+                    .placeholder(placeholder.to_string())
+                    .render(p),
+            )
+            .into_any_element()
+    }
+
+    /// `SecretsSurface` — scroll body: intro + refresh, machine
+    /// status, then provider / bindings / resolve / mutations /
+    /// warnings sections gated on the store's capability document.
+    /// VALUE GUARANTEE (ADR-0027): nothing here can render a secret
+    /// value — the parsers dropped them upstream.
+    fn secrets_body(
+        &self,
+        d: &secrets::SecretsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine_state = self.secrets.state(&d.machine);
+        let status = machine_state.and_then(|s| s.status.as_ref());
+        let capability = machine_state.and_then(|s| s.capability.as_ref());
+        let capability_error = machine_state.and_then(|s| s.capability_error.as_deref());
+        let ready = matches!(
+            status,
+            Some(secrets::SecretsMachineStatus::Ready { .. })
+        );
+
+        let mut body = div()
+            .id("dialog.secrets.scroll")
+            .debug_selector(|| "dialog.secrets.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Intro row — description + refresh.
+        body = body.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "Secret bindings from the rebuildup.secrets plugin — declared env names resolved against Infisical and injected into child processes or new herdr surfaces. Secret values are never displayed, logged, or placed in argv (ADR-0027); resolve reports statuses only.",
+                        ),
+                )
+                .child(
+                    Button::new("dialog.secrets.refresh", "Refresh")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector("dialog.secrets.refresh".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.secrets_refresh(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+        );
+
+        // Machine status.
+        match status {
+            Some(secrets::SecretsMachineStatus::Loading) | None => {
+                body = body.child(
+                    div()
+                        .id("dialog.secrets.loading")
+                        .debug_selector(|| "dialog.secrets.loading".to_string())
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading secrets…"),
+                );
+            }
+            Some(secrets::SecretsMachineStatus::Unavailable { reason, detail }) => {
+                let mut line = secrets::unavailable_label(*reason).to_string();
+                if let Some(detail) = detail {
+                    if !detail.is_empty() {
+                        line.push_str(&format!(" — {detail}"));
+                    }
+                }
+                if capability.is_some() {
+                    line.push_str(" (showing last known capability)");
+                }
+                body = body.child(
+                    div()
+                        .id("dialog.secrets.unavailable")
+                        .debug_selector(|| "dialog.secrets.unavailable".to_string())
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+            Some(secrets::SecretsMachineStatus::Ready { .. }) => {}
+        }
+        if let Some(error) = capability_error {
+            body = body.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("capability failed: {error}")),
+            );
+        }
+
+        if ready || capability.is_some() {
+            if let Some(cap) = capability {
+                let mut sections = div().flex().flex_col().gap(px(16.0));
+                sections = sections.child(self.secrets_provider_section(d, cap, p, cx));
+                sections = sections.child(self.secrets_bindings_section(d, cap, p, cx));
+                sections = sections.child(self.secrets_resolve_section(d, cap, p, cx));
+                sections = sections.child(self.secrets_mutations_section(d, cap, p, cx));
+                sections = sections.child(self.secrets_warnings_section(cap, p));
+                let footer_id = "dialog.secrets.footer".to_string();
+                let mut footer = format!(
+                    "contract {} · plugin {} v{}",
+                    cap.contract,
+                    cap.plugin
+                        .clone()
+                        .unwrap_or_else(|| "rebuildup.secrets".to_string()),
+                    if cap.version.is_empty() {
+                        "?".to_string()
+                    } else {
+                        cap.version.clone()
+                    },
+                );
+                if let Some(generated) = cap.generated_at.as_deref() {
+                    footer.push_str(&format!(
+                        " · reported {}",
+                        conversations::format_time(Some(generated))
+                    ));
+                }
+                sections = sections.child(
+                    div()
+                        .id(SharedString::from(footer_id.clone()))
+                        .debug_selector(move || footer_id.clone())
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(footer),
+                );
+                body = body.child(sections);
+            } else {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("capability document unavailable on this host"),
+                );
+            }
+        }
+        body.into_any_element()
+    }
+
+    /// `ProviderSection` — provider identity + CLI detection +
+    /// reachability, with the on-demand `capability --probe` action.
+    /// Renders nothing when the capability carries no provider.
+    fn secrets_provider_section(
+        &self,
+        d: &secrets::SecretsDialog,
+        cap: &secrets::SecretsCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut section = div().flex().flex_col().gap(px(6.0));
+        let Some(provider) = cap.provider.as_ref() else {
+            return section.into_any_element();
+        };
+
+        let mut head = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Provider", p));
+        head = head.child(
+            Button::new("dialog.secrets.probe", if d.probe_busy { "Probing…" } else { "Probe reachability" })
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(d.probe_busy)
+                .selector("dialog.secrets.probe".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.secrets_run_probe(cx);
+                }))
+                .render(p, false, false),
+        );
+        section = section.child(head);
+
+        // Provider card.
+        let mut card = div()
+            .id("dialog.secrets.provider")
+            .debug_selector(|| "dialog.secrets.provider".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0));
+        let row = div()
+            .flex()
+            .min_w(px(0.0))
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(provider.name.clone().unwrap_or_else(|| "provider".to_string())),
+            )
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .text_size(px(10.0))
+                    .font_family("mono")
+                    .child(provider.domain.clone().unwrap_or_else(|| "—".to_string())),
+            )
+            .child(self.mcp_badge(
+                "dialog.secrets.provider.project".to_string(),
+                if provider.project_id_configured {
+                    "project id set".to_string()
+                } else {
+                    "no project id".to_string()
+                },
+                if provider.project_id_configured { "ok" } else { "warning" },
+                p,
+            ));
+        card = card.child(row);
+
+        if let Some(cli) = provider.cli.as_ref() {
+            let mut cli_row = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(format!(
+                    "cli {} ",
+                    cli.bin.clone().unwrap_or_else(|| "?".to_string())
+                ));
+            cli_row = cli_row.child(self.mcp_badge(
+                "dialog.secrets.provider.cli".to_string(),
+                if cli.available { "available" } else { "missing" }.to_string(),
+                if cli.available { "ok" } else { "error" },
+                p,
+            ));
+            if let Some(version) = cli.version.as_deref() {
+                cli_row = cli_row.child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(version.to_string()),
+                );
+            }
+            if let Some(detail) = cli.detail.as_deref() {
+                cli_row = cli_row.child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(detail.to_string()),
+                );
+            }
+            card = card.child(cli_row);
+        }
+
+        // Reachability — the probe result wins over the capability's
+        // last report (`probe ?? provider.reachability`).
+        let reachability = d.probe_result.as_ref().or(provider.reachability.as_ref());
+        if let Some(reach) = reachability {
+            let mut reach_row = div()
+                .id("dialog.secrets.provider.reachability")
+                .debug_selector(|| "dialog.secrets.provider.reachability".to_string())
+                .flex()
+                .min_w(px(0.0))
+                .items_center()
+                .gap(px(8.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child("reachability".to_string())
+                .child(self.mcp_badge(
+                    "dialog.secrets.provider.reach".to_string(),
+                    reach.status.clone().unwrap_or_else(|| "unknown".to_string()),
+                    Self::secrets_resolve_status(
+                        reach.status.as_deref().unwrap_or("unknown"),
+                    ),
+                    p,
+                ));
+            if let Some(detail) = reach.detail.as_deref() {
+                reach_row = reach_row.child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(detail.to_string()),
+                );
+            }
+            reach_row = reach_row.child(
+                div()
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(if d.probe_result.is_some() {
+                        "(probed now)"
+                    } else {
+                        "(last capability report)"
+                    }),
+            );
+            card = card.child(reach_row);
+        }
+        section = section.child(card);
+        if let Some(error) = d.probe_error.as_deref() {
+            section = section.child(
+                div()
+                    .id("dialog.secrets.probe.error")
+                    .debug_selector(|| "dialog.secrets.probe.error".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("probe failed: {error}")),
+            );
+        }
+        section.into_any_element()
+    }
+
+    /// `BindingsSection` — declared bindings as toggle rows plus the
+    /// invalid-binding diagnostics. Metadata only: name / env / ref /
+    /// project id — never a value.
+    fn secrets_bindings_section(
+        &self,
+        d: &secrets::SecretsDialog,
+        cap: &secrets::SecretsCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut section = div().flex().flex_col().gap(px(6.0));
+        section = section.child(
+            div().flex().flex_col().gap(px(2.0)).child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.0))
+                    .child(self.handoffs_heading("Bindings", p))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child("(metadata only — select rows for resolve / inject / run)"),
+                    ),
+            ),
+        );
+        if cap.bindings.is_empty() && cap.invalid_bindings.is_empty() {
+            section = section.child(
+                div()
+                    .id("dialog.secrets.bindings.empty")
+                    .debug_selector(|| "dialog.secrets.bindings.empty".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("no bindings declared in config.json on this host"),
+            );
+            return section.into_any_element();
+        }
+        let mut list = div().flex().flex_col().gap(px(4.0));
+        for binding in &cap.bindings {
+            let selected = d.selected.contains(&binding.name);
+            let name = binding.name.clone();
+            let row_sel = format!("dialog.secrets.binding.{}", binding.name);
+            let (border, bg) = if selected {
+                (p.ring, p.accent.opacity(0.4))
+            } else {
+                (p.border.opacity(0.6), gpui::transparent_black())
+            };
+            let hover_bg = p.accent.opacity(0.3);
+            let row = div()
+                .id(SharedString::from(row_sel.clone()))
+                .debug_selector(move || row_sel.clone())
+                .flex()
+                .w_full()
+                .min_w(px(0.0))
+                .flex_col()
+                .gap(px(2.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(border)
+                .bg(bg)
+                .px(px(8.0))
+                .py(px(6.0))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.secrets_toggle_binding(&name, cx);
+                }));
+            let mut row_inner = div()
+                .flex()
+                .min_w(px(0.0))
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child(binding.name.clone()),
+                )
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(10.0))
+                        .font_family("mono")
+                        .child(binding.env.clone().unwrap_or_else(|| "—".to_string())),
+                );
+            if let Some(project) = binding.project_id.as_deref() {
+                row_inner = row_inner.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!("project {project}")),
+                );
+            }
+            let row = row.child(row_inner).child(
+                div()
+                    .truncate()
+                    .text_size(px(10.0))
+                    .font_family("mono")
+                    .text_color(p.muted_foreground.opacity(0.8))
+                    .child(binding.ref_.clone().unwrap_or_else(|| "—".to_string())),
+            );
+            list = list.child(row);
+        }
+        for invalid in &cap.invalid_bindings {
+            let invalid_sel = format!("dialog.secrets.invalid.{}", invalid.name);
+            let mut card = div()
+                .id(SharedString::from(invalid_sel.clone()))
+                .debug_selector(move || invalid_sel.clone())
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.destructive.opacity(0.4))
+                .px(px(8.0))
+                .py(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .min_w(px(0.0))
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(self.mcp_badge(
+                            format!("dialog.secrets.invalid.{}.badge", invalid.name),
+                            invalid.name.clone(),
+                            "error",
+                            p,
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.destructive)
+                                .child("invalid binding"),
+                        ),
+                );
+            if let Some(error) = invalid.error.as_deref() {
+                card = card.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child(error.to_string()),
+                );
+            }
+            list = list.child(card);
+        }
+        section = section.child(list);
+        section.into_any_element()
+    }
+
+    /// `ResolveSection` — the metadata-only preview: per-binding
+    /// status rows, never values. Renders only when `resolve` is
+    /// advertised.
+    fn secrets_resolve_section(
+        &self,
+        d: &secrets::SecretsDialog,
+        cap: &secrets::SecretsCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut section = div().flex().flex_col().gap(px(6.0));
+        if secrets::supports(Some(Some(cap)), "resolve") != Some(true) {
+            return section.into_any_element();
+        }
+        let selected_names: Vec<String> = d.selected_names(cap);
+        let mut head = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Resolve preview", p));
+        head = head.child(
+            Button::new(
+                "dialog.secrets.resolve",
+                if d.resolve_loading { "Resolving…" } else { "Preview resolve" },
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Xs)
+            .disabled(d.resolve_loading || selected_names.is_empty())
+            .selector("dialog.secrets.resolve".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.secrets_run_resolve(cx);
+            }))
+            .render(p, false, false),
+        );
+        section = section.child(head);
+        section = section.child(
+            div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child("metadata-only check — the contract has no value-returning command; statuses only"),
+        );
+        if let Some(error) = d.resolve_error.as_deref() {
+            section = section.child(
+                div()
+                    .id("dialog.secrets.resolve.error")
+                    .debug_selector(|| "dialog.secrets.resolve.error".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("resolve failed: {error}")),
+            );
+        }
+        if let Some(report) = d.resolve_report.as_ref() {
+            let mut report_el = div()
+                .id("dialog.secrets.resolve.report")
+                .debug_selector(|| "dialog.secrets.resolve.report".to_string())
+                .flex()
+                .flex_col()
+                .gap(px(4.0));
+            let mut summary = div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(self.mcp_badge(
+                    "dialog.secrets.resolve.summary".to_string(),
+                    if report.ok {
+                        "all resolved".to_string()
+                    } else {
+                        "not all resolved".to_string()
+                    },
+                    if report.ok { "ok" } else { "warning" },
+                    p,
+                ));
+            if let Some(generated) = report.generated_at.as_deref() {
+                summary = summary.child(conversations::format_time(Some(generated)));
+            }
+            report_el = report_el.child(summary);
+            for row in &report.bindings {
+                let row_sel = format!("dialog.secrets.resolve.{}", row.name);
+                let mut card = div()
+                    .id(SharedString::from(row_sel.clone()))
+                    .debug_selector(move || row_sel.clone())
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border.opacity(0.6))
+                    .px(px(8.0))
+                    .py(px(6.0));
+                let head_row = div()
+                    .flex()
+                    .min_w(px(0.0))
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(row.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(10.0))
+                            .font_family("mono")
+                            .child(row.env.clone().unwrap_or_else(|| "—".to_string())),
+                    )
+                    .child(self.mcp_badge(
+                        format!("dialog.secrets.resolve.{}.status", row.name),
+                        row.status.clone(),
+                        Self::secrets_resolve_status(&row.status),
+                        p,
+                    ));
+                card = card.child(head_row);
+                let mut meta = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(12.0))
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground);
+                if let Some(reference) = row.ref_.as_deref() {
+                    meta = meta.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .font_family("mono")
+                            .child(reference.to_string()),
+                    );
+                }
+                if let Some(detail) = row.detail.as_deref() {
+                    meta = meta.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(detail.to_string()),
+                    );
+                }
+                card = card.child(meta);
+                report_el = report_el.child(card);
+            }
+            section = section.child(report_el);
+        }
+        section.into_any_element()
+    }
+
+    /// `MutationsSection` — inject/run forms behind the pending
+    /// confirm, gated by `secretsSupportsMutation`. Results render
+    /// inline (notice / error / inject result) — never a toast, and
+    /// never a secret value.
+    fn secrets_mutations_section(
+        &self,
+        d: &secrets::SecretsDialog,
+        cap: &secrets::SecretsCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut section = div().flex().flex_col().gap(px(6.0));
+        let lookup = Some(Some(cap));
+        let can_inject = secrets::supports_mutation(lookup, "inject") == Some(true);
+        let can_run = secrets::supports_mutation(lookup, "run") == Some(true);
+        if !can_inject && !can_run {
+            return section.into_any_element();
+        }
+        let selected_bindings = d.selected_bindings(cap);
+        let names: Vec<String> = selected_bindings.iter().map(|b| b.name.clone()).collect();
+        let env_names: Vec<String> = selected_bindings
+            .iter()
+            .filter_map(|b| b.env.clone())
+            .collect();
+        if names.is_empty() {
+            section = section.child(self.handoffs_heading("Mutations", p));
+            section = section.child(
+                div()
+                    .id("dialog.secrets.mutations.empty")
+                    .debug_selector(|| "dialog.secrets.mutations.empty".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("select at least one binding above to enable inject / run"),
+            );
+            return section.into_any_element();
+        }
+
+        let mut head = div()
+            .flex()
+            .flex_wrap()
+            .items_baseline()
+            .gap(px(6.0))
+            .child(self.handoffs_heading("Mutations", p));
+        head = head.child(
+            div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child(format!("({} → {})", names.join(", "), env_names.join(", "))),
+        );
+        section = section.child(head);
+
+        let specs = d.field_specs(Some(cap));
+        let fidx = |f: secrets::SecretsField| {
+            specs.iter().position(|x| *x == f).unwrap_or(usize::MAX)
+        };
+        let busy = d.mutation_busy;
+
+        let mut box_el = div()
+            .id("dialog.secrets.mutations")
+            .debug_selector(|| "dialog.secrets.mutations".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(8.0));
+
+        if can_inject {
+            let mut row = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("inject into"),
+                );
+            // Surface select — option buttons like the TS Select.
+            let mut surface_row = div().flex().items_center().gap(px(4.0));
+            for surface in ["workspace", "tab", "pane"] {
+                let active = d.inject_surface == surface;
+                let sel = surface.to_string();
+                surface_row = surface_row.child(
+                    Button::new(
+                        SharedString::from(format!("dialog.secrets.inject.surface.{surface}")),
+                        surface,
+                    )
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(format!(
+                        "dialog.secrets.inject.surface.{surface}"
+                    )))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.secrets_set_inject_surface(&sel, cx);
+                    }))
+                    .render(p, false, false),
+                );
+            }
+            row = row.child(surface_row);
+            if d.inject_surface != "workspace" {
+                row = row.child(self.secrets_field_input(
+                    "dialog.secrets.inject.workspace",
+                    d.field_text(secrets::SecretsField::InjectWorkspace),
+                    fidx(secrets::SecretsField::InjectWorkspace),
+                    p,
+                    "workspace id",
+                    128.0,
+                ));
+            }
+            if d.inject_surface == "pane" {
+                row = row.child(self.secrets_field_input(
+                    "dialog.secrets.inject.target-pane",
+                    d.field_text(secrets::SecretsField::InjectTargetPane),
+                    fidx(secrets::SecretsField::InjectTargetPane),
+                    p,
+                    "target pane id",
+                    128.0,
+                ));
+                let mut dir_row = div().flex().items_center().gap(px(4.0));
+                for direction in ["right", "down"] {
+                    let active = d.inject_direction == direction;
+                    let sel = direction.to_string();
+                    dir_row = dir_row.child(
+                        Button::new(
+                            SharedString::from(format!(
+                                "dialog.secrets.inject.direction.{direction}"
+                            )),
+                            direction,
+                        )
+                        .variant(if active {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(active)
+                        .selector(SharedString::from(format!(
+                            "dialog.secrets.inject.direction.{direction}"
+                        )))
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            view.secrets_set_inject_direction(&sel, cx);
+                        }))
+                        .render(p, false, false),
+                    );
+                }
+                row = row.child(dir_row);
+            }
+            row = row
+                .child(self.secrets_field_input(
+                    "dialog.secrets.inject.cwd",
+                    d.field_text(secrets::SecretsField::InjectCwd),
+                    fidx(secrets::SecretsField::InjectCwd),
+                    p,
+                    "cwd (optional)",
+                    128.0,
+                ))
+                .child(self.secrets_field_input(
+                    "dialog.secrets.inject.label",
+                    d.field_text(secrets::SecretsField::InjectLabel),
+                    fidx(secrets::SecretsField::InjectLabel),
+                    p,
+                    "label (optional)",
+                    128.0,
+                ))
+                .child(
+                    Button::new("dialog.secrets.inject.open", "Inject…")
+                        .variant(ButtonVariant::Default)
+                        .size(ButtonSize::Xs)
+                        .disabled(busy)
+                        .selector("dialog.secrets.inject.open".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.secrets_open_pending_inject(cx);
+                        }))
+                        .render(p, false, false),
+                );
+            box_el = box_el.child(row);
+        }
+
+        if can_run {
+            let command_empty = d.run_command.trim().is_empty();
+            let row = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("run"),
+                )
+                .child(self.secrets_field_input(
+                    "dialog.secrets.run.command",
+                    d.field_text(secrets::SecretsField::RunCommand),
+                    fidx(secrets::SecretsField::RunCommand),
+                    p,
+                    "command (e.g. infisical run -- printenv)",
+                    192.0,
+                ))
+                .child(self.secrets_field_input(
+                    "dialog.secrets.run.args",
+                    d.field_text(secrets::SecretsField::RunArgs),
+                    fidx(secrets::SecretsField::RunArgs),
+                    p,
+                    "args (space-separated)",
+                    128.0,
+                ))
+                .child(
+                    Button::new("dialog.secrets.run.open", "Run…")
+                        .variant(ButtonVariant::Default)
+                        .size(ButtonSize::Xs)
+                        .disabled(busy || command_empty)
+                        .selector("dialog.secrets.run.open".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.secrets_open_pending_run(cx);
+                        }))
+                        .render(p, false, false),
+                );
+            box_el = box_el.child(row);
+        }
+
+        if busy {
+            box_el = box_el.child(
+                div()
+                    .id("dialog.secrets.mutations.busy")
+                    .debug_selector(|| "dialog.secrets.mutations.busy".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("working…"),
+            );
+        }
+        if let Some(notice) = d.notice.as_deref() {
+            box_el = box_el.child(
+                div()
+                    .id("dialog.secrets.mutations.notice")
+                    .debug_selector(|| "dialog.secrets.mutations.notice".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(notice.to_string()),
+            );
+        }
+        if let Some(error) = d.mutation_error.as_deref() {
+            box_el = box_el.child(
+                div()
+                    .id("dialog.secrets.mutations.error")
+                    .debug_selector(|| "dialog.secrets.mutations.error".to_string())
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("mutation failed: {error}")),
+            );
+        }
+        if let Some(result) = d.inject_result.as_ref() {
+            let mut result_row = div()
+                .id("dialog.secrets.inject.result")
+                .debug_selector(|| "dialog.secrets.inject.result".to_string())
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(format!(
+                    "{}{}{}{}",
+                    result.surface.clone().unwrap_or_else(|| "?".to_string()),
+                    result
+                        .workspace_id
+                        .as_ref()
+                        .map(|w| format!(" · ws {w}"))
+                        .unwrap_or_default(),
+                    result
+                        .tab_id
+                        .as_ref()
+                        .map(|t| format!(" · tab {t}"))
+                        .unwrap_or_default(),
+                    result
+                        .pane_id
+                        .as_ref()
+                        .map(|pn| format!(" · pane {pn}"))
+                        .unwrap_or_default(),
+                ));
+            for name in &result.env_names {
+                result_row = result_row.child(
+                    div()
+                        .font_family("mono")
+                        .text_color(p.muted_foreground)
+                        .child(name.clone()),
+                );
+            }
+            box_el = box_el.child(result_row);
+        }
+        section = section.child(box_el);
+
+        // Mutation confirm — the TS nested `Dialog`, rendered inline
+        // like the other surfaces' stacked confirms.
+        if d.pending.is_some() {
+            section = section.child(self.secrets_pending_panel(d, &names, &env_names, p, cx));
+        }
+        section.into_any_element()
+    }
+
+    /// `WarningsSection` — config warnings verbatim.
+    fn secrets_warnings_section(
+        &self,
+        cap: &secrets::SecretsCapability,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut section = div().flex().flex_col().gap(px(4.0));
+        if cap.config_warnings.is_empty() {
+            return section.into_any_element();
+        }
+        section = section.child(self.handoffs_heading("Config warnings", p));
+        for warning in &cap.config_warnings {
+            section = section.child(
+                div()
+                    .id(SharedString::from(format!("dialog.secrets.warning.{}", warning)))
+                    .debug_selector(move || {
+                        format!("dialog.secrets.warning.{warning}")
+                    })
+                    .text_size(px(10.0))
+                    .text_color(p.warning)
+                    .child(warning.clone()),
+            );
+        }
+        section.into_any_element()
+    }
+
+    /// The secrets mutation confirm — the TS nested `Dialog`
+    /// rendered inline. `run` confirms destructive; `inject`
+    /// default. Copy comes from `SecretsDialog::pending_copy`.
+    fn secrets_pending_panel(
+        &self,
+        d: &secrets::SecretsDialog,
+        names: &[String],
+        env_names: &[String],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut panel = div()
+            .id("dialog.secrets.pending")
+            .debug_selector(|| "dialog.secrets.pending".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.warning)
+            .p(px(8.0));
+        let Some(copy) = d.pending_copy(names, env_names) else {
+            return panel.into_any_element();
+        };
+        let is_run = matches!(
+            d.pending.as_ref(),
+            Some(secrets::SecretsPendingMutation::Run { .. })
+        );
+        let busy = d.mutation_busy;
+        panel = panel
+            .child(self.handoffs_heading(&copy.title, p))
+            .child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(copy.description),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("dialog.secrets.pending.cancel", "Cancel")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .disabled(busy)
+                            .selector("dialog.secrets.pending.cancel".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.secrets_pending_cancel(cx);
+                            }))
+                            .render(p, false, false),
+                    )
+                    .child(
+                        Button::new(
+                            "dialog.secrets.pending.confirm",
+                            if busy { "Working…" } else { copy.confirm },
+                        )
+                        .variant(if is_run {
+                            ButtonVariant::Destructive
+                        } else {
+                            ButtonVariant::Default
+                        })
+                        .size(ButtonSize::Sm)
+                        .disabled(busy)
+                        .selector("dialog.secrets.pending.confirm".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.secrets_pending_confirm(cx);
                         }))
                         .render(p, false, false),
                     ),

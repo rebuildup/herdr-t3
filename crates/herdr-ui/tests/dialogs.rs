@@ -3470,3 +3470,463 @@ fn automations_reconcile_reports_materialized_count() {
         assert_eq!(last.title, "Reconcile: 2 missed runs materialized");
     });
 }
+
+/* ---------------- secrets surface (#716) ---------------- */
+
+/// Id of the most recent secrets `plugin_call` for `command`.
+fn secrets_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.secrets")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// `args`/`timeout_ms` of the most recent secrets `plugin_call`.
+fn secrets_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> (Vec<String>, Option<u64>) {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.secrets")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        let args = f
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let timeout = f
+            .get("timeout_ms")
+            .and_then(serde_json::Value::as_u64);
+        (args, timeout)
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn secrets_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_secrets(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_secrets_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn secrets_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.secrets",
+            "name": "Secrets",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/secrets"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` check
+/// (contract prefix + all five required commands) and the tolerant
+/// `secrets_capability_from_doc` parse — mirrors the TS fixture.
+fn secrets_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.secrets/v1",
+        "command": "capability",
+        "plugin": "rebuildup.secrets",
+        "version": "0.1.1",
+        "provider": {
+            "name": "infisical",
+            "domain": "https://secrets.rebuildup.dev/api",
+            "cli": {
+                "bin": "infisical",
+                "available": true,
+                "version": "infisical version 0.45.14",
+            },
+            "project_id_configured": true,
+            "reachability": { "status": "not_checked" },
+        },
+        "bindings": [
+            {
+                "name": "deepseek",
+                "env": "DEEPSEEK_API_KEY",
+                "ref": "infisical:dev:/shared:DEEPSEEK_API_KEY",
+                "projectId": "proj-1",
+            },
+            { "name": "openai", "env": "OPENAI_API_KEY", "ref": "infisical:dev:/:OPENAI_KEY" },
+        ],
+        "invalid_bindings": [{ "name": "bad", "error": "env name is reserved" }],
+        "config_warnings": ["managed-Cloud domain in use"],
+        "commands": ["capability", "resolve", "run", "inject", "config"],
+        "generated_at": "2026-01-03T00:00:00.000Z",
+    })
+}
+
+fn secrets_resolve_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.secrets/v1",
+        "command": "resolve",
+        "plugin": "rebuildup.secrets",
+        "ok": false,
+        "bindings": [
+            {
+                "name": "deepseek",
+                "env": "DEEPSEEK_API_KEY",
+                "ref": "infisical:dev:/shared:DEEPSEEK_API_KEY",
+                "status": "resolved",
+            },
+            {
+                "name": "openai",
+                "env": "OPENAI_API_KEY",
+                "ref": "infisical:dev:/:OPENAI_KEY",
+                "status": "unresolved",
+                "detail": "secret OPENAI_KEY not found at dev:/",
+            },
+        ],
+        "generated_at": "2026-01-03T00:00:01.000Z",
+    })
+}
+
+fn secrets_inject_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.secrets/v1",
+        "command": "inject",
+        "plugin": "rebuildup.secrets",
+        "ok": true,
+        "bindings": [
+            {
+                "name": "deepseek",
+                "env": "DEEPSEEK_API_KEY",
+                "ref": "infisical:dev:/shared:DEEPSEEK_API_KEY",
+                "status": "resolved",
+            },
+        ],
+        "injected": {
+            "surface": "workspace",
+            "workspace_id": "w9",
+            "env_names": ["DEEPSEEK_API_KEY"],
+        },
+        "generated_at": "2026-01-03T00:00:02.000Z",
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability and return
+/// once the sections are on screen — the capability document IS the
+/// eager read.
+fn secrets_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_secrets(view, vcx);
+
+    let list_id = secrets_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, secrets_plugin_list_result());
+    redraw(vcx);
+
+    let cap_id = secrets_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, secrets_capability_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.secrets.binding.deepseek")).is_some(),
+        "binding row missing after ready"
+    );
+}
+
+#[test]
+fn secrets_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("secrets");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("secrets"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.secrets.panel")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.secrets.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn secrets_refresh_chain_readies_surface() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    secrets_ready(&view, vcx);
+
+    // Provider block + binding declarations + invalid bindings +
+    // warnings all come from the one capability document.
+    assert!(vcx.debug_bounds(sel("dialog.secrets.provider")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.secrets.binding.openai")).is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.invalid.bad"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.warning.managed-Cloud domain in use"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.footer"))
+        .is_some());
+}
+
+#[test]
+fn secrets_unavailable_plugin_shows_note_without_reads() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_secrets(&view, vcx);
+
+    // plugin_list without the secrets entry → not_installed.
+    let list_id = secrets_list_frame_id(&view, vcx);
+    inject_dialog(
+        &view,
+        vcx,
+        &list_id,
+        json!({"plugins": [{"plugin_id": "rebuildup.mcp", "enabled": true}]}),
+    );
+    redraw(vcx);
+
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.unavailable"))
+        .is_some());
+    // The classified label is unit-tested (`unavailable_label`);
+    // here the honest unavailable branch is what matters.
+}
+
+#[test]
+fn secrets_resolve_preview_reports_statuses() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    secrets_ready(&view, vcx);
+
+    // Select the deepseek binding, then preview resolve.
+    click_selector(vcx, "dialog.secrets.binding.deepseek");
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.secrets.scroll", 20);
+    redraw(vcx);
+    click_selector(vcx, "dialog.secrets.resolve");
+    redraw(vcx);
+
+    // `resolve --binding deepseek` — metadata-only argv.
+    let (args, timeout) = secrets_request_args(&view, vcx, "resolve");
+    assert_eq!(args, vec!["--binding".to_string(), "deepseek".to_string()]);
+    assert_eq!(timeout, None);
+
+    // ok:false is a REPORT — per-binding statuses render verbatim.
+    let resolve_id = secrets_request_id(&view, vcx, "resolve");
+    inject_dialog(&view, vcx, &resolve_id, secrets_resolve_result());
+    redraw(vcx);
+
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.resolve.report"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.resolve.deepseek"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.resolve.openai"))
+        .is_some());
+}
+
+#[test]
+fn secrets_probe_issues_capability_probe_flag() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    secrets_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.secrets.probe");
+    redraw(vcx);
+
+    // `capability --probe` — the sentinel reachability read.
+    let (args, _timeout) = secrets_request_args(&view, vcx, "capability");
+    // Two capability calls exist (refresh + probe); the LAST one
+    // carries --probe.
+    let probe_args = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.secrets")
+                    && f.get("command").and_then(serde_json::Value::as_str)
+                        == Some("capability")
+                    && f
+                        .get("args")
+                        .and_then(serde_json::Value::as_array)
+                        .map(|a| {
+                            a.iter().any(|x| x.as_str() == Some("--probe"))
+                        })
+                        .unwrap_or(false)
+            })
+            .and_then(|f| {
+                f.get("args")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(str::to_string))
+                            .collect::<Vec<_>>()
+                    })
+            })
+            .expect("capability --probe frame issued")
+    });
+    assert_eq!(probe_args, vec!["--probe".to_string()]);
+    let _ = args;
+}
+
+#[test]
+fn secrets_inject_confirm_mutation_reports_env_names() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    secrets_ready(&view, vcx);
+
+    // Select deepseek → mutations section offers inject + run.
+    click_selector(vcx, "dialog.secrets.binding.deepseek");
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.secrets.scroll", 30);
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.mutations"))
+        .is_some());
+
+    click_selector(vcx, "dialog.secrets.inject.open");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.pending"))
+        .is_some());
+    // The confirm panel opens below the fold — scroll it into view.
+    scroll_selector(vcx, "dialog.secrets.scroll", 20);
+    redraw(vcx);
+    click_selector(vcx, "dialog.secrets.pending.confirm");
+    redraw(vcx);
+
+    // `inject --binding deepseek --surface workspace` (defaults).
+    let (args, timeout) = secrets_request_args(&view, vcx, "inject");
+    assert_eq!(
+        args,
+        vec![
+            "--binding".to_string(),
+            "deepseek".to_string(),
+            "--surface".to_string(),
+            "workspace".to_string(),
+        ]
+    );
+    assert_eq!(timeout, None);
+
+    let inject_id = secrets_request_id(&view, vcx, "inject");
+    inject_dialog(&view, vcx, &inject_id, secrets_inject_result());
+    redraw(vcx);
+
+    // env NAMES + surface ids only — the notice and result row
+    // (the notice copy is unit-tested in `pending_copy`/handler
+    // tests; env_names rendering carries names, never values).
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.mutations.notice"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.inject.result"))
+        .is_some());
+}
+
+#[test]
+fn secrets_run_confirm_mutation_reports_bridge_error() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    secrets_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.secrets.binding.deepseek");
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.secrets.scroll", 30);
+    redraw(vcx);
+
+    // Field order (workspace surface, both mutations):
+    // InjectCwd=0, InjectLabel=1, RunCommand=2, RunArgs=3.
+    for _ in 0..2 {
+        vcx.simulate_keystrokes("tab");
+        redraw(vcx);
+    }
+    vcx.simulate_input("printenv");
+    redraw(vcx);
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("HOME  PATH");
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.secrets.run.open");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.pending"))
+        .is_some());
+    scroll_selector(vcx, "dialog.secrets.scroll", 20);
+    redraw(vcx);
+    click_selector(vcx, "dialog.secrets.pending.confirm");
+    redraw(vcx);
+
+    // `run --binding deepseek -- printenv HOME PATH` with the 120s
+    // timeout — args split on whitespace, `--` separator kept.
+    let (args, timeout) = secrets_request_args(&view, vcx, "run");
+    assert_eq!(
+        args,
+        vec![
+            "--binding".to_string(),
+            "deepseek".to_string(),
+            "--".to_string(),
+            "printenv".to_string(),
+            "HOME".to_string(),
+            "PATH".to_string(),
+        ]
+    );
+    assert_eq!(timeout, Some(120_000));
+
+    // A silent successful child surfaces as a bridge-level error —
+    // rendered verbatim, never a fabricated success.
+    let run_id = secrets_request_id(&view, vcx, "run");
+    inject_dialog_err(&view, vcx, &run_id, "plugin_bad_output", "unrecognized output");
+    redraw(vcx);
+
+    assert!(vcx
+        .debug_bounds(sel("dialog.secrets.mutations.error"))
+        .is_some());
+}
