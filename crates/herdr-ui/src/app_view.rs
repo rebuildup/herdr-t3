@@ -56,7 +56,8 @@ use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
         Alert, AlertVariant, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant,
-        Empty, EmptySize, Input, Kbd, MenuItem, MiddleTruncate, Separator,
+        DialogFrame, Empty, EmptySize, Input, Kbd, MenuItem, MenuSurface, MiddleTruncate,
+        Separator,
     },
     surface::{SurfaceEmpty, SurfaceLoadingRows},
     tokens::{self, Palette},
@@ -25109,9 +25110,8 @@ impl AppView {
             return backdrop.into_any_element();
         };
         let position = menu.position;
-        let mut panel = div()
-            .id("contextmenu.panel")
-            .debug_selector(|| "contextmenu.panel".to_string())
+        let mut panel = MenuSurface::new("contextmenu")
+            .render(p)
             .track_focus(&self.context_menu_focus)
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 view.handle_context_menu_key(event, window, cx);
@@ -25125,15 +25125,6 @@ impl AppView {
             .absolute()
             .left(position.x)
             .top(position.y)
-            .min_w(px(200.0))
-            .py(px(4.0))
-            .flex()
-            .flex_col()
-            .rounded(px(8.0))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.popover)
-            .shadow_lg()
             // The panel's own hitbox keeps presses on its padding from
             // reaching the backdrop close path — `on_mouse_down_out`
             // already excluded in-bounds presses, this just occludes.
@@ -27685,80 +27676,10 @@ impl AppView {
         footer: impl IntoElement,
         width: f32,
     ) -> impl IntoElement {
-        let panel = div()
-            .id(SharedString::from(format!("{id}.panel")))
-            .debug_selector({
-                let i = id.to_string();
-                move || format!("{i}.panel")
-            })
-            .w(px(width))
-            .flex()
-            .flex_col()
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.popover)
-            .child(
-                div()
-                    .px(px(20.0))
-                    .pt(px(20.0))
-                    .pb(px(8.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("{id}.title")))
-                            .debug_selector({
-                                let i = id.to_string();
-                                move || format!("{i}.title")
-                            })
-                            .text_size(px(15.0))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child(title.to_string()),
-                    )
-                    .when_some(description, |el, d| {
-                        el.child(
-                            div()
-                                .id(SharedString::from(format!("{id}.description")))
-                                .debug_selector({
-                                    let i = id.to_string();
-                                    move || format!("{i}.description")
-                                })
-                                .text_size(px(13.0))
-                                .text_color(p.muted_foreground)
-                                .child(d),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("{id}.body")))
-                    .debug_selector({
-                        let i = id.to_string();
-                        move || format!("{i}.body")
-                    })
-                    .px(px(20.0))
-                    .pb(px(12.0))
-                    .child(body_el),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("{id}.footer")))
-                    .debug_selector({
-                        let i = id.to_string();
-                        move || format!("{i}.footer")
-                    })
-                    .h(px(52.0))
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(8.0))
-                    .px(px(20.0))
-                    .border_t_1()
-                    .border_color(p.border)
-                    .child(footer),
-            );
+        let panel = DialogFrame::new(id.to_string(), title.to_string())
+            .description(description)
+            .width(width)
+            .render(p, body_el, footer);
 
         div()
             .id(SharedString::from(format!("{id}.overlay")))
