@@ -24,7 +24,8 @@ panes) at 1440x900@2x, dark-pinned where applicable.
 > Prior rounds preserved under `reviews-r1-contaminated/`
 > (machine-list asymmetry), `reviews-r2-session-drift/`
 > (post-mutation session state) and `reviews-r3-occluded/` (screen-
-> region occlusion); `reviews/` holds the clean r4 pass.
+> region occlusion); `reviews-r4/` holds the clean r4 pass (Pass A
+> complete, see "Review status").
 >
 > **r4 metric note.** Changed-pixel fractions dropped from ~17–19%
 > to 0.5–5.5% once chrome aligned — the residual is now dominated by
@@ -107,14 +108,48 @@ Region analysis (per-channel mean abs diff, sampled grid):
    paint. Electron shows live `seq` scrollback. Filed as #853; it
    dominates the canvas-region diff in all 20 pairs and must be fixed
    before canvas pixels are meaningful evidence.
-9. **[defect — chrome parity, ticket pending] Sidebar/topbar/footer
-   chrome deltas.** Confirmed in code + OCR: workspace-row meta format
-   (`1t · 1p` vs `1 tab(s) · 1 pane(s)`), missing branch/machineLabel
-   and `AgentIdentityIcon`, persistent × close (Electron: context-menu
-   only), breadcrumb separator `/` vs `›` + machine label case,
-   extra "Plugins" topbar toggle (no Electron counterpart), sidebar
-   footer status pill vs Electron's attention+settings utility row.
-   Candidate fix ticket under #801.
+9. **[defect → #859/#860] Sidebar/topbar/footer chrome deltas.**
+   Confirmed in code + r4 Pass-A: workspace-row meta format
+   (`{} tab(s) · {} pane(s)` at app_view.rs vs Electron `1t · 1p`),
+   persistent × close (Electron: context-menu only — removable now
+   that #805 landed workspace menus), agent-status badge vs Electron
+   presentation, breadcrumb separator/prefix (`« Plugins local >` vs
+   `Local /`), extra "Plugins" topbar toggle, sidebar footer status
+   pill vs Electron's settings utility row, `+` button placement.
+   Filed as #859 (sidebar) and #860 (topbar).
+10. **[defect → #861] Command palette / goto picker.** r4 Pass-A HIGH:
+    palette actions lack icons and the action list diverges (Electron
+    "Source Control"/"Projects" missing; GPUI adds "New tab"/"Split
+    pane"); input field border; footer hint `Select`→`Jump`; goto
+    picker type indicators are text labels not icons. Filed as #861.
+11. **[defect → #862] Settings dialog.** r4 Pass-A HIGH: notification
+    position is a button grid not a dropdown; theme selection is text
+    buttons not preview cards; missing `Settings /` breadcrumb +
+    close ✕ + restore-defaults icon. Filed as #862.
+12. **[defect → #863] Context menus.** r4 Pass-A: all items lack
+    icons; the pane menu item set diverges — GPUI emits the #805
+    ⋯-menu parity set while Electron's pane right-click menu is a
+    different composition; needs TS menu-definition cross-check.
+    Filed as #863.
+13. **[defect → #864] Narrow viewport.** r4 Pass-A HIGH: at 680px the
+    Electron leg hides the sidebar (sheet); GPUI keeps it visible —
+    no sheet-sidebar port exists. Filed as #864.
+14. **[watch → harness] Pane zoom/split states (13/14/15).** r4
+    Pass-A reports layout mismatches. Manifest analysis: `pane.zoom`
+    replies `ok` both times, but `state.zoomed` observes read
+    `false`→`true` — inverted because the steps have no `wait_ms`
+    between the async `bridge_rpc` act and the observe (stale-read
+    artifact, not a product defect; captures are covered by
+    `settle_ms`). Reviewer layout claims also conflict with the
+    Electron leg's session-API asserts (`zoomed===true/false`
+    verified). Action: add `wait_ms` + observe-gating to the zoom
+    steps and re-shoot 13–15; treat reviewer layout claims as
+    unverified until then.
+15. **[watch — pending #853] Terminal canvas chrome.** r4 Pass-A
+    flags pane headers (`w1A:p1`/`w1A:p2`) above the canvas and a
+    missing line-number gutter. The blank-canvas defect (#853, fix in
+    PR #858) may account for the content half; re-verify after the
+    fix lands before filing.
 
 ## Unpaired GPUI states (baselines by design)
 
@@ -124,19 +159,20 @@ are Electron-only extras kept for the mobile-sheet record.
 
 ## Review status
 
-Pass A/B independent visual review is **pending reviewer
-availability**: the prescribed `codex exec` multimodal path hit its
-usage limit and the `claude` CLI sign-in is billing-blocked at
-capture time. Artifacts are ready — `.side.png` pairs per state plus
-the diff heatmaps; rerun the review when a vision-capable reviewer
-is reachable rather than treating self-inspection as the independent
-pass (visual-review skill: independent cold review is a separate
-layer). Findings above are from pixel/region analysis, labeled as
-such.
+**Pass A r4 — complete.** 20 state pairs reviewed independently by
+gemma-4-31b-it via `omp.requesty` (vision-capable route that worked
+when `codex exec` was usage-limited and `claude` was
+billing-blocked). Raw outputs: `reviews-r4/pass-a-*.txt`. Findings
+triaged above → #853 (fixed, PR #858), #859–#864 (filed), plus two
+watch items (14/15) pending investigation or #853 re-verification.
+
+**Pass B — pending.** Still needs the prescribed independent reviewer
+(codex route or equivalent); single-reviewer Pass A + pixel/region
+analysis is recorded as such, not treated as the full Pass A/B gate.
 
 ## Next
 
-Pass A/B visual review per `docs/design/verification.md` on the
-side-by-side sheets feeds defect `[defect]`/`[spec-mismatch]`/
-`[suggestion]` classification; actionable items become fix tickets
-under #801. RC retains the comprehensive final visual evaluation.
+Pass B visual review per `docs/design/verification.md` on the
+side-by-side sheets; fix tickets #859–#864 proceed under #801
+independently of Pass B. RC retains the comprehensive final visual
+evaluation.
