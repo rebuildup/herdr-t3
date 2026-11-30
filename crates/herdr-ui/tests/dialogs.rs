@@ -4900,3 +4900,679 @@ fn checkpoints_maintenance_gc_requires_preview() {
     let run_args = checkpoints_request_args(&view, vcx, "gc");
     assert!(!run_args.contains(&"--dry-run".to_string()));
 }
+
+/* ---------------- projects + project-scripts dialogs (#716) ---------------- */
+
+/// All `plugin_call` frames aimed at the `rebuildup.projects`
+/// plugin — shared by the registry and scripts surfaces.
+fn projects_frames(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+) -> Vec<serde_json::Value> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .into_iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.projects")
+            })
+            .collect()
+    })
+}
+
+fn projects_frames_for(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<serde_json::Value> {
+    projects_frames(view, vcx)
+        .into_iter()
+        .filter(|f| {
+            f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+        })
+        .collect()
+}
+
+fn projects_request_ids(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    projects_frames_for(view, vcx, command)
+        .iter()
+        .filter_map(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+        .collect()
+}
+
+fn projects_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    let frames = projects_frames_for(view, vcx, command);
+    let f = frames
+        .last()
+        .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+    f.get("args")
+        .and_then(serde_json::Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn projects_call_count(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> usize {
+    projects_frames_for(view, vcx, command).len()
+}
+
+/// `scripts`-command frames filtered by argv[0] (`list`, `run`,
+/// `results`, `stop`, `logs`) — the scripts surface multiplexes
+/// every call under the one `scripts` command word.
+fn scripts_frames_for(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    sub: &str,
+) -> Vec<serde_json::Value> {
+    projects_frames_for(view, vcx, "scripts")
+        .into_iter()
+        .filter(|f| {
+            f.get("args")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(serde_json::Value::as_str)
+                == Some(sub)
+        })
+        .collect()
+}
+
+fn scripts_request_ids(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    sub: &str,
+) -> Vec<String> {
+    scripts_frames_for(view, vcx, sub)
+        .iter()
+        .filter_map(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+        .collect()
+}
+
+fn scripts_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    sub: &str,
+) -> Vec<String> {
+    let frames = scripts_frames_for(view, vcx, sub);
+    let f = frames
+        .last()
+        .unwrap_or_else(|| panic!("no scripts frame for subcommand {sub}"));
+    f.get("args")
+        .and_then(serde_json::Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn open_projects(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_projects_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn open_project_scripts(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_project_scripts_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+/// Capability doc advertising every registry command + mutation —
+/// the surface renders all sections and every action button.
+fn projects_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "commands": [
+            "capability", "list", "show", "discover", "repos", "settings"
+        ],
+        "mutation_commands": [
+            "update", "repos add", "repos remove", "settings set",
+            "settings unset", "register", "pin", "unpin", "archive",
+            "unarchive"
+        ],
+        "read_only": false
+    })
+}
+
+fn projects_project_doc() -> serde_json::Value {
+    json!({
+        "id": "web",
+        "title": "Web App",
+        "repos": [{
+            "root": "/repo/web",
+            "remote": "github.com/acme/web",
+            "added_at": "2026-01-01T00:00:00Z"
+        }],
+        "pinned": true,
+        "archived": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+    })
+}
+
+fn projects_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "list",
+        "projects": [projects_project_doc()],
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn projects_repos_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "repos list",
+        "project_id": "web",
+        "repos": [{
+            "root": "/repo/web",
+            "remote": "github.com/acme/web",
+            "added_at": "2026-01-01T00:00:00Z",
+            "branch": "main",
+            "dirty": true,
+            "has_submodules": false
+        }],
+        "skipped": [],
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn projects_settings_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "settings",
+        "op": "get",
+        "project": "web",
+        "settings": {"deploy.target": "prod"},
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+/// Drive the open registry dialog through probe → capability →
+/// list and return once the project row is on screen.
+fn projects_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_projects(view, vcx);
+
+    let probe_id = projects_request_ids(view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+    inject_dialog(view, vcx, &probe_id, projects_capability_result());
+    redraw(vcx);
+
+    let list_id = projects_request_ids(view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("list frame issued after capability resolves");
+    inject_dialog(view, vcx, &list_id, projects_list_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.projects.row.0")).is_some(),
+        "project row missing after ready"
+    );
+}
+
+/// Select the fixture project and settle the detail sections —
+/// injects the `repos` + `settings` reads the selection issues.
+fn projects_select_ready(
+    view: &gpui::Entity<AppView>,
+    vcx: &mut gpui::VisualTestContext,
+) {
+    projects_ready(view, vcx);
+    click_selector(vcx, "dialog.projects.row.0");
+    redraw(vcx);
+
+    let repos_id = projects_request_ids(view, vcx, "repos")
+        .into_iter()
+        .next()
+        .expect("repos frame issued for the selection");
+    inject_dialog(view, vcx, &repos_id, projects_repos_result());
+    redraw(vcx);
+
+    let settings_id = projects_request_ids(view, vcx, "settings")
+        .into_iter()
+        .next()
+        .expect("settings frame issued for the selection");
+    inject_dialog(view, vcx, &settings_id, projects_settings_result());
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.projects_selected_id(), Some("web"));
+        assert!(v.projects_detail_exists());
+    });
+}
+
+#[test]
+fn projects_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("projects");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("projects"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.projects.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn projects_unavailable_plugin_shows_note_without_list() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_projects(&view, vcx);
+
+    let probe_id = projects_request_ids(&view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+    inject_dialog_err(&view, vcx, &probe_id, "plugin_not_installed", "not installed");
+    redraw(vcx);
+
+    // The failed probe caches `Some(None)` — no list ever issues and
+    // no second probe fires.
+    assert_eq!(projects_call_count(&view, vcx, "list"), 0);
+    assert_eq!(projects_call_count(&view, vcx, "capability"), 1);
+    assert!(vcx.debug_bounds(sel("dialog.projects.scroll")).is_some());
+}
+
+#[test]
+fn projects_select_row_loads_detail_sections() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    projects_select_ready(&view, vcx);
+
+    // The repos/settings reads resolved — the detail sections render
+    // their loaded rows.
+    assert!(vcx
+        .debug_bounds(sel("dialog.projects.flag.unpin"))
+        .is_some());
+    scroll_selector(vcx, "dialog.projects.scroll", 40);
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.projects.rename.submit"))
+        .is_some());
+}
+
+#[test]
+fn projects_register_submit_issues_path_arg() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    projects_ready(&view, vcx);
+
+    // No selection → the only fields are the register form's
+    // (path, title, id); field 0 is the repo path.
+    vcx.simulate_input("/repo/new-app");
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.projects.register.submit");
+    redraw(vcx);
+    let args = projects_request_args(&view, vcx, "register");
+    assert_eq!(args, vec!["/repo/new-app".to_string()]);
+}
+
+#[test]
+fn projects_flag_unpin_submits() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    projects_select_ready(&view, vcx);
+
+    // The fixture project is pinned — the flag button is Unpin.
+    click_selector(vcx, "dialog.projects.flag.unpin");
+    redraw(vcx);
+    let args = projects_request_args(&view, vcx, "unpin");
+    assert_eq!(args, vec!["web".to_string()]);
+}
+
+#[test]
+fn projects_settings_set_submits_key_and_value() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    projects_select_ready(&view, vcx);
+
+    // Field order with a loaded detail: TitleDraft(0), RepoPaths(1),
+    // SettingKey(2), SettingValue(3), then the register fields.
+    for _ in 0..2 {
+        vcx.simulate_keystrokes("tab");
+        redraw(vcx);
+    }
+    vcx.simulate_input("deploy.target");
+    redraw(vcx);
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("prod");
+    redraw(vcx);
+
+    scroll_selector(vcx, "dialog.projects.scroll", 120);
+    redraw(vcx);
+    click_selector(vcx, "dialog.projects.settings.set");
+    redraw(vcx);
+    let args = projects_request_args(&view, vcx, "settings");
+    assert_eq!(
+        args,
+        vec![
+            "set".to_string(),
+            "web".to_string(),
+            "deploy.target".to_string(),
+            "prod".to_string()
+        ]
+    );
+}
+
+#[test]
+fn projects_repos_add_submits_paths() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    projects_select_ready(&view, vcx);
+
+    // RepoPaths is field index 1 (TitleDraft is 0).
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("/repo/extra");
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.projects.repos.add");
+    redraw(vcx);
+    let args = projects_request_args(&view, vcx, "repos");
+    assert_eq!(
+        args,
+        vec![
+            "add".to_string(),
+            "web".to_string(),
+            "--path".to_string(),
+            "/repo/extra".to_string()
+        ]
+    );
+}
+
+#[test]
+fn projects_rename_submits_update_args() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    projects_select_ready(&view, vcx);
+
+    // Field 0 is the title draft, pre-seeded with the project title —
+    // append like a user editing the field.
+    vcx.simulate_input(" v2");
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.projects.rename.submit");
+    redraw(vcx);
+    let args = projects_request_args(&view, vcx, "update");
+    assert_eq!(
+        args,
+        vec![
+            "web".to_string(),
+            "--title".to_string(),
+            "Web App v2".to_string()
+        ]
+    );
+}
+
+/* ------------------------- project-scripts surface ------------------------ */
+
+/// Capability doc for the scripts surface — `list` picker + `scripts`
+/// subcommands (`scripts run`/`scripts stop` mutations).
+fn scripts_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "commands": ["capability", "list", "scripts"],
+        "mutation_commands": ["scripts run", "scripts stop"],
+        "read_only": false
+    })
+}
+
+fn scripts_projects_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "list",
+        "projects": [{
+            "id": "web",
+            "title": "Web App",
+            "repos": [{
+                "root": "/repo/web",
+                "remote": "github.com/acme/web"
+            }],
+            "pinned": true,
+            "archived": false
+        }],
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn scripts_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "scripts list",
+        "project_id": "web",
+        "repo_root": "/repo/web",
+        "scripts": [{
+            "id": "dev",
+            "name": "dev",
+            "command": "vite",
+            "source": "t3.json"
+        }],
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn scripts_run_doc() -> serde_json::Value {
+    json!({
+        "run_id": "run-1",
+        "project_id": "web",
+        "script": {"id": "dev", "name": "dev", "command": "vite", "source": "t3.json"},
+        "repo": {"root": "/repo/web", "remote": "github.com/acme/web"},
+        "pane_id": "p1",
+        "command_line": "npm run dev",
+        "result": "running",
+        "started_at": "2026-01-03T00:00:00Z",
+        "host": "local",
+        "session_key": "sess"
+    })
+}
+
+fn scripts_results_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "scripts results",
+        "project_id": null,
+        "runs": [scripts_run_doc()],
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn scripts_logs_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.projects/v1",
+        "command": "scripts logs",
+        "run_id": "run-1",
+        "run": scripts_run_doc(),
+        "log_path": "/tmp/run-1.log",
+        "log": "vite v5 ready\n",
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+/// Drive the open scripts dialog through probe → capability →
+/// picker list → pane `scripts list` → runs `results`, returning
+/// once both lists are on screen.
+fn scripts_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_project_scripts(view, vcx);
+
+    let probe_id = projects_request_ids(view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+    inject_dialog(view, vcx, &probe_id, scripts_capability_result());
+    redraw(vcx);
+
+    // Picker `list` + global `scripts results` issue together.
+    let picker_id = projects_request_ids(view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("picker list frame issued after capability resolves");
+    inject_dialog(view, vcx, &picker_id, scripts_projects_list_result());
+    redraw(vcx);
+
+    // The auto-picked first project mounts the pane → `scripts list`.
+    let pane_id = scripts_request_ids(view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("scripts list frame issued for the auto-picked project");
+    inject_dialog(view, vcx, &pane_id, scripts_list_result());
+    redraw(vcx);
+
+    let results_id = scripts_request_ids(view, vcx, "results")
+        .into_iter()
+        .next()
+        .expect("results frame issued after capability resolves");
+    inject_dialog(view, vcx, &results_id, scripts_results_result());
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.project_scripts_selected_id(), Some("web"));
+        assert_eq!(v.project_scripts_script_count(), 1);
+        assert_eq!(v.project_scripts_run_count(), 1);
+    });
+}
+
+#[test]
+fn project_scripts_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("project scripts");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("project-scripts"));
+    });
+    assert!(vcx
+        .debug_bounds(sel("dialog.project-scripts.scroll"))
+        .is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn project_scripts_run_submits_script_args() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    // Ready through the pane `scripts list` only — no results yet so
+    // the `run.{index}` id space is unambiguous (script buttons).
+    open_project_scripts(&view, vcx);
+    let probe_id = projects_request_ids(&view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+    inject_dialog(&view, vcx, &probe_id, scripts_capability_result());
+    redraw(vcx);
+    let picker_id = projects_request_ids(&view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("picker list frame issued");
+    inject_dialog(&view, vcx, &picker_id, scripts_projects_list_result());
+    redraw(vcx);
+    let pane_id = scripts_request_ids(&view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("scripts list frame issued");
+    inject_dialog(&view, vcx, &pane_id, scripts_list_result());
+    redraw(vcx);
+
+    scroll_selector(vcx, "dialog.project-scripts.scroll", 40);
+    redraw(vcx);
+    click_selector(vcx, "dialog.project-scripts.script-run.0");
+    redraw(vcx);
+
+    // Single-repo project → no `--repo`; `auto` shell → no `--shell`.
+    let args = scripts_request_args(&view, vcx, "run");
+    assert_eq!(args, vec!["run".to_string(), "web".to_string(), "dev".to_string()]);
+}
+
+#[test]
+fn project_scripts_run_row_select_loads_logs() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    scripts_ready(&view, vcx);
+
+    scroll_selector(vcx, "dialog.project-scripts.scroll", 200);
+    redraw(vcx);
+    click_selector(vcx, "dialog.project-scripts.run.0");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.project_scripts_selected_run_id(), Some("run-1"));
+    });
+    let logs_id = scripts_request_ids(&view, vcx, "logs")
+        .into_iter()
+        .next()
+        .expect("logs frame issued for the selected run");
+    inject_dialog(&view, vcx, &logs_id, scripts_logs_result());
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.project-scripts.scroll", 320);
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.project-scripts.detail.command"))
+        .is_some());
+}
+
+#[test]
+fn project_scripts_stop_submits_run_id() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    scripts_ready(&view, vcx);
+
+    scroll_selector(vcx, "dialog.project-scripts.scroll", 200);
+    redraw(vcx);
+    click_selector(vcx, "dialog.project-scripts.run.0");
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.project-scripts.detail.stop");
+    redraw(vcx);
+    let args = scripts_request_args(&view, vcx, "stop");
+    assert_eq!(args, vec!["stop".to_string(), "run-1".to_string()]);
+}
