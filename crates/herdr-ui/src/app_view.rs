@@ -84,7 +84,10 @@ use crate::dialogs::{
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
     MachineDialogMode, PaneCopyDialog, RenameKind, RenameTarget,
 };
-use crate::drag::{self, DragGhost, DropSide, PaneDrag, SidebarResize, TabDrag, WorkspaceDrag};
+use crate::drag::{
+    self, DragGhost, DropSide, PaneDrag, PanelResize, PanelTabDrag, SidebarResize, TabDrag,
+    WorkspaceDrag,
+};
 use crate::forensics::{self, Forensics};
 use crate::git::{self, GitStatusState};
 use crate::model::{
@@ -343,6 +346,10 @@ pub struct AppView {
     /// floor at restore, `DEFAULT_WIDTH` when the key is absent; the
     /// viewport/row caps clamp at render like `panelMaxWidth`.
     right_panel_width: f32,
+    /// In-flight right-panel rail drag (issue #806) — the
+    /// `useResizeDrag` session pair; committed+persisted on the first
+    /// render after gpui clears `active_drag`, like the sidebar rail.
+    right_panel_resize: Option<SidebarResizeSession>,
     /// Plugin-call args editing (issue #716): the panel is non-modal,
     /// so at most one command's args field owns keystrokes —
     /// `plugin_args_active` names its (plugin, command),
@@ -464,6 +471,9 @@ pub struct AppView {
     /// capture-phase `on_drag_move` when the pointer is inside its
     /// bounds, cleared when the drag ends.
     tab_drag_hover: Option<DragHover>,
+    /// Docked-panel tab reorder hover (issue #806) — `id` is the
+    /// surface id, `side` the before/after insertion edge.
+    panel_tab_drag_hover: Option<DragHover>,
     workspace_drag_hover: Option<DragHover>,
     /// Agents shelf expansion flags (issue #211/#418) — the TS
     /// `agentShelves` store port: persisted per section under
@@ -1050,6 +1060,7 @@ impl AppView {
             plugin_panel_open: false,
             right_panel: crate::right_panel::RightPanelStore::new(),
             right_panel_width: crate::right_panel::DEFAULT_WIDTH,
+            right_panel_resize: None,
             plugin_args_focus: cx.focus_handle(),
             plugin_args_active: None,
             plugin_args_drafts: HashMap::new(),
@@ -1080,6 +1091,7 @@ impl AppView {
             sidebar_width: SIDEBAR_DEFAULT_WIDTH,
             sidebar_resize: None,
             tab_drag_hover: None,
+            panel_tab_drag_hover: None,
             workspace_drag_hover: None,
             agent_shelf_expanded: state_projections::AGENT_SECTIONS
                 .iter()
@@ -4072,6 +4084,47 @@ impl AppView {
                 "insert_index": insert_index,
             }),
         );
+    }
+
+    /// `moveSurface` drop commit (issue #806) — the `RightPanel.tsx`
+    /// `onDrop` port. `insert` is the pre-removal insertion index
+    /// (`dropInsertFor`: target index, +1 on the after half);
+    /// `adjusted` converts it to the post-removal index
+    /// `moveSurface` expects.
+    fn commit_panel_tab_drop(&mut self, dragged_surface_id: &str, target_surface_id: &str) {
+        let Some(scope) = self.right_panel_scope() else {
+            return;
+        };
+        // Mirror the render's surface list — the pending Plugins tab
+        // participates in ordering even before `sync_plugins` commits.
+        let ids: Vec<String> = {
+            let mut surfaces = self.right_panel.state(&scope).surfaces.clone();
+            if self.plugin_panel_open
+                && !surfaces
+                    .iter()
+                    .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+            {
+                surfaces.push(crate::right_panel::DockedSurface::Plugins);
+            }
+            surfaces.iter().map(|s| s.id()).collect()
+        };
+        let (Some(from), Some(target)) = (
+            ids.iter().position(|i| i == dragged_surface_id),
+            ids.iter().position(|i| i == target_surface_id),
+        ) else {
+            return;
+        };
+        let side = self
+            .panel_tab_drag_hover
+            .as_ref()
+            .filter(|h| h.id == target_surface_id)
+            .map(|h| h.side)
+            .unwrap_or(DropSide::Before);
+        let insert = target + usize::from(side == DropSide::After);
+        let adjusted = if insert > from { insert - 1 } else { insert };
+        self.right_panel
+            .move_surface(&scope, dragged_surface_id, adjusted);
+        self.persist_save();
     }
 
     /// `workspace.move` drop commit (issue #749) — the
@@ -19098,8 +19151,14 @@ impl Render for AppView {
             if self.sidebar_resize.take().is_some() {
                 self.persist_save();
             }
+            // Same drag-end boundary for the right-panel rail
+            // (issue #806) — `setLocalStorageNumber` on pointer-up.
+            if self.right_panel_resize.take().is_some() {
+                self.persist_save();
+            }
             self.tab_drag_hover = None;
             self.workspace_drag_hover = None;
+            self.panel_tab_drag_hover = None;
         }
         // Issue #684: when the focused element unmounts (pane/tab close,
         // workspace switch) gpui drops window focus to `None` and every
@@ -22351,6 +22410,7 @@ impl AppView {
             .border_b_1()
             .border_color(p.border)
             .overflow_hidden();
+        let hover_bg = p.sidebar_row_hover;
         for surface in &surfaces {
             let id = surface.id();
             let active = active_id.as_deref() == Some(id.as_str());
@@ -22359,6 +22419,15 @@ impl AppView {
             let sid2 = sid.clone();
             let tid2 = tid.clone();
             let label = surface.title().to_string();
+            // Drag-reorder captures (issue #806) — the
+            // `RightPanelTabs` HTML5-drag layer port.
+            let drag_surface = id.clone();
+            let hover_surface = id.clone();
+            let drop_surface = id.clone();
+            let can_drop_surface = id.clone();
+            let ghost_view = cx.entity().downgrade();
+            let hover_view = cx.entity().downgrade();
+            let drop_view = cx.entity().downgrade();
             strip = strip.child(
                 div()
                     .id(SharedString::from(format!("panel.tab.{id}")))
@@ -22366,6 +22435,7 @@ impl AppView {
                         let d = id.clone();
                         move || format!("panel.tab.{d}")
                     })
+                    .relative()
                     .h(px(24.0))
                     .max_w(px(144.0))
                     .flex()
@@ -22376,6 +22446,25 @@ impl AppView {
                     .text_size(px(12.0))
                     .flex_shrink_0()
                     .cursor_pointer()
+                    // Insertion indicator — the TS `dropIndex`
+                    // before/after edge bar.
+                    .when_some(
+                        self.panel_tab_drag_hover
+                            .as_ref()
+                            .filter(|h| h.id == id),
+                        |el, hover| {
+                            let bar = div()
+                                .absolute()
+                                .top(px(2.0))
+                                .bottom(px(2.0))
+                                .w(px(2.0))
+                                .bg(p.primary);
+                            el.child(match hover.side {
+                                DropSide::Before => bar.left(px(0.0)),
+                                DropSide::After => bar.right(px(0.0)),
+                            })
+                        },
+                    )
                     .when(active, |el| el.bg(p.accent))
                     .when(!active, |el| {
                         el.text_color(p.muted_foreground)
@@ -22416,7 +22505,48 @@ impl AppView {
                         view.right_panel.activate_surface(&sid2, &tid2);
                         view.persist_save();
                         cx.notify();
-                    })),
+                    }))
+                    .on_drag(
+                        PanelTabDrag {
+                            surface_id: drag_surface,
+                        },
+                        move |_payload, _offset, window, cx| {
+                            make_drag_ghost(&ghost_view, window, cx)
+                        },
+                    )
+                    .on_drag_move::<PanelTabDrag>(
+                        move |ev: &DragMoveEvent<PanelTabDrag>, _window, cx| {
+                            if ev.bounds.contains(&ev.event.position) {
+                                let side = if ev.event.position.x < ev.bounds.center().x {
+                                    DropSide::Before
+                                } else {
+                                    DropSide::After
+                                };
+                                let _ = hover_view.update(cx, |view, cx| {
+                                    view.panel_tab_drag_hover = Some(DragHover {
+                                        id: hover_surface.clone(),
+                                        side,
+                                    });
+                                    cx.notify();
+                                });
+                            }
+                        },
+                    )
+                    .can_drop(move |value, _window, _cx| {
+                        value
+                            .downcast_ref::<PanelTabDrag>()
+                            .map(|d| d.surface_id != can_drop_surface)
+                            .unwrap_or(false)
+                    })
+                    .on_drop::<PanelTabDrag>(move |payload, _window, cx| {
+                        let dragged = payload.surface_id.clone();
+                        let _ = drop_view.update(cx, |view, _cx| {
+                            view.commit_panel_tab_drop(&dragged, &drop_surface);
+                        });
+                    })
+                    .drag_over::<PanelTabDrag>(move |style, _drag, _window, _cx| {
+                        style.bg(hover_bg)
+                    }),
             );
         }
         // "+" add-surface menu — the `Add panel surface` button.
@@ -22482,18 +22612,78 @@ impl AppView {
             body = body.child(self.render_docked_surface(p, &active, cx));
         }
 
+        // Left-edge resize rail — the `useResizeDrag` handle on the
+        // panel's left border; drag left grows, right shrinks (the
+        // panel sits on the right edge).
+        let rail_ghost = cx.entity().downgrade();
+        let rail_move = cx.entity().downgrade();
+        let rail = div()
+            .id("panel.resize-rail")
+            .debug_selector(|| "panel.resize-rail".to_string())
+            .w(px(5.0))
+            .h_full()
+            .flex_shrink_0()
+            .cursor(CursorStyle::ResizeLeftRight)
+            .hover(|s| s.bg(p.sidebar_row_hover))
+            .on_drag(PanelResize, move |_payload, _offset, window, cx| {
+                let _ = rail_ghost.update(cx, |view, cx| {
+                    view.right_panel_resize = Some(SidebarResizeSession {
+                        start_x: window.mouse_position().x,
+                        start_width: view.right_panel_width,
+                    });
+                    cx.notify();
+                });
+                make_drag_ghost(&rail_ghost, window, cx)
+            })
+            .on_drag_move::<PanelResize>(
+                move |ev: &DragMoveEvent<PanelResize>, window, cx| {
+                    let _ = rail_move.update(cx, |view, cx| {
+                        if let Some(session) = view.right_panel_resize {
+                            let dx = f32::from(ev.event.position.x)
+                                - f32::from(session.start_x);
+                            // Panel on the right: dragging left grows.
+                            let vw = f32::from(window.viewport_size().width);
+                            let sidebar_w = if view.sidebar_open {
+                                clamp_sidebar_width(view.sidebar_width, window)
+                            } else {
+                                0.0
+                            };
+                            let max_w = (vw
+                                * crate::right_panel::MAX_WIDTH_FRACTION)
+                                .min(
+                                    (vw - sidebar_w)
+                                        - crate::right_panel::SIBLING_MIN_WIDTH,
+                                )
+                                .max(crate::right_panel::MIN_WIDTH);
+                            view.right_panel_width = (session.start_width - dx)
+                                .clamp(crate::right_panel::MIN_WIDTH, max_w);
+                        }
+                        cx.notify();
+                    });
+                },
+            );
+
         let panel = div()
             .id("shell.right-panel")
             .debug_selector(|| "shell.right-panel".to_string())
             .w(px(width))
             .h_full()
             .flex()
-            .flex_col()
+            .flex_row()
             .border_l_1()
             .border_color(p.border)
             .bg(p.background)
-            .child(strip)
-            .child(body);
+            .child(rail)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(strip)
+                    .child(body),
+            );
 
         if narrow {
             // Sheet mode (`ui/sheet` analogue): overlay the canvas's
