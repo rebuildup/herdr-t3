@@ -47,6 +47,10 @@ export interface UiState {
    *  inside a tab pill, and its current value. */
   tab_renaming: boolean;
   tab_rename_draft: string | null;
+  /** Mounted terminal surfaces (issue #810): panes of the effective
+   *  workspace currently rendered — the observable truth for split/
+   *  close mutations. */
+  pane_count: number;
 }
 
 type ScrollProbe = () => number | null;
@@ -179,6 +183,7 @@ export async function observeUi(): Promise<UiState> {
   const tabRenameInput = document.querySelector<HTMLInputElement>(
     '[data-slot="tab-item"] input',
   );
+  const paneCount = document.querySelectorAll("[data-ui-terminal]").length;
   return {
     route:
       route.name === "workspace"
@@ -205,6 +210,7 @@ export async function observeUi(): Promise<UiState> {
     tabs,
     tab_renaming: tabRenameInput !== null,
     tab_rename_draft: tabRenameInput ? tabRenameInput.value : null,
+    pane_count: paneCount,
   };
 }
 

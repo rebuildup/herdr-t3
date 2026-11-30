@@ -84,6 +84,8 @@ struct WorkspaceT {
     tabs: Vec<TabT>,
     active_tab: usize,
     tab_seq: usize,
+    /// Next sequence number for pane.split-created pane ids (issue #810).
+    pane_seq: usize,
 }
 
 /// One goto-picker entry: machine + live snapshot + branch index, the
@@ -202,6 +204,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
             tabs: vec![TabT { id: "ws-main:t1".into(), num: 1, label: String::new() }],
             active_tab: 0,
             tab_seq: 2,
+            pane_seq: 2,
         }],
         selected: 0,
         sidebar_open: true,
@@ -253,6 +256,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     tabs: vec![TabT { id: "w1:t1".into(), num: 1, label: String::new() }],
                     active_tab: 0,
                     tab_seq: 2,
+                    pane_seq: 2,
                 },
                 WorkspaceT {
                     id: "w2".into(),
@@ -263,6 +267,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     tabs: vec![TabT { id: "w2:t1".into(), num: 1, label: String::new() }],
                     active_tab: 0,
                     tab_seq: 2,
+                    pane_seq: 2,
                 },
             ];
             state.goto_entries = goto_fixture_entries();
@@ -278,6 +283,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     tabs: vec![TabT { id: "ws-alpha:t1".into(), num: 1, label: String::new() }],
                     active_tab: 0,
                     tab_seq: 2,
+                    pane_seq: 2,
                 },
                 WorkspaceT {
                     id: "ws-beta".into(),
@@ -288,6 +294,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     tabs: vec![TabT { id: "ws-beta:t1".into(), num: 1, label: String::new() }],
                     active_tab: 0,
                     tab_seq: 2,
+                    pane_seq: 2,
                 },
             ];
         }
@@ -795,6 +802,40 @@ impl HostView {
                         }
                     }
                 }
+            }
+            ("pane", "Split right") | ("pane", "Split down") => {
+                // pane.split mirror (issue #810): a new pane mounts in
+                // the selected workspace and takes focus, like herdr.
+                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
+                    let num = ws.pane_seq;
+                    ws.pane_seq += 1;
+                    let id = format!("{}:p{num}", ws.id);
+                    ws.panes.push(Pane {
+                        id: id.clone(),
+                        scroll_max: 0,
+                    });
+                    self.state.focused_pane = Some(id);
+                }
+            }
+            ("pane", "Close pane") => {
+                // herdr keeps at least one pane per tab; mirror the floor.
+                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
+                    if ws.panes.len() > 1 {
+                        if let Some(pos) = ws.panes.iter().position(|p| p.id == menu.id) {
+                            ws.panes.remove(pos);
+                            if self.state.focused_pane.as_deref() == Some(menu.id.as_str()) {
+                                self.state.focused_pane = ws.panes.first().map(|p| p.id.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            ("pane", "Copy output…") => {
+                // PaneCopyDialog mirror — title-only surface; content
+                // loading is plugin/RPC-domain.
+                self.state.dialog = Some("copy-output".to_string());
+                let fh = self.context_menu_focus.clone();
+                window.focus(&fh);
             }
             ("pane", "Details…") => {
                 // PaneDetailsDialog mirror — the only dialog the host's
@@ -1869,6 +1910,7 @@ impl Render for HostView {
         if let Some(kind) = self.state.dialog.clone() {
             let title = match kind.as_str() {
                 "pane-details" => "Pane details",
+                "copy-output" => "Copy pane output",
                 "rename" => {
                     if self.state.rename_kind == "tab" {
                         "Rename tab"
@@ -2042,6 +2084,7 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
                 tabs: w.tabs.clone(),
                 active_tab: w.active_tab,
                 tab_seq: w.tab_seq,
+                pane_seq: w.pane_seq,
             })
             .collect(),
         selected: v.state.selected,
@@ -2520,6 +2563,7 @@ fn observe(
         "dialog.open" => Ok(json!(state.dialog.is_some())),
         "dialog.title" => Ok(json!(match state.dialog.as_deref() {
             Some("pane-details") => "Pane details",
+            Some("copy-output") => "Copy pane output",
             Some("rename") if state.rename_kind == "tab" => "Rename tab",
             Some("rename") => "Rename workspace",
             Some(other) => other,
@@ -2548,6 +2592,7 @@ fn observe(
             .unwrap_or_default())),
         "state.tab_renaming" => Ok(json!(state.renaming_tab.is_some())),
         "state.tab_rename_draft" => Ok(json!(state.tab_rename_draft.clone())),
+        "state.pane_count" => Ok(json!(mounted_pane_ids(&state).len())),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {
