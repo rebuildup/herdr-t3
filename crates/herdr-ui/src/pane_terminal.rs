@@ -741,12 +741,14 @@ fn surface_handlers(io: &Rc<RefCell<PaneIo>>, link: &PaneLink) -> SurfaceHandler
 /// `SurfaceColors` from the ui-kit terminal palette roles, including
 /// the full 16-slot ANSI ramp (`Palette::terminal_ansi`, ported from
 /// the TS `FALLBACK_ANSI`/`FALLBACK_ANSI_LIGHT` in `src/lib/theme.ts`).
-pub(crate) fn surface_colors(p: &Palette) -> SurfaceColors {
+/// `cursor_text` is the Ghostty `cursor-text` value while appearance
+/// sync is active (issue #807; `None` keeps the engine default).
+pub(crate) fn surface_colors(p: &Palette, cursor_text: Option<&str>) -> SurfaceColors {
     SurfaceColors {
         foreground: hsla_hex(p.terminal_foreground),
         background: hsla_hex(p.terminal_background),
         cursor: hsla_hex(p.terminal_cursor),
-        cursor_text: None,
+        cursor_text: cursor_text.map(str::to_string),
         ansi: p.terminal_ansi.iter().map(|c| hsla_hex(*c)).collect(),
     }
 }
@@ -795,11 +797,12 @@ pub fn create_terminal_view<T>(
     replies: &Arc<Mutex<VecDeque<Vec<u8>>>>,
     bells: &Arc<AtomicU64>,
     scrollback_lines: u32,
+    cursor_text: Option<&str>,
     cx: &mut gpui::Context<'_, T>,
 ) -> gpui::Entity<TerminalView> {
     let metrics = GpuiTextMetrics::new(cx.text_system().clone());
     let mut surface_config = SurfaceConfig::default();
-    surface_config.colors = surface_colors(palette);
+    surface_config.colors = surface_colors(palette, cursor_text);
     surface_config.terminal_id = terminal_id.to_string();
     // Every mounted surface is attach-bound: wheel must reach the host
     // (`HostAction::Wheel` → `terminal_scroll` / `pane.scroll`) instead of

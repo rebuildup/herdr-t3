@@ -6,11 +6,10 @@
 //! mode from `src/lib/theme.ts`; the Rust host keeps the same keys in
 //! one JSON document under the profile-scoped config dir:
 //!
-//! - `herdr-t3:appearance` — `"system" | "light" | "dark"` (TS also
-//!   knows `"ghostty"`; the GPUI host has no Ghostty theme sync — the
-//!   settings modal already renders that row as unavailable — so a
-//!   foreign `"ghostty"` value parses back to `System`, the same
-//!   fallback an unknown value gets).
+//! - `herdr-t3:appearance` — `"system" | "light" | "dark" | "ghostty"`
+//!   (issue #807 added the Ghostty sync mode; a foreign value still
+//!   parses back to `System`, the same fallback an unknown value
+//!   gets).
 //! - `herdr-t3:settings:terminal` / `:general` / `:notifications` —
 //!   the exact JSON shapes `settings.rs` already parses/serializes
 //!   (`terminal_settings_json` etc.), so the on-disk values are
@@ -408,8 +407,10 @@ mod tests {
         assert_eq!(UiState::from_json(&Value::Null), UiState::default());
         assert_eq!(UiState::from_json(&json_array()), UiState::default());
         // Corrupt section values → per-field defaults, not a crash.
+        // `"ghostty"` is a real mode since issue #807 — use a genuinely
+        // unknown spelling for the fallback case.
         let v = serde_json::json!({
-            APPEARANCE_KEY: "ghostty", // TS-only mode: GPUI has no sync.
+            APPEARANCE_KEY: "sepia",
             settings::TERMINAL_KEY: {"fontSize": "bogus", "copyOnSelect": true},
             settings::GENERAL_KEY: "not-an-object",
         });
@@ -442,7 +443,12 @@ mod tests {
         assert_eq!(AppearanceMode::System.as_storage(), "system");
         assert_eq!(AppearanceMode::Light.as_storage(), "light");
         assert_eq!(AppearanceMode::Dark.as_storage(), "dark");
+        assert_eq!(AppearanceMode::Ghostty.as_storage(), "ghostty");
         assert_eq!(AppearanceMode::from_storage("dark"), Some(AppearanceMode::Dark));
+        assert_eq!(
+            AppearanceMode::from_storage("ghostty"),
+            Some(AppearanceMode::Ghostty)
+        );
         assert_eq!(AppearanceMode::from_storage("GHOSTTY"), None);
         assert_eq!(AppearanceMode::from_storage(""), None);
     }

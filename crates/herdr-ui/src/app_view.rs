@@ -97,6 +97,7 @@ use crate::model::{
     status_tone, AgentRow, AgentShelf, CanvasPane, CanvasSessionInput, CanvasSessionState,
     PaneTerminalState, ShellModel, StatusTone,
 };
+use crate::ghostty_theme::{self, GhosttyPalette};
 use crate::notices::{AttentionTracker, Notice, NoticeKind, NoticeStore};
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
@@ -267,6 +268,15 @@ pub struct AppView {
     /// follows `window.appearance()`. Persistence is B7 — see
     /// `palette::AppearanceMode`.
     appearance: AppearanceMode,
+    /// Resolved Ghostty palette while `AppearanceMode::Ghostty` is
+    /// active (issue #807; the `theme.ts` `ghosttyPalette` slot).
+    /// `None` = sync unavailable → the mode falls back to the system
+    /// theme, matching upstream `isGhosttyActive()`.
+    ghostty_palette: Option<GhosttyPalette>,
+    /// Last `load_palette` attempt — the Electron host uses a config
+    /// watcher (`onGhosttyTheme`); the bounded native equivalent
+    /// re-resolves on this TTL while ghostty mode is active.
+    ghostty_checked_at: Option<Instant>,
     /// App settings (`src/lib/settings.ts` port, issue #657) —
     /// in-memory until the B7 Rust-owned schema lands
     /// (`settings-persistence@1`).
@@ -451,7 +461,7 @@ pub struct AppView {
     /// palettes, so the key is the resolved terminal-color inputs
     /// compared bit-exact. Unchanged themes skip the ~18-string
     /// rebuild every render.
-    terminal_colors_memo: Option<(TerminalColorKey, terminal_surface::SurfaceColors)>,
+    terminal_colors_memo: Option<(TerminalThemeKey, terminal_surface::SurfaceColors)>,
     /// Successful engine pushes from `sync_terminal_settings` — the
     /// regression counter proving unchanged settings cost zero
     /// `set_font`/`set_scrollback` calls per render (issue #741).
@@ -1105,6 +1115,8 @@ impl AppView {
             goto_query: String::new(),
             goto_index: 0,
             appearance: AppearanceMode::System,
+            ghostty_palette: None,
+            ghostty_checked_at: None,
             settings: AppSettings::default(),
             settings_open: false,
             settings_section: SettingsSection::General,
@@ -1883,6 +1895,54 @@ impl AppView {
         self.appearance
     }
 
+    /// `setAppearanceMode` — records the override and forces a fresh
+    /// Ghostty resolution on the next palette build so toggling sync
+    /// on does not wait out the TTL.
+    fn set_appearance(&mut self, mode: AppearanceMode) {
+        self.appearance = mode;
+        self.ghostty_checked_at = None;
+    }
+
+    /// The palette for the current render — resolves (and TTL-refreshes)
+    /// the Ghostty palette while `AppearanceMode::Ghostty` is active
+    /// (issue #807; `theme.ts` resolves once via the bridge and then on
+    /// `onGhosttyTheme` pushes — the native poll is the equivalent).
+    fn effective_palette(&mut self, appearance: WindowAppearance) -> Palette {
+        if self.appearance == AppearanceMode::Ghostty {
+            let stale = self
+                .ghostty_checked_at
+                .is_none_or(|t| t.elapsed() >= GHOSTTY_PALETTE_TTL);
+            if stale {
+                self.ghostty_checked_at = Some(Instant::now());
+                // `theme = dark:…,light:…` picks the variant from the
+                // OS preference — the same input `resolve_ghostty_palette`
+                // takes upstream.
+                let prefer_dark = !matches!(
+                    appearance,
+                    WindowAppearance::Light | WindowAppearance::VibrantLight
+                );
+                self.ghostty_palette = ghostty_theme::load_palette(prefer_dark);
+            }
+        }
+        palette_for(
+            appearance,
+            self.appearance,
+            self.ghostty_palette.as_ref(),
+        )
+    }
+
+    /// `cursor-text` while Ghostty sync is active — the resolver's
+    /// normalized value; the surface resolves `cell-*` keywords at
+    /// paint time like upstream issue #382.
+    fn ghostty_cursor_text(&self) -> Option<String> {
+        if self.appearance != AppearanceMode::Ghostty {
+            return None;
+        }
+        self.ghostty_palette
+            .as_ref()
+            .and_then(|g| g.cursor_text.clone())
+    }
+
     /// Ids of the currently visible palette rows (post-filter, in
     /// display order) — `debug_bounds` accumulates stale entries across
     /// frames in gpui's test support, so row *absence* is asserted
@@ -2557,13 +2617,18 @@ impl AppView {
         // Rebuild the ~18-string `SurfaceColors` only when the resolved
         // terminal inputs changed — steady-state renders compare a
         // `Copy` key and reuse the memo (issue #741).
-        let key = TerminalColorKey::of(p);
+        let cursor_text = self.ghostty_cursor_text();
+        let key = TerminalThemeKey {
+            colors: TerminalColorKey::of(p),
+            cursor_text: cursor_text.clone(),
+        };
         if self
             .terminal_colors_memo
             .as_ref()
             .is_none_or(|(k, _)| *k != key)
         {
-            self.terminal_colors_memo = Some((key, surface_colors(p)));
+            self.terminal_colors_memo =
+                Some((key, surface_colors(p, cursor_text.as_deref())));
         }
         let colors = &self.terminal_colors_memo.as_ref().unwrap().1;
         for t in self.terminals.values_mut() {
@@ -2723,6 +2788,7 @@ impl AppView {
         // the first settings sync (issue #713).
         let scrollback_lines =
             self.settings.terminal.scrollback_lines.min(u32::MAX as u64) as u32;
+        let cursor_text = self.ghostty_cursor_text();
         let view = create_terminal_view(
             terminal_id,
             p,
@@ -2731,6 +2797,7 @@ impl AppView {
             &replies,
             &bells,
             scrollback_lines,
+            cursor_text.as_deref(),
             cx,
         );
         let surface = view.read(cx).surface();
@@ -2753,7 +2820,7 @@ impl AppView {
                 replies,
                 bells,
                 outbox,
-                colors: surface_colors(p),
+                colors: surface_colors(p, cursor_text.as_deref()),
                 settings_applied: None,
             },
         );
@@ -4426,7 +4493,7 @@ impl AppView {
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
             PaletteCommand::SetAppearance { mode } => {
-                self.appearance = *mode;
+                self.set_appearance(*mode);
                 self.persist_save();
             }
             PaletteCommand::SelectWorkspace {
@@ -19420,7 +19487,8 @@ fn make_drag_ghost(
     cx: &mut App,
 ) -> Entity<DragGhost> {
     match view.update(cx, |view, cx| {
-        drag::ghost_entity(palette_for(window.appearance(), view.appearance), cx)
+        let wa = window.appearance();
+        drag::ghost_entity(view.effective_palette(wa), cx)
     }) {
         Ok(entity) => entity,
         // View already released — the drag is ending anyway; a
@@ -19429,18 +19497,47 @@ fn make_drag_ghost(
     }
 }
 
+/// `palette_for` system fallback — `System` mode (and Ghostty sync
+/// while no palette resolves, upstream `isGhosttyActive()` false)
+/// follows the OS appearance.
+fn system_palette(appearance: WindowAppearance) -> Palette {
+    match appearance {
+        WindowAppearance::Light | WindowAppearance::VibrantLight => tokens::light(),
+        _ => tokens::dark(),
+    }
+}
+
 /// Token palette for the effective appearance: the in-memory override
-/// wins, `System` follows the OS (`window.appearance()`).
-fn palette_for(appearance: WindowAppearance, override_mode: AppearanceMode) -> Palette {
+/// wins, `System` follows the OS (`window.appearance()`). `Ghostty`
+/// derives the `:root[data-appearance="ghostty"]` remap from the
+/// resolved palette (issue #807) — `ghostty: None` is the upstream
+/// "sync selected but unavailable" fallback to the system theme.
+fn palette_for(
+    appearance: WindowAppearance,
+    override_mode: AppearanceMode,
+    ghostty: Option<&GhosttyPalette>,
+) -> Palette {
     match override_mode {
         AppearanceMode::Light => tokens::light(),
         AppearanceMode::Dark => tokens::dark(),
-        AppearanceMode::System => match appearance {
-            WindowAppearance::Light | WindowAppearance::VibrantLight => tokens::light(),
-            _ => tokens::dark(),
+        AppearanceMode::System => system_palette(appearance),
+        AppearanceMode::Ghostty => match ghostty {
+            Some(g) => {
+                let base = match g.mode {
+                    ghostty_theme::GhosttyMode::Dark => tokens::dark(),
+                    ghostty_theme::GhosttyMode::Light => tokens::light(),
+                };
+                ghostty_theme::derive_palette(&base, g)
+            }
+            None => system_palette(appearance),
         },
     }
 }
+
+/// How often the Ghostty config/theme files are re-read while
+/// `AppearanceMode::Ghostty` is active — the bounded native stand-in
+/// for the Electron `onGhosttyTheme` watcher.
+const GHOSTTY_PALETTE_TTL: Duration = Duration::from_secs(2);
 
 /// `"{machine}:{pane_id}"` — pane ids are only unique per machine.
 fn terminal_key(machine: &str, pane_id: &str) -> String {
@@ -19489,6 +19586,15 @@ impl TerminalColorKey {
             ansi: p.terminal_ansi,
         }
     }
+}
+
+/// Full memo key for [`AppView::sync_terminal_colors`] — the palette
+/// inputs plus the Ghostty `cursor-text` string (issue #807), which
+/// lives outside `Palette`.
+#[derive(Clone, PartialEq)]
+struct TerminalThemeKey {
+    colors: TerminalColorKey,
+    cursor_text: Option<String>,
 }
 
 fn badge_variant(tone: StatusTone) -> BadgeVariant {
@@ -19754,7 +19860,7 @@ impl Render for AppView {
         self.forensics.lock().unwrap().note_render();
         self.ensure_appearance_observer(window, cx);
         self.ensure_root_focus(window);
-        let p = palette_for(window.appearance(), self.appearance);
+        let p = self.effective_palette(window.appearance());
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.
         self.sync_terminals(&p, cx);
@@ -24582,7 +24688,7 @@ impl AppView {
                 .selector("settings.restore".to_string())
                 .on_click(cx.listener(|view, _ev, _win, cx| {
                     view.settings.restore_defaults();
-                    view.appearance = AppearanceMode::System;
+                    view.set_appearance(AppearanceMode::System);
                     view.persist_save();
                     cx.notify();
                 }))
@@ -24749,7 +24855,7 @@ impl AppView {
                     mode.label().to_lowercase()
                 )))
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
-                    view.appearance = m;
+                    view.set_appearance(m);
                     view.persist_save();
                     cx.notify();
                 }))
@@ -24760,12 +24866,51 @@ impl AppView {
         page = page.child(theme);
 
         let mut term = self.settings_group(p, "Terminal");
+        // `setting-ghostty-sync` (SettingsModal.tsx): the switch is the
+        // `"ghostty"` appearance mode itself — on → ghostty, off →
+        // system. The description mirrors the three upstream states.
+        let ghostty_selected = self.appearance == AppearanceMode::Ghostty;
+        let ghostty_ready = ghostty_selected && self.ghostty_palette.is_some();
+        let ghostty_desc = if ghostty_selected {
+            if ghostty_ready {
+                match self
+                    .ghostty_palette
+                    .as_ref()
+                    .and_then(|g| g.theme_name.clone())
+                {
+                    Some(name) => format!(
+                        "Interface and terminal colors follow your Ghostty theme ({name})."
+                    ),
+                    None => {
+                        "Interface and terminal colors follow your Ghostty theme.".to_string()
+                    }
+                }
+            } else {
+                "Ghostty sync selected, but no Ghostty palette is available — the default theme is used.".to_string()
+            }
+        } else {
+            "Interface and terminal colors follow your Ghostty configuration.".to_string()
+        };
         term = term.child(self.settings_row(
             p,
             "setting-ghostty-sync",
             "Ghostty theme sync",
-            "Not applicable in the GPUI host — there is no Ghostty theme integration; interface and terminal colors follow the app palette and theme mode.",
-            self.settings_disabled_toggle(p, "settings.ghostty-sync"),
+            &ghostty_desc,
+            self.settings_toggle(
+                p,
+                "settings.ghostty-sync",
+                ghostty_selected,
+                // `onCheckedChange`: ghostty when on, system when off.
+                cx.listener(|view, _ev, _win, cx| {
+                    view.set_appearance(if view.appearance == AppearanceMode::Ghostty {
+                        AppearanceMode::System
+                    } else {
+                        AppearanceMode::Ghostty
+                    });
+                    view.persist_save();
+                    cx.notify();
+                }),
+            ),
         ));
         page.child(term)
     }
