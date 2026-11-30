@@ -5,12 +5,14 @@
 //! structure and Tailwind classes are intentionally not reproduced —
 //! #238 asserts roles, visual review asserts fidelity.
 
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
-    div, px, App, ClickEvent, Div, ElementId, InteractiveElement, ParentElement,
-    prelude::FluentBuilder, Stateful, StatefulInteractiveElement, Styled, Window,
+    canvas, div, point, px, AnimationExt, AnyElement, App, ClickEvent, Div, ElementId,
+    InteractiveElement, IntoElement, ParentElement, PathBuilder, PathStyle,
+    prelude::FluentBuilder, Stateful, StatefulInteractiveElement, StrokeOptions, Styled, Window,
 };
+use lyon::tessellation::LineCap;
 
 use crate::tokens::Palette;
 
@@ -604,6 +606,211 @@ impl Input {
             )
         } else {
             el.child(self.value.clone())
+        }
+    }
+}
+
+/* -------------------------------- Skeleton ----------------------------- */
+
+/// Placeholder block while content loads (`skeleton.tsx` semantics):
+/// `bg-muted-foreground/15` fill, `block`/`card`/`pill` corner shapes,
+/// 2.4s opacity pulse. Sizing is caller-owned via `w`/`h`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkeletonShape {
+    Block,
+    Card,
+    Pill,
+}
+
+pub struct Skeleton {
+    pub id: ElementId,
+    pub shape: SkeletonShape,
+    pub width: f32,
+    pub height: f32,
+    /// When set, width is a fraction of the parent instead of `width`
+    /// px — the `w-3/5`-style flexible bars in `SurfaceLoadingRows`.
+    pub frac_width: Option<f32>,
+    pub animate: bool,
+}
+
+impl Skeleton {
+    pub fn new(id: impl Into<ElementId>, width: f32, height: f32) -> Self {
+        Self {
+            id: id.into(),
+            shape: SkeletonShape::Block,
+            width,
+            height,
+            frac_width: None,
+            animate: true,
+        }
+    }
+    pub fn shape(mut self, s: SkeletonShape) -> Self {
+        self.shape = s;
+        self
+    }
+    pub fn frac_width(mut self, f: f32) -> Self {
+        self.frac_width = Some(f);
+        self
+    }
+    pub fn animate(mut self, a: bool) -> Self {
+        self.animate = a;
+        self
+    }
+
+    fn radius(&self) -> f32 {
+        match self.shape {
+            SkeletonShape::Block => 2.0,   // rounded-sm = radius - 4px
+            SkeletonShape::Card => 6.0,    // rounded-lg = radius
+            SkeletonShape::Pill => self.height / 2.0,
+        }
+    }
+
+    pub fn render(&self, theme: &Palette) -> AnyElement {
+        let mut fill = theme.muted_foreground;
+        fill.a *= 0.15;
+        let el = div().id(self.id.clone());
+        let el = match self.frac_width {
+            Some(f) => el.w(gpui::relative(f)),
+            None => el.w(px(self.width)),
+        };
+        let el = el
+            .h(px(self.height))
+            .rounded(px(self.radius()))
+            .bg(fill);
+        if self.animate {
+            el.with_animation(
+                (self.id.clone(), "pulse"),
+                gpui::Animation::new(std::time::Duration::from_millis(2400))
+                    .repeat()
+                    .with_easing(crate::metrics::motion().ease_standard.easing()),
+                |el, delta| {
+                    el.opacity(0.55 + 0.45 * (delta * std::f32::consts::TAU).sin().abs())
+                },
+            )
+            .into_any_element()
+        } else {
+            el.into_any_element()
+        }
+    }
+}
+
+/* --------------------------------- Spinner ------------------------------ */
+
+/// Loading spinner (`spinner.tsx` semantics): `LoaderCircle`-style arc,
+/// sizes xs–lg (12/14/16/20px), `current`/`muted` tone. Rotation is a
+/// 1s linear repeat — the CSS `animate-spin` period.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpinnerSize {
+    Xs,
+    Sm,
+    Md,
+    Lg,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpinnerTone {
+    Current,
+    Muted,
+}
+
+pub struct Spinner {
+    pub id: ElementId,
+    pub size: SpinnerSize,
+    pub tone: SpinnerTone,
+    pub animate: bool,
+}
+
+impl Spinner {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            size: SpinnerSize::Md,
+            tone: SpinnerTone::Current,
+            animate: true,
+        }
+    }
+    pub fn size(mut self, s: SpinnerSize) -> Self {
+        self.size = s;
+        self
+    }
+    pub fn tone(mut self, t: SpinnerTone) -> Self {
+        self.tone = t;
+        self
+    }
+    pub fn animate(mut self, a: bool) -> Self {
+        self.animate = a;
+        self
+    }
+
+    fn px_size(&self) -> f32 {
+        match self.size {
+            SpinnerSize::Xs => 12.0,
+            SpinnerSize::Sm => 14.0,
+            SpinnerSize::Md => 16.0,
+            SpinnerSize::Lg => 20.0,
+        }
+    }
+
+    pub fn render(&self, theme: &Palette) -> AnyElement {
+        let size = self.px_size();
+        let color = match self.tone {
+            SpinnerTone::Current => theme.foreground,
+            SpinnerTone::Muted => theme.muted_foreground,
+        };
+        // LoaderCircle glyph: ~270° arc with round caps on a ring, rotating
+        // clockwise once per second. GPUI `Div` has no per-side border
+        // colors or element rotation, so the arc is painted each frame by
+        // a canvas; the animation delta reaches the paint callback through
+        // a shared cell written by the animator during request_layout.
+        let delta = Rc::new(Cell::new(0.0f32));
+        let paint_delta = delta.clone();
+        let arc = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, _| {
+                let side = f32::from(bounds.size.width.min(bounds.size.height));
+                let stroke = (side / 12.0).max(1.0);
+                let radius = (side - stroke) / 2.0;
+                if radius <= 0.0 {
+                    return;
+                }
+                let cx = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+                let cy = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+                let theta = paint_delta.get() * std::f32::consts::TAU;
+                let sweep = std::f32::consts::TAU * 0.75;
+                let (sin_t, cos_t) = theta.sin_cos();
+                let (sin_e, cos_e) = (theta + sweep).sin_cos();
+                let mut path = PathBuilder::fill().with_style(PathStyle::Stroke(
+                    StrokeOptions::default()
+                        .with_line_width(stroke)
+                        .with_line_cap(LineCap::Round),
+                ));
+                path.move_to(point(px(cx + radius * cos_t), px(cy + radius * sin_t)));
+                path.arc_to(
+                    point(px(radius), px(radius)),
+                    px(0.0),
+                    true,
+                    true,
+                    point(px(cx + radius * cos_e), px(cy + radius * sin_e)),
+                );
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color);
+                }
+            },
+        )
+        .size_full();
+        let el = div().id(self.id.clone()).size(px(size)).child(arc);
+        if self.animate {
+            el.with_animation(
+                (self.id.clone(), "spin"),
+                gpui::Animation::new(std::time::Duration::from_millis(1000)).repeat(),
+                move |el, d| {
+                    delta.set(d);
+                    el
+                },
+            )
+            .into_any_element()
+        } else {
+            el.into_any_element()
         }
     }
 }

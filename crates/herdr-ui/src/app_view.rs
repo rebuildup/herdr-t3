@@ -55,7 +55,7 @@ use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
         Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Input, Kbd, MenuItem,
-        Separator,
+        Separator, Skeleton, SkeletonShape,
     },
     tokens::{self, Palette},
 };
@@ -20654,6 +20654,44 @@ impl AppView {
             .into_any_element()
     }
 
+    /// `SurfaceLoadingRows` analogue (`surfaceLayout.tsx`): `rows`
+    /// skeleton rows — a fixed 40×12 pill plus a fraction-width pill
+    /// cycling w-3/5, w-2/5, w-1/2 — standing in for a loading list.
+    fn loading_rows(&self, id: &str, rows: usize, p: &Palette) -> gpui::AnyElement {
+        const FRACTIONS: [f32; 3] = [0.6, 0.4, 0.5];
+        let mut col = div().flex().flex_col().gap(px(6.0));
+        for i in 0..rows {
+            col = col.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(6.0))
+                    .py(px(6.0))
+                    .child(
+                        Skeleton::new(
+                            SharedString::from(format!("{id}.{i}.tag")),
+                            40.0,
+                            12.0,
+                        )
+                        .shape(SkeletonShape::Pill)
+                        .render(p),
+                    )
+                    .child(
+                        Skeleton::new(
+                            SharedString::from(format!("{id}.{i}.bar")),
+                            0.0,
+                            12.0,
+                        )
+                        .shape(SkeletonShape::Pill)
+                        .frac_width(FRACTIONS[i % 3])
+                        .render(p),
+                    ),
+            );
+        }
+        col.into_any_element()
+    }
+
     /// Labeled mono input bound to `dialog_field` index `index` — the
     /// active field gets the ring border (dialog_field_row analogue,
     /// compact variant for the git sections).
@@ -31021,9 +31059,7 @@ impl AppView {
                     .id("dialog.automations.loading")
                     .debug_selector(|| "dialog.automations.loading".to_string())
                     .py(px(16.0))
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("Loading automations…"),
+                    .child(self.loading_rows("dialog.automations.loading", 4, p)),
             );
         }
         if let Some(automations::AutomationsMachineStatus::Unavailable { reason, detail }) =
@@ -31387,9 +31423,7 @@ impl AppView {
                 block = block.child(
                     div()
                         .py(px(4.0))
-                        .text_size(px(10.0))
-                        .text_color(p.muted_foreground)
-                        .child("Loading runs…"),
+                        .child(self.loading_rows("dialog.automations.runs", 3, p)),
                 );
             }
             Some(automations::AutomationsRunsState::Error(detail)) => {

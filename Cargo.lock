@@ -5903,6 +5903,7 @@ name = "ui-kit"
 version = "0.0.0"
 dependencies = [
  "gpui",
+ "lyon",
 ]
 
 [[package]]
