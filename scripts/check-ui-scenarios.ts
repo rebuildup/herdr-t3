@@ -52,6 +52,7 @@ const ASSERTS = new Set([
   "state.tab_renaming",
   "state.tab_rename_draft",
   "state.pane_count",
+  "state.pane_zoomed",
   "state.right_panel_open",
   "state.right_panel_active",
   "state.right_panel_count",

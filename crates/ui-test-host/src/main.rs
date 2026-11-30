@@ -86,6 +86,8 @@ struct WorkspaceT {
     tab_seq: usize,
     /// Next sequence number for pane.split-created pane ids (issue #810).
     pane_seq: usize,
+    /// pane.zoom toggle for the workspace's active tab (issue #810).
+    zoomed: bool,
 }
 
 /// One goto-picker entry: machine + live snapshot + branch index, the
@@ -205,6 +207,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
             active_tab: 0,
             tab_seq: 2,
             pane_seq: 2,
+            zoomed: false,
         }],
         selected: 0,
         sidebar_open: true,
@@ -257,6 +260,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     active_tab: 0,
                     tab_seq: 2,
                     pane_seq: 2,
+                    zoomed: false,
                 },
                 WorkspaceT {
                     id: "w2".into(),
@@ -268,6 +272,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     active_tab: 0,
                     tab_seq: 2,
                     pane_seq: 2,
+                    zoomed: false,
                 },
             ];
             state.goto_entries = goto_fixture_entries();
@@ -284,6 +289,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     active_tab: 0,
                     tab_seq: 2,
                     pane_seq: 2,
+                    zoomed: false,
                 },
                 WorkspaceT {
                     id: "ws-beta".into(),
@@ -295,6 +301,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                     active_tab: 0,
                     tab_seq: 2,
                     pane_seq: 2,
+                    zoomed: false,
                 },
             ];
         }
@@ -704,7 +711,26 @@ impl HostView {
     ) {
         let items: Vec<String> = match surface {
             "workspace" => CONTEXT_MENU_WORKSPACE.iter().map(|s| s.to_string()).collect(),
-            "pane" => CONTEXT_MENU_PANE.iter().map(|s| s.to_string()).collect(),
+            "pane" => {
+                // Zoom/Unzoom label tracks the workspace's zoom flag —
+                // the product renders `{zoomed ? "Unzoom" : "Zoom"}`.
+                let zoomed = self
+                    .state
+                    .workspaces
+                    .get(self.state.selected)
+                    .map(|w| w.zoomed)
+                    .unwrap_or(false);
+                CONTEXT_MENU_PANE
+                    .iter()
+                    .map(|s| {
+                        if *s == "Zoom" && zoomed {
+                            "Unzoom".to_string()
+                        } else {
+                            s.to_string()
+                        }
+                    })
+                    .collect()
+            }
             "tab" => CONTEXT_MENU_TAB.iter().map(|s| s.to_string()).collect(),
             _ => return,
         };
@@ -828,6 +854,13 @@ impl HostView {
                             }
                         }
                     }
+                }
+            }
+            ("pane", "Zoom") | ("pane", "Unzoom") => {
+                // pane.zoom mirror (issue #810): toggles the workspace's
+                // layout zoom flag.
+                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
+                    ws.zoomed = !ws.zoomed;
                 }
             }
             ("pane", "Copy output…") => {
@@ -2085,6 +2118,7 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
                 active_tab: w.active_tab,
                 tab_seq: w.tab_seq,
                 pane_seq: w.pane_seq,
+                zoomed: w.zoomed,
             })
             .collect(),
         selected: v.state.selected,
@@ -2593,6 +2627,11 @@ fn observe(
         "state.tab_renaming" => Ok(json!(state.renaming_tab.is_some())),
         "state.tab_rename_draft" => Ok(json!(state.tab_rename_draft.clone())),
         "state.pane_count" => Ok(json!(mounted_pane_ids(&state).len())),
+        "state.pane_zoomed" => Ok(json!(state
+            .workspaces
+            .get(state.selected)
+            .map(|w| w.zoomed)
+            .unwrap_or(false))),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {
