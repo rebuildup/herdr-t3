@@ -495,7 +495,6 @@ const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0;
 const SIDEBAR_MIN_WIDTH: f32 = 208.0;
 const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0;
 const TOPBAR_HEIGHT: f32 = 52.0;
-const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -20052,7 +20051,9 @@ impl AppView {
         overlay = if top {
             overlay
                 .justify_start()
-                .pt(px(TOPBAR_HEIGHT + TABSTRIP_HEIGHT + 8.0))
+                // The tab strip lives inside the topbar row now —
+                // toasts clear the 52px header only.
+                .pt(px(TOPBAR_HEIGHT + 8.0))
                 .pb(px(12.0))
         } else {
             overlay.justify_end().pt(px(12.0)).pb(px(12.0))
@@ -20324,7 +20325,6 @@ impl AppView {
                 .items_center()
                 .gap(px(6.0))
                 .min_w(px(0.0))
-                .flex_1()
                 .overflow_hidden()
                 .child(
                     div()
@@ -20346,6 +20346,11 @@ impl AppView {
                         )
                 }),
         );
+        // Tab strip — a flex-1 child of the same header row upstream
+        // (`TabStrip` sits inside WorkspaceHeader's <header>).
+        if let Some(content) = model.content.as_ref() {
+            topbar = topbar.child(self.render_tabstrip(p, content, window, cx));
+        }
         // Focused-pane summary + pane actions — the WorkspaceHeader
         // right cluster (issue #805): "title · agent" capped before
         // the breadcrumb, the AgentStatusBadge glyph for known
@@ -20504,17 +20509,16 @@ impl AppView {
         }
 
         main = main.child(topbar);
-        main = main.child(Separator::new("shell.topbar.sep").render(p));
-
-        // Tab strip for the selected workspace's active tab list.
-        if let Some(content) = &model.content {
-            main = main.child(self.render_tabstrip(p, content, window, cx));
-        }
 
         // Canvas.
         main.child(self.render_canvas(p, model, cx))
     }
 
+    /// `TabStrip.tsx` root — `flex min-w-11 flex-1 items-center
+    /// gap-1`: the h-4 w-px hairline separating the breadcrumb from
+    /// the strip (issue #130) plus the 44px floor so the trailing
+    /// "+" never collapses onto the pane summary (issue #417). The
+    /// scroller inside carries the pills and the new-tab button.
     fn render_tabstrip(
         &self,
         p: &Palette,
@@ -20522,26 +20526,29 @@ impl AppView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let mut strip = div()
+        let mut row = div()
             .id("shell.tabstrip")
             .debug_selector(|| "shell.tabstrip".to_string())
-            .h(px(TABSTRIP_HEIGHT))
+            .flex()
+            .flex_1()
+            .min_w(px(44.0))
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .h(px(16.0))
+                    .w(px(1.0))
+                    .flex_shrink_0()
+                    .bg(p.border.opacity(0.6)),
+            );
+        let mut strip = div()
+            .id("shell.tabstrip.pills")
+            .flex_1()
+            .min_w(px(0.0))
             .flex()
             .items_center()
             .gap(px(4.0))
-            .px(px(8.0))
-            .border_b_1()
-            .border_color(p.border)
             .overflow_x_scroll();
-
-        if content.tabs.is_empty() {
-            strip = strip.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("No tabs"),
-            );
-        }
         let content_machine = content.machine.clone();
         for tab in &content.tabs {
             let tab_id = tab.tab_id.clone();
@@ -20742,11 +20749,13 @@ impl AppView {
             }
             strip = strip.child(pill);
         }
-        // Trailing "+" — the TS `HeaderIconButton` "New tab"
+        // Trailing "+" — the TS `HeaderIconButton` "New tab" sits
+        // *outside* the scroller so it never scrolls away
         // (`tab.create {workspace_id, focus: true}`).
+        row = row.child(strip);
         let new_tab_machine = content_machine.clone();
         let new_tab_ws = content.workspace_id.clone().unwrap_or_default();
-        strip = strip.child(
+        row.child(
             Button::new("tab.new", "+")
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::IconMicro)
@@ -20754,9 +20763,9 @@ impl AppView {
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
                 }))
-                .render(p, false, false),
-        );
-        strip
+                .render(p, false, false)
+                .flex_shrink_0(),
+        )
     }
 
     /// Canvas session-state resolution (issue #421) — the
