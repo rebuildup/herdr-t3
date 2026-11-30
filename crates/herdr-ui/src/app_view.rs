@@ -65,6 +65,7 @@ use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
+use crate::usage::{self, UsageDialog, UsageStore};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
@@ -334,6 +335,11 @@ pub struct AppView {
     /// `rebuildup.conversations` plugin dialog — refresh flow,
     /// keep-last-good and capability TTLs live here.
     conversations: ConversationsStore,
+    /// Usage surface store (`usage.rs`, issue #716): per-machine
+    /// status/quota projection behind the `rebuildup.usage` plugin
+    /// dialog — refresh flow, keep-last-good quota and capability
+    /// TTLs live here.
+    usage: UsageStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -573,6 +579,25 @@ enum DialogRequest {
     /// `index` mutation (120 s timeout) — on success the session list
     /// refreshes like the TS `indexNow` `.then`.
     ConversationsIndex { machine: String },
+    /// Usage refresh step 1: `plugin_list` discovery for the open
+    /// surface's machine.
+    UsageList { machine: String },
+    /// Usage refresh step 2: the `capability` meta-command.
+    UsageCapability { machine: String },
+    /// Usage refresh step 3: `quota` — `contract`/`version` are the
+    /// capability verdict the ready status reports.
+    UsageQuota {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// `usage` aggregation — `key` is the dialog's issued options
+    /// signature; stale responses (filters changed since) drop.
+    UsageReport { machine: String, key: String },
+    /// `cost` aggregation — same options signature rule.
+    UsageCost { machine: String, key: String },
+    /// `divergence` aggregation — same options signature rule.
+    UsageDivergence { machine: String, key: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -687,6 +712,7 @@ impl AppView {
             plugin_args_active: None,
             plugin_args_drafts: HashMap::new(),
             conversations: ConversationsStore::new(),
+            usage: UsageStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -3829,6 +3855,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_conversations_dialog(&machine, window);
             }
+            PaletteCommand::OpenUsage => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_usage_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -4751,6 +4786,10 @@ impl AppView {
             let machine = d.machine.clone();
             self.conversations.end_refresh(&machine);
         }
+        if let Some(DialogState::Usage(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.usage.end_refresh(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -4797,6 +4836,9 @@ impl AppView {
             DialogState::Git(d) => self.submit_git_dialog(d, window, cx),
             // Enter in the search field submits like the TS form.
             DialogState::Conversations(_) => self.conversations_search_submit(cx),
+            // Enter re-runs the usage refresh — the surface has no
+            // submit action; filters debounce on their own.
+            DialogState::Usage(_) => self.usage_refresh(cx),
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -6408,6 +6450,187 @@ impl AppView {
         cx.notify();
     }
 
+    /* ------------------- usage surface (issue #716) -------------------- */
+
+    /// Monotonic ms for the usage store's TTL/throttle math — same
+    /// `memory_epoch` clock as the conversations store.
+    fn usage_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshUsage` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_usage_refresh(&mut self, machine: &str) {
+        let now = self.usage_now_ms();
+        if !self.usage.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::UsageList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2.
+    fn issue_usage_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            usage::USAGE_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::UsageCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call quota` — refresh step 3 (conversations-index
+    /// independent, eager like the TS `refreshUsage` tail).
+    fn issue_usage_quota(&mut self, machine: &str, contract: &str, version: &str) {
+        self.dialog_plugin_call(
+            machine,
+            usage::USAGE_PLUGIN_ID,
+            "quota",
+            usage::quota_args(&usage::QuotaArgs::default()),
+            None,
+            DialogRequest::UsageQuota {
+                machine: machine.to_string(),
+                contract: contract.to_string(),
+                version: version.to_string(),
+            },
+        );
+    }
+
+    /// Issue the three lazy aggregation reads (`usage`/`cost`/
+    /// `divergence`) under the dialog's current debounced options —
+    /// the TS per-section `useEffect([machine, options])` fan-out.
+    /// Each request carries the options signature so a response that
+    /// lands after the filters moved on drops like the TS `cancelled`
+    /// cleanup.
+    fn issue_usage_sections(&mut self) {
+        let (machine, key, args) = match &self.dialog {
+            Some(DialogState::Usage(d)) => {
+                (d.machine.clone(), d.filters_key(), d.aggregation_args())
+            }
+            _ => return,
+        };
+        let argv = usage::aggregation_args(&args);
+        for (command, request) in [
+            (
+                "usage",
+                DialogRequest::UsageReport {
+                    machine: machine.clone(),
+                    key: key.clone(),
+                },
+            ),
+            (
+                "cost",
+                DialogRequest::UsageCost {
+                    machine: machine.clone(),
+                    key: key.clone(),
+                },
+            ),
+            (
+                "divergence",
+                DialogRequest::UsageDivergence {
+                    machine: machine.clone(),
+                    key: key.clone(),
+                },
+            ),
+        ] {
+            self.dialog_plugin_call(
+                &machine,
+                usage::USAGE_PLUGIN_ID,
+                command,
+                argv.clone(),
+                Some(usage::USAGE_AGGREGATION_TIMEOUT_MS),
+                request,
+            );
+        }
+        if let Some(DialogState::Usage(d)) = &mut self.dialog {
+            d.note_sections_issued(key);
+        }
+    }
+
+    /// Open the usage surface — the `UsageSurface` modal. Status/quota
+    /// truth lives in [`UsageStore`]; the dialog carries filter,
+    /// dimension, capability-probe and section state. The open kicks
+    /// the same `plugin_list → capability → quota` refresh the TS
+    /// mount effect + store trigger run.
+    pub fn open_usage_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Usage(UsageDialog::new(machine)), window);
+        self.issue_usage_refresh(machine);
+    }
+
+    /// Per-render sync — the TS store's snapshot-push refresh reduced
+    /// to the dialog-open window (same rule as `sync_conversations`),
+    /// plus the debounced section fan-out: the three lazy reads issue
+    /// once the surface is visible (ready, or last-known quota during
+    /// an unavailable stretch — the TS render gate) and 400 ms after
+    /// the last filter edit.
+    fn sync_usage(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.usage.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Usage(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.usage_now_ms();
+        if self.usage.refresh_due(&machine, now) {
+            self.issue_usage_refresh(&machine);
+        }
+        let state = self.usage.state(&machine);
+        let status_ready = matches!(
+            state.and_then(|s| s.status.as_ref()),
+            Some(usage::UsageMachineStatus::Ready { .. })
+        );
+        let has_quota = state.map(|s| s.quota.is_some()).unwrap_or(false);
+        if !(status_ready || has_quota) {
+            return;
+        }
+        let due = match &self.dialog {
+            Some(DialogState::Usage(d)) => d.sections_due(now).is_some(),
+            _ => false,
+        };
+        if due {
+            self.issue_usage_sections();
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh flow
+    /// (the store dedups an in-flight one). Section reads keep their
+    /// issued options like the TS manual refresh, which only touches
+    /// the store.
+    pub fn usage_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Usage(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_usage_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Breakdown-dimension selector — local dialog state only, no
+    /// refetch (the TS `Select` re-renders the already-fetched report).
+    fn usage_set_dimension(&mut self, dimension: usage::UsageBreakdownDimension, cx: &mut Context<Self>) {
+        if let Some(DialogState::Usage(d)) = &mut self.dialog {
+            d.dimension = dimension;
+        }
+        cx.notify();
+    }
+
     /* --------------------- rpc_result routing (#667) ------------------- */
 
     /// Route one correlated `rpc_result` into the open dialog — the
@@ -6916,6 +7139,28 @@ impl AppView {
             DialogRequest::ConversationsIndex { machine } => {
                 self.handle_conversations_index(machine, result, error_text);
             }
+            DialogRequest::UsageList { machine } => {
+                self.handle_usage_list(machine, result, error_text);
+            }
+            DialogRequest::UsageCapability { machine } => {
+                self.handle_usage_capability(machine, result, error_text);
+            }
+            DialogRequest::UsageQuota {
+                machine,
+                contract,
+                version,
+            } => {
+                self.handle_usage_quota(machine, contract, version, result, error_text);
+            }
+            DialogRequest::UsageReport { machine, key } => {
+                self.handle_usage_report(machine, key, result, error_text);
+            }
+            DialogRequest::UsageCost { machine, key } => {
+                self.handle_usage_cost(machine, key, result, error_text);
+            }
+            DialogRequest::UsageDivergence { machine, key } => {
+                self.handle_usage_divergence(machine, key, result, error_text);
+            }
         }
     }
 
@@ -7312,6 +7557,325 @@ impl AppView {
             context: None,
             action: None,
         });
+    }
+
+    /* ----------------- usage rpc_result handlers (#716) ---------------- */
+
+    /// Classified failure tail shared by the usage refresh steps —
+    /// `apply_unavailable` + inflight release.
+    fn usage_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = usage::classify_usage_error(code, detail);
+        let detail = if classified.detail.is_empty() {
+            None
+        } else {
+            Some(classified.detail)
+        };
+        self.usage
+            .apply_unavailable(machine, classified.reason, detail);
+        self.usage.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires (the TS
+    /// `refreshUsage` gate chain).
+    fn handle_usage_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Usage(_))) {
+            self.usage.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.usage_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.usage.apply_unavailable(
+                &machine,
+                usage::UsageUnavailableReason::Error,
+                Some("plugin_list returned an unrecognized document".to_string()),
+            );
+            self.usage.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == usage::USAGE_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.usage.apply_unavailable(
+                &machine,
+                usage::UsageUnavailableReason::NotInstalled,
+                None,
+            );
+            self.usage.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.usage.apply_unavailable(
+                &machine,
+                usage::UsageUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.usage.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.usage.apply_unavailable(
+                &machine,
+                usage::UsageUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.usage.end_refresh(&machine);
+            return;
+        }
+        self.issue_usage_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + all four required commands) gates the `quota` call;
+    /// the parsed document feeds the store's TTL cache and the
+    /// dialog's index-availability probe.
+    fn handle_usage_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Usage(_))) {
+            self.usage.end_refresh(&machine);
+            return;
+        }
+        let now = self.usage_now_ms();
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = usage::capability_ok(&doc) {
+                let cap = usage::capability_from_doc(&doc);
+                self.usage.cache_capability(&machine, cap.clone(), now);
+                self.usage
+                    .apply_ready_kept(&machine, contract.clone(), version.clone());
+                if let Some(DialogState::Usage(d)) = &mut self.dialog {
+                    d.capability = match cap {
+                        Some(c) => usage::UsageCapabilityProbe::Ready(c),
+                        None => usage::UsageCapabilityProbe::Failed,
+                    };
+                }
+                self.issue_usage_quota(&machine, &contract, &version);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.usage.cache_capability(&machine, None, now);
+            self.usage.apply_unavailable(
+                &machine,
+                usage::UsageUnavailableReason::Incompatible,
+                detail,
+            );
+            if let Some(DialogState::Usage(d)) = &mut self.dialog {
+                d.capability = usage::UsageCapabilityProbe::Failed;
+            }
+            self.usage.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.usage.cache_capability(&machine, None, now);
+        if let Some(DialogState::Usage(d)) = &mut self.dialog {
+            d.capability = usage::UsageCapabilityProbe::Failed;
+        }
+        self.usage_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// Refresh step 3 result — `quota`: success applies the parsed
+    /// report; failure keeps the machine `ready` with `quota_error`
+    /// set (the TS `quotaError` semantics — the index-dependent
+    /// sections may still work). Either way the refresh settles.
+    fn handle_usage_quota(
+        &mut self,
+        machine: String,
+        contract: String,
+        version: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(self.dialog, Some(DialogState::Usage(_))) {
+            self.usage.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match usage::quota_from_doc(&doc) {
+                Some(report) => {
+                    self.usage
+                        .apply_quota(&machine, contract, version, report);
+                }
+                None => {
+                    let info = usage::describe_usage_error(
+                        "plugin_bad_output",
+                        "usage plugin returned an unrecognized quota document",
+                        None,
+                    );
+                    self.usage
+                        .apply_quota_error(&machine, contract, version, info);
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let info = usage::describe_usage_error(&code, &detail, fields.as_ref());
+            self.usage
+                .apply_quota_error(&machine, contract, version, info);
+        }
+        self.usage.end_refresh(&machine);
+    }
+
+    /// Shared staleness gate for the three lazy aggregation reads:
+    /// the dialog must still target `machine` and the issued options
+    /// signature must still match the current filters — the TS
+    /// `cancelled` cleanup. Returns the error info on bridge failure
+    /// (or `plugin_bad_output` on an unparseable document), `None`
+    /// when the response is stale or the caller should apply `doc`.
+    fn usage_section_gate(
+        &self,
+        machine: &str,
+        key: &str,
+        result: &crate::bridge_host::RpcResultFrame,
+    ) -> Result<Option<Value>, usage::UsageErrorInfo> {
+        let Some(DialogState::Usage(d)) = &self.dialog else {
+            return Ok(None);
+        };
+        if d.machine != machine || d.filters_key() != key {
+            return Ok(None);
+        }
+        if !result.ok {
+            let (code, detail, fields) = Self::conversations_error_parts(result);
+            return Err(usage::describe_usage_error(&code, &detail, fields.as_ref()));
+        }
+        let doc = result.result.clone().unwrap_or(Value::Null);
+        // Parse validity is checked by the caller's `*_from_doc`; a
+        // `None` parse maps to the TS `badOutput` throw — the caller
+        // surfaces it as the same `plugin_bad_output` classification.
+        Ok(Some(doc))
+    }
+
+    /// `usage` result — applies the parsed report or the section
+    /// error into `d.usage` (stale responses drop).
+    fn handle_usage_report(
+        &mut self,
+        machine: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let outcome = self.usage_section_gate(&machine, &key, &result);
+        let Some(DialogState::Usage(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.machine != machine || d.filters_key() != key {
+            return;
+        }
+        match outcome {
+            Err(info) => d.usage.error = Some(info),
+            Ok(None) => {}
+            Ok(Some(doc)) => match usage::usage_report_from_doc(&doc) {
+                Some(report) => {
+                    d.usage.report = Some(report);
+                    d.usage.error = None;
+                }
+                None => {
+                    d.usage.error = Some(usage::describe_usage_error(
+                        "plugin_bad_output",
+                        "usage plugin returned an unrecognized usage document",
+                        None,
+                    ));
+                }
+            },
+        }
+    }
+
+    /// `cost` result — same stale gate; the estimate block rides
+    /// `d.cost` verbatim.
+    fn handle_usage_cost(
+        &mut self,
+        machine: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let outcome = self.usage_section_gate(&machine, &key, &result);
+        let Some(DialogState::Usage(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.machine != machine || d.filters_key() != key {
+            return;
+        }
+        match outcome {
+            Err(info) => d.cost.error = Some(info),
+            Ok(None) => {}
+            Ok(Some(doc)) => match usage::usage_cost_from_doc(&doc) {
+                Some(report) => {
+                    d.cost.report = Some(report);
+                    d.cost.error = None;
+                }
+                None => {
+                    d.cost.error = Some(usage::describe_usage_error(
+                        "plugin_bad_output",
+                        "usage plugin returned an unrecognized cost document",
+                        None,
+                    ));
+                }
+            },
+        }
+    }
+
+    /// `divergence` result — same stale gate.
+    fn handle_usage_divergence(
+        &mut self,
+        machine: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let outcome = self.usage_section_gate(&machine, &key, &result);
+        let Some(DialogState::Usage(d)) = &mut self.dialog else {
+            return;
+        };
+        if d.machine != machine || d.filters_key() != key {
+            return;
+        }
+        match outcome {
+            Err(info) => d.divergence.error = Some(info),
+            Ok(None) => {}
+            Ok(Some(doc)) => match usage::divergence_from_doc(&doc) {
+                Some(report) => {
+                    d.divergence.report = Some(report);
+                    d.divergence.error = None;
+                }
+                None => {
+                    d.divergence.error = Some(usage::describe_usage_error(
+                        "plugin_bad_output",
+                        "usage plugin returned an unrecognized divergence document",
+                        None,
+                    ));
+                }
+            },
+        }
     }
 
     /// `useGitMutation` result for the sync/forge slots — per-slot
@@ -7737,6 +8301,8 @@ impl AppView {
             // The search box is the surface's only text field (the TS
             // `SearchPanel` input); Enter submits like the form.
             Some(DialogState::Conversations(_)) => 1,
+            // Filter bar fields in render order: provider, from, to.
+            Some(DialogState::Usage(_)) => 3,
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -7781,6 +8347,12 @@ impl AppView {
             },
             Some(DialogState::PaneMessage(d)) if idx == 0 => Some(&mut d.text),
             Some(DialogState::Conversations(d)) if idx == 0 => Some(&mut d.search.query),
+            Some(DialogState::Usage(d)) => match idx {
+                0 => Some(&mut d.provider),
+                1 => Some(&mut d.from),
+                2 => Some(&mut d.to),
+                _ => None,
+            },
             Some(DialogState::PaneCopy(d)) => match idx {
                 0 => Some(&mut d.start_pattern),
                 1 => Some(&mut d.end_pattern),
@@ -7835,6 +8407,14 @@ impl AppView {
         let is_copy = matches!(self.dialog, Some(DialogState::PaneCopy(_)));
         if let Some(field) = self.dialog_field_text(idx) {
             f(field);
+        }
+        // Usage filter edits arm the 400 ms section-refetch debounce
+        // (`useDebouncedOptions`).
+        if matches!(self.dialog, Some(DialogState::Usage(_))) {
+            let now = self.usage_now_ms();
+            if let Some(DialogState::Usage(d)) = &mut self.dialog {
+                d.note_filters_changed(now);
+            }
         }
         if is_copy {
             // Mirror the edited patterns into settings + persistence.
@@ -8058,6 +8638,8 @@ impl Render for AppView {
         // Conversations surface refresh sync (issue #716) — the open
         // dialog's machine refreshes on the store's 15 s throttle.
         self.sync_conversations();
+        // Usage surface refresh + debounced section sync (issue #716).
+        self.sync_usage();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -12817,6 +13399,23 @@ impl AppView {
                     640.0,
                 )
             }
+            DialogState::Usage(d) => {
+                let body = self.usage_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.usage", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "usage",
+                    "Usage".to_string(),
+                    Some(
+                        "Token usage, subscription quota, estimated cost, and quota-vs-measured divergence from the rebuildup.usage plugin. Usage, cost and divergence aggregate the conversations index; estimated cost is a list-price estimate, never a bill."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    680.0,
+                )
+            }
         }
     }
 
@@ -16671,6 +17270,1425 @@ impl AppView {
                 )
             })
             .into_any_element()
+    }
+
+    /* ------------- usage surface body (#716, TS port) ------------------ */
+
+    /// `StatusBadge` analogue for the usage status/verdict/cache
+    /// tri-state strings — the TS `quotaStatus`/`cacheStatus`/
+    /// `verdictStatus` mappings reduced to `BadgeVariant`.
+    fn usage_badge(
+        &self,
+        id: String,
+        label: String,
+        variant_name: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let variant = match variant_name {
+            "success" => BadgeVariant::Success,
+            "warning" => BadgeVariant::Warning,
+            "error" => BadgeVariant::Error,
+            "info" => BadgeVariant::Info,
+            _ => BadgeVariant::Secondary,
+        };
+        Badge::new(SharedString::from(id), label)
+            .variant(variant)
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// `SectionError` — "{label} failed" title + summary/detail note.
+    fn usage_error_note(
+        &self,
+        label: &str,
+        error: &usage::UsageErrorInfo,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut detail = error.summary.clone();
+        if let Some(d) = &error.detail {
+            detail.push_str(" — ");
+            detail.push_str(d);
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(format!("{label} failed")),
+            )
+            .child(self.git_note(detail, p))
+            .into_any_element()
+    }
+
+    /// `QuotaWindowRow` — label (+differing kind), used-percent share,
+    /// the T3 `WindowBar`-style track and the resets metadata line.
+    fn usage_window_row(
+        &self,
+        window: &usage::UsageQuotaWindow,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let kind_differs = window
+            .kind
+            .as_deref()
+            .map(|k| {
+                window
+                    .label
+                    .as_deref()
+                    .map(|l| !l.eq_ignore_ascii_case(k))
+                    .unwrap_or(true)
+            })
+            .unwrap_or(false);
+        let label = window
+            .label
+            .clone()
+            .or_else(|| window.id.clone())
+            .unwrap_or_else(|| "window".to_string());
+        let used = window.used_percent;
+        let used_clamped = used.map(|u| u.clamp(0.0, 100.0));
+        let mut title = label.clone();
+        if kind_differs {
+            if let Some(kind) = &window.kind {
+                title.push_str(" · ");
+                title.push_str(kind);
+            }
+        }
+        let mut resets = format!(
+            "Resets {}",
+            usage::format_time(window.resets_at.as_deref())
+        );
+        if let Some(mins) = window.window_duration_mins {
+            resets.push_str(&format!(
+                " · {} window",
+                usage::format_window_duration(mins)
+            ));
+        }
+        let mut row = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(format!(
+                                "{} used",
+                                usage::format_percent(used)
+                            )),
+                    ),
+            );
+        if let Some(clamped) = used_clamped {
+            row = row.child(
+                div()
+                    .h(px(6.0))
+                    .w_full()
+                    .rounded(px(3.0))
+                    .bg(p.muted)
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded(px(3.0))
+                            .bg(p.foreground)
+                            .w(gpui::relative(clamped as f32 / 100.0)),
+                    ),
+            );
+        }
+        row.child(self.git_note(resets, p)).into_any_element()
+    }
+
+    /// One quota provider/hub/account window list.
+    fn usage_window_list(
+        &self,
+        windows: &[usage::UsageQuotaWindow],
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut list = div().flex().flex_col().gap(px(6.0));
+        for w in windows {
+            list = list.child(self.usage_window_row(w, p));
+        }
+        list.into_any_element()
+    }
+
+    /// `QuotaProviderCard`/`QuotaHubCard` shared header row: name/id,
+    /// status badge, plan, stale/cached badges, reset credits.
+    #[allow(clippy::too_many_arguments)]
+    fn usage_quota_header(
+        &self,
+        id_prefix: &str,
+        name: &str,
+        mono_name: bool,
+        status: &str,
+        plan: Option<&str>,
+        stale: bool,
+        stale_reason: Option<&str>,
+        cache_hit: Option<bool>,
+        cache_age: Option<f64>,
+        reset_credits: Option<f64>,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .when(mono_name, |el| el.font_family("Menlo"))
+                    .child(name.to_string()),
+            )
+            .child(self.usage_badge(
+                format!("{id_prefix}.status"),
+                status.to_string(),
+                usage::quota_status_variant(status),
+                p,
+            ));
+        if let Some(plan) = plan {
+            row = row.child(self.git_note(plan.to_string(), p));
+        }
+        if stale {
+            let label = match stale_reason {
+                Some(r) if !r.is_empty() => format!("stale: {r}"),
+                _ => "stale".to_string(),
+            };
+            row = row.child(self.usage_badge(
+                format!("{id_prefix}.stale"),
+                label,
+                "warning",
+                p,
+            ));
+        }
+        if cache_hit == Some(true) {
+            let label = match cache_age {
+                Some(age) => format!("cached {}s", age.round() as i64),
+                None => "cached".to_string(),
+            };
+            row = row.child(self.usage_badge(
+                format!("{id_prefix}.cached"),
+                label,
+                "info",
+                p,
+            ));
+        }
+        if let Some(credits) = reset_credits {
+            row = row.child(self.git_note(
+                format!(
+                    "{} reset credit{}",
+                    usage::format_count(credits),
+                    if credits == 1.0 { "" } else { "s" }
+                ),
+                p,
+            ));
+        }
+        row.into_any_element()
+    }
+
+    /// `QuotaSection` — error note, skeleton/unavailable line, or the
+    /// provider + hub cards and the plugin-side cache ttl note.
+    fn usage_quota_section(
+        &self,
+        machine: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child("Quota".to_string()),
+            );
+        let state = self.usage.state(machine);
+        if let Some(err) = state.and_then(|s| s.quota_error.as_ref()) {
+            el = el.child(self.usage_error_note("Quota", err, p));
+        }
+        match state.and_then(|s| s.quota.as_ref()) {
+            None => {
+                let ready = matches!(
+                    state.and_then(|s| s.status.as_ref()),
+                    Some(usage::UsageMachineStatus::Ready { .. })
+                );
+                el = el.child(self.git_note(
+                    if ready {
+                        "Loading quota…".to_string()
+                    } else {
+                        "Quota unavailable".to_string()
+                    },
+                    p,
+                ));
+            }
+            Some(report) => {
+                if report.providers.is_empty() && report.hubs.is_empty() {
+                    el = el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child("No quota providers reported".to_string()),
+                            )
+                            .child(self.git_note(
+                                "The usage plugin returned an empty quota report.".to_string(),
+                                p,
+                            )),
+                    );
+                }
+                for (i, provider) in report.providers.iter().enumerate() {
+                    let id = format!("dialog.usage.quota.provider.{i}");
+                    let card_sel = id.clone();
+                    let mut card = div()
+                        .id(SharedString::from(id.clone()))
+                        .debug_selector(move || card_sel.clone())
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .border_b_1()
+                        .border_color(p.border)
+                        .pb(px(8.0))
+                        .child(self.usage_quota_header(
+                            &id,
+                            &provider.provider,
+                            false,
+                            &provider.status,
+                            provider.plan.as_deref(),
+                            provider.stale,
+                            provider.stale_reason.as_deref(),
+                            provider.cache.as_ref().and_then(|c| c.hit),
+                            provider.cache.as_ref().and_then(|c| c.age_seconds),
+                            provider.reset_credits_available,
+                            p,
+                        ));
+                    if let Some(detail) = &provider.detail {
+                        card = card.child(self.git_note(detail.clone(), p));
+                    }
+                    if provider.status == "ok" {
+                        card = card.child(self.usage_window_list(&provider.windows, p));
+                        if let Some(checked) = &provider.checked_at {
+                            card = card.child(self.git_note(
+                                format!("Checked {}", usage::format_time(Some(checked))),
+                                p,
+                            ));
+                        }
+                    } else {
+                        card = card.child(self.git_note(
+                            format!("No quota data — {}", provider.status),
+                            p,
+                        ));
+                    }
+                    el = el.child(card);
+                }
+                if !report.hubs.is_empty() {
+                    el = el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .pt(px(4.0))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child("Quota hubs".to_string()),
+                            )
+                            .child(self.git_note(
+                                "CLIProxyAPI-compatible hubs reporting nested accounts."
+                                    .to_string(),
+                                p,
+                            )),
+                    );
+                    for (i, hub) in report.hubs.iter().enumerate() {
+                        let id = format!("dialog.usage.quota.hub.{i}");
+                        let card_sel = id.clone();
+                        let mut card = div()
+                            .id(SharedString::from(id.clone()))
+                            .debug_selector(move || card_sel.clone())
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .pb(px(8.0))
+                            .child(self.usage_quota_header(
+                                &id,
+                                &format!("hub:{}", hub.id.clone().unwrap_or_else(|| "unknown".to_string())),
+                                true,
+                                &hub.status,
+                                None,
+                                hub.stale,
+                                hub.stale_reason.as_deref(),
+                                hub.cache.as_ref().and_then(|c| c.hit),
+                                hub.cache.as_ref().and_then(|c| c.age_seconds),
+                                None,
+                                p,
+                            ));
+                        if let Some(endpoint) = &hub.endpoint {
+                            card = card.child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .truncate()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(endpoint.clone()),
+                            );
+                        }
+                        if let Some(detail) = &hub.detail {
+                            card = card.child(self.git_note(detail.clone(), p));
+                        }
+                        for (ai, account) in hub.accounts.iter().enumerate() {
+                            let aid = format!("{id}.account.{ai}");
+                            let mut acct = div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.0))
+                                .pl(px(10.0))
+                                .border_l_1()
+                                .border_color(p.border)
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .truncate()
+                                                .font_family("Menlo")
+                                                .text_size(px(12.0))
+                                                .text_color(p.muted_foreground)
+                                                .child(
+                                                    account
+                                                        .account
+                                                        .clone()
+                                                        .unwrap_or_else(|| "account".to_string()),
+                                                ),
+                                        )
+                                        .child(self.git_note(
+                                            account
+                                                .provider
+                                                .clone()
+                                                .unwrap_or_else(|| "?".to_string()),
+                                            p,
+                                        ))
+                                        .child(self.usage_badge(
+                                            format!("{aid}.status"),
+                                            account.status.clone(),
+                                            usage::quota_status_variant(&account.status),
+                                            p,
+                                        ))
+                                        .when_some(account.plan.clone(), |el, plan| {
+                                            el.child(self.git_note(plan, p))
+                                        }),
+                                );
+                            if let Some(detail) = &account.detail {
+                                acct = acct.child(self.git_note(detail.clone(), p));
+                            }
+                            acct = acct.child(self.usage_window_list(&account.windows, p));
+                            card = card.child(acct);
+                        }
+                        el = el.child(card);
+                    }
+                }
+                if let Some(ttl) = report.cache_ttl_seconds {
+                    el = el.child(self.git_note(
+                        format!("Quota cache ttl {ttl}s (plugin-side)"),
+                        p,
+                    ));
+                }
+            }
+        }
+        el.into_any_element()
+    }
+
+    /// `ReportNotes` — warnings joined, the plugin hint, and the
+    /// export-incomplete warning.
+    fn usage_report_notes(&self, report: &usage::UsageReport, p: &Palette) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(4.0));
+        if !report.warnings.is_empty() {
+            el = el.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Usage warnings".to_string()),
+                    )
+                    .child(self.git_note(report.warnings.join(", "), p)),
+            );
+        }
+        if let Some(hint) = &report.hint {
+            el = el.child(self.git_note(hint.clone(), p));
+        }
+        if report
+            .source
+            .as_ref()
+            .map(|s| s.complete == Some(false))
+            .unwrap_or(false)
+        {
+            el = el.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Export incomplete".to_string()),
+                    )
+                    .child(self.git_note("Totals are partial.".to_string(), p)),
+            );
+        }
+        el.into_any_element()
+    }
+
+    /// `TotalsRow` — the eight `dl` stats as label/value pairs.
+    fn usage_totals_row(&self, report: &usage::UsageReport, p: &Palette) -> gpui::AnyElement {
+        let t = &report.totals;
+        let stats: Vec<(&str, String, Option<String>)> = vec![
+            ("Events", usage::format_count(t.events), None),
+            ("Input tokens", usage::format_count(t.input_tokens), None),
+            ("Output tokens", usage::format_count(t.output_tokens), None),
+            ("Cache read", usage::format_count(t.cache_read_input_tokens), None),
+            ("Cache write", usage::format_count(t.cache_creation_input_tokens), None),
+            ("Total tokens", usage::format_count(t.total_tokens), None),
+            ("Thinking", usage::format_tokens(t.thinking_tokens), None),
+            (
+                "Provider cost",
+                usage::format_usd(t.provider_reported_cost_usd),
+                Some(if t.provider_reported_cost_usd.is_some() {
+                    format!(
+                        "{} events",
+                        usage::format_count(t.provider_reported_cost_events)
+                    )
+                } else {
+                    "not reported".to_string()
+                }),
+            ),
+        ];
+        let mut grid = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(12.0))
+            .gap_y(px(8.0));
+        for (label, value, hint) in stats {
+            let mut cell = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(label.to_string()),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child(value),
+                );
+            if let Some(hint) = hint {
+                cell = cell.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child(hint),
+                );
+            }
+            grid = grid.child(cell);
+        }
+        grid.into_any_element()
+    }
+
+    /// `CacheTokenRow` list — provider + tri-state badge + events +
+    /// read/write counts or the plugin detail.
+    fn usage_cache_tokens(&self, report: &usage::UsageReport, p: &Palette) -> gpui::AnyElement {
+        let mut list = div().flex().flex_col().gap(px(4.0));
+        for (i, entry) in report.cache_tokens.iter().enumerate() {
+            let mut row = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .child(self.git_note(entry.provider.clone(), p))
+                .child(self.usage_badge(
+                    format!("dialog.usage.cache.{i}"),
+                    entry.status.clone(),
+                    usage::cache_status_variant(&entry.status),
+                    p,
+                ))
+                .child(self.git_note(
+                    format!(
+                        "{} event{}",
+                        usage::format_count(entry.events),
+                        if entry.events == 1.0 { "" } else { "s" }
+                    ),
+                    p,
+                ));
+            if entry.status == "reported" {
+                row = row.child(self.git_note(
+                    format!(
+                        "Read {} · write {}",
+                        usage::format_count(entry.cache_read_input_tokens),
+                        usage::format_count(entry.cache_creation_input_tokens)
+                    ),
+                    p,
+                ));
+            } else {
+                row = row.child(self.git_note(
+                    entry
+                        .detail
+                        .clone()
+                        .unwrap_or_else(|| "cache tokens not measured".to_string()),
+                    p,
+                ));
+            }
+            list = list.child(row);
+        }
+        list.into_any_element()
+    }
+
+    /// `BreakdownTable` — the T3 raw-table idiom reduced to rows: key,
+    /// events, input, output, cache r/w, total.
+    fn usage_breakdown_table(
+        &self,
+        entries: &[usage::UsageBreakdownEntry],
+        dimension: usage::UsageBreakdownDimension,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        if entries.is_empty() {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child(format!(
+                            "No measured usage for this {}",
+                            dimension.label()
+                        )),
+                )
+                .child(self.git_note(
+                    "The plugin reports zeros, not measured zero usage, when the conversations index has no events in this window."
+                        .to_string(),
+                    p,
+                ))
+                .into_any_element();
+        }
+        let mut table = div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .pb(px(4.0))
+                    .border_b_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .child(dimension.label().to_string()),
+                    )
+                    .child(div().w(px(70.0)).child("Events".to_string()))
+                    .child(div().w(px(70.0)).child("Input".to_string()))
+                    .child(div().w(px(70.0)).child("Output".to_string()))
+                    .child(div().w(px(90.0)).child("Cache r/w".to_string()))
+                    .child(div().w(px(80.0)).child("Total".to_string())),
+            );
+        for (i, entry) in entries.iter().enumerate() {
+            table = table.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "dialog.usage.breakdown.{i}"
+                    )))
+                    .flex()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .py(px(4.0))
+                    .border_b_1()
+                    .border_color(p.border.opacity(0.5))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_color(p.foreground)
+                            .child(entry.key.clone().unwrap_or_else(|| "—".to_string())),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.0))
+                            .child(usage::format_count(entry.events)),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.0))
+                            .child(usage::format_count(entry.input_tokens)),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.0))
+                            .child(usage::format_count(entry.output_tokens)),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.0))
+                            .child(format!(
+                                "{}/{}",
+                                usage::format_count(entry.cache_read_input_tokens),
+                                usage::format_count(entry.cache_creation_input_tokens)
+                            )),
+                    )
+                    .child(
+                        div()
+                            .w(px(80.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.foreground)
+                            .child(usage::format_count(entry.total_tokens)),
+                    ),
+            );
+        }
+        table.into_any_element()
+    }
+
+    /// `UsageSection` — skeleton note, error note, or the report:
+    /// honest zero-events line, notes, totals, cache tokens, breakdown
+    /// selector + table, coverage line.
+    fn usage_usage_section(
+        &self,
+        d: &UsageDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child("Usage".to_string()),
+            );
+        if d.usage.loading() {
+            el = el.child(self.git_note("Loading usage…".to_string(), p));
+        }
+        if let Some(err) = &d.usage.error {
+            el = el.child(self.usage_error_note("Usage", err, p));
+        }
+        if let Some(report) = &d.usage.report {
+            let mut inner = div()
+                .id("dialog.usage.report")
+                .debug_selector(|| "dialog.usage.report".to_string())
+                .flex()
+                .flex_col()
+                .gap(px(8.0));
+            if report.totals.events == 0.0 {
+                inner = inner.child(self.git_note(
+                    "No measured usage in this window — indexed sessions contributed no usage events; the plugin reports zeros, not measured zero usage."
+                        .to_string(),
+                    p,
+                ));
+            }
+            inner = inner.child(self.usage_report_notes(report, p));
+            if report.totals.events > 0.0 {
+                inner = inner.child(self.usage_totals_row(report, p));
+                if !report.cache_tokens.is_empty() {
+                    inner = inner.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child("Cache tokens".to_string()),
+                            )
+                            .child(self.git_note(
+                                "Provider-reported cache accounting.".to_string(),
+                                p,
+                            ))
+                            .child(self.usage_cache_tokens(report, p)),
+                    );
+                }
+                // Breakdown header + dimension selector.
+                let mut head = div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.muted_foreground)
+                            .child("Breakdown".to_string()),
+                    );
+                let mut dims = div().flex().items_center().gap(px(2.0));
+                for dim in usage::UsageBreakdownDimension::ALL {
+                    dims = dims.child(
+                        Button::new(
+                            SharedString::from(format!(
+                                "dialog.usage.dimension.{}",
+                                dim.as_str()
+                            )),
+                            dim.label(),
+                        )
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .pressed(d.dimension == dim)
+                        .selector(SharedString::from(format!(
+                            "dialog.usage.dimension.{}",
+                            dim.as_str()
+                        )))
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            view.usage_set_dimension(dim, cx);
+                        }))
+                        .render(p, false, false),
+                    );
+                }
+                head = head.child(dims);
+                inner = inner
+                    .child(head)
+                    .child(self.usage_breakdown_table(
+                        d.dimension.entries(&report.breakdowns),
+                        d.dimension,
+                        p,
+                    ));
+            }
+            let c = &report.coverage;
+            let mut coverage = format!(
+                "Coverage: {} indexed session{}, ({} ok",
+                usage::format_count(c.sessions_total),
+                if c.sessions_total == 1.0 { "" } else { "s" },
+                usage::format_count(c.sessions_ok),
+            );
+            if c.sessions_with_issues > 0.0 {
+                coverage.push_str(&format!(
+                    ", {} with issues",
+                    usage::format_count(c.sessions_with_issues)
+                ));
+            }
+            if c.sessions_stale > 0.0 {
+                coverage.push_str(&format!(
+                    ", {} stale",
+                    usage::format_count(c.sessions_stale)
+                ));
+            }
+            if c.sessions_events_missing > 0.0 {
+                coverage.push_str(&format!(
+                    ", {} missing events",
+                    usage::format_count(c.sessions_events_missing)
+                ));
+            }
+            coverage.push(')');
+            inner = inner.child(self.git_note(coverage, p));
+            el = el.child(inner);
+        }
+        el.into_any_element()
+    }
+
+    /// `CostSection` — disclaimer, estimate stats, partial/unpriced/
+    /// pricing notes and the by-model table; "No cost estimate" when
+    /// the report carries no `cost` block.
+    fn usage_cost_section(
+        &self,
+        d: &UsageDialog,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Estimated cost".to_string()),
+                    )
+                    .child(self.git_note(
+                        "List-price estimate from the plugin's pricing table — never a bill."
+                            .to_string(),
+                        p,
+                    )),
+            );
+        if d.cost.loading() {
+            el = el.child(self.git_note("Loading cost…".to_string(), p));
+        }
+        if let Some(err) = &d.cost.error {
+            el = el.child(self.usage_error_note("Cost", err, p));
+        }
+        if let Some(report) = &d.cost.report {
+            if let Some(cost) = &report.cost {
+                let mut inner = div()
+                    .id("dialog.usage.cost.report")
+                    .debug_selector(|| "dialog.usage.cost.report".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0));
+                if let Some(disclaimer) = &cost.disclaimer {
+                    inner = inner.child(self.git_note(disclaimer.clone(), p));
+                }
+                let mut stats = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_baseline()
+                    .gap(px(16.0))
+                    .gap_y(px(6.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child("Estimate".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(usage::format_usd(cost.estimated_cost_usd)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child("Priced models".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(usage::format_count(cost.priced_models)),
+                            ),
+                    );
+                if let Some(reported) = cost.provider_reported_cost_usd {
+                    stats = stats.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child("Provider-reported".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(usage::format_usd(Some(reported))),
+                            ),
+                    );
+                }
+                inner = inner.child(stats);
+                if !cost.estimate_complete {
+                    inner = inner.child(self.usage_badge(
+                        "dialog.usage.cost.partial".to_string(),
+                        "Partial — unpriced models excluded".to_string(),
+                        "warning",
+                        p,
+                    ));
+                }
+                if !cost.unpriced_models.is_empty() {
+                    inner = inner.child(self.git_note(
+                        format!(
+                            "Unpriced: {}",
+                            cost.unpriced_models
+                                .iter()
+                                .map(|m| {
+                                    m.key.clone().unwrap_or_else(|| "(no model)".to_string())
+                                })
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                        p,
+                    ));
+                }
+                if let Some(pricing) = &cost.pricing {
+                    let mut line = format!("Pricing {}", pricing.status);
+                    if let Some(known) = pricing.known_models {
+                        line.push_str(&format!(" · {} models", usage::format_count(known)));
+                    }
+                    if let Some(overrides) = pricing.user_overrides {
+                        if overrides > 0.0 {
+                            line.push_str(&format!(
+                                " · {} user override{}",
+                                usage::format_count(overrides),
+                                if overrides == 1.0 { "" } else { "s" }
+                            ));
+                        }
+                    }
+                    if pricing.status == "stale" {
+                        line.push_str(" (stale table)");
+                    }
+                    inner = inner.child(self.git_note(line, p));
+                }
+                inner = inner.child(self.usage_report_notes(&report.report, p));
+                if !cost.by_model.is_empty() {
+                    let mut table = div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .flex()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .pb(px(4.0))
+                                .border_b_1()
+                                .border_color(p.border)
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .child("Model".to_string()),
+                                )
+                                .child(div().w(px(80.0)).child("Tokens".to_string()))
+                                .child(div().w(px(90.0)).child("Est. cost".to_string()))
+                                .child(div().w(px(90.0)).child("Reported".to_string())),
+                        );
+                    for (i, row) in cost.by_model.iter().enumerate() {
+                        table = table.child(
+                            div()
+                                .flex()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .py(px(4.0))
+                                .border_b_1()
+                                .border_color(p.border.opacity(0.5))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .font_family("Menlo")
+                                                .text_color(p.foreground)
+                                                .child(
+                                                    row.entry
+                                                        .key
+                                                        .clone()
+                                                        .unwrap_or_else(|| "—".to_string()),
+                                                ),
+                                        )
+                                        .when(row.cost_source.as_deref() == Some("unpriced"), |el| {
+                                            el.child(
+                                                Badge::new(
+                                                    SharedString::from(format!(
+                                                        "dialog.usage.cost.unpriced.{i}"
+                                                    )),
+                                                    "unpriced",
+                                                )
+                                                .variant(BadgeVariant::Secondary)
+                                                .size(BadgeSize::Sm)
+                                                .render(p)
+                                                .into_any_element(),
+                                            )
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(80.0))
+                                        .child(usage::format_count(row.entry.total_tokens)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(90.0))
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .text_color(p.foreground)
+                                        .child(usage::format_usd(row.estimated_cost_usd)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(90.0))
+                                        .child(usage::format_usd(
+                                            row.entry.provider_reported_cost_usd,
+                                        )),
+                                ),
+                        );
+                    }
+                    inner = inner.child(table);
+                }
+                el = el.child(inner);
+            } else {
+                el = el.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child("No cost estimate in this window".to_string()),
+                        ),
+                );
+            }
+        }
+        el.into_any_element()
+    }
+
+    /// `DivergenceSection` — hint, comparison cards (provider + verdict
+    /// badge + quota/measured stats + quota windows) and notes.
+    fn usage_divergence_section(
+        &self,
+        d: &UsageDialog,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Quota vs measured divergence".to_string()),
+                    )
+                    .child(self.git_note(
+                        "Compares subscription quota reports against measured usage from the conversations index."
+                            .to_string(),
+                        p,
+                    )),
+            );
+        if d.divergence.loading() {
+            el = el.child(self.git_note("Loading divergence…".to_string(), p));
+        }
+        if let Some(err) = &d.divergence.error {
+            el = el.child(self.usage_error_note("Divergence", err, p));
+        }
+        if let Some(report) = &d.divergence.report {
+            let mut inner = div().flex().flex_col().gap(px(8.0));
+            if let Some(hint) = &report.hint {
+                inner = inner.child(self.git_note(hint.clone(), p));
+            }
+            if report.comparisons.is_empty() {
+                inner = inner.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child("No comparisons reported".to_string()),
+                        ),
+                );
+            }
+            for (i, comparison) in report.comparisons.iter().enumerate() {
+                let id = format!("dialog.usage.divergence.{i}");
+                let card_sel = id.clone();
+                let mut card = div()
+                    .id(SharedString::from(id.clone()))
+                    .debug_selector(move || card_sel.clone())
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .border_b_1()
+                    .border_color(p.border)
+                    .pb(px(8.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(comparison.provider.clone()),
+                            )
+                            .child(self.usage_badge(
+                                format!("{id}.verdict"),
+                                comparison.verdict.clone(),
+                                usage::verdict_status_variant(&comparison.verdict),
+                                p,
+                            ))
+                            .when_some(comparison.window_alignment.clone(), |el, align| {
+                                el.child(self.git_note(format!("window: {align}"), p))
+                            }),
+                    );
+                if let Some(detail) = &comparison.detail {
+                    card = card.child(self.git_note(detail.clone(), p));
+                }
+                let quota_text = match &comparison.quota {
+                    Some(q) => format!(
+                        "{}{}{}",
+                        q.status,
+                        q.plan.as_ref().map(|pl| format!(" ({pl})")).unwrap_or_default(),
+                        if q.stale { " (stale)" } else { "" }
+                    ),
+                    None => "—".to_string(),
+                };
+                let measured_text = match &comparison.measured {
+                    Some(m) => format!(
+                        "{} ({} events)",
+                        usage::format_count(m.total_tokens),
+                        usage::format_count(m.events)
+                    ),
+                    None => "—".to_string(),
+                };
+                card = card.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(12.0))
+                        .gap_y(px(4.0))
+                        .text_size(px(12.0))
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .gap(px(6.0))
+                                .child(self.git_note("Quota".to_string(), p))
+                                .child(
+                                    div()
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .child(quota_text),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .gap(px(6.0))
+                                .child(self.git_note("Measured tokens".to_string(), p))
+                                .child(
+                                    div()
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .child(measured_text),
+                                ),
+                        ),
+                );
+                if let Some(quota) = &comparison.quota {
+                    if !quota.windows.is_empty() {
+                        card = card.child(self.usage_window_list(&quota.windows, p));
+                    }
+                }
+                inner = inner.child(card);
+            }
+            for (i, note) in report.notes.iter().enumerate() {
+                inner = inner.child(
+                    div()
+                        .id(SharedString::from(format!("dialog.usage.divergence.note.{i}")))
+                        .child(self.git_note(note.clone(), p)),
+                );
+            }
+            el = el.child(inner);
+        }
+        el.into_any_element()
+    }
+
+    /// `UsageSurface` body — header Refresh action, loading /
+    /// unavailable notes, the conversations-index warning, then the
+    /// quota cards, filter bar, and the three lazy sections. Pure
+    /// projection of `UsageSurface.tsx`; all async truth lives in
+    /// `UsageStore`/`UsageDialog`.
+    fn usage_body(
+        &self,
+        d: &UsageDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine = d.machine.clone();
+        let refreshing = self.usage.is_refreshing(&machine);
+        let mut body = div()
+            .id("dialog.usage.scroll")
+            .debug_selector(|| "dialog.usage.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Header actions — the TS `Refresh` button.
+        body = body.child(
+            div()
+                .flex()
+                .justify_end()
+                .child(
+                    Button::new(
+                        "dialog.usage.refresh",
+                        if refreshing { "Refreshing…" } else { "Refresh" },
+                    )
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .disabled(refreshing)
+                    .selector("dialog.usage.refresh".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.usage_refresh(cx);
+                    }))
+                    .render(p, false, false),
+                ),
+        );
+
+        let state = self.usage.state(&machine);
+        let status = state.and_then(|s| s.status.as_ref());
+        let has_quota = state.map(|s| s.quota.is_some()).unwrap_or(false);
+
+        if matches!(status, Some(usage::UsageMachineStatus::Loading)) && !has_quota {
+            body = body.child(self.git_note("Loading usage…".to_string(), p));
+        }
+        if let Some(usage::UsageMachineStatus::Unavailable { reason, detail }) = status {
+            let mut note = usage::unavailable_label(*reason).to_string();
+            if let Some(detail) = detail {
+                note.push_str(" — ");
+                note.push_str(detail);
+            }
+            if has_quota {
+                note.push_str(" (showing last known quota)");
+            }
+            body = body.child(self.git_note(note, p));
+        }
+        if let Some(source) = usage::index_unavailable(&d.capability) {
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child("Conversations index unavailable".to_string()),
+                    )
+                    .child(self.git_note(
+                        format!(
+                            "{} Usage, cost and divergence will be empty until the index is built (rebuildup.conversations index). Quota is unaffected.",
+                            usage::index_unavailable_text(Some(source))
+                        ),
+                        p,
+                    )),
+            );
+        }
+
+        let ready = matches!(status, Some(usage::UsageMachineStatus::Ready { .. }));
+        if ready || has_quota {
+            body = body.child(self.usage_quota_section(&machine, p));
+
+            // FilterBar — provider/from/to dialog fields (indices 0-2).
+            let mut filters = div()
+                .flex()
+                .flex_wrap()
+                .items_end()
+                .gap(px(8.0));
+            filters = filters.child(self.dialog_field_row(
+                p,
+                "dialog.usage.filter.provider",
+                "Provider",
+                &d.provider,
+                0,
+                "Provider",
+            ));
+            filters = filters.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("From".to_string()),
+                    )
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.usage.filter.from",
+                        "",
+                        &d.from,
+                        1,
+                        "From (inclusive, ISO)",
+                    )),
+            );
+            filters = filters.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("To".to_string()),
+                    )
+                    .child(self.dialog_field_row(
+                        p,
+                        "dialog.usage.filter.to",
+                        "",
+                        &d.to,
+                        2,
+                        "To (inclusive, ISO)",
+                    )),
+            );
+            body = body.child(filters);
+
+            body = body.child(self.usage_usage_section(d, p, cx));
+            body = body.child(self.usage_cost_section(d, p));
+            body = body.child(self.usage_divergence_section(d, p));
+        }
+        body.into_any_element()
     }
 
     /* ------------------- dialog action helpers (#667) ------------------ */

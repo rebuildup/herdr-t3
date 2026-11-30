@@ -21,6 +21,7 @@
 use serde_json::Value;
 
 use crate::conversations::ConversationsDialog;
+use crate::usage::UsageDialog;
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
 use crate::git::{
     self, GitCapability, GitCompareResult, GitDiffResult, GitFilesResult, GitLogCommit,
@@ -943,6 +944,10 @@ pub enum DialogState {
     /// `rebuildup.conversations` plugin surface; session/status truth
     /// lives in the view's `ConversationsStore`.
     Conversations(ConversationsDialog),
+    /// `UsageSurface` as a modal (issue #716) — the
+    /// `rebuildup.usage` plugin surface; machine status/quota truth
+    /// lives in the view's `UsageStore`.
+    Usage(UsageDialog),
 }
 
 impl DialogState {
@@ -959,6 +964,7 @@ impl DialogState {
             DialogState::Worktrees(_) => "worktrees",
             DialogState::Git(_) => "git",
             DialogState::Conversations(_) => "conversations",
+            DialogState::Usage(_) => "usage",
         }
     }
 

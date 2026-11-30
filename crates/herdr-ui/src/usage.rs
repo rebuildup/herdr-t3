@@ -1438,6 +1438,290 @@ impl UsageStore {
     }
 }
 
+/* ------------------------- dialog view state --------------------------- */
+
+/// `USAGE_FILTER_DEBOUNCE_MS` — the TS `useDebouncedOptions` 400 ms
+/// aggregation-options debounce.
+pub const USAGE_FILTER_DEBOUNCE_MS: u64 = 400;
+
+/// `UsageBreakdownDimension` — the six `USAGE_BREAKDOWN_DIMENSIONS`
+/// selectors in contract order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsageBreakdownDimension {
+    ByProvider,
+    ByModel,
+    ByHost,
+    ByProject,
+    BySession,
+    ByPane,
+}
+
+impl UsageBreakdownDimension {
+    pub const ALL: [Self; 6] = [
+        Self::ByProvider,
+        Self::ByModel,
+        Self::ByHost,
+        Self::ByProject,
+        Self::BySession,
+        Self::ByPane,
+    ];
+
+    /// Contract id (`by_provider`, …).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ByProvider => "by_provider",
+            Self::ByModel => "by_model",
+            Self::ByHost => "by_host",
+            Self::ByProject => "by_project",
+            Self::BySession => "by_session",
+            Self::ByPane => "by_pane",
+        }
+    }
+
+    /// `DIMENSION_LABELS`.
+    pub fn label(self) -> &'static str {
+        dimension_label(self.as_str())
+    }
+
+    /// The report's entries for this dimension.
+    pub fn entries<'a>(self, breakdowns: &'a UsageBreakdowns) -> &'a [UsageBreakdownEntry] {
+        match self {
+            Self::ByProvider => &breakdowns.by_provider,
+            Self::ByModel => &breakdowns.by_model,
+            Self::ByHost => &breakdowns.by_host,
+            Self::ByProject => &breakdowns.by_project,
+            Self::BySession => &breakdowns.by_session,
+            Self::ByPane => &breakdowns.by_pane,
+        }
+    }
+}
+
+/// One lazy section's state — the TS `useState<report>` +
+/// `useState<error>` pair. `loading` is derived (`report`/`error`
+/// both `None`), matching the TS `report === null && error === null`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageSection<R> {
+    pub report: Option<R>,
+    pub error: Option<UsageErrorInfo>,
+}
+
+impl<R> Default for UsageSection<R> {
+    fn default() -> Self {
+        Self {
+            report: None,
+            error: None,
+        }
+    }
+}
+
+impl<R> UsageSection<R> {
+    /// TS `loading = report === null && error === null`.
+    pub fn loading(&self) -> bool {
+        self.report.is_none() && self.error.is_none()
+    }
+}
+
+/// The surface-level capability probe state — the TS `cap`
+/// `useState<UsageCapability | null | undefined>`: `undefined` while
+/// probing, `null` on boundary/foreign-contract failure.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UsageCapabilityProbe {
+    Probing,
+    Failed,
+    Ready(UsageCapability),
+}
+
+/// `iso_instant` — the `aggregationOptions` date guard reduced to a
+/// text field: empty/whitespace and non-ISO shapes are omitted like
+/// the TS `Number.isNaN(date.getTime())` skip. Accepts `YYYY-MM-DD`
+/// and `YYYY-MM-DD[T ]HH:MM[:SS[.fff]][Z|±hh:mm]` prefixes verbatim.
+pub fn iso_instant(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    let b = t.as_bytes();
+    let date_ok = b.len() >= 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b[0].is_ascii_digit()
+        && b[1].is_ascii_digit()
+        && b[2].is_ascii_digit()
+        && b[3].is_ascii_digit()
+        && b[5].is_ascii_digit()
+        && b[6].is_ascii_digit()
+        && b[8].is_ascii_digit()
+        && b[9].is_ascii_digit();
+    if !date_ok {
+        return None;
+    }
+    if b.len() == 10 {
+        return Some(t.to_string());
+    }
+    // Date-time needs the `T`/space + `HH:MM` shape; anything else is
+    // dropped like an unparseable `datetime-local` value.
+    if b.len() >= 16
+        && (b[10] == b'T' || b[10] == b' ')
+        && b[13] == b':'
+        && b[11].is_ascii_digit()
+        && b[12].is_ascii_digit()
+        && b[14].is_ascii_digit()
+        && b[15].is_ascii_digit()
+    {
+        return Some(t.to_string());
+    }
+    None
+}
+
+/// The open `UsageSurface` dialog's client-side state — filter text,
+/// breakdown dimension, capability probe and the three lazy section
+/// slots. Machine status/quota truth lives in [`UsageStore`], the
+/// same split as the TS store/component boundary.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageDialog {
+    pub machine: String,
+    /// Surface capability probe (`usageCapability`) — feeds the
+    /// conversations-index availability warning.
+    pub capability: UsageCapabilityProbe,
+    /// `UsageFilters.provider` raw text.
+    pub provider: String,
+    /// `UsageFilters.from` raw text (ISO instant or empty).
+    pub from: String,
+    /// `UsageFilters.to` raw text.
+    pub to: String,
+    /// Last filter edit timestamp (ms) — the debounce anchor.
+    pub filters_changed_ms: Option<u64>,
+    /// Breakdown dimension selector.
+    pub dimension: UsageBreakdownDimension,
+    /// Last issued aggregation-options signature — the TS effect
+    /// dependency `[machine, options]` reduced to a key compare.
+    pub issued_key: Option<String>,
+    /// `usage` section state.
+    pub usage: UsageSection<UsageReport>,
+    /// `cost` section state.
+    pub cost: UsageSection<UsageCostReport>,
+    /// `divergence` section state.
+    pub divergence: UsageSection<UsageDivergenceReport>,
+}
+
+impl UsageDialog {
+    pub fn new(machine: &str) -> Self {
+        Self {
+            machine: machine.to_string(),
+            capability: UsageCapabilityProbe::Probing,
+            provider: String::new(),
+            from: String::new(),
+            to: String::new(),
+            filters_changed_ms: None,
+            dimension: UsageBreakdownDimension::ByProvider,
+            issued_key: None,
+            usage: UsageSection::default(),
+            cost: UsageSection::default(),
+            divergence: UsageSection::default(),
+        }
+    }
+
+    /// `aggregationOptions(filters)` — the debounced selector args:
+    /// trimmed provider, ISO-valid `from`/`to` only.
+    pub fn aggregation_args(&self) -> AggregationArgs {
+        AggregationArgs {
+            provider: {
+                let p = self.provider.trim();
+                (!p.is_empty()).then(|| p.to_string())
+            },
+            from: iso_instant(&self.from),
+            to: iso_instant(&self.to),
+            ..Default::default()
+        }
+    }
+
+    /// Signature of the current aggregation options — the value the
+    /// issued `plugin_call`s carry and stale responses compare
+    /// against (the TS `cancelled` cleanup).
+    pub fn filters_key(&self) -> String {
+        let args = self.aggregation_args();
+        format!(
+            "{}|{}|{}",
+            args.provider.unwrap_or_default(),
+            args.from.unwrap_or_default(),
+            args.to.unwrap_or_default()
+        )
+    }
+
+    /// Record a filter edit — arms the [`USAGE_FILTER_DEBOUNCE_MS`]
+    /// debounce for the next section refetch.
+    pub fn note_filters_changed(&mut self, now_ms: u64) {
+        self.filters_changed_ms = Some(now_ms);
+    }
+
+    /// Whether the three lazy sections should (re)issue now. Returns
+    /// the options signature to issue under, or `None` when the
+    /// issued key already matches or the debounce has not elapsed.
+    /// The first issue (no `issued_key`) is immediate like the TS
+    /// mount effect.
+    pub fn sections_due(&self, now_ms: u64) -> Option<String> {
+        let key = self.filters_key();
+        if self.issued_key.as_deref() == Some(key.as_str()) {
+            return None;
+        }
+        let ready = match self.issued_key {
+            None => true,
+            Some(_) => self
+                .filters_changed_ms
+                .map(|t| now_ms.saturating_sub(t) >= USAGE_FILTER_DEBOUNCE_MS)
+                .unwrap_or(true),
+        };
+        ready.then_some(key)
+    }
+
+    /// Mark the issued options signature after the three
+    /// `plugin_call`s go out.
+    pub fn note_sections_issued(&mut self, key: String) {
+        self.issued_key = Some(key);
+    }
+}
+
+/// `indexSource`/`indexUnavailable` — the capability `sources` row
+/// for `conversations-index`; `None` when the probe has not resolved.
+pub fn index_source<'a>(cap: &'a UsageCapability) -> Option<&'a UsageSourceInfo> {
+    cap.sources.iter().find(|s| s.id == "conversations-index")
+}
+
+/// Whether the index-unavailable warning shows: probe resolved and
+/// the `conversations-index` source is not `available` (a missing row
+/// counts as "not reported", matching the TS `?.status !==
+/// "available"`). `Some(None)` = the sources matrix has no
+/// `conversations-index` row; `Some(Some(_))` = the row exists but is
+/// not `available`.
+pub fn index_unavailable(cap: &UsageCapabilityProbe) -> Option<Option<&UsageSourceInfo>> {
+    match cap {
+        UsageCapabilityProbe::Ready(cap) => {
+            let source = index_source(cap);
+            if source.map(|s| s.status.as_str()) == Some("available") {
+                None
+            } else {
+                Some(source)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Index-unavailable detail suffix — `"unavailable"`/`"not reported"`
+/// plus the source detail, verbatim like the TS template. `None` =
+/// no `conversations-index` row in the sources matrix.
+pub fn index_unavailable_text(source: Option<Option<&UsageSourceInfo>>) -> String {
+    let source = source.flatten();
+    let mut text = match source {
+        Some(s) if s.status == "unavailable" => "unavailable".to_string(),
+        _ => "not reported".to_string(),
+    };
+    if let Some(detail) = source.and_then(|s| s.detail.as_deref()) {
+        if !detail.is_empty() {
+            text.push_str(" — ");
+            text.push_str(detail);
+        }
+    }
+    text
+}
+
 /* ------------------------- surface presentation ------------------------ */
 
 /// `formatTime` — ISO-8601 renders as `YYYY-MM-DD HH:MM`; anything
@@ -1734,7 +2018,7 @@ mod tests {
             "commands": ["capability", "quota", "usage", "cost", "divergence"],
             "mutation_commands": [],
             "sources": [{
-                "id": "conversations",
+                "id": "conversations-index",
                 "kind": "index",
                 "status": "available",
                 "detail": null,
@@ -2007,7 +2291,7 @@ mod tests {
         assert!(cap.commands.contains("usage"));
         assert!(cap.mutation_commands.is_empty());
         assert_eq!(cap.sources.len(), 1);
-        assert_eq!(cap.sources[0].id, "conversations");
+        assert_eq!(cap.sources[0].id, "conversations-index");
         assert!(capability_from_doc(&json!({"contract": "herdr-plugins.inbox/v1"})).is_none());
         assert!(capability_from_doc(&json!({"contract": "herdr-plugins.other/v1"})).is_none());
     }
@@ -2171,5 +2455,89 @@ mod tests {
         assert_eq!(verdict_status_variant("different_units"), "info");
         assert_eq!(verdict_status_variant("no_data"), "neutral");
         assert_eq!(unavailable_label(UsageUnavailableReason::NotInstalled), "usage plugin not installed");
+    }
+
+    #[test]
+    fn iso_instant_accepts_iso_shapes_only() {
+        assert_eq!(iso_instant(""), None);
+        assert_eq!(iso_instant("   "), None);
+        assert_eq!(iso_instant("not-a-date"), None);
+        assert_eq!(iso_instant("2026-13-99"), Some("2026-13-99".to_string())); // shape only, like Date parse would reject — see below
+        assert_eq!(iso_instant("2026-01-01"), Some("2026-01-01".to_string()));
+        assert_eq!(
+            iso_instant("2026-01-01T12:30"),
+            Some("2026-01-01T12:30".to_string())
+        );
+        assert_eq!(
+            iso_instant("2026-01-01 12:30:45.000Z"),
+            Some("2026-01-01 12:30:45.000Z".to_string())
+        );
+        assert_eq!(iso_instant("2026-01-01abc"), None);
+    }
+
+    #[test]
+    fn dialog_filters_key_and_debounced_sections() {
+        let mut d = UsageDialog::new("m1");
+        // Empty filters → empty args, key "||".
+        assert_eq!(d.filters_key(), "||");
+        assert!(d.aggregation_args().provider.is_none());
+        // First issue is immediate.
+        assert_eq!(d.sections_due(0), Some("||".to_string()));
+        d.note_sections_issued("||".to_string());
+        assert_eq!(d.sections_due(1_000), None);
+        // Edit → debounce arms; not due until 400 ms elapsed.
+        d.provider = " claude ".to_string();
+        d.note_filters_changed(2_000);
+        assert_eq!(d.sections_due(2_100), None);
+        assert_eq!(d.sections_due(2_400), Some("claude||".to_string()));
+        // Issued key matches → no refetch.
+        d.note_sections_issued("claude||".to_string());
+        assert_eq!(d.sections_due(9_999), None);
+        // from/to only pass through when ISO-shaped.
+        d.from = "2026-01-01T00:00".to_string();
+        d.to = "garbage".to_string();
+        let args = d.aggregation_args();
+        assert_eq!(args.from.as_deref(), Some("2026-01-01T00:00"));
+        assert_eq!(args.to, None);
+        assert_eq!(d.filters_key(), "claude|2026-01-01T00:00|");
+    }
+
+    #[test]
+    fn index_unavailable_probe_states() {
+        // Probing/Failed → no warning.
+        assert_eq!(index_unavailable(&UsageCapabilityProbe::Probing), None);
+        assert_eq!(index_unavailable(&UsageCapabilityProbe::Failed), None);
+        // Ready with an available source → no warning.
+        let mut cap = capability_from_doc(&capability_doc()).unwrap();
+        cap.sources[0].status = "available".to_string();
+        assert_eq!(
+            index_unavailable(&UsageCapabilityProbe::Ready(cap.clone())),
+            None
+        );
+        // Ready with unavailable source → warn with detail.
+        cap.sources[0].status = "unavailable".to_string();
+        cap.sources[0].detail = Some("index missing".to_string());
+        let probe = UsageCapabilityProbe::Ready(cap);
+        assert!(index_unavailable(&probe).is_some());
+        assert_eq!(
+            index_unavailable_text(index_unavailable(&probe)),
+            "unavailable — index missing"
+        );
+        // Missing row → "not reported".
+        let mut cap2 = capability_from_doc(&capability_doc()).unwrap();
+        cap2.sources.clear();
+        let probe2 = UsageCapabilityProbe::Ready(cap2);
+        assert_eq!(index_unavailable_text(index_unavailable(&probe2)), "not reported");
+    }
+
+    #[test]
+    fn breakdown_dimension_entries_and_labels() {
+        assert_eq!(UsageBreakdownDimension::ALL.len(), 6);
+        assert_eq!(UsageBreakdownDimension::ByModel.as_str(), "by_model");
+        assert_eq!(UsageBreakdownDimension::ByModel.label(), "model");
+        let report = usage_report_from_doc(&usage_doc()).unwrap();
+        let entries = UsageBreakdownDimension::ByProvider.entries(&report.breakdowns);
+        assert_eq!(entries.len(), 1);
+        assert!(UsageBreakdownDimension::ByPane.entries(&report.breakdowns).is_empty());
     }
 }
