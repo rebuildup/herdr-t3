@@ -98,6 +98,14 @@ pub struct UiState {
     /// to the UI directly — `rebuildup.inbox` is canonical
     /// (ADR-0011 §8).
     pub agent_organize: serde_json::Map<String, Value>,
+    /// `herdr-t3:context-card:v1` — per-scope open flags
+    /// (`contextCardStore.ts`, issue #390/#808). Only `true` entries
+    /// persist, matching the TS `openByScope` writer.
+    pub context_card_open: serde_json::Map<String, Value>,
+    /// `herdr-t3:details-card:items` — the per-item visibility
+    /// overrides (`detailsCardItems.ts`); only diffs from the
+    /// defaults are stored.
+    pub details_card_items: serde_json::Map<String, Value>,
 }
 
 impl Default for UiState {
@@ -114,6 +122,8 @@ impl Default for UiState {
             right_panel: Value::Object(Map::new()),
             right_panel_width: None,
             agent_organize: serde_json::Map::new(),
+            context_card_open: serde_json::Map::new(),
+            details_card_items: serde_json::Map::new(),
         }
     }
 }
@@ -187,6 +197,20 @@ impl UiState {
                 Value::Object(self.agent_organize.clone()),
             );
         }
+        // The context-card open map and items overrides round-trip
+        // verbatim — both TS writers store whole record maps.
+        if !self.context_card_open.is_empty() {
+            map.insert(
+                crate::context_card::OPEN_STORAGE_KEY.to_string(),
+                Value::Object(self.context_card_open.clone()),
+            );
+        }
+        if !self.details_card_items.is_empty() {
+            map.insert(
+                crate::context_card::ITEMS_STORAGE_KEY.to_string(),
+                Value::Object(self.details_card_items.clone()),
+            );
+        }
         Value::Object(map)
     }
 
@@ -231,6 +255,14 @@ impl UiState {
             right_panel_width: get(crate::right_panel::WIDTH_STORAGE_KEY)
                 .and_then(number_from_storage),
             agent_organize: get(crate::inbox::LEGACY_ORGANIZE_KEY)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default(),
+            context_card_open: get(crate::context_card::OPEN_STORAGE_KEY)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default(),
+            details_card_items: get(crate::context_card::ITEMS_STORAGE_KEY)
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default(),

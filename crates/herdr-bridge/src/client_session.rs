@@ -199,6 +199,11 @@ struct SessionState {
     /// Last subscribe params per pane (cols, rows, takeover) — reused
     /// when the session synthesizes a mode flip.
     params: HashMap<String, (u16, u16, bool)>,
+    /// Window-activity gate (issue #808, the #600 native port): while
+    /// the GUI window is inactive no pane may hold or gain the
+    /// operator role — `operator_intent` is dropped and any held role
+    /// is released. Inverted storage so `Default` stays correct.
+    window_inactive: bool,
 }
 
 fn focused_pane_of(snapshot: &Value) -> Option<String> {
@@ -634,6 +639,12 @@ impl ClientSession {
     pub fn operator_intent(&self, pane_id: &str) {
         let (old, params) = {
             let mut st = self.state.lock().unwrap();
+            // Window-activity gate (#808/#600): a hidden or blurred GUI
+            // window grants nothing — the role is never re-armed
+            // silently, real input intent must arrive while active.
+            if st.window_inactive {
+                return;
+            }
             let old = st.operator.replace(pane_id.to_string());
             let params = st.params.get(pane_id).copied().unwrap_or((80, 24, false));
             (old, params)
@@ -644,6 +655,30 @@ impl ClientSession {
             }
         }
         self.promote(pane_id, params);
+    }
+
+    /// Window-activity transition (#808, the #600 native port of
+    /// `subscribeWindowActivity` + `operatorAfterWindowActivity`):
+    /// losing activity releases the operator role and demotes its
+    /// attach slot back to observe — the resize lock returns to
+    /// layout/herdr control. Regaining activity never restores a role;
+    /// the next real `operator_intent` re-grants it.
+    pub fn set_window_active(&self, active: bool) {
+        let demote = {
+            let mut st = self.state.lock().unwrap();
+            if st.window_inactive == !active {
+                return;
+            }
+            st.window_inactive = !active;
+            if active {
+                None
+            } else {
+                st.operator.take()
+            }
+        };
+        if let Some(pane) = demote {
+            self.demote(&pane);
+        }
     }
 
     /// Snapshot-driven focus tracking: every delivered snapshot feeds
@@ -1012,6 +1047,25 @@ impl SessionHub {
             .cloned();
         if let Some(session) = session {
             session.operator_intent(pane_id);
+        }
+    }
+
+    /// Window-activity gate for every session (#808): the GUI window
+    /// is app-global, so one transition fans out to all machines —
+    /// losing activity releases each session's operator role, regaining
+    /// it only re-arms `operator_intent`.
+    pub fn set_window_active(&self, active: bool) {
+        let sessions: Vec<Arc<ClientSession>> = self
+            .ctx
+            .inner
+            .lock()
+            .unwrap()
+            .sessions
+            .values()
+            .cloned()
+            .collect();
+        for session in sessions {
+            session.set_window_active(active);
         }
     }
 
