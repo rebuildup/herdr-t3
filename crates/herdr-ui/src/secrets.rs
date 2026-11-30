@@ -770,6 +770,25 @@ pub struct SecretsPendingCopy {
     pub confirm: &'static str,
 }
 
+/// `badOutput(what)` — the TS parse-miss error text; the view layer
+/// classifies it as `plugin_bad_output` (→ `incompatible`).
+pub fn bad_output(what: &str) -> String {
+    format!("secrets plugin returned an unrecognized {what} document")
+}
+
+/// One navigable text field of the mutations section, in render
+/// order — the TS conditional inputs: the inject row renders first,
+/// then the run row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretsField {
+    InjectWorkspace,
+    InjectTargetPane,
+    InjectCwd,
+    InjectLabel,
+    RunCommand,
+    RunArgs,
+}
+
 /// `SecretsDialog` — the modal view state mirroring the TS surface's
 /// `useState` slots: binding selection, the resolve preview, the
 /// reachability probe, the mutation form, the pending confirm and
@@ -894,6 +913,67 @@ impl SecretsDialog {
         }
     }
 
+    /// The visible mutation text fields in render order — mirrors
+    /// the TS `MutationsSection` conditionals: the whole section
+    /// needs a selected binding and at least one offered mutation;
+    /// the workspace id renders only for tab/pane, the target pane
+    /// only for pane, and each row only when its mutation is
+    /// supported. `cap` is the store's capability document (`None`
+    /// while unresolved → no fields, like the TS `supported !==
+    /// true` early-returns).
+    pub fn field_specs(&self, cap: Option<&SecretsCapability>) -> Vec<SecretsField> {
+        let mut fields = Vec::new();
+        let Some(cap) = cap else {
+            return fields;
+        };
+        // The TS gates the section on `names.length === 0` — the
+        // selected BINDINGS (capability ∩ selection), not the raw
+        // selection set.
+        if self.selected_bindings(cap).is_empty() {
+            return fields;
+        }
+        let lookup = Some(Some(cap));
+        if supports_mutation(lookup, "inject") == Some(true) {
+            if self.inject_surface != "workspace" {
+                fields.push(SecretsField::InjectWorkspace);
+            }
+            if self.inject_surface == "pane" {
+                fields.push(SecretsField::InjectTargetPane);
+            }
+            fields.push(SecretsField::InjectCwd);
+            fields.push(SecretsField::InjectLabel);
+        }
+        if supports_mutation(lookup, "run") == Some(true) {
+            fields.push(SecretsField::RunCommand);
+            fields.push(SecretsField::RunArgs);
+        }
+        fields
+    }
+
+    /// `field_specs` field → its current text.
+    pub fn field_text(&self, field: SecretsField) -> &str {
+        match field {
+            SecretsField::InjectWorkspace => &self.inject_workspace,
+            SecretsField::InjectTargetPane => &self.inject_target_pane,
+            SecretsField::InjectCwd => &self.inject_cwd,
+            SecretsField::InjectLabel => &self.inject_label,
+            SecretsField::RunCommand => &self.run_command,
+            SecretsField::RunArgs => &self.run_args,
+        }
+    }
+
+    /// `field_specs` field → mutable slot for edits.
+    pub fn field_slot(&mut self, field: SecretsField) -> &mut String {
+        match field {
+            SecretsField::InjectWorkspace => &mut self.inject_workspace,
+            SecretsField::InjectTargetPane => &mut self.inject_target_pane,
+            SecretsField::InjectCwd => &mut self.inject_cwd,
+            SecretsField::InjectLabel => &mut self.inject_label,
+            SecretsField::RunCommand => &mut self.run_command,
+            SecretsField::RunArgs => &mut self.run_args,
+        }
+    }
+
     /// `pendingCopy` — the confirm dialog copy for the pending
     /// mutation; `names`/`env_names` are the current selection.
     pub fn pending_copy(
@@ -924,35 +1004,6 @@ impl SecretsDialog {
             }),
         }
     }
-}
-
-/// The dialog's editable text fields, in slot order — mirrors the
-/// `dialog_field_count`/`dialog_field_text` plumbing.
-pub const SECRETS_FIELD_COUNT: usize = 6;
-
-pub fn secrets_field_text(dialog: &SecretsDialog, index: usize) -> Option<&str> {
-    Some(match index {
-        0 => dialog.run_command.as_str(),
-        1 => dialog.run_args.as_str(),
-        2 => dialog.inject_workspace.as_str(),
-        3 => dialog.inject_target_pane.as_str(),
-        4 => dialog.inject_cwd.as_str(),
-        5 => dialog.inject_label.as_str(),
-        _ => return None,
-    })
-}
-
-pub fn secrets_set_field_text(dialog: &mut SecretsDialog, index: usize, text: &str) {
-    let slot = match index {
-        0 => &mut dialog.run_command,
-        1 => &mut dialog.run_args,
-        2 => &mut dialog.inject_workspace,
-        3 => &mut dialog.inject_target_pane,
-        4 => &mut dialog.inject_cwd,
-        5 => &mut dialog.inject_label,
-        _ => return,
-    };
-    *slot = text.to_string();
 }
 
 #[cfg(test)]
@@ -1478,19 +1529,51 @@ mod tests {
     }
 
     #[test]
-    fn field_slots_round_trip() {
+    fn field_specs_follow_the_ts_conditionals() {
+        let cap = secrets_capability_from_doc(&capability_doc()).unwrap();
         let mut dialog = SecretsDialog::new("m1");
-        assert_eq!(SECRETS_FIELD_COUNT, 6);
-        for i in 0..SECRETS_FIELD_COUNT {
-            assert_eq!(secrets_field_text(&dialog, i), Some(""));
-        }
-        secrets_set_field_text(&mut dialog, 0, "infisical run -- printenv");
-        secrets_set_field_text(&mut dialog, 4, "/repo");
+        // No selection → no fields (the TS hint branch).
+        assert!(dialog.field_specs(Some(&cap)).is_empty());
+        dialog.toggle_binding("deepseek");
+        // workspace surface + both mutations → cwd, label, command, args.
         assert_eq!(
-            secrets_field_text(&dialog, 0),
-            Some("infisical run -- printenv")
+            dialog.field_specs(Some(&cap)),
+            vec![
+                SecretsField::InjectCwd,
+                SecretsField::InjectLabel,
+                SecretsField::RunCommand,
+                SecretsField::RunArgs,
+            ]
         );
-        assert_eq!(secrets_field_text(&dialog, 4), Some("/repo"));
-        assert_eq!(secrets_field_text(&dialog, 99), None);
+        // pane surface adds workspace + target pane before cwd.
+        dialog.inject_surface = "pane".to_string();
+        assert_eq!(
+            dialog.field_specs(Some(&cap)),
+            vec![
+                SecretsField::InjectWorkspace,
+                SecretsField::InjectTargetPane,
+                SecretsField::InjectCwd,
+                SecretsField::InjectLabel,
+                SecretsField::RunCommand,
+                SecretsField::RunArgs,
+            ]
+        );
+        // tab surface drops the target pane.
+        dialog.inject_surface = "tab".to_string();
+        assert_eq!(
+            dialog.field_specs(Some(&cap)),
+            vec![
+                SecretsField::InjectWorkspace,
+                SecretsField::InjectCwd,
+                SecretsField::InjectLabel,
+                SecretsField::RunCommand,
+                SecretsField::RunArgs,
+            ]
+        );
+        // capability unresolved → no fields.
+        assert!(dialog.field_specs(None).is_empty());
+        // field text/slot round-trip.
+        dialog.field_slot(SecretsField::RunCommand).push_str("env");
+        assert_eq!(dialog.field_text(SecretsField::RunCommand), "env");
     }
 }

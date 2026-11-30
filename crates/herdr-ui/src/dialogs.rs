@@ -25,6 +25,7 @@ use crate::automations::AutomationsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
 use crate::mcp::McpDialog;
+use crate::secrets::SecretsDialog;
 use crate::textgen::TextgenDialog;
 use crate::usage::UsageDialog;
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
@@ -973,6 +974,10 @@ pub enum DialogState {
     /// `rebuildup.automations` plugin surface; machine
     /// status/task truth lives in the view's `AutomationsStore`.
     Automations(AutomationsDialog),
+    /// `SecretsSurface` as a modal (issue #716) — the
+    /// `rebuildup.secrets` plugin surface; machine
+    /// status/capability truth lives in the view's `SecretsStore`.
+    Secrets(SecretsDialog),
 }
 
 impl DialogState {
@@ -995,6 +1000,7 @@ impl DialogState {
             DialogState::Textgen(_) => "textgen",
             DialogState::Mcp(_) => "mcp",
             DialogState::Automations(_) => "automations",
+            DialogState::Secrets(_) => "secrets",
         }
     }
 

@@ -220,6 +220,9 @@ pub enum PaletteCommand {
     /// `AutomationsSurface` — the `panel-automations` surface rendered
     /// as a dialog (issue #716).
     OpenAutomations,
+    /// `SecretsSurface` — the `panel-secrets` surface rendered as a
+    /// dialog (issue #716).
+    OpenSecrets,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -757,6 +760,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "automations scheduled tasks runs reconcile plugin",
             PaletteCommand::OpenAutomations,
+        ));
+        // `panel-secrets` — same machine scope as conversations.
+        list.push(action(
+            "panel-secrets",
+            "Secrets",
+            PaletteGroup::Actions,
+            "secrets bindings resolve inject run infisical provider plugin",
+            PaletteCommand::OpenSecrets,
         ));
     }
 
