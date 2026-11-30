@@ -51,6 +51,9 @@ export interface UiState {
    *  workspace currently rendered — the observable truth for split/
    *  close mutations. */
   pane_count: number;
+  /** Pane zoom state (issue #810): the effective workspace's active-tab
+   *  layout zoom flag from the snapshot. */
+  pane_zoomed: boolean;
 }
 
 type ScrollProbe = () => number | null;
@@ -184,6 +187,12 @@ export async function observeUi(): Promise<UiState> {
     '[data-slot="tab-item"] input',
   );
   const paneCount = document.querySelectorAll("[data-ui-terminal]").length;
+  const layout =
+    (snap?.layouts ?? []).find(
+      (l) => l.workspace_id === panelWorkspaceId && l.tab_id === snap?.focused_tab_id,
+    ) ??
+    (snap?.layouts ?? []).find((l) => l.workspace_id === panelWorkspaceId);
+  const paneZoomed = layout?.zoomed ?? false;
   return {
     route:
       route.name === "workspace"
@@ -211,6 +220,7 @@ export async function observeUi(): Promise<UiState> {
     tab_renaming: tabRenameInput !== null,
     tab_rename_draft: tabRenameInput ? tabRenameInput.value : null,
     pane_count: paneCount,
+    pane_zoomed: paneZoomed,
   };
 }
 
