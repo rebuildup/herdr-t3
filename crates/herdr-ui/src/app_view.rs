@@ -188,6 +188,15 @@ pub struct AppView {
     data: DataSource,
     model: ShellModel,
     sidebar_open: bool,
+    /// Mobile sheet state (`openMobile` in `components/ui/sidebar.tsx`,
+    /// issue #864): independent of the persisted desktop `open` flag and
+    /// never written to storage. Only meaningful while the viewport is
+    /// under `SIDEBAR_MOBILE_MAX_WIDTH`.
+    sidebar_open_mobile: bool,
+    /// Last-rendered narrow-viewport flag — lets handlers without a
+    /// `Window` (e.g. `select_workspace`) resolve the mobile/desktop
+    /// sidebar split like `isMobileViewport()` does in the TS store.
+    viewport_mobile: bool,
     selected_machine: String,
     selected_workspace: Option<String>,
     /// The machine last declared to the bridge via `machine_select`
@@ -1161,6 +1170,8 @@ impl AppView {
             data,
             model: ShellModel::default(),
             sidebar_open: true,
+            sidebar_open_mobile: false,
+            viewport_mobile: false,
             selected_machine: "local".to_string(),
             selected_workspace: None,
             declared_machine: None,
@@ -1588,6 +1599,8 @@ impl AppView {
         Ok(match assert {
             "state.selected_workspace" => serde_json::json!(model.selected_workspace),
             "state.sidebar_open" => serde_json::json!(self.sidebar_open),
+            "state.sidebar_open_mobile" => serde_json::json!(self.sidebar_open_mobile),
+            "state.sidebar_mobile" => serde_json::json!(sidebar_is_mobile(window)),
             "state.appearance_mode" => serde_json::json!(self.appearance.as_storage()),
             "state.settings_open" => serde_json::json!(self.settings_open),
             "state.settings_section" => {
@@ -1666,9 +1679,11 @@ impl AppView {
                 Ok(serde_json::json!({ "appearance": mode.as_storage() }))
             }
             "sidebar.toggle" => {
-                self.sidebar_open = !self.sidebar_open;
-                cx.notify();
-                Ok(serde_json::json!({ "sidebar_open": self.sidebar_open }))
+                self.toggle_sidebar(window, cx);
+                Ok(serde_json::json!({
+                    "sidebar_open": self.sidebar_open,
+                    "sidebar_open_mobile": self.sidebar_open_mobile,
+                }))
             }
             "palette.toggle" => {
                 self.toggle_palette(window, cx);
@@ -4191,8 +4206,13 @@ impl AppView {
         // The context card's open state is per-scope
         // (`contextCardStore.ts`) — a switch only changes which
         // scope's flag the card reads; nothing is cleared.
-        self.sidebar_open = true;
-        self.persist_save();
+        // Desktop-only reveal: on mobile the sheet state is a separate
+        // `openMobile` flag the TS `selectWorkspace` never touches
+        // (issue #864), so the persisted flag must not flip either.
+        if !self.viewport_mobile {
+            self.sidebar_open = true;
+            self.persist_save();
+        }
         if let DataSource::Live(bridge) = &self.data {
             bridge.select_workspace(&machine, &workspace_id, &prev_machine);
         }
@@ -4694,6 +4714,24 @@ impl AppView {
             let open = !self.context_card_is_open(&scope);
             self.set_context_card_open(&scope, open);
         }
+    }
+
+    /// Test hooks — the desktop `open` flag and the mobile `openMobile`
+    /// sheet flag (issue #864); mobile toggles must never move the
+    /// persisted desktop flag.
+    pub fn sidebar_open_for_test(&self) -> bool {
+        self.sidebar_open
+    }
+
+    pub fn sidebar_open_mobile_for_test(&self) -> bool {
+        self.sidebar_open_mobile
+    }
+
+    /// Test hook — whether the sidebar is docked in the layout right
+    /// now (`open` && !mobile). `debug_bounds` entries linger after
+    /// unmount, so narrow-viewport assertions read this instead.
+    pub fn sidebar_docked_for_test(&self) -> bool {
+        !self.viewport_mobile && self.sidebar_open
     }
 
     /// Test hook — the current scope's persisted open flag. Rendered
@@ -6966,8 +7004,7 @@ impl AppView {
             .unwrap_or_else(|| self.selected_machine.clone());
         match &action.command {
             PaletteCommand::ToggleSidebar => {
-                self.sidebar_open = !self.sidebar_open;
-                self.persist_save();
+                self.toggle_sidebar(window, cx);
             }
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
@@ -7947,6 +7984,15 @@ impl AppView {
                 }
             }
         }
+        // The mobile sidebar sheet is dialog-like — Escape dismisses it
+        // like the Base UI Sheet's own close path (issue #864). This
+        // sits after the modal guard, so an open dialog/palette owns
+        // Escape first.
+        if ks.key == "escape" && self.sidebar_open_mobile && sidebar_is_mobile(window) {
+            self.sidebar_open_mobile = false;
+            cx.notify();
+            return;
+        }
         if shortcuts::palette_chord(&ks.key, &mods) {
             self.toggle_palette(window, cx);
             return;
@@ -7962,9 +8008,7 @@ impl AppView {
         // macOS in practice; the palette hint is macOS-gated the same
         // way (`isMacPlatform()`).
         if shortcuts::is_mac() && shortcuts::matches(&shortcuts::SHORTCUT_SIDEBAR, &ks.key, &mods) {
-            self.sidebar_open = !self.sidebar_open;
-            self.persist_save();
-            cx.notify();
+            self.toggle_sidebar(window, cx);
             return;
         }
         // Pane find (issue #750): Cmd+F / Ctrl+Shift+F — the TS
@@ -22168,6 +22212,25 @@ fn clamp_sidebar_width(width: f32, window: &Window) -> f32 {
     width.clamp(SIDEBAR_MIN_WIDTH, max)
 }
 
+/// `SIDEBAR_MOBILE_QUERY` (`max-width: 767px`) — under this width the
+/// TS sidebar leaves the dock and lives in the `ui/sheet` overlay
+/// (issue #864).
+const SIDEBAR_MOBILE_MAX_WIDTH: f32 = 767.0;
+/// `SIDEBAR_WIDTH_MOBILE` — `min(288px, 85vw)` sheet width.
+const SIDEBAR_SHEET_MAX_WIDTH: f32 = 288.0;
+const SIDEBAR_SHEET_VW_FRACTION: f32 = 0.85;
+
+/// `useMediaQuery(SIDEBAR_MOBILE_QUERY)` — the TS resolves mobile
+/// from the live viewport on every call site.
+fn sidebar_is_mobile(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) <= SIDEBAR_MOBILE_MAX_WIDTH
+}
+
+fn sidebar_sheet_width(window: &Window) -> f32 {
+    (f32::from(window.viewport_size().width) * SIDEBAR_SHEET_VW_FRACTION)
+        .min(SIDEBAR_SHEET_MAX_WIDTH)
+}
+
 /// Shared `on_drag` ghost constructor (issue #749): the chip renders
 /// in the effective palette (appearance override included). Drag-start
 /// bookkeeping — session anchors, hover resets — already ran in the
@@ -22652,6 +22715,12 @@ impl Render for AppView {
         // Sidebar FLIP diff (issue #807) — runs before `model` is
         // borrowed so the &mut self pass can read `self.model` itself.
         self.sync_sidebar_flip();
+        // `isMobile`/`resolveSidebarState` (issue #864): under
+        // `SIDEBAR_MOBILE_MAX_WIDTH` the sidebar leaves the dock for
+        // the `openMobile` sheet; the persisted `sidebar_open` flag
+        // only drives the desktop layout.
+        self.viewport_mobile = sidebar_is_mobile(window);
+        let mobile = self.viewport_mobile;
         let model = &self.model;
         let multi_machine = model.sidebar.len() > 1;
 
@@ -22669,8 +22738,8 @@ impl Render for AppView {
                 view.handle_shell_key(event, window, cx);
             }));
 
-        if self.sidebar_open {
-            root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx));
+        if !mobile && self.sidebar_open {
+            root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx, false));
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
         root = root.child(self.render_main(&p, model, window, cx));
@@ -22691,6 +22760,12 @@ impl Render for AppView {
             if let Some(card) = self.render_hover_card(&p, window) {
                 root = root.child(card);
             }
+        }
+        // Mobile sidebar sheet (`ui/sheet` port, issue #864): z-46 —
+        // above the shell and context card, below toasts (z-100) and
+        // the dialog band (z-50+).
+        if mobile && self.sidebar_open_mobile {
+            root = root.child(self.render_sidebar_sheet(&p, model, multi_machine, window, cx));
         }
         // Notice toasts (issue #752) — above the shell, below the
         // modal overlays (palette/settings/goto/dialog own the top
@@ -22934,6 +23009,10 @@ impl AppView {
         }
     }
 
+    /// `mobile` selects the `ui/sheet` presentation (issue #864): the
+    /// width becomes `SIDEBAR_WIDTH_MOBILE` (`min(288px, 85vw)`) instead
+    /// of the stored dock width, and `SidebarMenuButton` rows grow to
+    /// the ≥44px mobile touch target.
     fn render_sidebar(
         &self,
         p: &Palette,
@@ -22941,12 +23020,18 @@ impl AppView {
         multi_machine: bool,
         window: &Window,
         cx: &mut Context<Self>,
+        mobile: bool,
     ) -> impl IntoElement {
         let mut sidebar = div()
             // `clampSidebarWidth` parity — the stored width is
             // floor-clamped at load and re-clamped here against the
-            // live viewport (`maxWidth = viewport - 40rem`).
-            .w(px(clamp_sidebar_width(self.sidebar_width, window)))
+            // live viewport (`maxWidth = viewport - 40rem`). The sheet
+            // overrides `--sidebar-width` with `SIDEBAR_WIDTH_MOBILE`.
+            .w(px(if mobile {
+                sidebar_sheet_width(window)
+            } else {
+                clamp_sidebar_width(self.sidebar_width, window)
+            }))
             .h_full()
             .flex()
             .flex_col()
@@ -22977,7 +23062,7 @@ impl AppView {
         // workspace icon button, then the hairline separating it from
         // the scrolled list (the issue #204 review separator).
         let searching = !self.sidebar_query.trim().is_empty();
-        sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
+        sidebar = sidebar.child(self.render_sidebar_search(p, window, cx, mobile));
         sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
 
         // Agents shelf placement (issues #211/#418 + #805): at `md`
@@ -23134,7 +23219,9 @@ impl AppView {
                     .id("sidebar.footer.attention")
                     .debug_selector(|| "sidebar.footer.attention".to_string())
                     .relative()
-                    .size(px(28.0))
+                    // ≥44px touch target inside the mobile sheet
+                    // (`size-11` on `SidebarMenuButton`, issue #864).
+                    .size(px(if mobile { 44.0 } else { 28.0 }))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -23177,7 +23264,11 @@ impl AppView {
         util = util.child(
             Button::new("sidebar.footer.settings", "⚙")
                 .variant(ButtonVariant::GhostMuted)
-                .size(ButtonSize::IconXs)
+                .size(if mobile {
+                    ButtonSize::IconXl
+                } else {
+                    ButtonSize::IconXs
+                })
                 .selector("nav.settings".to_string())
                 .on_click(cx.listener(|view, _ev, window, cx| {
                     view.release_sidebar_search(window);
@@ -23212,6 +23303,104 @@ impl AppView {
             );
         }
         sidebar.child(footer)
+    }
+
+    /// Mobile sidebar sheet — the `ui/sheet.tsx` `SheetPopup side="left"`
+    /// port (issue #864): a full-window scrim (`bg-black/50` → the
+    /// `overlay_scrim` token) that closes on press, and a left-anchored
+    /// panel `min(288px, 85vw)` wide with the sheet close button
+    /// (`SheetPrimitive.Close`, `end-2 top-2`, ghost X).
+    fn render_sidebar_sheet(
+        &self,
+        p: &Palette,
+        model: &ShellModel,
+        multi_machine: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let backdrop = div()
+            .id("sidebar.sheet.backdrop")
+            .debug_selector(|| "sidebar.sheet.backdrop".to_string())
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(p.overlay_scrim)
+            // Modal-equivalent mouse block — the sheet is a dialog, so
+            // the shell beneath is unreachable while it is open.
+            .occlude()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _ev, _win, cx| {
+                    view.sidebar_open_mobile = false;
+                    cx.notify();
+                }),
+            );
+        let panel = div()
+            .id("sidebar.sheet")
+            .debug_selector(|| "sidebar.sheet".to_string())
+            .absolute()
+            .top_0()
+            .left_0()
+            .bottom_0()
+            .w(px(sidebar_sheet_width(window)))
+            // `SheetPopup`'s `shadow-lg/5` — the same treatment the
+            // narrow right panel sheet already takes.
+            .shadow_lg()
+            // The panel's own hitbox keeps presses on its padding from
+            // reaching the backdrop close path.
+            .occlude()
+            .child(
+                div()
+                    .relative()
+                    .size_full()
+                    .child(self.render_sidebar(p, model, multi_machine, window, cx, true))
+                    .child(
+                        div()
+                            .id("sidebar.sheet.close")
+                            .debug_selector(|| "sidebar.sheet.close".to_string())
+                            .absolute()
+                            .top(px(8.0))
+                            .right(px(8.0))
+                            .size(px(36.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(8.0))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(p.accent))
+                            .child(crate::icons::svg_icon(
+                                crate::icons::UiIcon::X,
+                                p.foreground,
+                                16.0,
+                            ))
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.sidebar_open_mobile = false;
+                                cx.notify();
+                            })),
+                    ),
+            );
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(backdrop)
+            .child(panel)
+            .into_any_element()
+    }
+
+    /// `createSidebarOpenStore.toggle` — mobile flips the unpersisted
+    /// `openMobile` sheet state; desktop flips the persisted `open`
+    /// flag (issue #864).
+    fn toggle_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if sidebar_is_mobile(window) {
+            self.sidebar_open_mobile = !self.sidebar_open_mobile;
+        } else {
+            self.sidebar_open = !self.sidebar_open;
+            self.persist_save();
+        }
+        cx.notify();
     }
 
     /// The draggable rail between sidebar and content — the
@@ -23485,6 +23674,7 @@ impl AppView {
         p: &Palette,
         window: &Window,
         cx: &mut Context<Self>,
+        mobile: bool,
     ) -> impl IntoElement {
         let searching = !self.sidebar_query.trim().is_empty();
         let focused = self.sidebar_search_focus.is_focused(window);
@@ -23565,10 +23755,17 @@ impl AppView {
             .child(field)
             // New workspace icon button — `SidebarHeaderIconButton`
             // parity: icon-xs ghost, targets the first online machine.
+            // Inside the mobile sheet the TS bumps every
+            // `SidebarMenuButton` to the ≥44px touch target (issue
+            // #864) — `IconXl` is the 44px ui-kit size.
             .child(
                 Button::new("sidebar.new-workspace", "✎")
                     .variant(ButtonVariant::GhostMuted)
-                    .size(ButtonSize::IconXs)
+                    .size(if mobile {
+                        ButtonSize::IconXl
+                    } else {
+                        ButtonSize::IconXs
+                    })
                     .selector("sidebar.new-workspace".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
                         view.release_sidebar_search(window);
@@ -24683,18 +24880,23 @@ impl AppView {
             .items_center()
             .gap(px(8.0))
             .px(px(12.0));
+        // `resolveSidebarState` — the glyph tracks the *effective*
+        // visibility: `openMobile` on mobile, `open` on desktop.
+        let sidebar_visible = if sidebar_is_mobile(window) {
+            self.sidebar_open_mobile
+        } else {
+            self.sidebar_open
+        };
         topbar = topbar.child(
             Button::new(
                 "nav.sidebar-toggle",
-                if self.sidebar_open { "«" } else { "»" },
+                if sidebar_visible { "«" } else { "»" },
             )
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::IconSm)
             .selector("nav.sidebar-toggle")
-            .on_click(cx.listener(|view, _ev, _win, cx| {
-                view.sidebar_open = !view.sidebar_open;
-                view.persist_save();
-                cx.notify();
+            .on_click(cx.listener(|view, _ev, window, cx| {
+                view.toggle_sidebar(window, cx);
             }))
             .render(p, false, false),
         );
@@ -26452,8 +26654,10 @@ impl AppView {
             .or_else(|| surfaces.first().map(|s| s.id()));
 
         // `panelMaxWidth`: min(70% window, row width - 360), floor 360.
+        // The mobile sidebar sheet overlays the canvas (issue #864) —
+        // it never consumes row width.
         let vw = f32::from(window.viewport_size().width);
-        let sidebar_w = if self.sidebar_open {
+        let sidebar_w = if !sidebar_is_mobile(window) && self.sidebar_open {
             clamp_sidebar_width(self.sidebar_width, window)
         } else {
             0.0
@@ -26710,7 +26914,9 @@ impl AppView {
                                 - f32::from(session.start_x);
                             // Panel on the right: dragging left grows.
                             let vw = f32::from(window.viewport_size().width);
-                            let sidebar_w = if view.sidebar_open {
+                            let sidebar_w = if !sidebar_is_mobile(window)
+                                && view.sidebar_open
+                            {
                                 clamp_sidebar_width(view.sidebar_width, window)
                             } else {
                                 0.0
