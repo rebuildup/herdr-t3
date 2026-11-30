@@ -105,6 +105,9 @@ export function TabStrip({
           const dropHere = tabDrop?.index === tabIndex ? tabDrop.side : null;
           const tabButton = (
             <div
+              data-slot="tab-item"
+              data-tab-id={t.tab_id}
+              data-active={selected ? "true" : "false"}
               draggable={renamingTabId !== t.tab_id}
               onDragStart={(e) => {
                 setTabDragId(t.tab_id);
