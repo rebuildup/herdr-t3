@@ -1090,6 +1090,83 @@ describe("localPluginHost exec bounds (issue #537)", () => {
   }, 30_000);
 });
 
+describe("PluginService read-command cache (issue #424)", () => {
+  /** Count contract-command execs (`bun run src/cli.ts <cmd>`). */
+  function cliCalls(host: ReturnType<typeof inboxHost>, command: string): number {
+    return host.calls.filter(
+      (argv) => argv[2] === "src/cli.ts" && argv[3] === command,
+    ).length;
+  }
+
+  test("a contract read is served from cache within the TTL", async () => {
+    const host = inboxHost([
+      { match: (a) => a[3] === "list", outcome: ok({ items: [1, 2, 3] }) },
+    ]);
+    const svc = serviceFor(host);
+    const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(doc).toEqual({ items: [1, 2, 3] });
+    expect(cliCalls(host, "list")).toBe(1);
+    const again = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(again).toEqual(doc);
+    expect(cliCalls(host, "list")).toBe(1);
+  });
+
+  test("a completed mutation purges the plugin's cached reads", async () => {
+    const host = inboxHost([
+      { match: (a) => a[3] === "list", outcome: ok({ items: [] }) },
+      { match: (a) => a[3] === "settle", outcome: ok({ settled: true }) },
+    ]);
+    const svc = serviceFor(host);
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(cliCalls(host, "list")).toBe(1);
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "settle", args: ["1"] });
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(cliCalls(host, "list")).toBe(2);
+  });
+
+  test("stdin payloads and plugins without mutation_commands never cache", async () => {
+    const host = inboxHost([
+      { match: (a) => a[3] === "list", outcome: ok({ items: [] }) },
+    ]);
+    const svc = serviceFor(host);
+    const req = { plugin: "rebuildup.inbox", command: "list", stdin: "payload" };
+    await svc.call("m", req);
+    await svc.call("m", req);
+    expect(cliCalls(host, "list")).toBe(2);
+  });
+
+  test("read-cache failures are never stored", async () => {
+    const liveCalls: string[][] = [];
+    let n = 0;
+    const live: PluginHost = {
+      async exec(argv) {
+        liveCalls.push([...argv]);
+        if (argv[0] === "herdr") return ok(PLUGIN_LIST);
+        if (argv[3] === "capability") {
+          return ok({ ...CAPABILITY, mutation_commands: [] });
+        }
+        n += 1;
+        if (n === 1) {
+          return { code: 1, stdout: "", stderr: '{"ok":false,"error":{"kind":"boom"}}', timedOut: false };
+        }
+        return ok({ items: ["fresh"] });
+      },
+    };
+    const svc = serviceFor(live);
+    await expect(
+      svc.call("m", { plugin: "rebuildup.inbox", command: "list" }),
+    ).rejects.toMatchObject({ code: "boom" });
+    const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(doc).toEqual({ items: ["fresh"] });
+    const listExecs = () =>
+      liveCalls.filter((a) => a[2] === "src/cli.ts" && a[3] === "list").length;
+    expect(listExecs()).toBe(2);
+    await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
+    expect(listExecs()).toBe(2);
+  });
+});
+
 describe("PluginService exec concurrency bound (issue #538)", () => {
   const TWO_COMMANDS = {
     contract: "herdr-plugins.inbox/v1",
