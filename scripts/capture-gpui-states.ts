@@ -414,6 +414,19 @@ function states(ws: string[]): StateDef[] {
         { observe: "state.viewport" },
       ],
     },
+    {
+      // Shared-surface pair for the Electron leg: GPUI renders the
+      // honest #806 placeholder body ("opens as a dialog…") inside
+      // the real docked container; Electron renders the live Usage
+      // surface. Container chrome pairs; the body delta is the
+      // recorded #716 boundary, not a defect.
+      name: "right-panel-usage",
+      file: "28-right-panel-usage",
+      steps: [
+        { act: "panel.open", params: { surface: "usage" } },
+        { observe: "state.panel_open" },
+      ],
+    },
   ];
 }
 

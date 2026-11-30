@@ -1,15 +1,15 @@
 {
- "generated_at": "2026-11-30T17:38:43.837Z",
+ "generated_at": "2026-11-30T18:03:51.534Z",
  "session": "ht3gpui",
  "socket": "/Users/rebui/.config/herdr/sessions/ht3gpui/herdr.sock",
  "fixture": {
   "workspaces": [
-   "wW",
-   "wX"
+   "wY",
+   "wZ"
   ],
   "panes": [
-   "wW:p1",
-   "wX:p1"
+   "wY:p1",
+   "wZ:p1"
   ]
  },
  "settle_ms": 1200,
@@ -30,7 +30,7 @@
     "id": 2,
     "ok": true,
     "value": {
-     "selected": "wX"
+     "selected": "wZ"
     }
    }
   },
@@ -40,7 +40,7 @@
    "reply": {
     "id": 3,
     "ok": true,
-    "value": "wX"
+    "value": "wZ"
    }
   },
   {
@@ -50,7 +50,7 @@
     "id": 4,
     "ok": true,
     "value": {
-     "selected": "wW"
+     "selected": "wY"
     }
    }
   },
@@ -60,7 +60,7 @@
    "reply": {
     "id": 5,
     "ok": true,
-    "value": "wW"
+    "value": "wY"
    }
   },
   {
@@ -261,7 +261,7 @@
     "id": 25,
     "ok": true,
     "value": {
-     "zoom": "wW:p2"
+     "zoom": "wY:p2"
     }
    }
   },
@@ -281,7 +281,7 @@
     "id": 27,
     "ok": true,
     "value": {
-     "zoom": "wW:p2"
+     "zoom": "wY:p2"
     }
    }
   },
@@ -555,6 +555,26 @@
      "width": 1440,
      "height": 900
     }
+   }
+  },
+  {
+   "state": "right-panel-usage",
+   "act": "panel.open",
+   "reply": {
+    "id": 54,
+    "ok": true,
+    "value": {
+     "panel": "usage"
+    }
+   }
+  },
+  {
+   "state": "right-panel-usage",
+   "observe": "state.panel_open",
+   "reply": {
+    "id": 55,
+    "ok": true,
+    "value": true
    }
   }
  ]
