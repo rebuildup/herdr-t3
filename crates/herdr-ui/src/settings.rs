@@ -260,6 +260,21 @@ impl SettingsSection {
             SettingsSection::About => "About",
         }
     }
+
+    /// Nav-row icon — the `SECTIONS[].icon` lucide glyph upstream
+    /// (issue #862): Settings2 / Palette / Server / Terminal / Wrench /
+    /// Info.
+    pub fn icon(self) -> crate::icons::UiIcon {
+        use crate::icons::UiIcon;
+        match self {
+            SettingsSection::General => UiIcon::Settings2,
+            SettingsSection::Appearance => UiIcon::Palette,
+            SettingsSection::Connections => UiIcon::Server,
+            SettingsSection::Terminal => UiIcon::Terminal,
+            SettingsSection::Diagnostics => UiIcon::Wrench,
+            SettingsSection::About => UiIcon::Info,
+        }
+    }
 }
 
 /* ------------------------- settings search (#753) ---------------------- */
