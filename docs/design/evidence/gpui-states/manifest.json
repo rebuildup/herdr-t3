@@ -1,0 +1,561 @@
+{
+ "generated_at": "2026-11-30T17:38:43.837Z",
+ "session": "ht3gpui",
+ "socket": "/Users/rebui/.config/herdr/sessions/ht3gpui/herdr.sock",
+ "fixture": {
+  "workspaces": [
+   "wW",
+   "wX"
+  ],
+  "panes": [
+   "wW:p1",
+   "wX:p1"
+  ]
+ },
+ "settle_ms": 1200,
+ "log": [
+  {
+   "state": "shell-default",
+   "observe": "state.connected",
+   "reply": {
+    "id": 1,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "workspace-b-selected",
+   "act": "select.workspace",
+   "reply": {
+    "id": 2,
+    "ok": true,
+    "value": {
+     "selected": "wX"
+    }
+   }
+  },
+  {
+   "state": "workspace-b-selected",
+   "observe": "state.selected_workspace",
+   "reply": {
+    "id": 3,
+    "ok": true,
+    "value": "wX"
+   }
+  },
+  {
+   "state": "workspace-a-selected",
+   "act": "select.workspace",
+   "reply": {
+    "id": 4,
+    "ok": true,
+    "value": {
+     "selected": "wW"
+    }
+   }
+  },
+  {
+   "state": "workspace-a-selected",
+   "observe": "state.selected_workspace",
+   "reply": {
+    "id": 5,
+    "ok": true,
+    "value": "wW"
+   }
+  },
+  {
+   "state": "sidebar-collapsed",
+   "act": "sidebar.toggle",
+   "reply": {
+    "id": 6,
+    "ok": true,
+    "value": {
+     "sidebar_open": false
+    }
+   }
+  },
+  {
+   "state": "sidebar-collapsed",
+   "observe": "state.sidebar_open",
+   "reply": {
+    "id": 7,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "sidebar-restored",
+   "act": "sidebar.toggle",
+   "reply": {
+    "id": 8,
+    "ok": true,
+    "value": {
+     "sidebar_open": true
+    }
+   }
+  },
+  {
+   "state": "sidebar-restored",
+   "observe": "state.sidebar_open",
+   "reply": {
+    "id": 9,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "command-palette",
+   "act": "palette.toggle",
+   "reply": {
+    "id": 10,
+    "ok": true,
+    "value": {
+     "palette_open": true
+    }
+   }
+  },
+  {
+   "state": "command-palette",
+   "observe": "state.palette_open",
+   "reply": {
+    "id": 11,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "palette-closed",
+   "act": "palette.toggle",
+   "reply": {
+    "id": 12,
+    "ok": true,
+    "value": {
+     "palette_open": false
+    }
+   }
+  },
+  {
+   "state": "palette-closed",
+   "observe": "state.palette_open",
+   "reply": {
+    "id": 13,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "goto-picker",
+   "act": "goto.open",
+   "reply": {
+    "id": 14,
+    "ok": true,
+    "value": {
+     "goto_open": true
+    }
+   }
+  },
+  {
+   "state": "goto-picker",
+   "observe": "state.goto_open",
+   "reply": {
+    "id": 15,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "goto-closed",
+   "act": "goto.close",
+   "reply": {
+    "id": 16,
+    "ok": true,
+    "value": {
+     "goto_open": false
+    }
+   }
+  },
+  {
+   "state": "goto-closed",
+   "observe": "state.goto_open",
+   "reply": {
+    "id": 17,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "settings-general",
+   "act": "settings.open",
+   "reply": {
+    "id": 18,
+    "ok": true,
+    "value": {
+     "settings_open": true
+    }
+   }
+  },
+  {
+   "state": "settings-general",
+   "observe": "state.settings_section",
+   "reply": {
+    "id": 19,
+    "ok": true,
+    "value": "general"
+   }
+  },
+  {
+   "state": "settings-appearance",
+   "act": "settings.open",
+   "reply": {
+    "id": 20,
+    "ok": true,
+    "value": {
+     "settings_open": true
+    }
+   }
+  },
+  {
+   "state": "settings-appearance",
+   "observe": "state.settings_section",
+   "reply": {
+    "id": 21,
+    "ok": true,
+    "value": "appearance"
+   }
+  },
+  {
+   "state": "settings-closed",
+   "act": "settings.close",
+   "reply": {
+    "id": 22,
+    "ok": true,
+    "value": {
+     "settings_open": false
+    }
+   }
+  },
+  {
+   "state": "settings-closed",
+   "observe": "state.settings_open",
+   "reply": {
+    "id": 23,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "pane-split-right",
+   "act": "pane.split",
+   "reply": {
+    "id": 24,
+    "ok": true,
+    "value": {
+     "split": "right"
+    }
+   }
+  },
+  {
+   "state": "pane-zoomed",
+   "act": "pane.zoom",
+   "reply": {
+    "id": 25,
+    "ok": true,
+    "value": {
+     "zoom": "wW:p2"
+    }
+   }
+  },
+  {
+   "state": "pane-zoomed",
+   "observe": "state.zoomed",
+   "reply": {
+    "id": 26,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "pane-unzoomed",
+   "act": "pane.zoom",
+   "reply": {
+    "id": 27,
+    "ok": true,
+    "value": {
+     "zoom": "wW:p2"
+    }
+   }
+  },
+  {
+   "state": "pane-unzoomed",
+   "observe": "state.zoomed",
+   "reply": {
+    "id": 28,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "theme-light",
+   "act": "appearance.set",
+   "reply": {
+    "id": 29,
+    "ok": true,
+    "value": {
+     "appearance": "light"
+    }
+   }
+  },
+  {
+   "state": "theme-light",
+   "observe": "state.appearance_mode",
+   "reply": {
+    "id": 30,
+    "ok": true,
+    "value": "light"
+   }
+  },
+  {
+   "state": "theme-dark",
+   "act": "appearance.set",
+   "reply": {
+    "id": 31,
+    "ok": true,
+    "value": {
+     "appearance": "dark"
+    }
+   }
+  },
+  {
+   "state": "theme-dark",
+   "observe": "state.appearance_mode",
+   "reply": {
+    "id": 32,
+    "ok": true,
+    "value": "dark"
+   }
+  },
+  {
+   "state": "theme-system",
+   "act": "appearance.set",
+   "reply": {
+    "id": 33,
+    "ok": true,
+    "value": {
+     "appearance": "system"
+    }
+   }
+  },
+  {
+   "state": "theme-system",
+   "observe": "state.appearance_mode",
+   "reply": {
+    "id": 34,
+    "ok": true,
+    "value": "system"
+   }
+  },
+  {
+   "state": "context-menu-workspace",
+   "act": "contextmenu.open",
+   "reply": {
+    "id": 35,
+    "ok": true,
+    "value": {
+     "menu": "workspace"
+    }
+   }
+  },
+  {
+   "state": "context-menu-workspace",
+   "observe": "state.context_menu_open",
+   "reply": {
+    "id": 36,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "context-menu-pane",
+   "act": "contextmenu.close",
+   "reply": {
+    "id": 37,
+    "ok": true,
+    "value": {
+     "menu": false
+    }
+   }
+  },
+  {
+   "state": "context-menu-pane",
+   "act": "contextmenu.open",
+   "reply": {
+    "id": 38,
+    "ok": true,
+    "value": {
+     "menu": "pane"
+    }
+   }
+  },
+  {
+   "state": "context-menu-pane",
+   "observe": "state.context_menu_open",
+   "reply": {
+    "id": 39,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "context-menu-closed",
+   "act": "contextmenu.close",
+   "reply": {
+    "id": 40,
+    "ok": true,
+    "value": {
+     "menu": false
+    }
+   }
+  },
+  {
+   "state": "context-menu-closed",
+   "observe": "state.context_menu_open",
+   "reply": {
+    "id": 41,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "right-panel-plugins",
+   "act": "panel.open",
+   "reply": {
+    "id": 42,
+    "ok": true,
+    "value": {
+     "panel": "plugins"
+    }
+   }
+  },
+  {
+   "state": "right-panel-plugins",
+   "observe": "state.panel_open",
+   "reply": {
+    "id": 43,
+    "ok": true,
+    "value": true
+   }
+  },
+  {
+   "state": "right-panel-closed",
+   "act": "panel.close",
+   "reply": {
+    "id": 44,
+    "ok": true,
+    "value": {
+     "panel_open": false
+    }
+   }
+  },
+  {
+   "state": "right-panel-closed",
+   "observe": "state.panel_open",
+   "reply": {
+    "id": 45,
+    "ok": true,
+    "value": false
+   }
+  },
+  {
+   "state": "notices-toast",
+   "act": "notice.push",
+   "reply": {
+    "id": 46,
+    "ok": true,
+    "value": {
+     "notice": 1
+    }
+   }
+  },
+  {
+   "state": "notices-toast",
+   "observe": "state.notices",
+   "reply": {
+    "id": 47,
+    "ok": true,
+    "value": 1
+   }
+  },
+  {
+   "state": "notices-cleared",
+   "act": "notice.clear",
+   "reply": {
+    "id": 48,
+    "ok": true,
+    "value": {
+     "notices": 0
+    }
+   }
+  },
+  {
+   "state": "notices-cleared",
+   "observe": "state.notices",
+   "reply": {
+    "id": 49,
+    "ok": true,
+    "value": 0
+   }
+  },
+  {
+   "state": "narrow-viewport",
+   "act": "window.resize",
+   "reply": {
+    "id": 50,
+    "ok": true,
+    "value": {
+     "size": [
+      680,
+      800
+     ]
+    }
+   }
+  },
+  {
+   "state": "narrow-viewport",
+   "observe": "state.viewport",
+   "reply": {
+    "id": 51,
+    "ok": true,
+    "value": {
+     "width": 680,
+     "height": 800
+    }
+   }
+  },
+  {
+   "state": "window-restored",
+   "act": "window.resize",
+   "reply": {
+    "id": 52,
+    "ok": true,
+    "value": {
+     "size": [
+      1440,
+      900
+     ]
+    }
+   }
+  },
+  {
+   "state": "window-restored",
+   "observe": "state.viewport",
+   "reply": {
+    "id": 53,
+    "ok": true,
+    "value": {
+     "width": 1440,
+     "height": 900
+    }
+   }
+  }
+ ]
+}

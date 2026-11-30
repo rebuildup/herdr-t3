@@ -66,6 +66,7 @@ pub mod settings;
 pub mod shortcuts;
 pub mod startup;
 pub mod textgen;
+pub mod ui_rpc;
 pub mod usage;
 pub mod worktrees;
 
@@ -213,11 +214,19 @@ pub fn run() {
     app.run(|cx: &mut App| {
         let options = window_options();
         startup::mark("window.open");
-        if let Err(e) = cx.open_window(options, |window, cx| {
+        match cx.open_window(options, |window, cx| {
             cx.new(|cx| app_view::AppView::live(window, cx))
         }) {
-            eprintln!("herdr-ui: failed to open main window: {e}");
-            cx.quit();
+            Ok(handle) => {
+                // Conformance transport (issue #809): env-gated
+                // JSON-lines stdin channel for state-matched captures;
+                // no-op unless HOXAY_UI_RPC is set.
+                ui_rpc::start(handle, cx);
+            }
+            Err(e) => {
+                eprintln!("herdr-ui: failed to open main window: {e}");
+                cx.quit();
+            }
         }
     });
 }

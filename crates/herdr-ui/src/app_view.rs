@@ -1553,6 +1553,393 @@ impl AppView {
         self.settings_open
     }
 
+    /* -------------------- conformance transport (#809) ------------------ */
+
+    /// `HOXAY_UI_RPC` dispatch (`ui_rpc` module): `observe` reads live
+    /// view state, `act` drives the same handlers user input reaches —
+    /// never a render-only backdoor. Kept in one method so the wire
+    /// contract and private-field access stay together.
+    pub(crate) fn ui_rpc_handle(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        req: &Value,
+    ) -> Result<Value, String> {
+        match req.get("cmd").and_then(Value::as_str).unwrap_or("") {
+            "observe" => {
+                let assert = req.get("assert").and_then(Value::as_str).unwrap_or("");
+                self.ui_rpc_observe(window, assert)
+            }
+            "act" => {
+                let action = req.get("action").and_then(Value::as_str).unwrap_or("");
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                self.ui_rpc_act(action, &params, window, cx)
+            }
+            other => Err(format!("unknown cmd {other}")),
+        }
+    }
+
+    fn ui_rpc_observe(&self, window: &Window, assert: &str) -> Result<Value, String> {
+        let model = &self.model;
+        Ok(match assert {
+            "state.selected_workspace" => serde_json::json!(model.selected_workspace),
+            "state.sidebar_open" => serde_json::json!(self.sidebar_open),
+            "state.appearance_mode" => serde_json::json!(self.appearance.as_storage()),
+            "state.settings_open" => serde_json::json!(self.settings_open),
+            "state.settings_section" => {
+                serde_json::json!(self.settings_section.label().to_lowercase())
+            }
+            "state.palette_open" => serde_json::json!(self.palette_open),
+            "state.goto_open" => serde_json::json!(self.goto_open),
+            "state.focused_pane" => serde_json::json!(model
+                .content
+                .as_ref()
+                .and_then(|c| c.canvas.iter().find(|p| p.focused))
+                .map(|p| p.pane_id.clone())),
+            "state.zoomed" => serde_json::json!(
+                model.content.as_ref().map(|c| c.zoomed).unwrap_or(false)
+            ),
+            "state.connected" => serde_json::json!(model.connected),
+            "state.context_menu_open" => serde_json::json!(self.context_menu.is_some()),
+            "state.panel_open" => serde_json::json!(self
+                .right_panel_scope()
+                .map(|s| self.right_panel.state(&s).is_open)
+                .unwrap_or(false)),
+            "state.notices" => serde_json::json!(self.notice_store.notices().len()),
+            "state.viewport" => {
+                let vp = window.viewport_size();
+                serde_json::json!({
+                    "width": f32::from(vp.width),
+                    "height": f32::from(vp.height),
+                })
+            }
+            "state.workspace_ids" => serde_json::json!(model
+                .sidebar
+                .iter()
+                .flat_map(|g| g.workspaces.iter().map(|w| w.workspace_id.clone()))
+                .collect::<Vec<_>>()),
+            _ => return Err(format!("unknown assert {assert}")),
+        })
+    }
+
+    fn ui_rpc_act(
+        &mut self,
+        action: &str,
+        params: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Value, String> {
+        let param_str = |key: &str| {
+            params
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        match action {
+            // `select workspace.item {id}` — resolves the row across
+            // machine groups, then the real `select_workspace` path.
+            "select.workspace" => {
+                let id = param_str("id").ok_or("missing params.id")?;
+                for group in &self.model.sidebar {
+                    for row in &group.workspaces {
+                        if row.workspace_id == id {
+                            let machine = row.machine.clone();
+                            let ws = row.workspace_id.clone();
+                            self.select_workspace(machine, ws, cx);
+                            return Ok(serde_json::json!({ "selected": id }));
+                        }
+                    }
+                }
+                Err(format!("unknown workspace {id}"))
+            }
+            "appearance.set" => {
+                let mode = param_str("mode").ok_or("missing params.mode")?;
+                let mode = AppearanceMode::from_storage(&mode)
+                    .ok_or_else(|| format!("unknown appearance mode {mode}"))?;
+                self.set_appearance(mode);
+                self.persist_save();
+                cx.notify();
+                Ok(serde_json::json!({ "appearance": mode.as_storage() }))
+            }
+            "sidebar.toggle" => {
+                self.sidebar_open = !self.sidebar_open;
+                cx.notify();
+                Ok(serde_json::json!({ "sidebar_open": self.sidebar_open }))
+            }
+            "palette.toggle" => {
+                self.toggle_palette(window, cx);
+                Ok(serde_json::json!({ "palette_open": self.palette_open }))
+            }
+            "goto.open" => {
+                self.open_goto(window, cx);
+                Ok(serde_json::json!({ "goto_open": true }))
+            }
+            "goto.close" => {
+                self.close_goto(window, cx);
+                Ok(serde_json::json!({ "goto_open": false }))
+            }
+            "settings.open" => {
+                let section = match param_str("section").as_deref() {
+                    None | Some("general") => crate::settings::SettingsSection::General,
+                    Some("appearance") => crate::settings::SettingsSection::Appearance,
+                    Some("connections") => crate::settings::SettingsSection::Connections,
+                    Some("terminal") => crate::settings::SettingsSection::Terminal,
+                    Some("diagnostics") => crate::settings::SettingsSection::Diagnostics,
+                    Some("about") => crate::settings::SettingsSection::About,
+                    Some(other) => {
+                        return Err(format!("unknown settings section {other}"))
+                    }
+                };
+                self.open_settings_section(section, window, cx);
+                Ok(serde_json::json!({ "settings_open": true }))
+            }
+            "settings.close" => {
+                self.close_settings(window, cx);
+                Ok(serde_json::json!({ "settings_open": false }))
+            }
+            // Pane ops ride `bridge_rpc` against the focused pane —
+            // the same payloads the palette/context-menu rows send.
+            "pane.split" => {
+                let direction = param_str("direction").unwrap_or_else(|| "right".into());
+                if direction != "right" && direction != "down" {
+                    return Err(format!("unknown split direction {direction}"));
+                }
+                let (machine, pane_id) = self.focused_pane_target()?;
+                self.bridge_rpc(
+                    &machine,
+                    "pane.split",
+                    serde_json::json!({
+                        "direction": direction,
+                        "target_pane_id": pane_id,
+                        "focus": true,
+                    }),
+                );
+                Ok(serde_json::json!({ "split": direction }))
+            }
+            "pane.zoom" => {
+                let (machine, pane_id) = self.focused_pane_target()?;
+                self.bridge_rpc(
+                    &machine,
+                    "pane.zoom",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+                Ok(serde_json::json!({ "zoom": pane_id }))
+            }
+            // Context menus (#809 captures): the transport has no
+            // pointer, so `kind` selects which real open_* handler runs
+            // and the anchor is a fixed point inside that surface's
+            // region — menu contents are identical to a right-click;
+            // only the popover position is approximated.
+            "contextmenu.open" => {
+                let kind = param_str("kind").ok_or("missing params.kind")?;
+                let (x, y) = match kind.as_str() {
+                    // Sidebar list / machine header / tabstrip pill /
+                    // topbar ⋯ cluster, in window coordinates.
+                    "workspace" => (220.0, 360.0),
+                    "machine" => (220.0, 170.0),
+                    "tab" => (640.0, 30.0),
+                    "pane" => (1180.0, 30.0),
+                    other => return Err(format!("unknown contextmenu kind {other}")),
+                };
+                let position = gpui::point(px(x), px(y));
+                match kind.as_str() {
+                    "workspace" => {
+                        let id = param_str("id").ok_or("missing params.id")?;
+                        for group in &self.model.sidebar {
+                            for row in &group.workspaces {
+                                if row.workspace_id == id {
+                                    let machine = row.machine.clone();
+                                    let ws = row.workspace_id.clone();
+                                    self.open_workspace_context_menu(
+                                        machine, ws, position, window, cx,
+                                    );
+                                    return Ok(serde_json::json!({ "menu": "workspace" }));
+                                }
+                            }
+                        }
+                        return Err(format!("unknown workspace {id}"));
+                    }
+                    "machine" => {
+                        let id = param_str("id").ok_or("missing params.id")?;
+                        if !self.model.sidebar.iter().any(|g| g.machine.id == id) {
+                            return Err(format!("unknown machine {id}"));
+                        }
+                        self.open_machine_context_menu(id, position, window, cx);
+                    }
+                    "tab" => {
+                        let id = param_str("id").ok_or("missing params.id")?;
+                        self.open_tab_context_menu(id, position, window, cx);
+                    }
+                    "pane" => {
+                        self.open_pane_context_menu(position, window, cx);
+                    }
+                    _ => unreachable!(),
+                }
+                Ok(serde_json::json!({ "menu": kind }))
+            }
+            "contextmenu.close" => {
+                self.close_context_menu(window, cx);
+                Ok(serde_json::json!({ "menu": false }))
+            }
+            // Docked right panel (#806 store): `panel.open {surface}`
+            // maps the surface vocabulary onto `DockedSurface` and
+            // rides `open_surface` — the same path the "Open a
+            // surface" empty state and tab-strip "+" take.
+            "panel.open" => {
+                let name = param_str("surface").ok_or("missing params.surface")?;
+                let surface = match name.as_str() {
+                    "plugins" => crate::right_panel::DockedSurface::Plugins,
+                    "git" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Git { pane_id: None },
+                    ),
+                    "scripts" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Scripts,
+                    ),
+                    "worktrees" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Worktrees,
+                    ),
+                    "projects" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Projects,
+                    ),
+                    "checkpoints" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Checkpoints { pane_id: None },
+                    ),
+                    "automations" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Automations,
+                    ),
+                    "conversations" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Conversations,
+                    ),
+                    "usage" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Usage,
+                    ),
+                    "artifacts" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Artifacts,
+                    ),
+                    "handoffs" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Handoffs,
+                    ),
+                    "controls" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Controls,
+                    ),
+                    "textgen" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Textgen,
+                    ),
+                    "secrets" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Secrets,
+                    ),
+                    "mcp" => crate::right_panel::DockedSurface::Panel(
+                        context_menu::PanelSurface::Mcp,
+                    ),
+                    other => return Err(format!("unknown panel surface {other}")),
+                };
+                let scope = self.right_panel_scope().ok_or("no panel scope")?;
+                self.right_panel.open_surface(&scope, surface);
+                self.persist_save();
+                cx.notify();
+                Ok(serde_json::json!({ "panel": name }))
+            }
+            "panel.close" => {
+                let scope = self.right_panel_scope().ok_or("no panel scope")?;
+                self.right_panel.set_open(&scope, false);
+                self.persist_save();
+                cx.notify();
+                Ok(serde_json::json!({ "panel_open": false }))
+            }
+            // Notice injection (#809 captures): pushes a real
+            // `NoticeDraft` through `NoticeStore::push` — the same
+            // path attention/conversation notices take — so the
+            // toast chrome, agent glyph and auto-dismiss budget are
+            // all genuine. `notice.clear` dismisses every stored
+            // notice for the return-to-baseline shot.
+            "notice.push" => {
+                let kind = match param_str("kind").as_deref() {
+                    Some("info") => crate::notices::NoticeKind::Info,
+                    Some("error") => crate::notices::NoticeKind::Error,
+                    _ => crate::notices::NoticeKind::Attention,
+                };
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| "local".to_string());
+                let workspace_id = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.workspace_id.clone());
+                let draft = crate::notices::NoticeDraft {
+                    kind,
+                    status: param_str("status")
+                        .or_else(|| Some("blocked".to_string())),
+                    agent: param_str("agent"),
+                    title: param_str("title")
+                        .unwrap_or_else(|| "Agent needs input".to_string()),
+                    body: param_str("body"),
+                    context: param_str("context"),
+                    action: param_str("action_label").map(|label| {
+                        crate::notices::NoticeAction {
+                            label,
+                            machine: machine.clone(),
+                            workspace_id: workspace_id.clone(),
+                            pane_id: None,
+                        }
+                    }),
+                };
+                let id = self.notice_store.push(draft);
+                cx.notify();
+                Ok(serde_json::json!({ "notice": id }))
+            }
+            "notice.clear" => {
+                let ids: Vec<u64> = self
+                    .notice_store
+                    .notices()
+                    .iter()
+                    .map(|n| n.id)
+                    .collect();
+                for id in ids {
+                    self.notice_store.dismiss(id);
+                }
+                cx.notify();
+                Ok(serde_json::json!({ "notices": 0 }))
+            }
+            // Window resize (#809 narrow-viewport capture): the
+            // platform clamps to `window_min_size` (640x480), which
+            // still lands under the 768/980 breakpoints.
+            "window.resize" => {
+                let w = params
+                    .get("width")
+                    .and_then(Value::as_f64)
+                    .ok_or("missing params.width")?;
+                let h = params
+                    .get("height")
+                    .and_then(Value::as_f64)
+                    .ok_or("missing params.height")?;
+                window.resize(gpui::size(px(w as f32), px(h as f32)));
+                cx.notify();
+                Ok(serde_json::json!({ "size": [w, h] }))
+            }
+            other => Err(format!("unknown action {other}")),
+        }
+    }
+
+    /// `(machine, pane_id)` of the canvas's focused pane — the target
+    /// pane-scoped RPCs need; errors when nothing is focused.
+    fn focused_pane_target(&self) -> Result<(String, String), String> {
+        let content = self
+            .model
+            .content
+            .as_ref()
+            .ok_or("no content model")?;
+        let pane = content
+            .canvas
+            .iter()
+            .find(|p| p.focused)
+            .ok_or("no focused pane")?;
+        Ok((content.machine.clone(), pane.pane_id.clone()))
+    }
+
     /// Whether the in-pane find bar is open (issue #750).
     pub fn find_open(&self) -> bool {
         self.find.is_some()
