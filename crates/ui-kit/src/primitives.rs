@@ -541,6 +541,44 @@ impl MenuItem {
     }
 }
 
+/* ----------------------------- MenuSurface ----------------------------- */
+
+/// Context-/dropdown-menu popup container (`context-menu.tsx`
+/// `ContextMenuContent`, issue #804): the floating panel chrome —
+/// width floor, padding rhythm, rounded popover surface, border and
+/// elevation. Positioning, focus tracking, dismissal and the item list
+/// stay with the host; rows are `MenuItem`s (or `Separator`s) appended
+/// as children.
+pub struct MenuSurface {
+    /// Base id — the panel element gets `{id}.panel` so hosts keep
+    /// stable debug selectors (`contextmenu.panel`).
+    pub id: gpui::SharedString,
+}
+
+impl MenuSurface {
+    pub fn new(id: impl Into<gpui::SharedString>) -> Self {
+        Self { id: id.into() }
+    }
+
+    /// Popup chrome only. The host layers position, occlusion, focus
+    /// and key handling onto the returned element.
+    pub fn render(&self, theme: &Palette) -> Stateful<Div> {
+        let panel_id = format!("{}.panel", self.id);
+        div()
+            .id(gpui::SharedString::from(panel_id.clone()))
+            .debug_selector(move || panel_id.clone())
+            .min_w(px(200.0))
+            .py(px(4.0))
+            .flex()
+            .flex_col()
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.popover)
+            .shadow_lg()
+    }
+}
+
 /* --------------------------------- Input -------------------------------- */
 
 /// Single-line text field (`input.tsx` semantics): bordered control,
@@ -1184,6 +1222,131 @@ impl Empty {
     }
 }
 
+/* ------------------------------ DialogFrame ----------------------------- */
+
+/// `{base}.{suffix}` element-id/debug-selector derivation shared by
+/// `DialogFrame` sections (`dialog.<kind>.panel` etc.).
+fn dialog_section_id(base: &str, suffix: &str) -> String {
+    format!("{base}.{suffix}")
+}
+
+/// Modal dialog panel chrome (`dialog.tsx` popup + the app_view frame
+/// port, issue #804): rounded popover panel with a semibold title row,
+/// optional muted description, a padded body slot and a bordered footer
+/// action row. The scrim/overlay, focus tracking and key routing stay
+/// with the host — this is the panel structure only.
+pub struct DialogFrame {
+    /// Base id (e.g. `dialog.<kind>`) — the panel and its sections
+    /// derive `{id}.panel|.title|.description|.body|.footer` element
+    /// ids and debug selectors.
+    pub id: gpui::SharedString,
+    pub title: gpui::SharedString,
+    pub description: Option<gpui::SharedString>,
+    pub width: f32,
+}
+
+impl DialogFrame {
+    pub fn new(id: impl Into<gpui::SharedString>, title: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            description: None,
+            width: 420.0,
+        }
+    }
+
+    pub fn description(mut self, d: Option<impl Into<gpui::SharedString>>) -> Self {
+        self.description = d.map(Into::into);
+        self
+    }
+
+    pub fn width(mut self, w: f32) -> Self {
+        self.width = w;
+        self
+    }
+
+    /// Builds the panel. `body`/`footer` are the caller's content
+    /// slots; section chrome (padding, gaps, footer border) is owned
+    /// here.
+    pub fn render(
+        self,
+        theme: &Palette,
+        body: impl IntoElement,
+        footer: impl IntoElement,
+    ) -> Stateful<Div> {
+        let id = self.id;
+        let section_id = |suffix: &str| {
+            let s = dialog_section_id(&id, suffix);
+            (gpui::SharedString::from(s.clone()), s)
+        };
+        let (panel_id, panel_sel) = section_id("panel");
+        let (title_id, title_sel) = section_id("title");
+        let (desc_id, desc_sel) = section_id("description");
+        let (body_id, body_sel) = section_id("body");
+        let (footer_id, footer_sel) = section_id("footer");
+
+        let mut header = div()
+            .px(px(20.0))
+            .pt(px(20.0))
+            .pb(px(8.0))
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .id(title_id)
+                    .debug_selector(move || title_sel.clone())
+                    .text_size(px(15.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(self.title),
+            );
+        if let Some(description) = self.description {
+            header = header.child(
+                div()
+                    .id(desc_id)
+                    .debug_selector(move || desc_sel.clone())
+                    .text_size(px(13.0))
+                    .text_color(theme.muted_foreground)
+                    .child(description),
+            );
+        }
+
+        div()
+            .id(panel_id)
+            .debug_selector(move || panel_sel.clone())
+            .w(px(self.width))
+            .flex()
+            .flex_col()
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.popover)
+            .child(header)
+            .child(
+                div()
+                    .id(body_id)
+                    .debug_selector(move || body_sel.clone())
+                    .px(px(20.0))
+                    .pb(px(12.0))
+                    .child(body),
+            )
+            .child(
+                div()
+                    .id(footer_id)
+                    .debug_selector(move || footer_sel.clone())
+                    .h(px(52.0))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .px(px(20.0))
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .child(footer),
+            )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1207,6 +1370,19 @@ mod tests {
         assert_eq!(Spinner::new("t").size(SpinnerSize::Xs).px_size(), 12.0);
         assert_eq!(Spinner::new("t").size(SpinnerSize::Sm).px_size(), 14.0);
         assert_eq!(Spinner::new("t").size(SpinnerSize::Lg).px_size(), 20.0);
+    }
+
+    #[test]
+    fn dialog_frame_section_ids_derive_from_base() {
+        assert_eq!(
+            dialog_section_id("dialog.rename", "panel"),
+            "dialog.rename.panel"
+        );
+        assert_eq!(
+            dialog_section_id("dialog.rename", "footer"),
+            "dialog.rename.footer"
+        );
+        assert_eq!(MenuSurface::new("contextmenu").id.as_ref(), "contextmenu");
     }
 
     #[test]
