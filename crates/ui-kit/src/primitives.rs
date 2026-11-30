@@ -781,6 +781,12 @@ impl Skeleton {
         }
     }
 
+    /// `animate && !prefers-reduced-motion` — the gate both animated
+    /// primitives share (issue #807).
+    fn animating(&self) -> bool {
+        self.animate && !crate::metrics::reduced_motion()
+    }
+
     pub fn render(&self, theme: &Palette) -> AnyElement {
         let mut fill = theme.muted_foreground;
         fill.a *= 0.15;
@@ -793,7 +799,7 @@ impl Skeleton {
             .h(px(self.height))
             .rounded(px(self.radius()))
             .bg(fill);
-        if self.animate && !crate::metrics::reduced_motion() {
+        if self.animating() {
             el.with_animation(
                 (self.id.clone(), "pulse"),
                 gpui::Animation::new(std::time::Duration::from_millis(2400))
@@ -858,6 +864,11 @@ impl Spinner {
         self
     }
 
+    /// Same `animate && !prefers-reduced-motion` gate as `Skeleton`.
+    fn animating(&self) -> bool {
+        self.animate && !crate::metrics::reduced_motion()
+    }
+
     fn px_size(&self) -> f32 {
         match self.size {
             SpinnerSize::Xs => 12.0,
@@ -915,7 +926,7 @@ impl Spinner {
         )
         .size_full();
         let el = div().id(self.id.clone()).size(px(size)).child(arc);
-        if self.animate && !crate::metrics::reduced_motion() {
+        if self.animating() {
             el.with_animation(
                 (self.id.clone(), "spin"),
                 gpui::Animation::new(std::time::Duration::from_millis(1000)).repeat(),
@@ -1448,6 +1459,22 @@ mod tests {
         assert_eq!(Spinner::new("t").size(SpinnerSize::Xs).px_size(), 12.0);
         assert_eq!(Spinner::new("t").size(SpinnerSize::Sm).px_size(), 14.0);
         assert_eq!(Spinner::new("t").size(SpinnerSize::Lg).px_size(), 20.0);
+    }
+
+    /// #807 acceptance leg: `prefers-reduced-motion` must stop the
+    /// animated primitives outright — same gate the CSS `motion-safe:`
+    /// variants apply upstream.
+    #[test]
+    fn reduced_motion_gate_stops_animated_primitives() {
+        crate::metrics::set_reduced_motion(false);
+        assert!(Skeleton::new("t", 10.0, 10.0).animating());
+        assert!(Spinner::new("t").animating());
+        assert!(!Skeleton::new("t", 10.0, 10.0).animate(false).animating());
+        assert!(!Spinner::new("t").animate(false).animating());
+        crate::metrics::set_reduced_motion(true);
+        assert!(!Skeleton::new("t", 10.0, 10.0).animating());
+        assert!(!Spinner::new("t").animating());
+        crate::metrics::set_reduced_motion(false);
     }
 
     #[test]

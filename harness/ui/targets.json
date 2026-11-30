@@ -72,6 +72,27 @@
       "kind": "item",
       "selectable": true,
       "evidence": ["src/shell/GotoDialog.tsx data-goto-row", "crates/ui-test-host/src/main.rs"]
+    },
+    "panel.surface": {
+      "kind": "control",
+      "evidence": ["src/shell/WorkspaceHeader.tsx pane-actions menu -> openSurface", "src/shell/rightPanelStore.ts", "crates/ui-test-host/src/main.rs"]
+    },
+    "panel.tab": {
+      "kind": "item",
+      "selectable": true,
+      "evidence": ["src/shell/RightPanel.tsx data-panel-tab", "src/shell/rightPanelStore.ts activateSurface", "crates/ui-test-host/src/main.rs"]
+    },
+    "panel.hide": {
+      "kind": "control",
+      "evidence": ["src/shell/RightPanel.tsx aria-label=Hide panel", "crates/ui-test-host/src/main.rs"]
+    },
+    "contextmenu": {
+      "kind": "menu",
+      "evidence": ["src/components/ui/context-menu.tsx", "src/shell/WorkspaceRow.tsx", "src/shell/WorkspaceCanvas.tsx"]
+    },
+    "contextmenu.item": {
+      "kind": "item",
+      "evidence": ["src/components/ui/context-menu.tsx role=menuitem", "crates/ui-test-host/src/main.rs"]
     }
   }
 }

@@ -23,6 +23,7 @@ const ACTIONS = new Set([
   "open",
   "close",
   "dismiss",
+  "contextmenu",
 ]);
 const ASSERTS = new Set([
   "state.selected_workspace",
@@ -41,8 +42,14 @@ const ASSERTS = new Set([
   "terminal.scroll_offset",
   "terminal.cursor_visible",
   "dialog.open",
+  "dialog.title",
   "dialog.section",
   "dialog.settings_frame_contract",
+  "state.right_panel_open",
+  "state.right_panel_active",
+  "state.right_panel_count",
+  "state.context_menu_open",
+  "state.context_menu_items",
   "element.visible",
   "element.enabled",
 ]);

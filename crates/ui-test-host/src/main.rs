@@ -22,8 +22,8 @@
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Entity, FocusHandle, KeyDownEvent, Modifiers, Point, Render, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
+    Context, Entity, FocusHandle, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, Point,
+    Render, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
 };
 use herdr_bridge::session::BridgeSession;
 use protocol_codec::{MachineInfo, SessionSnapshot};
@@ -67,6 +67,18 @@ struct GotoEntry {
     branch_index: HashMap<String, String>,
 }
 
+/// Open context menu (issue #810): which product surface it mirrors,
+/// the workspace/pane it was opened on, and the item labels in order —
+/// the host's stand-in for the Base UI ContextMenu popup the Electron
+/// adapter reads via role=menu/menuitem.
+#[derive(Clone)]
+struct ContextMenu {
+    /// "workspace" | "pane"
+    surface: String,
+    id: String,
+    items: Vec<String>,
+}
+
 struct HostState {
     workspaces: Vec<WorkspaceT>,
     selected: usize,
@@ -85,6 +97,9 @@ struct HostState {
     /// `tab.focus`/`pane.focus` (real RPCs on the Electron side).
     goto_open: bool,
     goto_query: String,
+    /// Keyboard-highlighted row index — the host's stand-in for the
+    /// product autocomplete's data-highlighted item (issue #810).
+    goto_selected: usize,
     goto_entries: Vec<GotoEntry>,
     last_goto_jump: Option<Value>,
     focused_pane: Option<String>,
@@ -93,6 +108,19 @@ struct HostState {
     primitives_open: bool,
     primitives_clicks: Vec<String>,
     primitives_disabled_clicks: u32,
+    /// Docked right panel (issue #810): open flag, active surface id,
+    /// and open surface ids in tab order — mirrors rightPanelStore.
+    panel_open: bool,
+    panel_active: Option<String>,
+    panel_surfaces: Vec<String>,
+    /// Context menu (issue #810): open menu state — surface kind, the
+    /// workspace/pane it targets, and item labels mirroring the product's
+    /// ContextMenuItem order.
+    context_menu: Option<ContextMenu>,
+    /// Open dialog kind (issue #810): the host's stand-in for the shared
+    /// dialog primitive — currently only "pane-details" is reachable via
+    /// the pane context menu's Details… item.
+    dialog: Option<String>,
     /// Live herdr bridge (issue #329): real BridgeSession feeding
     /// state-projections view models. `None` for fixture states.
     live: Option<LiveState>,
@@ -136,18 +164,26 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         selected: 0,
         sidebar_open: true,
         settings_open: false,
-        settings_section: "appearance".into(),
+        // Electron SettingsModal opens on "general" — the host mirrors
+        // the same default so `dialog.section` agrees across adapters.
+        settings_section: "general".into(),
         appearance_mode: "system".into(),
         theme_resolved: "light".into(),
         scroll: BTreeMap::new(),
         goto_open: false,
         goto_query: String::new(),
+        goto_selected: 0,
         goto_entries: Vec::new(),
         last_goto_jump: None,
         focused_pane: None,
         primitives_open: false,
         primitives_clicks: Vec::new(),
         primitives_disabled_clicks: 0,
+        panel_open: false,
+        panel_active: None,
+        panel_surfaces: Vec::new(),
+        context_menu: None,
+        dialog: None,
         live: None,
     };
     match fixture {
@@ -265,6 +301,9 @@ struct HostView {
     /// focus, so simulate_input keystrokes travel the same dispatch
     /// path a user's keyboard does.
     goto_focus: FocusHandle,
+    /// Focus target for an open context menu's Escape handling (issue
+    /// #810) — same real-focus pattern as goto_focus.
+    context_menu_focus: FocusHandle,
     /// Real GPUI terminal surfaces (issue #620): one TerminalView entity
     /// per pane id, kept mounted across workspace switches so scroll
     /// and selection state survive — the same preservation contract
@@ -283,6 +322,7 @@ impl HostView {
             state: fixture_state(None),
             inject_fault: std::env::var("UI_INJECT_FAULT").ok(),
             goto_focus: cx.focus_handle(),
+            context_menu_focus: cx.focus_handle(),
             terminals: HashMap::new(),
             terminal_events: Rc::new(RefCell::new(Vec::new())),
             memory_host: MemoryHost::for_platform(),
@@ -540,6 +580,111 @@ fn sel(name: &str) -> &'static str {
     Box::leak(name.to_string().into_boxed_str())
 }
 
+/// Context-menu item labels mirrored verbatim from the product's
+/// ContextMenuItem children (WorkspaceRow.tsx / WorkspaceCanvas.tsx) so
+/// `state.context_menu_items` agrees across adapters (issue #810).
+const CONTEXT_MENU_WORKSPACE: &[&str] = &[
+    "Focus",
+    "Rename…",
+    "New workspace here",
+    "Copy workspace ID",
+    "Close",
+];
+const CONTEXT_MENU_PANE: &[&str] = &[
+    "Focus",
+    "Split right",
+    "Split down",
+    "Zoom",
+    "Details…",
+    "Copy output…",
+    "Close pane",
+];
+
+fn right_click_selector(vcx: &mut VisualTestContext, selector: &str) -> Result<(), String> {
+    redraw(vcx);
+    let bounds = vcx
+        .debug_bounds(sel(selector))
+        .ok_or_else(|| format!("no bounds for {selector}"))?;
+    let center = bounds.center();
+    let pos = Point {
+        x: center.x,
+        y: center.y,
+    };
+    vcx.simulate_mouse_down(pos, MouseButton::Right, Modifiers::none());
+    vcx.simulate_mouse_up(pos, MouseButton::Right, Modifiers::none());
+    vcx.run_until_parked();
+    Ok(())
+}
+
+impl HostView {
+    /// Open the context menu mirroring one product surface (issue #810).
+    /// Focus moves to the menu so Escape travels the same key path a
+    /// user's does.
+    fn open_context_menu(
+        &mut self,
+        surface: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items: Vec<String> = match surface {
+            "workspace" => CONTEXT_MENU_WORKSPACE.iter().map(|s| s.to_string()).collect(),
+            "pane" => CONTEXT_MENU_PANE.iter().map(|s| s.to_string()).collect(),
+            _ => return,
+        };
+        self.state.context_menu = Some(ContextMenu {
+            surface: surface.to_string(),
+            id: id.to_string(),
+            items,
+        });
+        let fh = self.context_menu_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// Activate a context-menu item by index. Mirror scope: only the
+    /// Focus items mutate host state — every other product action is
+    /// plugin/RPC-domain and outside the host's fixture world; they
+    /// still close the menu exactly like a real select does.
+    fn activate_context_item(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.state.context_menu.clone() else {
+            return;
+        };
+        self.state.context_menu = None;
+        let label = menu.items.get(index).cloned().unwrap_or_default();
+        match (menu.surface.as_str(), label.as_str()) {
+            ("workspace", "Focus") => {
+                if let Some(pos) = self
+                    .state
+                    .workspaces
+                    .iter()
+                    .position(|w| w.id == menu.id)
+                {
+                    self.state.selected = pos;
+                }
+                self.state.settings_open = false;
+            }
+            ("pane", "Focus") => {
+                self.state.focused_pane = Some(menu.id.clone());
+            }
+            ("pane", "Details…") => {
+                // PaneDetailsDialog mirror — the only dialog the host's
+                // fixture world can reach (issue #810).
+                self.state.dialog = Some("pane-details".to_string());
+                let fh = self.context_menu_focus.clone();
+                window.focus(&fh);
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+}
+
 impl Render for HostView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut root = gpui::div()
@@ -561,6 +706,7 @@ impl Render for HostView {
                 let id = ws.id.clone();
                 let idx = i;
                 let sel_id = id.clone();
+                let menu_id = id.clone();
                 sidebar = sidebar.child(
                     gpui::div()
                         .id(gpui::SharedString::from(format!("ws-{id}")))
@@ -573,9 +719,18 @@ impl Render for HostView {
                         .cursor_pointer()
                         .text_color(gpui::rgb(0xe0e0e0))
                         .child(id.clone())
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                            if event.button != MouseButton::Right {
+                                return;
+                            }
+                            view.open_context_menu("workspace", &menu_id, window, cx);
+                        }))
                         .on_click(cx.listener(move |view, _event, _window, cx| {
                             view.state.selected = idx;
                             view.state.settings_open = false;
+                            // A real select also dismisses any open
+                            // context menu (outside-press parity).
+                            view.state.context_menu = None;
                             // Fault injection (issue #238): models a real
                             // "scroll not preserved" bug — switching
                             // workspaces drops saved scroll offsets.
@@ -633,6 +788,7 @@ impl Render for HostView {
                 .child("Go to")
                 .on_click(cx.listener(|view, _event, window, cx| {
                     view.state.goto_open = true;
+                    view.state.goto_selected = 0;
                     let fh = view.goto_focus.clone();
                     window.focus(&fh);
                     cx.notify();
@@ -847,8 +1003,19 @@ impl Render for HostView {
         }
 
         if self.state.settings_open {
-            // Settings surface: section nav + content, mirroring the real
-            // app where theme tiles live under the Appearance section.
+            // Settings surface: section nav + content, mirroring the
+            // real app's six sections (SettingsModal SECTIONS). Theme
+            // tiles live under Appearance only; other sections render
+            // their label — semantic assertions cover navigation, not
+            // row content.
+            const SETTINGS_SECTIONS: [(&str, &str); 6] = [
+                ("general", "General"),
+                ("appearance", "Appearance"),
+                ("connections", "Connections"),
+                ("terminal", "Terminal"),
+                ("diagnostics", "Diagnostics"),
+                ("about", "About"),
+            ];
             let mut body = gpui::div().flex_1().h_full().flex().flex_row();
             let mut nav = gpui::div()
                 .w(gpui::px(140.0))
@@ -856,52 +1023,69 @@ impl Render for HostView {
                 .flex()
                 .flex_col()
                 .p(gpui::px(8.0));
-            nav = nav.child(
-                gpui::div()
-                    .id("nav-settings-appearance")
-                    .debug_selector(|| "nav.settings-appearance".to_string())
-                    .h(gpui::px(28.0))
-                    .px(gpui::px(8.0))
-                    .flex()
-                    .items_center()
-                    .rounded(gpui::px(4.0))
-                    .cursor_pointer()
-                    .text_color(gpui::rgb(0xdddddd))
-                    .child("Appearance")
-                    .on_click(cx.listener(|view, _event, _window, cx| {
-                        view.state.settings_section = "appearance".into();
-                        cx.notify();
-                    })),
-            );
+            for (id, label) in SETTINGS_SECTIONS {
+                let section_id = id.to_string();
+                nav = nav.child(
+                    gpui::div()
+                        .id(gpui::SharedString::from(format!("nav-sec-{id}")))
+                        .debug_selector({
+                            let s = section_id.clone();
+                            move || format!("nav.settings-section.{s}")
+                        })
+                        .h(gpui::px(28.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(gpui::rgb(0xdddddd))
+                        .child(label)
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.state.settings_section = section_id.clone();
+                            cx.notify();
+                        })),
+                );
+            }
             body = body.child(nav);
             let mut section = gpui::div()
                 .flex()
-                .flex_row()
+                .flex_col()
                 .gap(gpui::px(8.0))
                 .p(gpui::px(12.0));
-            for mode in ["system", "light", "dark"] {
-                let m = mode.to_string();
+            if self.state.settings_section == "appearance" {
+                let mut tiles = gpui::div().flex().flex_row().gap(gpui::px(8.0));
+                for mode in ["system", "light", "dark"] {
+                    let m = mode.to_string();
+                    tiles = tiles.child(
+                        gpui::div()
+                            .id(gpui::SharedString::from(format!("mode-{mode}")))
+                            .debug_selector({
+                                let m = m.clone();
+                                move || format!("theme.mode-tile.{m}")
+                            })
+                            .h(gpui::px(48.0))
+                            .w(gpui::px(96.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(gpui::px(6.0))
+                            .cursor_pointer()
+                            .text_color(gpui::rgb(0xeeeeee))
+                            .child(mode)
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.state.appearance_mode = m.clone();
+                                view.state.theme_resolved =
+                                    HostView::resolved_for(&m).to_string();
+                                cx.notify();
+                            })),
+                    );
+                }
+                section = section.child(tiles);
+            } else {
                 section = section.child(
                     gpui::div()
-                        .id(gpui::SharedString::from(format!("mode-{mode}")))
-                        .debug_selector({
-                            let m = m.clone();
-                            move || format!("theme.mode-tile.{m}")
-                        })
-                        .h(gpui::px(48.0))
-                        .w(gpui::px(96.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(gpui::px(6.0))
-                        .cursor_pointer()
-                        .text_color(gpui::rgb(0xeeeeee))
-                        .child(mode)
-                        .on_click(cx.listener(move |view, _event, _window, cx| {
-                            view.state.appearance_mode = m.clone();
-                            view.state.theme_resolved = HostView::resolved_for(&m).to_string();
-                            cx.notify();
-                        })),
+                        .text_color(gpui::rgb(0x999999))
+                        .child(format!("{} settings", self.state.settings_section)),
                 );
             }
             body = body.child(section);
@@ -922,6 +1106,7 @@ impl Render for HostView {
                 // the surface's own host events land in
                 // `terminal_events` (observable via `terminal.events`).
                 let surface = self.ensure_terminal(&pid, cx);
+                let menu_pid = pid.clone();
                 main = main.child(
                     gpui::div()
                         .id(gpui::SharedString::from(format!("pane-{pid}")))
@@ -957,6 +1142,12 @@ impl Render for HostView {
                                 .min_h(gpui::px(0.0))
                                 .child(surface),
                         )
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                            if event.button != MouseButton::Right {
+                                return;
+                            }
+                            view.open_context_menu("pane", &menu_pid, window, cx);
+                        }))
                         .on_scroll_wheel(cx.listener(
                             move |view, event: &ScrollWheelEvent, _window, cx| {
                                 let lines = match event.delta {
@@ -1066,14 +1257,35 @@ impl Render for HostView {
                     let ks = &event.keystroke;
                     if ks.key == "escape" {
                         view.state.goto_open = false;
+                        view.state.goto_selected = 0;
+                    } else if ks.key == "up" || ks.key == "down" {
+                        // Base UI autocomplete loops list focus
+                        // (loopFocus default) — the host wraps the same
+                        // way so keyboard parity holds (issue #810).
+                        let n = view.goto_rows().len();
+                        if n > 0 {
+                            let cur = view.state.goto_selected.min(n - 1);
+                            view.state.goto_selected = if ks.key == "up" {
+                                if cur == 0 { n - 1 } else { cur - 1 }
+                            } else {
+                                (cur + 1) % n
+                            };
+                        }
                     } else if ks.key == "enter" {
-                        if let Some(row) = view.goto_rows().into_iter().next() {
-                            view.goto_jump(&row);
+                        let rows = view.goto_rows();
+                        let idx = view
+                            .state
+                            .goto_selected
+                            .min(rows.len().saturating_sub(1));
+                        if let Some(row) = rows.get(idx) {
+                            view.goto_jump(row);
                         }
                     } else if ks.key == "backspace" {
                         view.state.goto_query.pop();
+                        view.state.goto_selected = 0;
                     } else if let Some(c) = &ks.key_char {
                         view.state.goto_query.push_str(c);
+                        view.state.goto_selected = 0;
                     } else {
                         return;
                     }
@@ -1188,7 +1400,210 @@ impl Render for HostView {
             main = main.child(panel);
         }
 
-        root.child(main)
+        // ---- docked right panel (issue #810) ------------------------
+        // Surface tabs + active surface label + hide affordance. The
+        // host mirrors rightPanelStore chrome only — surface bodies are
+        // plugin-domain and out of conformance scope.
+        let mut panel_el = None;
+        if self.state.panel_open {
+            let mut tabs = gpui::div()
+                .h(gpui::px(32.0))
+                .flex()
+                .flex_row()
+                .gap(gpui::px(4.0))
+                .p(gpui::px(4.0));
+            for id in self.state.panel_surfaces.clone() {
+                let sel_id = id.clone();
+                let click_id = id.clone();
+                let active = self.state.panel_active.as_deref() == Some(id.as_str());
+                tabs = tabs.child(
+                    gpui::div()
+                        .id(gpui::SharedString::from(format!("panel-tab-{id}")))
+                        .debug_selector(move || format!("panel.tab.{sel_id}"))
+                        .h(gpui::px(24.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(if active {
+                            gpui::rgb(0xffffff)
+                        } else {
+                            gpui::rgb(0xaaaaaa)
+                        })
+                        .child(id)
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.state.panel_active = Some(click_id.clone());
+                            view.state.panel_open = true;
+                            cx.notify();
+                        })),
+                );
+            }
+            tabs = tabs.child(
+                gpui::div()
+                    .id("panel-hide")
+                    .debug_selector(|| "panel.hide".to_string())
+                    .h(gpui::px(24.0))
+                    .px(gpui::px(8.0))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_color(gpui::rgb(0x888888))
+                    .child("Hide")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.state.panel_open = false;
+                        cx.notify();
+                    })),
+            );
+            let active_label = self.state.panel_active.clone().unwrap_or_default();
+            panel_el = Some(
+                gpui::div()
+                    .w(gpui::px(280.0))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .border_l_1()
+                    .border_color(gpui::rgb(0x444444))
+                    .child(tabs)
+                    .child(
+                        gpui::div()
+                            .flex_1()
+                            .p(gpui::px(8.0))
+                            .text_color(gpui::rgb(0x999999))
+                            .child(format!("surface: {active_label}")),
+                    ),
+            );
+        }
+
+        // ---- context menu overlay (issue #810) ---------------------
+        // Mirrors the product's ContextMenu popup: item order and labels
+        // are verbatim, Escape closes through real focus, and item
+        // activation goes through activate_context_item.
+        if let Some(menu) = self.state.context_menu.clone() {
+            let mut list = gpui::div()
+                .flex()
+                .flex_col()
+                .gap(gpui::px(1.0))
+                .p(gpui::px(4.0));
+            for (i, label) in menu.items.iter().enumerate() {
+                let idx = i;
+                list = list.child(
+                    gpui::div()
+                        .id(gpui::SharedString::from(format!("ctx-item-{idx}")))
+                        .debug_selector(move || format!("contextmenu.item.{idx}"))
+                        .h(gpui::px(24.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(gpui::rgb(0xdddddd))
+                        .child(label.clone())
+                        .on_click(cx.listener(move |view, _event, window, cx| {
+                            view.activate_context_item(idx, window, cx);
+                        })),
+                );
+            }
+            let menu_focus = self.context_menu_focus.clone();
+            root = root.child(
+                gpui::div()
+                    .id("context-menu")
+                    .debug_selector(|| "contextmenu".to_string())
+                    .track_focus(&menu_focus)
+                    .absolute()
+                    .top(gpui::px(48.0))
+                    .left(gpui::px(240.0))
+                    .w(gpui::px(200.0))
+                    .flex()
+                    .flex_col()
+                    .rounded(gpui::px(6.0))
+                    .border_1()
+                    .border_color(gpui::rgb(0x555555))
+                    .bg(gpui::rgb(0x252526))
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _window, cx| {
+                        if event.keystroke.key == "escape" {
+                            view.state.context_menu = None;
+                            cx.notify();
+                        }
+                    }))
+                    .child(list),
+            );
+        }
+
+        // ---- dialog overlay (issue #810) ---------------------------
+        // Minimal mirror of the shared dialog primitive: centered card,
+        // title, Escape close through the same focus handle the context
+        // menu used.
+        if let Some(kind) = self.state.dialog.clone() {
+            let title = match kind.as_str() {
+                "pane-details" => "Pane details",
+                other => other,
+            };
+            let menu_focus = self.context_menu_focus.clone();
+            root = root.child(
+                gpui::div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::rgba(0x00000088))
+                    .child(
+                        gpui::div()
+                            .id("host-dialog")
+                            .debug_selector(|| "dialog".to_string())
+                            .track_focus(&menu_focus)
+                            .w(gpui::px(360.0))
+                            .flex()
+                            .flex_col()
+                            .gap(gpui::px(8.0))
+                            .p(gpui::px(16.0))
+                            .rounded(gpui::px(8.0))
+                            .border_1()
+                            .border_color(gpui::rgb(0x555555))
+                            .bg(gpui::rgb(0x252526))
+                            .on_key_down(cx.listener(|view, event: &KeyDownEvent, _window, cx| {
+                                if event.keystroke.key == "escape" {
+                                    view.state.dialog = None;
+                                    cx.notify();
+                                }
+                            }))
+                            .child(
+                                gpui::div()
+                                    .id("host-dialog-title")
+                                    .debug_selector(|| "dialog.title".to_string())
+                                    .text_size(gpui::px(15.0))
+                                    .text_color(gpui::rgb(0xeeeeee))
+                                    .child(title.to_string()),
+                            )
+                            .child(
+                                gpui::div()
+                                    .id("host-dialog-close")
+                                    .debug_selector(|| "dialog.close".to_string())
+                                    .h(gpui::px(26.0))
+                                    .px(gpui::px(10.0))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(gpui::px(4.0))
+                                    .cursor_pointer()
+                                    .text_color(gpui::rgb(0xaaaaaa))
+                                    .child("Close")
+                                    .on_click(cx.listener(|view, _event, _window, cx| {
+                                        view.state.dialog = None;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            );
+        }
+
+        root = root.child(main);
+        if let Some(panel) = panel_el {
+            root = root.child(panel);
+        }
+        root
     }
 }
 
@@ -1242,12 +1657,18 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         scroll: v.state.scroll.clone(),
         goto_open: v.state.goto_open,
         goto_query: v.state.goto_query.clone(),
+        goto_selected: v.state.goto_selected,
         goto_entries: v.state.goto_entries.clone(),
         last_goto_jump: v.state.last_goto_jump.clone(),
         focused_pane: v.state.focused_pane.clone(),
         primitives_open: v.state.primitives_open,
         primitives_clicks: v.state.primitives_clicks.clone(),
         primitives_disabled_clicks: v.state.primitives_disabled_clicks,
+        panel_open: v.state.panel_open,
+        panel_active: v.state.panel_active.clone(),
+        panel_surfaces: v.state.panel_surfaces.clone(),
+        context_menu: v.state.context_menu.clone(),
+        dialog: v.state.dialog.clone(),
         live: None,
     })
 }
@@ -1467,7 +1888,7 @@ fn handle(
 
 fn act(
     vcx: &mut VisualTestContext,
-    _view: &Entity<HostView>,
+    view: &Entity<HostView>,
     action: &str,
     target: Option<&str>,
     params: &Value,
@@ -1499,12 +1920,110 @@ fn act(
             vcx.simulate_keystrokes("escape");
             Ok(())
         }
+        ("key", _) => {
+            // Keyboard input for surfaces that own key handling (the goto
+            // picker's arrow/enter navigation, issue #810). Names map to
+            // GPUI keystroke syntax.
+            let key = params.get("key").and_then(Value::as_str).unwrap_or("");
+            let ks = match key {
+                "ArrowUp" => "up",
+                "ArrowDown" => "down",
+                "Enter" => "enter",
+                "Escape" => "escape",
+                "Backspace" => "backspace",
+                _ => return Err(format!("unknown key {key}")),
+            };
+            redraw(vcx);
+            vcx.simulate_keystrokes(ks);
+            Ok(())
+        }
+        ("activate", Some("panel.surface")) => {
+            // Right-panel surface open — the host mirror of the product's
+            // pane-actions menu -> openSurface(scope, surface) path.
+            let surface = params
+                .get("surface")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if surface.is_empty() {
+                return Err("panel.surface requires params.surface".into());
+            }
+            vcx.cx.update(|app| {
+                view.update(app, |v, _cx| {
+                    if !v.state.panel_surfaces.contains(&surface) {
+                        v.state.panel_surfaces.push(surface.clone());
+                    }
+                    v.state.panel_active = Some(surface);
+                    v.state.panel_open = true;
+                });
+            });
+            Ok(())
+        }
+        ("activate", Some("panel.hide")) => {
+            vcx.cx.update(|app| {
+                view.update(app, |v, _cx| {
+                    v.state.panel_open = false;
+                });
+            });
+            Ok(())
+        }
+        ("activate", Some("panel.tab")) => {
+            let surface = params
+                .get("surface")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            vcx.cx.update(|app| {
+                view.update(app, |v, _cx| {
+                    if v.state.panel_surfaces.contains(&surface) {
+                        v.state.panel_active = Some(surface);
+                        v.state.panel_open = true;
+                    }
+                });
+            });
+            Ok(())
+        }
         ("activate", Some("nav.settings-appearance")) => {
-            click_selector(vcx, "nav.settings-appearance")
+            // Legacy target — same element as nav.settings-section.appearance.
+            click_selector(vcx, "nav.settings-section.appearance")
+        }
+        ("activate", Some("nav.settings-section")) => {
+            let section = params.get("section").and_then(Value::as_str).unwrap_or("");
+            if section.is_empty() {
+                return Err("nav.settings-section requires params.section".into());
+            }
+            click_selector(vcx, &format!("nav.settings-section.{section}"))
         }
         ("activate", Some("ui.button")) => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             click_selector(vcx, &format!("ui.button.{id}"))
+        }
+        ("contextmenu", Some("workspace.item")) => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            right_click_selector(vcx, &format!("workspace.item.{id}"))
+        }
+        ("contextmenu", Some("terminal.pane")) => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            right_click_selector(vcx, &format!("terminal.pane.{id}"))
+        }
+        ("activate", Some("contextmenu.item")) => {
+            let label = params.get("label").and_then(Value::as_str).unwrap_or("");
+            let idx = view.read_with(&vcx.cx, |v, _| {
+                v.state
+                    .context_menu
+                    .as_ref()
+                    .and_then(|m| m.items.iter().position(|l| l == label))
+            });
+            match idx {
+                Some(i) => click_selector(vcx, &format!("contextmenu.item.{i}")),
+                None => Err(format!("no open context menu item \"{label}\"")),
+            }
+        }
+        ("dismiss", Some("contextmenu")) => {
+            redraw(vcx);
+            vcx.simulate_keystrokes("escape");
+            vcx.run_until_parked();
+            Ok(())
         }
         ("terminal.scroll", Some("terminal.pane")) => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
@@ -1566,6 +2085,21 @@ fn observe(
         "state.goto_jump" => Ok(state.last_goto_jump.clone().unwrap_or(Value::Null)),
         "state.focused_pane" => Ok(state.focused_pane.clone().map(Value::String).unwrap_or(Value::Null)),
         "state.focused_target" => Ok(json!("none")),
+        "state.right_panel_open" => Ok(json!(state.panel_open)),
+        "state.right_panel_active" => Ok(state.panel_active.clone().map(Value::String).unwrap_or(Value::Null)),
+        "state.right_panel_count" => Ok(json!(state.panel_surfaces.len())),
+        "state.context_menu_open" => Ok(json!(state.context_menu.is_some())),
+        "state.context_menu_items" => Ok(json!(state
+            .context_menu
+            .as_ref()
+            .map(|m| m.items.clone())
+            .unwrap_or_default())),
+        "dialog.open" => Ok(json!(state.dialog.is_some())),
+        "dialog.title" => Ok(json!(match state.dialog.as_deref() {
+            Some("pane-details") => "Pane details",
+            Some(other) => other,
+            None => "",
+        })),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {

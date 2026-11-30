@@ -6,6 +6,7 @@
  */
 import { currentRoute } from "~/shell/router";
 import { getBridgeState } from "~/shell/bridge";
+import { getPanelState } from "~/shell/rightPanelStore";
 import { getAppearanceMode } from "./theme";
 import { LOCAL_MACHINE, rpc } from "./api";
 import { noteObserveBound } from "./diagProbe.ts";
@@ -22,6 +23,20 @@ export interface UiState {
   /** snapshot-focused ids (local machine) — goto/tab/pane jump evidence */
   focused_tab_id: string | null;
   focused_pane_id: string | null;
+  /** Right-panel chrome state (issue #810): open flag, active surface id,
+   *  and open surface ids in tab order, scoped to the routed workspace. */
+  right_panel_open: boolean;
+  right_panel_active: string | null;
+  right_panel_surfaces: string[];
+  /** Context-menu chrome (issue #810): open flag and visible item
+   *  labels. Context menus have no semantic store — the rendered ARIA
+   *  menu (`role="menu"`/`menuitem`) is the observable truth. */
+  context_menu_open: boolean;
+  context_menu_items: string[];
+  /** Dialog chrome (issue #810): open flag and title text from the
+   *  shared dialog primitive's data-slot markers. */
+  dialog_open: boolean;
+  dialog_title: string | null;
 }
 
 type ScrollProbe = () => number | null;
@@ -119,6 +134,29 @@ export async function observeUi(): Promise<UiState> {
       if (value !== null) terminals[key] = value;
     }
   }
+  // Panel scope mirrors WorkspaceHeader's panelScope: machine +
+  // deriveWorkspace's effective workspace — the routed id when it
+  // resolves, else focused/first (the header renders on the home route
+  // too, so route.workspaceId alone is not enough; issue #810).
+  const routedWs = route.name === "workspace" ? route.workspaceId : null;
+  const wsList = snap?.workspaces ?? [];
+  const panelWorkspaceId =
+    (routedWs ? wsList.find((w) => w.workspace_id === routedWs)?.workspace_id : undefined) ??
+    wsList.find((w) => w.workspace_id === snap?.focused_workspace_id)?.workspace_id ??
+    wsList.find((w) => w.focused)?.workspace_id ??
+    wsList[0]?.workspace_id ??
+    "";
+  const panelMachine = (route.name === "workspace" ? route.machine : null) ?? "local";
+  const panel = getPanelState(`${panelMachine}\n${panelWorkspaceId}`);
+  const menuEl = document.querySelector('[role="menu"]');
+  const contextMenuItems = menuEl
+    ? [...menuEl.querySelectorAll('[role="menuitem"]')]
+        .map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim())
+        .filter((t) => t.length > 0)
+    : [];
+  const dialogEl = document.querySelector('[data-slot="dialog-popup"]');
+  const dialogTitleEl = dialogEl?.querySelector('[data-slot="dialog-title"]');
+  const dialogTitle = dialogTitleEl?.textContent?.replace(/\s+/g, " ").trim() || null;
   return {
     route:
       route.name === "workspace"
@@ -134,6 +172,13 @@ export async function observeUi(): Promise<UiState> {
     terminals,
     focused_tab_id: focusedTabId,
     focused_pane_id: focusedPaneId,
+    right_panel_open: panel.isOpen,
+    right_panel_active: panel.activeSurfaceId,
+    right_panel_surfaces: panel.surfaces.map((s) => s.id),
+    context_menu_open: menuEl !== null,
+    context_menu_items: contextMenuItems,
+    dialog_open: dialogEl !== null,
+    dialog_title: dialogTitle,
   };
 }
 
