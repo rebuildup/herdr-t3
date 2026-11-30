@@ -209,7 +209,7 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
                 self.last_metrics = Some(metrics.clone());
                 self.grid_cols = metrics.cols;
                 self.frame_cache
-                    .set_cell_metrics(metrics.cell_h, metrics.cols);
+                    .set_cell_metrics(metrics.cell_h, metrics.cell_w, metrics.cols);
             }
         }
         let mut fx = Vec::new();
