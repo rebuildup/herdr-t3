@@ -479,6 +479,7 @@ function PanelFrame({
                 {/* oxlint-disable-next-line herdr-t3/no-raw-control -- composite tab row (icon + label + close), same pattern as the workspace tab strip */}
                 <button
                   type="button"
+                  data-panel-tab={surface.id}
                   onClick={() => activateSurface(scope, surface.id)}
                   onMouseDown={(e) => e.preventDefault()}
                   className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 outline-none"

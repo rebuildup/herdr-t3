@@ -205,6 +205,22 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
     return { ok: true };
   }
 
+  /** Click the first visible element matching `selector` whose text
+   *  content includes `text` — for menu items that carry no data-*
+   *  hook (issue #810 right-panel surfaces). */
+  async function clickByText(selector: string, text: string): Promise<{ ok: boolean; error?: string }> {
+    const rect = await evaluate<{ x: number; y: number; w: number; h: number } | null>(
+      `(() => { const els=[...document.querySelectorAll(${JSON.stringify(selector)})]; for (const el of els) { if (!el.textContent || !el.textContent.includes(${JSON.stringify(text)})) continue; el.scrollIntoView({block:"center",inline:"center"}); const r=el.getBoundingClientRect(); const cs=getComputedStyle(el); if (r.width>0 && r.height>0 && cs.visibility!=="hidden" && cs.display!=="none") return {x:r.x,y:r.y,w:r.width,h:r.height}; } return null; })()`,
+    );
+    if (!rect) return { ok: false, error: `no visible ${selector} containing "${text}"` };
+    const x = rect.x + rect.w / 2;
+    const y = rect.y + rect.h / 2;
+    for (const type of ["mousePressed", "mouseReleased"] as const) {
+      await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+    return { ok: true };
+  }
+
   async function observeState(): Promise<Record<string, unknown>> {
     return evaluate<Record<string, unknown>>(`window.__herdrT3Ui.observe()`);
   }
@@ -342,6 +358,65 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
               const section = String(params["section"] ?? "");
               if (!section) return { ok: false, error: "nav.settings-section requires params.section" };
               return clickSelector(`[data-settings-section="${section.replace(/"/g, '\\"')}"]`);
+            }
+            if (target === "panel.surface") {
+              // Right-panel plugin surfaces open from the pane-actions
+              // overflow menu (issue #810). Surface kinds map to their
+              // menu labels; pane-scoped kinds (git/checkpoints) are not
+              // reachable without a focused-pane precondition.
+              const SURFACE_LABELS: Record<string, string> = {
+                scripts: "Project Scripts",
+                worktrees: "Worktrees",
+                projects: "Projects",
+                automations: "Automations",
+                conversations: "Conversations",
+                usage: "Usage",
+                artifacts: "Artifacts",
+                handoffs: "Handoffs",
+                controls: "Controls",
+                textgen: "Text Generation",
+                secrets: "Secrets",
+                machines: "Machines",
+                mcp: "MCP",
+              };
+              const surface = String(params["surface"] ?? "");
+              const label = SURFACE_LABELS[surface];
+              if (!label) return { ok: false, error: `unknown panel surface "${surface}"` };
+              // Open the pane-actions menu; retry the trigger once — a
+              // click landing during panel open/close reflow can miss.
+              let opened = false;
+              for (let attempt = 0; attempt < 2 && !opened; attempt++) {
+                const trigger = await clickSelector(`button[aria-label="Pane actions"]`);
+                if (!trigger.ok) return trigger;
+                const menuDeadline = Date.now() + 5000;
+                for (;;) {
+                  const ready = await evaluate<boolean>(
+      `(() => [...document.querySelectorAll('[role="menuitem"]')].some(e => e.textContent && e.textContent.includes(${JSON.stringify(label)})))()`,
+                  ).catch(() => false);
+                  if (ready) { opened = true; break; }
+                  if (Date.now() > menuDeadline) break;
+                  await sleep(100);
+                }
+                if (!opened && attempt === 0) {
+                  // Menu never mounted — press Escape to clear any stuck
+                  // state, then retry the trigger.
+                  await pressKey("Escape", "Escape", 0, 27, 53);
+                  await sleep(150);
+                }
+              }
+              if (!opened) return { ok: false, error: `pane-actions menu did not open for "${label}"` };
+              const r = await clickByText(`[role="menuitem"]`, label);
+              if (!r.ok) return r;
+              await sleep(200);
+              return { ok: true };
+            }
+            if (target === "panel.hide") {
+              return clickSelector(`button[aria-label="Hide panel"]`);
+            }
+            if (target === "panel.tab") {
+              const surface = String(params["surface"] ?? "");
+              if (!surface) return { ok: false, error: "panel.tab requires params.surface" };
+              return clickSelector(`[data-panel-tab="${surface.replace(/"/g, '\\"')}"]`);
             }
             if (target === "nav.goto") {
               // Real key path: ⌘K/Ctrl+K opens the command palette, type
@@ -531,6 +606,12 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
           }
           case "state.focused_tab":
             return { ok: true, value: state["focused_tab_id"] ?? null };
+          case "state.right_panel_open":
+            return { ok: true, value: state["right_panel_open"] ?? null };
+          case "state.right_panel_active":
+            return { ok: true, value: state["right_panel_active"] ?? null };
+          case "state.right_panel_count":
+            return { ok: true, value: Array.isArray(state["right_panel_surfaces"]) ? (state["right_panel_surfaces"] as unknown[]).length : null };
           case "terminal.cursor_visible":
           case "dialog.open":
           case "element.visible":

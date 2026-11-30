@@ -43,6 +43,9 @@ const ASSERTS = new Set([
   "dialog.open",
   "dialog.section",
   "dialog.settings_frame_contract",
+  "state.right_panel_open",
+  "state.right_panel_active",
+  "state.right_panel_count",
   "element.visible",
   "element.enabled",
 ]);

@@ -96,6 +96,11 @@ struct HostState {
     primitives_open: bool,
     primitives_clicks: Vec<String>,
     primitives_disabled_clicks: u32,
+    /// Docked right panel (issue #810): open flag, active surface id,
+    /// and open surface ids in tab order — mirrors rightPanelStore.
+    panel_open: bool,
+    panel_active: Option<String>,
+    panel_surfaces: Vec<String>,
     /// Live herdr bridge (issue #329): real BridgeSession feeding
     /// state-projections view models. `None` for fixture states.
     live: Option<LiveState>,
@@ -154,6 +159,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         primitives_open: false,
         primitives_clicks: Vec::new(),
         primitives_disabled_clicks: 0,
+        panel_open: false,
+        panel_active: None,
+        panel_surfaces: Vec::new(),
         live: None,
     };
     match fixture {
@@ -1244,7 +1252,86 @@ impl Render for HostView {
             main = main.child(panel);
         }
 
-        root.child(main)
+        // ---- docked right panel (issue #810) ------------------------
+        // Surface tabs + active surface label + hide affordance. The
+        // host mirrors rightPanelStore chrome only — surface bodies are
+        // plugin-domain and out of conformance scope.
+        let mut panel_el = None;
+        if self.state.panel_open {
+            let mut tabs = gpui::div()
+                .h(gpui::px(32.0))
+                .flex()
+                .flex_row()
+                .gap(gpui::px(4.0))
+                .p(gpui::px(4.0));
+            for id in self.state.panel_surfaces.clone() {
+                let sel_id = id.clone();
+                let click_id = id.clone();
+                let active = self.state.panel_active.as_deref() == Some(id.as_str());
+                tabs = tabs.child(
+                    gpui::div()
+                        .id(gpui::SharedString::from(format!("panel-tab-{id}")))
+                        .debug_selector(move || format!("panel.tab.{sel_id}"))
+                        .h(gpui::px(24.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(if active {
+                            gpui::rgb(0xffffff)
+                        } else {
+                            gpui::rgb(0xaaaaaa)
+                        })
+                        .child(id)
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.state.panel_active = Some(click_id.clone());
+                            view.state.panel_open = true;
+                            cx.notify();
+                        })),
+                );
+            }
+            tabs = tabs.child(
+                gpui::div()
+                    .id("panel-hide")
+                    .debug_selector(|| "panel.hide".to_string())
+                    .h(gpui::px(24.0))
+                    .px(gpui::px(8.0))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_color(gpui::rgb(0x888888))
+                    .child("Hide")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.state.panel_open = false;
+                        cx.notify();
+                    })),
+            );
+            let active_label = self.state.panel_active.clone().unwrap_or_default();
+            panel_el = Some(
+                gpui::div()
+                    .w(gpui::px(280.0))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .border_l_1()
+                    .border_color(gpui::rgb(0x444444))
+                    .child(tabs)
+                    .child(
+                        gpui::div()
+                            .flex_1()
+                            .p(gpui::px(8.0))
+                            .text_color(gpui::rgb(0x999999))
+                            .child(format!("surface: {active_label}")),
+                    ),
+            );
+        }
+
+        root = root.child(main);
+        if let Some(panel) = panel_el {
+            root = root.child(panel);
+        }
+        root
     }
 }
 
@@ -1305,6 +1392,9 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         primitives_open: v.state.primitives_open,
         primitives_clicks: v.state.primitives_clicks.clone(),
         primitives_disabled_clicks: v.state.primitives_disabled_clicks,
+        panel_open: v.state.panel_open,
+        panel_active: v.state.panel_active.clone(),
+        panel_surfaces: v.state.panel_surfaces.clone(),
         live: None,
     })
 }
@@ -1524,7 +1614,7 @@ fn handle(
 
 fn act(
     vcx: &mut VisualTestContext,
-    _view: &Entity<HostView>,
+    view: &Entity<HostView>,
     action: &str,
     target: Option<&str>,
     params: &Value,
@@ -1571,6 +1661,52 @@ fn act(
             };
             redraw(vcx);
             vcx.simulate_keystrokes(ks);
+            Ok(())
+        }
+        ("activate", Some("panel.surface")) => {
+            // Right-panel surface open — the host mirror of the product's
+            // pane-actions menu -> openSurface(scope, surface) path.
+            let surface = params
+                .get("surface")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if surface.is_empty() {
+                return Err("panel.surface requires params.surface".into());
+            }
+            vcx.cx.update(|app| {
+                view.update(app, |v, _cx| {
+                    if !v.state.panel_surfaces.contains(&surface) {
+                        v.state.panel_surfaces.push(surface.clone());
+                    }
+                    v.state.panel_active = Some(surface);
+                    v.state.panel_open = true;
+                });
+            });
+            Ok(())
+        }
+        ("activate", Some("panel.hide")) => {
+            vcx.cx.update(|app| {
+                view.update(app, |v, _cx| {
+                    v.state.panel_open = false;
+                });
+            });
+            Ok(())
+        }
+        ("activate", Some("panel.tab")) => {
+            let surface = params
+                .get("surface")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            vcx.cx.update(|app| {
+                view.update(app, |v, _cx| {
+                    if v.state.panel_surfaces.contains(&surface) {
+                        v.state.panel_active = Some(surface);
+                        v.state.panel_open = true;
+                    }
+                });
+            });
             Ok(())
         }
         ("activate", Some("nav.settings-appearance")) => {
@@ -1648,6 +1784,9 @@ fn observe(
         "state.goto_jump" => Ok(state.last_goto_jump.clone().unwrap_or(Value::Null)),
         "state.focused_pane" => Ok(state.focused_pane.clone().map(Value::String).unwrap_or(Value::Null)),
         "state.focused_target" => Ok(json!("none")),
+        "state.right_panel_open" => Ok(json!(state.panel_open)),
+        "state.right_panel_active" => Ok(state.panel_active.clone().map(Value::String).unwrap_or(Value::Null)),
+        "state.right_panel_count" => Ok(json!(state.panel_surfaces.len())),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {
