@@ -22924,6 +22924,26 @@ impl AppView {
             .px(px(8.0))
             .pb(px(8.0));
 
+        // `bridge.connection !== "open"` — the TS honest-state line at
+        // the top of the list (issue #859): the old footer badge was
+        // the only connection signal; it now lives where the TS puts
+        // it. `connected` is snapshot-delivery truth, so a hard-down
+        // machine reads as disconnected, not "connecting".
+        if !model.connected {
+            body = body.child(
+                div()
+                    .px(px(8.0))
+                    .py(px(8.0))
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(if model.errors.is_empty() {
+                        "Connecting to herdr…"
+                    } else {
+                        "Bridge disconnected — retrying…"
+                    }),
+            );
+        }
+
         if searching {
             let mut any = false;
             for group in &model.sidebar {
@@ -23003,8 +23023,10 @@ impl AppView {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
-        // Footer — connection status + last error (honest state, never
-        // a fake "connected").
+        // Footer — `SidebarChromeFooter` port (issue #859): the utility
+        // row (attention aggregate + Settings shortcut) replaces the
+        // old connection badge; degraded/error lines stay as honest
+        // state below it.
         let mut footer = div()
             .flex()
             .flex_col()
@@ -23013,31 +23035,80 @@ impl AppView {
             .gap(px(4.0))
             .border_t_1()
             .border_color(p.sidebar_border);
-        let (status_text, tone) = if model.connected {
-            ("connected".to_string(), StatusTone::Success)
-        } else if !model.errors.is_empty() || model.pending_machines.len() > model.sidebar.len() {
-            ("unavailable".to_string(), StatusTone::Error)
-        } else {
-            ("connecting…".to_string(), StatusTone::Warning)
-        };
-        footer = footer.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(
-                    Badge::new("shell.status", status_text)
-                        .variant(badge_variant(tone))
-                        .size(ui_kit::primitives::BadgeSize::Sm)
-                        .render(p),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(p.sidebar_muted_foreground)
-                        .child(format!("{} machine(s)", model.sidebar.len())),
-                ),
+        let mut util = div().flex().items_center().gap(px(4.0));
+        // Attention aggregate (`AttentionUtilityItem`): workspaces
+        // whose herdr-aggregated agent_status is "blocked", in machine
+        // order; clicking jumps to the first one.
+        let blocked: Vec<(String, String)> = model
+            .sidebar
+            .iter()
+            .flat_map(|g| {
+                g.workspaces.iter().filter_map(move |r| {
+                    (r.agent_status.as_deref() == Some("blocked"))
+                        .then(|| (g.machine.id.clone(), r.workspace_id.clone()))
+                })
+            })
+            .collect();
+        if !blocked.is_empty() {
+            let count = blocked.len();
+            let (bm_click, bw_click) = blocked[0].clone();
+            util = util.child(
+                div()
+                    .id("sidebar.footer.attention")
+                    .debug_selector(|| "sidebar.footer.attention".to_string())
+                    .relative()
+                    .size(px(28.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.sidebar_row_hover))
+                    // CircleXIcon warning glyph + count bubble — text
+                    // approximations until the shared icon set (#804).
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(p.warning)
+                            .child("⚠"),
+                    )
+                    .when(count > 1, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(-4.0))
+                                .right(px(-4.0))
+                                .h(px(14.0))
+                                .min_w(px(14.0))
+                                .px(px(3.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .bg(p.warning)
+                                .text_size(px(9.0))
+                                .text_color(p.background)
+                                .child(count.to_string()),
+                        )
+                    })
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.select_workspace(bm_click.clone(), bw_click.clone(), cx);
+                        view.arm_refocus(true);
+                    })),
+            );
+        }
+        util = util.child(
+            Button::new("sidebar.footer.settings", "⚙")
+                .variant(ButtonVariant::GhostMuted)
+                .size(ButtonSize::IconXs)
+                .selector("nav.settings".to_string())
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.release_sidebar_search(window);
+                    view.open_settings(window, cx);
+                }))
+                .render(p, false, false),
         );
+        footer = footer.child(util);
         // Memory-watchdog degraded status (issue #713): the breach
         // latch surfaces here instead of being computed and discarded.
         if self.memory_degraded {
@@ -23339,39 +23410,60 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let searching = !self.sidebar_query.trim().is_empty();
+        let focused = self.sidebar_search_focus.is_focused(window);
         // `machines.find(online) ?? find(LOCAL_MACHINE) ?? machines[0]`
         // — resolved by the caller through the model at click time.
-        let row = div()
+        //
+        // `WorkspaceSidebar.tsx` fixedHeader port (issue #859): a
+        // borderless search row — SearchIcon + native-style input +
+        // clear × — beside the SquarePen New workspace button. The
+        // bordered `Input` primitive is `input.tsx` semantics, not
+        // this row; Lucide glyphs await the shared icon set (#804),
+        // so the magnifier/pencil ride as text glyphs for now.
+        let field_text = if self.sidebar_query.is_empty() {
+            div()
+                .text_color(p.sidebar_muted_foreground)
+                .child("Search")
+                .into_any_element()
+        } else {
+            div().child(self.sidebar_query.clone()).into_any_element()
+        };
+        let mut field = div()
+            .id("sidebar.search.field")
+            .debug_selector(|| "sidebar.search".to_string())
+            .h(px(32.0))
+            .flex_1()
+            .min_w(px(0.0))
             .flex()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(8.0))
             .px(px(8.0))
-            .pt(px(8.0))
-            .pb(px(8.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(if focused {
+                p.ring.opacity(0.7)
+            } else {
+                gpui::transparent_black()
+            })
+            .text_size(px(14.0))
+            .text_color(p.sidebar_muted_foreground)
+            .hover(|s| s.bg(p.sidebar_row_hover).text_color(p.sidebar_foreground))
+            .when(focused, |el| {
+                el.bg(p.sidebar_row_hover).text_color(p.sidebar_foreground)
+            })
             .track_focus(&self.sidebar_search_focus)
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 view.handle_sidebar_search_key(event, window, cx);
             }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(
-                        Input::new("sidebar.search")
-                            .value(self.sidebar_query.clone())
-                            .placeholder("Search")
-                            .focused(self.sidebar_search_focus.is_focused(window))
-                            .render(p)
-                            .debug_selector(|| "sidebar.search".to_string())
-                            .on_click(cx.listener(|view, _ev, window, cx| {
-                                let fh = view.sidebar_search_focus.clone();
-                                window.focus(&fh);
-                                cx.notify();
-                            })),
-                    ),
-            );
-        let row = if searching {
-            row.child(
+            .on_click(cx.listener(|view, _ev, window, cx| {
+                let fh = view.sidebar_search_focus.clone();
+                window.focus(&fh);
+                cx.notify();
+            }))
+            .child(div().flex_none().text_size(px(16.0)).child("⌕"))
+            .child(div().flex_1().min_w(px(0.0)).truncate().child(field_text));
+        if searching {
+            field = field.child(
                 Button::new("sidebar.search.clear", "×")
                     .variant(ButtonVariant::GhostMuted)
                     .size(ButtonSize::Micro)
@@ -23384,26 +23476,32 @@ impl AppView {
                         cx.notify();
                     }))
                     .render(p, false, false),
+            );
+        }
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .pt(px(8.0))
+            .pb(px(8.0))
+            .child(field)
+            // New workspace icon button — `SidebarHeaderIconButton`
+            // parity: icon-xs ghost, targets the first online machine.
+            .child(
+                Button::new("sidebar.new-workspace", "✎")
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(ButtonSize::IconXs)
+                    .selector("sidebar.new-workspace".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.release_sidebar_search(window);
+                        if let Some(machine) = view.sidebar_new_workspace_target() {
+                            view.sidebar_new_workspace(machine, window, cx);
+                        }
+                    }))
+                    .render(p, false, false),
             )
-        } else {
-            row
-        };
-        // New workspace icon button — `SidebarHeaderIconButton`
-        // parity: icon-xs ghost, targets the first online machine.
-        row.child(
-            Button::new("sidebar.new-workspace", "+")
-                .variant(ButtonVariant::GhostMuted)
-                .size(ButtonSize::IconXs)
-                .selector("sidebar.new-workspace".to_string())
-                .on_click(cx.listener(|view, _ev, window, cx| {
-                    view.release_sidebar_search(window);
-                    if let Some(machine) = view.sidebar_new_workspace_target() {
-                        view.sidebar_new_workspace(machine, window, cx);
-                    }
-                }))
-                .render(p, false, false),
-        )
-        .into_any_element()
+            .into_any_element()
     }
 
     /// Empty-state block — the TS `!searching && totalWorkspaces ===
@@ -23615,43 +23713,36 @@ impl AppView {
         let ws_id_rc = ws_id.clone();
         let title = row.title.clone();
         let agent_status = row.agent_status.clone();
-        let meta = format!("{} tab(s) · {} pane(s)", row.tab_count, row.pane_count);
+        // `WorkspaceRow.tsx` meta line: the branch renders only when it
+        // adds information (`branch && title !== branch`).
+        let branch = row.branch.clone().filter(|b| *b != title);
         let selected = row.selected;
         let hover_bg = p.sidebar_row_hover;
-        let selected_bg = p.sidebar_row_selected;
-        // Close affordance (issue #745) — the TS row exposes close
-        // only through its right-click context menu, which the GPUI
-        // host does not have yet; a persistent muted × routes to the
-        // same `request_workspace_close` flow (confirm dialog or
-        // `workspace.close`) the context menu item calls.
-        let close_machine = row.machine.clone();
-        let close_ws = row.workspace_id.clone();
-        let close_title = row.title.clone();
-        let close_panes = row.pane_count;
-        let close_button = Button::new(
-            SharedString::from(format!("workspace.close.{}.{}", row.machine, row.workspace_id)),
-            "×",
-        )
-        .variant(ButtonVariant::Ghost)
-        .size(ButtonSize::IconMicro)
-        .selector(SharedString::from(format!(
-            "workspace.close.{}.{}",
-            row.machine, row.workspace_id
-        )))
-        .on_click(cx.listener(move |view, _ev, window, cx| {
-            // The row's own click (select_workspace) sits up the
-            // bubble chain — swallow it so × never also selects.
-            cx.stop_propagation();
-            view.request_workspace_close(
-                close_machine.clone(),
-                close_ws.clone(),
-                close_title.clone(),
-                close_panes,
-                window,
-                cx,
-            );
-        }))
-        .render(p, false, false);
+        // The TS active treatment is `bg-sidebar-row-active` —
+        // `sidebar-row-selected` belongs to SidebarMenuButton's
+        // data-active rows (agent shelves, settings nav), not
+        // workspace rows (issue #859).
+        let selected_bg = p.sidebar_row_active;
+        // Flat vs grouped (issue #859): the TS renders a flat,
+        // machine-labeled list while searching or with a single
+        // machine; otherwise rows sit under machine folders
+        // (`inFolder`), indented `ps-7` with no machine label
+        // (`inFolder ? undefined : machine.label`).
+        let flat =
+            !self.sidebar_query.trim().is_empty() || self.model.sidebar.len() <= 1;
+        let in_folder = !flat;
+        let machine_label = flat
+            .then(|| {
+                self.model
+                    .sidebar
+                    .iter()
+                    .find(|g| g.machine.id == row.machine)
+                    .map(|g| g.machine.label.clone())
+            })
+            .flatten();
+        // Compact `{t}t · {p}p` counts replace the old
+        // "N tab(s) · M pane(s)" wording (issue #859).
+        let counts = format!("{}t · {}p", row.tab_count, row.pane_count);
         let mut el = div()
             .id(SharedString::from(format!(
                 "workspace.{}.{}",
@@ -23662,16 +23753,21 @@ impl AppView {
                 let w = row.workspace_id.clone();
                 move || format!("workspace.item.{m}:{w}")
             })
-            .h(px(44.0))
-            .px(px(8.0))
+            // `WorkspaceRow.tsx` box: `py-1.5` + the 10px row-content
+            // inset; grouped (`inFolder`) rows indent `ps-7`.
+            .px(px(10.0))
+            .when(in_folder, |el| el.pl(px(28.0)))
+            .py(px(6.0))
             .mb(px(2.0))
             .flex()
-            .flex_col()
-            .justify_center()
+            .items_center()
+            .gap(px(10.0))
             .rounded(px(6.0))
             .relative()
             .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
+            // T3 keeps the hover fill off the active row so the
+            // selected surface does not flicker under the pointer.
+            .when(!selected, |el| el.hover(move |s| s.bg(hover_bg)))
             .when(selected, move |el| el.bg(selected_bg))
             // Insertion indicator (issue #749) — the TS `wsDrop`
             // edge bar, top/bottom per the hovered half.
@@ -23692,15 +23788,29 @@ impl AppView {
                     })
                 },
             )
+            // Unified identity/status glyph — `AgentIdentityIcon
+            // agent={null} status size="sm"` (issue #859 replaces the
+            // raw-status Badge, which printed "unknown" verbatim).
+            .child(agent_identity::agent_identity_for_status(
+                p,
+                None,
+                agent_status.as_deref(),
+                agent_identity::AgentIconSize::Sm,
+                SharedString::from(format!("ws.agent.icon.{ws_id}")),
+            ))
+            // Two-line hierarchy (`WorkspaceRow.tsx`): identity on
+            // line 1, branch/counts/machine meta on line 2.
             .child(
                 div()
+                    .flex_1()
+                    .min_w(px(0.0))
                     .flex()
-                    .items_center()
-                    .gap(px(6.0))
+                    .flex_col()
+                    .gap(px(1.0))
                     .child(
                         div()
-                            .flex_1()
-                            .text_size(px(13.0))
+                            .truncate()
+                            .text_size(px(14.0))
                             .font_weight(if selected {
                                 gpui::FontWeight::MEDIUM
                             } else {
@@ -23709,21 +23819,21 @@ impl AppView {
                             .text_color(p.sidebar_foreground)
                             .child(title),
                     )
-                    .when_some(agent_status.clone(), |el, st| {
-                        el.child(
-                            Badge::new(SharedString::from(format!("ws.agent.{ws_id}")), st)
-                                .variant(badge_variant(status_tone(agent_status.as_deref())))
-                                .size(ui_kit::primitives::BadgeSize::Sm)
-                                .render(p),
-                        )
-                    })
-                    .child(close_button),
-            )
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(meta),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(px(11.0))
+                            .text_color(p.sidebar_muted_foreground)
+                            .when_some(branch, |el, b| {
+                                el.child(div().min_w(px(0.0)).truncate().child(b))
+                            })
+                            .child(div().flex_none().child(counts))
+                            .when_some(machine_label, |el, label| {
+                                el.child(div().min_w(px(0.0)).truncate().child(label))
+                            }),
+                    ),
             );
         el = el.on_click(cx.listener(move |view, _ev, _win, cx| {
             // Issue #435: the TS row pairs `selectWorkspace` with
@@ -24091,7 +24201,9 @@ impl AppView {
         let name = row.name.clone();
         let focused = row.focused;
         let hover_bg = p.sidebar_row_hover;
-        let selected_bg = p.sidebar_row_selected;
+        // `AgentRow.tsx` uses `bg-sidebar-row-active` for the
+        // route-focused row — same token as workspace rows (issue #859).
+        let selected_bg = p.sidebar_row_active;
         let icon_id = SharedString::from(format!(
             "agent.identity.{}.{}",
             row.machine,

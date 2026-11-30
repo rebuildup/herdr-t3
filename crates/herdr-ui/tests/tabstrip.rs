@@ -1,8 +1,9 @@
-//! Tab-strip + workspace-row chrome affordances (issue #745): the
-//! hover-revealed per-tab close ×, the trailing "+" new-tab button and
-//! the workspace-row close × — the GPUI counterparts of the TS
-//! `TabStrip.tsx` close button / `HeaderIconButton` and the
-//! `WorkspaceRow.tsx` context-menu close item.
+//! Tab-strip + workspace-row chrome affordances (issue #745, updated
+//! for #859): the hover-revealed per-tab close ×, the trailing "+"
+//! new-tab button and workspace close via the context menu — the GPUI
+//! counterparts of the TS `TabStrip.tsx` close button /
+//! `HeaderIconButton` and the `WorkspaceRow.tsx` context-menu close
+//! item (the persistent workspace-row × was removed for parity).
 //!
 //! Fixture mounts record every `bridge_rpc` in
 //! `FixtureData::rpc_requests`, so the tests assert the exact wire
@@ -77,6 +78,47 @@ fn fixture() -> FixtureData {
     }
 }
 
+/// `fixture()` with w2's workspace-level agent_status "blocked" —
+/// feeds the footer attention aggregate (issue #859).
+fn fixture_blocked() -> FixtureData {
+    let mut f = fixture();
+    // The parsed snapshot is immutable; rebuild through the same JSON
+    // path with the status flipped instead of mutating internals.
+    let snap_v = json!({
+        "version": "22", "protocol": 22,
+        "focused_workspace_id": "w1", "focused_tab_id": "w1:t1", "focused_pane_id": "w1:p1",
+        "workspaces": [
+            {"workspace_id": "w1", "label": "ui-a", "number": 1,
+             "agent_status": "working", "focused": true,
+             "pane_count": 1, "tab_count": 1, "active_tab_id": "w1:t1",
+             "worktree": null},
+            {"workspace_id": "w2", "label": "ui-b", "number": 2,
+             "agent_status": "blocked", "focused": false,
+             "pane_count": 1, "tab_count": 1, "active_tab_id": "w2:t1",
+             "worktree": null}
+        ],
+        "tabs": [
+            {"tab_id": "w1:t1", "workspace_id": "w1", "label": "", "number": 1,
+             "agent_status": "working", "focused": true, "pane_count": 1},
+            {"tab_id": "w2:t1", "workspace_id": "w2", "label": "", "number": 1,
+             "agent_status": "idle", "focused": true, "pane_count": 1}
+        ],
+        "panes": [
+            {"pane_id": "w1:p1", "tab_id": "w1:t1", "workspace_id": "w1",
+             "agent_status": "working", "focused": true, "revision": 1,
+             "terminal_id": "term-1", "title": "editor"},
+            {"pane_id": "w2:p1", "tab_id": "w2:t1", "workspace_id": "w2",
+             "agent_status": "idle", "focused": true, "revision": 1,
+             "terminal_id": "term-2"}
+        ],
+        "agents": [],
+        "layouts": []
+    });
+    let snap = parse_session_snapshot(&snap_v).unwrap();
+    f.snapshots.insert("local".to_string(), snap);
+    f
+}
+
 fn redraw(vcx: &mut gpui::VisualTestContext) {
     let _ = vcx.cx.refresh();
     vcx.run_until_parked();
@@ -96,6 +138,24 @@ fn click_selector(vcx: &mut gpui::VisualTestContext, selector: &str) {
             x: center.x,
             y: center.y,
         },
+        Modifiers::none(),
+    );
+    vcx.run_until_parked();
+}
+
+/// The DOM `contextmenu` analogue — right mouse-down at the element's
+/// center (same helper as tests/context_menu.rs).
+fn right_click_selector(vcx: &mut gpui::VisualTestContext, selector: &str) {
+    let bounds = vcx
+        .debug_bounds(sel(selector))
+        .unwrap_or_else(|| panic!("missing debug bounds for {selector}"));
+    let center = bounds.center();
+    vcx.simulate_mouse_down(
+        Point {
+            x: center.x,
+            y: center.y,
+        },
+        gpui::MouseButton::Right,
         Modifiers::none(),
     );
     vcx.run_until_parked();
@@ -154,18 +214,18 @@ fn tab_new_button_issues_tab_create() {
 }
 
 #[test]
-fn workspace_close_button_issues_workspace_close() {
+fn workspace_close_via_context_menu_issues_workspace_close() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = mount(&mut cx);
     redraw(vcx);
 
-    // "Confirm before closing workspace" defaults off → the × routes
-    // straight to `workspace.close` (the confirm-dialog path is
-    // covered by `confirm_close_workspace_dialog_flow` in surfaces.rs).
-    assert!(vcx.debug_bounds(sel("workspace.close.local.w1")).is_some());
-    assert!(vcx.debug_bounds(sel("workspace.close.local.w2")).is_some());
-
-    click_selector(vcx, "workspace.close.local.w2");
+    // Issue #859 removed the persistent × — close lives on the
+    // workspace context menu like `WorkspaceRow.tsx`. "Confirm before
+    // closing workspace" defaults off → Close routes straight to
+    // `workspace.close` (the confirm-dialog path is covered by
+    // `confirm_close_workspace_dialog_flow` in surfaces.rs).
+    right_click_selector(vcx, "workspace.item.local:w2");
+    click_selector(vcx, "contextmenu.item.ws.close");
     redraw(vcx);
 
     let requests = rpc_requests(&view, vcx);
@@ -179,6 +239,49 @@ fn workspace_close_button_issues_workspace_close() {
     // The row's select_workspace click must not have fired either —
     // selection is local state, so assert the rpc count stayed at one.
     assert_eq!(requests.len(), 1);
+}
+
+#[test]
+fn footer_attention_jumps_to_blocked_workspace() {
+    // Issue #859: `SidebarChromeFooter`'s AttentionUtilityItem — the
+    // blocked-workspace aggregate jumps to the first blocked row.
+    let mut cx = TestAppContext::single();
+    let (view, vcx) =
+        cx.add_window_view(|window, cx| AppView::with_model(window, cx, fixture_blocked()));
+    redraw(vcx);
+
+    assert!(vcx.debug_bounds(sel("sidebar.footer.attention")).is_some());
+    assert!(vcx.debug_bounds(sel("nav.settings")).is_some());
+
+    click_selector(vcx, "sidebar.footer.attention");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(
+            v.shell_model()
+                .content
+                .as_ref()
+                .unwrap()
+                .workspace_id
+                .as_deref(),
+            Some("w2")
+        );
+    });
+}
+
+#[test]
+fn footer_settings_opens_settings_modal() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    // No blocked workspaces in the base fixture → attention hidden,
+    // settings shortcut still present (`data-ui-nav="settings"`).
+    assert!(vcx.debug_bounds(sel("sidebar.footer.attention")).is_none());
+    click_selector(vcx, "nav.settings");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| assert!(v.settings_open()));
 }
 
 /* ---------------- issue #435: focus handoff ------------------------ */
