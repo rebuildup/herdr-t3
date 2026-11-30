@@ -11,7 +11,8 @@
 //! `tab.focus`/`tab.move`/`tab.close`/`tab.rename`, selection changes
 //! and the clipboard. No new RPC surface is introduced.
 
-use crate::model::{ContentModel, MachineModel, TabRow, WorkspaceRow};
+use crate::icons::UiIcon;
+use crate::model::{CanvasPane, ContentModel, MachineModel, TabRow, WorkspaceRow};
 
 /// What activating a menu row does — resolved by
 /// [`crate::app_view::AppView::run_context_action`] into the same
@@ -99,6 +100,9 @@ pub enum ContextMenuAction {
     /// Topbar ⋯ "Details…" — `PaneDetailsDialog` for the focused
     /// pane.
     PaneDetails { pane_id: String },
+    /// Pane right-click "Copy output…" — `PaneCopyDialog` for the
+    /// clicked pane (`WorkspaceCanvas.tsx` `onCopy`).
+    PaneCopy { pane_id: String },
     /// Topbar ⋯ right-panel surface rows — the `openPanelSurface`
     /// items of WorkspaceHeader.tsx; each GPUI dialog is the host's
     /// rendering of that surface.
@@ -204,6 +208,10 @@ pub struct ContextMenuItem {
     pub disabled: bool,
     pub separator: bool,
     pub action: Option<ContextMenuAction>,
+    /// Leading lucide glyph — every TS `ContextMenuItem`/`DropdownMenuItem`
+    /// carries one (`<XIcon /> Label`); `None` only for flattened
+    /// submenu leaves that have no upstream icon (issue #863).
+    pub icon: Option<UiIcon>,
 }
 
 fn item(id: &'static str, label: &str, action: ContextMenuAction) -> ContextMenuItem {
@@ -214,7 +222,15 @@ fn item(id: &'static str, label: &str, action: ContextMenuAction) -> ContextMenu
         disabled: false,
         separator: false,
         action: Some(action),
+        icon: None,
     }
+}
+
+/// Attach the leading glyph — call on the built row so `disabled(...)`
+/// wrapping keeps it.
+fn iconed(mut it: ContextMenuItem, icon: UiIcon) -> ContextMenuItem {
+    it.icon = Some(icon);
+    it
 }
 
 fn destructive(id: &'static str, label: &str, action: ContextMenuAction) -> ContextMenuItem {
@@ -245,6 +261,7 @@ fn opt_item(
         disabled,
         separator: false,
         action,
+        icon: None,
     }
 }
 
@@ -256,6 +273,7 @@ fn separator() -> ContextMenuItem {
         disabled: false,
         separator: true,
         action: None,
+        icon: None,
     }
 }
 
@@ -271,10 +289,13 @@ fn machine_connect_item(m: &MachineModel) -> Option<ContextMenuItem> {
         return None;
     }
     if matches!(m.status.as_str(), "online" | "connecting" | "reconnecting") {
-        Some(item(
-            "machine.disconnect",
-            "Disconnect",
-            ContextMenuAction::MachineDisconnect { machine },
+        Some(iconed(
+            item(
+                "machine.disconnect",
+                "Disconnect",
+                ContextMenuAction::MachineDisconnect { machine },
+            ),
+            UiIcon::Unplug,
         ))
     } else if !m.enabled {
         None
@@ -284,10 +305,13 @@ fn machine_connect_item(m: &MachineModel) -> Option<ContextMenuItem> {
         } else {
             "Connect"
         };
-        Some(item(
-            "machine.connect",
-            label,
-            ContextMenuAction::MachineConnect { machine },
+        Some(iconed(
+            item(
+                "machine.connect",
+                label,
+                ContextMenuAction::MachineConnect { machine },
+            ),
+            UiIcon::Wifi,
         ))
     }
 }
@@ -299,12 +323,15 @@ pub fn machine_menu(m: &MachineModel) -> Vec<ContextMenuItem> {
     if let Some(connect) = machine_connect_item(m) {
         items.push(connect);
     }
-    items.push(item(
-        "machine.new-workspace",
-        "New workspace here",
-        ContextMenuAction::NewWorkspace {
-            machine: m.id.clone(),
-        },
+    items.push(iconed(
+        item(
+            "machine.new-workspace",
+            "New workspace here",
+            ContextMenuAction::NewWorkspace {
+                machine: m.id.clone(),
+            },
+        ),
+        UiIcon::SquarePen,
     ));
     items
 }
@@ -317,47 +344,62 @@ pub fn workspace_menu(row: &WorkspaceRow) -> Vec<ContextMenuItem> {
     let machine = row.machine.clone();
     let workspace_id = row.workspace_id.clone();
     vec![
-        item(
-            "ws.focus",
-            "Focus",
-            ContextMenuAction::FocusWorkspace {
-                machine: machine.clone(),
-                workspace_id: workspace_id.clone(),
-            },
+        iconed(
+            item(
+                "ws.focus",
+                "Focus",
+                ContextMenuAction::FocusWorkspace {
+                    machine: machine.clone(),
+                    workspace_id: workspace_id.clone(),
+                },
+            ),
+            UiIcon::MousePointerClick,
         ),
-        item(
-            "ws.rename",
-            "Rename…",
-            ContextMenuAction::RenameWorkspace {
-                machine: machine.clone(),
-                workspace_id: workspace_id.clone(),
-                label: row.title.clone(),
-            },
+        iconed(
+            item(
+                "ws.rename",
+                "Rename…",
+                ContextMenuAction::RenameWorkspace {
+                    machine: machine.clone(),
+                    workspace_id: workspace_id.clone(),
+                    label: row.title.clone(),
+                },
+            ),
+            UiIcon::Pencil,
         ),
-        item(
-            "ws.new-workspace",
-            "New workspace here",
-            ContextMenuAction::NewWorkspace {
-                machine: machine.clone(),
-            },
+        iconed(
+            item(
+                "ws.new-workspace",
+                "New workspace here",
+                ContextMenuAction::NewWorkspace {
+                    machine: machine.clone(),
+                },
+            ),
+            UiIcon::SquarePen,
         ),
-        item(
-            "ws.copy-id",
-            "Copy workspace ID",
-            ContextMenuAction::CopyWorkspaceId {
-                workspace_id: workspace_id.clone(),
-            },
+        iconed(
+            item(
+                "ws.copy-id",
+                "Copy workspace ID",
+                ContextMenuAction::CopyWorkspaceId {
+                    workspace_id: workspace_id.clone(),
+                },
+            ),
+            UiIcon::Copy,
         ),
         separator(),
-        destructive(
-            "ws.close",
-            "Close",
-            ContextMenuAction::CloseWorkspace {
-                machine,
-                workspace_id,
-                title: row.title.clone(),
-                pane_count: row.pane_count,
-            },
+        iconed(
+            destructive(
+                "ws.close",
+                "Close",
+                ContextMenuAction::CloseWorkspace {
+                    machine,
+                    workspace_id,
+                    title: row.title.clone(),
+                    pane_count: row.pane_count,
+                },
+            ),
+            UiIcon::X,
         ),
     ]
 }
@@ -372,58 +414,73 @@ pub fn tab_menu(content: &ContentModel, tab: &TabRow, index: usize) -> Vec<Conte
     let tab_id = tab.tab_id.clone();
     let last = index + 1 >= content.tabs.len();
     vec![
-        disabled(
+        iconed(
+            disabled(
+                item(
+                    "tab.focus",
+                    "Focus tab",
+                    ContextMenuAction::FocusTab {
+                        machine: machine.clone(),
+                        tab_id: tab_id.clone(),
+                    },
+                ),
+                tab.selected,
+            ),
+            UiIcon::MousePointerClick,
+        ),
+        iconed(
             item(
-                "tab.focus",
-                "Focus tab",
-                ContextMenuAction::FocusTab {
+                "tab.rename",
+                "Rename…",
+                ContextMenuAction::RenameTab {
                     machine: machine.clone(),
                     tab_id: tab_id.clone(),
+                    label: tab.title.clone(),
                 },
             ),
-            tab.selected,
+            UiIcon::Pencil,
         ),
-        item(
-            "tab.rename",
-            "Rename…",
-            ContextMenuAction::RenameTab {
-                machine: machine.clone(),
-                tab_id: tab_id.clone(),
-                label: tab.title.clone(),
-            },
-        ),
-        disabled(
-            item(
-                "tab.move-left",
-                "Move left",
-                ContextMenuAction::TabMove {
-                    machine: machine.clone(),
-                    tab_id: tab_id.clone(),
-                    insert_index: (index as i64) - 1,
-                },
+        iconed(
+            disabled(
+                item(
+                    "tab.move-left",
+                    "Move left",
+                    ContextMenuAction::TabMove {
+                        machine: machine.clone(),
+                        tab_id: tab_id.clone(),
+                        insert_index: (index as i64) - 1,
+                    },
+                ),
+                index == 0,
             ),
-            index == 0,
+            UiIcon::ChevronLeft,
         ),
-        disabled(
-            item(
-                "tab.move-right",
-                "Move right",
-                ContextMenuAction::TabMove {
-                    machine,
-                    tab_id,
-                    insert_index: index as i64 + 2,
-                },
+        iconed(
+            disabled(
+                item(
+                    "tab.move-right",
+                    "Move right",
+                    ContextMenuAction::TabMove {
+                        machine,
+                        tab_id,
+                        insert_index: index as i64 + 2,
+                    },
+                ),
+                last,
             ),
-            last,
+            UiIcon::ChevronRight,
         ),
         separator(),
-        destructive(
-            "tab.close",
-            "Close tab",
-            ContextMenuAction::CloseTab {
-                machine: content.machine.clone(),
-                tab_id: tab.tab_id.clone(),
-            },
+        iconed(
+            destructive(
+                "tab.close",
+                "Close tab",
+                ContextMenuAction::CloseTab {
+                    machine: content.machine.clone(),
+                    tab_id: tab.tab_id.clone(),
+                },
+            ),
+            UiIcon::X,
         ),
     ]
 }
@@ -443,23 +500,29 @@ pub fn agent_menu(
     shelf: Option<&'static str>,
     inbox: InboxMenuGate,
 ) -> Vec<ContextMenuItem> {
-    let mut items = vec![item(
-        "agent.focus",
-        "Focus",
-        ContextMenuAction::FocusAgent {
-            machine: machine.to_string(),
-            workspace_id: workspace_id.map(str::to_string),
-            pane_id: pane_id.to_string(),
-        },
-    )];
-    if has_pane_info {
-        items.push(item(
-            "agent.details",
-            "Details…",
-            ContextMenuAction::AgentDetails {
+    let mut items = vec![iconed(
+        item(
+            "agent.focus",
+            "Focus",
+            ContextMenuAction::FocusAgent {
                 machine: machine.to_string(),
+                workspace_id: workspace_id.map(str::to_string),
                 pane_id: pane_id.to_string(),
             },
+        ),
+        UiIcon::MousePointerClick,
+    )];
+    if has_pane_info {
+        items.push(iconed(
+            item(
+                "agent.details",
+                "Details…",
+                ContextMenuAction::AgentDetails {
+                    machine: machine.to_string(),
+                    pane_id: pane_id.to_string(),
+                },
+            ),
+            UiIcon::Info,
         ));
     }
     items.push(separator());
@@ -480,11 +543,13 @@ pub fn agent_menu(
                 disabled: true,
                 separator: false,
                 action: None,
+                icon: None,
             });
         }
         InboxMenuGate::Ready => {
             let organize = |id: &'static str,
                             label: &str,
+                            icon: Option<UiIcon>,
                             action: AgentOrganizeMenuAction,
                             spec: Option<&'static str>| ContextMenuItem {
                 id,
@@ -498,11 +563,13 @@ pub fn agent_menu(
                     action,
                     snooze_spec: spec.map(str::to_string),
                 }),
+                icon,
             };
             if shelf.is_some() {
                 items.push(organize(
                     "agent.organize.restore",
                     "Restore",
+                    Some(UiIcon::RotateCcw),
                     AgentOrganizeMenuAction::Restore,
                     None,
                 ));
@@ -511,11 +578,14 @@ pub fn agent_menu(
                 items.push(organize(
                     "agent.organize.settle",
                     "Settle",
+                    Some(UiIcon::CheckCheck),
                     AgentOrganizeMenuAction::Settle,
                     None,
                 ));
             }
             if shelf != Some("settled") {
+                // The TS `Snooze` submenu's preset leaves carry no icon;
+                // the flattened GPUI rows mirror that (`icon: None`).
                 for (id, label, spec) in [
                     ("agent.organize.snooze.1h", "Snooze 1 hour", "+1h"),
                     ("agent.organize.snooze.1d", "Snooze 1 day", "+1d"),
@@ -524,6 +594,7 @@ pub fn agent_menu(
                     items.push(organize(
                         id,
                         label,
+                        None,
                         AgentOrganizeMenuAction::Snooze,
                         Some(spec),
                     ));
@@ -532,13 +603,31 @@ pub fn agent_menu(
         }
     }
     items.push(separator());
-    items.push(item(
-        "agent.copy_pane_id",
-        "Copy pane ID",
-        ContextMenuAction::CopyPaneId {
-            pane_id: pane_id.to_string(),
-        },
+    items.push(iconed(
+        item(
+            "agent.copy_pane_id",
+            "Copy pane ID",
+            ContextMenuAction::CopyPaneId {
+                pane_id: pane_id.to_string(),
+            },
+        ),
+        UiIcon::Copy,
     ));
+    // `AgentRow.tsx` second clipboard row — the workspace id copy sits
+    // next to the pane id copy; absent only when the row carries no
+    // workspace id.
+    if let Some(workspace_id) = workspace_id {
+        items.push(iconed(
+            item(
+                "agent.copy_workspace_id",
+                "Copy workspace ID",
+                ContextMenuAction::CopyWorkspaceId {
+                    workspace_id: workspace_id.to_string(),
+                },
+            ),
+            UiIcon::Copy,
+        ));
+    }
     items
 }
 
@@ -779,6 +868,92 @@ mod tests {
         let msg = items.iter().find(|i| i.id == "pane.message").unwrap();
         assert_eq!(msg.label, "Send text to pane…");
     }
+
+    #[test]
+    fn pane_context_menu_matches_workspacecanvas_order() {
+        // `WorkspaceCanvas.tsx` `ContextMenuContent`: Focus / Split
+        // right / Split down / — / Zoom / Details… / Copy output… / — /
+        // Close pane (destructive) — every row acts on the clicked
+        // pane and upstream has no disabled gating.
+        let c = content(vec![tab("t1", true)]);
+        let target = pane("p2", false, (0.5, 0.0, 0.5, 1.0));
+        let items = pane_context_menu(&c, &target);
+        assert_eq!(
+            ids(&items),
+            vec![
+                "pane.rc-focus",
+                "pane.rc-split-right",
+                "pane.rc-split-down",
+                "",
+                "pane.rc-zoom",
+                "pane.rc-details",
+                "pane.rc-copy",
+                "",
+                "pane.rc-close",
+            ]
+        );
+        assert_eq!(items[4].label, "Zoom");
+        assert!(items[8].destructive);
+        assert!(items.iter().all(|i| !i.disabled));
+        // Actions target the clicked pane, not the focused one.
+        for (i, dir) in [(1usize, "right"), (2, "down")] {
+            assert!(matches!(
+                items[i].action,
+                Some(ContextMenuAction::PaneSplit { ref pane_id, ref direction, .. })
+                    if pane_id == "p2" && direction == dir
+            ));
+        }
+        assert!(matches!(
+            items[5].action,
+            Some(ContextMenuAction::PaneDetails { ref pane_id }) if pane_id == "p2"
+        ));
+        assert!(matches!(
+            items[6].action,
+            Some(ContextMenuAction::PaneCopy { ref pane_id }) if pane_id == "p2"
+        ));
+        assert!(matches!(
+            items[8].action,
+            Some(ContextMenuAction::PaneClose { ref pane_id, .. }) if pane_id == "p2"
+        ));
+        // Every non-separator row carries the upstream lucide glyph.
+        for i in [0usize, 1, 2, 4, 5, 6, 8] {
+            assert!(items[i].icon.is_some(), "row {} missing icon", items[i].id);
+        }
+    }
+
+    #[test]
+    fn context_menu_items_carry_ts_icons() {
+        // Issue #863: every upstream `ContextMenuItem`/`DropdownMenuItem`
+        // renders a leading lucide glyph — the GPUI rows must too.
+        let ws = workspace_menu(&ws_row("local", "w1"));
+        for i in [0usize, 1, 2, 3, 5] {
+            assert!(ws[i].icon.is_some(), "ws.{} missing icon", ws[i].id);
+        }
+        let c = content(vec![tab("t1", true)]);
+        let tab_items = tab_menu(&c, &c.tabs[0], 0);
+        for i in 0..tab_items.len() {
+            if !tab_items[i].separator {
+                assert!(tab_items[i].icon.is_some(), "tab.{} missing icon", tab_items[i].id);
+            }
+        }
+        let agent = agent_menu("local", Some("w1"), "p1", true, None, InboxMenuGate::Ready);
+        for i in 0..agent.len() {
+            // Flattened snooze presets mirror the upstream submenu
+            // leaves, which carry no icon.
+            if agent[i].id.starts_with("agent.organize.snooze") {
+                assert!(agent[i].icon.is_none());
+            } else if !agent[i].separator {
+                assert!(agent[i].icon.is_some(), "agent.{} missing icon", agent[i].id);
+            }
+        }
+        // `AgentRow.tsx` clipboard pair — pane id then workspace id.
+        let copy_ids: Vec<&str> = agent
+            .iter()
+            .filter(|i| i.id.starts_with("agent.copy"))
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(copy_ids, vec!["agent.copy_pane_id", "agent.copy_workspace_id"]);
+    }
 }
 
 /* ------------------------------ topbar pane menu ------------------------ */
@@ -837,163 +1012,344 @@ pub fn pane_menu(
     let pane_act = |make: &dyn Fn(String) -> ContextMenuAction| {
         pane_id.clone().map(|pid| make(pid))
     };
-    items.push(opt_item(
-        "pane.split-right",
-        "Split right",
-        pane_act(&|pid| ContextMenuAction::PaneSplit {
-            machine: machine.clone(),
-            pane_id: pid,
-            direction: "right".to_string(),
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.split-right",
+            "Split right",
+            pane_act(&|pid| ContextMenuAction::PaneSplit {
+                machine: machine.clone(),
+                pane_id: pid,
+                direction: "right".to_string(),
+            }),
+            !has_pane,
+        ),
+        UiIcon::Columns2,
     ));
-    items.push(opt_item(
-        "pane.split-down",
-        "Split down",
-        pane_act(&|pid| ContextMenuAction::PaneSplit {
-            machine: machine.clone(),
-            pane_id: pid,
-            direction: "down".to_string(),
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.split-down",
+            "Split down",
+            pane_act(&|pid| ContextMenuAction::PaneSplit {
+                machine: machine.clone(),
+                pane_id: pid,
+                direction: "down".to_string(),
+            }),
+            !has_pane,
+        ),
+        UiIcon::Rows2,
     ));
     items.push(separator());
-    items.push(opt_item(
-        "pane.swap",
-        "Swap pane",
-        pane_act(&|pid| ContextMenuAction::PaneSwap {
-            machine: machine.clone(),
-            pane_id: pid,
-        }),
-        !has_pane || pane_count < 2,
+    items.push(iconed(
+        opt_item(
+            "pane.swap",
+            "Swap pane",
+            pane_act(&|pid| ContextMenuAction::PaneSwap {
+                machine: machine.clone(),
+                pane_id: pid,
+            }),
+            !has_pane || pane_count < 2,
+        ),
+        UiIcon::SquareSplitHorizontal,
     ));
     let next = pane_id
         .as_deref()
         .and_then(|pid| next_pane_in_reading_order(&content.canvas, pid));
     let next_disabled = pane_count < 2 || next.is_none();
-    items.push(opt_item(
-        "pane.focus-next",
-        "Focus next pane",
-        next.map(|pid| ContextMenuAction::PaneFocus {
-            machine: machine.clone(),
-            pane_id: pid,
-        }),
-        next_disabled,
+    items.push(iconed(
+        opt_item(
+            "pane.focus-next",
+            "Focus next pane",
+            next.map(|pid| ContextMenuAction::PaneFocus {
+                machine: machine.clone(),
+                pane_id: pid,
+            }),
+            next_disabled,
+        ),
+        UiIcon::Focus,
     ));
-    items.push(opt_item(
-        "pane.close",
-        "Close pane",
-        pane_act(&|pid| ContextMenuAction::PaneClose {
-            machine: machine.clone(),
-            pane_id: pid,
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.close",
+            "Close pane",
+            pane_act(&|pid| ContextMenuAction::PaneClose {
+                machine: machine.clone(),
+                pane_id: pid,
+            }),
+            !has_pane,
+        ),
+        UiIcon::X,
     ));
     items.push(separator());
-    items.push(opt_item(
-        "pane.zoom",
-        if zoomed { "Unzoom" } else { "Zoom" },
-        pane_act(&|pid| ContextMenuAction::PaneZoom {
-            machine: machine.clone(),
-            pane_id: pid,
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.zoom",
+            if zoomed { "Unzoom" } else { "Zoom" },
+            pane_act(&|pid| ContextMenuAction::PaneZoom {
+                machine: machine.clone(),
+                pane_id: pid,
+            }),
+            !has_pane,
+        ),
+        // `WorkspaceHeader.tsx`: `zoomed ? <Minimize2/> : <Maximize2/>`.
+        if zoomed {
+            UiIcon::Minimize2
+        } else {
+            UiIcon::Maximize2
+        },
     ));
     // Rename/message/details group — no separator after Zoom, per
     // the TS menu; all three are `disabled={!focusedPane}` upstream.
     if let Some(tab) = active_tab {
-        items.push(opt_item(
-            "tab.rename",
-            "Rename tab",
-            Some(ContextMenuAction::RenameTab {
-                machine: machine.clone(),
-                tab_id: tab.tab_id.clone(),
-                label: tab.title.clone(),
-            }),
-            false,
+        items.push(iconed(
+            opt_item(
+                "tab.rename",
+                "Rename tab",
+                Some(ContextMenuAction::RenameTab {
+                    machine: machine.clone(),
+                    tab_id: tab.tab_id.clone(),
+                    label: tab.title.clone(),
+                }),
+                false,
+            ),
+            UiIcon::Pencil,
         ));
     }
-    items.push(opt_item(
-        "pane.rename",
-        "Rename pane",
-        focused.map(|p| ContextMenuAction::RenamePane {
-            machine: machine.clone(),
-            pane_id: p.pane_id.clone(),
-            label: p.title.clone(),
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.rename",
+            "Rename pane",
+            focused.map(|p| ContextMenuAction::RenamePane {
+                machine: machine.clone(),
+                pane_id: p.pane_id.clone(),
+                label: p.title.clone(),
+            }),
+            !has_pane,
+        ),
+        UiIcon::Pencil,
     ));
-    items.push(opt_item(
-        "pane.message",
-        if focused.map(|p| p.info.agent.is_some()).unwrap_or(false) {
-            "Prompt agent…"
-        } else {
-            "Send text to pane…"
-        },
-        focused.map(|p| ContextMenuAction::PaneMessage {
-            pane_id: p.pane_id.clone(),
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.message",
+            if focused.map(|p| p.info.agent.is_some()).unwrap_or(false) {
+                "Prompt agent…"
+            } else {
+                "Send text to pane…"
+            },
+            focused.map(|p| ContextMenuAction::PaneMessage {
+                pane_id: p.pane_id.clone(),
+            }),
+            !has_pane,
+        ),
+        UiIcon::MessageSquareText,
     ));
-    items.push(opt_item(
-        "pane.details",
-        "Details…",
-        focused.map(|p| ContextMenuAction::PaneDetails {
-            pane_id: p.pane_id.clone(),
-        }),
-        !has_pane,
+    items.push(iconed(
+        opt_item(
+            "pane.details",
+            "Details…",
+            focused.map(|p| ContextMenuAction::PaneDetails {
+                pane_id: p.pane_id.clone(),
+            }),
+            !has_pane,
+        ),
+        UiIcon::Info,
     ));
     items.push(separator());
-    // Right-panel surface rows — `openPanelSurface` order.
-    let surfaces: &[(&str, &str, PanelSurface)] = &[
+    // Right-panel surface rows — `openPanelSurface` order, icons per
+    // the `WorkspaceHeader.tsx` `DropdownMenuItem` glyphs.
+    let surfaces: &[(&str, &str, UiIcon, PanelSurface)] = &[
         (
             "panel.git",
             "Source Control",
+            UiIcon::FolderGit2,
             PanelSurface::Git {
                 pane_id: pane_id.clone(),
             },
         ),
-        ("panel.scripts", "Project Scripts", PanelSurface::Scripts),
-        ("panel.worktrees", "Worktrees", PanelSurface::Worktrees),
-        ("panel.projects", "Projects", PanelSurface::Projects),
+        (
+            "panel.scripts",
+            "Project Scripts",
+            UiIcon::SquarePlay,
+            PanelSurface::Scripts,
+        ),
+        (
+            "panel.worktrees",
+            "Worktrees",
+            UiIcon::GitBranch,
+            PanelSurface::Worktrees,
+        ),
+        (
+            "panel.projects",
+            "Projects",
+            UiIcon::FolderKanban,
+            PanelSurface::Projects,
+        ),
         (
             "panel.checkpoints",
             "Checkpoints",
+            UiIcon::History,
             PanelSurface::Checkpoints { pane_id: None },
         ),
-        ("panel.automations", "Automations", PanelSurface::Automations),
+        (
+            "panel.automations",
+            "Automations",
+            UiIcon::CalendarClock,
+            PanelSurface::Automations,
+        ),
         (
             "panel.conversations",
             "Conversations",
+            UiIcon::MessagesSquare,
             PanelSurface::Conversations,
         ),
-        ("panel.usage", "Usage", PanelSurface::Usage),
-        ("panel.artifacts", "Artifacts", PanelSurface::Artifacts),
-        ("panel.handoffs", "Handoffs", PanelSurface::Handoffs),
-        ("panel.controls", "Controls", PanelSurface::Controls),
-        ("panel.textgen", "Text Generation", PanelSurface::Textgen),
-        ("panel.secrets", "Secrets", PanelSurface::Secrets),
-        ("panel.mcp", "MCP", PanelSurface::Mcp),
+        ("panel.usage", "Usage", UiIcon::Gauge, PanelSurface::Usage),
+        (
+            "panel.artifacts",
+            "Artifacts",
+            UiIcon::Package,
+            PanelSurface::Artifacts,
+        ),
+        (
+            "panel.handoffs",
+            "Handoffs",
+            UiIcon::ArrowLeftRight,
+            PanelSurface::Handoffs,
+        ),
+        ("panel.controls", "Controls", UiIcon::Bot, PanelSurface::Controls),
+        (
+            "panel.textgen",
+            "Text Generation",
+            UiIcon::Sparkles,
+            PanelSurface::Textgen,
+        ),
+        ("panel.secrets", "Secrets", UiIcon::KeyRound, PanelSurface::Secrets),
+        ("panel.mcp", "MCP", UiIcon::Plug, PanelSurface::Mcp),
     ];
-    for &(id, ref label, ref surface) in surfaces {
+    for &(id, ref label, icon, ref surface) in surfaces {
         // Source Control is the only pane-gated surface upstream.
         let gated = matches!(surface, PanelSurface::Git { .. });
-        items.push(disabled(
-            item(id, label, ContextMenuAction::OpenPanel {
-                surface: surface.clone(),
-            }),
-            gated && !has_pane,
+        items.push(iconed(
+            disabled(
+                item(id, label, ContextMenuAction::OpenPanel {
+                    surface: surface.clone(),
+                }),
+                gated && !has_pane,
+            ),
+            icon,
         ));
     }
     if let Some(tab) = active_tab {
-        items.push(item(
-            "tab.close",
-            "Close tab",
-            ContextMenuAction::CloseTab {
-                machine: content.machine.clone(),
-                tab_id: tab.tab_id.clone(),
-            },
+        items.push(iconed(
+            item(
+                "tab.close",
+                "Close tab",
+                ContextMenuAction::CloseTab {
+                    machine: content.machine.clone(),
+                    tab_id: tab.tab_id.clone(),
+                },
+            ),
+            UiIcon::X,
         ));
     }
     items
+}
+
+/* ------------------------- pane right-click ---------------------------- */
+
+/// Pane-surface right-click menu — `WorkspaceCanvas.tsx`
+/// `ContextMenuContent` inside `PaneSurface` (issue #863). This is a
+/// *different* item set from the topbar ⋯ overflow ([`pane_menu`]):
+/// Focus / Split right / Split down / — / Zoom / Details… / Copy
+/// output… / — / Close pane (destructive). Every row acts on the
+/// *clicked* pane (`pane.pane_id`), not the focused one; upstream has
+/// no disabled gating on this menu.
+pub fn pane_context_menu(
+    content: &ContentModel,
+    pane: &CanvasPane,
+) -> Vec<ContextMenuItem> {
+    let machine = content.machine.clone();
+    let pane_id = pane.pane_id.clone();
+    let zoomed = content.zoomed;
+    vec![
+        iconed(
+            item(
+                "pane.rc-focus",
+                "Focus",
+                ContextMenuAction::PaneFocus {
+                    machine: machine.clone(),
+                    pane_id: pane_id.clone(),
+                },
+            ),
+            UiIcon::MousePointerClick,
+        ),
+        iconed(
+            item(
+                "pane.rc-split-right",
+                "Split right",
+                ContextMenuAction::PaneSplit {
+                    machine: machine.clone(),
+                    pane_id: pane_id.clone(),
+                    direction: "right".to_string(),
+                },
+            ),
+            UiIcon::Columns2,
+        ),
+        iconed(
+            item(
+                "pane.rc-split-down",
+                "Split down",
+                ContextMenuAction::PaneSplit {
+                    machine: machine.clone(),
+                    pane_id: pane_id.clone(),
+                    direction: "down".to_string(),
+                },
+            ),
+            UiIcon::Rows2,
+        ),
+        separator(),
+        // `<Maximize2 /> {zoomed ? "Unzoom" : "Zoom"}` — the right-click
+        // menu keeps the Maximize2 glyph in both states upstream.
+        iconed(
+            item(
+                "pane.rc-zoom",
+                if zoomed { "Unzoom" } else { "Zoom" },
+                ContextMenuAction::PaneZoom {
+                    machine: machine.clone(),
+                    pane_id: pane_id.clone(),
+                },
+            ),
+            UiIcon::Maximize2,
+        ),
+        iconed(
+            item(
+                "pane.rc-details",
+                "Details…",
+                ContextMenuAction::PaneDetails {
+                    pane_id: pane_id.clone(),
+                },
+            ),
+            UiIcon::Info,
+        ),
+        iconed(
+            item(
+                "pane.rc-copy",
+                "Copy output…",
+                ContextMenuAction::PaneCopy {
+                    pane_id: pane_id.clone(),
+                },
+            ),
+            UiIcon::Copy,
+        ),
+        separator(),
+        iconed(
+            destructive(
+                "pane.rc-close",
+                "Close pane",
+                ContextMenuAction::PaneClose {
+                    machine,
+                    pane_id,
+                },
+            ),
+            UiIcon::X,
+        ),
+    ]
 }

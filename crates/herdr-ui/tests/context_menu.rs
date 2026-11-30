@@ -532,3 +532,83 @@ fn organize_settle_issues_plugin_call_with_pane_arg() {
         );
     });
 }
+
+/* ------------------- pane menus (issue #863) --------------------------- */
+
+#[test]
+fn pane_right_click_shows_workspacecanvas_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    right_click_selector(vcx, "canvas.pane.w1:p1");
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.context_menu_open());
+        // `WorkspaceCanvas.tsx` `ContextMenuContent` — the small
+        // right-click set, NOT the ⋯ overflow list it used to show.
+        assert_eq!(
+            v.context_menu_item_ids(),
+            vec![
+                "pane.rc-focus",
+                "pane.rc-split-right",
+                "pane.rc-split-down",
+                "",
+                "pane.rc-zoom",
+                "pane.rc-details",
+                "pane.rc-copy",
+                "",
+                "pane.rc-close",
+            ]
+        );
+    });
+
+    // Split right dispatches `pane.split` with the TS payload.
+    click_selector(vcx, "contextmenu.item.pane.rc-split-right");
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.context_menu_open());
+        let frames = v.rpc_requests();
+        assert!(
+            frames.iter().any(|f| f["method"] == "pane.split"
+                && f["params"]["direction"] == "right"
+                && f["params"]["target_pane_id"] == "w1:p1"
+                && f["params"]["focus"] == true),
+            "expected pane.split rpc, got {frames:?}"
+        );
+    });
+
+    // Copy output… opens the pane-copy dialog for the clicked pane.
+    right_click_selector(vcx, "canvas.pane.w1:p1");
+    click_selector(vcx, "contextmenu.item.pane.rc-copy");
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("pane-copy"));
+    });
+}
+
+#[test]
+fn topbar_ellipsis_still_shows_overflow_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    click_selector(vcx, "topbar.pane-menu");
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.context_menu_open());
+        let ids = v.context_menu_item_ids();
+        // `WorkspaceHeader.tsx` `DropdownMenuContent` — pane ops, the
+        // right-panel surface rows, and Close tab.
+        for expected in [
+            "pane.split-right",
+            "pane.swap",
+            "pane.focus-next",
+            "pane.zoom",
+            "pane.details",
+            "panel.git",
+            "panel.mcp",
+            "tab.close",
+        ] {
+            assert!(ids.iter().any(|i| i == expected), "missing {expected} in {ids:?}");
+        }
+        // The right-click-only rows must not leak into the ⋯ menu.
+        assert!(!ids.iter().any(|i| i.starts_with("pane.rc-")), "{ids:?}");
+    });
+}

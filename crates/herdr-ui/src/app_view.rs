@@ -1709,7 +1709,7 @@ impl AppView {
                     return Err(format!("unknown split direction {direction}"));
                 }
                 let (machine, pane_id) = self.focused_pane_target()?;
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.split",
                     serde_json::json!({
@@ -1722,7 +1722,7 @@ impl AppView {
             }
             "pane.zoom" => {
                 let (machine, pane_id) = self.focused_pane_target()?;
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.zoom",
                     serde_json::json!({ "pane_id": pane_id }),
@@ -1775,7 +1775,14 @@ impl AppView {
                         self.open_tab_context_menu(id, position, window, cx);
                     }
                     "pane" => {
-                        self.open_pane_context_menu(position, window, cx);
+                        // Optional `params.id` = pane_id; absent resolves
+                        // the focused pane (the protocol has no click
+                        // target to recover it from).
+                        let id = params
+                            .get("id")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                        self.open_pane_context_menu(id, position, window, cx);
                     }
                     _ => unreachable!(),
                 }
@@ -5049,6 +5056,11 @@ impl AppView {
                 .right(px(GAP))
                 .w(px(CARD_W))
                 .max_h(px(max_h))
+                // Painted above the pane frames — occlude so presses
+                // on the card never reach the pane body underneath
+                // (its right-click would otherwise open the pane
+                // context menu through the card, issue #863).
+                .occlude()
                 // Right-click opens the items checklist — the TS
                 // `onCardContextMenu` → `DetailsItemsMenuItems` path
                 // (the footer row is upstream dead code: the Actions
@@ -7377,8 +7389,10 @@ impl AppView {
     }
 
     /// Topbar ⋯ overflow menu (issue #805) — items resolve from the
-    /// *current* model's content, like the other context menus.
-    fn open_pane_context_menu(
+    /// *current* model's content, like the other context menus. The
+    /// item list is `context_menu::pane_menu`, the
+    /// `WorkspaceHeader.tsx` `DropdownMenuContent` port.
+    fn open_pane_overflow_menu(
         &mut self,
         position: Point<Pixels>,
         window: &mut Window,
@@ -7392,6 +7406,31 @@ impl AppView {
             .iter()
             .find(|t| Some(&t.tab_id) == content.active_tab_id.as_ref());
         let items = context_menu::pane_menu(content, active_tab);
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// Pane-surface right-click menu (issue #863) — the
+    /// `WorkspaceCanvas.tsx` `ContextMenuContent` port acting on the
+    /// *clicked* pane. `pane_id` falls back to the focused pane for
+    /// the protocol-driven open (no click target to resolve from).
+    fn open_pane_context_menu(
+        &mut self,
+        pane_id: Option<String>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.model.content.as_ref() else {
+            return;
+        };
+        let pane = match pane_id.as_deref() {
+            Some(id) => content.canvas.iter().find(|p| p.pane_id == id),
+            None => content.canvas.iter().find(|p| p.focused),
+        };
+        let Some(pane) = pane.cloned() else {
+            return;
+        };
+        let items = context_menu::pane_context_menu(content, &pane);
         self.show_context_menu(items, position, window, cx);
     }
 
@@ -7638,14 +7677,17 @@ impl AppView {
                 // focus; no deferred refocus arm.
                 self.close_tab(machine, tab_id, cx);
             }
-            // Topbar ⋯ pane actions (issue #805) — the same
-            // `bridge_rpc` payloads the palette rows send.
+            // Topbar ⋯ / pane right-click actions (issues #805/#863) —
+            // the same `bridge_rpc` payloads the palette rows send.
+            // `paneAct`/`focusPaneTerminal` upstream: every pane op
+            // returns window focus to the focused pane's terminal once
+            // the pushed snapshot lands (`arm_refocus` await-snapshot).
             ContextMenuAction::PaneSplit {
                 machine,
                 pane_id,
                 direction,
             } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.split",
                     serde_json::json!({
@@ -7654,34 +7696,53 @@ impl AppView {
                         "focus": true,
                     }),
                 );
+                self.arm_refocus(true);
             }
             ContextMenuAction::PaneSwap { machine, pane_id } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.swap",
                     serde_json::json!({ "pane_id": pane_id, "direction": "right" }),
                 );
+                self.arm_refocus(true);
             }
             ContextMenuAction::PaneFocus { machine, pane_id } => {
-                self.bridge_rpc(
+                // `pane.focus` on the already-focused pane pushes no
+                // snapshot — resolve the handoff against the current
+                // one (issue #435), like the canvas click path.
+                let already = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.focused))
+                    .map(|p| p.pane_id == pane_id)
+                    .unwrap_or(false);
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.focus",
                     serde_json::json!({ "pane_id": pane_id }),
                 );
+                self.arm_refocus(!already);
             }
             ContextMenuAction::PaneClose { machine, pane_id } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.close",
                     serde_json::json!({ "pane_id": pane_id }),
                 );
+                // The ⋯ menu's `paneAct` refocuses; the right-click
+                // menu does not upstream — the shared action takes the
+                // ⋯ behavior (post-close focus lands on the pane herdr
+                // promotes, which is the sane terminal target either way).
+                self.arm_refocus(true);
             }
             ContextMenuAction::PaneZoom { machine, pane_id } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.zoom",
                     serde_json::json!({ "pane_id": pane_id }),
                 );
+                self.arm_refocus(true);
             }
             ContextMenuAction::RenamePane {
                 machine,
@@ -7715,6 +7776,17 @@ impl AppView {
                     .cloned();
                 if let Some(pane) = pane {
                     self.open_pane_details(&pane, window);
+                }
+            }
+            ContextMenuAction::PaneCopy { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    self.open_pane_copy(&pane, window);
                 }
             }
             ContextMenuAction::OpenPanel { surface } => {
@@ -24883,7 +24955,7 @@ impl AppView {
             );
 
             // ⋯ overflow — `pane_menu` items resolved from the live
-            // model inside `open_pane_context_menu`.
+            // model inside `open_pane_overflow_menu`.
             topbar = topbar.child(
                 Button::new("topbar.pane-menu", "⋯")
                     .variant(ButtonVariant::Ghost)
@@ -24891,7 +24963,7 @@ impl AppView {
                     .selector("topbar.pane-menu".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
                         let pos = window.mouse_position();
-                        view.open_pane_context_menu(pos, window, cx);
+                        view.open_pane_overflow_menu(pos, window, cx);
                     }))
                     .render(p, false, false),
             );
@@ -25523,6 +25595,7 @@ impl AppView {
         };
         let pane_for_click = pane_id.clone();
         let pane_already_focused = focused;
+        let pane_rc_id = pane_id.clone();
         let hover_border = p.input;
         // "Take over terminal" (issue #644): the TS banner offers it only
         // when the close reason names another attached client.
@@ -25762,6 +25835,21 @@ impl AppView {
                         // against the current one instead of waiting.
                         view.arm_refocus(!pane_already_focused);
                     }))
+                    // Right-click opens the pane context menu (issue
+                    // #863) — `WorkspaceCanvas.tsx` `ContextMenuTrigger`
+                    // wraps the whole pane frame, so the body (chrome
+                    // strip + terminal + placeholder) is the target.
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                            view.open_pane_context_menu(
+                                Some(pane_rc_id.clone()),
+                                ev.position,
+                                win,
+                                cx,
+                            );
+                        }),
+                    )
                     // Pane drag-swap drop target (issue #749) — the
                     // TS `dnd.dropTarget` ring + `onDrop` →
                     // `pane.swap {source_pane_id, target_pane_id}`.
@@ -26089,6 +26177,17 @@ impl AppView {
         .destructive(entry.destructive)
         .disabled(entry.disabled)
         .selected(selected);
+        // Leading lucide glyph (issue #863) — `text-muted-foreground`
+        // upstream, `text-current` (the destructive role) on destructive
+        // rows; `size-4` on desktop.
+        if let Some(icon) = entry.icon {
+            let color = if entry.destructive {
+                p.destructive
+            } else {
+                p.muted_foreground
+            };
+            item = item.icon(move || crate::icons::svg_icon(icon, color, 16.0));
+        }
         if let Some(action) = entry.action.clone() {
             item = item.on_click(cx.listener(move |view, _ev, window, cx| {
                 view.run_context_action(action.clone(), window, cx);
@@ -26688,6 +26787,9 @@ impl AppView {
             .as_ref()
             .and_then(|c| c.canvas.iter().find(|p| p.focused))
             .map(|p| p.pane_id.clone());
+        // Leading glyphs mirror `SURFACE_ICONS` in `RightPanel.tsx`
+        // (issue #863); Plugins is GPUI-only upstream has no surface.
+        use crate::icons::UiIcon as I;
         let mut items = vec![ContextMenuItem {
             id: "panel.add.plugins",
             label: "Plugins".to_string(),
@@ -26697,8 +26799,12 @@ impl AppView {
             action: Some(ContextMenuAction::DockedSurface {
                 surface: DockedSurface::Plugins,
             }),
+            icon: Some(I::Puzzle),
         }];
-        let panel = |id: &'static str, label: &str, surface: context_menu::PanelSurface| {
+        let panel = |id: &'static str,
+                     label: &str,
+                     icon: I,
+                     surface: context_menu::PanelSurface| {
             ContextMenuItem {
                 id,
                 label: label.to_string(),
@@ -26708,6 +26814,7 @@ impl AppView {
                 action: Some(ContextMenuAction::DockedSurface {
                     surface: DockedSurface::Panel(surface),
                 }),
+                icon: Some(icon),
             }
         };
         items.push(ContextMenuItem {
@@ -26721,29 +26828,31 @@ impl AppView {
                     pane_id: Some(pid),
                 }),
             }),
+            icon: Some(I::FolderGit2),
         });
-        for (id, label, surface) in [
-            ("panel.add.projects", "Projects", context_menu::PanelSurface::Projects),
-            ("panel.add.scripts", "Project Scripts", context_menu::PanelSurface::Scripts),
+        for (id, label, icon, surface) in [
+            ("panel.add.projects", "Projects", I::FolderKanban, context_menu::PanelSurface::Projects),
+            ("panel.add.scripts", "Project Scripts", I::SquarePlay, context_menu::PanelSurface::Scripts),
             (
                 "panel.add.checkpoints",
                 "Checkpoints",
+                I::History,
                 context_menu::PanelSurface::Checkpoints {
                     pane_id: git_pane.clone(),
                 },
             ),
-            ("panel.add.worktrees", "Worktrees", context_menu::PanelSurface::Worktrees),
-            ("panel.add.automations", "Automations", context_menu::PanelSurface::Automations),
-            ("panel.add.conversations", "Conversations", context_menu::PanelSurface::Conversations),
-            ("panel.add.usage", "Usage", context_menu::PanelSurface::Usage),
-            ("panel.add.artifacts", "Artifacts", context_menu::PanelSurface::Artifacts),
-            ("panel.add.handoffs", "Handoffs", context_menu::PanelSurface::Handoffs),
-            ("panel.add.controls", "Controls", context_menu::PanelSurface::Controls),
-            ("panel.add.textgen", "Text Generation", context_menu::PanelSurface::Textgen),
-            ("panel.add.secrets", "Secrets", context_menu::PanelSurface::Secrets),
-            ("panel.add.mcp", "MCP", context_menu::PanelSurface::Mcp),
+            ("panel.add.worktrees", "Worktrees", I::GitBranch, context_menu::PanelSurface::Worktrees),
+            ("panel.add.automations", "Automations", I::CalendarClock, context_menu::PanelSurface::Automations),
+            ("panel.add.conversations", "Conversations", I::MessagesSquare, context_menu::PanelSurface::Conversations),
+            ("panel.add.usage", "Usage", I::Gauge, context_menu::PanelSurface::Usage),
+            ("panel.add.artifacts", "Artifacts", I::Package, context_menu::PanelSurface::Artifacts),
+            ("panel.add.handoffs", "Handoffs", I::ArrowLeftRight, context_menu::PanelSurface::Handoffs),
+            ("panel.add.controls", "Controls", I::Bot, context_menu::PanelSurface::Controls),
+            ("panel.add.textgen", "Text Generation", I::Sparkles, context_menu::PanelSurface::Textgen),
+            ("panel.add.secrets", "Secrets", I::KeyRound, context_menu::PanelSurface::Secrets),
+            ("panel.add.mcp", "MCP", I::Plug, context_menu::PanelSurface::Mcp),
         ] {
-            items.push(panel(id, label, surface));
+            items.push(panel(id, label, icon, surface));
         }
         items
     }
@@ -26777,6 +26886,7 @@ impl AppView {
                 continue;
             };
             let disabled = item.disabled;
+            let icon = item.icon;
             list = list.child(
                 div()
                     .id(SharedString::from(format!("panel.empty.{}", item.id)))
@@ -26787,13 +26897,23 @@ impl AppView {
                     .h(px(32.0))
                     .flex()
                     .items_center()
-                    .px(px(8.0))
+                    .gap(px(10.0))
+                    .px(px(10.0))
                     .rounded(px(6.0))
                     .text_size(px(13.0))
                     .cursor_pointer()
                     .text_color(if disabled { p.muted_foreground } else { p.foreground })
                     .when(!disabled, |el| {
                         el.hover(move |s| s.bg(p.sidebar_row_hover))
+                    })
+                    // `PanelEmptyState` launcher row — `size-4
+                    // text-muted-foreground` glyph before the label.
+                    .when_some(icon, |el, icon| {
+                        el.child(crate::icons::svg_icon(
+                            icon,
+                            p.muted_foreground,
+                            16.0,
+                        ))
                     })
                     .child(item.label.clone())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {

@@ -64,6 +64,14 @@ pub enum UiIcon {
     Wrench,
     Terminal,
     Check,
+    MousePointerClick,
+    Minimize2,
+    Wifi,
+    Unplug,
+    CheckCheck,
+    MessageSquareText,
+    Focus,
+    Puzzle,
 }
 
 impl UiIcon {
@@ -119,6 +127,14 @@ impl UiIcon {
             UiIcon::Wrench => "icons/wrench.svg",
             UiIcon::Terminal => "icons/terminal.svg",
             UiIcon::Check => "icons/check.svg",
+            UiIcon::MousePointerClick => "icons/mouse-pointer-click.svg",
+            UiIcon::Minimize2 => "icons/minimize-2.svg",
+            UiIcon::Wifi => "icons/wifi.svg",
+            UiIcon::Unplug => "icons/unplug.svg",
+            UiIcon::CheckCheck => "icons/check-check.svg",
+            UiIcon::MessageSquareText => "icons/message-square-text.svg",
+            UiIcon::Focus => "icons/focus.svg",
+            UiIcon::Puzzle => "icons/puzzle.svg",
         }
     }
 
@@ -195,6 +211,18 @@ pub(crate) fn ui_icon_svg(path: &str) -> Option<&'static [u8]> {
         "wrench" => include_bytes!("../assets/icons/wrench.svg"),
         "terminal" => include_bytes!("../assets/icons/terminal.svg"),
         "check" => include_bytes!("../assets/icons/check.svg"),
+        "mouse-pointer-click" => {
+            include_bytes!("../assets/icons/mouse-pointer-click.svg")
+        }
+        "minimize-2" => include_bytes!("../assets/icons/minimize-2.svg"),
+        "wifi" => include_bytes!("../assets/icons/wifi.svg"),
+        "unplug" => include_bytes!("../assets/icons/unplug.svg"),
+        "check-check" => include_bytes!("../assets/icons/check-check.svg"),
+        "message-square-text" => {
+            include_bytes!("../assets/icons/message-square-text.svg")
+        }
+        "focus" => include_bytes!("../assets/icons/focus.svg"),
+        "puzzle" => include_bytes!("../assets/icons/puzzle.svg"),
         _ => return None,
     })
 }
