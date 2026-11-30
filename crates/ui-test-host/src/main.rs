@@ -53,9 +53,37 @@ struct Pane {
     scroll_max: i64,
 }
 
+/// One tab-strip entry (issue #810): canonical id, herdr-style number
+/// (drives the `Tab N` fallback label), and optional custom label —
+/// mirrors TabInfo { tab_id, number, label }.
+#[derive(Clone)]
+struct TabT {
+    id: String,
+    num: usize,
+    label: String,
+}
+
+impl TabT {
+    fn display_label(&self) -> String {
+        // herdr labels tabs with their number ("1", "2", …) — the
+        // product's `Tab N` fallback only fires for an empty label,
+        // which the fixture never produces (issue #810).
+        if self.label.is_empty() {
+            self.num.to_string()
+        } else {
+            self.label.clone()
+        }
+    }
+}
+
 struct WorkspaceT {
     id: String,
     panes: Vec<Pane>,
+    /// Tab strip mirror (issue #810): tabs in strip order, the active
+    /// index, and the next sequence number tab.create consumes.
+    tabs: Vec<TabT>,
+    active_tab: usize,
+    tab_seq: usize,
 }
 
 /// One goto-picker entry: machine + live snapshot + branch index, the
@@ -124,6 +152,14 @@ struct HostState {
     /// Rename-dialog draft text (kind == "rename") — mirrors
     /// RenameDialog's controlled input value.
     rename_draft: String,
+    /// RenameDialog target kind ("workspace" | "tab") and canonical id —
+    /// drives the title and the submit mirror (issue #810).
+    rename_kind: String,
+    rename_target: String,
+    /// TabStrip inline rename (issue #810): the tab id being renamed and
+    /// its draft — mirrors renamingTabId/renameDraft in WorkspaceHeader.
+    renaming_tab: Option<String>,
+    tab_rename_draft: String,
     /// Live herdr bridge (issue #329): real BridgeSession feeding
     /// state-projections view models. `None` for fixture states.
     live: Option<LiveState>,
@@ -163,6 +199,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                 id: "pane-main".into(),
                 scroll_max: 0,
             }],
+            tabs: vec![TabT { id: "ws-main:t1".into(), num: 1, label: String::new() }],
+            active_tab: 0,
+            tab_seq: 2,
         }],
         selected: 0,
         sidebar_open: true,
@@ -188,6 +227,10 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         context_menu: None,
         dialog: None,
         rename_draft: String::new(),
+        rename_kind: "workspace".to_string(),
+        rename_target: String::new(),
+        renaming_tab: None,
+        tab_rename_draft: String::new(),
         live: None,
     };
     match fixture {
@@ -207,6 +250,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                         id: "w1:p1".into(),
                         scroll_max: 0,
                     }],
+                    tabs: vec![TabT { id: "w1:t1".into(), num: 1, label: String::new() }],
+                    active_tab: 0,
+                    tab_seq: 2,
                 },
                 WorkspaceT {
                     id: "w2".into(),
@@ -214,6 +260,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                         id: "w2:p1".into(),
                         scroll_max: 0,
                     }],
+                    tabs: vec![TabT { id: "w2:t1".into(), num: 1, label: String::new() }],
+                    active_tab: 0,
+                    tab_seq: 2,
                 },
             ];
             state.goto_entries = goto_fixture_entries();
@@ -226,6 +275,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                         id: "pane-a1".into(),
                         scroll_max: 200,
                     }],
+                    tabs: vec![TabT { id: "ws-alpha:t1".into(), num: 1, label: String::new() }],
+                    active_tab: 0,
+                    tab_seq: 2,
                 },
                 WorkspaceT {
                     id: "ws-beta".into(),
@@ -233,6 +285,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
                         id: "pane-b1".into(),
                         scroll_max: 200,
                     }],
+                    tabs: vec![TabT { id: "ws-beta:t1".into(), num: 1, label: String::new() }],
+                    active_tab: 0,
+                    tab_seq: 2,
                 },
             ];
         }
@@ -603,6 +658,15 @@ const CONTEXT_MENU_PANE: &[&str] = &[
     "Copy output…",
     "Close pane",
 ];
+/// TabStrip's ContextMenuItem order (issue #810) — Focus tab is
+/// disabled on the selected tab but still renders.
+const CONTEXT_MENU_TAB: &[&str] = &[
+    "Focus tab",
+    "Rename…",
+    "Move left",
+    "Move right",
+    "Close tab",
+];
 
 fn right_click_selector(vcx: &mut VisualTestContext, selector: &str) -> Result<(), String> {
     redraw(vcx);
@@ -634,6 +698,7 @@ impl HostView {
         let items: Vec<String> = match surface {
             "workspace" => CONTEXT_MENU_WORKSPACE.iter().map(|s| s.to_string()).collect(),
             "pane" => CONTEXT_MENU_PANE.iter().map(|s| s.to_string()).collect(),
+            "tab" => CONTEXT_MENU_TAB.iter().map(|s| s.to_string()).collect(),
             _ => return,
         };
         self.state.context_menu = Some(ContextMenu {
@@ -680,9 +745,56 @@ impl HostView {
                 // RenameDialog mirror — the workspace row's displayed
                 // text is its id in the fixture world.
                 self.state.dialog = Some("rename".to_string());
+                self.state.rename_kind = "workspace".to_string();
+                self.state.rename_target = menu.id.clone();
                 self.state.rename_draft = menu.id.clone();
                 let fh = self.context_menu_focus.clone();
                 window.focus(&fh);
+            }
+            ("tab", "Focus tab") => {
+                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
+                    if let Some(pos) = ws.tabs.iter().position(|t| t.id == menu.id) {
+                        ws.active_tab = pos;
+                    }
+                }
+            }
+            ("tab", "Close tab") => {
+                // herdr keeps at least one tab per workspace; the host
+                // mirrors that floor.
+                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
+                    if ws.tabs.len() > 1 {
+                        if let Some(pos) = ws.tabs.iter().position(|t| t.id == menu.id) {
+                            ws.tabs.remove(pos);
+                            ws.active_tab = ws.active_tab.min(ws.tabs.len() - 1);
+                        }
+                    }
+                }
+            }
+            ("tab", "Rename…") => {
+                // TabStrip inline rename — NOT RenameDialog: the pill
+                // swaps its label for a controlled input (issue #810).
+                let draft = self
+                    .state
+                    .workspaces
+                    .get(self.state.selected)
+                    .and_then(|ws| ws.tabs.iter().find(|t| t.id == menu.id))
+                    .map(|t| t.display_label())
+                    .unwrap_or_default();
+                self.state.renaming_tab = Some(menu.id.clone());
+                self.state.tab_rename_draft = draft;
+                let fh = self.context_menu_focus.clone();
+                window.focus(&fh);
+            }
+            ("tab", "Move left") | ("tab", "Move right") => {
+                let delta: isize = if label == "Move left" { -1 } else { 1 };
+                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
+                    if let Some(pos) = ws.tabs.iter().position(|t| t.id == menu.id) {
+                        let next = pos as isize + delta;
+                        if next >= 0 && (next as usize) < ws.tabs.len() {
+                            ws.tabs.swap(pos, next as usize);
+                        }
+                    }
+                }
             }
             ("pane", "Details…") => {
                 // PaneDetailsDialog mirror — the only dialog the host's
@@ -825,6 +937,214 @@ impl Render for HostView {
                 })),
         );
         main = main.child(header);
+
+        // ---- tab strip (issue #810) ---------------------------------
+        // Mirror of TabStrip.tsx for the selected workspace: pills in
+        // strip order with fallback "Tab N" labels, active highlight,
+        // per-tab close, "+" create, and the right-click menu.
+        {
+            let (ws_id, tabs, active_tab, renaming_tab, tab_draft) = self
+                .state
+                .workspaces
+                .get(self.state.selected)
+                .map(|w| {
+                    (
+                        w.id.clone(),
+                        w.tabs.clone(),
+                        w.active_tab,
+                        self.state.renaming_tab.clone(),
+                        self.state.tab_rename_draft.clone(),
+                    )
+                })
+                .unwrap_or_default();
+            if !tabs.is_empty() {
+                let mut strip = gpui::div()
+                    .h(gpui::px(30.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(gpui::px(4.0))
+                    .px(gpui::px(8.0));
+                for (i, tab) in tabs.iter().enumerate() {
+                    let tid = tab.id.clone();
+                    let sel_tab = i == active_tab;
+                    let label = tab.display_label();
+                    let menu_tid = tid.clone();
+                    let click_tid = tid.clone();
+                    let close_tid = tid.clone();
+                    let item_sel = tid.clone();
+                    let label_sel = tid.clone();
+                    strip = strip.child(
+                        gpui::div()
+                            .id(gpui::SharedString::from(format!("tab-{tid}")))
+                            .debug_selector(move || format!("tab.item.{item_sel}"))
+                            .h(gpui::px(24.0))
+                            .px(gpui::px(8.0))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(gpui::px(4.0))
+                            .rounded(gpui::px(4.0))
+                            .cursor_pointer()
+                            .text_size(gpui::px(12.0))
+                            .text_color(if sel_tab {
+                                gpui::rgb(0xffffff)
+                            } else {
+                                gpui::rgb(0xbbbbbb)
+                            })
+                            .child(if renaming_tab.as_deref() == Some(tid.as_str()) {
+                                // Inline rename field — mirrors the
+                                // product's controlled <input> inside the
+                                // tab pill (autoFocus + select on mount).
+                                let rename_focus = self.context_menu_focus.clone();
+                                let commit_tid = tid.clone();
+                                gpui::div()
+                                    .id(gpui::SharedString::from(format!("tab-rename-{tid}")))
+                                    .debug_selector(|| "tab.rename-input".to_string())
+                                    .track_focus(&rename_focus)
+                                    .w(gpui::px(56.0))
+                                    .h(gpui::px(20.0))
+                                    .px(gpui::px(4.0))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(gpui::px(3.0))
+                                    .border_1()
+                                    .border_color(gpui::rgb(0x888888))
+                                    .bg(gpui::rgb(0x1e1e1e))
+                                    .text_color(gpui::rgb(0xeeeeee))
+                                    .text_size(gpui::px(11.0))
+                                    .child(tab_draft.clone())
+                                    .on_key_down(cx.listener(move |view, event: &KeyDownEvent, _window, cx| {
+                                        if event.keystroke.key == "escape" {
+                                            view.state.renaming_tab = None;
+                                            cx.notify();
+                                        } else if event.keystroke.key == "enter" {
+                                            let draft = view.state.tab_rename_draft.trim().to_string();
+                                            if !draft.is_empty() {
+                                                if let Some(ws) = view.state.workspaces.get_mut(view.state.selected) {
+                                                    if let Some(tab) = ws.tabs.iter_mut().find(|t| t.id == commit_tid) {
+                                                        tab.label = draft;
+                                                    }
+                                                }
+                                            }
+                                            view.state.renaming_tab = None;
+                                            cx.notify();
+                                        } else if event.keystroke.key == "backspace" {
+                                            view.state.tab_rename_draft.pop();
+                                            cx.notify();
+                                        } else if let Some(c) = &event.keystroke.key_char {
+                                            view.state.tab_rename_draft.push_str(c);
+                                            cx.notify();
+                                        }
+                                    }))
+                            } else {
+                                // Activation lives on the label only —
+                                // the pill also hosts the close "×", and
+                                // a pill-level on_click would double-fire
+                                // when the click lands on either child.
+                                gpui::div()
+                                    .id(gpui::SharedString::from(format!("tab-label-{tid}")))
+                                    .debug_selector(move || format!("tab.label.{label_sel}"))
+                                    .cursor_pointer()
+                                    .child(label)
+                                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                                        if let Some(ws) = view
+                                            .state
+                                            .workspaces
+                                            .get_mut(view.state.selected)
+                                        {
+                                            if let Some(pos) = ws
+                                                .tabs
+                                                .iter()
+                                                .position(|t| t.id == click_tid)
+                                            {
+                                                ws.active_tab = pos;
+                                            }
+                                        }
+                                        cx.notify();
+                                    }))
+                            })
+                            .child(
+                                gpui::div()
+                                    .id(gpui::SharedString::from(format!("tab-close-{tid}")))
+                                    .debug_selector(move || format!("tab.close.{tid}"))
+                                    .h(gpui::px(16.0))
+                                    .w(gpui::px(16.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(gpui::px(3.0))
+                                    .cursor_pointer()
+                                    .text_color(gpui::rgb(0x888888))
+                                    .child("×")
+                                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                                        if let Some(ws) = view
+                                            .state
+                                            .workspaces
+                                            .get_mut(view.state.selected)
+                                        {
+                                            if ws.tabs.len() > 1 {
+                                                if let Some(pos) = ws
+                                                    .tabs
+                                                    .iter()
+                                                    .position(|t| t.id == close_tid)
+                                                {
+                                                    ws.tabs.remove(pos);
+                                                    ws.active_tab =
+                                                        ws.active_tab.min(ws.tabs.len() - 1);
+                                                }
+                                            }
+                                        }
+                                        cx.notify();
+                                    })),
+                            )
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                                    if event.button != MouseButton::Right {
+                                        return;
+                                    }
+                                    view.open_context_menu("tab", &menu_tid, window, cx);
+                                }),
+                            ),
+                    );
+                }
+                let new_ws = ws_id.clone();
+                strip = strip.child(
+                    gpui::div()
+                        .id("tab-new")
+                        .debug_selector(|| "tab.new".to_string())
+                        .h(gpui::px(24.0))
+                        .w(gpui::px(24.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(gpui::rgb(0xbbbbbb))
+                        .child("+")
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            if let Some(ws) = view
+                                .state
+                                .workspaces
+                                .get_mut(view.state.selected)
+                            {
+                                let num = ws.tab_seq;
+                                ws.tab_seq += 1;
+                                let id = format!("{new_ws}:t{num}");
+                                ws.tabs.push(TabT {
+                                    id,
+                                    num,
+                                    label: String::new(),
+                                });
+                                ws.active_tab = ws.tabs.len() - 1;
+                            }
+                            cx.notify();
+                        })),
+                );
+                main = main.child(strip);
+            }
+        }
 
         // ---- live herdr panel (issue #329) ------------------------------
         // Real BridgeSession snapshots rendered through the
@@ -1549,7 +1869,13 @@ impl Render for HostView {
         if let Some(kind) = self.state.dialog.clone() {
             let title = match kind.as_str() {
                 "pane-details" => "Pane details",
-                "rename" => "Rename workspace",
+                "rename" => {
+                    if self.state.rename_kind == "tab" {
+                        "Rename tab"
+                    } else {
+                        "Rename workspace"
+                    }
+                }
                 other => other,
             };
             let rename = kind == "rename";
@@ -1580,6 +1906,25 @@ impl Render for HostView {
                     // backspace pops, Enter submits (close), matching the
                     // product's controlled-input + onKeyDown contract.
                     if event.keystroke.key == "enter" {
+                        // Submit mirror: tab.rename commits the draft as
+                        // the tab's custom label; workspace.rename is
+                        // RPC-domain and closes only.
+                        if view.state.rename_kind == "tab" {
+                            let draft = view.state.rename_draft.trim().to_string();
+                            if !draft.is_empty() {
+                                if let Some(ws) =
+                                    view.state.workspaces.get_mut(view.state.selected)
+                                {
+                                    if let Some(tab) = ws
+                                        .tabs
+                                        .iter_mut()
+                                        .find(|t| t.id == view.state.rename_target)
+                                    {
+                                        tab.label = draft;
+                                    }
+                                }
+                            }
+                        }
                         view.state.dialog = None;
                         cx.notify();
                     } else if event.keystroke.key == "backspace" {
@@ -1694,6 +2039,9 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
                         scroll_max: p.scroll_max,
                     })
                     .collect(),
+                tabs: w.tabs.clone(),
+                active_tab: w.active_tab,
+                tab_seq: w.tab_seq,
             })
             .collect(),
         selected: v.state.selected,
@@ -1718,6 +2066,10 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         context_menu: v.state.context_menu.clone(),
         dialog: v.state.dialog.clone(),
         rename_draft: v.state.rename_draft.clone(),
+        rename_kind: v.state.rename_kind.clone(),
+        rename_target: v.state.rename_target.clone(),
+        renaming_tab: v.state.renaming_tab.clone(),
+        tab_rename_draft: v.state.tab_rename_draft.clone(),
         live: None,
     })
 }
@@ -1867,6 +2219,11 @@ fn handle(
                     .map(|w| w.id.clone())
                     .collect(),
                 "pane" => mounted_pane_ids(&state),
+                "tab" => state
+                    .workspaces
+                    .get(state.selected)
+                    .map(|w| w.tabs.iter().map(|t| t.id.clone()).collect())
+                    .unwrap_or_default(),
                 "mode" => vec!["system".into(), "light".into(), "dark".into()],
                 "ui.button" => vec![
                     "primary".into(),
@@ -1958,7 +2315,9 @@ fn act(
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             click_selector(vcx, &format!("goto.row.{id}"))
         }
-        ("type", Some("goto.input")) | ("type", Some("dialog.input")) => {
+        ("type", Some("goto.input"))
+        | ("type", Some("dialog.input"))
+        | ("type", Some("tab.rename-input")) => {
             let text = params.get("text").and_then(Value::as_str).unwrap_or("");
             redraw(vcx);
             vcx.simulate_input(text);
@@ -2055,6 +2414,21 @@ fn act(
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             right_click_selector(vcx, &format!("terminal.pane.{id}"))
         }
+        ("contextmenu", Some("tab.item")) => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            right_click_selector(vcx, &format!("tab.item.{id}"))
+        }
+        ("activate", Some("tab.new")) => click_selector(vcx, "tab.new"),
+        ("activate", Some("tab.item")) => {
+            // Click the label region — the product's label <button> is
+            // the tab.focus path; the pill also hosts the close "×".
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            click_selector(vcx, &format!("tab.label.{id}"))
+        }
+        ("activate", Some("tab.close")) => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            click_selector(vcx, &format!("tab.close.{id}"))
+        }
         ("activate", Some("contextmenu.item")) => {
             let label = params.get("label").and_then(Value::as_str).unwrap_or("");
             let idx = view.read_with(&vcx.cx, |v, _| {
@@ -2146,6 +2520,7 @@ fn observe(
         "dialog.open" => Ok(json!(state.dialog.is_some())),
         "dialog.title" => Ok(json!(match state.dialog.as_deref() {
             Some("pane-details") => "Pane details",
+            Some("rename") if state.rename_kind == "tab" => "Rename tab",
             Some("rename") => "Rename workspace",
             Some(other) => other,
             None => "",
@@ -2155,6 +2530,24 @@ fn observe(
         } else {
             String::new()
         })),
+        "state.tab_count" => Ok(json!(state
+            .workspaces
+            .get(state.selected)
+            .map(|w| w.tabs.len())
+            .unwrap_or(0))),
+        "state.tab_labels" => Ok(json!(state
+            .workspaces
+            .get(state.selected)
+            .map(|w| w.tabs.iter().map(|t| t.display_label()).collect::<Vec<_>>())
+            .unwrap_or_default())),
+        "state.tab_active" => Ok(json!(state
+            .workspaces
+            .get(state.selected)
+            .and_then(|w| w.tabs.get(w.active_tab))
+            .map(|t| t.display_label())
+            .unwrap_or_default())),
+        "state.tab_renaming" => Ok(json!(state.renaming_tab.is_some())),
+        "state.tab_rename_draft" => Ok(json!(state.tab_rename_draft.clone())),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {

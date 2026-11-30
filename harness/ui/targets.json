@@ -97,6 +97,22 @@
     "dialog.input": {
       "kind": "field",
       "evidence": ["src/components/RenameDialog.tsx", "uiObserve dialog_input"]
+    },
+    "tab.item": {
+      "kind": "item",
+      "evidence": ["src/shell/TabStrip.tsx data-slot=tab-item data-tab-id", "crates/ui-test-host/src/main.rs"]
+    },
+    "tab.new": {
+      "kind": "control",
+      "evidence": ["src/shell/TabStrip.tsx HeaderIconButton aria-label=New tab", "crates/ui-test-host/src/main.rs"]
+    },
+    "tab.close": {
+      "kind": "control",
+      "evidence": ["src/shell/TabStrip.tsx Button aria-label=Close tab", "crates/ui-test-host/src/main.rs"]
+    },
+    "tab.rename-input": {
+      "kind": "field",
+      "evidence": ["src/shell/TabStrip.tsx inline rename input", "uiObserve tab_rename_draft"]
     }
   }
 }

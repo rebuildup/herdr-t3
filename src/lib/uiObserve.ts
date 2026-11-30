@@ -40,6 +40,13 @@ export interface UiState {
   /** Value of the dialog's text input (RenameDialog's controlled
    *  field); null when no dialog input is rendered. */
   dialog_input: string | null;
+  /** Tab strip (issue #810): tabs of the effective workspace, in strip
+   *  order, with the product's display label (`label || "Tab N"`). */
+  tabs: { id: string; label: string; active: boolean }[];
+  /** TabStrip inline rename (issue #810): the rename <input> rendered
+   *  inside a tab pill, and its current value. */
+  tab_renaming: boolean;
+  tab_rename_draft: string | null;
 }
 
 type ScrollProbe = () => number | null;
@@ -162,6 +169,16 @@ export async function observeUi(): Promise<UiState> {
   const dialogTitle = dialogTitleEl?.textContent?.replace(/\s+/g, " ").trim() || null;
   const dialogInputEl = dialogEl?.querySelector<HTMLInputElement>("input");
   const dialogInput = dialogInputEl ? dialogInputEl.value : null;
+  const tabs = (snap?.tabs ?? [])
+    .filter((t) => t.workspace_id === panelWorkspaceId)
+    .map((t) => ({
+      id: t.tab_id,
+      label: t.label || `Tab ${t.number}`,
+      active: t.focused,
+    }));
+  const tabRenameInput = document.querySelector<HTMLInputElement>(
+    '[data-slot="tab-item"] input',
+  );
   return {
     route:
       route.name === "workspace"
@@ -185,6 +202,9 @@ export async function observeUi(): Promise<UiState> {
     dialog_open: dialogEl !== null,
     dialog_title: dialogTitle,
     dialog_input: dialogInput,
+    tabs,
+    tab_renaming: tabRenameInput !== null,
+    tab_rename_draft: tabRenameInput ? tabRenameInput.value : null,
   };
 }
 

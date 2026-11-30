@@ -310,6 +310,13 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
           return evaluate<string[]>(
             `[...document.querySelectorAll('[data-goto-row]')].map(e => e.getAttribute('data-goto-row'))`,
           );
+        case "tab":
+          // Mounted tab pills of the routed workspace (issue #810):
+          // [data-slot="tab-item"] carries data-tab-id; the strip only
+          // renders for the selected workspace.
+          return evaluate<string[]>(
+            `[...document.querySelectorAll('[data-slot="tab-item"]')].map(e => e.getAttribute('data-tab-id'))`,
+          );
         case "mode":
           return ["system", "light", "dark"];
         default:
@@ -444,6 +451,25 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
               await sleep(200);
               return { ok: true };
             }
+            if (target === "tab.new") {
+              // TabStrip's "+" affordance — HeaderIconButton aria-label
+              // (issue #810); fires tab.create {focus:true}.
+              return clickSelector(`button[aria-label="New tab"]`);
+            }
+            if (target === "tab.item" || target === "tab.close") {
+              // Tab pill / its close affordance (issue #810). ids are
+              // canonical tab_ids resolved via enumerate("tab").
+              const id = String(params["id"] ?? "");
+              if (!id) return { ok: false, error: `${target} requires params.id` };
+              const safe = id.replace(/"/g, '\\"');
+              const sel =
+                target === "tab.item"
+                  ? // The label <button> is the tab.focus path — the
+                    // pill's center can land on the close "×" child.
+                    `[data-slot="tab-item"][data-tab-id="${safe}"] > button`
+                  : `[data-slot="tab-item"][data-tab-id="${safe}"] button[aria-label="Close tab"]`;
+              return clickSelector(sel);
+            }
             if (target === "nav.goto") {
               // Real key path: ⌘K/Ctrl+K opens the command palette, type
               // the action query, then click the palette's Go to item —
@@ -483,7 +509,7 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: false, error: `activate not supported for target ${target}` };
           }
           case "type": {
-            if (target === "goto.input" || target === "dialog.input") {
+            if (target === "goto.input" || target === "dialog.input" || target === "tab.rename-input") {
               const text = String(params["text"] ?? "");
               await send("Input.insertText", { text });
               await sleep(150);
@@ -537,6 +563,13 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
               for (const type of ["mousePressed", "mouseReleased"] as const) {
                 await send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
               }
+              await sleep(250);
+              return { ok: true };
+            }
+            if (target === "tab.item") {
+              if (!id) return { ok: false, error: "contextmenu tab.item requires params.id" };
+              const r = await rightClickSelector(`[data-slot="tab-item"][data-tab-id="${id.replace(/"/g, '\\"')}"]`);
+              if (!r.ok) return r;
               await sleep(250);
               return { ok: true };
             }
@@ -687,6 +720,23 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: true, value: state["dialog_title"] ?? null };
           case "dialog.input":
             return { ok: true, value: state["dialog_input"] ?? null };
+          case "state.tab_count":
+            return { ok: true, value: Array.isArray(state["tabs"]) ? (state["tabs"] as unknown[]).length : null };
+          case "state.tab_labels":
+            return {
+              ok: true,
+              value: Array.isArray(state["tabs"])
+                ? (state["tabs"] as { label?: string }[]).map((t) => t.label ?? "")
+                : null,
+            };
+          case "state.tab_active": {
+            const tabs = Array.isArray(state["tabs"]) ? (state["tabs"] as { label?: string; active?: boolean }[]) : [];
+            return { ok: true, value: tabs.find((t) => t.active)?.label ?? null };
+          }
+          case "state.tab_renaming":
+            return { ok: true, value: state["tab_renaming"] ?? null };
+          case "state.tab_rename_draft":
+            return { ok: true, value: state["tab_rename_draft"] ?? null };
           case "terminal.cursor_visible":
           case "element.visible":
           case "element.enabled":
