@@ -111,6 +111,49 @@ pub enum ContextMenuAction {
     /// Docked-panel hide button — `setPanelOpen(scope, false)`; tabs
     /// are kept like upstream.
     HideRightPanel,
+    /// Agents shelf row "Focus" — `AgentRow.tsx` `focusAgent`:
+    /// `requestFocusHandoff` + `selectWorkspace` + `pane.focus`.
+    FocusAgent {
+        machine: String,
+        workspace_id: Option<String>,
+        pane_id: String,
+    },
+    /// Agents shelf row "Details…" — `PaneDetailsDialog` for the
+    /// entry's pane on its own machine (the TS `agentDetails` state).
+    AgentDetails { machine: String, pane_id: String },
+    /// Agents shelf row organize mutations (issue #808) —
+    /// `inboxOrganize` plugin calls; the projection refreshes from the
+    /// plugin's own `list` afterwards.
+    AgentOrganize {
+        machine: String,
+        pane_id: String,
+        action: AgentOrganizeMenuAction,
+        snooze_spec: Option<String>,
+    },
+    /// Agents shelf row "Copy pane ID".
+    CopyPaneId { pane_id: String },
+}
+
+/// `AgentOrganizeAction` in AgentRow.tsx — the plugin-backed shelf
+/// mutations (`settle`/`snooze`/`restore` argv shapes live in
+/// `inbox::organize_args`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentOrganizeMenuAction {
+    Settle,
+    Snooze,
+    Restore,
+}
+
+/// The `inboxReady`/`inboxReason` props pair — resolved live from the
+/// app-wide inbox store when the menu opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InboxMenuGate {
+    /// `status.kind === "ready"` — organize actions are live.
+    Ready,
+    /// Not ready — `Some(reason)` for an `unavailable` status;
+    /// `None` covers `loading` and the `error` fallback (the TS
+    /// `inboxReason ?? "error"` → "inbox unavailable" label).
+    Unavailable(Option<crate::inbox::InboxUnavailableReason>),
 }
 
 /// The right-panel surfaces the WorkspaceHeader ⋯ menu opens —
@@ -383,6 +426,120 @@ pub fn tab_menu(content: &ContentModel, tab: &TabRow, index: usize) -> Vec<Conte
             },
         ),
     ]
+}
+
+/* -------------------------------- agent -------------------------------- */
+
+/// Agents shelf row context menu — `AgentRow.tsx` `ContextMenuContent`:
+/// Focus, Details…, the plugin-backed organize block (ADR-0011 §10 —
+/// a disabled reason row when no usable inbox plugin, never a silent
+/// local write), and Copy pane ID. The TS `Snooze` submenu flattens
+/// to preset rows — the GPUI menu has no submenus.
+pub fn agent_menu(
+    machine: &str,
+    workspace_id: Option<&str>,
+    pane_id: &str,
+    has_pane_info: bool,
+    shelf: Option<&'static str>,
+    inbox: InboxMenuGate,
+) -> Vec<ContextMenuItem> {
+    let mut items = vec![item(
+        "agent.focus",
+        "Focus",
+        ContextMenuAction::FocusAgent {
+            machine: machine.to_string(),
+            workspace_id: workspace_id.map(str::to_string),
+            pane_id: pane_id.to_string(),
+        },
+    )];
+    if has_pane_info {
+        items.push(item(
+            "agent.details",
+            "Details…",
+            ContextMenuAction::AgentDetails {
+                machine: machine.to_string(),
+                pane_id: pane_id.to_string(),
+            },
+        ));
+    }
+    items.push(separator());
+    match inbox {
+        InboxMenuGate::Unavailable(reason) => {
+            use crate::inbox::InboxUnavailableReason as R;
+            let label = match reason {
+                Some(R::NotInstalled) => "inbox plugin not installed",
+                Some(R::Disabled) => "inbox plugin disabled",
+                Some(R::Incompatible) => "inbox contract incompatible",
+                Some(R::Unreachable) => "inbox host unreachable",
+                _ => "inbox unavailable",
+            };
+            items.push(ContextMenuItem {
+                id: "agent.organize.unavailable",
+                label: label.to_string(),
+                destructive: false,
+                disabled: true,
+                separator: false,
+                action: None,
+            });
+        }
+        InboxMenuGate::Ready => {
+            let organize = |id: &'static str,
+                            label: &str,
+                            action: AgentOrganizeMenuAction,
+                            spec: Option<&'static str>| ContextMenuItem {
+                id,
+                label: label.to_string(),
+                destructive: false,
+                disabled: false,
+                separator: false,
+                action: Some(ContextMenuAction::AgentOrganize {
+                    machine: machine.to_string(),
+                    pane_id: pane_id.to_string(),
+                    action,
+                    snooze_spec: spec.map(str::to_string),
+                }),
+            };
+            if shelf.is_some() {
+                items.push(organize(
+                    "agent.organize.restore",
+                    "Restore",
+                    AgentOrganizeMenuAction::Restore,
+                    None,
+                ));
+            }
+            if shelf != Some("snoozed") {
+                items.push(organize(
+                    "agent.organize.settle",
+                    "Settle",
+                    AgentOrganizeMenuAction::Settle,
+                    None,
+                ));
+            }
+            if shelf != Some("settled") {
+                for (id, label, spec) in [
+                    ("agent.organize.snooze.1h", "Snooze 1 hour", "+1h"),
+                    ("agent.organize.snooze.1d", "Snooze 1 day", "+1d"),
+                    ("agent.organize.snooze.1w", "Snooze 1 week", "+7d"),
+                ] {
+                    items.push(organize(
+                        id,
+                        label,
+                        AgentOrganizeMenuAction::Snooze,
+                        Some(spec),
+                    ));
+                }
+            }
+        }
+    }
+    items.push(separator());
+    items.push(item(
+        "agent.copy_pane_id",
+        "Copy pane ID",
+        ContextMenuAction::CopyPaneId {
+            pane_id: pane_id.to_string(),
+        },
+    ));
+    items
 }
 
 #[cfg(test)]

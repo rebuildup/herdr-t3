@@ -91,6 +91,14 @@ pub struct UiState {
     /// (issue #806). `None` = key absent → `right_panel::DEFAULT_WIDTH`,
     /// the `readStoredWidth` fallback.
     pub right_panel_width: Option<f32>,
+    /// `herdr-t3:sidebar:agents:organize` — the #173 legacy
+    /// settle/snooze map (`agentOrganizeStore.ts`), kept as the raw
+    /// JSON object so the file stays interchangeable with the TS
+    /// `localStorage` writer. The inbox migration (`inbox.rs`,
+    /// issue #808) drains it per machine; entries are never applied
+    /// to the UI directly — `rebuildup.inbox` is canonical
+    /// (ADR-0011 §8).
+    pub agent_organize: serde_json::Map<String, Value>,
 }
 
 impl Default for UiState {
@@ -106,6 +114,7 @@ impl Default for UiState {
             agent_shelves: std::collections::HashMap::new(),
             right_panel: Value::Object(Map::new()),
             right_panel_width: None,
+            agent_organize: serde_json::Map::new(),
         }
     }
 }
@@ -171,6 +180,14 @@ impl UiState {
                 Value::String(width.to_string()),
             );
         }
+        // The legacy organize map round-trips verbatim — the TS
+        // writer stores the whole record map under one key.
+        if !self.agent_organize.is_empty() {
+            map.insert(
+                crate::inbox::LEGACY_ORGANIZE_KEY.to_string(),
+                Value::Object(self.agent_organize.clone()),
+            );
+        }
         Value::Object(map)
     }
 
@@ -214,6 +231,10 @@ impl UiState {
                 .unwrap_or_else(|| Value::Object(Map::new())),
             right_panel_width: get(crate::right_panel::WIDTH_STORAGE_KEY)
                 .and_then(number_from_storage),
+            agent_organize: get(crate::inbox::LEGACY_ORGANIZE_KEY)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 }

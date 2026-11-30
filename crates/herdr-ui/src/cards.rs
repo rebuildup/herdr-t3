@@ -353,6 +353,7 @@ mod tests {
             tone: StatusTone::Info,
             focused: false,
             section: AgentSection::Working,
+            snoozed_until: None,
         }
     }
 

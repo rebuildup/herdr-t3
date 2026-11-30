@@ -70,6 +70,7 @@ use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
+use crate::inbox::{self, InboxListStep, InboxStep, InboxStore};
 use crate::machines;
 use crate::mcp::{self, McpDialog, McpStore};
 use crate::checkpoints::{self, CheckpointsDialog};
@@ -409,6 +410,19 @@ pub struct AppView {
     /// refresh inflight dedup and the render-sync revalidation
     /// throttle live here.
     machines: machines::MachinesStore,
+    /// Inbox organize state (`inbox.rs`, issue #808): per-machine
+    /// `rebuildup.inbox` settle/snooze projections consumed by the
+    /// Agents shelves — the TS module-level `states` map.
+    inbox: InboxStore,
+    /// #173 legacy-migration queue per machine — drained one
+    /// `plugin_call` at a time like the TS `migrateLegacy` serial
+    /// `await`s; cleared when the pass completes or fails.
+    inbox_migrations: HashMap<String, Vec<InboxMigrationCall>>,
+    /// Legacy `herdr-t3:sidebar:agents:organize` map loaded from
+    /// `ui-state.json` — the #173 migration source; machine keys are
+    /// removed as each pass completes (ADR-0011 §8). Never applied to
+    /// the shelves directly — the plugin projection is canonical.
+    inbox_legacy_organize: serde_json::Map<String, Value>,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -494,6 +508,24 @@ pub struct AppView {
     /// it back to the root handle so typing never leaks into the
     /// query after the user moves on.
     sidebar_search_focus: FocusHandle,
+    /// Inline tab rename (issue #805 — the TS `renamingTabId` /
+    /// `renameDraft` port): the tab-strip pill swaps its label for a
+    /// field while this is `Some`; double-click, the tab context
+    /// menu's "Rename…" and the ⋯ "Rename tab" row all land here.
+    tab_rename: Option<TabRenameDraft>,
+    /// Focus handle for the inline rename field — same manual
+    /// key-editing convention as `sidebar_search_focus`.
+    tab_rename_focus: FocusHandle,
+    /// Pinned pane context card (issue #805 — the TS
+    /// `ContextCardTrigger`/`detailsCardOpen` port): toggled by the
+    /// topbar info button, scoped to the selected workspace like the
+    /// upstream `${machine}\n${workspace_id}` key, and reset on
+    /// workspace switch. The card re-resolves against the live model
+    /// each render; content sections beyond the snapshot-backed pane
+    /// fields (git/scripts/checkpoints/automations/usage — the TS
+    /// `useContextCardData` plugin reads) have no GPUI host yet and
+    /// are omitted rather than fabricated.
+    context_card_open: bool,
     /// Per-machine folder collapse flags (issue #805 — the TS
     /// `collapsedMachines` `useState` port): session-scoped like the
     /// original, keyed by machine id.
@@ -514,7 +546,6 @@ const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0;
 const SIDEBAR_MIN_WIDTH: f32 = 208.0;
 const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0;
 const TOPBAR_HEIGHT: f32 = 52.0;
-const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -531,6 +562,14 @@ const FORENSICS_HEARTBEAT: Duration = Duration::from_millis(forensics::HEARTBEAT
 /// past the cap; the map is diagnostics-only and never gates sends
 /// (issue #688).
 const DETACHED_OUTBOX_MAX: usize = 64;
+
+/// One queued #173 legacy-migration call — `command` is the plugin
+/// command (`settle`/`snooze`), `args` the baked argv.
+#[derive(Debug, Clone)]
+struct InboxMigrationCall {
+    command: &'static str,
+    args: Vec<String>,
+}
 
 /// Open right-click context menu (issue #748): the item list is built
 /// by `context_menu::*` at trigger time and anchored at the cursor.
@@ -580,6 +619,17 @@ struct SidebarResizeSession {
 struct DragHover {
     id: String,
     side: DropSide,
+}
+
+/// Inline tab-rename session (issue #805) — the TS `renamingTabId` +
+/// `renameDraft` pair. `draft` is the live field text seeded with the
+/// tab's current label; commit trims and sends `tab.rename`, empty
+/// cancels without an RPC (the `RenameDialog.submit` contract).
+#[derive(Debug, Clone)]
+struct TabRenameDraft {
+    tab_id: String,
+    machine: String,
+    draft: String,
 }
 
 /// What an in-flight dialog-suite request id resolves to — the
@@ -948,6 +998,22 @@ enum DialogRequest {
     /// `probe <selector|--all>` — `selector` is `None` for `--all`;
     /// issued at the maximum `plugin_call` timeout.
     MachinesProbe { machine: String, selector: Option<String> },
+    /// Inbox refresh step 1: `plugin_list` discovery for one machine
+    /// (issue #808 — the app-wide organize store, not a dialog).
+    InboxList { machine: String },
+    /// Inbox refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` gates the `list` step.
+    InboxCapability { machine: String },
+    /// Inbox refresh step 3: `list` — the organize projection source.
+    InboxItems { machine: String },
+    /// `settle`/`snooze`/`restore` mutation — args baked at issue
+    /// time; used by the #173 legacy migration today (the agent-row
+    /// organize menu is a follow-up).
+    InboxMutation {
+        machine: String,
+        command: String,
+        args: Vec<String>,
+    },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -1076,6 +1142,9 @@ impl AppView {
             checkpoints: checkpoints::CheckpointsStore::new(),
             projects: projects::ProjectsStore::new(),
             machines: machines::MachinesStore::new(),
+            inbox: InboxStore::new(),
+            inbox_migrations: HashMap::new(),
+            inbox_legacy_organize: serde_json::Map::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -1100,6 +1169,9 @@ impl AppView {
             agent_shelf_limits: HashMap::new(),
             sidebar_query: String::new(),
             sidebar_search_focus: cx.focus_handle(),
+            tab_rename: None,
+            context_card_open: false,
+            tab_rename_focus: cx.focus_handle(),
             sidebar_collapsed_machines: HashMap::new(),
             hovered_notice: None,
             window_active_probe: Rc::new(Cell::new(true)),
@@ -1152,6 +1224,9 @@ impl AppView {
                     view.agent_shelf_expanded.insert(*section, *expanded);
                 }
             }
+            // Issue #808: the #173 legacy organize map restores for
+            // the inbox migration pass (ADR-0011 §8).
+            view.inbox_legacy_organize = state.agent_organize;
         }
         view.rebuild_model();
         view.spawn_forensics(cx);
@@ -2938,6 +3013,9 @@ impl AppView {
                 &f.closed_panes,
             ),
         };
+        // Inbox organize overlay (issue #808) — merged plugin
+        // projections; empty until a machine's inbox reaches `ready`.
+        let inbox_organize = self.inbox.merged_organize();
         self.model = build_shell_model(
             machines,
             snapshots,
@@ -2947,6 +3025,7 @@ impl AppView {
             &self.selected_machine,
             self.selected_workspace.as_deref(),
             self.worktrees.index(),
+            &inbox_organize,
         );
         // Attention notices (issue #752): diff each machine's latest
         // snapshot against the tracker's previous agents — the
@@ -3451,6 +3530,12 @@ impl AppView {
         ));
         let prev_machine = std::mem::replace(&mut self.selected_machine, machine.clone());
         self.selected_workspace = Some(workspace_id.clone());
+        // A workspace switch unmounts the strip the rename field
+        // lives in — drop the session like the TS route change does.
+        self.tab_rename = None;
+        // The context card's scope key is `${machine}\n${workspace}` —
+        // a switch closes it like the upstream keyed state.
+        self.context_card_open = false;
         self.sidebar_open = true;
         self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
@@ -3473,6 +3558,8 @@ impl AppView {
         if machine == self.selected_machine {
             return;
         }
+        // Machine switch changes the card's scope key as well.
+        self.context_card_open = false;
         self.forensics
             .lock()
             .unwrap()
@@ -3899,6 +3986,103 @@ impl AppView {
             body = body.child(agents);
         }
         body.into_any_element()
+    }
+
+    /// `ContextCardTrigger.tsx` + `contextCardLayout.ts` port (issue
+    /// #805) — the pinned pane context card toggled by the topbar
+    /// info button. Placement mirrors `resolveContextCardPlacement`:
+    /// a 280px card floats at the canvas's top-right with 12px gaps,
+    /// and only renders inline while ≥400px of canvas width and
+    /// ≥160px of height remain; below that the TS falls back to a
+    /// popover anchored at the header trigger — approximated here by
+    /// the same top-right slot since the trigger sits at the canvas's
+    /// top edge. `None` while closed or without a focused pane; the
+    /// body re-resolves against the live model each render like the
+    /// hover card. Density rungs and the plugin-backed sections
+    /// (git/scripts/checkpoints/automations/usage) have no GPUI host
+    /// yet — only the snapshot-backed pane fields render.
+    fn render_context_card(
+        &self,
+        p: &Palette,
+        content: &crate::model::ContentModel,
+        window: &Window,
+    ) -> Option<gpui::AnyElement> {
+        if !self.context_card_open {
+            return None;
+        }
+        let pane = content.canvas.iter().find(|pane| pane.focused)?;
+        let multi_machine = self.model.sidebar.len() > 1;
+        let machine_label = multi_machine.then(|| {
+            self.model
+                .sidebar
+                .iter()
+                .map(|g| &g.machine)
+                .find(|m| m.id == content.machine)
+                .map(|m| m.label.clone())
+                .unwrap_or_else(|| content.machine.clone())
+        });
+        let tab_title = pane.info.tab_id.as_deref().and_then(|tid| {
+            content
+                .tabs
+                .iter()
+                .find(|t| t.tab_id == tid)
+                .map(|t| t.title.clone())
+        });
+        let agent_rows: Vec<crate::model::AgentRow> = self
+            .model
+            .agents
+            .iter()
+            .flat_map(|s| s.rows.iter().cloned())
+            .collect();
+        let model = cards::pane_card(
+            pane,
+            machine_label.as_deref(),
+            &content.title,
+            tab_title.as_deref(),
+            &agent_rows,
+        );
+        let body = self.pane_card_body(p, &model);
+
+        const CARD_W: f32 = 280.0;
+        const GAP: f32 = 12.0;
+        const MIN_HEIGHT: f32 = 160.0;
+        // `resolveContextCardPlacement`'s width/height guards only
+        // choose between the inline card and the popover fallback —
+        // both anchor at this same top-right slot relative to the
+        // trigger, so the rendered result is identical either way.
+        let canvas_h = f32::from(window.viewport_size().height) - TOPBAR_HEIGHT;
+        let max_h = (canvas_h - GAP * 2.0).max(MIN_HEIGHT);
+        Some(
+            div()
+                .id("shell.context-card")
+                .debug_selector(|| "shell.context-card".to_string())
+                .absolute()
+                .top(px(GAP))
+                .right(px(GAP))
+                .w(px(CARD_W))
+                .max_h(px(max_h))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .rounded(px(16.0))
+                        .border_1()
+                        .border_color(p.border)
+                        .bg(p.popover)
+                        .shadow_lg()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .id("shell.context-card.scroll")
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .child(div().p(px(12.0)).child(body)),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /* --------------------- palette / goto (issue #645) ------------------ */
@@ -4347,14 +4531,7 @@ impl AppView {
                 tab_id,
                 label,
                 machine,
-            } => self.open_rename(
-                RenameKind::Tab,
-                tab_id.clone(),
-                label.clone(),
-                machine.clone(),
-                window,
-                cx,
-            ),
+            } => self.start_tab_rename(&tab_id, &machine, &label, window, cx),
             PaletteCommand::TabMove {
                 tab_id,
                 insert_index,
@@ -4684,6 +4861,63 @@ impl AppView {
         self.show_context_menu(items, position, window, cx);
     }
 
+    /// Right-click on an Agents shelf row (issue #808) — the TS
+    /// `AgentRow` context menu: Focus/Details plus the plugin-backed
+    /// organize block gated on the live inbox readiness for the row's
+    /// machine. `shelf` derives from the section the row currently
+    /// sits in (only Settled/Snoozed carry organize state).
+    fn open_agent_context_menu(
+        &mut self,
+        machine: String,
+        workspace_id: Option<String>,
+        pane_id: String,
+        section: AgentSection,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if pane_id.is_empty() {
+            return;
+        }
+        let has_pane_info = self.snapshot_pane_info(&machine, &pane_id).is_some();
+        let inbox = match self.inbox.state(&machine).map(|s| &s.status) {
+            Some(inbox::InboxMachineStatus::Ready { .. }) => {
+                context_menu::InboxMenuGate::Ready
+            }
+            Some(inbox::InboxMachineStatus::Unavailable { reason, .. }) => {
+                context_menu::InboxMenuGate::Unavailable(Some(*reason))
+            }
+            _ => context_menu::InboxMenuGate::Unavailable(None),
+        };
+        let shelf = match section {
+            AgentSection::Settled => Some("settled"),
+            AgentSection::Snoozed => Some("snoozed"),
+            _ => None,
+        };
+        let items = context_menu::agent_menu(
+            &machine,
+            workspace_id.as_deref(),
+            &pane_id,
+            has_pane_info,
+            shelf,
+            inbox,
+        );
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// `PaneInfo` for `pane_id` on `machine` from the held snapshot —
+    /// the agent-row Details menu's `entry.pane` resolution (the TS
+    /// `AgentListEntry.pane` comes from the same snapshot panes).
+    fn snapshot_pane_info(
+        &self,
+        machine: &str,
+        pane_id: &str,
+    ) -> Option<protocol_codec::PaneInfo> {
+        self.controls_snapshot_panes(machine)
+            .into_iter()
+            .find(|p| p.pane_id.as_deref() == Some(pane_id))
+    }
+
     /// Right-click on a tab-strip pill — the strip only renders the
     /// content workspace's tabs, so the menu's machine is the content
     /// machine.
@@ -4852,7 +5086,7 @@ impl AppView {
                 machine,
                 tab_id,
                 label,
-            } => self.open_rename(RenameKind::Tab, tab_id, label, machine, window, cx),
+            } => self.start_tab_rename(&tab_id, &machine, &label, window, cx),
             ContextMenuAction::TabMove {
                 machine,
                 tab_id,
@@ -4967,6 +5201,37 @@ impl AppView {
                     self.persist_save();
                 }
             }
+            // Agents shelf row actions (issue #808).
+            ContextMenuAction::FocusAgent {
+                machine,
+                workspace_id,
+                pane_id,
+            } => {
+                self.focus_agent_row(machine, workspace_id, Some(pane_id), window, cx);
+            }
+            ContextMenuAction::AgentDetails { machine, pane_id } => {
+                if let Some(info) = self.snapshot_pane_info(&machine, &pane_id) {
+                    self.open_pane_details_for(machine, pane_id, info, window);
+                }
+            }
+            ContextMenuAction::AgentOrganize {
+                machine,
+                pane_id,
+                action,
+                snooze_spec,
+            } => {
+                use context_menu::AgentOrganizeMenuAction as A;
+                let (command, spec) = match action {
+                    A::Settle => ("settle", None),
+                    A::Restore => ("restore", None),
+                    A::Snooze => ("snooze", snooze_spec.as_deref()),
+                };
+                let args = inbox::organize_args(&pane_id, command, spec);
+                self.issue_inbox_mutation(&machine, command, args);
+            }
+            ContextMenuAction::CopyPaneId { pane_id } => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(pane_id));
+            }
         }
         self.rebuild_model();
         self.refocus_top(window);
@@ -5061,6 +5326,13 @@ impl AppView {
         // non-modal transient surface (issue #754).
         if ks.key == "escape" && self.hover_card.is_some() {
             self.hover_card = None;
+            cx.notify();
+            return;
+        }
+        // The pinned context card is the next-most-transient surface —
+        // Escape closes it like the upstream popover mode (issue #805).
+        if ks.key == "escape" && self.context_card_open {
+            self.context_card_open = false;
             cx.notify();
             return;
         }
@@ -5524,6 +5796,10 @@ impl AppView {
             self.settings_focus.clone()
         } else if self.goto_open {
             self.goto_focus.clone()
+        } else if self.tab_rename.is_some() {
+            // Inline tab rename owns focus until commit/cancel —
+            // overlay closes must not steal it back to the shell.
+            self.tab_rename_focus.clone()
         } else {
             self.root_focus.clone()
         };
@@ -5570,6 +5846,7 @@ impl AppView {
                     .iter()
                     .map(|(s, e)| (s.as_str().to_string(), *e))
                     .collect(),
+                agent_organize: self.inbox_legacy_organize.clone(),
             };
             let _ = persist::save(path, &state);
         }
@@ -6160,9 +6437,24 @@ impl AppView {
     /// `agent.explain` + `agent.read` only for agent panes. Each fails
     /// on its own so older herdr versions degrade field by field.
     pub fn open_pane_details(&mut self, pane: &CanvasPane, window: &mut Window) {
-        let info = &pane.info;
-        let pane_id = pane.pane_id.clone();
         let machine = self.content_machine();
+        let pane_id = pane.pane_id.clone();
+        let info = pane.info.clone();
+        self.open_pane_details_for(machine, pane_id, info, window);
+    }
+
+    /// `PaneDetailsDialog` for an explicit `(machine, pane_id, info)` —
+    /// the canvas-pane path resolves all three from the shown content;
+    /// the agent-row Details menu resolves them from the machine's
+    /// snapshot instead (the TS `agentDetails` state carries `pane`
+    /// directly, no canvas requirement).
+    fn open_pane_details_for(
+        &mut self,
+        machine: String,
+        pane_id: String,
+        info: protocol_codec::PaneInfo,
+        window: &mut Window,
+    ) {
         let is_agent = info
             .agent
             .as_deref()
@@ -8537,6 +8829,22 @@ impl AppView {
             }
             DialogRequest::MachinesProbe { machine, selector } => {
                 self.handle_machines_probe(machine, selector, result, error_text);
+            }
+            DialogRequest::InboxList { machine } => {
+                self.handle_inbox_list(machine, result, error_text);
+            }
+            DialogRequest::InboxCapability { machine } => {
+                self.handle_inbox_capability(machine, result, error_text);
+            }
+            DialogRequest::InboxItems { machine } => {
+                self.handle_inbox_items(machine, result, error_text);
+            }
+            DialogRequest::InboxMutation {
+                machine,
+                command,
+                args,
+            } => {
+                self.handle_inbox_mutation(machine, command, args, result, error_text);
             }
         }
     }
@@ -17688,6 +17996,354 @@ impl AppView {
         }
     }
 
+    /* ------------------- inbox organize store (issue #808) -------------- */
+
+    /// Inbox refresh step 1 — `plugin_list` discovery for one machine,
+    /// dialog-correlated like every plugin surface.
+    fn issue_inbox_list(&mut self, machine: &str) {
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::InboxList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2.
+    fn issue_inbox_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            inbox::INBOX_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::InboxCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call list` — refresh step 3.
+    fn issue_inbox_items(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            inbox::INBOX_PLUGIN_ID,
+            "list",
+            Vec::new(),
+            None,
+            DialogRequest::InboxItems {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call <command>` for settle/snooze/restore — args baked
+    /// at issue time (the #173 migration and the future agent-row
+    /// organize menu share this path).
+    fn issue_inbox_mutation(&mut self, machine: &str, command: &str, args: Vec<String>) {
+        self.dialog_plugin_call(
+            machine,
+            inbox::INBOX_PLUGIN_ID,
+            command,
+            args.clone(),
+            None,
+            DialogRequest::InboxMutation {
+                machine: machine.to_string(),
+                command: command.to_string(),
+                args,
+            },
+        );
+    }
+
+    /// Render-sync for the app-wide inbox store — the TS `initInbox`
+    /// wiring (`onMachines`/`onMachineStatus`/debounced `onSnapshot`)
+    /// collapsed into the per-render throttle pass: every known
+    /// machine refreshes on the store's 15 s cadence, offline/disabled
+    /// machines drop their state, and departed machines are pruned.
+    fn sync_inbox(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        let now = self.conversations_now_ms();
+        let mut keep = HashSet::new();
+        let mut due = Vec::new();
+        for m in machines.iter() {
+            let Some(id) = m.id.clone().filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            keep.insert(id.clone());
+            let status = m.status.as_deref().unwrap_or("");
+            if status == "offline" || status == "disabled" {
+                self.inbox.remove_machine(&id);
+                continue;
+            }
+            if self.inbox.refresh_due(&id, now) && self.inbox.begin_refresh(&id, now) {
+                due.push(id);
+            }
+        }
+        self.inbox.prune(&keep);
+        for id in due {
+            self.issue_inbox_list(&id);
+        }
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: the store's
+    /// gate chain (missing → `not_installed`, disabled → `disabled`,
+    /// skew → `incompatible`) then `capability` (the TS
+    /// `refreshInbox` gate order).
+    fn handle_inbox_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let parsed = if result.ok {
+            match plugins::parse_plugin_list(result.result.as_ref()) {
+                Some(entries) => Ok(entries),
+                None => Err((
+                    "plugin_bad_output".to_string(),
+                    "plugin_list result carried no plugins array".to_string(),
+                )),
+            }
+        } else {
+            Err((
+                result.error_code().unwrap_or("plugin_error").to_string(),
+                result.error_message().unwrap_or("").to_string(),
+            ))
+        };
+        match self.inbox.apply_list(&machine, parsed) {
+            InboxListStep::Done => {}
+            InboxListStep::Capability(entry) => {
+                let skew = herdr_bridge::plugins::plugin_herdr_skew(
+                    entry.min_herdr_version.as_deref(),
+                    self.machine_version(&machine).as_deref(),
+                );
+                if let Some(detail) = skew {
+                    self.inbox.apply_skew(&machine, Some(detail));
+                } else {
+                    self.issue_inbox_capability(&machine);
+                }
+            }
+        }
+        // Status transitions change `merged_organize`'s ready-set —
+        // the TS external store re-renders; here the model rebuild is
+        // explicit.
+        self.rebuild_model();
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + all four commands) advances to `list`; a contract
+    /// miss is the hard `incompatible` exit, a transport failure the
+    /// classified `unavailable` (the TS `cap === null` / `catch`).
+    fn handle_inbox_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        let doc = result.result.clone().unwrap_or(Value::Null);
+        let parsed: Result<&Value, (String, String)> = if result.ok {
+            Ok(&doc)
+        } else {
+            Err((
+                result.error_code().unwrap_or("plugin_error").to_string(),
+                result.error_message().unwrap_or("").to_string(),
+            ))
+        };
+        match self.inbox.apply_capability(&machine, parsed) {
+            InboxStep::List => self.issue_inbox_items(&machine),
+            InboxStep::Done => {}
+        }
+        self.rebuild_model();
+    }
+
+    /// Refresh step 3 result — `list`: the organize projection lands
+    /// and a ready machine kicks the one-shot #173 migration.
+    fn handle_inbox_items(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if self.inbox.apply_items(&machine, &doc) {
+                self.start_inbox_migration(&machine);
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            self.inbox.apply_items_error(&machine, &code, &detail);
+        }
+        // The organize projection feeds `build_shell_model`'s shelf
+        // overlay — rebuild so settled/snoozed rows re-section now,
+        // not on the next unrelated model change.
+        self.rebuild_model();
+    }
+
+    /// `migrateLegacy`/`inboxOrganize` post-mutation refresh — bypasses
+    /// the 15 s throttle (plugin state just changed) but dedups an
+    /// in-flight chain.
+    fn inbox_refresh_now(&mut self, machine: &str) {
+        let now = self.conversations_now_ms();
+        if self.inbox.begin_refresh_forced(machine, now) {
+            self.issue_inbox_list(machine);
+        }
+    }
+
+    /// `settle`/`snooze`/`restore` result — two callers share this
+    /// frame: the #173 migration queue drains one call at a time, and
+    /// a user organize action (agent-row context menu) refreshes the
+    /// projection on success. A migration `snooze` `usage` error falls
+    /// back to `settle` like the TS `try/catch` (no configured
+    /// `defaultSnooze` → settle preserves auto-return semantics); the
+    /// user path surfaces the plugin's detail verbatim.
+    fn handle_inbox_mutation(
+        &mut self,
+        machine: String,
+        command: String,
+        args: Vec<String>,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let migrating = self.inbox_migrations.contains_key(&machine);
+        if result.ok {
+            if migrating {
+                self.inbox_migration_next(&machine);
+            } else {
+                self.inbox_refresh_now(&machine);
+            }
+            return;
+        }
+        let code = result.error_code().unwrap_or("plugin_error");
+        if migrating {
+            if command == "snooze" && code == "usage" {
+                // No `--until` and no configured `defaultSnooze` — the
+                // TS fallback settles the same pane.
+                if let Some(pane_id) = args.first().cloned() {
+                    self.issue_inbox_mutation(&machine, "settle", vec![pane_id]);
+                    return;
+                }
+            }
+            // Partial failure: keep the legacy keys for the next app
+            // session and surface the gap (the TS `migratedAll = false`
+            // branch) — the machine stays marked migrated so refreshes
+            // do not retry-loop.
+            self.inbox_migrations.remove(&machine);
+            let _ = error_text;
+            self.notice_store.push(crate::notices::NoticeDraft {
+                kind: NoticeKind::Error,
+                status: None,
+                agent: None,
+                title: "Inbox migration incomplete".to_string(),
+                body: Some(format!(
+                    "Some settle/snooze entries on {machine} could not be migrated to the inbox plugin."
+                )),
+                context: None,
+                action: None,
+            });
+            return;
+        }
+        // User organize action — `inboxOrganize`'s catch: notice with
+        // the classified detail, projection untouched.
+        let (_code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: "Inbox action failed".to_string(),
+            body: Some(if detail.is_empty() {
+                format!("The inbox plugin rejected the {command} call on {machine}.")
+            } else {
+                detail
+            }),
+            context: None,
+            action: None,
+        });
+    }
+
+    /// Queue the next pending migration call for `machine`, or finish
+    /// the pass: drop the machine's legacy keys, persist, and refresh
+    /// the inbox (the TS `clearLegacyOrganize` + `refreshInbox`).
+    fn inbox_migration_next(&mut self, machine: &str) {
+        let Some(queue) = self.inbox_migrations.get_mut(machine) else {
+            return;
+        };
+        if queue.is_empty() {
+            self.inbox_migrations.remove(machine);
+            let prefix = format!("{machine}\n");
+            self.inbox_legacy_organize
+                .retain(|k, _| !k.starts_with(&prefix));
+            self.persist_save();
+            // `refreshInbox` — forced: the migration just changed
+            // plugin state, the 15 s throttle must not hide it.
+            self.inbox_refresh_now(machine);
+            return;
+        }
+        let call = queue.remove(0);
+        self.issue_inbox_mutation(machine, call.command, call.args);
+    }
+
+    /// `migrateLegacy` — one-shot #173 pass per machine per session:
+    /// legacy persisted organize records become plugin
+    /// `settle`/`snooze` calls, serialized through
+    /// [`Self::inbox_migrations`]. Records for panes absent from the
+    /// snapshot are skipped — the plugin cannot address them and the
+    /// keys drop on success (TS `paneIds` guard).
+    fn start_inbox_migration(&mut self, machine: &str) {
+        if self.inbox_migrations.contains_key(machine) {
+            return;
+        }
+        let legacy = inbox::legacy_organize_for(
+            machine,
+            Some(&Value::Object(self.inbox_legacy_organize.clone())),
+        );
+        if legacy.is_empty() {
+            return;
+        }
+        let pane_ids: HashSet<String> = match &self.data {
+            DataSource::Live(b) => b
+                .snapshots
+                .get(machine)
+                .and_then(|s| s.panes.clone())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|p| p.pane_id.clone())
+                .collect(),
+            DataSource::Fixture(f) => f
+                .snapshots
+                .get(machine)
+                .and_then(|s| s.panes.clone())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|p| p.pane_id.clone())
+                .collect(),
+        };
+        let mut queue = Vec::new();
+        for (key, record) in legacy {
+            let pane_id = key[key.find('\n').map(|i| i + 1).unwrap_or(0)..].to_string();
+            if !pane_ids.contains(&pane_id) {
+                continue;
+            }
+            let command = match record.kind {
+                inbox::AgentOrganizeKind::Settled => "settle",
+                inbox::AgentOrganizeKind::Snoozed => "snooze",
+            };
+            queue.push(InboxMigrationCall {
+                command,
+                args: inbox::organize_args(&pane_id, command, None),
+            });
+        }
+        self.inbox_migrations.insert(machine.to_string(), queue);
+        self.inbox_migration_next(machine);
+    }
+
     /// Header refresh action — an explicit `refreshMachines` re-run
     /// (the store dedups an in-flight one).
     pub fn machines_refresh(&mut self, cx: &mut Context<Self>) {
@@ -19136,6 +19792,9 @@ impl Render for AppView {
         self.sync_project_scripts();
         // Machines surface refresh sync (#716).
         self.sync_machines();
+        // Inbox organize refresh sync (#808) — app-wide, every known
+        // machine on the store's 15 s throttle.
+        self.sync_inbox();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -19194,7 +19853,7 @@ impl Render for AppView {
             root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx));
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
-        root = root.child(self.render_main(&p, model, cx));
+        root = root.child(self.render_main(&p, model, window, cx));
         // Docked right panel (issue #806) — a right-hand column like
         // the TS RightPanel, not a modal: terminal input and scroll
         // stay live while it is open. The legacy `plugin_panel_open`
@@ -19425,6 +20084,13 @@ impl AppView {
         sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
         sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
 
+        // Agents shelf placement (issues #211/#418 + #805): at `md`
+        // (768px) and up the shelves pin in the dock below the
+        // workspace scroll; below it the pinned dock would starve the
+        // list, so every shelf renders inline at the end of the scroll
+        // region instead — the TS `md:hidden`/`md:` split.
+        let agents_inline = f32::from(window.viewport_size().width) < 768.0;
+
         // Body — machine groups + workspace rows, scrollable. The TS
         // `searching` split: a non-empty query renders one flat,
         // filtered list across machines (no folder headers, no agent
@@ -19482,6 +20148,22 @@ impl AppView {
             {
                 body = body.child(self.render_sidebar_empty(p, cx));
             }
+            // Inline shelves below `md` — the TS block is
+            // `mt-1 border-t border-sidebar-border/60 pt-1 md:hidden`
+            // at the end of the scroll list; rows share the body's
+            // scroll (no per-shelf scroller).
+            if agents_inline && !model.agents.is_empty() {
+                let mut block = div()
+                    .mt(px(4.0))
+                    .border_t_1()
+                    .border_color(p.sidebar_border.opacity(0.6))
+                    .pt(px(4.0));
+                for shelf in &model.agents {
+                    block =
+                        block.child(self.render_agent_shelf(p, shelf, multi_machine, false, cx));
+                }
+                body = body.child(block);
+            }
         }
 
         sidebar = sidebar.child(body);
@@ -19498,7 +20180,7 @@ impl AppView {
         // settled-tail sizes; Attention is uncapped).
         // `!searching && hasAgentEntries` — the TS gates both the
         // inline and docked shelf regions on an empty query.
-        if !searching && !model.agents.is_empty() {
+        if !searching && !agents_inline && !model.agents.is_empty() {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
@@ -19702,6 +20384,128 @@ impl AppView {
         }
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /* --------------------- inline tab rename (#805) --------------------- */
+
+    /// `onRenameStart` — the tab label's double-click, the tab context
+    /// menu's "Rename…" and the ⋯ "Rename tab" row all land here
+    /// (TabStrip's `renamingTabId`/`renameDraft` state port).
+    fn start_tab_rename(
+        &mut self,
+        tab_id: &str,
+        machine: &str,
+        label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_rename = Some(TabRenameDraft {
+            tab_id: tab_id.to_string(),
+            machine: machine.to_string(),
+            draft: label.to_string(),
+        });
+        let fh = self.tab_rename_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// `onRenameCommit` — trimmed-empty cancels without an RPC (the
+    /// `RenameDialog.submit` contract); otherwise `tab.rename`.
+    fn commit_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.tab_rename.take() else {
+            return;
+        };
+        let label = d.draft.trim();
+        if !label.is_empty() {
+            self.bridge_rpc(
+                &d.machine,
+                "tab.rename",
+                serde_json::json!({ "tab_id": d.tab_id, "label": label }),
+            );
+        }
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// `onRenameCancel` — Escape / blur-equivalent discard.
+    fn cancel_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_rename = None;
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// The inline field's keys — Enter commits, Escape cancels,
+    /// Backspace pops, printable text appends (the same manual
+    /// editing convention as `handle_sidebar_search_key`).
+    fn handle_tab_rename_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "enter" => {
+                self.commit_tab_rename(window, cx);
+                return;
+            }
+            "escape" => {
+                self.cancel_tab_rename(window, cx);
+                return;
+            }
+            "backspace" => {
+                if let Some(d) = &mut self.tab_rename {
+                    d.draft.pop();
+                }
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control
+                        && !ks.modifiers.platform
+                        && !ks.modifiers.alt
+                    {
+                        if let Some(d) = &mut self.tab_rename {
+                            d.draft.push_str(c);
+                        }
+                    }
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// The rename field that replaces the tab pill's label —
+    /// `TabStrip.tsx`'s `w-24` bordered input.
+    fn render_tab_rename_field(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let draft = self
+            .tab_rename
+            .as_ref()
+            .map(|d| d.draft.clone())
+            .unwrap_or_default();
+        div()
+            .w(px(96.0))
+            .track_focus(&self.tab_rename_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_tab_rename_key(event, window, cx);
+            }))
+            .child(
+                Input::new("tab.rename")
+                    .value(draft)
+                    .focused(self.tab_rename_focus.is_focused(window))
+                    .render(p)
+                    .debug_selector(|| "tab.rename".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        let fh = view.tab_rename_focus.clone();
+                        window.focus(&fh);
+                        cx.notify();
+                    })),
+            )
     }
 
     /// The fixed header row under the brand band — search field
@@ -20232,20 +21036,24 @@ impl AppView {
             .pb(px(8.0))
             .gap(px(2.0));
         for shelf in &model.agents {
-            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, cx));
+            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, true, cx));
         }
         dock
     }
 
-    /// One Agents shelf inside the dock — `CollapsibleSectionHeader`
-    /// (leading chevron, muted/warning tone, trailing count) outside
-    /// the row list's own scroll container, then the visible rows and
-    /// the "Show N more" disclosure row inside it.
+    /// One Agents shelf — `CollapsibleSectionHeader` (leading
+    /// chevron, muted/warning tone, trailing count) outside the row
+    /// list, then the visible rows and the "Show N more" disclosure
+    /// row. `docked` selects the md+ shape: the shelf flexes inside
+    /// the pinned dock and its row list gets its own scroll
+    /// container; inline (<md) shelves share the sidebar's scroll and
+    /// take no flex/scroll constraints (issue #805).
     fn render_agent_shelf(
         &self,
         p: &Palette,
         shelf: &AgentShelf,
         multi_machine: bool,
+        docked: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let section = shelf.section;
@@ -20264,9 +21072,10 @@ impl AppView {
                 move || format!("agents.shelf.{name}")
             })
             .flex()
-            .flex_col()
-            .flex_auto()
-            .min_h(px(0.0));
+            .flex_col();
+        if docked {
+            el = el.flex_auto().min_h(px(0.0));
+        }
 
         // Header — the fixed toggle/count row (never inside the row
         // scroll container, issue #418).
@@ -20328,7 +21137,9 @@ impl AppView {
 
         // Row list — its own scroll container inside the dock; the
         // "Show N more" disclosure row rides at the bottom of the
-        // list like the TS `<li>` inside the shelf's `<ul>`.
+        // list like the TS `<li>` inside the shelf's `<ul>`. Inline
+        // (<md) shelves drop both constraints and share the body's
+        // scroll region.
         let mut list = div()
             .id(SharedString::from(format!("agents.shelf.list.{}", section.as_str())))
             .debug_selector({
@@ -20336,10 +21147,10 @@ impl AppView {
                 move || format!("agents.shelf.list.{name}")
             })
             .flex()
-            .flex_col()
-            .flex_auto()
-            .min_h(px(0.0))
-            .overflow_y_scroll();
+            .flex_col();
+        if docked {
+            list = list.flex_auto().min_h(px(0.0)).overflow_y_scroll();
+        }
         for &row in &visible {
             list = list.child(self.render_agent_row(p, row, multi_machine, cx));
         }
@@ -20406,16 +21217,23 @@ impl AppView {
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-        let meta = [
-            row.work_target.clone(),
-            // The server-reported `name` stays visible when a display
-            // alias leads the row (issue #729).
-            row.agent_name.clone(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ");
+        let mut meta_parts = [row.work_target.clone(), row.agent_name.clone()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+        // `AgentRow.tsx` metaParts — snoozed shelf rows append the
+        // plugin-reported deadline (`until …`); unparseable values drop
+        // like the TS `formatSnoozeUntil` `NaN` → `null`.
+        if row.section == AgentSection::Snoozed {
+            if let Some(until) = row
+                .snoozed_until
+                .as_deref()
+                .and_then(inbox::format_snooze_until)
+            {
+                meta_parts.push(format!("until {until}"));
+            }
+        }
+        let meta = meta_parts.join(" · ");
         let name = row.name.clone();
         let focused = row.focused;
         let hover_bg = p.sidebar_row_hover;
@@ -20517,6 +21335,27 @@ impl AppView {
                 view.set_agent_hover_card(&hover_machine, &hover_pane, *hovered, pos, cx);
             });
         });
+        // Right-click opens the agent context menu (issue #808) — the
+        // TS `AgentRow` `ContextMenuTrigger`: Focus/Details plus the
+        // plugin-backed organize actions.
+        let rc_machine = row.machine.clone();
+        let rc_workspace = row.workspace_id.clone();
+        let rc_pane = row.pane_id.clone();
+        let rc_section = row.section;
+        el = el.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                view.open_agent_context_menu(
+                    rc_machine.clone(),
+                    rc_workspace.clone(),
+                    rc_pane.clone().unwrap_or_default(),
+                    rc_section,
+                    ev.position,
+                    win,
+                    cx,
+                );
+            }),
+        );
         el.on_click(cx.listener(move |view, _ev, window, cx| {
             view.focus_agent_row(
                 machine.clone(),
@@ -20569,7 +21408,9 @@ impl AppView {
         overlay = if top {
             overlay
                 .justify_start()
-                .pt(px(TOPBAR_HEIGHT + TABSTRIP_HEIGHT + 8.0))
+                // The tab strip lives inside the topbar row now —
+                // toasts clear the 52px header only.
+                .pt(px(TOPBAR_HEIGHT + 8.0))
                 .pb(px(12.0))
         } else {
             overlay.justify_end().pt(px(12.0)).pb(px(12.0))
@@ -20787,6 +21628,7 @@ impl AppView {
         &self,
         p: &Palette,
         model: &ShellModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut main = div().flex_1().h_full().flex().flex_col().bg(p.background);
@@ -20840,7 +21682,6 @@ impl AppView {
                 .items_center()
                 .gap(px(6.0))
                 .min_w(px(0.0))
-                .flex_1()
                 .overflow_hidden()
                 .child(
                     div()
@@ -20862,6 +21703,11 @@ impl AppView {
                         )
                 }),
         );
+        // Tab strip — a flex-1 child of the same header row upstream
+        // (`TabStrip` sits inside WorkspaceHeader's <header>).
+        if let Some(content) = model.content.as_ref() {
+            topbar = topbar.child(self.render_tabstrip(p, content, window, cx));
+        }
         // Focused-pane summary + pane actions — the WorkspaceHeader
         // right cluster (issue #805): "title · agent" capped before
         // the breadcrumb, the AgentStatusBadge glyph for known
@@ -21004,6 +21850,30 @@ impl AppView {
                 );
             }
 
+            // Context card trigger — `ContextCardTrigger.tsx`: the
+            // ghost info button toggles the pinned card, renders
+            // secondary while open (`aria-pressed` → `pressed`), and
+            // stays disabled without a focused pane like upstream's
+            // `disabled={!focusedPane}`.
+            let card_open = self.context_card_open;
+            topbar = topbar.child(
+                Button::new("topbar.context-card", "ℹ")
+                    .variant(if card_open {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    })
+                    .size(ButtonSize::IconSm)
+                    .disabled(!has_pane)
+                    .pressed(card_open)
+                    .selector("topbar.context-card".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.context_card_open = !view.context_card_open;
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            );
+
             // ⋯ overflow — `pane_menu` items resolved from the live
             // model inside `open_pane_context_menu`.
             topbar = topbar.child(
@@ -21020,43 +21890,46 @@ impl AppView {
         }
 
         main = main.child(topbar);
-        main = main.child(Separator::new("shell.topbar.sep").render(p));
-
-        // Tab strip for the selected workspace's active tab list.
-        if let Some(content) = &model.content {
-            main = main.child(self.render_tabstrip(p, content, cx));
-        }
 
         // Canvas.
-        main.child(self.render_canvas(p, model, cx))
+        main.child(self.render_canvas(p, model, window, cx))
     }
 
+    /// `TabStrip.tsx` root — `flex min-w-11 flex-1 items-center
+    /// gap-1`: the h-4 w-px hairline separating the breadcrumb from
+    /// the strip (issue #130) plus the 44px floor so the trailing
+    /// "+" never collapses onto the pane summary (issue #417). The
+    /// scroller inside carries the pills and the new-tab button.
     fn render_tabstrip(
         &self,
         p: &Palette,
         content: &crate::model::ContentModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let mut strip = div()
+        let mut row = div()
             .id("shell.tabstrip")
             .debug_selector(|| "shell.tabstrip".to_string())
-            .h(px(TABSTRIP_HEIGHT))
+            .flex()
+            .flex_1()
+            .min_w(px(44.0))
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .h(px(16.0))
+                    .w(px(1.0))
+                    .flex_shrink_0()
+                    .bg(p.border.opacity(0.6)),
+            );
+        let mut strip = div()
+            .id("shell.tabstrip.pills")
+            .flex_1()
+            .min_w(px(0.0))
             .flex()
             .items_center()
             .gap(px(4.0))
-            .px(px(8.0))
-            .border_b_1()
-            .border_color(p.border)
             .overflow_x_scroll();
-
-        if content.tabs.is_empty() {
-            strip = strip.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("No tabs"),
-            );
-        }
         let content_machine = content.machine.clone();
         for tab in &content.tabs {
             let tab_id = tab.tab_id.clone();
@@ -21090,7 +21963,33 @@ impl AppView {
             }))
             .render(p, false, false)
             .opacity(0.0)
+            .when(tab_selected, |s| s.opacity(1.0))
             .group_hover(group_name.clone(), |s| s.opacity(1.0));
+            // Inline rename (issue #805) — the TS `renamingTabId`
+            // swap: the pill's icon+label give way to the w-24 field.
+            let renaming = self.tab_rename.as_ref().is_some_and(|r| {
+                r.tab_id == tab.tab_id && r.machine == content_machine
+            });
+            let label_el: gpui::AnyElement = if renaming {
+                self.render_tab_rename_field(p, window, cx)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    // `AgentIdentityIcon agent={null} status size="sm"`
+                    // — the unified agent-work mark ahead of the label.
+                    .child(agent_identity::agent_identity_for_status(
+                        p,
+                        None,
+                        agent.as_deref(),
+                        agent_identity::AgentIconSize::Sm,
+                        SharedString::from(format!("tab.icon.{}", tab.tab_id)),
+                    ))
+                    .child(title.clone())
+                    .into_any_element()
+            };
             // Drag-reorder captures (issue #749) — cloned before the
             // pill chain moves `tab_id` into its click/context
             // closures.
@@ -21098,6 +21997,9 @@ impl AppView {
             let hover_tab = tab_id.clone();
             let drop_tab = tab_id.clone();
             let can_drop_tab = tab_id.clone();
+            let dbl_tab = tab_id.clone();
+            let dbl_machine = content_machine.clone();
+            let dbl_label = title.clone();
             let ghost_view = cx.entity().downgrade();
             let hover_view = cx.entity().downgrade();
             let drop_view = cx.entity().downgrade();
@@ -21139,15 +22041,7 @@ impl AppView {
                         })
                     },
                 )
-                .child(title)
-                .when_some(agent, |el, st| {
-                    el.child(
-                        Badge::new(SharedString::from(format!("tab.agent.{tab_id}")), st)
-                            .variant(badge_variant(status_tone(tab.agent_status.as_deref())))
-                            .size(ui_kit::primitives::BadgeSize::Sm)
-                            .render(p),
-                    )
-                })
+                .child(label_el)
                 .child(close_button)
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     // Issue #435: the TS tab pill pairs `tab.focus`
@@ -21169,11 +22063,32 @@ impl AppView {
                             cx,
                         );
                     }),
+                )
+                // `onDoubleClick → onRenameStart` — the label's
+                // double-click starts the inline rename; a second
+                // double-click inside the open field must not reset
+                // the draft, so an active rename on this tab wins.
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                        if ev.click_count == 2
+                            && !view
+                                .tab_rename
+                                .as_ref()
+                                .is_some_and(|r| r.tab_id == dbl_tab)
+                        {
+                            view.start_tab_rename(
+                                &dbl_tab, &dbl_machine, &dbl_label, win, cx,
+                            );
+                        }
+                    }),
                 );
             // Drag-reorder (issue #749) — the `TabStrip.tsx` drag
             // layer port: payload is the tab id, `can_drop` rejects
             // self-drops, the commit maps the hovered half to the
-            // pre-removal `insert_index` (`tab.move`).
+            // pre-removal `insert_index` (`tab.move`). TS gates
+            // `draggable` on the pill not being mid-rename.
+            if !renaming {
             pill = pill
                 .on_drag(
                     TabDrag {
@@ -21212,13 +22127,16 @@ impl AppView {
                     });
                 })
                 .drag_over::<TabDrag>(move |style, _drag, _window, _cx| style.bg(hover_bg));
+            }
             strip = strip.child(pill);
         }
-        // Trailing "+" — the TS `HeaderIconButton` "New tab"
+        // Trailing "+" — the TS `HeaderIconButton` "New tab" sits
+        // *outside* the scroller so it never scrolls away
         // (`tab.create {workspace_id, focus: true}`).
+        row = row.child(strip);
         let new_tab_machine = content_machine.clone();
         let new_tab_ws = content.workspace_id.clone().unwrap_or_default();
-        strip = strip.child(
+        row.child(
             Button::new("tab.new", "+")
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::IconMicro)
@@ -21226,9 +22144,9 @@ impl AppView {
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
                 }))
-                .render(p, false, false),
-        );
-        strip
+                .render(p, false, false)
+                .flex_shrink_0(),
+        )
     }
 
     /// Canvas session-state resolution (issue #421) — the
@@ -21408,6 +22326,7 @@ impl AppView {
         &self,
         p: &Palette,
         model: &ShellModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut canvas = div()
@@ -21557,6 +22476,11 @@ impl AppView {
                         content.can_drag_panes,
                         cx,
                     ));
+                }
+                // Pinned context card (issue #805) — last child so it
+                // paints above the pane frames.
+                if let Some(card) = self.render_context_card(p, content, window) {
+                    canvas = canvas.child(card);
                 }
             }
         }

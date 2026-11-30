@@ -43,6 +43,7 @@ pub mod drag;
 pub mod forensics;
 pub mod git;
 pub mod handoffs;
+pub mod inbox;
 pub mod machines;
 pub mod mcp;
 pub mod model;
