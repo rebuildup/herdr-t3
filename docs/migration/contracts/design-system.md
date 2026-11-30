@@ -96,6 +96,12 @@ Pixel-perfect equality is **not** required — semantic equivalence is
   comparison; a diff is judged at matched settings only;
 - deviations must be deliberate and justified in the ticket/PR
   (hoxay is a terminal multiplexer, not a thread UI — ADR-0008);
+- acceptance for a UI-facing capability records its port-source `src/`
+  SHA in `docs/migration/port-ledger.json` (issue #803) and attaches
+  visual-diff evidence produced by `scripts/capture-gpui.sh` +
+  `scripts/compare-evidence.py` per `docs/design/verification.md`;
+  ticket-level evidence and the RC aggregate visual review are
+  complementary, not substitutes;
 - structural assertions (ui-conformance scenarios) carry correctness;
   visual diff carries fidelity. Neither substitutes for the other.
 

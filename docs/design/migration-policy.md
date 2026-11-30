@@ -183,6 +183,16 @@ capabilities must pin (registry-enforced).
   fidelity are separate judgments; neither substitutes for the other.
   Pixel-perfect equality is not required — deviations must be
   deliberate and justified.
+- **Port-source versioning is recorded and drift-checked** (issue
+  #803, program #801). Every UI-facing capability's Electron `src/`
+  baseline lives in `docs/migration/port-ledger.json`; `bun
+  scripts/check-port-ledger.ts` (wired into `scripts/ci.sh`,
+  report-only for now — `--strict` promotion is decided per #803) reports
+  drift-suspect entries when tracked `src/` paths change after the
+  recorded `source_sha`. Post-port `src/` changes must be triaged:
+  port them to GPUI, record an intentional diff in the ledger, or
+  advance the surface's ledger SHA together with fresh visual-diff
+  evidence.
 - **Lint-equivalent on Rust/GPUI** is layered: semantic contract tests
   for token roles and state mapping, the ui-conformance scenario suite
   on both adapters, visual-diff review, and manual composition/density

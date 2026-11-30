@@ -60,4 +60,8 @@ printf 'Checking plugin upstream contract (issue #555)...\n'
 bun scripts/plugin-contract-check.ts
 bun scripts/plugin-contract-check.ts --self-test
 
+printf 'Checking port-source ledger (issue #803)...\n'
+bun scripts/check-port-ledger.ts
+bun scripts/check-port-ledger.ts --self-test
+
 printf 'All repository checks passed.\n'
