@@ -412,12 +412,29 @@ impl BridgeHost {
     /// updated independent of the queue).
     fn queue_terminal_inbound(&mut self, frame: TerminalInbound) {
         let bytes = inbound_frame_bytes(&frame);
+        // perf-gpui delivery counters (issue #791): count bytes only
+        // for frames actually queued (shed frames never reach the
+        // view), `terminal_closed` as a detach.
+        let is_data = matches!(frame, TerminalInbound::Data { .. });
+        let is_closed = matches!(frame, TerminalInbound::Closed { .. });
+        let note_queued = |host: &Self, bytes: usize| {
+            if let Some(f) = &host.forensics {
+                let mut f = f.lock().unwrap();
+                if is_data {
+                    f.note_delivery_bytes(bytes as u64);
+                }
+                if is_closed {
+                    f.note_detach();
+                }
+            }
+        };
         let fits = |q: &BoundedOpQueue<TerminalInbound>| {
             q.len() < TERMINAL_INBOUND_MAX_OPS && q.bytes() + bytes <= TERMINAL_INBOUND_MAX_BYTES
         };
         if fits(&self.terminal_inbound) {
             // Infallible under the pre-check — same ceilings.
             let _ = self.terminal_inbound.push(frame, bytes);
+            note_queued(self, bytes);
             return;
         }
         // Overflow: drop-oldest until the frame fits (or the queue
@@ -432,6 +449,7 @@ impl BridgeHost {
         }
         if fits(&self.terminal_inbound) {
             let _ = self.terminal_inbound.push(frame, bytes);
+            note_queued(self, bytes);
         } else {
             self.terminal_inbound_dropped.0 += 1;
             self.terminal_inbound_dropped.1 += bytes as u64;

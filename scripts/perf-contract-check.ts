@@ -442,6 +442,45 @@ const PIECES: ContractPiece[] = [
     ],
   },
   {
+    id: "gpui-perf-emitter",
+    description: "GPUI perf-gpui emitter (issue #791): HOXAY_PERF_REPORT-gated atomic writer assembles startup/idle/longrun legs from Forensics perf rings + MemoryHost diagnostics; input→paint window listeners, 1 Hz resource samples, delivery/attach counters and process CPU probe wired; workload legs honestly absent until a driver lands",
+    verify: () => [
+      ...sourceHas("crates/herdr-ui/src/perf_report.rs", [
+        /herdr-t3\/perf-gpui/,
+        /HOXAY_PERF_REPORT/,
+        /pub fn build_report/,
+        /pub fn write_report/,
+        /"startup"\.into\(\)/,
+        /"idle"\.into\(\)/,
+        /"longrun"\.into\(\)/,
+      ]),
+      ...sourceHas("crates/herdr-ui/src/forensics.rs", [
+        /PERF_FRAME_BUDGET_MS/,
+        /pub fn note_input/,
+        /pub fn note_resource_sample/,
+        /pub fn note_delivery_bytes/,
+        /pub fn perf_snapshot/,
+      ]),
+      ...sourceHas("crates/herdr-ui/src/app_view.rs", [
+        /PerfReportConfig::from_env/,
+        /fn write_perf_report/,
+        /on_key_event::<KeyDownEvent>/,
+      ]),
+      ...sourceHas("crates/herdr-ui/src/bridge_host.rs", [
+        /note_delivery_bytes/,
+        /note_detach/,
+      ]),
+      ...sourceHas("crates/herdr-ui/src/pane_terminal.rs", [
+        /note_attach/,
+        /note_detach/,
+      ]),
+      ...sourceHas("crates/terminal-render/src/os_mem.rs", [
+        /pub fn process_cpu_time_ms/,
+      ]),
+      ...fileHas("docs/migration/performance-baseline.md", [/HOXAY_PERF_REPORT/]),
+    ],
+  },
+  {
     id: "ui-verification-budgets",
     description: "UI verification time budgets + independent watchdog + real-machine lease (#416): every wait bounded, hangs fail inside budget, cleanup only touches recorded pids",
     verify: () => [
