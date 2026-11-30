@@ -20,6 +20,7 @@
 
 use serde_json::Value;
 
+use crate::conversations::ConversationsDialog;
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
 use crate::git::{
     self, GitCapability, GitCompareResult, GitDiffResult, GitFilesResult, GitLogCommit,
@@ -938,6 +939,10 @@ pub enum DialogState {
     Worktrees(WorktreesDialog),
     /// `GitSurface` as a modal — all six sections (issue #685).
     Git(GitDialog),
+    /// `ConversationsSurface` as a modal (issue #716) — the
+    /// `rebuildup.conversations` plugin surface; session/status truth
+    /// lives in the view's `ConversationsStore`.
+    Conversations(ConversationsDialog),
 }
 
 impl DialogState {
@@ -953,6 +958,7 @@ impl DialogState {
             DialogState::PaneCopy(_) => "pane-copy",
             DialogState::Worktrees(_) => "worktrees",
             DialogState::Git(_) => "git",
+            DialogState::Conversations(_) => "conversations",
         }
     }
 

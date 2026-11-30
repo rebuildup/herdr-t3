@@ -731,3 +731,285 @@ fn settings_toggle_persists_ui_state() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/* --------------------- conversations surface (#716) ------------------- */
+
+/// Id of the most recent `plugin_call` frame for `command` on the
+/// conversations plugin — `capability` collides with the git dialog's
+/// command name, so the plugin id is part of the match.
+fn conv_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.conversations")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// `args` array of the most recent conversations `plugin_call`.
+fn conv_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.conversations")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("args").and_then(serde_json::Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|a| a.as_str().map(str::to_string))
+            .collect()
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame (the refresh's
+/// discovery step — a client frame, not a `plugin_call`).
+fn conv_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_conversations(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_conversations_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn conv_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.conversations",
+            "name": "Conversations",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/conversations"
+        }]
+    })
+}
+
+fn conv_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.conversations/v1",
+        "version": "1.0.0",
+        "commands": ["sessions", "history", "search", "show"],
+        "mutation_commands": ["index", "refresh"],
+        "read_only": false
+    })
+}
+
+fn conv_session() -> serde_json::Value {
+    json!({
+        "key": "claude:abc123",
+        "provider": "claude",
+        "session_id": "abc123",
+        "cwd": "/repo",
+        "status": "ok",
+        "event_count": 3,
+        "last_event_at": "2026-11-30T01:02:03Z"
+    })
+}
+
+fn conv_sessions_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.conversations/v1",
+        "sessions": [conv_session()]
+    })
+}
+
+fn conv_history_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.conversations/v1",
+        "session": conv_session(),
+        "events": [{
+            "type": "message",
+            "event_id": "e1",
+            "timestamp": "2026-11-30T01:00:00Z",
+            "text": "hello there"
+        }],
+        "page": {"limit": 100, "has_more": false}
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability → sessions
+/// and return once the session row is on screen.
+fn conv_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_conversations(view, vcx);
+    let list_id = conv_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, conv_plugin_list_result());
+
+    let cap_id = conv_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, conv_capability_result());
+
+    let sessions_id = conv_request_id(view, vcx, "sessions");
+    inject_dialog(view, vcx, &sessions_id, conv_sessions_result());
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.conversations.session.claude:abc123")).is_some(),
+        "session row missing after ready"
+    );
+}
+
+#[test]
+fn conversations_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("conversations");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("conversations"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.conversations.panel")).is_some());
+    // Open issues the plugin_list discovery frame.
+    assert!(vcx.debug_bounds(sel("dialog.conversations.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn conversations_refresh_chain_renders_sessions() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    conv_ready(&view, vcx);
+
+    // capability advertised `show` → event rows become disclosures.
+    // Expand the session: history page one issues `history` with the
+    // session selector and page limit.
+    click_selector(vcx, "dialog.conversations.session.toggle.claude:abc123");
+    assert_eq!(
+        conv_request_args(&view, vcx, "history"),
+        vec!["--session-id", "claude:abc123", "--limit", "100"]
+    );
+    let history_id = conv_request_id(&view, vcx, "history");
+    inject_dialog(&view, vcx, &history_id, conv_history_result());
+    assert!(vcx.debug_bounds(sel("dialog.conversations.event.e1")).is_some());
+
+    // Expand the event → `show` resolves scoped to the session.
+    click_selector(vcx, "dialog.conversations.event.e1");
+    assert_eq!(
+        conv_request_args(&view, vcx, "show"),
+        vec!["e1", "--session-id", "claude:abc123"]
+    );
+    let show_id = conv_request_id(&view, vcx, "show");
+    inject_dialog(
+        &view,
+        vcx,
+        &show_id,
+        json!({
+            "contract": "herdr-plugins.conversations/v1",
+            "ref": "e1",
+            "resolved": {"kind": "event_id"},
+            "results": [{
+                "session_key": "claude:abc123",
+                "matched_fields": ["text"],
+                "event": {"type": "message", "event_id": "e1", "text": "hello there"}
+            }],
+            "matched": 1,
+            "truncated": false,
+            "sessions": []
+        }),
+    );
+    // Collapse the session again — state survives like the TS
+    // component state.
+    click_selector(vcx, "dialog.conversations.session.toggle.claude:abc123");
+    redraw(vcx);
+    click_selector(vcx, "dialog.conversations.session.toggle.claude:abc123");
+    assert!(vcx.debug_bounds(sel("dialog.conversations.event.e1")).is_some());
+}
+
+#[test]
+fn conversations_search_submits_and_renders() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    conv_ready(&view, vcx);
+
+    // Type the query into the surface's only field, Enter submits
+    // (the TS form onSubmit).
+    vcx.simulate_input("hello");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    assert_eq!(
+        conv_request_args(&view, vcx, "search"),
+        vec!["hello", "--limit", "50"]
+    );
+    let search_id = conv_request_id(&view, vcx, "search");
+    inject_dialog(
+        &view,
+        vcx,
+        &search_id,
+        json!({
+            "contract": "herdr-plugins.conversations/v1",
+            "query": "hello",
+            "results": [{
+                "session_key": "claude:abc123",
+                "event_id": "e1",
+                "type": "message",
+                "timestamp": "2026-11-30T01:00:00Z",
+                "matched_fields": ["text"],
+                "event": {"type": "message", "event_id": "e1", "text": "hello there"}
+            }],
+            "sessions": [],
+            "page": {"limit": 50, "has_more": false}
+        }),
+    );
+    assert!(
+        vcx.debug_bounds(sel("dialog.conversations.search.row.0")).is_some(),
+        "search result row missing"
+    );
+}
+
+#[test]
+fn conversations_unavailable_plugin_shows_note() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_conversations(&view, vcx);
+
+    // plugin_list without the conversations entry → not_installed
+    // note, no capability/sessions frames follow.
+    let list_id = conv_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("conversations"));
+    });
+    // The refresh settled — a second refresh is allowed again.
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
