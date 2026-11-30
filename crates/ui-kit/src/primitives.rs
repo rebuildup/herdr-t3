@@ -677,7 +677,7 @@ impl Skeleton {
             .h(px(self.height))
             .rounded(px(self.radius()))
             .bg(fill);
-        if self.animate {
+        if self.animate && !crate::metrics::reduced_motion() {
             el.with_animation(
                 (self.id.clone(), "pulse"),
                 gpui::Animation::new(std::time::Duration::from_millis(2400))
@@ -799,7 +799,7 @@ impl Spinner {
         )
         .size_full();
         let el = div().id(self.id.clone()).size(px(size)).child(arc);
-        if self.animate {
+        if self.animate && !crate::metrics::reduced_motion() {
             el.with_animation(
                 (self.id.clone(), "spin"),
                 gpui::Animation::new(std::time::Duration::from_millis(1000)).repeat(),

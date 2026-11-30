@@ -171,6 +171,25 @@ pub fn type_scale() -> TypeScale {
     }
 }
 
+/// `prefers-reduced-motion: reduce` published by the host — the
+/// native stand-in for the CSS `motion-safe:` variant and the
+/// `visibleAnimation`/`sidebarListMotion` media-query gates (issue
+/// #807). Animated primitives consult [`reduced_motion`] like the
+/// upstream CSS does; hosts sample the OS setting and call
+/// [`set_reduced_motion`].
+static REDUCED_MOTION: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the host has published a reduced-motion preference.
+pub fn reduced_motion() -> bool {
+    REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Publish the OS reduce-motion flag (sampled by the host).
+pub fn set_reduced_motion(reduced: bool) {
+    REDUCED_MOTION.store(reduced, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Canonical motion timings and easings.
 pub fn motion() -> Motion {
     Motion {

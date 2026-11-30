@@ -19969,6 +19969,9 @@ impl Render for AppView {
         self.forensics.lock().unwrap().note_render();
         self.ensure_appearance_observer(window, cx);
         self.ensure_root_focus(window);
+        // `prefers-reduced-motion` sample (issue #807) — published for
+        // the animated primitives like the upstream media-query gate.
+        ui_kit::metrics::set_reduced_motion(crate::motion::os_reduced_motion());
         let p = self.effective_palette(window.appearance());
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.

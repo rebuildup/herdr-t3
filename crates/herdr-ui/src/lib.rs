@@ -48,6 +48,7 @@ pub mod inbox;
 pub mod machines;
 pub mod mcp;
 pub mod model;
+pub mod motion;
 pub mod notices;
 pub mod palette;
 pub mod pane_terminal;
