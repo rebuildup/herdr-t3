@@ -55,7 +55,7 @@ use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
         Alert, AlertVariant, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant,
-        Empty, EmptySize, Input, Kbd, MenuItem, Separator,
+        Empty, EmptySize, Input, Kbd, MenuItem, MiddleTruncate, Separator,
     },
     surface::{SurfaceEmpty, SurfaceLoadingRows},
     tokens::{self, Palette},
@@ -15622,11 +15622,16 @@ impl AppView {
                 .flex()
                 .items_center()
                 .gap(px(6.0))
+                .min_w(px(0.0))
+                .flex_1()
+                .overflow_hidden()
                 .child(
                     div()
                         .text_size(px(13.0))
                         .text_color(p.muted_foreground)
-                        .child(crumb_machine),
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .child(MiddleTruncate::new("shell.crumb.machine", crumb_machine).render()),
                 )
                 .when(!crumb_ws.is_empty(), |el| {
                     el.child(div().text_color(p.muted_foreground).child("›"))
@@ -15634,7 +15639,9 @@ impl AppView {
                             div()
                                 .text_size(px(13.0))
                                 .font_weight(gpui::FontWeight::MEDIUM)
-                                .child(crumb_ws),
+                                .min_w(px(0.0))
+                                .overflow_hidden()
+                                .child(MiddleTruncate::new("shell.crumb.ws", crumb_ws).render()),
                         )
                 }),
         );

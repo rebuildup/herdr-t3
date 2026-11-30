@@ -1262,3 +1262,181 @@ mod tests {
         assert_eq!(c.3, p.sidebar_muted_foreground);
     }
 }
+
+/* ----------------------------- MiddleTruncate -------------------------- */
+
+const DEFAULT_TAIL: usize = 10;
+const MAX_SEGMENT_TAIL: usize = 16;
+const MIN_WORD_TAIL: usize = 4;
+
+fn is_word_break(c: char) -> bool {
+    matches!(c, '-' | '_' | '.' | '/')
+}
+
+/// `splitForMiddleTruncate` — decides the head/tail cut for
+/// `middle-truncate.tsx`. Returns `None` when the value fits or the
+/// tail would swallow it. `tail` counts raw characters; when omitted,
+/// a trailing `/segment` (≤16 chars) becomes the tail, else 10 chars
+/// snapped to a word boundary when possible.
+pub fn split_for_middle_truncate(value: &str, tail: Option<usize>) -> Option<(String, String)> {
+    let chars: Vec<char> = value.chars().collect();
+    let mut keep = tail.unwrap_or(DEFAULT_TAIL);
+    if tail.is_none() {
+        if let Some(slash) = chars.iter().rposition(|&c| c == '/') {
+            if slash > 0 && slash + 1 < chars.len() {
+                let segment = chars.len() - slash - 1;
+                keep = if segment <= MAX_SEGMENT_TAIL {
+                    segment
+                } else {
+                    DEFAULT_TAIL
+                };
+            }
+        }
+    }
+    if keep == 0 || chars.len() <= keep + 4 {
+        return None;
+    }
+    let mut cut = chars.len() - keep;
+    if tail.is_none() && !is_word_break(chars[cut - 1]) {
+        let starts_word = |index: usize| index > 0 && is_word_break(chars[index - 1]);
+        let mut snapped: Option<usize> = None;
+        let mut index = cut + 1;
+        while index <= chars.len().saturating_sub(MIN_WORD_TAIL) {
+            if starts_word(index) {
+                snapped = Some(index);
+                break;
+            }
+            index += 1;
+        }
+        let mut index = cut as isize - 1;
+        while snapped.is_none()
+            && index >= 0
+            && (chars.len() - index as usize) <= MAX_SEGMENT_TAIL
+            && index as usize > 4
+        {
+            if starts_word(index as usize) {
+                snapped = Some(index as usize);
+            }
+            index -= 1;
+        }
+        if let Some(s) = snapped {
+            if s > 0 {
+                cut = s;
+            }
+        }
+    }
+    Some((
+        chars[..cut].iter().collect(),
+        chars[cut..].iter().collect(),
+    ))
+}
+
+/// Middle-truncating label (`middle-truncate.tsx`): keeps the tail
+/// visible and lets the head absorb the ellipsis. The TS fit pass
+/// (scrollWidth measurement + clip slack) has no GPUI analog; the
+/// flex+ellipsis composition is the same contract — head truncates,
+/// tail never does.
+pub struct MiddleTruncate {
+    pub id: ElementId,
+    pub value: gpui::SharedString,
+    pub tail: Option<usize>,
+}
+
+impl MiddleTruncate {
+    pub fn new(id: impl Into<ElementId>, value: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            value: value.into(),
+            tail: None,
+        }
+    }
+    pub fn tail(mut self, t: usize) -> Self {
+        self.tail = Some(t);
+        self
+    }
+
+    pub fn render(&self) -> Stateful<Div> {
+        let el = div()
+            .id(self.id.clone())
+            .flex()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .min_w(px(0.0));
+        match split_for_middle_truncate(&self.value, self.tail) {
+            Some((head, tail)) => el
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(head),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        .child(tail),
+                ),
+            None => el.child(
+                div()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(self.value.clone()),
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod middle_truncate_tests {
+    use super::split_for_middle_truncate;
+
+    #[test]
+    fn short_value_does_not_split() {
+        assert_eq!(split_for_middle_truncate("short", None), None);
+        assert_eq!(split_for_middle_truncate("a/b", Some(2)), None);
+    }
+
+    #[test]
+    fn explicit_tail_keeps_exact_count() {
+        let (head, tail) = split_for_middle_truncate("/very/long/path/file.rs", Some(4)).unwrap();
+        assert_eq!(tail, "e.rs");
+        assert_eq!(head.len() + tail.len(), "/very/long/path/file.rs".chars().count());
+    }
+
+    #[test]
+    fn automatic_tail_prefers_path_segment() {
+        let (head, tail) =
+            split_for_middle_truncate("/Users/rebui/work/hoxay-804/crates/ui-kit", None).unwrap();
+        assert_eq!(tail, "ui-kit");
+        assert!(head.ends_with('/'));
+    }
+
+    #[test]
+    fn automatic_tail_snaps_to_word_boundary() {
+        let value = "a-very-long-machine-name-without-path";
+        let (head, tail) = split_for_middle_truncate(value, None).unwrap();
+        assert!(head.len() + tail.len() == value.chars().count());
+        assert!(tail.len() <= 16);
+        // Tail should start right after a word break or be the default 10.
+        let boundary = value.chars().count() - tail.chars().count();
+        let prev = value.chars().nth(boundary - 1).unwrap();
+        assert!(matches!(prev, '-' | '_' | '.' | '/') || tail.chars().count() == 10);
+    }
+
+    #[test]
+    fn unicode_values_do_not_panic() {
+        let value = "プロジェクト/とても長いファイル名テスト用.rs";
+        let result = split_for_middle_truncate(value, None);
+        if let Some((head, tail)) = result {
+            assert_eq!(
+                head.chars().count() + tail.chars().count(),
+                value.chars().count()
+            );
+        }
+    }
+}
