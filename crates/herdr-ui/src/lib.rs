@@ -52,6 +52,7 @@ pub mod report_copy;
 pub mod settings;
 pub mod shortcuts;
 pub mod startup;
+pub mod textgen;
 pub mod usage;
 pub mod worktrees;
 
