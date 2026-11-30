@@ -819,6 +819,7 @@ impl AppView {
         }
         view.rebuild_model();
         view.spawn_forensics(cx);
+        crate::perf_driver::spawn(cx);
         view
     }
 
@@ -913,6 +914,7 @@ impl AppView {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
+        let scenario = crate::perf_driver::scenario_label();
         let report = crate::perf_report::build_report(
             &crate::perf_report::ReportInputs {
                 snapshot: &snapshot,
@@ -920,6 +922,7 @@ impl AppView {
                 marks: &marks,
                 now_unix_ms,
                 cpu_count,
+                scenario: &scenario,
             },
         );
         let _ = crate::perf_report::write_report(&cfg.path, &report);
@@ -1180,6 +1183,78 @@ impl AppView {
             .filter(|m| !m.trim().is_empty())
             .unwrap_or_else(|| self.selected_machine.clone());
         self.select_workspace(machine, workspace_id.to_string(), cx);
+    }
+
+    /* ---------------- perf driver accessors (issue #796) ---------------- */
+
+    /// Whether the data source is a live bridge — the workload driver
+    /// only runs there (fixture mounts have no herdr to drive).
+    pub(crate) fn driver_is_live(&self) -> bool {
+        matches!(self.data, DataSource::Live(_))
+    }
+
+    /// Forensics probe handle — the driver records leg windows, switch
+    /// marks and reads the uptime clock through it.
+    pub(crate) fn driver_forensics(&self) -> &Arc<Mutex<Forensics>> {
+        &self.forensics
+    }
+
+    /// `(machine, workspace_id)` pairs across every snapshotted
+    /// machine, in sidebar order — the driver's workspace pool.
+    pub(crate) fn driver_workspaces(&self) -> Vec<(String, String)> {
+        self.model
+            .sidebar
+            .iter()
+            .flat_map(|g| {
+                g.workspaces
+                    .iter()
+                    .map(|w| (w.machine.clone(), w.workspace_id.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// `(pane_id, has_terminal)` for every pane herdr reports in
+    /// `workspace_id` on `machine` — read from the held snapshot, so
+    /// hidden workspaces' panes are reachable too (the driver targets
+    /// panes by `pane_id` RPCs; canvas visibility is not required).
+    pub(crate) fn driver_panes(&self, machine: &str, workspace_id: &str) -> Vec<(String, bool)> {
+        let DataSource::Live(b) = &self.data else {
+            return Vec::new();
+        };
+        b.snapshots
+            .get(machine)
+            .and_then(|s| s.panes.as_ref())
+            .map(|panes| {
+                panes
+                    .iter()
+                    .filter(|p| p.workspace_id.as_deref() == Some(workspace_id))
+                    .filter_map(|p| {
+                        p.pane_id
+                            .clone()
+                            .map(|id| (id, p.terminal_id.is_some()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// RPC through the same `bridge_rpc_mut` path the shell chrome
+    /// uses — fixture mounts record it like any other RPC.
+    pub(crate) fn driver_rpc(&mut self, machine: &str, method: &str, params: serde_json::Value) {
+        self.bridge_rpc_mut(machine, method, params);
+    }
+
+    /// Workspace selection through the real `select_workspace` path —
+    /// navigation forensics, `workspace.focus` RPC and model rebuild
+    /// all behave exactly like a sidebar click.
+    pub(crate) fn driver_select_workspace(
+        &mut self,
+        machine: &str,
+        workspace_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_workspace(machine.to_string(), workspace_id.to_string(), cx);
     }
 
     /// Focus a pane for keyboard delivery, mirroring a user click on

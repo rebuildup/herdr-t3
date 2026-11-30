@@ -116,7 +116,7 @@ RC freeze collects both-OS evidence on reference hardware.
 | local history scroll (viewport-only paging, zero RPC/attach/refetch) | ✅ contract test — `server/bridge-core.test.ts` "local history scroll" (#586) + `terminal-io` leg delivery meters (#572) |
 | host scaling (N machines × M visible panes → O(visible) RPC/attach/subscription) | ✅ fake-machine contract test — `server/bridge-core.test.ts` "host scaling" (#586); live multi-host leg deferred (needs SSH machines) |
 | distribution artifact size | covered by release evidence manifests (`docs/design/evidence/rc-*`) |
-| GPUI product path — startup, input→paint, workspace-switch latency, terminal delivery bytes/attach+RPC counts, CPU, memory (RSS/heap + MemoryHost diagnostics), long-run stability | 🟡 schema + tooling only (#621) — `herdr-t3/perf-gpui` v1 report format validated by `scripts/perf-gpui-schema.ts`, normalized by `perf-observe.ts compare`; waste/bounds audit + fixes landed (#688, `gpui-product-path-bounds` contract piece + product-path bound tests); emitter landed (#791, `gpui-perf-emitter` contract piece) — `startup`/`idle`/`longrun` legs measurable via `HOXAY_PERF_REPORT`; `storm`/`switch`/`terminal_io`/`hidden` still await a workload driver, see GPUI product-path sections |
+| GPUI product path — startup, input→paint, workspace-switch latency, terminal delivery bytes/attach+RPC counts, CPU, memory (RSS/heap + MemoryHost diagnostics), long-run stability | 🟡 schema + tooling only (#621) — `herdr-t3/perf-gpui` v1 report format validated by `scripts/perf-gpui-schema.ts`, normalized by `perf-observe.ts compare`; waste/bounds audit + fixes landed (#688, `gpui-product-path-bounds` contract piece + product-path bound tests); emitter landed (#791, `gpui-perf-emitter` contract piece) — `startup`/`idle`/`longrun` legs measurable via `HOXAY_PERF_REPORT`; workload driver landed (#796) — `storm`/`switch`/`terminal_io`/`hidden` measurable via `HOXAY_PERF_SCENARIO`, see GPUI product-path sections |
 
 The Rust port must reproduce **equivalent functionality and render
 volume** before numbers are comparable — the gate assumes feature
@@ -794,17 +794,27 @@ peak RSS). `os_mem::process_cpu_time_ms` supplies the CPU probe
 (Linux `/proc/self/schedstat`, macOS `ps -o time=`, Windows
 `GetProcessTimes`).
 
-Still **unmeasured — deferred**: `storm`, `switch`, `terminal_io`,
-`hidden`. They need a workload driver (ANSI storm injection,
-workspace-switch cycles, attach batch + scroll/resize probes,
-hidden-workspace streaming); the delivery/attach/RPC counters already
-accumulate in `Forensics` (`delivery_bytes_total`, `attach_count`,
-`detach_count`, `rpc_totals`) so the driver ticket only has to segment
-windows. Per the schema's "omit unmeasured" rule the emitter omits
-those legs rather than writing zeros. The Electron-parity comparison
-procedure in the #621 section above is the acceptance path once a
-driver lands; the #640 TUI substitute acceptance uses the same
-procedure.
+**Workload driver (issue #796 landed):** `crates/herdr-ui/src/
+perf_driver.rs` is an env-gated 100 ms tick that drives the real
+product paths (`select_workspace`, `bridge_rpc`) through the four
+remaining legs. `HOXAY_PERF_SCENARIO=all` (or a comma subset of
+`storm,switch,terminal_io,hidden`) arms it next to
+`HOXAY_PERF_REPORT`; legs the scenario does not select — or cannot
+run (e.g. no second workspace after bounded `workspace.create`
+retries, no pane to attach) — are omitted per the schema's "omit
+unmeasured" rule rather than emitted as zeros. Each leg is bracketed
+by `Forensics::begin_leg_window`/`end_leg_window`, which snapshot the
+cumulative `delivery_bytes_total`/`attach_count`/`detach_count`/
+`rpc_totals` counters at both edges; `switch` additionally records
+issue → next-`render()` latencies via `note_switch_begin`. A still-
+open window at report time is emitted with uptime as its end edge, so
+a kill mid-leg still yields bounded partial evidence. The producers
+are bounded POSIX-sh pane commands (`pane.send_text` +
+`pane.send_keys enter`, the same pair the pane-message dialog uses);
+on Windows the output-producing scenarios are skipped honestly.
+The Electron-parity comparison procedure in the #621 section above
+is the acceptance path; the #640 TUI substitute acceptance uses the
+same procedure.
 
 ## Fast gate vs RC gate
 

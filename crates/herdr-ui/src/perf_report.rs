@@ -26,12 +26,16 @@
 //!   window freezes and later reports keep replaying it.
 //! - `longrun` — whole-run stability: ≥2 resource samples with
 //!   least-squares RSS slope, peak RSS, per-sample cpu%.
-//!
-//! `storm`/`switch`/`terminal_io`/`hidden` are NOT emitted — no
-//! workload driver exists yet (follow-up ticket); per the schema's
-//! "omit unmeasured" rule absent legs mean unmeasured, not zero.
-//! Delivery/attach counters still accumulate in `Forensics` so the
-//! driver ticket only has to segment windows.
+//! - `storm`/`switch`/`terminal_io`/`hidden` — emitted only for leg
+//!   windows the env-gated workload driver (`HOXAY_PERF_SCENARIO`,
+//!   `perf_driver.rs`, issue #796) bracketed in `Forensics`. Frame
+//!   legs reuse the idle-leg field set filtered to the window; the
+//!   `switch` leg adds `switch_latency` percentiles (switch issue →
+//!   first `render()`); delivery legs emit counter deltas captured at
+//!   both window edges plus per-method `rpc_counts` diffs. Per the
+//!   schema's "omit unmeasured" rule a scenario that never ran — or
+//!   ran but produced no evidence (e.g. zero switch latencies) —
+//!   leaves its leg absent.
 //!
 //! Native semantics mapping (documented in `docs/migration/
 //! performance-baseline.md`):
@@ -53,7 +57,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::forensics::{self, PerfSample, PerfSnapshot};
+use crate::forensics::{self, PerfCounters, PerfLeg, PerfSample, PerfSnapshot};
 
 /// Environment variable carrying the report output path. Unset or
 /// empty disables the emitter entirely (zero cost).
@@ -107,6 +111,9 @@ pub struct ReportInputs<'a> {
     pub now_unix_ms: u64,
     /// Logical CPU count for utilization normalization.
     pub cpu_count: usize,
+    /// `HOXAY_PERF_SCENARIO` label for the `workload` block —
+    /// `"unattended"` when no driver ran (issue #796).
+    pub scenario: &'a str,
 }
 
 fn percentile(sorted: &[f64], p: f64) -> f64 {
@@ -118,14 +125,18 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 }
 
 /// Frame-window stats over `(end_ms, interval_ms)` pairs filtered to
-/// `end <= window_end` — the `perf-frame` window field names.
+/// `start < end_ts <= window_end` — the `perf-frame` window field
+/// names. The start bound keeps leg windows from absorbing frames
+/// that merely *landed* inside them but measured pre-window time
+/// (issue #796).
 fn frame_fields(
     intervals: &[(u64, u64)],
+    window_start: u64,
     window_end: u64,
 ) -> (Value, u64, u64, u64) {
     let mut vals: Vec<f64> = intervals
         .iter()
-        .filter(|(end, _)| *end <= window_end)
+        .filter(|(end, _)| *end > window_start && *end <= window_end)
         .map(|(_, d)| *d as f64)
         .collect();
     vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -341,7 +352,7 @@ pub fn build_report(inputs: &ReportInputs) -> Value {
     // ---- idle leg: [0, activity_at or now) ----
     let idle_end = snap.activity_at.unwrap_or(uptime_ms);
     let (samples, cpu_delta, span_ms) = window_samples(&snap.samples, 0, idle_end);
-    let (frames, lt_count, lt_total, lt_max) = frame_fields(&snap.frame_intervals, idle_end);
+    let (frames, lt_count, lt_total, lt_max) = frame_fields(&snap.frame_intervals, 0, idle_end);
     let mut idle = Map::new();
     idle.insert("seconds".into(), json!(idle_end as f64 / 1000.0));
     idle.insert("frames".into(), frames);
@@ -437,6 +448,43 @@ pub fn build_report(inputs: &ReportInputs) -> Value {
         legs.insert("longrun".into(), Value::Object(longrun));
     }
 
+    // ---- workload legs: driver-bracketed windows (issue #796) ----
+    // A still-open window is reported with `now` as its end edge and
+    // the current cumulative counters — a kill mid-leg still yields
+    // partial, honestly-bounded evidence.
+    let mut windows: Vec<(PerfLeg, u64, u64, PerfCounters, PerfCounters)> = snap
+        .leg_windows
+        .iter()
+        .map(|w| (w.leg, w.start_ms, w.end_ms, w.start.clone(), w.end.clone()))
+        .collect();
+    if let Some(open) = &snap.open_leg {
+        windows.push((
+            open.leg,
+            open.start_ms,
+            uptime_ms,
+            open.start.clone(),
+            PerfCounters {
+                delivery_bytes_total: snap.delivery_bytes_total,
+                attach_count: snap.attach_count,
+                detach_count: snap.detach_count,
+                rpc_totals: snap.rpc_totals.clone(),
+            },
+        ));
+    }
+    for (leg, ws, we, start_counters, end_counters) in &windows {
+        if let Some(json) = workload_leg(
+            inputs,
+            snap,
+            *leg,
+            *ws,
+            *we,
+            start_counters,
+            end_counters,
+        ) {
+            legs.insert(leg.as_str().into(), json);
+        }
+    }
+
     let mut report = Map::new();
     report.insert("format".into(), json!("herdr-t3/perf-gpui"));
     report.insert("version".into(), json!(1));
@@ -455,8 +503,7 @@ pub fn build_report(inputs: &ReportInputs) -> Value {
         "workload".into(),
         json!({
             "emitter": "herdr-ui perf_report",
-            "scenario": "unattended",
-            "note": "workload legs (storm/switch/terminal_io/hidden) deferred — no driver yet",
+            "scenario": inputs.scenario,
         }),
     );
     report.insert("legs".into(), Value::Object(legs));
@@ -504,6 +551,118 @@ fn heap_slope_mb_per_min(samples: &[PerfSample]) -> Option<f64> {
     Some((n * sxy - sx * sy) / denom)
 }
 
+/* ------------------------ workload legs (#796) ------------------------ */
+
+/// Build one workload leg from a driver-bracketed window. Frame legs
+/// (`storm`/`switch`) share the idle-leg field set filtered to
+/// `[start, end]`; `switch` additionally requires `switch_latency`
+/// percentiles — a window with zero resolved switches yields `None`
+/// (schema requires the field, so the leg is omitted rather than
+/// emitted invalid). Delivery legs (`terminal_io`/`hidden`) emit the
+/// counter deltas captured at both window edges plus per-method
+/// `rpc_counts` diffs.
+fn workload_leg(
+    inputs: &ReportInputs,
+    snap: &PerfSnapshot,
+    leg: PerfLeg,
+    window_start: u64,
+    window_end: u64,
+    start_counters: &PerfCounters,
+    end_counters: &PerfCounters,
+) -> Option<Value> {
+    let seconds = window_end.saturating_sub(window_start) as f64 / 1000.0;
+    match leg {
+        PerfLeg::Storm | PerfLeg::Switch => {
+            let (samples, cpu_delta, span_ms) =
+                window_samples(&snap.samples, window_start, window_end);
+            let (frames, lt_count, lt_total, lt_max) = frame_fields(
+                &snap.frame_intervals,
+                window_start,
+                window_end,
+            );
+            let mut leg_json = Map::new();
+            leg_json.insert("seconds".into(), json!(seconds));
+            leg_json.insert("frames".into(), frames);
+            leg_json.insert("longtask_count".into(), json!(lt_count));
+            leg_json.insert("longtask_total_ms".into(), json!(lt_total));
+            leg_json.insert("longtask_max_ms".into(), json!(lt_max));
+            let input_paint = latency_percentiles(
+                &snap
+                    .input_latencies
+                    .iter()
+                    .filter(|(landed, _)| *landed > window_start && *landed <= window_end)
+                    .map(|(_, lat)| *lat as f64)
+                    .collect::<Vec<_>>(),
+            );
+            if let Some(ip) = input_paint {
+                leg_json.insert("input_paint".into(), ip);
+            }
+            if let Some(mem) = memory_block(&samples, None) {
+                leg_json.insert("memory".into(), mem);
+            }
+            if let (Some(cpu_ms), true) = (cpu_delta, span_ms > 0) {
+                let cpu_count = inputs.cpu_count.max(1) as f64;
+                leg_json.insert(
+                    "cpu_utilization_pct".into(),
+                    json!((cpu_ms as f64 / span_ms as f64) / cpu_count * 100.0),
+                );
+                leg_json.insert("cpu_time_ms".into(), json!(cpu_ms));
+            }
+            if leg == PerfLeg::Switch {
+                // `switch_latency` is required content of the switch
+                // leg — no resolved switches means the window is not
+                // evidence, so the leg is omitted entirely.
+                let latencies: Vec<f64> = snap
+                    .switch_latencies
+                    .iter()
+                    .filter(|(landed, _)| *landed > window_start && *landed <= window_end)
+                    .map(|(_, lat)| *lat as f64)
+                    .collect();
+                leg_json.insert("switch_latency".into(), latency_percentiles(&latencies)?);
+            }
+            Some(Value::Object(leg_json))
+        }
+        PerfLeg::TerminalIo | PerfLeg::Hidden => {
+            let delivery_delta = end_counters
+                .delivery_bytes_total
+                .saturating_sub(start_counters.delivery_bytes_total);
+            let attach_delta = end_counters
+                .attach_count
+                .saturating_sub(start_counters.attach_count);
+            let detach_delta = end_counters
+                .detach_count
+                .saturating_sub(start_counters.detach_count);
+            let mut leg_json = Map::new();
+            leg_json.insert("seconds".into(), json!(seconds));
+            leg_json.insert("delivery_bytes_total".into(), json!(delivery_delta));
+            leg_json.insert("attach_count".into(), json!(attach_delta));
+            leg_json.insert("detach_count".into(), json!(detach_delta));
+            if seconds > 0.0 {
+                leg_json.insert(
+                    "delivery_bytes_per_sec".into(),
+                    json!(delivery_delta as f64 / seconds),
+                );
+            }
+            // Per-method settled-RPC deltas across the window — driver
+            // RPCs (pane.send_text, pane.scroll, …) appear under their
+            // own method names, distinguishable from user traffic.
+            let mut rpc_counts = Map::new();
+            for (method, end_count) in &end_counters.rpc_totals {
+                let delta = end_count.saturating_sub(
+                    start_counters.rpc_totals.get(method).copied().unwrap_or(0),
+                );
+                if delta > 0 {
+                    rpc_counts.insert(method.clone(), json!(delta));
+                }
+            }
+            if !rpc_counts.is_empty() {
+                leg_json.insert("rpc_counts".into(), Value::Object(rpc_counts));
+            }
+            Some(Value::Object(leg_json))
+        }
+    }
+}
+
 /* ------------------------------ writer -------------------------------- */
 
 /// Write the report atomically (tmp + rename) so a kill mid-write
@@ -541,6 +700,7 @@ mod tests {
             delivery_bytes_total: 42,
             attach_count: 2,
             detach_count: 1,
+            ..Default::default()
         }
     }
 
@@ -551,6 +711,7 @@ mod tests {
             marks,
             now_unix_ms: 1_700_000_000_000,
             cpu_count: 8,
+            scenario: "unattended",
         }
     }
 
@@ -631,5 +792,103 @@ mod tests {
         assert_eq!(back["format"], "herdr-t3/perf-gpui");
         assert!(!dir.join("nested").join("report.tmp").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /* ---------------- workload legs (issue #796) ---------------- */
+
+    use crate::forensics::{LegWindow, PerfCounters, PerfLeg};
+
+    fn counters(
+        delivery: u64,
+        attach: u64,
+        detach: u64,
+        rpc: &[(&str, u64)],
+    ) -> PerfCounters {
+        PerfCounters {
+            delivery_bytes_total: delivery,
+            attach_count: attach,
+            detach_count: detach,
+            rpc_totals: rpc
+                .iter()
+                .map(|(m, n)| (m.to_string(), *n))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn workload_legs_emit_from_driver_windows() {
+        let mut snap = snap();
+        snap.uptime_ms = 20_000;
+        snap.leg_windows = vec![
+            LegWindow {
+                leg: PerfLeg::Storm,
+                start_ms: 5_000,
+                end_ms: 13_500,
+                start: counters(100, 1, 0, &[("pane.list", 5)]),
+                end: counters(900, 1, 0, &[("pane.list", 20), ("pane.send_text", 2)]),
+            },
+            LegWindow {
+                leg: PerfLeg::TerminalIo,
+                start_ms: 14_000,
+                end_ms: 19_000,
+                start: counters(900, 1, 0, &[("pane.list", 20)]),
+                end: counters(4_900, 4, 1, &[("pane.list", 22), ("pane.scroll", 9)]),
+            },
+        ];
+        let report = build_report(&inputs(&snap, &[]));
+        let legs = &report["legs"];
+
+        let storm = &legs["storm"];
+        assert_eq!(storm["seconds"], 8.5);
+        assert!(storm["frames"]["count"].is_number());
+
+        let tio = &legs["terminal_io"];
+        assert_eq!(tio["seconds"], 5.0);
+        // counter deltas across the window edges only
+        assert_eq!(tio["delivery_bytes_total"], 4_000);
+        assert_eq!(tio["attach_count"], 3);
+        assert_eq!(tio["detach_count"], 1);
+        assert_eq!(tio["rpc_counts"]["pane.scroll"], 9);
+        assert_eq!(tio["rpc_counts"]["pane.list"], 2);
+        // methods with no delta are absent, not zeroed
+        assert!(tio["rpc_counts"].get("pane.send_text").is_none());
+    }
+
+    #[test]
+    fn switch_leg_requires_resolved_switch_latencies() {
+        let mut snap = snap();
+        snap.uptime_ms = 20_000;
+        snap.leg_windows = vec![LegWindow {
+            leg: PerfLeg::Switch,
+            start_ms: 1_000,
+            end_ms: 7_000,
+            start: counters(0, 0, 0, &[]),
+            end: counters(0, 0, 0, &[]),
+        }];
+        // No switch landed inside the window → leg omitted (schema
+        // requires switch_latency content; omit beats emit-invalid).
+        let report = build_report(&inputs(&snap, &[]));
+        assert!(report["legs"].get("switch").is_none());
+
+        snap.switch_latencies = vec![(2_000, 40), (3_000, 50), (4_000, 60)];
+        let report = build_report(&inputs(&snap, &[]));
+        let switch = &report["legs"]["switch"];
+        assert_eq!(switch["seconds"], 6.0);
+        assert_eq!(switch["switch_latency"]["p50"], 50.0);
+    }
+
+    #[test]
+    fn open_leg_window_reports_with_uptime_end_edge() {
+        let mut snap = snap();
+        snap.uptime_ms = 20_000;
+        snap.open_leg = Some(crate::forensics::OpenLeg {
+            leg: PerfLeg::Hidden,
+            start_ms: 15_000,
+            start: counters(10, 0, 0, &[]),
+        });
+        let report = build_report(&inputs(&snap, &[]));
+        let hidden = &report["legs"]["hidden"];
+        assert_eq!(hidden["seconds"], 5.0);
+        assert_eq!(hidden["delivery_bytes_total"], 32); // 42 - 10
     }
 }

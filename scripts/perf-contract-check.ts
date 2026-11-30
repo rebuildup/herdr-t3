@@ -443,7 +443,7 @@ const PIECES: ContractPiece[] = [
   },
   {
     id: "gpui-perf-emitter",
-    description: "GPUI perf-gpui emitter (issue #791): HOXAY_PERF_REPORT-gated atomic writer assembles startup/idle/longrun legs from Forensics perf rings + MemoryHost diagnostics; input→paint window listeners, 1 Hz resource samples, delivery/attach counters and process CPU probe wired; workload legs honestly absent until a driver lands",
+    description: "GPUI perf-gpui emitter (issues #791/#796): HOXAY_PERF_REPORT-gated atomic writer assembles startup/idle/longrun legs plus driver-bracketed storm/switch/terminal_io/hidden workload legs from Forensics perf rings, leg windows and switch-latency samples; HOXAY_PERF_SCENARIO-gated driver drives real select/RPC paths; input→paint window listeners, 1 Hz resource samples, delivery/attach counters and process CPU probe wired",
     verify: () => [
       ...sourceHas("crates/herdr-ui/src/perf_report.rs", [
         /herdr-t3\/perf-gpui/,
@@ -453,6 +453,21 @@ const PIECES: ContractPiece[] = [
         /"startup"\.into\(\)/,
         /"idle"\.into\(\)/,
         /"longrun"\.into\(\)/,
+        /fn workload_leg/,
+        /PerfLeg::Storm/,
+        /PerfLeg::Switch/,
+        /PerfLeg::TerminalIo/,
+        /PerfLeg::Hidden/,
+        /switch_latency/,
+      ]),
+      ...sourceHas("crates/herdr-ui/src/perf_driver.rs", [
+        /HOXAY_PERF_SCENARIO/,
+        /pub fn spawn/,
+        /begin_leg_window/,
+        /end_leg_window/,
+        /note_switch_begin/,
+        /driver_select_workspace/,
+        /driver_rpc/,
       ]),
       ...sourceHas("crates/herdr-ui/src/forensics.rs", [
         /PERF_FRAME_BUDGET_MS/,
@@ -460,11 +475,18 @@ const PIECES: ContractPiece[] = [
         /pub fn note_resource_sample/,
         /pub fn note_delivery_bytes/,
         /pub fn perf_snapshot/,
+        /pub fn begin_leg_window/,
+        /pub fn end_leg_window/,
+        /pub fn note_switch_begin/,
+        /enum PerfLeg/,
       ]),
       ...sourceHas("crates/herdr-ui/src/app_view.rs", [
         /PerfReportConfig::from_env/,
         /fn write_perf_report/,
         /on_key_event::<KeyDownEvent>/,
+        /perf_driver::spawn/,
+        /fn driver_select_workspace/,
+        /fn driver_rpc/,
       ]),
       ...sourceHas("crates/herdr-ui/src/bridge_host.rs", [
         /note_delivery_bytes/,
