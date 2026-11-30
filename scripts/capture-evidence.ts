@@ -251,6 +251,11 @@ async function main() {
 
     await send("Page.navigate", { url: BASE });
     await waitForAppReady();
+    // The GPUI parity reference renders dark; pin the appearance before the
+    // first shot so the 01–08 series is a matched-theme pair, not "system".
+    await evaluate(`localStorage.setItem("herdr-t3:appearance", "dark")`);
+    await send("Page.navigate", { url: BASE });
+    await waitForAppReady();
     await shot("01-sidebar-populated");
 
     // Collapse the sidebar via the topbar trigger. The CDP profile persists
