@@ -482,6 +482,16 @@ pub struct AppView {
     /// Focus handle for the inline rename field — same manual
     /// key-editing convention as `sidebar_search_focus`.
     tab_rename_focus: FocusHandle,
+    /// Pinned pane context card (issue #805 — the TS
+    /// `ContextCardTrigger`/`detailsCardOpen` port): toggled by the
+    /// topbar info button, scoped to the selected workspace like the
+    /// upstream `${machine}\n${workspace_id}` key, and reset on
+    /// workspace switch. The card re-resolves against the live model
+    /// each render; content sections beyond the snapshot-backed pane
+    /// fields (git/scripts/checkpoints/automations/usage — the TS
+    /// `useContextCardData` plugin reads) have no GPUI host yet and
+    /// are omitted rather than fabricated.
+    context_card_open: bool,
     /// Per-machine folder collapse flags (issue #805 — the TS
     /// `collapsedMachines` `useState` port): session-scoped like the
     /// original, keyed by machine id.
@@ -1095,6 +1105,7 @@ impl AppView {
             sidebar_query: String::new(),
             sidebar_search_focus: cx.focus_handle(),
             tab_rename: None,
+            context_card_open: false,
             tab_rename_focus: cx.focus_handle(),
             sidebar_collapsed_machines: HashMap::new(),
             hovered_notice: None,
@@ -3365,6 +3376,9 @@ impl AppView {
         // A workspace switch unmounts the strip the rename field
         // lives in — drop the session like the TS route change does.
         self.tab_rename = None;
+        // The context card's scope key is `${machine}\n${workspace}` —
+        // a switch closes it like the upstream keyed state.
+        self.context_card_open = false;
         self.sidebar_open = true;
         self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
@@ -3387,6 +3401,8 @@ impl AppView {
         if machine == self.selected_machine {
             return;
         }
+        // Machine switch changes the card's scope key as well.
+        self.context_card_open = false;
         self.forensics
             .lock()
             .unwrap()
@@ -3813,6 +3829,103 @@ impl AppView {
             body = body.child(agents);
         }
         body.into_any_element()
+    }
+
+    /// `ContextCardTrigger.tsx` + `contextCardLayout.ts` port (issue
+    /// #805) — the pinned pane context card toggled by the topbar
+    /// info button. Placement mirrors `resolveContextCardPlacement`:
+    /// a 280px card floats at the canvas's top-right with 12px gaps,
+    /// and only renders inline while ≥400px of canvas width and
+    /// ≥160px of height remain; below that the TS falls back to a
+    /// popover anchored at the header trigger — approximated here by
+    /// the same top-right slot since the trigger sits at the canvas's
+    /// top edge. `None` while closed or without a focused pane; the
+    /// body re-resolves against the live model each render like the
+    /// hover card. Density rungs and the plugin-backed sections
+    /// (git/scripts/checkpoints/automations/usage) have no GPUI host
+    /// yet — only the snapshot-backed pane fields render.
+    fn render_context_card(
+        &self,
+        p: &Palette,
+        content: &crate::model::ContentModel,
+        window: &Window,
+    ) -> Option<gpui::AnyElement> {
+        if !self.context_card_open {
+            return None;
+        }
+        let pane = content.canvas.iter().find(|pane| pane.focused)?;
+        let multi_machine = self.model.sidebar.len() > 1;
+        let machine_label = multi_machine.then(|| {
+            self.model
+                .sidebar
+                .iter()
+                .map(|g| &g.machine)
+                .find(|m| m.id == content.machine)
+                .map(|m| m.label.clone())
+                .unwrap_or_else(|| content.machine.clone())
+        });
+        let tab_title = pane.info.tab_id.as_deref().and_then(|tid| {
+            content
+                .tabs
+                .iter()
+                .find(|t| t.tab_id == tid)
+                .map(|t| t.title.clone())
+        });
+        let agent_rows: Vec<crate::model::AgentRow> = self
+            .model
+            .agents
+            .iter()
+            .flat_map(|s| s.rows.iter().cloned())
+            .collect();
+        let model = cards::pane_card(
+            pane,
+            machine_label.as_deref(),
+            &content.title,
+            tab_title.as_deref(),
+            &agent_rows,
+        );
+        let body = self.pane_card_body(p, &model);
+
+        const CARD_W: f32 = 280.0;
+        const GAP: f32 = 12.0;
+        const MIN_HEIGHT: f32 = 160.0;
+        // `resolveContextCardPlacement`'s width/height guards only
+        // choose between the inline card and the popover fallback —
+        // both anchor at this same top-right slot relative to the
+        // trigger, so the rendered result is identical either way.
+        let canvas_h = f32::from(window.viewport_size().height) - TOPBAR_HEIGHT;
+        let max_h = (canvas_h - GAP * 2.0).max(MIN_HEIGHT);
+        Some(
+            div()
+                .id("shell.context-card")
+                .debug_selector(|| "shell.context-card".to_string())
+                .absolute()
+                .top(px(GAP))
+                .right(px(GAP))
+                .w(px(CARD_W))
+                .max_h(px(max_h))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .rounded(px(16.0))
+                        .border_1()
+                        .border_color(p.border)
+                        .bg(p.popover)
+                        .shadow_lg()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .id("shell.context-card.scroll")
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .child(div().p(px(12.0)).child(body)),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /* --------------------- palette / goto (issue #645) ------------------ */
@@ -4912,6 +5025,13 @@ impl AppView {
         // non-modal transient surface (issue #754).
         if ks.key == "escape" && self.hover_card.is_some() {
             self.hover_card = None;
+            cx.notify();
+            return;
+        }
+        // The pinned context card is the next-most-transient surface —
+        // Escape closes it like the upstream popover mode (issue #805).
+        if ks.key == "escape" && self.context_card_open {
+            self.context_card_open = false;
             cx.notify();
             return;
         }
@@ -21004,6 +21124,30 @@ impl AppView {
                 );
             }
 
+            // Context card trigger — `ContextCardTrigger.tsx`: the
+            // ghost info button toggles the pinned card, renders
+            // secondary while open (`aria-pressed` → `pressed`), and
+            // stays disabled without a focused pane like upstream's
+            // `disabled={!focusedPane}`.
+            let card_open = self.context_card_open;
+            topbar = topbar.child(
+                Button::new("topbar.context-card", "ℹ")
+                    .variant(if card_open {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    })
+                    .size(ButtonSize::IconSm)
+                    .disabled(!has_pane)
+                    .pressed(card_open)
+                    .selector("topbar.context-card".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.context_card_open = !view.context_card_open;
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            );
+
             // ⋯ overflow — `pane_menu` items resolved from the live
             // model inside `open_pane_context_menu`.
             topbar = topbar.child(
@@ -21022,7 +21166,7 @@ impl AppView {
         main = main.child(topbar);
 
         // Canvas.
-        main.child(self.render_canvas(p, model, cx))
+        main.child(self.render_canvas(p, model, window, cx))
     }
 
     /// `TabStrip.tsx` root — `flex min-w-11 flex-1 items-center
@@ -21456,6 +21600,7 @@ impl AppView {
         &self,
         p: &Palette,
         model: &ShellModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut canvas = div()
@@ -21605,6 +21750,11 @@ impl AppView {
                         content.can_drag_panes,
                         cx,
                     ));
+                }
+                // Pinned context card (issue #805) — last child so it
+                // paints above the pane frames.
+                if let Some(card) = self.render_context_card(p, content, window) {
+                    canvas = canvas.child(card);
                 }
             }
         }
