@@ -107,6 +107,10 @@ pub struct Palette {
     /// `--app-scrollbar-thumb(-hover)` — thin scrollbar paint.
     pub app_scrollbar_thumb: Hsla,
     pub app_scrollbar_thumb_hover: Hsla,
+    /// Which scheme this palette resolved — primitives need it for
+    /// rules that only exist under `@variant dark` (e.g. the default
+    /// alert's `dark:bg-input/32`).
+    pub is_dark: bool,
 }
 
 fn hx(v: u32) -> Hsla {
@@ -201,6 +205,7 @@ pub fn light() -> Palette {
         sidebar_icon_color: hx(0x474749), // mix(sidebar-muted-fg 85%, sidebar)
         app_scrollbar_thumb: hx(0xd9d9d9),
         app_scrollbar_thumb_hover: hx(0xbfbfbf),
+        is_dark: false,
     }
 }
 
@@ -282,6 +287,7 @@ pub fn dark() -> Palette {
         sidebar_icon_color: hx(0x8b8b8b), // mix(#a3a3a3 85%, #000)
         app_scrollbar_thumb: alpha_white(0.36),
         app_scrollbar_thumb_hover: alpha_white(0.45),
+        is_dark: true,
     }
 }
 

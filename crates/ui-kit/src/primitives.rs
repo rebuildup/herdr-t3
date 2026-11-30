@@ -814,3 +814,372 @@ impl Spinner {
         }
     }
 }
+
+/* --------------------------------- Alert ------------------------------- */
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertVariant {
+    Default,
+    Sidebar,
+    Error,
+    Info,
+    Success,
+    Warning,
+}
+
+/// `controlAlignment` — center the icon/action against the block or
+/// align them to the first text line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertAlign {
+    Center,
+    FirstLine,
+}
+
+/// Inline status banner (`alert.tsx`): rounded border box with an
+/// optional leading icon, medium title, muted description and a
+/// trailing action slot. `surface: glass` is not ported (T3 degrades
+/// it to the default surface as well).
+pub struct Alert {
+    pub id: ElementId,
+    pub variant: AlertVariant,
+    pub align: AlertAlign,
+    pub icon: Option<AnyElement>,
+    pub title: Option<gpui::SharedString>,
+    pub description: Option<gpui::SharedString>,
+    pub action: Option<AnyElement>,
+}
+
+impl Alert {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            variant: AlertVariant::Default,
+            align: AlertAlign::Center,
+            icon: None,
+            title: None,
+            description: None,
+            action: None,
+        }
+    }
+    pub fn variant(mut self, v: AlertVariant) -> Self {
+        self.variant = v;
+        self
+    }
+    pub fn align(mut self, a: AlertAlign) -> Self {
+        self.align = a;
+        self
+    }
+    pub fn icon(mut self, el: impl IntoElement) -> Self {
+        self.icon = Some(el.into_any_element());
+        self
+    }
+    pub fn title(mut self, t: impl Into<gpui::SharedString>) -> Self {
+        self.title = Some(t.into());
+        self
+    }
+    pub fn description(mut self, d: impl Into<gpui::SharedString>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+    pub fn action(mut self, el: impl IntoElement) -> Self {
+        self.action = Some(el.into_any_element());
+        self
+    }
+
+    /// (border, background, text, description, icon) — mirrors
+    /// `alertVariants` + the per-variant svg/description color rules.
+    fn colors(&self, p: &Palette) -> (gpui::Hsla, Option<gpui::Hsla>, gpui::Hsla, gpui::Hsla, gpui::Hsla) {
+        match self.variant {
+            AlertVariant::Default => (
+                p.border,
+                if p.is_dark { Some(p.input.opacity(0.32)) } else { None },
+                p.card_foreground,
+                p.muted_foreground,
+                p.muted_foreground,
+            ),
+            AlertVariant::Sidebar => (
+                p.sidebar_border,
+                Some(p.sidebar_control_surface),
+                p.sidebar_foreground,
+                p.sidebar_muted_foreground,
+                p.sidebar_muted_foreground,
+            ),
+            AlertVariant::Error => (
+                p.error.opacity(0.32),
+                Some(p.error_surface),
+                p.error_foreground,
+                p.error_foreground.opacity(0.8),
+                p.error,
+            ),
+            AlertVariant::Info => (
+                p.info.opacity(0.32),
+                Some(p.info.opacity(0.04)),
+                p.card_foreground,
+                p.muted_foreground,
+                p.info,
+            ),
+            AlertVariant::Success => (
+                p.success.opacity(0.32),
+                Some(p.success.opacity(0.04)),
+                p.card_foreground,
+                p.muted_foreground,
+                p.success,
+            ),
+            AlertVariant::Warning => (
+                p.warning.opacity(0.32),
+                Some(p.warning_surface),
+                p.warning_foreground,
+                p.warning_foreground.opacity(0.8),
+                p.warning,
+            ),
+        }
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            variant,
+            align,
+            icon,
+            title,
+            description,
+            action,
+        } = self;
+        let (border, bg, text, desc, icon_color) = Self {
+            id: id.clone(),
+            variant,
+            align,
+            icon: None,
+            title: None,
+            description: None,
+            action: None,
+        }
+        .colors(p);
+        let sidebar = variant == AlertVariant::Sidebar;
+        let mut el = div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .border_1()
+            .border_color(border)
+            .when(sidebar, |el| {
+                el.rounded(px(8.0))
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .text_size(px(11.0))
+                    .line_height(gpui::relative(16.0 / 11.0))
+            })
+            .when(!sidebar, |el| {
+                el.rounded(px(12.0)).px(px(14.0)).py(px(12.0)).text_size(px(14.0))
+            })
+            .text_color(text);
+        if let Some(bg) = bg {
+            el = el.bg(bg);
+        }
+        let mut row = div().flex().gap(px(8.0));
+        row = match align {
+            AlertAlign::Center => row.items_center(),
+            AlertAlign::FirstLine => row.items_start(),
+        };
+        if let Some(icon) = icon {
+            row = row.child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_center()
+                    .w(px(16.0))
+                    .when(align == AlertAlign::Center, |el| el.h(px(16.0)))
+                    .text_color(icon_color)
+                    .child(icon),
+            );
+        }
+        let mut content = div()
+            .flex()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex_col()
+            .gap(px(2.0));
+        if let Some(title) = title {
+            content = content.child(
+                div().font_weight(gpui::FontWeight::MEDIUM).child(title),
+            );
+        }
+        if let Some(description) = description {
+            content = content.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.0))
+                    .text_color(desc)
+                    .child(description),
+            );
+        }
+        row = row.child(content);
+        if let Some(action) = action {
+            row = row.child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .child(action),
+            );
+        }
+        el.child(row).into_any_element()
+    }
+}
+
+/* ---------------------------------- Empty ------------------------------ */
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmptySize {
+    Compact,
+    Default,
+    Hero,
+}
+
+/// Centered empty-state block (`empty.tsx`): optional media (icon in a
+/// bordered card box or free-form), semibold title, muted description
+/// and a content slot for actions. The `icon` media variant's
+/// decorative rotated underlay copies are not reproducible — GPUI has
+/// no element rotation — so only the front tile is rendered.
+pub struct Empty {
+    pub id: ElementId,
+    pub size: EmptySize,
+    pub media: Option<AnyElement>,
+    /// `EmptyMedia variant="icon"` — wrap media in the 36px bordered
+    /// card tile.
+    pub media_icon: bool,
+    pub title: Option<gpui::SharedString>,
+    pub description: Option<gpui::SharedString>,
+    pub content: Vec<AnyElement>,
+}
+
+impl Empty {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            size: EmptySize::Default,
+            media: None,
+            media_icon: false,
+            title: None,
+            description: None,
+            content: Vec::new(),
+        }
+    }
+    pub fn size(mut self, s: EmptySize) -> Self {
+        self.size = s;
+        self
+    }
+    pub fn media(mut self, el: impl IntoElement) -> Self {
+        self.media = Some(el.into_any_element());
+        self
+    }
+    pub fn media_icon(mut self, v: bool) -> Self {
+        self.media_icon = v;
+        self
+    }
+    pub fn title(mut self, t: impl Into<gpui::SharedString>) -> Self {
+        self.title = Some(t.into());
+        self
+    }
+    pub fn description(mut self, d: impl Into<gpui::SharedString>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+    pub fn content(mut self, el: impl IntoElement) -> Self {
+        self.content.push(el.into_any_element());
+        self
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            size,
+            media,
+            media_icon,
+            title,
+            description,
+            content,
+        } = self;
+        let compact = size == EmptySize::Compact;
+        let hero = size == EmptySize::Hero;
+        // `emptySizeClassName`: compact min-h-64 gap-4 p-6, default/hero
+        // gap-6 p-6 md:p-12 — the md: step is approximated by p-10.
+        let mut el = div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .text_center()
+            .gap(px(if compact { 16.0 } else { 24.0 }))
+            .p(if compact { px(24.0) } else { px(40.0) })
+            .when(compact, |el| el.min_h(px(256.0)));
+        if let Some(media) = media {
+            let tile = if media_icon {
+                div()
+                    .size(px(36.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.card)
+                    .shadow_sm()
+                    .child(media)
+            } else {
+                div().child(media)
+            };
+            el = el.child(div().mb(px(24.0)).child(tile));
+        }
+        // EmptyHeader — max-w-sm column, centered.
+        let mut header = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .text_center()
+            .max_w(px(384.0));
+        if let Some(title) = title {
+            header = header.child(
+                div()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_size(px(if compact {
+                        17.0
+                    } else if hero {
+                        30.0
+                    } else {
+                        20.0
+                    }))
+                    .text_color(p.foreground)
+                    .child(title),
+            );
+        }
+        if let Some(description) = description {
+            header = header.child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(if compact { 13.0 } else { 14.0 }))
+                    .text_color(p.muted_foreground)
+                    .child(description),
+            );
+        }
+        el = el.child(header);
+        if !content.is_empty() {
+            let mut slot = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(16.0))
+                .w_full()
+                .max_w(px(384.0))
+                .text_size(px(14.0));
+            for child in content {
+                slot = slot.child(child);
+            }
+            el = el.child(slot);
+        }
+        el.into_any_element()
+    }
+}

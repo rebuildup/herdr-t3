@@ -54,8 +54,8 @@ use terminal_surface::{HostScrollInfo, LinkRegion};
 use terminal_view::TerminalView;
 use ui_kit::{
     primitives::{
-        Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Input, Kbd, MenuItem,
-        Separator, Skeleton, SkeletonShape,
+        Alert, AlertVariant, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant,
+        Empty, EmptySize, Input, Kbd, MenuItem, Separator, Skeleton, SkeletonShape,
     },
     tokens::{self, Palette},
 };
@@ -15941,29 +15941,33 @@ impl AppView {
                 CanvasSessionState::Live => (String::new(), None, None),
             };
 
-        let mut el = div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .flex_col()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .text_size(px(14.0))
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_color(p.muted_foreground)
-                    .child(title),
-            );
-        if let Some(detail) = detail.filter(|d| !d.is_empty()) {
-            el = el.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child(detail),
-            );
+        // Connecting/loading stay plain muted status text in the TS
+        // canvas; stale/down/disabled/error are `Empty size="compact"`
+        // with the action in `EmptyContent`.
+        if matches!(
+            session,
+            CanvasSessionState::Connecting | CanvasSessionState::Loading
+        ) {
+            return div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(14.0))
+                .text_color(p.muted_foreground)
+                .child(title)
+                .into_any_element();
         }
-        match action {
+
+        let mut empty = Empty::new(SharedString::from(format!(
+            "canvas.session.{machine}"
+        )))
+        .size(EmptySize::Compact)
+        .title(title);
+        if let Some(detail) = detail.filter(|d| !d.is_empty()) {
+            empty = empty.description(detail);
+        }
+        let action_el: Option<gpui::AnyElement> = match action {
             Some(CanvasAction::Reconnect) | Some(CanvasAction::Retry) => {
                 let machine_for_click = machine.clone();
                 let label_text = if matches!(action, Some(CanvasAction::Retry)) {
@@ -15971,50 +15975,51 @@ impl AppView {
                 } else {
                     "Reconnect"
                 };
-                el = el.child(
-                    div().pt(px(4.0)).child(
-                        Button::new(
-                            SharedString::from(format!("canvas.retry.{machine}")),
-                            label_text,
-                        )
-                        .variant(ButtonVariant::Outline)
-                        .size(ButtonSize::Sm)
-                        .selector(SharedString::from(format!("canvas.retry.{machine}")))
-                        .on_click(cx.listener(move |view, _ev, _win, cx| {
-                            // `ensureMachine(machine)` — the
-                            // `machine_connect` client frame; fixture
-                            // mounts record it for assertions.
-                            view.machine_frame(serde_json::json!({
-                                "type": "machine_connect",
-                                "machine": machine_for_click,
-                            }));
-                            cx.notify();
-                        }))
-                        .render(p, false, false),
-                    ),
-                );
+                Some(
+                    Button::new(
+                        SharedString::from(format!("canvas.retry.{machine}")),
+                        label_text,
+                    )
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .selector(SharedString::from(format!("canvas.retry.{machine}")))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        // `ensureMachine(machine)` — the
+                        // `machine_connect` client frame; fixture
+                        // mounts record it for assertions.
+                        view.machine_frame(serde_json::json!({
+                            "type": "machine_connect",
+                            "machine": machine_for_click,
+                        }));
+                        cx.notify();
+                    }))
+                    .render(p, false, false)
+                    .into_any_element(),
+                )
             }
-            Some(CanvasAction::OpenConnections) => {
-                el = el.child(
-                    div().pt(px(4.0)).child(
-                        Button::new("canvas.open-connections", "Open Connections")
-                            .variant(ButtonVariant::Outline)
-                            .size(ButtonSize::Sm)
-                            .selector("canvas.open-connections".to_string())
-                            .on_click(cx.listener(|view, _ev, window, cx| {
-                                view.open_settings_section(
-                                    SettingsSection::Connections,
-                                    window,
-                                    cx,
-                                );
-                            }))
-                            .render(p, false, false),
-                    ),
-                );
-            }
-            None => {}
+            Some(CanvasAction::OpenConnections) => Some(
+                Button::new("canvas.open-connections", "Open Connections")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .selector("canvas.open-connections".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.open_settings_section(SettingsSection::Connections, window, cx);
+                    }))
+                    .render(p, false, false)
+                    .into_any_element(),
+            ),
+            _ => None,
+        };
+        if let Some(action_el) = action_el {
+            empty = empty.content(action_el);
         }
-        el
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(empty.render(p))
+            .into_any_element()
     }
 
     fn render_canvas(
@@ -23155,18 +23160,13 @@ impl AppView {
             detail.push_str(" — ");
             detail.push_str(d);
         }
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .child(
-                div()
-                    .text_size(px(13.0))
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .child(format!("{label} failed")),
-            )
-            .child(self.git_note(detail, p))
-            .into_any_element()
+        // `SectionError` — T3 `Alert variant="error"` (icon slot awaits
+        // the icon set; chrome + tones are the alert contract).
+        Alert::new(SharedString::from(format!("usage.error.{label}")))
+            .variant(AlertVariant::Error)
+            .title(format!("{label} failed"))
+            .description(detail)
+            .render(p)
     }
 
     /// `QuotaWindowRow` — label (+differing kind), used-percent share,
