@@ -153,6 +153,7 @@ pub const PERF_INPUT_RING: usize = 4096;
 pub const PERF_PENDING_INPUTS: usize = 128;
 pub const PERF_SAMPLE_RING: usize = 4096;
 pub const PERF_RPC_RING: usize = 8192;
+pub const PERF_SWITCH_RING: usize = 256;
 /// Intervals beyond this are idle gaps, not frames (the Electron
 /// bench's `d < 1000` filter, `perf-frame-bench.ts`).
 pub const PERF_FRAME_GAP_MS: u64 = 1_000;
@@ -171,6 +172,69 @@ pub struct PerfSample {
     pub heap_mb: Option<u64>,
     /// Cumulative process CPU-ms (`os_mem::process_cpu_time_ms`).
     pub cpu_ms: Option<u64>,
+}
+
+/// Cumulative perf counters captured at a leg-window edge — the report
+/// emits `end - start` deltas so traffic outside the window never
+/// bleeds into a leg (issue #796).
+#[derive(Debug, Clone, Default)]
+pub struct PerfCounters {
+    pub delivery_bytes_total: u64,
+    pub attach_count: u64,
+    pub detach_count: u64,
+    /// Settled-RPC counts by method label at capture time.
+    pub rpc_totals: HashMap<String, u64>,
+}
+
+/// A named workload leg the driver can bracket — the
+/// `herdr-t3/perf-gpui` leg names (issue #796).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PerfLeg {
+    Storm,
+    Switch,
+    TerminalIo,
+    Hidden,
+}
+
+impl PerfLeg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Storm => "storm",
+            Self::Switch => "switch",
+            Self::TerminalIo => "terminal_io",
+            Self::Hidden => "hidden",
+        }
+    }
+
+    /// Parse the `HOXAY_PERF_SCENARIO` leg token.
+    pub fn parse(token: &str) -> Option<Self> {
+        match token.trim() {
+            "storm" => Some(Self::Storm),
+            "switch" => Some(Self::Switch),
+            "terminal_io" => Some(Self::TerminalIo),
+            "hidden" => Some(Self::Hidden),
+            _ => None,
+        }
+    }
+}
+
+/// An open leg window — start edge only; closing snapshots the end
+/// counters into a [`LegWindow`].
+#[derive(Debug, Clone)]
+pub struct OpenLeg {
+    pub leg: PerfLeg,
+    pub start_ms: u64,
+    pub start: PerfCounters,
+}
+
+/// A closed workload leg window with counter snapshots at both edges.
+#[derive(Debug, Clone)]
+pub struct LegWindow {
+    pub leg: PerfLeg,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub start: PerfCounters,
+    pub end: PerfCounters,
 }
 
 /// Timestamped rings the `herdr-t3/perf-gpui` report window-filters
@@ -199,6 +263,15 @@ pub struct PerfState {
     pub delivery_bytes_total: u64,
     pub attach_count: u64,
     pub detach_count: u64,
+    /// `(landed_ms, latency_ms)` — workspace-switch issue → first
+    /// `note_render` after it (the `switch` leg's `switch_latency`,
+    /// issue #796).
+    pub switch_latencies: VecDeque<(u64, u64)>,
+    /// Workspace-switch issue awaiting the next render.
+    pending_switch: Option<u64>,
+    /// Driver-bracketed leg windows (issue #796).
+    pub leg_windows: Vec<LegWindow>,
+    pub open_leg: Option<OpenLeg>,
 }
 
 /// Point-in-time copy of [`PerfState`] for report assembly — cloning
@@ -216,6 +289,12 @@ pub struct PerfSnapshot {
     pub delivery_bytes_total: u64,
     pub attach_count: u64,
     pub detach_count: u64,
+    /// `(landed_ms, latency_ms)` switch-issue → first render.
+    pub switch_latencies: Vec<(u64, u64)>,
+    /// Closed leg windows, oldest first.
+    pub leg_windows: Vec<LegWindow>,
+    /// Currently open leg window, if any.
+    pub open_leg: Option<OpenLeg>,
 }
 
 /// The probe. Single-threaded (UI thread) like the view it serves —
@@ -575,6 +654,16 @@ impl Forensics {
                 self.perf.input_latencies.pop_front();
             }
         }
+        // A pending workspace-switch issue resolves on the first
+        // render after it — the switch leg's latency sample (issue
+        // #796). Only the newest pending mark counts.
+        if let Some(t) = self.perf.pending_switch.take() {
+            let latency = now.saturating_sub(t);
+            self.perf.switch_latencies.push_back((now, latency));
+            while self.perf.switch_latencies.len() > PERF_SWITCH_RING {
+                self.perf.switch_latencies.pop_front();
+            }
+        }
         if let Some(due) = self.frame_due_since.take() {
             let latency = now.saturating_sub(due);
             self.last_render_latency_ms = Some(latency);
@@ -663,6 +752,68 @@ impl Forensics {
         self.perf.detach_count += 1;
     }
 
+    /// Probe uptime ms — the driver reads it for phase deadlines
+    /// (issue #796).
+    pub fn now_ms(&self) -> u64 {
+        self.now()
+    }
+
+    /// Mark a workspace-switch issue — the next `note_render` records
+    /// `(landed, latency)` into the switch ring (issue #796). The
+    /// driver calls this immediately before `select_workspace`.
+    pub fn note_switch_begin(&mut self) {
+        self.perf.pending_switch = Some(self.now());
+    }
+
+    /// Open a leg window, capturing the cumulative counters at the
+    /// start edge. Replaces any still-open window (a driver that
+    /// forgets to close gets its window force-closed at the next
+    /// begin rather than silently merged).
+    pub fn begin_leg_window(&mut self, leg: PerfLeg) {
+        if self.perf.open_leg.is_some() {
+            self.end_leg_window(self.perf.open_leg.as_ref().unwrap().leg);
+        }
+        let now = self.now();
+        self.perf.open_leg = Some(OpenLeg {
+            leg,
+            start_ms: now,
+            start: self.perf_counters(),
+        });
+    }
+
+    /// Close the open leg window (must match `leg`), snapshotting the
+    /// end counters into [`PerfState::leg_windows`]. Returns false
+    /// when no matching window is open.
+    pub fn end_leg_window(&mut self, leg: PerfLeg) -> bool {
+        let Some(open) = self.perf.open_leg.take() else {
+            return false;
+        };
+        if open.leg != leg {
+            // Put it back — a mismatched close is a driver bug, not a
+            // reason to drop the open window's evidence.
+            self.perf.open_leg = Some(open);
+            return false;
+        }
+        self.perf.leg_windows.push(LegWindow {
+            leg,
+            start_ms: open.start_ms,
+            end_ms: self.now(),
+            start: open.start,
+            end: self.perf_counters(),
+        });
+        true
+    }
+
+    /// Current cumulative counters — the edge snapshot for leg windows.
+    fn perf_counters(&self) -> PerfCounters {
+        PerfCounters {
+            delivery_bytes_total: self.perf.delivery_bytes_total,
+            attach_count: self.perf.attach_count,
+            detach_count: self.perf.detach_count,
+            rpc_totals: self.perf.rpc_totals.clone(),
+        }
+    }
+
     /// Copy the perf rings for report assembly (`herdr-t3/perf-gpui`,
     /// issue #791). Called at the report-write cadence only.
     pub fn perf_snapshot(&self) -> PerfSnapshot {
@@ -677,6 +828,9 @@ impl Forensics {
             delivery_bytes_total: self.perf.delivery_bytes_total,
             attach_count: self.perf.attach_count,
             detach_count: self.perf.detach_count,
+            switch_latencies: self.perf.switch_latencies.iter().copied().collect(),
+            leg_windows: self.perf.leg_windows.clone(),
+            open_leg: self.perf.open_leg.clone(),
         }
     }
 
@@ -1229,6 +1383,47 @@ mod tests {
         let snap = f.perf_snapshot();
         let methods: Vec<&str> = snap.rpc_events.iter().map(|(_, m)| m.as_str()).collect();
         assert_eq!(methods, vec!["pane.list", "worktree.list"]);
+    }
+
+    #[test]
+    fn perf_leg_windows_snapshot_counter_deltas() {
+        let (mut f, now, _p) = manual();
+        now.store(1_000, Ordering::Relaxed);
+        f.note_delivery_bytes(100);
+        f.note_attach();
+        f.begin_leg_window(PerfLeg::Storm);
+        now.store(2_000, Ordering::Relaxed);
+        f.note_delivery_bytes(500);
+        f.note_detach();
+        assert!(f.end_leg_window(PerfLeg::Storm));
+        // A second close is a no-op — the window was consumed.
+        assert!(!f.end_leg_window(PerfLeg::Storm));
+        let snap = f.perf_snapshot();
+        assert_eq!(snap.leg_windows.len(), 1);
+        let w = &snap.leg_windows[0];
+        assert_eq!(w.leg, PerfLeg::Storm);
+        assert_eq!((w.start_ms, w.end_ms), (1_000, 2_000));
+        assert_eq!(
+            w.end.delivery_bytes_total - w.start.delivery_bytes_total,
+            500
+        );
+        assert_eq!(w.end.attach_count - w.start.attach_count, 0);
+        assert_eq!(w.end.detach_count - w.start.detach_count, 1);
+        assert!(snap.open_leg.is_none());
+    }
+
+    #[test]
+    fn perf_switch_latency_records_issue_to_next_render() {
+        let (mut f, now, _p) = manual();
+        now.store(3_000, Ordering::Relaxed);
+        f.note_switch_begin();
+        now.store(3_040, Ordering::Relaxed);
+        f.note_switch_begin(); // only the newest pending mark counts
+        now.store(3_100, Ordering::Relaxed);
+        f.note_render();
+        let snap = f.perf_snapshot();
+        let lats: Vec<(u64, u64)> = snap.switch_latencies.iter().copied().collect();
+        assert_eq!(lats, vec![(3_100, 60)]);
     }
 
     #[test]

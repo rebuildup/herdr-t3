@@ -42,6 +42,7 @@ pub mod model;
 pub mod notices;
 pub mod palette;
 pub mod pane_terminal;
+pub mod perf_driver;
 pub mod perf_report;
 pub mod persist;
 pub mod plugins;
