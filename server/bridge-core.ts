@@ -16,7 +16,7 @@ import {
 } from "./herdr.ts";
 import { openTerminalLink, type TerminalLink } from "./client-link.ts";
 import { clientSocketPath } from "./client-link.ts";
-import { metricInc } from "./metrics.ts";
+import { metricGauge, metricInc } from "./metrics.ts";
 import { herdrSocketPath, socketAddress } from "./herdr.ts";
 import { socketConnector, type Connector } from "./socket.ts";
 
@@ -173,6 +173,29 @@ export async function fetchSnapshot(endpoint?: BridgeEndpoint): Promise<SessionS
  */
 const SLOT_QUEUE_MAX_OPS = 512;
 const SLOT_QUEUE_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Process-wide tally of ops/bytes currently held in attach queues
+ * (issue #425, #499 follow-up): a stalled attach shows up as a growing
+ * gauge long before the per-slot cap drops it. Gauges carry no labels,
+ * so the aggregate across sessions/machines is the signal.
+ */
+let queuedOpsTotal = 0;
+let queuedBytesTotal = 0;
+
+function syncQueueGauges(): void {
+  metricGauge("bridge.terminal.queue.ops", queuedOpsTotal);
+  metricGauge("bridge.terminal.queue.bytes", queuedBytesTotal);
+}
+
+/** Remove a slot's queued ops/bytes from the process tally. */
+function drainQueueTally(slot: TerminalSlot): void {
+  queuedOpsTotal -= slot.queue.length;
+  queuedBytesTotal -= slot.queueBytes;
+  slot.queue.length = 0;
+  slot.queueBytes = 0;
+  syncQueueGauges();
+}
 
 interface TerminalSlot {
   refs: number;
@@ -440,6 +463,7 @@ function scheduleSnapshot(state: SessionState, cause: string): void {
 function dropTerminal(state: SessionState, paneId: string, slot: TerminalSlot, reason: string): void {
   if (slot.gone) return;
   slot.gone = true;
+  drainQueueTally(slot);
   metricInc("bridge.terminal.detach");
   if (state.terminals.get(paneId) === slot) state.terminals.delete(paneId);
   state.send({ type: "terminal_closed", paneId, reason, machine: state.machine });
@@ -511,8 +535,7 @@ function ensureTerminal(
         // flush onto the observe connection (a stale keystroke delivered
         // minutes later would be worse than a dropped one; the pane's
         // client-side egress keeps anything not yet sent).
-        existing.queue.length = 0;
-        existing.queueBytes = 0;
+        drainQueueTally(existing);
       }
       existing.link?.close();
       existing.link = null;
@@ -582,8 +605,12 @@ function attachTerminal(
       return;
     }
     slot.link = link;
-    for (const op of slot.queue.splice(0)) op();
+    const drained = slot.queue.splice(0);
+    queuedOpsTotal -= drained.length;
+    queuedBytesTotal -= slot.queueBytes;
     slot.queueBytes = 0;
+    syncQueueGauges();
+    for (const op of drained) op();
   }).catch((error: unknown) => {
     // Same staleness rule as the resolve path: a superseded attach's failure
     // must not tear down the slot's newer link.
@@ -599,6 +626,7 @@ function releaseTerminal(state: SessionState, paneId: string): void {
   if (slot.refs > 0) return;
   state.terminals.delete(paneId);
   slot.gone = true;
+  drainQueueTally(slot);
   metricInc("bridge.terminal.detach");
   slot.link?.close();
   syncScrollSubscriptions(state);
@@ -618,11 +646,15 @@ function enqueueSlotOp(
 ): void {
   if (slot.gone) return;
   if (slot.queue.length >= SLOT_QUEUE_MAX_OPS || slot.queueBytes + bytes > SLOT_QUEUE_MAX_BYTES) {
+    metricInc("bridge.terminal.queue_overrun");
     dropTerminal(state, paneId, slot, "attach_overrun");
     return;
   }
   slot.queue.push(op);
   slot.queueBytes += bytes;
+  queuedOpsTotal += 1;
+  queuedBytesTotal += bytes;
+  syncQueueGauges();
 }
 
 function handleClientFrame(state: SessionState, frame: ClientFrame): void {
