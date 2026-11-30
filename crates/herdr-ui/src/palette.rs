@@ -776,7 +776,7 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
         // `panel-textgen` — same machine scope as conversations.
         list.push(action(
             "panel-textgen",
-            "TextGen",
+            "Text Generation",
             PaletteGroup::Actions,
             "textgen generate text git-context providers tasks plugin",
             PaletteCommand::OpenTextgen,
@@ -1096,6 +1096,22 @@ mod tests {
         // (up would be insert_index -1, skipped like the TS guard).
         assert!(ids.contains(&"workspace-move-1"));
         assert!(!ids.contains(&"workspace-move--1"));
+    }
+
+    #[test]
+    fn every_emitted_action_has_an_icon() {
+        // Issue #861 — the TS `icon:` JSX is ported as
+        // `icons::for_palette_action`; an unmapped id would render
+        // icon-less, the exact r4 defect.
+        for model in [ShellModel::default(), two_workspace_model()] {
+            for a in build_palette_actions(&model) {
+                assert!(
+                    crate::icons::for_palette_action(&a.id).is_some(),
+                    "no icon for palette action {}",
+                    a.id
+                );
+            }
+        }
     }
 
     #[test]
