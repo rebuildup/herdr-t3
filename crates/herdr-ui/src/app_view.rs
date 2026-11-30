@@ -29,7 +29,7 @@
 //! caller-supplied [`ShellModel`] with no bridge; `tests/` mounts it
 //! under `TestAppContext` like `ui-test-host` does.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -471,6 +471,13 @@ pub struct AppView {
     /// `collapsedMachines` `useState` port): session-scoped like the
     /// original, keyed by machine id.
     sidebar_collapsed_machines: HashMap<String, bool>,
+    /// Toast auto-dismiss pause state (issue #805 — the
+    /// `ToastVisibleAutoDismiss` port): the hovered notice's id, and
+    /// the last-painted `window.is_window_active()` sampled by the
+    /// probe canvas each frame (gpui 0.2.2 exposes no activation
+    /// observer, and `poll_bridge` has no `Window`).
+    hovered_notice: Option<u64>,
+    window_active_probe: Rc<Cell<bool>>,
 }
 
 /// Sidebar geometry — the TS `AppShell.tsx` values (issue #749):
@@ -1045,6 +1052,8 @@ impl AppView {
             sidebar_query: String::new(),
             sidebar_search_focus: cx.focus_handle(),
             sidebar_collapsed_machines: HashMap::new(),
+            hovered_notice: None,
+            window_active_probe: Rc::new(Cell::new(true)),
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -1908,7 +1917,17 @@ impl AppView {
         // drains on the poll cadence; expiry repaints so toasts leave
         // on time. Live-only like the rest of this pass — fixture
         // mounts drive expiry through `expire_notices` in tests.
-        let notices_changed = self.notice_store.expire(Instant::now()) > 0;
+        // `ToastVisibleAutoDismiss` parity: the visible-time budget
+        // pauses while the window is inactive or a toast is hovered
+        // — the sweep exempts the hovered notice and skips entirely
+        // while the last-painted activation sample says inactive.
+        let notices_changed = if self.window_active_probe.get() {
+            self.notice_store
+                .expire_exempt(Instant::now(), self.hovered_notice)
+                > 0
+        } else {
+            false
+        };
         // Forensics frame-due (issue #715): any bridge/poll-driven
         // change requests a repaint — `note_render` measures how long
         // the due sat before the frame turned (`frame_stall` evidence).
@@ -4462,6 +4481,25 @@ impl AppView {
         self.show_context_menu(items, position, window, cx);
     }
 
+    /// Topbar ⋯ overflow menu (issue #805) — items resolve from the
+    /// *current* model's content, like the other context menus.
+    fn open_pane_context_menu(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.model.content.as_ref() else {
+            return;
+        };
+        let active_tab = content
+            .tabs
+            .iter()
+            .find(|t| Some(&t.tab_id) == content.active_tab_id.as_ref());
+        let items = context_menu::pane_menu(content, active_tab);
+        self.show_context_menu(items, position, window, cx);
+    }
+
     /// Right-click on a tab-strip pill — the strip only renders the
     /// content workspace's tabs, so the menu's machine is the content
     /// machine.
@@ -4647,6 +4685,51 @@ impl AppView {
                 // issue #745) — `tab.close` and let the snapshot move
                 // focus; no deferred refocus arm.
                 self.close_tab(machine, tab_id, cx);
+            }
+            // Topbar ⋯ pane actions (issue #805) — the same
+            // `bridge_rpc` payloads the palette rows send.
+            ContextMenuAction::PaneSplit {
+                machine,
+                pane_id,
+                direction,
+            } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.split",
+                    serde_json::json!({
+                        "direction": direction,
+                        "target_pane_id": pane_id,
+                        "focus": true,
+                    }),
+                );
+            }
+            ContextMenuAction::PaneSwap { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.swap",
+                    serde_json::json!({ "pane_id": pane_id, "direction": "right" }),
+                );
+            }
+            ContextMenuAction::PaneFocus { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.focus",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+            }
+            ContextMenuAction::PaneClose { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.close",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+            }
+            ContextMenuAction::PaneZoom { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.zoom",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
             }
         }
         self.rebuild_model();
@@ -17878,6 +17961,37 @@ impl AppView {
 /// the main content and never drops below the floor itself.
 /// Sidebar search predicate — the TS `filtered` memo's match rule:
 /// case-insensitive substring on the workspace title or id.
+/// `toastAgeLabel` port — the toast meta age ("just now" under 45 s,
+/// then minutes/hours; the TS date fallback is unreachable under the
+/// 10 s visible budget, so days get the same compact form).
+fn toast_age_label(elapsed: Duration) -> String {
+    let seconds = elapsed.as_secs();
+    if seconds < 45 {
+        return "just now".to_string();
+    }
+    let minutes = seconds / 60;
+    if minutes < 60 {
+        return format!("{minutes}m ago");
+    }
+    let hours = minutes / 60;
+    if hours < 24 {
+        return format!("{hours}h ago");
+    }
+    format!("{}d ago", hours / 24)
+}
+
+/// `agentStatusLabel`/`isKnownAgentStatus` port — the four statuses
+/// AgentStatusBadge knows; anything else renders no badge.
+fn agent_status_label(status: Option<&str>) -> Option<&'static str> {
+    match status {
+        Some("working") => Some("Working"),
+        Some("blocked") => Some("Blocked"),
+        Some("done") => Some("Done"),
+        Some("idle") => Some("Idle"),
+        _ => None,
+    }
+}
+
 fn sidebar_row_matches(row: &crate::model::WorkspaceRow, query: &str) -> bool {
     let q = query.trim().to_lowercase();
     q.is_empty()
@@ -18377,10 +18491,12 @@ impl Render for AppView {
         // the net effect is blur-only-outside.
         let sidebar_search_fh = self.sidebar_search_focus.clone();
         let shell_root_fh = self.root_focus.clone();
+        let window_active_probe = self.window_active_probe.clone();
         root = root.child(
             gpui::canvas(
                 |_, _, _| {},
                 move |_, _, window, _cx| {
+                    window_active_probe.set(window.is_window_active());
                     let f = input_probe.clone();
                     window.on_key_event::<KeyDownEvent>(move |_, _, _, _| {
                         f.lock().unwrap().note_input();
@@ -19711,12 +19827,13 @@ impl AppView {
         overlay
     }
 
-    /// One toast card — title, secondary line, muted context meta and
-    /// the "Open" action (`focusAgent` in attention.ts → the same
-    /// `focus_agent_row` path the Agents shelf rows take) plus a
-    /// dismiss control. The accent dot stands in for the TS toast
-    /// type icon (`toastTypeFor`: attention → warning, done →
-    /// success, info/error → their own tones).
+    /// One toast card — the `toast.tsx` layout port (issue #805):
+    /// leading glyph column (attention toasts render the unified
+    /// `AgentIdentityIcon` `lg` glyph — brand mark + status ring +
+    /// marker — per issue #550; other kinds keep the accent dot in
+    /// place of the TS type icon), title over secondary line, then a
+    /// meta footer row joining context and age with " · " and the
+    /// action chip at its right end. The × dismiss stays top-right.
     fn render_notice(
         &self,
         p: &Palette,
@@ -19739,6 +19856,23 @@ impl AppView {
         let body = notice.body.clone();
         let context = notice.context.clone();
         let action = notice.action.clone();
+        // Issue #550: attention toasts lead with the agent identity
+        // glyph (`toast.data.agentStatus` gate) — `lg` density.
+        let agent_glyph = (notice.kind == NoticeKind::Attention
+            && notice.status.is_some())
+        .then(|| {
+            agent_identity::agent_identity_for_status(
+                p,
+                notice.agent.as_deref(),
+                notice.status.as_deref(),
+                agent_identity::AgentIconSize::Lg,
+                SharedString::from(format!("notice.icon.{id}")),
+            )
+        });
+        // `toastAgeLabel` — the visible-time budget is 10 s, so the
+        // label is almost always "just now"; the coarser buckets port
+        // verbatim for fixture-driven ages.
+        let age = toast_age_label(notice.created_at.elapsed());
         // The Open action needs a pane to focus — `focus_agent_row`
         // no-ops without one, so a pane-less notice renders no dead
         // button (honest absence, like the TS sink which would send
@@ -19747,6 +19881,33 @@ impl AppView {
             .as_ref()
             .filter(|a| a.pane_id.as_deref().is_some_and(|p| !p.is_empty()))
             .map(|a| (a.machine.clone(), a.workspace_id.clone(), a.pane_id.clone()));
+
+        // Hover pause — `ToastVisibleAutoDismiss`: while the pointer
+        // rests on the card its auto-dismiss budget stops draining.
+        let hover_view = cx.entity().downgrade();
+        let hover_id = id;
+
+        let mut text_col = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.popover_foreground)
+                    .child(title),
+            );
+        if let Some(body) = body.filter(|b| !b.is_empty()) {
+            text_col = text_col.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(body),
+            );
+        }
 
         let mut card = div()
             .id(SharedString::from(format!("notice.{id}")))
@@ -19757,33 +19918,34 @@ impl AppView {
             .w(px(340.0))
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .gap(px(6.0))
             .p(px(12.0))
             .rounded(px(10.0))
             .border_1()
             .border_color(p.border)
             .bg(p.popover)
+            .on_hover(move |hovered, _window, cx| {
+                let _ = hover_view.update(cx, |view, cx| {
+                    view.hovered_notice = if *hovered { Some(hover_id) } else { None };
+                    cx.notify();
+                });
+            })
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        div()
+                    .gap(px(10.0))
+                    .child(match agent_glyph {
+                        Some(glyph) => glyph,
+                        None => div()
                             .flex_none()
                             .w(px(8.0))
                             .h(px(8.0))
                             .rounded_full()
-                            .bg(accent),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(13.0))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(p.popover_foreground)
-                            .child(title),
-                    )
+                            .bg(accent)
+                            .into_any_element(),
+                    })
+                    .child(text_col)
                     .child(
                         Button::new(
                             SharedString::from(format!("notice.dismiss.{id}")),
@@ -19799,29 +19961,38 @@ impl AppView {
                         .render(p, false, false),
                     ),
             );
-        if let Some(body) = body.filter(|b| !b.is_empty()) {
-            card = card.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child(body),
-            );
-        }
-        if let Some(context) = context.filter(|c| !c.is_empty()) {
-            card = card.child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(p.muted_foreground)
-                    .child(context),
-            );
-        }
-        if let Some((machine, workspace_id, pane_id)) = open_target {
-            let label = action
-                .as_ref()
-                .map(|a| a.label.clone())
-                .unwrap_or_else(|| "Open".to_string());
-            card = card.child(
-                div().flex().justify_end().child(
+
+        // Meta footer row — `ToastMeta` parts joined " · " on the
+        // left, the action chip at the right end (issue #550: the
+        // action lives on the meta row, never beside the title).
+        let meta = [
+            context.filter(|c| !c.is_empty()),
+            Some(age).filter(|a| !a.is_empty()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        if !meta.is_empty() || open_target.is_some() {
+            let mut meta_row = div().flex().items_center().gap(px(8.0));
+            if !meta.is_empty() {
+                meta_row = meta_row.child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(meta),
+                );
+            }
+            if let Some((machine, workspace_id, pane_id)) = open_target {
+                let label = action
+                    .as_ref()
+                    .map(|a| a.label.clone())
+                    .unwrap_or_else(|| "Open".to_string());
+                meta_row = meta_row.child(
                     Button::new(
                         SharedString::from(format!("notice.open.{id}")),
                         label,
@@ -19842,8 +20013,9 @@ impl AppView {
                         );
                     }))
                     .render(p, false, false),
-                ),
-            );
+                );
+            }
+            card = card.child(meta_row);
         }
         card
     }
@@ -19929,6 +20101,163 @@ impl AppView {
                         )
                 }),
         );
+        // Focused-pane summary + pane actions — the WorkspaceHeader
+        // right cluster (issue #805): "title · agent" capped before
+        // the breadcrumb, the AgentStatusBadge glyph for known
+        // statuses, the Zoomed chip while `layout.zoomed`, split
+        // right/down icon buttons, and the ⋯ overflow menu
+        // (`pane_menu` — the pane-operation section of the TS menu).
+        if let Some(content) = model.content.as_ref() {
+            let focused = content.canvas.iter().find(|pane| pane.focused);
+            let machine = content.machine.clone();
+            let focused_pane_id = focused.map(|pane| pane.pane_id.clone());
+            let has_pane = focused_pane_id.is_some();
+
+            if let Some(pane) = focused {
+                let pane_title = if pane.title.is_empty() {
+                    "pane".to_string()
+                } else {
+                    pane.title.clone()
+                };
+                let agent_kind = pane.info.agent.clone();
+                let status = pane.info.agent_status.clone();
+                let badge_status = status.clone();
+                let badge_agent = agent_kind.clone();
+                let badge_id = SharedString::from(format!(
+                    "topbar.agent-badge.{}",
+                    pane.pane_id
+                ));
+                let mut summary = div()
+                    .flex()
+                    .min_w(px(0.0))
+                    .max_w(px(192.0))
+                    .items_center()
+                    .gap(px(8.0))
+                    .text_size(px(12.0))
+                    .text_color(p.secondary_label)
+                    .child(
+                        div()
+                            .flex()
+                            .min_w(px(0.0))
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .child(pane_title),
+                            )
+                            .when_some(agent_kind.filter(|a| !a.is_empty()), |el, agent| {
+                                el.child(
+                                    div()
+                                        .min_w(px(0.0))
+                                        .max_w(px(112.0))
+                                        .flex_shrink()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .child(format!("· {agent}")),
+                                )
+                            }),
+                    );
+                if let Some(label) = agent_status_label(status.as_deref()) {
+                    let tone = status_tone(status.as_deref());
+                    let color = match tone {
+                        StatusTone::Info => p.primary,
+                        StatusTone::Error => p.warning,
+                        StatusTone::Success => p.success,
+                        StatusTone::Neutral | StatusTone::Warning => p.muted_foreground,
+                    };
+                    summary = summary.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .flex_shrink_0()
+                            .text_size(px(11.0))
+                            .text_color(color)
+                            .child(agent_identity::agent_identity_for_status(
+                                p,
+                                badge_agent.as_deref(),
+                                badge_status.as_deref(),
+                                agent_identity::AgentIconSize::Sm,
+                                badge_id,
+                            ))
+                            .child(label),
+                    );
+                }
+                topbar = topbar.child(summary);
+            }
+
+            // Zoomed chip — `layout.zoomed` → the secondary "Zoomed"
+            // button whose click toggles `pane.zoom`.
+            if content.zoomed {
+                if let Some(pane_id) = focused_pane_id.clone() {
+                    let zoom_machine = machine.clone();
+                    topbar = topbar.child(
+                        Button::new("topbar.pane-zoomed", "Zoomed")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Sm)
+                            .selector("topbar.pane-zoomed".to_string())
+                            .on_click(cx.listener(move |view, _ev, _win, _cx| {
+                                view.bridge_rpc(
+                                    &zoom_machine,
+                                    "pane.zoom",
+                                    serde_json::json!({ "pane_id": pane_id }),
+                                );
+                            }))
+                            .render(p, false, false),
+                    );
+                }
+            }
+
+            // Split right/down icon buttons — `HeaderIconButton`
+            // parity; disabled without a focused pane.
+            for (id, glyph, direction) in [
+                ("topbar.pane-split-right", "▥", "right"),
+                ("topbar.pane-split-down", "▤", "down"),
+            ] {
+                let split_machine = machine.clone();
+                let split_pane = focused_pane_id.clone();
+                let dir = direction.to_string();
+                topbar = topbar.child(
+                    Button::new(id, glyph)
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::IconSm)
+                        .disabled(!has_pane)
+                        .selector(id.to_string())
+                        .on_click(cx.listener(move |view, _ev, _win, _cx| {
+                            if let Some(pane_id) = &split_pane {
+                                view.bridge_rpc(
+                                    &split_machine,
+                                    "pane.split",
+                                    serde_json::json!({
+                                        "direction": dir,
+                                        "target_pane_id": pane_id,
+                                        "focus": true,
+                                    }),
+                                );
+                            }
+                        }))
+                        .render(p, false, false),
+                );
+            }
+
+            // ⋯ overflow — `pane_menu` items resolved from the live
+            // model inside `open_pane_context_menu`.
+            topbar = topbar.child(
+                Button::new("topbar.pane-menu", "⋯")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::IconSm)
+                    .selector("topbar.pane-menu".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        let pos = window.mouse_position();
+                        view.open_pane_context_menu(pos, window, cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+
         main = main.child(topbar);
         main = main.child(Separator::new("shell.topbar.sep").render(p));
 

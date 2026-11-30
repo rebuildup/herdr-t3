@@ -67,6 +67,25 @@ pub enum ContextMenuAction {
     },
     /// Tab "Close tab" (destructive) — `tab.close { tab_id }`.
     CloseTab { machine: String, tab_id: String },
+    /// Topbar ⋯ "Split right/down" — `pane.split { direction,
+    /// target_pane_id, focus: true }` (WorkspaceHeader icon buttons
+    /// and menu items share this dispatch).
+    PaneSplit {
+        machine: String,
+        pane_id: String,
+        direction: String,
+    },
+    /// Topbar ⋯ "Swap pane" — `pane.swap { pane_id, direction:
+    /// "right" }` verbatim from WorkspaceHeader.tsx.
+    PaneSwap { machine: String, pane_id: String },
+    /// Topbar ⋯ "Focus next pane" — the reading-order successor is
+    /// resolved when the menu is built (`nextPaneInReadingOrder`
+    /// port), so the action carries the concrete target.
+    PaneFocus { machine: String, pane_id: String },
+    /// Topbar ⋯ "Close pane" — `pane.close { pane_id }`.
+    PaneClose { machine: String, pane_id: String },
+    /// Topbar ⋯ "Zoom"/"Unzoom" — `pane.zoom { pane_id }`.
+    PaneZoom { machine: String, pane_id: String },
 }
 
 /// One rendered menu row. `separator` rows carry no action/label —
@@ -416,4 +435,138 @@ mod tests {
             Some(ContextMenuAction::TabMove { insert_index: 1, .. })
         ));
     }
+}
+
+/* ------------------------------ topbar pane menu ------------------------ */
+
+/// `nextPaneInReadingOrder` port — sort by layout rect (y, then x)
+/// and advance circularly. `CanvasPane::frame` carries the same
+/// fractional rect herdr's `PaneLayoutSnapshot` provides upstream.
+fn next_pane_in_reading_order(
+    panes: &[crate::model::CanvasPane],
+    focused_pane_id: &str,
+) -> Option<String> {
+    if panes.len() < 2 {
+        return None;
+    }
+    let mut ordered: Vec<&crate::model::CanvasPane> = panes.iter().collect();
+    ordered.sort_by(|a, b| {
+        a.frame
+            .1
+            .partial_cmp(&b.frame.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(
+                a.frame
+                    .0
+                    .partial_cmp(&b.frame.0)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
+    let index = ordered
+        .iter()
+        .position(|p| p.pane_id == focused_pane_id)?;
+    Some(ordered[(index + 1) % ordered.len()].pane_id.clone())
+}
+
+/// WorkspaceHeader ⋯ overflow menu — the pane-action section of
+/// `WorkspaceHeader.tsx`: split right/down, swap, focus next, close
+/// pane, zoom toggle, then close tab. The rename/message/details and
+/// right-panel surface items land with their own surfaces; this is
+/// the pane-operations core.
+pub fn pane_menu(
+    content: &crate::model::ContentModel,
+    active_tab: Option<&crate::model::TabRow>,
+) -> Vec<ContextMenuItem> {
+    let machine = content.machine.clone();
+    let focused = content.canvas.iter().find(|p| p.focused);
+    let pane_id = focused.map(|p| p.pane_id.clone());
+    let has_pane = pane_id.is_some();
+    let pane_count = content.canvas.len();
+    let zoomed = content.zoomed;
+    let mut items = Vec::new();
+    if let Some(pid) = pane_id.clone() {
+        let pid_r = pid.clone();
+        let pid_d = pid.clone();
+        items.push(disabled(
+            item(
+                "pane.split-right",
+                "Split right",
+                ContextMenuAction::PaneSplit {
+                    machine: machine.clone(),
+                    pane_id: pid_r,
+                    direction: "right".to_string(),
+                },
+            ),
+            !has_pane,
+        ));
+        items.push(disabled(
+            item(
+                "pane.split-down",
+                "Split down",
+                ContextMenuAction::PaneSplit {
+                    machine: machine.clone(),
+                    pane_id: pid_d,
+                    direction: "down".to_string(),
+                },
+            ),
+            !has_pane,
+        ));
+        items.push(separator());
+        items.push(disabled(
+            item(
+                "pane.swap",
+                "Swap pane",
+                ContextMenuAction::PaneSwap {
+                    machine: machine.clone(),
+                    pane_id: pid.clone(),
+                },
+            ),
+            pane_count < 2,
+        ));
+        if let Some(next) = next_pane_in_reading_order(&content.canvas, &pid) {
+            items.push(item(
+                "pane.focus-next",
+                "Focus next pane",
+                ContextMenuAction::PaneFocus {
+                    machine: machine.clone(),
+                    pane_id: next,
+                },
+            ));
+        }
+        items.push(disabled(
+            item(
+                "pane.close",
+                "Close pane",
+                ContextMenuAction::PaneClose {
+                    machine: machine.clone(),
+                    pane_id: pid.clone(),
+                },
+            ),
+            !has_pane,
+        ));
+        items.push(separator());
+        items.push(disabled(
+            item(
+                "pane.zoom",
+                if zoomed { "Unzoom" } else { "Zoom" },
+                ContextMenuAction::PaneZoom {
+                    machine,
+                    pane_id: pid,
+                },
+            ),
+            !has_pane,
+        ));
+    }
+    if let Some(tab) = active_tab {
+        items.push(separator());
+        items.push(destructive(
+            "tab.close",
+            "Close tab",
+            ContextMenuAction::CloseTab {
+                machine: content.machine.clone(),
+                tab_id: tab.tab_id.clone(),
+            },
+        ));
+    }
+    items
 }
