@@ -776,7 +776,11 @@
     "src/hooks/useMediaQuery.ts"
    ],
    "gpui_paths": [
-    "crates/herdr-ui/src/app_view.rs"
+    "crates/herdr-ui/src/app_view.rs",
+    "crates/herdr-ui/src/motion.rs",
+    "crates/ui-kit/src/metrics.rs",
+    "crates/ui-kit/src/primitives.rs",
+    "crates/herdr-ui/src/agent_identity.rs"
    ],
    "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
    "ported_at": "2026-11-30",
@@ -787,7 +791,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "motion-a11y.exit-fade",
+     "kind": "behavioral",
+     "status": "accepted",
+     "summary": "sidebarListMotion removed-row exit clone-fade has no GPUI equivalent: the FLIP port animates enter (fade + rowTravel slide) and index-delta moves via margin-compensated translate, but a removed row cannot be kept rendered as a fading clone. Removed rows disappear immediately.",
+     "resolution": "Accepted: GPUI element trees have no detached-node overlay; the enter/move coverage plus the reduced-motion gate carry the user-facing contract. Revisit if a retained-row overlay primitive lands.",
+     "recorded_at": "2026-12-01"
+    }
+   ]
   },
   {
    "capability": "os.window-chrome",

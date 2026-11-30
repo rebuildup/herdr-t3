@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
+use gpui::AnimationExt;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
     DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
@@ -520,6 +521,18 @@ pub struct AppView {
     /// state port): filters workspace rows across machines and hides
     /// the agent shelves while non-empty, matching `searching`.
     sidebar_query: String,
+    /// Sidebar list-motion state (`sidebarListMotion.ts`, issue #807):
+    /// the last rendered workspace-row order, the FLIP settle offsets
+    /// in px (old-top minus new-top), the entering-row set for the
+    /// fade, and an epoch that re-keys `with_animation` so each order
+    /// diff restarts the settle. The first populated order primes
+    /// silently — upstream's initial `update` has no previous
+    /// positions, so nothing animates on first paint.
+    sidebar_row_order: Vec<String>,
+    sidebar_flip_primed: bool,
+    sidebar_flip_epoch: u64,
+    sidebar_flip_offsets: HashMap<String, f32>,
+    sidebar_flip_entering: HashSet<String>,
     /// Focus handle for the sidebar search field — the TS
     /// `SidebarInput` focus analogue. Clicking a sidebar row releases
     /// it back to the root handle so typing never leaks into the
@@ -563,6 +576,16 @@ const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0;
 const SIDEBAR_MIN_WIDTH: f32 = 208.0;
 const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0;
 const TOPBAR_HEIGHT: f32 = 52.0;
+
+/// `sidebarListMotion.ts` constants (issue #807): the FLIP settle is
+/// `--motion-duration-fast` (150 ms fallback) ease-out; `rowTravel` is
+/// `min(row height, 40)`; the workspace row pitch is h-44 + mb-0.5.
+const SIDEBAR_FLIP_MS: u64 = 150;
+const SIDEBAR_ROW_PITCH: f32 = 46.0;
+const SIDEBAR_ROW_TRAVEL: f32 = 40.0;
+/// Sanity clamp on the index-derived pixel delta — cross-group moves
+/// cross machine headers whose height differs from the row pitch.
+const SIDEBAR_FLIP_MAX_PX: f32 = 480.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -1188,6 +1211,11 @@ impl AppView {
                 .collect(),
             agent_shelf_limits: HashMap::new(),
             sidebar_query: String::new(),
+            sidebar_row_order: Vec::new(),
+            sidebar_flip_primed: false,
+            sidebar_flip_epoch: 0,
+            sidebar_flip_offsets: HashMap::new(),
+            sidebar_flip_entering: HashSet::new(),
             sidebar_search_focus: cx.focus_handle(),
             tab_rename: None,
             context_card_open: false,
@@ -20050,6 +20078,9 @@ impl Render for AppView {
         // every repaint, including the 20 Hz attach-stream cadence
         // (issue #688). All `render_*` helpers take `&self`, so the
         // shared borrow is sufficient.
+        // Sidebar FLIP diff (issue #807) — runs before `model` is
+        // borrowed so the &mut self pass can read `self.model` itself.
+        self.sync_sidebar_flip();
         let model = &self.model;
         let multi_machine = model.sidebar.len() > 1;
 
@@ -20255,6 +20286,82 @@ impl AppView {
     }
 
     /* ------------------------------ sidebar ------------------------------ */
+
+    /// Sidebar FLIP bookkeeping (`createSidebarListMotion.update`,
+    /// issue #807): diff the rendered workspace-row order against the
+    /// previous frame and publish per-row settle offsets. Rows that
+    /// appear get the enter treatment (fade + `rowTravel` slide);
+    /// rows whose index moved get a translate from their old position
+    /// scaled by the uniform row pitch — an index approximation of the
+    /// upstream `offsetTop` delta, exact within a machine group and
+    /// clamped across group boundaries. Searching and collapsed
+    /// folders hide rows, so those transitions resync silently like
+    /// upstream's hidden-list suspension; `reduced_motion` skips the
+    /// animation entirely. Removed rows get no exit clone-fade — GPUI
+    /// has no detached-node equivalent; recorded as a port-ledger diff.
+    fn sync_sidebar_flip(&mut self) {
+        self.sidebar_flip_offsets.clear();
+        self.sidebar_flip_entering.clear();
+        let searching = !self.sidebar_query.trim().is_empty();
+        let multi_machine = self.model.sidebar.len() > 1;
+        let mut current: Vec<String> = Vec::new();
+        for group in &self.model.sidebar {
+            // Collapsed machine folders hide their rows — mirror
+            // `render_sidebar`'s skip (only meaningful multi-machine).
+            if !searching
+                && multi_machine
+                && self.sidebar_machine_collapsed(&group.machine.id)
+            {
+                continue;
+            }
+            for row in &group.workspaces {
+                if searching && !sidebar_row_matches(row, &self.sidebar_query) {
+                    continue;
+                }
+                current.push(format!("{}.{}", row.machine, row.workspace_id));
+            }
+        }
+        if !self.sidebar_flip_primed {
+            self.sidebar_row_order = current;
+            self.sidebar_flip_primed = true;
+            return;
+        }
+        if current == self.sidebar_row_order {
+            return;
+        }
+        let prev = std::mem::take(&mut self.sidebar_row_order);
+        self.sidebar_row_order = current.clone();
+        // Filter transitions and reduced motion resync silently — the
+        // next real reorder diffs against the settled order.
+        if searching || ui_kit::metrics::reduced_motion() {
+            return;
+        }
+        let mut moved = false;
+        for (idx, key) in current.iter().enumerate() {
+            match prev.iter().position(|k| k == key) {
+                None => {
+                    self.sidebar_flip_entering.insert(key.clone());
+                    self.sidebar_flip_offsets
+                        .insert(key.clone(), -SIDEBAR_ROW_TRAVEL);
+                    moved = true;
+                }
+                Some(p) if p != idx => {
+                    let offset = ((p as f32) - (idx as f32)) * SIDEBAR_ROW_PITCH;
+                    self.sidebar_flip_offsets.insert(
+                        key.clone(),
+                        offset.clamp(-SIDEBAR_FLIP_MAX_PX, SIDEBAR_FLIP_MAX_PX),
+                    );
+                    moved = true;
+                }
+                _ => {}
+            }
+        }
+        // Bump the epoch only when something actually moved so stable
+        // orders keep their completed animations from restarting.
+        if moved {
+            self.sidebar_flip_epoch += 1;
+        }
+    }
 
     fn render_sidebar(
         &self,
@@ -21220,7 +21327,42 @@ impl AppView {
                 style.bg(hover_bg)
             });
         }
-        el
+        // FLIP settle (issue #807) — `sidebarListMotion.ts` move/enter
+        // keyframes: translate from the pre-diff position (or the
+        // `rowTravel` enter offset) to zero over 150 ms ease-out;
+        // entering rows also fade in. `sync_sidebar_flip` gates on
+        // reduced motion, so an empty map means render statically.
+        let flip_key = format!("{}.{}", row.machine, row.workspace_id);
+        match self.sidebar_flip_offsets.get(&flip_key).copied() {
+            Some(offset) => {
+                let entering = self.sidebar_flip_entering.contains(&flip_key);
+                let epoch = self.sidebar_flip_epoch;
+                el.with_animation(
+                    gpui::ElementId::Name(SharedString::from(format!(
+                        "workspace.flip.{flip_key}.{epoch}"
+                    ))),
+                    gpui::Animation::new(Duration::from_millis(SIDEBAR_FLIP_MS))
+                        .with_easing(ui_kit::metrics::motion().ease_standard.easing()),
+                    move |el, delta| {
+                        // GPUI divs have no translate transform (only
+                        // svg does), so the settle offset rides on
+                        // margins: `mt` carries the row visually while
+                        // `mb` compensates the 2 px row gap so the
+                        // flow position — and every sibling — stays
+                        // put, matching upstream's transform-only FLIP.
+                        let shift = offset * (1.0 - delta);
+                        let el = el.mt(px(shift)).mb(px(2.0 - shift));
+                        if entering {
+                            el.opacity(delta)
+                        } else {
+                            el
+                        }
+                    },
+                )
+                .into_any_element()
+            }
+            None => el.into_any_element(),
+        }
     }
 
     /// The Agents shelf dock (issue #418) — the `md+` dock variant of
