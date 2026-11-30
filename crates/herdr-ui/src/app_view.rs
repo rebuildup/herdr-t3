@@ -40,7 +40,8 @@ use std::time::{Duration, Instant};
 use gpui::prelude::*;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
-    KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle, ScrollWheelEvent,
+    DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
+    ScrollWheelEvent,
     SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
@@ -457,6 +458,19 @@ pub struct AppView {
     /// T3's `settledTail` is not persisted either): each "Show N more"
     /// adds one page on top of the section's current limit.
     agent_shelf_limits: HashMap<AgentSection, usize>,
+    /// Sidebar workspace-search query (issue #805 — the TS `query`
+    /// state port): filters workspace rows across machines and hides
+    /// the agent shelves while non-empty, matching `searching`.
+    sidebar_query: String,
+    /// Focus handle for the sidebar search field — the TS
+    /// `SidebarInput` focus analogue. Clicking a sidebar row releases
+    /// it back to the root handle so typing never leaks into the
+    /// query after the user moves on.
+    sidebar_search_focus: FocusHandle,
+    /// Per-machine folder collapse flags (issue #805 — the TS
+    /// `collapsedMachines` `useState` port): session-scoped like the
+    /// original, keyed by machine id.
+    sidebar_collapsed_machines: HashMap<String, bool>,
 }
 
 /// Sidebar geometry — the TS `AppShell.tsx` values (issue #749):
@@ -1028,6 +1042,9 @@ impl AppView {
                 .map(|s| (*s, agent_shelf_default_expanded(*s)))
                 .collect(),
             agent_shelf_limits: HashMap::new(),
+            sidebar_query: String::new(),
+            sidebar_search_focus: cx.focus_handle(),
+            sidebar_collapsed_machines: HashMap::new(),
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -17859,6 +17876,15 @@ impl AppView {
 /// `clampSidebarWidth` + the `AppShell.tsx` resizable bounds (issue
 /// #749): floor 13rem; ceiling leaves ≥`MAIN_CONTENT_MIN_WIDTH` for
 /// the main content and never drops below the floor itself.
+/// Sidebar search predicate — the TS `filtered` memo's match rule:
+/// case-insensitive substring on the workspace title or id.
+fn sidebar_row_matches(row: &crate::model::WorkspaceRow, query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    q.is_empty()
+        || row.title.to_lowercase().contains(&q)
+        || row.workspace_id.to_lowercase().contains(&q)
+}
+
 fn clamp_sidebar_width(width: f32, window: &Window) -> f32 {
     let viewport = f32::from(window.viewport_size().width);
     let max = (viewport - MAIN_CONTENT_MIN_WIDTH).max(SIDEBAR_MIN_WIDTH);
@@ -18343,6 +18369,14 @@ impl Render for AppView {
         // next `note_render` flushes their latencies (the Electron
         // `pendingInputs` → next-rAF analogue).
         let input_probe = self.forensics.clone();
+        // Sidebar-search blur (issue #805): the TS input releases
+        // focus on any outside press. GPUI clicks on non-focusable
+        // chrome never move window focus, so a capture-phase press
+        // listener hands focus back to the shell root; presses inside
+        // the search row re-focus it in their own click handler, so
+        // the net effect is blur-only-outside.
+        let sidebar_search_fh = self.sidebar_search_focus.clone();
+        let shell_root_fh = self.root_focus.clone();
         root = root.child(
             gpui::canvas(
                 |_, _, _| {},
@@ -18358,6 +18392,15 @@ impl Render for AppView {
                     let f = input_probe.clone();
                     window.on_mouse_event::<ScrollWheelEvent>(move |_, _, _, _| {
                         f.lock().unwrap().note_input();
+                    });
+                    let search_fh = sidebar_search_fh.clone();
+                    let root_fh = shell_root_fh.clone();
+                    window.on_mouse_event::<MouseDownEvent>(move |_, phase, window, cx| {
+                        if phase == DispatchPhase::Capture
+                            && window.focused(cx).as_ref() == Some(&search_fh)
+                        {
+                            window.focus(&root_fh);
+                        }
                     });
                 },
             )
@@ -18487,21 +18530,29 @@ impl AppView {
                 .items_center()
                 .px(px(12.0))
                 .gap(px(8.0))
+                // BrandWordmark parity (issue #612): single "hoxay"
+                // wordmark, text-sm semibold — no engine subtitle.
                 .child(
                     div()
-                        .text_size(px(15.0))
+                        .text_size(px(14.0))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child("herdr-t3"),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(p.sidebar_muted_foreground)
-                        .child("GPUI"),
+                        .child("hoxay"),
                 ),
         );
 
-        // Body — machine groups + workspace rows, scrollable.
+        // Fixed header under the brand row — the TS `fixedHeader`
+        // port (issue #805): the workspace search field plus the New
+        // workspace icon button, then the hairline separating it from
+        // the scrolled list (the issue #204 review separator).
+        let searching = !self.sidebar_query.trim().is_empty();
+        sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
+        sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
+
+        // Body — machine groups + workspace rows, scrollable. The TS
+        // `searching` split: a non-empty query renders one flat,
+        // filtered list across machines (no folder headers, no agent
+        // shelves); otherwise multi-machine mode groups rows under
+        // collapsible machine folders.
         let mut body = div()
             .id("shell.sidebar.list")
             .debug_selector(|| "shell.sidebar.list".to_string())
@@ -18511,30 +18562,48 @@ impl AppView {
             .px(px(8.0))
             .pb(px(8.0));
 
-        for group in &model.sidebar {
-            if multi_machine {
-                body = body.child(self.render_machine_header(p, group, cx));
+        if searching {
+            let mut any = false;
+            for group in &model.sidebar {
+                for row in &group.workspaces {
+                    if sidebar_row_matches(row, &self.sidebar_query) {
+                        any = true;
+                        body = body.child(self.render_workspace_row(p, row, cx));
+                    }
+                }
             }
-            for row in &group.workspaces {
-                body = body.child(self.render_workspace_row(p, row, cx));
-            }
-            if group.workspaces.is_empty() {
+            if !any {
                 body = body.child(
                     div()
                         .px(px(8.0))
-                        .py(px(4.0))
+                        .py(px(24.0))
                         .text_size(px(12.0))
                         .text_color(p.sidebar_muted_foreground)
-                        .child(if group.machine.has_snapshot {
-                            "No workspaces".to_string()
-                        } else {
-                            format!(
-                                "{} — {}",
-                                group.machine.label,
-                                status_label(Some(&group.machine.status))
-                            )
-                        }),
+                        .child("No workspaces found"),
                 );
+            }
+        } else {
+            let mut total_workspaces = 0usize;
+            for group in &model.sidebar {
+                total_workspaces += group.workspaces.len();
+                if multi_machine {
+                    let collapsed = self.sidebar_machine_collapsed(&group.machine.id);
+                    body = body.child(self.render_machine_header(p, group, collapsed, cx));
+                    if collapsed {
+                        continue;
+                    }
+                }
+                for row in &group.workspaces {
+                    body = body.child(self.render_workspace_row(p, row, cx));
+                }
+            }
+            // `!searching && totalWorkspaces === 0 && connection open
+            // && !snapshotsPending` — the empty-state CTA block.
+            if total_workspaces == 0
+                && model.connected
+                && model.pending_machines.is_empty()
+            {
+                body = body.child(self.render_sidebar_empty(p, cx));
             }
         }
 
@@ -18550,7 +18619,9 @@ impl AppView {
         // route-selected row; capped shelves disclose 4/10 initially
         // and page by 4/25 (Working 4/4 per #418, others the T3
         // settled-tail sizes; Attention is uncapped).
-        if !model.agents.is_empty() {
+        // `!searching && hasAgentEntries` — the TS gates both the
+        // inline and docked shelf regions on an empty query.
+        if !searching && !model.agents.is_empty() {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
@@ -18677,58 +18748,346 @@ impl AppView {
             })
     }
 
+    /// `collapsedMachines[id] ?? false` — absent entries are expanded,
+    /// matching the TS `useState<Record<string, boolean>>` default.
+    fn sidebar_machine_collapsed(&self, machine: &str) -> bool {
+        self.sidebar_collapsed_machines
+            .get(machine)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// Folder-header click — toggles collapse only (the TS
+    /// `onToggle`); machine selection is not a folder-header action.
+    fn toggle_sidebar_machine(&mut self, machine: String, cx: &mut Context<Self>) {
+        let entry = self
+            .sidebar_collapsed_machines
+            .entry(machine)
+            .or_insert(false);
+        *entry = !*entry;
+        cx.notify();
+    }
+
+    /// `newWorkspaceOn(machineId)` — the TS `workspace.create
+    /// {focus:true}` + default-route return, dispatched through the
+    /// same `ContextMenuAction` the palette and menus use.
+    fn sidebar_new_workspace(
+        &mut self,
+        machine: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_context_action(
+            ContextMenuAction::NewWorkspace { machine },
+            window,
+            cx,
+        );
+    }
+
+    /// Release the sidebar search focus back to the shell root — the
+    /// TS input's blur-on-outside-click analogue: once the user
+    /// interacts with a sidebar row the query field must not keep
+    /// swallowing keystrokes.
+    fn release_sidebar_search(&mut self, window: &mut Window) {
+        if self.sidebar_search_focus.is_focused(window) {
+            let fh = self.root_focus.clone();
+            window.focus(&fh);
+        }
+    }
+
+    /// Sidebar search field keys — the TS `SidebarInput` `onKeyDown`
+    /// port: printable text extends the query, Backspace pops,
+    /// Escape clears it while the field keeps focus.
+    fn handle_sidebar_search_key(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "escape" => {
+                self.sidebar_query.clear();
+            }
+            "backspace" => {
+                self.sidebar_query.pop();
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control
+                        && !ks.modifiers.platform
+                        && !ks.modifiers.alt
+                    {
+                        self.sidebar_query.push_str(c);
+                    }
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// The fixed header row under the brand band — search field
+    /// (flex-1) + New workspace icon button, the TS `fixedHeader`
+    /// composition. The field is a ui-kit `Input` for visuals; text
+    /// editing rides `handle_sidebar_search_key` on
+    /// `sidebar_search_focus` (the palette/find-bar convention).
+    fn render_sidebar_search(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let searching = !self.sidebar_query.trim().is_empty();
+        // `machines.find(online) ?? find(LOCAL_MACHINE) ?? machines[0]`
+        // — resolved by the caller through the model at click time.
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .pt(px(8.0))
+            .pb(px(8.0))
+            .track_focus(&self.sidebar_search_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_sidebar_search_key(event, window, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(
+                        Input::new("sidebar.search")
+                            .value(self.sidebar_query.clone())
+                            .placeholder("Search")
+                            .focused(self.sidebar_search_focus.is_focused(window))
+                            .render(p)
+                            .debug_selector(|| "sidebar.search".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                let fh = view.sidebar_search_focus.clone();
+                                window.focus(&fh);
+                                cx.notify();
+                            })),
+                    ),
+            );
+        let row = if searching {
+            row.child(
+                Button::new("sidebar.search.clear", "×")
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(ButtonSize::Micro)
+                    .selector("sidebar.search.clear".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.sidebar_query.clear();
+                        // TS keeps focus in the field after clearing.
+                        let fh = view.sidebar_search_focus.clone();
+                        window.focus(&fh);
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            )
+        } else {
+            row
+        };
+        // New workspace icon button — `SidebarHeaderIconButton`
+        // parity: icon-xs ghost, targets the first online machine.
+        row.child(
+            Button::new("sidebar.new-workspace", "+")
+                .variant(ButtonVariant::GhostMuted)
+                .size(ButtonSize::IconXs)
+                .selector("sidebar.new-workspace".to_string())
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.release_sidebar_search(window);
+                    if let Some(machine) = view.sidebar_new_workspace_target() {
+                        view.sidebar_new_workspace(machine, window, cx);
+                    }
+                }))
+                .render(p, false, false),
+        )
+        .into_any_element()
+    }
+
+    /// Empty-state block — the TS `!searching && totalWorkspaces ===
+    /// 0 && connection open && !snapshotsPending` branch: muted copy
+    /// plus the bordered New workspace CTA targeting `machines[0]`.
+    fn render_sidebar_empty(
+        &self,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(8.0))
+            .py(px(24.0))
+            .text_size(px(12.0))
+            .text_color(p.sidebar_muted_foreground)
+            .child("No workspaces yet")
+            .child(
+                Button::new("sidebar.empty.new-workspace", "+ New workspace")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .selector("sidebar.empty.new-workspace".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.release_sidebar_search(window);
+                        if let Some(machine) = view.sidebar_first_machine() {
+                            view.sidebar_new_workspace(machine, window, cx);
+                        }
+                    }))
+                    .render(p, false, false),
+            )
+    }
+
+    /// First machine id in sidebar order — the empty-state CTA's
+    /// `machines[0]` target.
+    fn sidebar_first_machine(&self) -> Option<String> {
+        self.model
+            .sidebar
+            .first()
+            .map(|g| g.machine.id.clone())
+    }
+
+    /// `machines.find(online) ?? find(LOCAL_MACHINE) ?? machines[0]`
+    /// — the header New workspace button's target resolution.
+    fn sidebar_new_workspace_target(&self) -> Option<String> {
+        let groups = &self.model.sidebar;
+        groups
+            .iter()
+            .find(|g| g.machine.status == "online")
+            .or_else(|| groups.iter().find(|g| g.machine.id == LOCAL_MACHINE))
+            .or_else(|| groups.first())
+            .map(|g| g.machine.id.clone())
+    }
+
+    /// Machine folder header — the `MachineFolderHeader` port
+    /// (issue #805): disclosure row (status icon + label + collapsed
+    /// count + chevron) whose click toggles collapse, a hover-revealed
+    /// "+" New-workspace affordance, and the same machine context
+    /// menu (Connect/Disconnect/New workspace here).
     fn render_machine_header(
         &self,
         p: &Palette,
         group: &crate::model::SidebarGroup,
+        collapsed: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let machine_id = group.machine.id.clone();
         let machine_id_rc = machine_id.clone();
+        let machine_id_toggle = machine_id.clone();
+        let machine_id_plus = machine_id.clone();
         let label = group.machine.label.clone();
         let status = group.machine.status.clone();
-        let tone = group.machine.tone;
-        let enabled = group.machine.enabled;
+        let count = group.workspaces.len();
+        // `offline = status !== "online" && status !== "connecting"`.
+        let offline = status != "online" && status != "connecting";
+        let group_name = SharedString::from(format!("machine.folder.{machine_id}"));
         let hover_bg = p.sidebar_row_hover;
-        div()
+        let icon_color = p.sidebar_muted_foreground;
+        let label_color = if offline {
+            p.sidebar_muted_foreground
+        } else {
+            p.sidebar_foreground
+        };
+
+        // Hover-revealed "+" — `New workspace on {machine}`; the
+        // absolute overlay keeps the row's layout stable like the TS
+        // `absolute inset-y-0 right-6` span.
+        let plus_button = Button::new(
+            SharedString::from(format!("machine.new-ws.{machine_id}")),
+            "+",
+        )
+        .variant(ButtonVariant::GhostMuted)
+        .size(ButtonSize::IconMicro)
+        .selector(SharedString::from(format!("machine.new-ws.{machine_id}")))
+        .on_click(cx.listener(move |view, _ev, window, cx| {
+            // Sibling of the disclosure row in TS — never toggles.
+            cx.stop_propagation();
+            view.release_sidebar_search(window);
+            view.sidebar_new_workspace(machine_id_plus.clone(), window, cx);
+        }))
+        .render(p, false, false)
+        .opacity(0.0)
+        .group_hover(group_name.clone(), |s| s.opacity(1.0));
+
+        let mut header = div()
             .id(SharedString::from(format!("machine.{}", group.machine.id)))
             .debug_selector({
                 let id = machine_id.clone();
                 move || format!("machine.item.{id}")
             })
+            .group(group_name.clone())
+            .relative()
             .mt(px(8.0))
             .mb(px(2.0))
+            .h(px(32.0))
             .px(px(8.0))
-            .py(px(4.0))
             .flex()
             .items_center()
-            .justify_between()
+            .gap(px(10.0))
             .rounded(px(6.0))
-            .when(enabled, |el| {
-                el.cursor_pointer().hover(move |s| s.bg(hover_bg))
-            })
-            .when(!enabled, |el| el.opacity(0.55))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .when(!group.machine.enabled, |el| el.opacity(0.55))
+            // Status glyph — MonitorIcon/WifiOffIcon parity: a
+            // monochrome block glyph, muted either way.
             .child(
                 div()
-                    .text_size(px(11.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(label.to_uppercase()),
+                    .flex_shrink_0()
+                    .text_size(px(13.0))
+                    .text_color(icon_color)
+                    .child(if offline { "⊘" } else { "▣" }),
             )
             .child(
-                Badge::new(
-                    SharedString::from(format!("machine.status.{machine_id}")),
-                    status_label(Some(&status)),
-                )
-                .variant(badge_variant(tone))
-                .size(ui_kit::primitives::BadgeSize::Sm)
-                .render(p),
-            )
-            .when(enabled, |el| {
-                el.on_click(cx.listener(move |view, _ev, _win, cx| {
-                    view.select_machine(machine_id.clone(), cx);
-                }))
-            })
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(px(14.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(label_color)
+                    .child(label),
+            );
+        // Collapsed count — visible only while collapsed, and hidden
+        // on row hover like the TS `group-hover:invisible` (the "+"
+        // affordance takes its place).
+        if collapsed {
+            header = header.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .group_hover(group_name.clone(), |s| s.opacity(0.0))
+                    .child(count.to_string()),
+            );
+        }
+        // Chevron — `collapsed || count > 0` gates it; collapsed
+        // rotates -90 in TS, expressed here as the closed glyph.
+        if collapsed || count > 0 {
+            header = header.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(if collapsed { "▸" } else { "▾" }),
+            );
+        }
+        header = header.child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(px(24.0))
+                .flex()
+                .items_center()
+                .child(plus_button),
+        );
+        header
+            .on_click(cx.listener(move |view, _ev, window, cx| {
+                view.release_sidebar_search(window);
+                view.toggle_sidebar_machine(machine_id_toggle.clone(), cx);
+            }))
             // Right-click opens the machine context menu (issue #748)
             // even on disabled rows — the menu items gate themselves.
             .on_mouse_down(
@@ -18906,6 +19265,11 @@ impl AppView {
         let drop_machine = row.machine.clone();
         let drop_ws = row.workspace_id.clone();
         let can_drop_ws = drop_ws.clone();
+        // `wsDragEnabled = !searching` — the TS disables row
+        // drag-reorder while a query filters the list, since the flat
+        // result order is not the canonical workspace order.
+        let drag_enabled = self.sidebar_query.trim().is_empty();
+        if drag_enabled {
         el = el
             .on_drag(
                 WorkspaceDrag {
@@ -18956,6 +19320,7 @@ impl AppView {
             .drag_over::<WorkspaceDrag>(move |style, _drag, _window, _cx| {
                 style.bg(hover_bg)
             });
+        }
         el
     }
 
@@ -21836,7 +22201,7 @@ impl AppView {
                     div()
                         .text_size(px(12.0))
                         .text_color(p.muted_foreground)
-                        .child("SSH endpoints and the local session herdr-t3 can attach to."),
+                        .child("SSH endpoints and the local session hoxay can attach to."),
                 )
                 .child(
                     Button::new("settings.machine.add", "Add machine")
@@ -22348,7 +22713,7 @@ impl AppView {
         group = group.child(self.settings_row(
             p,
             "setting-about-app",
-            "herdr-t3",
+            "hoxay",
             "A personal GUI client for herdr.",
             div()
                 .font_family("Menlo")
@@ -22374,7 +22739,7 @@ impl AppView {
             p,
             "setting-license",
             "License",
-            "herdr-t3 is MIT licensed; third-party notices are in THIRD_PARTY_NOTICES.md.",
+            "hoxay is MIT licensed; third-party notices are in THIRD_PARTY_NOTICES.md.",
             "MIT",
         ));
         div().flex().flex_col().gap(px(24.0)).child(group)
