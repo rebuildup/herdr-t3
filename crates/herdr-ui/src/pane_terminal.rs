@@ -536,6 +536,38 @@ pub struct PaneTerminal {
     /// previous `format!` key allocated one String per terminal per
     /// render).
     pub settings_applied: Option<AppliedSettings>,
+    /// Background state last pushed to this surface
+    /// (`background-opacity` + `background-image`, issue #807) — the
+    /// sync pass compares against it like `colors`/`settings_applied`.
+    pub bg_applied: Option<TerminalBackgroundState>,
+}
+
+/// Last background state pushed to a mounted surface — the resolved
+/// inputs, so the per-render compare allocates nothing until an
+/// actual Ghostty config change (issue #807).
+#[derive(Clone, PartialEq)]
+pub struct TerminalBackgroundState {
+    /// `background-opacity` (window background alpha), default 1.
+    pub opacity: f64,
+    /// Resolved `background-image` identity — `None` = plain
+    /// background color.
+    pub image: Option<BackgroundImageState>,
+}
+
+/// One resolved `background-image` placement — path plus the scene
+/// defaults already applied (`center`/`contain`/no-repeat/opacity 1,
+/// the TS `setBackgroundImage` call-site defaults).
+#[derive(Clone, PartialEq)]
+pub struct BackgroundImageState {
+    pub path: String,
+    /// `background-image-opacity` (relative to `background-opacity`).
+    pub opacity: f64,
+    pub position: String,
+    pub fit: String,
+    pub repeat: bool,
+    /// Natural pixel size — the decoded file's dimensions.
+    pub width: u32,
+    pub height: u32,
 }
 
 impl PaneTerminal {

@@ -51,6 +51,7 @@ use state_projections::{
     build_goto_rows, filter_goto_rows, AgentSection, GotoRow, PaneFrameEmphasis,
 };
 use terminal_render::memory_host::{MemoryHost, MemoryHostEvent};
+use terminal_render::SceneBackgroundImage;
 use terminal_surface::{HostScrollInfo, LinkRegion};
 use terminal_view::TerminalView;
 use ui_kit::{
@@ -102,6 +103,7 @@ use crate::notices::{AttentionTracker, Notice, NoticeKind, NoticeStore};
 use crate::palette::{self, AppearanceMode, PaletteAction, PaletteCommand};
 use crate::pane_terminal::{
     create_terminal_view, pane_client_id, surface_colors, AppliedSettings,
+    BackgroundImageState, TerminalBackgroundState,
     BELL_VISIBLE_MS, LinkProbe, PaneIo, PaneLink, PaneTerminal, LINK_ACTIVATE_PREFIX,
     LINK_RESOLVE_PREFIX,
 };
@@ -277,6 +279,11 @@ pub struct AppView {
     /// watcher (`onGhosttyTheme`); the bounded native equivalent
     /// re-resolves on this TTL while ghostty mode is active.
     ghostty_checked_at: Option<Instant>,
+    /// Decoded `background-image` pixels keyed by configured path —
+    /// the native `backgroundImageCache` (issue #807). `Some(None)`
+    /// caches a decode failure so a missing file is not re-read every
+    /// sync; entries never invalidate, matching the TS `Map`.
+    bg_image_pixels: HashMap<String, Option<(u32, u32, Arc<Vec<u8>>)>>,
     /// App settings (`src/lib/settings.ts` port, issue #657) —
     /// in-memory until the B7 Rust-owned schema lands
     /// (`settings-persistence@1`).
@@ -1117,6 +1124,7 @@ impl AppView {
             appearance: AppearanceMode::System,
             ghostty_palette: None,
             ghostty_checked_at: None,
+            bg_image_pixels: HashMap::new(),
             settings: AppSettings::default(),
             settings_open: false,
             settings_section: SettingsSection::General,
@@ -2600,6 +2608,9 @@ impl AppView {
         // mounted surface's last colors and pushes `set_colors` on
         // change, like the TS `onTerminalThemeChange` → `applyTheme`.
         self.sync_terminal_colors(p);
+        // `applyTheme`'s background half (issue #807):
+        // `background-opacity` + decoded `background-image`.
+        self.sync_terminal_background();
         // Settings apply (issue #657): font family/size/line-height,
         // scrollback cap and copy-on-select push live to every mounted
         // surface — the TS settings store notifies open panes the same
@@ -2637,6 +2648,103 @@ impl AppView {
             }
             if t.surface.borrow_mut().set_colors(colors.clone()).is_ok() {
                 t.colors = colors.clone();
+            }
+        }
+    }
+
+    /// The `applyTheme` background half (issue #807): push
+    /// `background-opacity` and the decoded `background-image` into
+    /// every mounted surface — the TS `setBackgroundOpacity` +
+    /// `setBackgroundImage` pair. Compared per surface through
+    /// [`PaneTerminal::bg_applied`] so unchanged state costs scalar
+    /// compares only; decode failures cache like the TS
+    /// `backgroundImageCache` and fall back to the plain background.
+    fn sync_terminal_background(&mut self) {
+        // `getTerminalBackground` is only populated while sync is
+        // active — outside ghostty mode (or while no palette resolved)
+        // the desired state is the upstream `{ opacity: 1, image: null }`.
+        let g = if self.appearance == AppearanceMode::Ghostty {
+            self.ghostty_palette.as_ref()
+        } else {
+            None
+        };
+        let bg = ghostty_theme::terminal_background(g);
+        // Resolve the configured image once per render — decode is
+        // cached per path for the app run.
+        let image = bg.image.as_ref().and_then(|img| {
+            let (width, height, rgba) = self
+                .bg_image_pixels
+                .entry(img.path.clone())
+                .or_insert_with(|| {
+                    terminal_view::decode_background_file(
+                        std::path::Path::new(&img.path),
+                        ghostty_theme::MAX_IMAGE_BYTES,
+                    )
+                    .map(|(w, h, rgba)| (w, h, Arc::new(rgba)))
+                })
+                .clone()?;
+            // The TS `setBackgroundImage` call-site defaults.
+            let opacity = img.opacity.unwrap_or(1.0);
+            let position = img
+                .position
+                .clone()
+                .unwrap_or_else(|| "center".to_string());
+            let fit = img.fit.clone().unwrap_or_else(|| "contain".to_string());
+            let repeat = img.repeat.unwrap_or(false);
+            Some((
+                BackgroundImageState {
+                    path: img.path.clone(),
+                    opacity,
+                    position: position.clone(),
+                    fit: fit.clone(),
+                    repeat,
+                    width,
+                    height,
+                },
+                SceneBackgroundImage {
+                    width: width as f64,
+                    height: height as f64,
+                    opacity,
+                    position,
+                    fit,
+                    repeat,
+                },
+                rgba,
+            ))
+        });
+        for t in self.terminals.values_mut() {
+            let desired = TerminalBackgroundState {
+                opacity: bg.opacity,
+                image: image.as_ref().map(|(s, _, _)| s.clone()),
+            };
+            if t.bg_applied.as_ref() == Some(&desired) {
+                continue;
+            }
+            // Pixels land in the resolver before the spec so the next
+            // painted frame can serve `ImageRef::Background`.
+            let images = t.surface.borrow().images();
+            let mut surface = t.surface.borrow_mut();
+            let mut ok = surface.set_background_opacity(bg.opacity).is_ok();
+            if ok {
+                match &image {
+                    Some((state, spec, rgba)) => {
+                        images
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .set_background(state.width, state.height, (**rgba).clone());
+                        ok = surface.set_background_image(Some(spec.clone())).is_ok();
+                    }
+                    None => {
+                        images
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clear_background();
+                        ok = surface.set_background_image(None).is_ok();
+                    }
+                }
+            }
+            if ok {
+                t.bg_applied = Some(desired);
             }
         }
     }
@@ -2822,6 +2930,7 @@ impl AppView {
                 outbox,
                 colors: surface_colors(p, cursor_text.as_deref()),
                 settings_applied: None,
+                bg_applied: None,
             },
         );
     }
@@ -24912,6 +25021,53 @@ impl AppView {
                 }),
             ),
         ));
+        // `setting-ghostty-background-image` — the read-only row
+        // SettingsModal renders only while a `background-image` is
+        // configured and sync resolves a palette.
+        if ghostty_selected {
+            if let Some(img) = self
+                .ghostty_palette
+                .as_ref()
+                .and_then(|g| g.background_image.as_ref())
+            {
+                let mut parts: Vec<String> =
+                    vec![img.fit.clone().unwrap_or_else(|| "contain".to_string())];
+                if let Some(pos) = &img.position {
+                    if pos != "center" {
+                        parts.push(pos.clone());
+                    }
+                }
+                if img.repeat.unwrap_or(false) {
+                    parts.push("repeat".to_string());
+                }
+                if let Some(o) = img.opacity {
+                    if o != 1.0 {
+                        parts.push(format!("opacity {o}"));
+                    }
+                }
+                if let Some(o) = self
+                    .ghostty_palette
+                    .as_ref()
+                    .and_then(|g| g.background_opacity)
+                {
+                    if o != 1.0 {
+                        parts.push(format!("background opacity {o}"));
+                    }
+                }
+                let desc = if parts.is_empty() {
+                    img.path.clone()
+                } else {
+                    format!("{} — {}", img.path, parts.join(", "))
+                };
+                term = term.child(self.settings_row(
+                    p,
+                    "setting-ghostty-background-image",
+                    "Terminal background image",
+                    &desc,
+                    div(),
+                ));
+            }
+        }
         page.child(term)
     }
 

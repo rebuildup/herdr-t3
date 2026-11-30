@@ -861,6 +861,33 @@ pub fn cursor_text(g: Option<&GhosttyPalette>) -> Option<String> {
     g.and_then(|g| g.cursor_text.clone())
 }
 
+/// `getTerminalBackground()` (issue #807) — the window-background
+/// alpha and `background-image` the host pushes to every mounted
+/// surface. `image` keeps the configured values; the TS
+/// `setBackgroundImage` call site applies the scene defaults
+/// (`center`/`contain`/no-repeat/opacity 1), mirrored at push time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GhosttyTerminalBackground {
+    /// `background-opacity`, default 1.
+    pub opacity: f64,
+    pub image: Option<GhosttyBackgroundImage>,
+}
+
+/// `getTerminalBackground` for the resolved palette — `None` input is
+/// the upstream inactive-sync result `{ opacity: 1, image: null }`.
+pub fn terminal_background(g: Option<&GhosttyPalette>) -> GhosttyTerminalBackground {
+    match g {
+        Some(g) => GhosttyTerminalBackground {
+            opacity: g.background_opacity.unwrap_or(1.0),
+            image: g.background_image.clone(),
+        },
+        None => GhosttyTerminalBackground {
+            opacity: 1.0,
+            image: None,
+        },
+    }
+}
+
 fn real_env() -> HashMap<String, String> {
     std::env::vars().collect()
 }
