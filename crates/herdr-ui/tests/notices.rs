@@ -228,7 +228,11 @@ fn notice_position_setting_moves_the_stack() {
     redraw(&mut vcx);
     click_selector(&mut vcx, "palette.action.settings");
     redraw(&mut vcx);
-    click_selector(&mut vcx, "settings.position.bottom-left");
+    // The position control is a Select (issue #862): open the popup,
+    // then pick bottom-left.
+    click_selector(&mut vcx, "settings.position.trigger");
+    redraw(&mut vcx);
+    click_selector(&mut vcx, "settings.position.item.bottom-left");
     redraw(&mut vcx);
     vcx.simulate_keystrokes("escape");
     redraw(&mut vcx);

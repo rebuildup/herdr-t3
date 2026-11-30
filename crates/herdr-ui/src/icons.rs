@@ -58,6 +58,12 @@ pub enum UiIcon {
     Search,
     CalendarClock,
     History,
+    RotateCcw,
+    Settings2,
+    Palette,
+    Wrench,
+    Terminal,
+    Check,
 }
 
 impl UiIcon {
@@ -107,6 +113,12 @@ impl UiIcon {
             UiIcon::Search => "icons/search.svg",
             UiIcon::CalendarClock => "icons/calendar-clock.svg",
             UiIcon::History => "icons/history.svg",
+            UiIcon::RotateCcw => "icons/rotate-ccw.svg",
+            UiIcon::Settings2 => "icons/settings-2.svg",
+            UiIcon::Palette => "icons/palette.svg",
+            UiIcon::Wrench => "icons/wrench.svg",
+            UiIcon::Terminal => "icons/terminal.svg",
+            UiIcon::Check => "icons/check.svg",
         }
     }
 
@@ -177,6 +189,12 @@ pub(crate) fn ui_icon_svg(path: &str) -> Option<&'static [u8]> {
         "search" => include_bytes!("../assets/icons/search.svg"),
         "calendar-clock" => include_bytes!("../assets/icons/calendar-clock.svg"),
         "history" => include_bytes!("../assets/icons/history.svg"),
+        "rotate-ccw" => include_bytes!("../assets/icons/rotate-ccw.svg"),
+        "settings-2" => include_bytes!("../assets/icons/settings-2.svg"),
+        "palette" => include_bytes!("../assets/icons/palette.svg"),
+        "wrench" => include_bytes!("../assets/icons/wrench.svg"),
+        "terminal" => include_bytes!("../assets/icons/terminal.svg"),
+        "check" => include_bytes!("../assets/icons/check.svg"),
         _ => return None,
     })
 }

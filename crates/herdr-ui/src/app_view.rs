@@ -42,7 +42,7 @@ use gpui::AnimationExt;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
     DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
-    ScrollWheelEvent,
+    ScrollWheelEvent, relative,
     SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
@@ -307,6 +307,9 @@ pub struct AppView {
     /// SidebarInput.
     settings_query: String,
     settings_search_active: bool,
+    /// Notification-position `Select` popup open flag (issue #862) —
+    /// the TS `Select` dropdown under General → Notifications.
+    settings_position_open: bool,
     /// Modal dialog state (`dialogs.rs`) — confirm-close-workspace,
     /// rename and the issue-#667 suite (machine/pane-details/
     /// pane-message/pane-copy/worktrees/git). Renders above every
@@ -1197,6 +1200,7 @@ impl AppView {
             settings_draft: String::new(),
             settings_query: String::new(),
             settings_search_active: false,
+            settings_position_open: false,
             dialog: None,
             dialog_focus: cx.focus_handle(),
             dialog_pending: HashMap::new(),
@@ -8313,6 +8317,7 @@ impl AppView {
         // (the input's value only persists via onBlur/Enter commit).
         self.settings_open = false;
         self.settings_editing = None;
+        self.settings_position_open = false;
         self.refocus_top(window);
         cx.notify();
     }
@@ -27462,6 +27467,9 @@ impl AppView {
             .px(px(2.0))
             .pb(px(6.0))
             .child(
+                crate::icons::svg_icon(crate::icons::UiIcon::Search, p.icon_muted, 14.0),
+            )
+            .child(
                 div()
                     .flex_1()
                     .min_w(px(0.0))
@@ -27521,15 +27529,18 @@ impl AppView {
                     .px(px(10.0))
                     .flex()
                     .items_center()
+                    .gap(px(8.0))
                     .rounded(px(6.0))
                     .cursor_pointer()
                     .text_size(px(13.0))
                     .when(active, |el| el.bg(p.accent))
                     .hover(move |st| st.bg(p.accent))
+                    .child(section.icon().render(p, 16.0))
                     .child(section.label())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.settings_section = sec;
                         view.settings_editing = None;
+                        view.settings_position_open = false;
                         cx.notify();
                     })),
             );
@@ -27592,38 +27603,116 @@ impl AppView {
             }
         }
 
-        // Header: section title + restore-defaults (TS `hasChanges`
-        // gate — enabled only while a setting differs from defaults).
+        // Header (`SettingsModal.tsx`): `h-12` bar with the
+        // "Settings / {section}" breadcrumb on the left and
+        // Restore-defaults + Close on the right. Restore keeps the
+        // `hasChanges` gate; Close is the XIcon icon-sm button.
         let can_restore = self
             .settings
             .differs_from_defaults(matches!(self.appearance, AppearanceMode::System));
         let mut header = div()
-            .h(px(52.0))
+            .h(px(48.0))
             .flex()
             .items_center()
             .justify_between()
-            .px(px(16.0))
+            .pl(px(20.0))
+            .pr(px(8.0))
+            .gap(px(12.0))
             .border_b_1()
             .border_color(p.border)
             .child(
                 div()
-                    .text_size(px(16.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(self.settings_section.label()),
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .min_w(px(0.0))
+                    .text_size(px(14.0))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.muted_foreground)
+                            .child("Settings"),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(p.icon_muted)
+                            .child("/"),
+                    )
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(self.settings_section.label()),
+                    ),
             );
         header = header.child(
-            Button::new("settings.restore", "Restore app defaults")
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::Sm)
-                .disabled(!can_restore)
-                .selector("settings.restore".to_string())
-                .on_click(cx.listener(|view, _ev, _win, cx| {
-                    view.settings.restore_defaults();
-                    view.set_appearance(AppearanceMode::System);
-                    view.persist_save();
-                    cx.notify();
-                }))
-                .render(p, false, false),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .flex_shrink_0()
+                .child(
+                    div()
+                        .id("settings.restore")
+                        .debug_selector(|| "settings.restore".to_string())
+                        .h(px(28.0))
+                        .px(px(8.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .rounded(px(6.0))
+                        .text_size(px(13.0))
+                        .when(!can_restore, |el| {
+                            el.text_color(p.muted_foreground)
+                        })
+                        .when(can_restore, |el| {
+                            el.cursor_pointer()
+                                .text_color(p.foreground)
+                                .hover(|s| s.bg(p.accent))
+                        })
+                        .child(crate::icons::svg_icon(
+                            crate::icons::UiIcon::RotateCcw,
+                            if can_restore {
+                                p.foreground
+                            } else {
+                                p.muted_foreground
+                            },
+                            14.0,
+                        ))
+                        .child("Restore app defaults")
+                        .when(can_restore, |el| {
+                            el.on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.settings.restore_defaults();
+                                view.set_appearance(AppearanceMode::System);
+                                view.persist_save();
+                                cx.notify();
+                            }))
+                        }),
+                )
+                .child(
+                    div()
+                        .id("settings.close")
+                        .debug_selector(|| "settings.close".to_string())
+                        .size(px(28.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child(crate::icons::svg_icon(
+                            crate::icons::UiIcon::X,
+                            p.foreground,
+                            16.0,
+                        ))
+                        .on_click(cx.listener(|view, _ev, window, cx| {
+                            view.close_settings(window, cx);
+                        })),
+                ),
         );
 
         let content = div()
@@ -27761,36 +27850,71 @@ impl AppView {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .child("Theme"),
             );
-        let mut tiles = div().flex().gap(px(8.0)).px(px(12.0));
+        // `ThemeModeTiles` (issue #862): 3-col grid of preview cards —
+        // wireframe mini-preview + label; active gets the accent wash
+        // + ring. Order upstream is system/light/dark.
+        let mut tiles = div()
+            .flex()
+            .gap(px(12.0))
+            .px(px(12.0));
         for mode in [
-            AppearanceMode::Dark,
-            AppearanceMode::Light,
             AppearanceMode::System,
+            AppearanceMode::Light,
+            AppearanceMode::Dark,
         ] {
             let active = self.appearance == mode;
             let m = mode;
             tiles = tiles.child(
-                Button::new(
-                    SharedString::from(format!("settings.theme.{}", mode.label().to_lowercase())),
-                    mode.label(),
-                )
-                .variant(if active {
-                    ButtonVariant::Secondary
-                } else {
-                    ButtonVariant::Outline
-                })
-                .size(ButtonSize::Sm)
-                .pressed(active)
-                .selector(SharedString::from(format!(
-                    "settings.theme.{}",
-                    mode.label().to_lowercase()
-                )))
-                .on_click(cx.listener(move |view, _ev, _win, cx| {
-                    view.set_appearance(m);
-                    view.persist_save();
-                    cx.notify();
-                }))
-                .render(p, false, false),
+                div()
+                    .id(SharedString::from(format!(
+                        "settings.theme.{}",
+                        mode.label().to_lowercase()
+                    )))
+                    .debug_selector({
+                        let label = mode.label().to_lowercase();
+                        move || format!("settings.theme.{label}")
+                    })
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .p(px(8.0))
+                    .rounded(px(12.0))
+                    .cursor_pointer()
+                    .when(active, |el| {
+                        // `bg-accent/30 ring-2 ring-ring` upstream.
+                        el.bg(gpui::Hsla {
+                            a: 0.3,
+                            ..p.accent
+                        })
+                        .border_2()
+                        .border_color(p.ring)
+                    })
+                    .when(!active, |el| {
+                        el.border_1().border_color(p.border)
+                    })
+                    .hover(move |s| s.bg(p.accent))
+                    .child(theme_wireframe(mode))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(if active {
+                                p.foreground
+                            } else {
+                                p.muted_foreground
+                            })
+                            .child(mode.label()),
+                    )
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.set_appearance(m);
+                        view.persist_save();
+                        cx.notify();
+                    })),
             );
         }
         theme = theme.child(tiles);
@@ -28614,41 +28738,122 @@ impl AppView {
             )
     }
 
-    /// Six-option picker for `NotificationPosition` — the TS `Select`
-    /// rendered as a wrapped option row (same value vocabulary).
+    /// `Select` for `NotificationPosition` (issue #862) — the TS
+    /// `SelectTrigger` (`w-36`, border-input, ChevronDown) opening a
+    /// `SelectContent` popup with a Check indicator on the current
+    /// value. The popup anchors under the trigger inside the row's
+    /// `relative` wrapper; outside presses close via
+    /// `on_mouse_down_out`.
     fn settings_position_picker(&self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut row = div()
+        let current = self.settings.notifications.position;
+        let open = self.settings_position_open;
+        let mut wrap = div()
             .id("settings.notification-position")
             .debug_selector(|| "settings.notification-position".to_string())
-            .w(px(220.0))
-            .flex()
-            .flex_wrap()
-            .gap(px(4.0))
-            .justify_end();
-        for pos in NotificationPosition::ALL {
-            let active = self.settings.notifications.position == pos;
-            let pid = format!("settings.position.{}", pos.as_str());
-            row = row.child(
-                Button::new(SharedString::from(pid.clone()), pos.label())
-                    .variant(if active {
-                        ButtonVariant::Secondary
-                    } else {
-                        ButtonVariant::GhostMuted
-                    })
-                    .size(ButtonSize::Xs)
-                    .pressed(active)
-                    .selector(pid)
+            .relative()
+            .w(px(144.0))
+            .flex_shrink_0();
+        wrap = wrap.child(
+            div()
+                .id("settings.position.trigger")
+                .debug_selector(|| "settings.position.trigger".to_string())
+                .h(px(28.0))
+                .w_full()
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(6.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.input)
+                .bg(p.background)
+                .text_size(px(12.0))
+                .text_color(p.foreground)
+                .cursor_pointer()
+                .hover(|s| s.bg(p.accent))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .child(current.label()),
+                )
+                .child(crate::icons::svg_icon(
+                    crate::icons::UiIcon::ChevronDown,
+                    p.icon_muted,
+                    14.0,
+                ))
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.settings_position_open = !view.settings_position_open;
+                    cx.notify();
+                })),
+        );
+        if open {
+            let mut menu = MenuSurface::new("settings.position.menu")
+                .render(p)
+                .absolute()
+                .top(px(32.0))
+                .right(px(0.0))
+                .min_w(px(128.0))
+                .occlude()
+                .on_mouse_down_out(cx.listener(|view, _ev, _win, cx| {
+                    view.settings_position_open = false;
+                    cx.notify();
+                }));
+            for pos in NotificationPosition::ALL {
+                let active = current == pos;
+                let pid = format!("settings.position.{}", pos.as_str());
+                let mut item = div()
+                    .id(SharedString::from(pid.clone()))
+                    .debug_selector(move || pid.clone())
+                    .mx(px(4.0))
+                    .h(px(30.0))
+                    .px(px(8.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .text_color(p.foreground)
+                    .when(active, |el| el.bg(p.accent))
+                    .hover(|s| s.bg(p.accent))
+                    // `SelectItemIndicator` reserves the check slot on
+                    // every row; only the current value shows the glyph.
+                    .child(
+                        div()
+                            .w(px(14.0))
+                            .flex_shrink_0()
+                            .flex()
+                            .justify_center()
+                            .when(active, |el| {
+                                el.child(crate::icons::svg_icon(
+                                    crate::icons::UiIcon::Check,
+                                    p.icon_muted,
+                                    14.0,
+                                ))
+                            }),
+                    )
+                    .child(pos.label())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         let mut n = view.settings.notifications.clone();
                         n.position = pos;
                         view.settings.set_notifications(n);
+                        view.settings_position_open = false;
                         view.persist_save();
                         cx.notify();
-                    }))
-                    .render(p, false, false),
-            );
+                    }));
+                item = item.debug_selector({
+                    let pid = format!("settings.position.item.{}", pos.as_str());
+                    move || pid.clone()
+                });
+                menu = menu.child(item);
+            }
+            wrap = wrap.child(menu);
         }
-        row
+        wrap
     }
 
     /* ------------------------- modal dialogs (#657) --------------------- */
@@ -50287,5 +50492,250 @@ fn pane_state_text(pane: &CanvasPane) -> String {
     match &pane.terminal_state {
         PaneTerminalState::AttachPending => "terminal attach pending (#620)".to_string(),
         PaneTerminalState::NoTerminal => "no terminal for this pane".to_string(),
+    }
+}
+
+/* -------------------- theme mode wireframes (#862) -------------------- */
+
+/// `PREVIEW_COLORS` from `src/components/ThemeModeTiles.tsx` — hoxay's
+/// own light/dark token approximations, not a live theme render.
+#[derive(Clone, Copy)]
+struct WireColors {
+    canvas: gpui::Hsla,
+    sidebar: gpui::Hsla,
+    surface: gpui::Hsla,
+    accent_surface: gpui::Hsla,
+    message_surface: gpui::Hsla,
+    message_action: gpui::Hsla,
+}
+
+fn wire_colors(mode: AppearanceMode) -> WireColors {
+    let c = match mode {
+        AppearanceMode::Dark => WireColors {
+            canvas: gpui::rgb(0x000000).into(),
+            sidebar: gpui::rgb(0x0d0d0d).into(),
+            surface: gpui::rgb(0x171717).into(),
+            accent_surface: gpui::rgba(0xffffff06).into(),
+            message_surface: gpui::rgb(0x1c1c1c).into(),
+            message_action: gpui::rgb(0x5b8cff).into(),
+        },
+        _ => WireColors {
+            canvas: gpui::rgb(0xfafafa).into(),
+            sidebar: gpui::rgb(0xf4f4f5).into(),
+            surface: gpui::rgb(0xffffff).into(),
+            accent_surface: gpui::rgb(0xf4f4f5).into(),
+            message_surface: gpui::rgb(0xf4f4f5).into(),
+            message_action: gpui::rgb(0x3b5bdb).into(),
+        },
+    };
+    c
+}
+
+fn wire_line() -> gpui::Hsla {
+    gpui::rgba(0x7f7f7f40).into()
+}
+
+/// `WireframePane` — the mini window wireframe inside a theme tile:
+/// canvas + sidebar rail + message blocks + composer + right panel,
+/// all percentage-positioned like the TS absolute spans.
+fn wireframe_pane(c: WireColors) -> Div {
+    let line = wire_line();
+    let mut pane = div()
+        .size_full()
+        .relative()
+        .child(div().absolute().inset_0().bg(c.canvas));
+    // Sidebar rail (inset -1px right border approximated by a 1px line).
+    pane = pane.child(
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
+            .w(relative(0.22))
+            .bg(c.sidebar)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(px(1.0))
+                    .bg(line),
+            ),
+    );
+    // Sidebar rows.
+    let row = |top: f32, h: f32, color: gpui::Hsla, rounded: bool| {
+        let mut el = div()
+            .absolute()
+            .left(relative(0.03))
+            .top(relative(top))
+            .w(relative(0.16))
+            .h(relative(h))
+            .bg(color);
+        el = if rounded {
+            el.rounded_md()
+        } else {
+            el.rounded_sm()
+        };
+        el
+    };
+    pane = pane.child(row(0.08, 0.08, c.surface, true).border_1().border_color(line));
+    pane = pane.child(row(0.22, 0.07, c.accent_surface, true));
+    pane = pane.child(
+        row(0.32, 0.07, with_opacity(c.message_surface, 0.7), true),
+    );
+    pane = pane.child(
+        row(0.42, 0.07, with_opacity(c.message_surface, 0.5), true),
+    );
+    // Message bubble.
+    pane = pane.child(
+        div()
+            .absolute()
+            .right(relative(0.28))
+            .top(relative(0.11))
+            .w(relative(0.24))
+            .h(relative(0.09))
+            .rounded_lg()
+            .bg(c.message_surface),
+    );
+    // Two text lines.
+    pane = pane.child(
+        div()
+            .absolute()
+            .left(relative(0.27))
+            .top(relative(0.28))
+            .w(relative(0.34))
+            .h(relative(0.05))
+            .rounded_sm()
+            .bg(line),
+    );
+    pane = pane.child(
+        div()
+            .absolute()
+            .left(relative(0.27))
+            .top(relative(0.38))
+            .w(relative(0.26))
+            .h(relative(0.05))
+            .rounded_sm()
+            .bg(line),
+    );
+    // Composer bar.
+    pane = pane.child(
+        div()
+            .absolute()
+            .bottom(relative(0.08))
+            .left(relative(0.26))
+            .right(relative(0.06))
+            .h(relative(0.15))
+            .rounded_md()
+            .border_1()
+            .border_color(line)
+            .bg(c.surface)
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(px(4.0))
+            .child(
+                div()
+                    .h(relative(0.26))
+                    .w(relative(0.34))
+                    .rounded_full()
+                    .bg(with_opacity(line, 0.7)),
+            )
+            .child(
+                div()
+                    .size(px(12.0))
+                    .rounded_full()
+                    .bg(c.message_action),
+            ),
+    );
+    // Right panel card with three status rows.
+    let mut card = div()
+        .absolute()
+        .right(relative(0.05))
+        .top(relative(0.08))
+        .w(relative(0.20))
+        .h(relative(0.46))
+        .rounded_lg()
+        .border_1()
+        .border_color(line)
+        .bg(c.surface);
+    for (i, dot) in [
+        gpui::rgb(0x34d399),
+        gpui::rgb(0x5b8cff),
+        gpui::rgb(0xfbbf24),
+    ]
+    .iter()
+    .enumerate()
+    {
+        card = card.child(
+            div()
+                .absolute()
+                .left(relative(0.11))
+                .right(relative(0.11))
+                .top(relative(0.10 + i as f32 * 0.30))
+                .h(relative(0.20))
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .size(px(4.0))
+                        .rounded_full()
+                        .bg(with_opacity((*dot).into(), 0.55)),
+                )
+                .child(
+                    div()
+                        .h(relative(0.30))
+                        .w(relative(0.52))
+                        .rounded_sm()
+                        .bg(line),
+                ),
+        );
+    }
+    pane.child(card)
+}
+
+fn with_opacity(c: gpui::Hsla, a: f32) -> gpui::Hsla {
+    gpui::Hsla { a, ..c }
+}
+
+/// `ModeWireframe` — the 140px preview: system splits light/dark
+/// halves with a 1px clip gap; light/dark are a single pane.
+fn theme_wireframe(mode: AppearanceMode) -> Div {
+    let frame = div()
+        .h(px(140.0))
+        .w_full()
+        .relative()
+        .rounded_lg()
+        .border_1()
+        .border_color(wire_line())
+        .overflow_hidden();
+    match mode {
+        AppearanceMode::System => {
+            // clip-path halves → two absolutely-positioned panes.
+            let light = wire_colors(AppearanceMode::Light);
+            let dark = wire_colors(AppearanceMode::Dark);
+            frame
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left_0()
+                        .w(relative(0.5))
+                        .child(wireframe_pane(light)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_0()
+                        .w(relative(0.5))
+                        .child(wireframe_pane(dark)),
+                )
+        }
+        _ => frame.child(wireframe_pane(wire_colors(mode))),
     }
 }
