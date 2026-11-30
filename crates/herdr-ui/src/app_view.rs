@@ -517,6 +517,11 @@ pub struct AppView {
     /// observer, and `poll_bridge` has no `Window`).
     hovered_notice: Option<u64>,
     window_active_probe: Rc<Cell<bool>>,
+    /// Last window-activity verdict pushed to the session hub (issue
+    /// #808 — the #600 operator gate). `true` at mount like the TS
+    /// `useState(true)`; render diffs `window.is_window_active()`
+    /// against it and fans transitions out to every session.
+    window_activity_gate: bool,
 }
 
 /// Sidebar geometry — the TS `AppShell.tsx` values (issue #749):
@@ -1151,6 +1156,7 @@ impl AppView {
             sidebar_collapsed_machines: HashMap::new(),
             hovered_notice: None,
             window_active_probe: Rc::new(Cell::new(true)),
+            window_activity_gate: true,
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -19585,6 +19591,20 @@ impl Render for AppView {
         self.forensics.lock().unwrap().note_render();
         self.ensure_appearance_observer(window, cx);
         self.ensure_root_focus(window);
+        // Window-activity operator gate (issue #808 — the #600 port):
+        // a blurred/inactive window releases every session's operator
+        // role; regaining focus only re-arms `operator_intent`, it
+        // never restores a role silently. GPUI exposes OS focus only —
+        // `is_window_active` — so the TS `visibilityState === "hidden"`
+        // (occlusion) leg has no native signal and is documented as a
+        // platform gap.
+        let window_active = window.is_window_active();
+        if window_active != self.window_activity_gate {
+            self.window_activity_gate = window_active;
+            if let DataSource::Live(bridge) = &self.data {
+                bridge.hub().set_window_active(window_active);
+            }
+        }
         let p = palette_for(window.appearance(), self.appearance);
         // Mount/detach/subscribe pane terminals against the current
         // canvas before any element borrows `self.terminals`.
