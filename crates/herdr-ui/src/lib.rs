@@ -51,6 +51,7 @@ pub mod perf_report;
 pub mod persist;
 pub mod plugins;
 pub mod report_copy;
+pub mod secrets;
 pub mod settings;
 pub mod shortcuts;
 pub mod startup;
