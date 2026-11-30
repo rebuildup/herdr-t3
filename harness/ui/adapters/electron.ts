@@ -205,6 +205,21 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
     return { ok: true };
   }
 
+  /** Right-click the first visible match — opens context menus through
+   *  the real CDP input path (issue #810). */
+  async function rightClickSelector(selector: string): Promise<{ ok: boolean; error?: string }> {
+    const rect = await evaluate<{ x: number; y: number; w: number; h: number } | null>(
+      `(() => { const els=[...document.querySelectorAll(${JSON.stringify(selector)})]; for (const el of els) { el.scrollIntoView({block:"center",inline:"center"}); const r=el.getBoundingClientRect(); const cs=getComputedStyle(el); if (r.width>0 && r.height>0 && cs.visibility!=="hidden" && cs.display!=="none") return {x:r.x,y:r.y,w:r.width,h:r.height}; } return null; })()`,
+    );
+    if (!rect) return { ok: false, error: `element not found/visible: ${selector}` };
+    const x = rect.x + rect.w / 2;
+    const y = rect.y + rect.h / 2;
+    for (const type of ["mousePressed", "mouseReleased"] as const) {
+      await send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+    }
+    return { ok: true };
+  }
+
   /** Click the first visible element matching `selector` whose text
    *  content includes `text` — for menu items that carry no data-*
    *  hook (issue #810 right-panel surfaces). */
@@ -418,6 +433,17 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
               if (!surface) return { ok: false, error: "panel.tab requires params.surface" };
               return clickSelector(`[data-panel-tab="${surface.replace(/"/g, '\\"')}"]`);
             }
+            if (target === "contextmenu.item") {
+              // Context-menu item activation (issue #810): items carry no
+              // data-* hook, so match on the rendered label like
+              // panel.surface does for the pane-actions menu.
+              const label = String(params["label"] ?? "");
+              if (!label) return { ok: false, error: "contextmenu.item requires params.label" };
+              const r = await clickByText(`[role="menuitem"]`, label);
+              if (!r.ok) return r;
+              await sleep(200);
+              return { ok: true };
+            }
             if (target === "nav.goto") {
               // Real key path: ⌘K/Ctrl+K opens the command palette, type
               // the action query, then click the palette's Go to item —
@@ -482,8 +508,47 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             await sleep(120);
             return { ok: true };
           }
+          case "contextmenu": {
+            // Right-click gesture for context-menu coverage (issue #810).
+            // The trigger is the element the product wraps in
+            // ContextMenuTrigger — the contextmenu event bubbles up to it.
+            const id = String(params["id"] ?? "");
+            if (target === "workspace.item") {
+              if (!id) return { ok: false, error: "contextmenu workspace.item requires params.id" };
+              const r = await rightClickSelector(`[data-sidebar-workspace="${id.replace(/"/g, '\\"')}"]`);
+              if (!r.ok) return r;
+              await sleep(250);
+              return { ok: true };
+            }
+            if (target === "terminal.pane") {
+              if (!id) return { ok: false, error: "contextmenu terminal.pane requires params.id" };
+              // params.id is the canonical pane key (`${machine}\n${paneId}`)
+              // — the same shape [data-ui-terminal] carries and enumerate(
+              // "pane") resolves. A getAttribute lookup (not a selector)
+              // because the key contains a literal newline. Right-clicking
+              // the terminal surface bubbles contextmenu up to the pane's
+              // ContextMenuTrigger.
+              const rect = await evaluate<{ x: number; y: number; w: number; h: number } | null>(
+                `(() => { const el=[...document.querySelectorAll('[data-ui-terminal]')].find(e=>e.getAttribute('data-ui-terminal')===${JSON.stringify(id)}); if(!el) return null; el.scrollIntoView({block:"center",inline:"center"}); const r=el.getBoundingClientRect(); const cs=getComputedStyle(el); if (r.width<=0||r.height<=0||cs.visibility==="hidden"||cs.display==="none") return null; return {x:r.x,y:r.y,w:r.width,h:r.height}; })()`,
+              );
+              if (!rect) return { ok: false, error: `no visible terminal for pane ${id}` };
+              const x = rect.x + rect.w / 2;
+              const y = rect.y + rect.h / 2;
+              for (const type of ["mousePressed", "mouseReleased"] as const) {
+                await send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+              }
+              await sleep(250);
+              return { ok: true };
+            }
+            return { ok: false, error: `contextmenu not supported for target ${target}` };
+          }
           case "dismiss": {
             if (target === "goto.dialog") {
+              await pressKey("Escape", "Escape", 0, 27, 53);
+              await sleep(150);
+              return { ok: true };
+            }
+            if (target === "contextmenu") {
               await pressKey("Escape", "Escape", 0, 27, 53);
               await sleep(150);
               return { ok: true };
@@ -612,6 +677,10 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: true, value: state["right_panel_active"] ?? null };
           case "state.right_panel_count":
             return { ok: true, value: Array.isArray(state["right_panel_surfaces"]) ? (state["right_panel_surfaces"] as unknown[]).length : null };
+          case "state.context_menu_open":
+            return { ok: true, value: state["context_menu_open"] ?? null };
+          case "state.context_menu_items":
+            return { ok: true, value: state["context_menu_items"] ?? null };
           case "terminal.cursor_visible":
           case "dialog.open":
           case "element.visible":
