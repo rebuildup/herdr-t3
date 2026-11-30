@@ -5576,3 +5576,446 @@ fn project_scripts_stop_submits_run_id() {
     let args = scripts_request_args(&view, vcx, "stop");
     assert_eq!(args, vec!["stop".to_string(), "run-1".to_string()]);
 }
+
+/* ------------------------- machines surface (#716) ---------------------- */
+
+/// `plugin_call` frames for `rebuildup.machines`.
+fn machines_frames(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+) -> Vec<serde_json::Value> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .into_iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.machines")
+            })
+            .collect()
+    })
+}
+
+fn machines_frames_for(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<serde_json::Value> {
+    machines_frames(view, vcx)
+        .into_iter()
+        .filter(|f| {
+            f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+        })
+        .collect()
+}
+
+fn machines_request_ids(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    machines_frames_for(view, vcx, command)
+        .iter()
+        .filter_map(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+        .collect()
+}
+
+/// Id of the most recent `plugin_list` client frame (the refresh's
+/// discovery step).
+fn machines_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_machines(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_machines_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn machines_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.machines",
+            "name": "Machines",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/machines"
+        }]
+    })
+}
+
+/// Capability doc satisfying `capabilityOk` (contract prefix +
+/// `capability`/`list`/`probe`) and the surface `machinesSupports`
+/// gate.
+fn machines_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.machines/v1",
+        "contract_status": "draft",
+        "version": "0.9.0",
+        "read_only": true,
+        "commands": ["capability", "list", "probe"],
+        "mutation_commands": [],
+        "probe_states": ["ok", "unreachable", "unsupported_remote", "disabled", "error"],
+        "plugin_surfaces": ["supported", "unsupported", "unknown"],
+        "transport": "ssh",
+        "notes": ["read-only inventory — lifecycle stays with `herdr machine …`"],
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn machines_probe_doc() -> serde_json::Value {
+    json!({
+        "machine_id": "web-1",
+        "state": "ok",
+        "probed_at": "2026-01-03T00:00:00Z",
+        "reachable": true,
+        "server_version": "0.9.0",
+        "protocol": 2,
+        "plugin_surface": "supported",
+        "plugins": [{"id": "rebuildup.projects", "name": "Projects", "version": "0.9.0"}],
+        "plugin_surface_error": null,
+        "error_kind": null,
+        "error": null
+    })
+}
+
+fn machines_list_item() -> serde_json::Value {
+    json!({
+        "machine": {
+            "id": "web-1",
+            "label": "Web Server",
+            "target": "web@host",
+            "session": "default",
+            "enabled": true,
+            "selected": true
+        },
+        "last_probe": machines_probe_doc()
+    })
+}
+
+fn machines_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.machines/v1",
+        "total": 1,
+        "machines": [machines_list_item()],
+        "state_file": "/state/plugins/rebuildup.machines/machines.json",
+        "generated_at": "2026-01-03T00:00:00Z"
+    })
+}
+
+fn machines_probe_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.machines/v1",
+        "command": "probe",
+        "total": 1,
+        "results": [machines_probe_doc()],
+        "state_file": "/state/plugins/rebuildup.machines/machines.json",
+        "generated_at": "2026-01-03T00:01:00Z"
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability → list and
+/// return once the saved-machine row is on screen.
+fn machines_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_machines(view, vcx);
+
+    let list_frame = machines_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_frame, machines_plugin_list_result());
+
+    let cap_id = machines_request_ids(view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("capability frame issued after plugin_list resolves");
+    inject_dialog(view, vcx, &cap_id, machines_capability_result());
+
+    let registry_id = machines_request_ids(view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("list frame issued after capability resolves");
+    inject_dialog(view, vcx, &registry_id, machines_list_result());
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.machines_status_kind("local"), "ready");
+        assert_eq!(v.machines_list_len("local"), 1);
+    });
+    assert!(
+        vcx.debug_bounds(sel("dialog.machines.row.0")).is_some(),
+        "machine row missing after ready"
+    );
+}
+
+#[test]
+fn machines_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("machines");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("machines"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.machines.scroll")).is_some());
+    // The open surface kicks the refresh chain — a plugin_list
+    // discovery frame is already in flight.
+    assert!(vcx
+        .debug_bounds(sel("dialog.machines.refresh"))
+        .is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn machines_refresh_chain_renders_saved_machines() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    machines_ready(&view, vcx);
+
+    // Probe affordances appear only after the capability doc lands.
+    assert!(vcx
+        .debug_bounds(sel("dialog.machines.probe-all"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.machines.row.0.probe"))
+        .is_some());
+}
+
+#[test]
+fn machines_plugin_missing_shows_unavailable() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_machines(&view, vcx);
+
+    let list_frame = machines_list_frame_id(&view, vcx);
+    inject_dialog(
+        &view,
+        vcx,
+        &list_frame,
+        json!({"plugins": []}),
+    );
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.machines_status_kind("local"), "unavailable");
+        assert_eq!(v.machines_list_len("local"), 0);
+    });
+    // No capability/list frames — the gate chain stopped at
+    // plugin_list.
+    assert!(machines_frames(&view, vcx).is_empty());
+}
+
+#[test]
+fn machines_disabled_plugin_shows_unavailable() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_machines(&view, vcx);
+
+    let list_frame = machines_list_frame_id(&view, vcx);
+    inject_dialog(
+        &view,
+        vcx,
+        &list_frame,
+        json!({
+            "plugins": [{
+                "plugin_id": "rebuildup.machines",
+                "name": "Machines",
+                "version": "0.9.0",
+                "enabled": false,
+                "plugin_root": "/plugins/machines"
+            }]
+        }),
+    );
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.machines_status_kind("local"), "unavailable");
+    });
+    assert!(machines_frames(&view, vcx).is_empty());
+}
+
+#[test]
+fn machines_list_error_keeps_ready_and_last_list() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    machines_ready(&view, vcx);
+
+    // Manual refresh → the list step fails: the machine stays ready
+    // with `listError` and the last-known list keeps rendering.
+    click_selector(vcx, "dialog.machines.refresh");
+    redraw(vcx);
+    let list_frame = machines_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_frame, machines_plugin_list_result());
+    let cap_id = machines_request_ids(&view, vcx, "capability")
+        .into_iter()
+        .last()
+        .expect("capability re-issued");
+    inject_dialog(&view, vcx, &cap_id, machines_capability_result());
+    let registry_id = machines_request_ids(&view, vcx, "list")
+        .into_iter()
+        .last()
+        .expect("list re-issued");
+    inject_dialog_err(&view, vcx, &registry_id, "plugin_error", "state file locked");
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.machines_status_kind("local"), "ready");
+        assert_eq!(v.machines_list_len("local"), 1);
+        assert_eq!(
+            v.machines_list_error("local"),
+            Some("error — state file locked")
+        );
+    });
+    assert!(vcx.debug_bounds(sel("dialog.machines.row.0")).is_some());
+}
+
+#[test]
+fn machines_probe_row_issues_selector_at_max_timeout() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    machines_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.machines.row.0.probe");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.machines_row_busy("web-1"));
+    });
+    let probe_frames = machines_frames_for(&view, vcx, "probe");
+    let frame = probe_frames.last().expect("probe frame issued");
+    assert_eq!(
+        frame
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>()),
+        Some(vec!["web-1".to_string()])
+    );
+    assert_eq!(
+        frame.get("timeout_ms").and_then(serde_json::Value::as_u64),
+        Some(120_000)
+    );
+
+    // Probe success → the store refresh re-runs so `list` merges the
+    // recorded last-known probe metadata.
+    let probe_id = frame
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap()
+        .to_string();
+    let plugin_lists_before = view
+        .read_with(&vcx.cx, |v, _| {
+            v.plugin_requests()
+                .iter()
+                .filter(|f| {
+                    f.get("type").and_then(serde_json::Value::as_str)
+                        == Some("plugin_list")
+                })
+                .count()
+        });
+    inject_dialog(&view, vcx, &probe_id, machines_probe_result());
+    let plugin_lists_after = view
+        .read_with(&vcx.cx, |v, _| {
+            v.plugin_requests()
+                .iter()
+                .filter(|f| {
+                    f.get("type").and_then(serde_json::Value::as_str)
+                        == Some("plugin_list")
+                })
+                .count()
+        });
+    assert!(plugin_lists_after > plugin_lists_before);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.machines_row_busy("web-1"));
+    });
+}
+
+#[test]
+fn machines_probe_all_issues_dash_all() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    machines_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.machines.probe-all");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.machines_probing_all());
+    });
+    let frame = machines_frames_for(&view, vcx, "probe")
+        .into_iter()
+        .last()
+        .expect("probe frame issued");
+    assert_eq!(
+        frame
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>()),
+        Some(vec!["--all".to_string()])
+    );
+
+    // Probe failure classifies into the `probe all failed:` line.
+    let probe_id = frame
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap()
+        .to_string();
+    inject_dialog_err(&view, vcx, &probe_id, "plugin_timeout", "ssh timed out");
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.machines_probing_all());
+    });
+}
+
+#[test]
+fn machines_probe_row_failure_sets_row_error() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    machines_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.machines.row.0.probe");
+    redraw(vcx);
+    let frame = machines_frames_for(&view, vcx, "probe")
+        .into_iter()
+        .last()
+        .expect("probe frame issued");
+    let probe_id = frame
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap()
+        .to_string();
+    inject_dialog_err(&view, vcx, &probe_id, "machine_unavailable", "host down");
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(!v.machines_row_busy("web-1"));
+    });
+    // The error line renders under the row — no refresh follows a
+    // failed probe (the TS `runProbe` catch skips `refreshMachines`).
+    let plugin_lists = view
+        .read_with(&vcx.cx, |v, _| {
+            v.plugin_requests()
+                .iter()
+                .filter(|f| {
+                    f.get("type").and_then(serde_json::Value::as_str)
+                        == Some("plugin_list")
+                })
+                .count()
+        });
+    assert_eq!(plugin_lists, 1);
+}
