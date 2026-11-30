@@ -273,6 +273,14 @@ export function localPluginHost(
 
 const DISCOVERY_TTL_MS = 30_000;
 const CAPABILITY_TTL_MS = 60_000;
+/**
+ * TTL for cached contract-read documents (issue #424). Bounds staleness
+ * for changes made outside this process (other clients, the plugin's own
+ * triggers); mutations executed through this service purge the plugin's
+ * entries immediately, so the TTL only covers out-of-band change. Kept
+ * in step with `READ_CACHE_TTL` in `crates/herdr-bridge/src/plugins.rs`.
+ */
+const READ_CACHE_TTL_MS = 5_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 /**
@@ -424,6 +432,19 @@ interface CapabilityCacheEntry {
    * way the next call must re-probe rather than replay a poisoned TTL
    * window.
    */
+  doc: Record<string, unknown>;
+}
+
+interface ReadCacheEntry {
+  at: number;
+  /**
+   * The machine's read generation when the producing call started.
+   * `invalidate` bumps the generation, so a document written by an
+   * operation that began before the invalidate is never served
+   * afterwards (issue #424).
+   */
+  gen: number;
+  /** The plugin's own JSON document, verbatim (issue #424). */
   doc: Record<string, unknown>;
 }
 
@@ -671,6 +692,15 @@ export class PluginService {
   private readonly capabilities = new Map<string, CapabilityCacheEntry>();
   /** In-flight operations keyed for single-flight coalescing (issue #424). */
   private readonly inflight = new Map<string, Promise<unknown>>();
+  /**
+   * Cached read-command documents keyed
+   * `read␀machine␀plugin_root␀command␀args` (issue #424). Only
+   * contract-declared reads (`mutation_commands` present, command not
+   * listed) with no stdin payload are stored; failures never are.
+   */
+  private readonly readCache = new Map<string, ReadCacheEntry>();
+  /** Per-machine read-cache generation, bumped by `invalidate` (#424). */
+  private readonly readGens = new Map<string, number>();
   /** Per-machine exec slots enforcing the concurrency bound (issue #538). */
   private readonly execSlots = new Map<string, ExecSlot>();
   private readonly maxConcurrentExecs: number;
@@ -784,6 +814,12 @@ export class PluginService {
     for (const key of [...this.capabilities.keys()]) {
       if (key.startsWith(`${machine}\u0000`)) this.capabilities.delete(key);
     }
+    for (const key of [...this.readCache.keys()]) {
+      if (key.startsWith(`read\u0000${machine}\u0000`)) this.readCache.delete(key);
+    }
+    // Bump the read generation: operations already in flight keep their
+    // old tag, so their late writes stay invisible (#424).
+    this.readGens.set(machine, this.readGen(machine) + 1);
     // Stop new callers from joining pre-invalidate in-flight work; the
     // running operation itself is left to settle. Covers every coalesced
     // key family for the machine: `list`, `cap` and `exec` (issue #538 —
@@ -885,7 +921,15 @@ export class PluginService {
     return this.callInner(machine, request);
   }
 
+  private readGen(machine: string): number {
+    return this.readGens.get(machine) ?? 0;
+  }
+
   private async callInner(machine: string, request: PluginCallRequest): Promise<PluginCallResult> {
+    // Read-cache generation captured at call start: an `invalidate`
+    // mid-call bumps it, so this call's late cache write is tagged
+    // stale and never served to post-invalidate callers.
+    const readGen = this.readGen(machine);
     const { plugins } = await this.listPlugins(machine);
     const entry = plugins.find((p) => p.plugin_id === request.plugin);
     if (!entry) {
@@ -950,16 +994,43 @@ export class PluginService {
     // A stdin payload is per-call input, so it never joins a shared
     // execution either.
     const mayCoalesce = request.stdin === undefined && contractRead;
+    // Read-command result cache (issue #424): within the TTL an
+    // identical contract-read is served without a spawn. Only
+    // coalescible reads qualify — declared mutations, stdin payloads
+    // and plugins that omit `mutation_commands` always exec, and
+    // failures are never stored.
+    const readKey = mayCoalesce
+      ? `read\u0000${machine}\u0000${entry.plugin_root}\u0000${request.command}\u0000${JSON.stringify(request.args ?? [])}`
+      : null;
+    if (readKey !== null) {
+      const hit = this.readCache.get(readKey);
+      if (hit && hit.gen === this.readGen(machine) && Date.now() - hit.at < READ_CACHE_TTL_MS) {
+        return hit.doc as PluginCallResult;
+      }
+    }
     const outcome = mayCoalesce
       ? await this.coalesce(
           `exec\u0000${machine}\u0000${entry.plugin_root}\u0000${request.command}\u0000${JSON.stringify(request.args ?? [])}\u0000${request.stdin ?? ""}\u0000${Math.min(Math.max(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, 500), MAX_TIMEOUT_MS)}`,
           exec,
         )
       : await exec();
+    // A completed mutation exec invalidates this plugin's cached reads —
+    // post-mutation freshness is contractual, not TTL-bound (#424). Purge
+    // on any outcome: a failed mutation may still have applied side
+    // effects upstream.
+    if (declaredMutation) {
+      const prefix = `read\u0000${machine}\u0000${entry.plugin_root}\u0000`;
+      for (const key of [...this.readCache.keys()]) {
+        if (key.startsWith(prefix)) this.readCache.delete(key);
+      }
+    }
     const parsed = outcomeToJson(outcome, `${request.plugin} ${request.command}`);
     if ("error" in parsed) throw parsed.error;
     if (!isRecord(parsed.doc)) {
       throw new HerdrError("plugin_bad_output", `${request.plugin} ${request.command} returned a non-object document`);
+    }
+    if (readKey !== null) {
+      this.readCache.set(readKey, { at: Date.now(), gen: readGen, doc: parsed.doc });
     }
     return parsed.doc as PluginCallResult;
   }

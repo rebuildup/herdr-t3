@@ -15,7 +15,8 @@
 //! - `PLUGIN_ENV_SCRUB` is removed from every child environment
 //!   (removal, not blanking); `HERDR_SOCKET_PATH` is re-pinned after the
 //!   scrub for discovery on socket-aware hosts.
-//! - Single-flight coalescing (issue #424), per-machine exec semaphore
+//! - Single-flight coalescing and the contract-read TTL cache with
+//!   mutation invalidation (issue #424), per-machine exec semaphore
 //!   with deadline budget (issue #538), TTL caches that never store
 //!   failures or contract-less capability documents (issue #339),
 //!   version-keyed capability documents
@@ -45,6 +46,12 @@ pub const OUTPUT_CAP: usize = 16 * 1024 * 1024;
 
 const DISCOVERY_TTL: Duration = Duration::from_secs(30);
 const CAPABILITY_TTL: Duration = Duration::from_secs(60);
+/// TTL for cached contract-read documents (issue #424). Bounds staleness
+/// for changes made outside this process (other clients, the plugin's
+/// own triggers); mutations executed through this service purge the
+/// plugin's entries immediately, so the TTL only covers out-of-band
+/// change.
+const READ_CACHE_TTL: Duration = Duration::from_secs(5);
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(15);
 /// textgen-v1 agent-path tasks default to 120–600s internally; the cap
 /// must cover the largest per-task default or long generations die as
@@ -943,6 +950,16 @@ pub struct PluginService {
     capabilities: Mutex<HashMap<String, CapabilityCacheEntry>>,
     /// In-flight operations keyed for single-flight coalescing (#424).
     inflight: Mutex<HashMap<String, Arc<Flight>>>,
+    /// Cached read-command documents keyed
+    /// `read␀machine␀plugin_root␀command␀args` (#424). Only contract-
+    /// declared reads (`mutation_commands` present, command not listed)
+    /// with no stdin payload are stored; failures never are. Entries are
+    /// tagged with the machine's read generation so a document written
+    /// by an operation that started before `invalidate` is never served
+    /// afterwards.
+    read_cache: Mutex<HashMap<String, (u64, Instant, Value)>>,
+    /// Per-machine read-cache generation, bumped by `invalidate`.
+    read_gens: Mutex<HashMap<String, u64>>,
     /// Per-machine exec slots enforcing the concurrency bound (#538).
     exec_slots: Arc<Mutex<HashMap<String, Arc<ExecSlot>>>>,
     max_concurrent_execs: usize,
@@ -966,6 +983,8 @@ impl PluginService {
             discovery: Mutex::new(HashMap::new()),
             capabilities: Mutex::new(HashMap::new()),
             inflight: Mutex::new(HashMap::new()),
+            read_cache: Mutex::new(HashMap::new()),
+            read_gens: Mutex::new(HashMap::new()),
             exec_slots: Arc::new(Mutex::new(HashMap::new())),
             max_concurrent_execs: max.max(1),
             hosts: Mutex::new(HashMap::new()),
@@ -982,6 +1001,18 @@ impl PluginService {
             .lock()
             .unwrap()
             .retain(|k, _| !k.starts_with(&prefix));
+        self.read_cache
+            .lock()
+            .unwrap()
+            .retain(|k, _| !k.starts_with(&format!("read\u{0}{machine}\u{0}")));
+        // Bump the read generation: operations already in flight keep
+        // their old tag, so their late writes stay invisible (#424).
+        *self
+            .read_gens
+            .lock()
+            .unwrap()
+            .entry(machine.to_string())
+            .or_insert(0) += 1;
         // Stop new callers from joining pre-invalidate in-flight work;
         // covers every coalesced key family: `list`, `cap`, `exec`.
         let mut inflight = self.inflight.lock().unwrap();
@@ -1270,6 +1301,15 @@ impl PluginService {
     }
 
     fn call_inner(&self, machine: &str, request: &PluginCallRequest) -> Result<Value, HerdrError> {
+        // Read-cache generation captured at call start: an `invalidate`
+        // mid-call bumps it, so this call's late cache write is tagged
+        // stale and never served to post-invalidate callers.
+        let read_gen = *self
+            .read_gens
+            .lock()
+            .unwrap()
+            .get(machine)
+            .unwrap_or(&0);
         let list = self.list_plugins(machine)?;
         let entry = list
             .plugins
@@ -1348,6 +1388,29 @@ impl PluginService {
             "exec\u{0}{machine}\u{0}{}\u{0}{}\u{0}{args_key}\u{0}{stdin_key}\u{0}{call_timeout_ms}",
             entry.plugin_root, request.command
         );
+        // Read-command result cache (issue #424): within the TTL an
+        // identical contract-read is served without a spawn. Only
+        // coalescible reads qualify — declared mutations, stdin
+        // payloads and plugins that omit `mutation_commands` always
+        // exec, and failures are never stored.
+        let read_key = may_coalesce.then(|| {
+            format!(
+                "read\u{0}{machine}\u{0}{}\u{0}{}\u{0}{args_key}",
+                entry.plugin_root, request.command
+            )
+        });
+        if let Some(key) = &read_key {
+            let hit = {
+                let cache = self.read_cache.lock().unwrap();
+                cache.get(key).and_then(|(gen, at, doc)| {
+                    (*gen == read_gen && at.elapsed() < READ_CACHE_TTL)
+                        .then(|| doc.clone())
+                })
+            };
+            if let Some(doc) = hit {
+                return Ok(doc);
+            }
+        }
         let exec = || {
             self.exec_with_slot(machine, call_timeout_ms, |timeout_ms| {
                 host.exec(
@@ -1367,6 +1430,17 @@ impl PluginService {
         } else {
             exec()
         };
+        // A completed mutation exec invalidates this plugin's cached
+        // reads — post-mutation freshness is contractual, not TTL-bound
+        // (#424). Purge on any outcome: a failed mutation may still have
+        // applied side effects upstream.
+        if declared_mutation {
+            let prefix = format!("read\u{0}{machine}\u{0}{}\u{0}", entry.plugin_root);
+            self.read_cache
+                .lock()
+                .unwrap()
+                .retain(|k, _| !k.starts_with(&prefix));
+        }
         let parsed = outcome_to_json(&outcome, &format!("{} {}", request.plugin, request.command))?;
         if !is_record(&parsed) {
             return Err(herdr_error(
@@ -1376,6 +1450,12 @@ impl PluginService {
                     request.plugin, request.command
                 ),
             ));
+        }
+        if let Some(key) = read_key {
+            self.read_cache
+                .lock()
+                .unwrap()
+                .insert(key, (read_gen, Instant::now(), parsed.clone()));
         }
         Ok(parsed)
     }

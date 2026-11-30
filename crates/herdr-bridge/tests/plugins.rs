@@ -539,6 +539,153 @@ fn plugin_child_env_removes_and_sets() {
     std::env::remove_var("HERDR_BRIDGE_TEST_DROP");
 }
 
+/* ------------- read-command cache (issue #424) -------------------------- */
+
+/// Count contract-command execs (`bun run src/cli.ts <cmd>`), excluding
+/// the capability probe and discovery.
+fn command_execs(host: &FakeHost, command: &str) -> usize {
+    host.execs
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(argv, _)| {
+            argv.windows(2).any(|w| w == ["src/cli.ts", command])
+        })
+        .count()
+}
+
+#[test]
+fn read_command_is_cached_within_ttl() {
+    // `status` is a contract read (`mutation_commands: ["run"]`): a
+    // repeated identical call inside the TTL is served without a spawn.
+    let host = Arc::new(FakeHost::new(standard_responder));
+    let service = service_with(host.clone());
+
+    let doc = service.call("box", &call_req("status")).expect("call ok");
+    assert_eq!(doc, json!({ "ok": true, "value": 42 }));
+    assert_eq!(command_execs(&host, "status"), 1);
+
+    let doc2 = service.call("box", &call_req("status")).expect("cached call ok");
+    assert_eq!(doc2, doc);
+    assert_eq!(command_execs(&host, "status"), 1);
+}
+
+#[test]
+fn mutation_exec_purges_cached_reads_for_that_plugin() {
+    // Freshness after mutation is contractual: a completed `run`
+    // (declared mutation) drops the plugin's cached `status` document.
+    let host = Arc::new(FakeHost::new(|argv| {
+        if argv.iter().any(|a| a == "capability") {
+            return ok(json!({
+                "contract": "demo/v1",
+                "commands": ["status", "run"],
+                "mutation_commands": ["run"]
+            }));
+        }
+        if argv.iter().any(|a| a == "status") {
+            return ok(json!({ "ok": true }));
+        }
+        if argv.windows(2).any(|w| w == ["src/cli.ts", "run"]) {
+            return ok(json!({ "ran": true }));
+        }
+        standard_responder(argv)
+    }));
+    let service = service_with(host.clone());
+
+    service.call("box", &call_req("status")).expect("status ok");
+    assert_eq!(command_execs(&host, "status"), 1);
+    // Second read is a cache hit.
+    service.call("box", &call_req("status")).expect("cached status ok");
+    assert_eq!(command_execs(&host, "status"), 1);
+
+    service.call("box", &call_req("run")).expect("mutation ok");
+    // The mutation purged the read cache — the next read re-execs.
+    service.call("box", &call_req("status")).expect("fresh status ok");
+    assert_eq!(command_execs(&host, "status"), 2);
+}
+
+#[test]
+fn stdin_and_missing_mutation_commands_never_cache_reads() {
+    // A stdin payload is per-call input — never cached. And a plugin
+    // whose capability doc omits `mutation_commands` fails closed:
+    // reads exec every time.
+    let host = Arc::new(FakeHost::new(|argv| {
+        if argv.iter().any(|a| a == "capability") {
+            return ok(json!({
+                "contract": "demo/v1",
+                "commands": ["status"]
+                // no mutation_commands field
+            }));
+        }
+        if argv.iter().any(|a| a == "status") {
+            return ok(json!({ "ok": true }));
+        }
+        standard_responder(argv)
+    }));
+    let service = service_with(host.clone());
+
+    let mut req = call_req("status");
+    req.stdin = Some("payload".into());
+    service.call("box", &req).expect("stdin call ok");
+    service.call("box", &req).expect("stdin call ok");
+    assert_eq!(command_execs(&host, "status"), 2);
+
+    // No `mutation_commands` in the contract → fail closed, no cache.
+    let mut req2 = call_req("status");
+    req2.stdin = None;
+    service.call("box", &req2).expect("read ok");
+    service.call("box", &req2).expect("read ok");
+    assert_eq!(command_execs(&host, "status"), 4);
+}
+
+#[test]
+fn read_cache_failures_are_never_stored() {
+    // A failed read must re-exec on the next call — only successful
+    // documents occupy the TTL window (same rule as #339).
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts2 = attempts.clone();
+    let host = Arc::new(FakeHost::new(move |argv| {
+        if argv.iter().any(|a| a == "capability") {
+            return ok(json!({
+                "contract": "demo/v1",
+                "commands": ["status"],
+                "mutation_commands": []
+            }));
+        }
+        if argv.iter().any(|a| a == "status") {
+            if attempts2.fetch_add(1, Ordering::SeqCst) == 0 {
+                return fail(1, "{\"ok\":false,\"error\":{\"kind\":\"boom\"}}");
+            }
+            return ok(json!({ "ok": true }));
+        }
+        standard_responder(argv)
+    }));
+    let service = service_with(host.clone());
+
+    let err = service.call("box", &call_req("status")).unwrap_err();
+    assert_eq!(err.code, "boom");
+    let doc = service.call("box", &call_req("status")).expect("recovered call ok");
+    assert_eq!(doc, json!({ "ok": true }));
+    assert_eq!(command_execs(&host, "status"), 2);
+    // ...and the success IS now cached.
+    service.call("box", &call_req("status")).expect("cached call ok");
+    assert_eq!(command_execs(&host, "status"), 2);
+}
+
+#[test]
+fn invalidate_drops_cached_reads_for_the_machine() {
+    let host = Arc::new(FakeHost::new(standard_responder));
+    let service = service_with(host.clone());
+
+    service.call("box", &call_req("status")).expect("status ok");
+    service.call("box", &call_req("status")).expect("cached status ok");
+    assert_eq!(command_execs(&host, "status"), 1);
+
+    service.invalidate("box");
+    service.call("box", &call_req("status")).expect("post-invalidate ok");
+    assert_eq!(command_execs(&host, "status"), 2);
+}
+
 #[test]
 fn compare_versions_and_skew_match_ts_semantics() {
     assert_eq!(compare_versions("1.2.3", "1.2.3"), Some(0));
