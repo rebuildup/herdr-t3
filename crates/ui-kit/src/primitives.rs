@@ -1183,3 +1183,82 @@ impl Empty {
         el.into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tokens;
+
+    #[test]
+    fn skeleton_shape_radii_match_tailwind_radii() {
+        // rounded-sm = radius-4px → 2px at the 6px radius scale;
+        // rounded-lg = radius → 6px (skeleton.tsx shape contract).
+        assert_eq!(Skeleton::new("t", 10.0, 10.0).radius(), 2.0);
+        let s = Skeleton::new("t", 10.0, 10.0);
+        assert_eq!(s.shape(SkeletonShape::Card).radius(), 6.0);
+        assert_eq!(Skeleton::new("t", 10.0, 10.0).shape(SkeletonShape::Pill).radius(), 5.0);
+        assert_eq!(Skeleton::new("t", 0.0, 8.0).shape(SkeletonShape::Pill).radius(), 4.0);
+    }
+
+    #[test]
+    fn spinner_sizes_match_spinner_tsx() {
+        // size-3/3.5/4/5 → 12/14/16/20px.
+        assert_eq!(Spinner::new("t").px_size(), 16.0);
+        assert_eq!(Spinner::new("t").size(SpinnerSize::Xs).px_size(), 12.0);
+        assert_eq!(Spinner::new("t").size(SpinnerSize::Sm).px_size(), 14.0);
+        assert_eq!(Spinner::new("t").size(SpinnerSize::Lg).px_size(), 20.0);
+    }
+
+    #[test]
+    fn alert_variant_colors_resolve_expected_roles() {
+        let p = tokens::light();
+        let err = Alert::new("t")
+            .variant(AlertVariant::Error)
+            .colors(&p);
+        assert!((err.0.a - p.error.a * 0.32).abs() < 1e-6);
+        assert_eq!(err.1, Some(p.error_surface));
+        assert_eq!(err.2, p.error_foreground);
+        assert!((err.3.a - p.error_foreground.a * 0.8).abs() < 1e-6);
+        assert_eq!(err.4, p.error);
+
+        let warn = Alert::new("t")
+            .variant(AlertVariant::Warning)
+            .colors(&p);
+        assert!((warn.0.a - p.warning.a * 0.32).abs() < 1e-6);
+        assert_eq!(warn.1, Some(p.warning_surface));
+        assert_eq!(warn.4, p.warning);
+
+        let info = Alert::new("t")
+            .variant(AlertVariant::Info)
+            .colors(&p);
+        assert!((info.0.a - p.info.a * 0.32).abs() < 1e-6);
+        // bg-info/4 — 4% alpha info wash.
+        assert_eq!(info.1.map(|c| c.h), Some(p.info.h));
+        assert!((info.1.unwrap().a - 0.04).abs() < 1e-6);
+    }
+
+    #[test]
+    fn alert_default_surface_is_scheme_conditional() {
+        // bg-transparent in light, bg-input/32 only under @variant dark.
+        let light = Alert::new("t").colors(&tokens::light());
+        assert_eq!(light.1, None);
+        let dark = Alert::new("t").colors(&tokens::dark());
+        let bg = dark.1.expect("dark default alert has input wash");
+        // bg-input/32 — the /32 modifier multiplies --input's own alpha.
+        let dp = tokens::dark();
+        assert!((bg.a - dp.input.a * 0.32).abs() < 1e-6);
+        assert_eq!(bg.h, dp.input.h);
+    }
+
+    #[test]
+    fn alert_sidebar_uses_sidebar_scoped_roles() {
+        let p = tokens::dark();
+        let c = Alert::new("t")
+            .variant(AlertVariant::Sidebar)
+            .colors(&p);
+        assert_eq!(c.0, p.sidebar_border);
+        assert_eq!(c.1, Some(p.sidebar_control_surface));
+        assert_eq!(c.2, p.sidebar_foreground);
+        assert_eq!(c.3, p.sidebar_muted_foreground);
+    }
+}
