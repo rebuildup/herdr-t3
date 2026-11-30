@@ -372,10 +372,6 @@ fn str_array(value: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn str_vec(value: Option<&Value>) -> Vec<String> {
-    str_array(value)
-}
-
 /// Contract guard shared by every document parser: an absent `contract`
 /// key is tolerated, a foreign prefix rejects.
 fn contract_allowed(doc: &Value) -> bool {

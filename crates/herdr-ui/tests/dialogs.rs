@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{Modifiers, Point, TestAppContext};
+use gpui::{Modifiers, Point, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase};
 use herdr_ui::app_view::{AppView, FixtureData};
 use herdr_ui::dialogs::MachineDialogMode;
 use protocol_codec::parse_session_snapshot;
@@ -107,6 +107,27 @@ fn click_selector(vcx: &mut gpui::VisualTestContext, selector: &str) {
         },
         Modifiers::none(),
     );
+    vcx.run_until_parked();
+}
+
+/// Scroll a selector-addressable scroll container (the artifacts
+/// dialog body caps at 560 px, so lower sections sit below the fold
+/// and synthetic clicks can't reach them until scrolled into view).
+fn scroll_selector(vcx: &mut gpui::VisualTestContext, selector: &str, rows: i64) {
+    let bounds = vcx
+        .debug_bounds(sel(selector))
+        .unwrap_or_else(|| panic!("missing debug bounds for {selector}"));
+    let center = bounds.center();
+    let steps = (rows.unsigned_abs() / 3).max(1);
+    for _ in 0..steps {
+        let chunk = -(rows as f32) / steps as f32;
+        vcx.simulate_event(ScrollWheelEvent {
+            position: center,
+            delta: ScrollDelta::Lines(Point { x: 0.0, y: chunk }),
+            modifiers: Modifiers::none(),
+            touch_phase: TouchPhase::Moved,
+        });
+    }
     vcx.run_until_parked();
 }
 
@@ -1860,6 +1881,438 @@ fn handoffs_unavailable_plugin_shows_note_without_list() {
             .count()
     });
     assert_eq!(list_calls, 0);
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+/* ------------------------ artifacts surface (#716) --------------------- */
+
+/// Id of the most recent `plugin_call` frame for `command` on the
+/// artifacts plugin (last match — refresh frames issue after the
+/// surface probe).
+fn artifacts_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    artifacts_request_id_nth(view, vcx, command, true)
+}
+
+/// Id of the FIRST `plugin_call` frame for `command` — the surface
+/// probe (`capability`) and the debounced registry `export` issue
+/// before the refresh chain's own frames.
+fn artifacts_first_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    artifacts_request_id_nth(view, vcx, command, false)
+}
+
+fn artifacts_request_id_nth(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+    last: bool,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        let reqs = v.plugin_requests();
+        let mut it = reqs
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.artifacts")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            });
+        let f = if last {
+            it.next_back()
+        } else {
+            it.next()
+        };
+        f.and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// `args` + `timeout_ms` of the most recent artifacts `plugin_call`.
+fn artifacts_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> (Vec<String>, Option<u64>) {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.artifacts")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        let args = f
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let timeout = f
+            .get("timeout_ms")
+            .and_then(serde_json::Value::as_u64);
+        (args, timeout)
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn artifacts_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_artifacts(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_artifacts_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn artifacts_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.artifacts",
+            "name": "Artifacts",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/artifacts"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` check
+/// (contract prefix + export/search/verify) and the surface
+/// `artifacts_capability_from_doc` probe parse.
+fn artifacts_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.artifacts/v1",
+        "plugin": "rebuildup.artifacts",
+        "version": "0.9.0",
+        "read_only": false,
+        "commands": [
+            "export", "search", "verify", "register", "delete",
+            "deliver", "gc", "capability"
+        ],
+        "mutation_commands": ["register", "delete", "deliver", "gc"],
+        "kinds": ["html", "image", "pdf", "file", "other"],
+        "storage_modes": ["state_copy", "path_ref"],
+        "generated_at": "2026-02-01T00:00:00.000Z"
+    })
+}
+
+fn artifacts_record_doc() -> serde_json::Value {
+    json!({
+        "artifact_id": "art-1",
+        "kind": "html",
+        "title": "Report",
+        "host": "macbook",
+        "session": "default",
+        "owner": {"pane_id": "w1:p1", "agent_session": "sess-1", "created_by": "agent"},
+        "storage": {"mode": "state_copy", "ref": "art-1.html", "resolved_path": "/state/artifacts/art-1.html"},
+        "size": 2048,
+        "mime": "text/html",
+        "sha256": "abc123",
+        "oversize": false,
+        "created_at": "2026-02-01T00:00:00.000Z",
+        "refs": ["handoff:record/h-1"],
+        "warnings": ["custom_warn"],
+        "missing_ref": false,
+        "owner_stale": false,
+        "meta": {"render": {"isolation": "required", "policy": "client"}}
+    })
+}
+
+fn artifacts_export_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.artifacts/v1",
+        "command": "export",
+        "artifacts": [artifacts_record_doc()],
+        "total": 1,
+        "returned": 1,
+        "complete": true,
+        "filters": {},
+        "orphans": [],
+        "corrupt": [],
+        "session": "default",
+        "generated_at": "2026-02-01T01:00:00.000Z",
+        "query": null
+    })
+}
+
+fn artifacts_verify_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.artifacts/v1",
+        "command": "verify",
+        "results": [{
+            "artifact_id": "art-1",
+            "status": "ok",
+            "issues": [],
+            "checks": {"payload_exists": true, "sha256_match": true, "size_match": true, "mime_match": true},
+            "artifact": artifacts_record_doc()
+        }],
+        "summary": {"total": 1, "ok": 1, "corrupt": 0, "missing": 0},
+        "orphans": [],
+        "corrupt": []
+    })
+}
+
+fn artifacts_deliver_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.artifacts/v1",
+        "command": "deliver",
+        "artifact_id": "art-1",
+        "target": {"kind": "agent", "pane_id": "w1:p1"},
+        "method": "agent.prompt",
+        "message": "artifact /state/artifacts/art-1.html",
+        "artifact": artifacts_record_doc()
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability → export
+/// and resolve the surface probe too, returning once the first
+/// registry row is on screen. The registry section's own debounced
+/// `export` (issued on first render) gets the report; the refresh
+/// chain's unfiltered `export` settles the store.
+fn artifacts_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_artifacts(view, vcx);
+
+    // Surface probe — the FIRST capability frame (issued at open,
+    // before the refresh chain's capability).
+    let probe_id = artifacts_first_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &probe_id, artifacts_capability_result());
+    redraw(vcx);
+
+    let list_id = artifacts_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, artifacts_plugin_list_result());
+    redraw(vcx);
+
+    // Refresh capability — the LAST capability frame.
+    let cap_id = artifacts_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, artifacts_capability_result());
+    redraw(vcx);
+
+    // Two export frames now exist: the refresh chain's unfiltered
+    // read (first — issued by the capability handler) and the
+    // registry section's debounced read (last — issued by the next
+    // render's sync once the machine is ready).
+    let refresh_id = artifacts_first_request_id(view, vcx, "export");
+    inject_dialog(view, vcx, &refresh_id, artifacts_export_result());
+    let registry_id = artifacts_request_id(view, vcx, "export");
+    inject_dialog(view, vcx, &registry_id, artifacts_export_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.artifacts.row.art-1")).is_some(),
+        "artifact row missing after ready"
+    );
+}
+
+#[test]
+fn artifacts_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("artifacts");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("artifacts"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.panel")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn artifacts_refresh_chain_issues_export() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    artifacts_ready(&view, vcx);
+
+    // Refresh step 3 — unfiltered `export`, no args, no custom
+    // timeout like the TS read calls.
+    let (args, timeout) = artifacts_request_args(&view, vcx, "export");
+    assert!(args.is_empty());
+    assert_eq!(timeout, None);
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.registry.rows")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.filters")).is_some());
+}
+
+#[test]
+fn artifacts_kind_filter_arms_registry_debounce() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    artifacts_ready(&view, vcx);
+
+    // Kind filter select — the 400 ms debounce holds the filtered
+    // `export` refetch (real monotonic clock, like the usage test).
+    click_selector(vcx, "dialog.artifacts.filter.kind.html");
+    redraw(vcx);
+
+    let count_after = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.artifacts")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some("export")
+            })
+            .count()
+    });
+    assert_eq!(count_after, 2, "debounce fired too early");
+}
+
+#[test]
+fn artifacts_search_submits_query() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    artifacts_ready(&view, vcx);
+
+    // Tab to the query field (index 1 — pane filter is 0) and submit
+    // like the TS search form.
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("report");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+
+    // `search <query>` — the trimmed query is the first positional.
+    let (args, timeout) = artifacts_request_args(&view, vcx, "search");
+    assert_eq!(args, vec!["report".to_string()]);
+    assert_eq!(timeout, None);
+
+    let search_id = artifacts_request_id(&view, vcx, "search");
+    inject_dialog(&view, vcx, &search_id, artifacts_export_result());
+    redraw(vcx);
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.search.results")).is_some());
+}
+
+#[test]
+fn artifacts_verify_issues_verify() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    artifacts_ready(&view, vcx);
+
+    scroll_selector(vcx, "dialog.artifacts.scroll", 30);
+    redraw(vcx);
+    click_selector(vcx, "dialog.artifacts.verify.submit");
+    redraw(vcx);
+
+    // `verify` — no args verifies the whole index.
+    let (args, _timeout) = artifacts_request_args(&view, vcx, "verify");
+    assert!(args.is_empty());
+
+    let verify_id = artifacts_request_id(&view, vcx, "verify");
+    inject_dialog(&view, vcx, &verify_id, artifacts_verify_result());
+    redraw(vcx);
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.verify.rows")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.verify.summary")).is_some());
+}
+
+#[test]
+fn artifacts_deliver_mutation_confirms_and_reports() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    artifacts_ready(&view, vcx);
+
+    // Row action — `deliver` gated on the resolved probe capability.
+    click_selector(vcx, "dialog.artifacts.deliver.art-1");
+    redraw(vcx);
+    assert!(vcx.debug_bounds(sel("dialog.artifacts.mutation.footer")).is_some());
+
+    // Enter submits the open mutation form like its confirm button —
+    // the footer sits below the scroll fold in the fixture window, so
+    // a synthetic click can't reach it.
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+
+    // `deliver <id> --agent <pane>` — pane_id seeded from the record
+    // owner; 60 s mutation timeout.
+    let (args, timeout) = artifacts_request_args(&view, vcx, "deliver");
+    assert_eq!(
+        args,
+        vec![
+            "art-1".to_string(),
+            "--agent".to_string(),
+            "w1:p1".to_string()
+        ]
+    );
+    assert_eq!(timeout, Some(60_000));
+
+    let deliver_id = artifacts_request_id(&view, vcx, "deliver");
+    inject_dialog(&view, vcx, &deliver_id, artifacts_deliver_result());
+    redraw(vcx);
+    assert!(
+        vcx.debug_bounds(sel("dialog.artifacts.mutation.result.deliver"))
+            .is_some()
+    );
+}
+
+#[test]
+fn artifacts_unavailable_plugin_shows_note_without_reads() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_artifacts(&view, vcx);
+
+    let list_id = artifacts_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("artifacts"));
+    });
+    // The refresh chain stops at plugin_list — no export/search/
+    // verify reads (the registry section's own export may still be
+    // in flight independently, like the TS section effect).
+    let calls = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.artifacts")
+                    && matches!(
+                        f.get("command").and_then(serde_json::Value::as_str),
+                        Some("search" | "verify" | "register" | "delete" | "deliver" | "gc")
+                    )
+            })
+            .count()
+    });
+    assert_eq!(calls, 0);
     vcx.simulate_keystrokes("escape");
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
