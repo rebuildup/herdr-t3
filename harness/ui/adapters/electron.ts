@@ -737,6 +737,8 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: true, value: state["tab_renaming"] ?? null };
           case "state.tab_rename_draft":
             return { ok: true, value: state["tab_rename_draft"] ?? null };
+          case "state.pane_count":
+            return { ok: true, value: state["pane_count"] ?? null };
           case "terminal.cursor_visible":
           case "element.visible":
           case "element.enabled":
