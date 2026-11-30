@@ -217,6 +217,9 @@ pub enum PaletteCommand {
     /// `McpSurface` — the `panel-mcp` diagnostics surface rendered as
     /// a dialog (issue #716).
     OpenMcp,
+    /// `AutomationsSurface` — the `panel-automations` surface rendered
+    /// as a dialog (issue #716).
+    OpenAutomations,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -746,6 +749,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "mcp diagnostics capability tools session access-levels plugin",
             PaletteCommand::OpenMcp,
+        ));
+        // `panel-automations` — same machine scope as conversations.
+        list.push(action(
+            "panel-automations",
+            "Automations",
+            PaletteGroup::Actions,
+            "automations scheduled tasks runs reconcile plugin",
+            PaletteCommand::OpenAutomations,
         ));
     }
 

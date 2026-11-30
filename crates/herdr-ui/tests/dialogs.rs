@@ -3031,3 +3031,442 @@ fn mcp_capability_error_keeps_unavailable_with_detail() {
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
 }
+
+/* ------------------------- automations surface (#716) ----------------- */
+
+/// Ids of every `plugin_call` frame for `rebuildup.automations` +
+/// `command`, in issue order — the refresh chain and the surface
+/// probe both fire `capability`, so order disambiguates them.
+fn automations_request_ids(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.automations")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .filter_map(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .collect()
+    })
+}
+
+/// Args of the most recent automations `plugin_call` for `command`.
+fn automations_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.automations")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        f.get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn automations_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_automations(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_automations_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn automations_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.automations",
+            "name": "Automations",
+            "version": "0.7.0",
+            "enabled": true,
+            "plugin_root": "/plugins/automations"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` gate
+/// (contract prefix + `list`/`get`/`runs` commands) and the tolerant
+/// probe parse — the advertised `commands` include every mutation so
+/// the action row and reconcile render.
+fn automations_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.automations/v1",
+        "plugin": "rebuildup.automations",
+        "version": "0.7.0",
+        "commands": [
+            "capability", "list", "get", "runs",
+            "set-enabled", "run-now", "delete", "reconcile"
+        ],
+        "schedules": ["interval", "fixed_time", "once", "event"],
+        "reserved_schedules": ["webhook"],
+        "hook_events": []
+    })
+}
+
+fn automations_task_doc() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.automations/v1",
+        "task_id": "task_01J",
+        "name": "nightly review",
+        "prompt": "Review open PRs and summarize.",
+        "schedule": {"type": "interval", "every_ms": 86400000},
+        "enabled": true,
+        "misfire": "skip",
+        "destination": {"kind": "pane", "pane_id": "w1:t1:p1"},
+        "created_by": "cli",
+        "created_at": "2026-03-01T00:00:00.000Z",
+        "updated_at": "2026-03-01T00:00:00.000Z",
+        "enabled_at": "2026-03-01T00:00:00.000Z",
+        "disabled_at": null,
+        "schedule_anchor_at": "2026-03-01T00:00:00.000Z",
+        "last_run_at": null,
+        "run_count": 2,
+        "next_run_at": "2026-03-02T00:00:00.000Z",
+        "driver": {"state": "os-scheduler", "detail": "launchd entry installed"},
+        "missed_total": 0,
+        "missed_truncated": false,
+    })
+}
+
+fn automations_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.automations/v1",
+        "tasks": [automations_task_doc()]
+    })
+}
+
+/// `set-enabled` returns the updated task view (`get` shape).
+fn automations_get_result(enabled: bool) -> serde_json::Value {
+    let mut task = automations_task_doc();
+    task["enabled"] = json!(enabled);
+    json!({
+        "contract": "herdr-plugins.automations/v1",
+        "ok": true,
+        "task": task,
+    })
+}
+
+fn automations_runs_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.automations/v1",
+        "runs": [
+            {
+                "contract": "herdr-plugins.automations/v1",
+                "run_id": "run_01J",
+                "task_id": "task_01J",
+                "trigger": "schedule",
+                "scheduled_for": "2026-03-01T09:00:00.000Z",
+                "status": "success",
+                "created_at": "2026-03-01T09:00:01.000Z",
+                "started_at": "2026-03-01T09:00:02.000Z",
+                "finished_at": "2026-03-01T09:05:00.000Z",
+                "destination_snapshot": {"pane_id": "w1:t1:p1"},
+                "result": {"summary": "done", "agent_status": "done"},
+                "error": null,
+            },
+            {
+                "contract": "herdr-plugins.automations/v1",
+                "run_id": null,
+                "task_id": "task_01J",
+                "trigger": "schedule",
+                "scheduled_for": "2026-03-01T10:00:00.000Z",
+                "status": "missed",
+                "derived": true,
+                "created_at": null,
+                "started_at": null,
+                "finished_at": null,
+                "destination_snapshot": null,
+                "result": null,
+                "error": {"code": "missed", "message": "occurrence passed with no run record"},
+            }
+        ]
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability → list and
+/// resolve the surface probe — the task row plus the mutation row
+/// and reconcile button are on screen afterwards.
+fn automations_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_automations(view, vcx);
+
+    // The probe `capability` fires at open — capture its id before
+    // the refresh chain adds a second `capability` frame.
+    let probe_id = automations_request_ids(view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+
+    let list_frame = automations_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_frame, automations_plugin_list_result());
+    redraw(vcx);
+
+    let refresh_cap_id = automations_request_ids(view, vcx, "capability")
+        .into_iter()
+        .last()
+        .expect("refresh capability frame issued");
+    inject_dialog(view, vcx, &refresh_cap_id, automations_capability_result());
+    redraw(vcx);
+
+    let tasks_id = automations_request_ids(view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("list frame issued");
+    inject_dialog(view, vcx, &tasks_id, automations_list_result());
+    redraw(vcx);
+
+    inject_dialog(view, vcx, &probe_id, automations_capability_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.automations.task.task_01J")).is_some(),
+        "task row missing after ready"
+    );
+}
+
+#[test]
+fn automations_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("automations");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("automations"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.automations.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn automations_refresh_chain_readies_surface() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    automations_ready(&view, vcx);
+
+    // Task row renders; the resolved probe opens the mutation row
+    // and the reconcile header action. (Badges carry no debug
+    // selector — the row + buttons are the test surface.)
+    assert!(vcx
+        .debug_bounds(sel("dialog.automations.task.task_01J.disable"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.automations.task.task_01J.run-now"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.automations.task.task_01J.delete"))
+        .is_some());
+    assert!(vcx.debug_bounds(sel("dialog.automations.reconcile")).is_some());
+}
+
+#[test]
+fn automations_unavailable_plugin_shows_note_without_reads() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_automations(&view, vcx);
+
+    let list_frame = automations_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_frame, json!({"plugins": []}));
+    redraw(vcx);
+
+    assert!(vcx
+        .debug_bounds(sel("dialog.automations.unavailable"))
+        .is_some());
+    // No capability/list reads beyond the open-time probe.
+    assert!(automations_request_ids(&view, vcx, "list").is_empty());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn automations_expand_fetches_runs() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    automations_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.automations.task.task_01J");
+    redraw(vcx);
+
+    // Lazy `runs --task <id> --limit 20`.
+    let args = automations_request_args(&view, vcx, "runs");
+    assert_eq!(
+        args,
+        vec![
+            "--task".to_string(),
+            "task_01J".to_string(),
+            "--limit".to_string(),
+            "20".to_string()
+        ]
+    );
+
+    let runs_id = automations_request_ids(&view, vcx, "runs")
+        .into_iter()
+        .next()
+        .expect("runs frame issued");
+    inject_dialog(&view, vcx, &runs_id, automations_runs_result());
+    redraw(vcx);
+
+    // Stored run + derived missed entry both render inside the
+    // expanded runs block.
+    assert!(vcx
+        .debug_bounds(sel("dialog.automations.task.task_01J.runs"))
+        .is_some());
+}
+
+#[test]
+fn automations_disable_confirms_and_mutates() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    automations_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.automations.task.task_01J.disable");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.automations.pending"))
+        .is_some());
+
+    scroll_selector(vcx, "dialog.automations.scroll", 20);
+    redraw(vcx);
+    click_selector(vcx, "dialog.automations.pending.confirm");
+    redraw(vcx);
+
+    // `set-enabled task_01J false`.
+    let args = automations_request_args(&view, vcx, "set-enabled");
+    assert_eq!(
+        args,
+        vec!["task_01J".to_string(), "false".to_string()]
+    );
+
+    // Success notice + a refresh re-issued: the mutation's
+    // `refreshAutomations` adds another `plugin_list` frame.
+    let lists_before = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list")
+            })
+            .count()
+    });
+    let mut ids = automations_request_ids(&view, vcx, "set-enabled");
+    let mutation_id = ids.pop().expect("set-enabled frame issued");
+    inject_dialog(&view, vcx, &mutation_id, automations_get_result(false));
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let last = v.notices().last().expect("notice pushed");
+        assert_eq!(last.title, "task disabled");
+        let lists_after = v
+            .plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list")
+            })
+            .count();
+        assert_eq!(lists_after, lists_before + 1);
+    });
+}
+
+#[test]
+fn automations_delete_error_shows_mutation_failed_notice() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    automations_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.automations.task.task_01J.delete");
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.automations.scroll", 20);
+    redraw(vcx);
+    click_selector(vcx, "dialog.automations.pending.confirm");
+    redraw(vcx);
+
+    let args = automations_request_args(&view, vcx, "delete");
+    assert_eq!(args, vec!["task_01J".to_string()]);
+
+    let delete_id = automations_request_ids(&view, vcx, "delete")
+        .into_iter()
+        .next()
+        .expect("delete frame issued");
+    inject_dialog_err(&view, vcx, &delete_id, "task_not_found", "unknown task");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let last = v.notices().last().expect("notice pushed");
+        assert_eq!(last.title, "Mutation failed");
+        assert!(last
+            .body
+            .as_deref()
+            .unwrap_or("")
+            .contains("unknown task"));
+    });
+}
+
+#[test]
+fn automations_reconcile_reports_materialized_count() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    automations_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.automations.reconcile");
+    redraw(vcx);
+
+    // `reconcile` — no task scope, no args.
+    let args = automations_request_args(&view, vcx, "reconcile");
+    assert!(args.is_empty());
+
+    let reconcile_id = automations_request_ids(&view, vcx, "reconcile")
+        .into_iter()
+        .next()
+        .expect("reconcile frame issued");
+    inject_dialog(&view, vcx, &reconcile_id, json!({"materialized": 2}));
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        let last = v.notices().last().expect("notice pushed");
+        assert_eq!(last.title, "Reconcile: 2 missed runs materialized");
+    });
+}

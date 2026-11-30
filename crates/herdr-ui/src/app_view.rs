@@ -66,6 +66,7 @@ use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
+use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::mcp::{self, McpDialog, McpStore};
 use crate::textgen::{self, TextgenDialog, TextgenStore};
@@ -359,6 +360,10 @@ pub struct AppView {
     /// The `rebuildup.mcp` diagnostics surface (issue #716) — machine
     /// status/capability truth lives in the view's `McpStore`.
     mcp: McpStore,
+    /// The `rebuildup.automations` surface (issue #716) — machine
+    /// status/task truth plus the capability probe cache live in the
+    /// view's `AutomationsStore`.
+    automations: AutomationsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -694,6 +699,35 @@ enum DialogRequest {
     /// Mcp refresh step 2: the `capability` meta-command —
     /// `capabilityOk` readies the machine and ends the refresh.
     McpCapability { machine: String },
+    /// Automations refresh step 1: `plugin_list` discovery.
+    AutomationsList { machine: String },
+    /// Automations refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` gates the `list` step.
+    AutomationsCapability { machine: String },
+    /// Automations refresh step 3: the `list` command — carries the
+    /// step-2 contract/version into the `ready` transition.
+    AutomationsTasks {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// The surface-level capability probe (`automationsCapability`)
+    /// — gates the mutation controls, cached per the store TTLs.
+    AutomationsProbe { machine: String },
+    /// Lazy `runs` read for an expanded task row.
+    AutomationsRuns { machine: String, task_id: String },
+    /// `set-enabled` mutation — the `enabled` flag picks the notice.
+    AutomationsSetEnabled {
+        machine: String,
+        task_id: String,
+        enabled: bool,
+    },
+    /// `run-now` mutation (confirm-gated).
+    AutomationsRunNow { machine: String, task_id: String },
+    /// `delete` mutation (confirm-gated).
+    AutomationsDelete { machine: String, task_id: String },
+    /// Header `reconcile` action — materializes derived missed runs.
+    AutomationsReconcile { machine: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -813,6 +847,7 @@ impl AppView {
             artifacts: ArtifactsStore::new(),
             textgen: TextgenStore::new(),
             mcp: McpStore::new(),
+            automations: AutomationsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4075,6 +4110,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_mcp_dialog(&machine, window);
             }
+            PaletteCommand::OpenAutomations => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_automations_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -5019,6 +5063,11 @@ impl AppView {
             let machine = d.machine.clone();
             self.mcp.end_refresh(&machine);
         }
+        if let Some(DialogState::Automations(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.automations.end_refresh(&machine);
+            self.automations.end_capability_probe(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -5125,6 +5174,20 @@ impl AppView {
             }
             // Read-only diagnostics: Enter re-runs the mcp refresh.
             DialogState::Mcp(_) => self.mcp_refresh(cx),
+            // The open mutation confirm submits like its confirm
+            // button; otherwise Enter re-runs the automations
+            // refresh (no form fields on this surface).
+            DialogState::Automations(_) => {
+                let pending = matches!(
+                    &self.dialog,
+                    Some(DialogState::Automations(d)) if d.pending.is_some()
+                );
+                if pending {
+                    self.automations_pending_confirm(cx);
+                } else {
+                    self.automations_refresh(cx);
+                }
+            }
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -7553,6 +7616,39 @@ impl AppView {
             }
             DialogRequest::McpCapability { machine } => {
                 self.handle_mcp_capability(machine, result, error_text);
+            }
+            DialogRequest::AutomationsList { machine } => {
+                self.handle_automations_list(machine, result, error_text);
+            }
+            DialogRequest::AutomationsCapability { machine } => {
+                self.handle_automations_capability(machine, result, error_text);
+            }
+            DialogRequest::AutomationsTasks {
+                machine,
+                contract,
+                version,
+            } => self.handle_automations_tasks(machine, contract, version, result, error_text),
+            DialogRequest::AutomationsProbe { machine } => {
+                self.handle_automations_probe(machine, result, error_text);
+            }
+            DialogRequest::AutomationsRuns { machine, task_id } => {
+                self.handle_automations_runs(machine, task_id, result, error_text);
+            }
+            DialogRequest::AutomationsSetEnabled {
+                machine,
+                task_id,
+                enabled,
+            } => self.handle_automations_set_enabled(
+                machine, task_id, enabled, result, error_text,
+            ),
+            DialogRequest::AutomationsRunNow { machine, task_id } => {
+                self.handle_automations_run_now(machine, task_id, result, error_text);
+            }
+            DialogRequest::AutomationsDelete { machine, task_id } => {
+                self.handle_automations_delete(machine, task_id, result, error_text);
+            }
+            DialogRequest::AutomationsReconcile { machine } => {
+                self.handle_automations_reconcile(machine, result, error_text);
             }
         }
     }
@@ -10856,6 +10952,774 @@ impl AppView {
         self.mcp_refresh_failed(&machine, &code, &detail);
     }
 
+    /* ---------------- automations surface wiring (#716) ----------------- */
+
+    fn automations_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshAutomations` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_automations_refresh(&mut self, machine: &str) {
+        let now = self.automations_now_ms();
+        if !self.automations.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            Value::Null,
+            DialogRequest::AutomationsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2; `capabilityOk`
+    /// gates the `list` step.
+    fn issue_automations_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::AutomationsCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call list` — refresh step 3; the step-2 contract and
+    /// version ride the request into `apply_ready`.
+    fn issue_automations_tasks(&mut self, machine: &str, contract: String, version: String) {
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "list",
+            Vec::new(),
+            None,
+            DialogRequest::AutomationsTasks {
+                machine: machine.to_string(),
+                contract,
+                version,
+            },
+        );
+    }
+
+    /// `automationsCapability` — the surface-level probe feeding the
+    /// mutation gates; TTL-cached per machine (30s ok / 10s failure,
+    /// the TS `capabilityCache`).
+    fn issue_automations_probe(&mut self, machine: &str) {
+        let now = self.automations_now_ms();
+        if let Some(cached) = self.automations.cached_capability(machine, now) {
+            if let Some(DialogState::Automations(d)) = &mut self.dialog {
+                d.capability = match cached {
+                    Some(cap) => automations::AutomationsCapabilityProbe::Ready(cap),
+                    None => automations::AutomationsCapabilityProbe::Failed,
+                };
+            }
+            return;
+        }
+        if !self.automations.begin_capability_probe(machine) {
+            return;
+        }
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.capability = automations::AutomationsCapabilityProbe::Probing;
+        }
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::AutomationsProbe {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchAutomationsRuns` — the lazy per-row history read
+    /// (`--task <id> --limit 20`).
+    fn issue_automations_runs(&mut self, machine: &str, task_id: &str) {
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "runs",
+            automations::automations_runs_args(
+                Some(task_id),
+                None,
+                Some(automations::RUNS_LIMIT),
+                false,
+            ),
+            None,
+            DialogRequest::AutomationsRuns {
+                machine: machine.to_string(),
+                task_id: task_id.to_string(),
+            },
+        );
+    }
+
+    /// Shared mutation issue — `set-enabled`/`run-now`/`delete` all
+    /// mark the row busy, fire the `plugin_call`, and let the result
+    /// handler push the notice + refresh (the TS `runMutation`).
+    fn issue_automations_mutation(
+        &mut self,
+        machine: &str,
+        task_id: &str,
+        command: &str,
+        args: Vec<String>,
+        request: DialogRequest,
+    ) {
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.busy_task = Some(task_id.to_string());
+        }
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            command,
+            args,
+            None,
+            request,
+        );
+    }
+
+    /// Header `reconcile` — `reconcile` with no task scope
+    /// materializes every owed missed occurrence host-wide.
+    fn issue_automations_reconcile(&mut self, machine: &str) {
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.reconcile_busy = true;
+        }
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "reconcile",
+            Vec::new(),
+            None,
+            DialogRequest::AutomationsReconcile {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Open the automations surface — the `AutomationsSurface` modal.
+    /// The open kicks the `plugin_list → capability → list` refresh
+    /// plus the mutation-gate capability probe.
+    pub fn open_automations_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(
+            DialogState::Automations(AutomationsDialog::new(machine)),
+            window,
+        );
+        self.issue_automations_refresh(machine);
+        self.issue_automations_probe(machine);
+    }
+
+    /// Per-render sync — the dialog-open window throttle plus the
+    /// machine prune (same rule as `sync_mcp`).
+    fn sync_automations(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.automations.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Automations(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.automations_now_ms();
+        if self.automations.refresh_due(&machine, now) {
+            self.issue_automations_refresh(&machine);
+        }
+        self.issue_automations_probe(&machine);
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh
+    /// flow (the store dedups an in-flight one).
+    pub fn automations_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Automations(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_automations_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Header reconcile action — gated on the probe like the TS
+    /// `canReconcile` button.
+    pub fn automations_reconcile(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Automations(d)) = &self.dialog else {
+            return;
+        };
+        if !d.can_reconcile() || d.reconcile_busy {
+            return;
+        }
+        let machine = d.machine.clone();
+        self.issue_automations_reconcile(&machine);
+        cx.notify();
+    }
+
+    /// Task-row disclosure — expand issues the lazy `runs` read on
+    /// first open; collapse drops the cached result (the TS
+    /// `TaskRuns` mount/unmount).
+    pub fn automations_toggle_task(&mut self, task_id: &str, cx: &mut Context<Self>) {
+        let Some(DialogState::Automations(d)) = &mut self.dialog else {
+            return;
+        };
+        let machine = d.machine.clone();
+        if d.expanded.contains(task_id) {
+            d.expanded.remove(task_id);
+            d.end_runs(task_id);
+        } else {
+            d.expanded.insert(task_id.to_string());
+            if d.begin_runs(task_id) {
+                self.issue_automations_runs(&machine, task_id);
+            }
+        }
+        cx.notify();
+    }
+
+    /// `setPending(kind)` — snapshot the task's confirm copy and open
+    /// the mutation dialog.
+    pub fn automations_open_pending(
+        &mut self,
+        kind: automations::PendingAutomationKind,
+        task_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let machine = match &self.dialog {
+            Some(DialogState::Automations(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let task = self
+            .automations
+            .state(&machine)
+            .and_then(|s| s.tasks.iter().find(|t| t.task_id == task_id))
+            .cloned();
+        let Some(task) = task else {
+            return;
+        };
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.open_pending(kind, &task);
+        }
+        cx.notify();
+    }
+
+    /// Confirm-dialog cancel — `setPending(null)` while not busy.
+    pub fn automations_pending_cancel(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            if d.busy_task.is_none() {
+                d.clear_pending();
+            }
+        }
+        cx.notify();
+    }
+
+    /// `confirmPending` — resolve the open confirm into its mutation
+    /// (`disable`→`set-enabled false`, `run-now`, `delete`).
+    pub fn automations_pending_confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(DialogState::Automations(d)) = &self.dialog else {
+            return;
+        };
+        if d.busy_task.is_some() {
+            return;
+        }
+        let (machine, task_id, kind) = match &d.pending {
+            Some(p) => (d.machine.clone(), p.task_id.clone(), p.kind),
+            None => return,
+        };
+        match kind {
+            automations::PendingAutomationKind::Disable => {
+                let args = automations::automations_set_enabled_args(&task_id, false);
+                self.issue_automations_mutation(
+                    &machine,
+                    &task_id,
+                    "set-enabled",
+                    args,
+                    DialogRequest::AutomationsSetEnabled {
+                        machine: machine.clone(),
+                        task_id: task_id.clone(),
+                        enabled: false,
+                    },
+                );
+            }
+            automations::PendingAutomationKind::RunNow => {
+                let args = automations::automations_run_now_args(&task_id);
+                self.issue_automations_mutation(
+                    &machine,
+                    &task_id,
+                    "run-now",
+                    args,
+                    DialogRequest::AutomationsRunNow {
+                        machine: machine.clone(),
+                        task_id: task_id.clone(),
+                    },
+                );
+            }
+            automations::PendingAutomationKind::Delete => {
+                let args = automations::automations_delete_args(&task_id);
+                self.issue_automations_mutation(
+                    &machine,
+                    &task_id,
+                    "delete",
+                    args,
+                    DialogRequest::AutomationsDelete {
+                        machine: machine.clone(),
+                        task_id: task_id.clone(),
+                    },
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    /// The ungated `Enable` action — `set-enabled true` runs directly
+    /// (no confirm; the TS `runMutation` call on the enabled=false
+    /// branch).
+    pub fn automations_enable(&mut self, task_id: &str, cx: &mut Context<Self>) {
+        let Some(DialogState::Automations(d)) = &self.dialog else {
+            return;
+        };
+        if d.busy_task.is_some() {
+            return;
+        }
+        let machine = d.machine.clone();
+        let args = automations::automations_set_enabled_args(task_id, true);
+        self.issue_automations_mutation(
+            &machine,
+            task_id,
+            "set-enabled",
+            args,
+            DialogRequest::AutomationsSetEnabled {
+                machine: machine.clone(),
+                task_id: task_id.to_string(),
+                enabled: true,
+            },
+        );
+        cx.notify();
+    }
+
+    /* ----------------- automations rpc_result handlers (#716) ----------- */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` + inflight release.
+    fn automations_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = automations::classify_automations_error(code, detail);
+        self.automations.apply_refresh_failed(machine, &classified);
+        self.automations.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires.
+    fn handle_automations_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Automations(_))) {
+            self.automations.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.automations_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.automations.apply_refresh_failed(
+                &machine,
+                &automations::ClassifiedAutomationsError {
+                    reason: automations::AutomationsUnavailableReason::Error,
+                    detail: "plugin_list returned an unrecognized document".to_string(),
+                },
+            );
+            self.automations.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == automations::AUTOMATIONS_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.automations.apply_unavailable(
+                &machine,
+                automations::AutomationsUnavailableReason::NotInstalled,
+                None,
+            );
+            self.automations.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.automations.apply_unavailable(
+                &machine,
+                automations::AutomationsUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.automations.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.automations.apply_unavailable(
+                &machine,
+                automations::AutomationsUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.automations.end_refresh(&machine);
+            return;
+        }
+        self.issue_automations_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` gates the
+    /// `list` step (contract miss → `incompatible` with the contract
+    /// string verbatim, like the TS `contractDetail`).
+    fn handle_automations_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Automations(_))) {
+            self.automations.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = automations::capability_ok(&doc) {
+                self.issue_automations_tasks(&machine, contract, version);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.automations.apply_unavailable(
+                &machine,
+                automations::AutomationsUnavailableReason::Incompatible,
+                detail,
+            );
+            self.automations.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.automations_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// Refresh step 3 result — `list`: a parse miss is the TS
+    /// `badOutput("list")` throw routed through the outer catch
+    /// (`plugin_bad_output` → `incompatible`, last-good tasks kept
+    /// when previously ready).
+    fn handle_automations_tasks(
+        &mut self,
+        machine: String,
+        contract: String,
+        version: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Automations(_))) {
+            self.automations.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let tasks = result
+                .result
+                .as_ref()
+                .and_then(automations::automations_list_from_doc);
+            match tasks {
+                Some(tasks) => {
+                    self.automations
+                        .apply_ready(&machine, contract, version, tasks);
+                    self.automations.end_refresh(&machine);
+                }
+                None => {
+                    let _ = error_text;
+                    self.automations.apply_list_failed(
+                        &machine,
+                        &automations::classify_automations_error(
+                            "plugin_bad_output",
+                            &automations::bad_output("list"),
+                        ),
+                    );
+                }
+            }
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        let classified = automations::classify_automations_error(&code, &detail);
+        self.automations.apply_list_failed(&machine, &classified);
+    }
+
+    /// The surface-level `capability` probe result — the TS
+    /// `automationsCapability` promise: a parse miss AND a boundary
+    /// failure both cache `null` → `Failed` (10s TTL vs 30s ok).
+    fn handle_automations_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        _error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Automations(_))) {
+            self.automations.end_capability_probe(&machine);
+            return;
+        }
+        let now = self.automations_now_ms();
+        let cap = if result.ok {
+            automations::automations_capability_from_doc(
+                result.result.as_ref().unwrap_or(&Value::Null),
+            )
+        } else {
+            None
+        };
+        self.automations.cache_capability(&machine, cap.clone(), now);
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.capability = match cap {
+                Some(cap) => automations::AutomationsCapabilityProbe::Ready(cap),
+                None => automations::AutomationsCapabilityProbe::Failed,
+            };
+        }
+        self.automations.end_capability_probe(&machine);
+    }
+
+    /// Lazy `runs` read result — stored only while the task stays
+    /// expanded (the TS `cancelled` guard drops late results).
+    fn handle_automations_runs(
+        &mut self,
+        machine: String,
+        task_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Automations(d)) if d.machine == machine) {
+            return;
+        }
+        let state = if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(automations::automations_runs_from_doc)
+            {
+                Some(runs) => automations::AutomationsRunsState::Ready(runs),
+                None => {
+                    let _ = error_text;
+                    automations::AutomationsRunsState::Error(automations::bad_output("runs"))
+                }
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            let classified = automations::classify_automations_error(&code, &detail);
+            automations::AutomationsRunsState::Error(classified.detail)
+        };
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.apply_runs(&task_id, state);
+        }
+    }
+
+    /// Shared mutation tail — the TS `runMutation` `finally` plus the
+    /// outcome branches: success pushes the `done` notice and
+    /// refreshes; failure pushes `Mutation failed` with the honest
+    /// `mutationErrorText`. `set-enabled` additionally parses the
+    /// returned task view (`badOutput("set-enabled")` on a miss).
+    fn automations_mutation_done(
+        &mut self,
+        machine: &str,
+        task_id: &str,
+        done: &'static str,
+        validates_task: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let mut succeeded = result.ok;
+        if succeeded && validates_task {
+            succeeded = result
+                .result
+                .as_ref()
+                .and_then(automations::automations_get_from_doc)
+                .is_some();
+        }
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            if d.busy_task.as_deref() == Some(task_id) {
+                d.busy_task = None;
+            }
+            if d.pending.as_ref().map(|p| p.task_id.as_str()) == Some(task_id) {
+                d.pending = None;
+            }
+        }
+        if succeeded {
+            self.notice_store.push(crate::notices::NoticeDraft {
+                kind: NoticeKind::Info,
+                status: None,
+                agent: None,
+                title: done.to_string(),
+                body: None,
+                context: None,
+                action: None,
+            });
+            self.issue_automations_refresh(machine);
+            return;
+        }
+        let (code, detail) = if result.ok {
+            (
+                "plugin_bad_output".to_string(),
+                automations::bad_output("set-enabled"),
+            )
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            (code, detail)
+        };
+        let classified = automations::classify_automations_error(&code, &detail);
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: "Mutation failed".to_string(),
+            body: Some(automations::mutation_error_text(&classified)),
+            context: None,
+            action: None,
+        });
+    }
+
+    fn handle_automations_set_enabled(
+        &mut self,
+        machine: String,
+        task_id: String,
+        enabled: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let done: &'static str = if enabled {
+            "task enabled"
+        } else {
+            "task disabled"
+        };
+        self.automations_mutation_done(
+            &machine, &task_id, done, true, result, error_text,
+        );
+    }
+
+    fn handle_automations_run_now(
+        &mut self,
+        machine: String,
+        task_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        self.automations_mutation_done(
+            &machine,
+            &task_id,
+            "manual run recorded",
+            false,
+            result,
+            error_text,
+        );
+    }
+
+    fn handle_automations_delete(
+        &mut self,
+        machine: String,
+        task_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        self.automations_mutation_done(
+            &machine,
+            &task_id,
+            "task deleted",
+            false,
+            result,
+            error_text,
+        );
+    }
+
+    /// Header `reconcile` result — the plugin-reported `materialized`
+    /// count drives the notice verbatim; a non-numeric count is the
+    /// TS `badOutput("reconcile")` → `Mutation failed`-style error
+    /// notice under the `Reconcile failed` title.
+    fn handle_automations_reconcile(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if let Some(DialogState::Automations(d)) = &mut self.dialog {
+            d.reconcile_busy = false;
+        }
+        let materialized = if result.ok {
+            result
+                .result
+                .as_ref()
+                .and_then(|doc| doc.get("materialized"))
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite())
+        } else {
+            None
+        };
+        match (result.ok, materialized) {
+            (true, Some(n)) => {
+                let count = if n.fract() == 0.0 {
+                    format!("{}", n as i64)
+                } else {
+                    format!("{n}")
+                };
+                let title = if n == 0.0 {
+                    "Reconcile: no missed runs to materialize".to_string()
+                } else {
+                    format!(
+                        "Reconcile: {count} missed run{} materialized",
+                        if n == 1.0 { "" } else { "s" }
+                    )
+                };
+                self.notice_store.push(crate::notices::NoticeDraft {
+                    kind: NoticeKind::Info,
+                    status: None,
+                    agent: None,
+                    title,
+                    body: None,
+                    context: None,
+                    action: None,
+                });
+                self.issue_automations_refresh(&machine);
+            }
+            _ => {
+                let (code, detail) = if result.ok {
+                    (
+                        "plugin_bad_output".to_string(),
+                        automations::bad_output("reconcile"),
+                    )
+                } else {
+                    let (code, detail, _fields) = Self::conversations_error_parts(&result);
+                    let _ = error_text;
+                    (code, detail)
+                };
+                let classified = automations::classify_automations_error(&code, &detail);
+                self.notice_store.push(crate::notices::NoticeDraft {
+                    kind: NoticeKind::Error,
+                    status: None,
+                    agent: None,
+                    title: "Reconcile failed".to_string(),
+                    body: Some(automations::mutation_error_text(&classified)),
+                    context: None,
+                    action: None,
+                });
+            }
+        }
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -11836,6 +12700,8 @@ impl Render for AppView {
         self.sync_textgen();
         // Mcp surface refresh sync (#716).
         self.sync_mcp();
+        // Automations surface refresh + probe sync (#716).
+        self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -16673,6 +17539,24 @@ impl AppView {
                     "MCP".to_string(),
                     Some(
                         "MCP diagnostics from the rebuildup.mcp plugin — the local stdio MCP server exposing herdr sessions and sibling plugin contracts to outside MCP clients. Read-only: serve is never spawned and MCP tools are never invoked here; access levels are negotiated per client at serve time."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
+                )
+            }
+            DialogState::Automations(d) => {
+                let body = self.automations_body(d, p, cx);
+                let footer =
+                    dialog_footer(p, cx, "dialog.automations", "Close", |view, window, cx| {
+                        view.cancel_dialog(window, cx)
+                    });
+                (
+                    "automations",
+                    "Automations".to_string(),
+                    Some(
+                        "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host."
                             .to_string(),
                     ),
                     body,
@@ -28391,6 +29275,663 @@ impl AppView {
             }
         }
         body.into_any_element()
+    }
+
+    /* ----------------- automations surface body (#716) ------------------ */
+
+    /// `AutomationsSurface` — scroll body: header actions, machine
+    /// status, the task list with lazy run history, and the mutation
+    /// confirm panel.
+    fn automations_body(
+        &self,
+        d: &automations::AutomationsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine_state = self.automations.state(&d.machine);
+        let status = machine_state.and_then(|s| s.status.as_ref());
+        let tasks: &[automations::AutomationsTask] = machine_state
+            .map(|s| s.tasks.as_slice())
+            .unwrap_or(&[]);
+        let loading = status.is_none()
+            || matches!(
+                status,
+                Some(automations::AutomationsMachineStatus::Loading)
+            );
+        let ready = self.automations.ready(&d.machine);
+
+        let mut body = div()
+            .id("dialog.automations.scroll")
+            .debug_selector(|| "dialog.automations.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Header row — description + reconcile + refresh (the TS
+        // `SurfacePanelHeader` actions slot).
+        let mut actions = div().flex().items_center().gap(px(4.0));
+        if d.can_reconcile() {
+            actions = actions.child(
+                Button::new("dialog.automations.reconcile", "Reconcile")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .disabled(d.reconcile_busy)
+                    .selector("dialog.automations.reconcile".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.automations_reconcile(cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        actions = actions.child(
+            Button::new("dialog.automations.refresh", "Refresh")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .selector("dialog.automations.refresh".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.automations_refresh(cx);
+                }))
+                .render(p, false, false),
+        );
+        body = body.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.",
+                        ),
+                )
+                .child(actions),
+        );
+
+        // Status blocks — loading / unavailable / empty, mirroring the
+        // TS conditional renders (unavailable keeps last-known tasks).
+        if loading && tasks.is_empty() {
+            body = body.child(
+                div()
+                    .id("dialog.automations.loading")
+                    .debug_selector(|| "dialog.automations.loading".to_string())
+                    .py(px(16.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("Loading automations…"),
+            );
+        }
+        if let Some(automations::AutomationsMachineStatus::Unavailable { reason, detail }) =
+            status
+        {
+            let mut line = automations::unavailable_label(*reason).to_string();
+            if let Some(detail) = detail {
+                if !detail.is_empty() {
+                    line.push_str(&format!(" — {detail}"));
+                }
+            }
+            if !tasks.is_empty() {
+                line.push_str(" (showing last known tasks)");
+            }
+            body = body.child(
+                div()
+                    .id("dialog.automations.unavailable")
+                    .debug_selector(|| "dialog.automations.unavailable".to_string())
+                    .py(px(16.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        if ready && tasks.is_empty() {
+            body = body.child(
+                div()
+                    .id("dialog.automations.empty")
+                    .debug_selector(|| "dialog.automations.empty".to_string())
+                    .py(px(16.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("No scheduled tasks"),
+            );
+        }
+
+        if !tasks.is_empty() {
+            let mut list = div().flex().flex_col().gap(px(4.0));
+            for task in tasks {
+                list = list.child(self.automations_task_row(d, task, p, cx));
+            }
+            body = body.child(list);
+        }
+
+        // Mutation confirm — the TS nested `Dialog`, rendered inline
+        // like the other surfaces' stacked confirms.
+        if d.pending.is_some() {
+            body = body.child(self.automations_pending_panel(d, p, cx));
+        }
+
+        body.into_any_element()
+    }
+
+    /// `TaskRow` — disclosure card: name + schedule summary, the
+    /// destination/next/runs meta line, missed/enabled/driver badges,
+    /// the driver detail line, mutation actions and the lazy run
+    /// history when expanded.
+    fn automations_task_row(
+        &self,
+        d: &automations::AutomationsDialog,
+        task: &automations::AutomationsTask,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let expanded = d.expanded.contains(&task.task_id);
+        let schedule = automations::automations_schedule_summary(&task.schedule);
+        let toggle_id = task.task_id.clone();
+        let row_sel = format!("dialog.automations.task.{}", task.task_id);
+        let hover_bg = p.accent;
+
+        // Disclosure header — the TS composite `<button>` row.
+        let mut header = div()
+            .id(SharedString::from(row_sel.clone()))
+            .debug_selector(move || row_sel.clone())
+            .flex()
+            .w_full()
+            .min_w(px(0.0))
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(6.0))
+            .px(px(8.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.automations_toggle_task(&toggle_id, cx);
+            }));
+
+        header = header
+            .child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(if expanded { "▾" } else { "▸" }),
+            )
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .flex()
+                            .min_w(px(0.0))
+                            .items_baseline()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .truncate()
+                                    .text_size(px(14.0))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(task.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .truncate()
+                                    .text_size(px(10.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(schedule),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .min_w(px(0.0))
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .truncate()
+                                    .child(automations::destination_summary(task)),
+                            )
+                            .child(
+                                div().flex_none().child(format!(
+                                    "next {}",
+                                    automations::format_time(task.next_run_at.as_deref())
+                                )),
+                            )
+                            .child(div().flex_none().child(format!(
+                                "{} run{}",
+                                task.run_count as i64,
+                                if task.run_count == 1.0 { "" } else { "s" }
+                            ))),
+                    ),
+            );
+
+        // Badges — missed / enabled / driver (the TS StatusBadge row).
+        let mut badges = div().flex().flex_none().items_center().gap(px(4.0));
+        if task.missed_total > 0.0 {
+            let label = format!(
+                "{} missed{}",
+                task.missed_total as i64,
+                if task.missed_truncated { "+" } else { "" }
+            );
+            badges = badges.child(self.handoffs_badge(
+                format!("dialog.automations.task.{}.missed", task.task_id),
+                label,
+                "warning",
+                p,
+            ));
+        }
+        badges = badges.child(self.handoffs_badge(
+            format!("dialog.automations.task.{}.enabled", task.task_id),
+            if task.enabled {
+                "enabled".to_string()
+            } else {
+                "disabled".to_string()
+            },
+            if task.enabled { "success" } else { "neutral" },
+            p,
+        ));
+        badges = badges.child(self.handoffs_badge(
+            format!("dialog.automations.task.{}.driver", task.task_id),
+            task.driver_state.clone(),
+            automations::driver_status_variant(&task.driver_state),
+            p,
+        ));
+        header = header.child(badges);
+
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .child(header);
+
+        // Driver detail line — the TS tooltip row (verbatim text).
+        if let Some(detail) = task
+            .driver_detail
+            .as_deref()
+            .filter(|s| !s.is_empty())
+        {
+            card = card.child(
+                div()
+                    .px(px(32.0))
+                    .pb(px(4.0))
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .truncate()
+                    .child(format!("driver: {detail}")),
+            );
+        }
+
+        card = card.child(self.automations_task_actions(d, task, p, cx));
+
+        if expanded {
+            card = card.child(self.automations_runs_block(d, task, p));
+        }
+
+        card.into_any_element()
+    }
+
+    /// `TaskActions` — the mutation button row, rendered only when the
+    /// probe resolved and at least one mutation is supported (the TS
+    /// `cap === undefined || cap === null` early return).
+    fn automations_task_actions(
+        &self,
+        d: &automations::AutomationsDialog,
+        task: &automations::AutomationsTask,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let lookup = d.capability_lookup();
+        let can_set_enabled =
+            automations::supports_mutation(lookup, "set-enabled") == Some(true);
+        let can_run_now = automations::supports_mutation(lookup, "run-now") == Some(true);
+        let can_delete = automations::supports_mutation(lookup, "delete") == Some(true);
+        if !can_set_enabled && !can_run_now && !can_delete {
+            return div().into_any_element();
+        }
+        let busy = d.busy_task.as_deref() == Some(task.task_id.as_str());
+        let task_id = task.task_id.clone();
+
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .pb(px(6.0));
+
+        if can_set_enabled {
+            if task.enabled {
+                let tid = task_id.clone();
+                row = row.child(
+                    Button::new(
+                        SharedString::from(format!("dialog.automations.task.{task_id}.disable")),
+                        "Disable",
+                    )
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(ButtonSize::Xs)
+                    .disabled(busy)
+                    .selector(format!("dialog.automations.task.{task_id}.disable"))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.automations_open_pending(
+                            automations::PendingAutomationKind::Disable,
+                            &tid,
+                            cx,
+                        );
+                    }))
+                    .render(p, false, false),
+                );
+            } else {
+                let tid = task_id.clone();
+                row = row.child(
+                    Button::new(
+                        SharedString::from(format!("dialog.automations.task.{task_id}.enable")),
+                        "Enable",
+                    )
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(ButtonSize::Xs)
+                    .disabled(busy)
+                    .selector(format!("dialog.automations.task.{task_id}.enable"))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.automations_enable(&tid, cx);
+                    }))
+                    .render(p, false, false),
+                );
+            }
+        }
+        if can_run_now {
+            let tid = task_id.clone();
+            row = row.child(
+                Button::new(
+                    SharedString::from(format!("dialog.automations.task.{task_id}.run-now")),
+                    "Run now",
+                )
+                .variant(ButtonVariant::GhostMuted)
+                .size(ButtonSize::Xs)
+                .disabled(busy)
+                .selector(format!("dialog.automations.task.{task_id}.run-now"))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.automations_open_pending(
+                        automations::PendingAutomationKind::RunNow,
+                        &tid,
+                        cx,
+                    );
+                }))
+                .render(p, false, false),
+            );
+        }
+        if can_delete {
+            let tid = task_id.clone();
+            row = row.child(
+                Button::new(
+                    SharedString::from(format!("dialog.automations.task.{task_id}.delete")),
+                    "Delete",
+                )
+                .variant(ButtonVariant::Destructive)
+                .size(ButtonSize::Xs)
+                .disabled(busy)
+                .selector(format!("dialog.automations.task.{task_id}.delete"))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.automations_open_pending(
+                        automations::PendingAutomationKind::Delete,
+                        &tid,
+                        cx,
+                    );
+                }))
+                .render(p, false, false),
+            );
+        }
+        if busy {
+            row = row.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("working…"),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `TaskRuns` — the lazy run history: loading rows, an honest
+    /// error note, "no runs recorded", or the run rows (derived
+    /// missed entries labelled, never shown as executed).
+    fn automations_runs_block(
+        &self,
+        d: &automations::AutomationsDialog,
+        task: &automations::AutomationsTask,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let sel = format!("dialog.automations.task.{}.runs", task.task_id);
+        let mut block = div()
+            .id(SharedString::from(sel.clone()))
+            .debug_selector(move || sel.clone())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .px(px(8.0))
+            .pb(px(4.0));
+        match d.runs.get(&task.task_id) {
+            None | Some(automations::AutomationsRunsState::Loading) => {
+                block = block.child(
+                    div()
+                        .py(px(4.0))
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("Loading runs…"),
+                );
+            }
+            Some(automations::AutomationsRunsState::Error(detail)) => {
+                block = block.child(
+                    div()
+                        .py(px(4.0))
+                        .text_size(px(10.0))
+                        .text_color(p.destructive)
+                        .child(format!("runs unavailable: {detail}")),
+                );
+            }
+            Some(automations::AutomationsRunsState::Ready(runs)) => {
+                if runs.is_empty() {
+                    block = block.child(
+                        div()
+                            .py(px(4.0))
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child("no runs recorded"),
+                    );
+                } else {
+                    for run in runs {
+                        block = block.child(self.automations_run_row(run, p));
+                    }
+                }
+            }
+        }
+        block.into_any_element()
+    }
+
+    /// `RunRow` — status + derived badges, trigger, the
+    /// scheduled/created → finished span, agent status, error and
+    /// result summary.
+    fn automations_run_row(
+        &self,
+        run: &automations::AutomationsRun,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut row = div()
+            .flex()
+            .min_w(px(0.0))
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(4.0))
+            .px(px(6.0))
+            .py(px(4.0))
+            .text_size(px(10.0));
+
+        row = row.child(self.handoffs_badge(
+            format!("dialog.automations.run.{}.status", run.run_id.as_deref().unwrap_or("derived")),
+            run.status.clone(),
+            automations::run_status_variant(&run.status),
+            p,
+        ));
+        if run.derived {
+            row = row.child(self.handoffs_badge(
+                format!(
+                    "dialog.automations.run.{}.derived",
+                    run.run_id.as_deref().unwrap_or("derived")
+                ),
+                "derived".to_string(),
+                "neutral",
+                p,
+            ));
+        }
+        row = row
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(p.muted_foreground)
+                    .child(run.trigger.clone()),
+            )
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .text_color(p.muted_foreground)
+                    .child({
+                        // TS: `scheduled_for ? `for ${t}` : formatTime(created_at)`
+                        // then ` → finished` when present.
+                        let start = match run.scheduled_for.as_deref() {
+                            Some(scheduled) => {
+                                format!("for {}", automations::format_time(Some(scheduled)))
+                            }
+                            None => automations::format_time(run.created_at.as_deref()),
+                        };
+                        match run.finished_at.as_deref() {
+                            Some(finished) => format!(
+                                "{start} → {}",
+                                automations::format_time(Some(finished))
+                            ),
+                            None => start,
+                        }
+                    }),
+            );
+        if let Some(agent_status) = run.agent_status.as_deref() {
+            row = row.child(
+                div()
+                    .flex_none()
+                    .text_color(p.muted_foreground)
+                    .child(format!("agent: {agent_status}")),
+            );
+        }
+        if let Some(error_code) = run.error_code.as_deref() {
+            let mut text = error_code.to_string();
+            if let Some(message) = run.error_message.as_deref() {
+                text.push_str(&format!(" — {message}"));
+            }
+            row = row.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_color(p.destructive)
+                    .child(text),
+            );
+        }
+        if let Some(summary) = run.result_summary.as_deref() {
+            row = row.child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(summary.to_string()),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// The mutation confirm panel — `PENDING_COPY` title/description/
+    /// confirm label with Cancel + confirm (destructive styling on
+    /// delete, "Working…" while the mutation flies).
+    fn automations_pending_panel(
+        &self,
+        d: &automations::AutomationsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut panel = div()
+            .id("dialog.automations.pending")
+            .debug_selector(|| "dialog.automations.pending".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.warning)
+            .p(px(8.0));
+        let Some((title, description, confirm)) = d.pending_copy() else {
+            return panel.into_any_element();
+        };
+        let is_delete = matches!(
+            d.pending.as_ref().map(|p| p.kind),
+            Some(automations::PendingAutomationKind::Delete)
+        );
+        let busy = d.busy_task.is_some();
+        panel = panel
+            .child(self.handoffs_heading(title, p))
+            .child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(description),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("dialog.automations.pending.cancel", "Cancel")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .disabled(busy)
+                            .selector("dialog.automations.pending.cancel".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.automations_pending_cancel(cx);
+                            }))
+                            .render(p, false, false),
+                    )
+                    .child(
+                        Button::new(
+                            "dialog.automations.pending.confirm",
+                            if busy { "Working…" } else { confirm },
+                        )
+                        .variant(if is_delete {
+                            ButtonVariant::Destructive
+                        } else {
+                            ButtonVariant::Default
+                        })
+                        .size(ButtonSize::Sm)
+                        .disabled(busy)
+                        .selector("dialog.automations.pending.confirm".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.automations_pending_confirm(cx);
+                        }))
+                        .render(p, false, false),
+                    ),
+            );
+        panel.into_any_element()
     }
 
     /* ------------------- dialog action helpers (#667) ------------------ */

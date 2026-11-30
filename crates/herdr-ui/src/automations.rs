@@ -1028,8 +1028,10 @@ pub struct AutomationsDialog {
     pub runs: HashMap<String, AutomationsRunsState>,
     /// Open mutation confirm (`pending` in the TS `TaskActions`).
     pub pending: Option<PendingAutomation>,
-    /// `busy` — a mutation is in flight.
-    pub busy: bool,
+    /// `busy` — the task id whose mutation is in flight (`None` =
+    /// idle). The TS `busy` is per `TaskActions` row, so only that
+    /// row's controls disable and show "working…".
+    pub busy_task: Option<String>,
     /// `reconcileBusy` — the header reconcile action is in flight.
     pub reconcile_busy: bool,
 }
@@ -1042,7 +1044,7 @@ impl AutomationsDialog {
             expanded: BTreeSet::new(),
             runs: HashMap::new(),
             pending: None,
-            busy: false,
+            busy_task: None,
             reconcile_busy: false,
         }
     }
@@ -1096,6 +1098,62 @@ impl AutomationsDialog {
         };
         Some((title, description, confirm))
     }
+
+    /// `setPending(kind)` — open the confirm for a destructive
+    /// mutation; the pending record snapshots the display fields the
+    /// copy needs so a mid-flight list refresh cannot rewrite it.
+    pub fn open_pending(&mut self, kind: PendingAutomationKind, task: &AutomationsTask) {
+        self.pending = Some(PendingAutomation {
+            kind,
+            task_id: task.task_id.clone(),
+            name: task.name.clone(),
+            destination: destination_summary(task),
+        });
+    }
+
+    /// The mutation a pending confirm would run — the TS
+    /// `confirmPending` switch.
+    pub fn pending_mutation(&self) -> Option<PendingAutomationKind> {
+        self.pending.as_ref().map(|p| p.kind)
+    }
+
+    /// `setPending(null)` — dismiss the confirm (cancel path; the
+    /// busy guard lives in the view).
+    pub fn clear_pending(&mut self) {
+        self.pending = None;
+    }
+
+    /// `TaskRuns` mount — mark a task's runs read in flight and
+    /// report whether the caller should issue the `runs` call.
+    pub fn begin_runs(&mut self, task_id: &str) -> bool {
+        if self.runs.contains_key(task_id) {
+            return false;
+        }
+        self.runs
+            .insert(task_id.to_string(), AutomationsRunsState::Loading);
+        true
+    }
+
+    /// `TaskRuns` unmount — drop the cached result so a re-expand
+    /// refetches (the TS `cancelled` flag drops the in-flight result;
+    /// the view additionally ignores late results for collapsed tasks).
+    pub fn end_runs(&mut self, task_id: &str) {
+        self.runs.remove(task_id);
+    }
+
+    /// Store a `runs` result — `None` when the task is no longer
+    /// expanded (the TS `cancelled` guard).
+    pub fn apply_runs(
+        &mut self,
+        task_id: &str,
+        state: AutomationsRunsState,
+    ) -> bool {
+        if !self.expanded.contains(task_id) {
+            return false;
+        }
+        self.runs.insert(task_id.to_string(), state);
+        true
+    }
 }
 
 /// `destinationSummary` — pane/launch/kind fallback for the run-now
@@ -1123,6 +1181,38 @@ pub fn destination_summary(task: &AutomationsTask) -> String {
             }
         }
         other => other.to_string(),
+    }
+}
+
+/* ------------------------- surface presentation ----------------------- */
+
+/// `formatTime` — same ISO → `YYYY-MM-DD HH:MM` rule as the sibling
+/// surfaces (invalid input verbatim, `None` → `—`).
+pub fn format_time(iso: Option<&str>) -> String {
+    crate::handoffs::format_time(iso)
+}
+
+/// `driverStatus` → badge variant name (`os-scheduler`/`watch`→ok,
+/// `install_failed`→error, `stale`→warning, else neutral).
+pub fn driver_status_variant(state: &str) -> &'static str {
+    match state {
+        "os-scheduler" | "watch" => "success",
+        "install_failed" => "error",
+        "stale" => "warning",
+        _ => "neutral",
+    }
+}
+
+/// `runStatus` → badge variant name (`success`→ok, `failed`→error,
+/// `missed`/`skipped`→warning, `running`/`scheduled`→info, else
+/// neutral).
+pub fn run_status_variant(status: &str) -> &'static str {
+    match status {
+        "success" => "success",
+        "failed" => "error",
+        "missed" | "skipped" => "warning",
+        "running" | "scheduled" => "info",
+        _ => "neutral",
     }
 }
 
