@@ -65,6 +65,7 @@ use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::cards;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
+use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::usage::{self, UsageDialog, UsageStore};
 use crate::dialogs::{
     self, DialogState, GitCapState, GitCompareState, GitDiffState, GitFilesState, GitPrListState,
@@ -340,6 +341,11 @@ pub struct AppView {
     /// dialog — refresh flow, keep-last-good quota and capability
     /// TTLs live here.
     usage: UsageStore,
+    /// Handoffs surface store (`handoffs.rs`, issue #716): per-machine
+    /// status/list projection behind the `rebuildup.handoff` plugin
+    /// dialog — refresh flow, list-error retention and capability
+    /// TTLs live here.
+    handoffs: HandoffStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -598,6 +604,39 @@ enum DialogRequest {
     UsageCost { machine: String, key: String },
     /// `divergence` aggregation — same options signature rule.
     UsageDivergence { machine: String, key: String },
+    /// Handoffs refresh step 1: `plugin_list` discovery for the open
+    /// surface's machine.
+    HandoffsList { machine: String },
+    /// Handoffs refresh step 2: the `capability` meta-command
+    /// (`capabilityOk` gates the `list` call).
+    HandoffsCapability { machine: String },
+    /// Handoffs refresh step 3: `list --limit 500` — `contract`/
+    /// `version` are the capability verdict the ready status reports.
+    HandoffsRegistry {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// Lazy `list --status <filter> --limit 500` — `key` is the
+    /// dialog's issued filter signature; stale responses drop.
+    HandoffsFilteredList { machine: String, key: String },
+    /// `status <id> --no-reconcile` for the open record detail —
+    /// `key` is the `machine\nid\nnonce` fetch signature.
+    HandoffsStatus { machine: String, key: String },
+    /// `resume-info` for the collapsible provider table.
+    HandoffsResumeInfo { machine: String },
+    /// Surface `handoffCapability` probe — feeds the mutation gating
+    /// and contract line (separate from the refresh capability call,
+    /// like the TS store/surface split).
+    HandoffsProbe { machine: String },
+    /// `execute`/`delegate`/`merge-back` mutation (120 s timeout) —
+    /// `key` is the `machine\nrecord_id\nnonce` signature so a stale
+    /// response cannot apply to a different selection.
+    HandoffsMutation {
+        machine: String,
+        command: String,
+        key: String,
+    },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -713,6 +752,7 @@ impl AppView {
             plugin_args_drafts: HashMap::new(),
             conversations: ConversationsStore::new(),
             usage: UsageStore::new(),
+            handoffs: HandoffStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -3864,6 +3904,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_usage_dialog(&machine, window);
             }
+            PaletteCommand::OpenHandoffs => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_handoffs_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -4790,6 +4839,11 @@ impl AppView {
             let machine = d.machine.clone();
             self.usage.end_refresh(&machine);
         }
+        if let Some(DialogState::Handoffs(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.handoffs.end_refresh(&machine);
+            self.handoffs.end_capability_probe(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -4839,6 +4893,19 @@ impl AppView {
             // Enter re-runs the usage refresh — the surface has no
             // submit action; filters debounce on their own.
             DialogState::Usage(_) => self.usage_refresh(cx),
+            // An open mutation form submits like its confirm button;
+            // otherwise Enter re-runs the handoffs refresh.
+            DialogState::Handoffs(_) => {
+                let mutation_open = matches!(
+                    &self.dialog,
+                    Some(DialogState::Handoffs(d)) if d.mutation.is_some()
+                );
+                if mutation_open {
+                    self.handoffs_mutation_submit(cx);
+                } else {
+                    self.handoffs_refresh(cx);
+                }
+            }
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -7161,6 +7228,38 @@ impl AppView {
             DialogRequest::UsageDivergence { machine, key } => {
                 self.handle_usage_divergence(machine, key, result, error_text);
             }
+            DialogRequest::HandoffsList { machine } => {
+                self.handle_handoffs_list(machine, result, error_text);
+            }
+            DialogRequest::HandoffsCapability { machine } => {
+                self.handle_handoffs_capability(machine, result, error_text);
+            }
+            DialogRequest::HandoffsRegistry {
+                machine,
+                contract,
+                version,
+            } => {
+                self.handle_handoffs_registry(machine, contract, version, result, error_text);
+            }
+            DialogRequest::HandoffsFilteredList { machine, key } => {
+                self.handle_handoffs_filtered_list(machine, key, result, error_text);
+            }
+            DialogRequest::HandoffsStatus { machine, key } => {
+                self.handle_handoffs_status(machine, key, result, error_text);
+            }
+            DialogRequest::HandoffsResumeInfo { machine } => {
+                self.handle_handoffs_resume_info(machine, result, error_text);
+            }
+            DialogRequest::HandoffsProbe { machine } => {
+                self.handle_handoffs_probe(machine, result, error_text);
+            }
+            DialogRequest::HandoffsMutation {
+                machine,
+                command,
+                key,
+            } => {
+                self.handle_handoffs_mutation(machine, command, key, result, error_text);
+            }
         }
     }
 
@@ -7878,6 +7977,850 @@ impl AppView {
         }
     }
 
+    /* ----------------- handoffs surface (issue #716) ------------------ */
+
+    /// Monotonic ms for the handoffs store's TTL/throttle math — same
+    /// `memory_epoch` clock as the sibling plugin stores.
+    fn handoffs_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshHandoffs` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_handoffs_refresh(&mut self, machine: &str) {
+        let now = self.handoffs_now_ms();
+        if !self.handoffs.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::HandoffsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2 (`capabilityOk`
+    /// gates the `list` call; the result is NOT written to the
+    /// surface probe cache — the TS keeps the two paths separate).
+    fn issue_handoffs_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::HandoffsCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call list --limit 500` — refresh step 3 (the contract
+    /// maximum so `truncated` is rare; still rendered verbatim).
+    fn issue_handoffs_registry(&mut self, machine: &str, contract: &str, version: &str) {
+        self.dialog_plugin_call(
+            machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            "list",
+            handoffs::list_args(&handoffs::ListArgs {
+                status: None,
+                limit: Some(500.0),
+            }),
+            None,
+            DialogRequest::HandoffsRegistry {
+                machine: machine.to_string(),
+                contract: contract.to_string(),
+                version: version.to_string(),
+            },
+        );
+    }
+
+    /// Lazy `list --status <filter> --limit 500` — the TS status-filter
+    /// effect; `key` is the issued filter signature for staleness.
+    fn issue_handoffs_filtered(&mut self, machine: &str, key: &str) {
+        let Some(DialogState::Handoffs(d)) = &self.dialog else {
+            return;
+        };
+        if d.machine != machine {
+            return;
+        }
+        let status = d.status_filter.clone();
+        self.dialog_plugin_call(
+            machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            "list",
+            handoffs::list_args(&handoffs::ListArgs {
+                status: Some(status),
+                limit: Some(500.0),
+            }),
+            None,
+            DialogRequest::HandoffsFilteredList {
+                machine: machine.to_string(),
+                key: key.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call status <id> --no-reconcile` — the on-demand detail
+    /// read (resolves payload refs through owner plugin CLIs; can be
+    /// slow, so the bridge default timeout stands).
+    fn issue_handoffs_status(&mut self, machine: &str, key: &str) {
+        let Some(id) = self
+            .dialog
+            .as_ref()
+            .and_then(|d| match d {
+                DialogState::Handoffs(d) => d.selected_id.clone(),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        let args = handoffs::status_args(&id);
+        self.dialog_plugin_call(
+            machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            "status",
+            args,
+            None,
+            DialogRequest::HandoffsStatus {
+                machine: machine.to_string(),
+                key: key.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call resume-info` — the collapsible provider table.
+    fn issue_handoffs_resume(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            "resume-info",
+            Vec::new(),
+            None,
+            DialogRequest::HandoffsResumeInfo {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Surface `handoffCapability` probe — the TTL-cached capability
+    /// document feeding `handoffsSupports`/`supportsMutation`. A
+    /// valid cache entry applies without a request.
+    fn ensure_handoffs_probe(&mut self) {
+        let now = self.handoffs_now_ms();
+        let machine = match &self.dialog {
+            Some(DialogState::Handoffs(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let probing = match &self.dialog {
+            Some(DialogState::Handoffs(d)) => {
+                matches!(d.capability, handoffs::HandoffCapabilityProbe::Probing)
+            }
+            _ => false,
+        };
+        if !probing {
+            return;
+        }
+        if let Some(cached) = self.handoffs.cached_capability(&machine, now) {
+            if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+                d.capability = match cached {
+                    Some(cap) => handoffs::HandoffCapabilityProbe::Ready(cap),
+                    None => handoffs::HandoffCapabilityProbe::Failed,
+                };
+            }
+            return;
+        }
+        if !self.handoffs.begin_capability_probe(&machine) {
+            return;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::HandoffsProbe {
+                machine: machine.clone(),
+            },
+        );
+    }
+
+    /// `plugin_call execute|delegate|merge-back` — the mutation
+    /// submit; 120 s timeout like `MUTATION_TIMEOUT_MS`. `key` is the
+    /// `machine\nrecord\nnonce` signature carried on the request.
+    fn issue_handoffs_mutation(&mut self, machine: &str, command: &str, key: &str, args: Vec<String>) {
+        self.dialog_plugin_call(
+            machine,
+            handoffs::HANDOFF_PLUGIN_ID,
+            command,
+            args,
+            Some(handoffs::MUTATION_TIMEOUT_MS),
+            DialogRequest::HandoffsMutation {
+                machine: machine.to_string(),
+                command: command.to_string(),
+                key: key.to_string(),
+            },
+        );
+    }
+
+    /// Open the handoffs surface — the `HandoffsSurface` modal. The
+    /// open kicks the same `plugin_list → capability → list` refresh
+    /// plus the surface `handoffCapability` probe the TS mount effects
+    /// run.
+    pub fn open_handoffs_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Handoffs(HandoffDialog::new(machine)), window);
+        self.issue_handoffs_refresh(machine);
+        self.ensure_handoffs_probe();
+    }
+
+    /// Per-render sync — the TS store's snapshot-push refresh reduced
+    /// to the dialog-open window (same rule as `sync_usage`), plus the
+    /// lazy surface fetches: the status-filter `list --status`, the
+    /// record-detail `status` read and the resume-info table each fire
+    /// once their due key differs from the issued one.
+    fn sync_handoffs(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.handoffs.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Handoffs(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.handoffs_now_ms();
+        if self.handoffs.refresh_due(&machine, now) {
+            self.issue_handoffs_refresh(&machine);
+        }
+        self.ensure_handoffs_probe();
+        let (filtered_key, detail_key, resume_due) = match &self.dialog {
+            Some(DialogState::Handoffs(d)) => {
+                (d.filtered_due(), d.detail_due(), d.resume_due())
+            }
+            _ => (None, None, false),
+        };
+        if let Some(key) = filtered_key {
+            self.issue_handoffs_filtered(&machine, &key);
+            if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+                d.note_filtered_issued(key);
+            }
+        }
+        if let Some(key) = detail_key {
+            self.issue_handoffs_status(&machine, &key);
+            if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+                d.note_detail_started(&key);
+            }
+        }
+        if resume_due {
+            self.issue_handoffs_resume(&machine);
+            if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+                d.begin_resume();
+            }
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh flow
+    /// (the store dedups an in-flight one). Filtered/detail/resume
+    /// reads keep their issued keys like the TS manual refresh, which
+    /// only touches the store.
+    pub fn handoffs_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Handoffs(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_handoffs_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Status-filter select — `"all"` clears the lazy refetch (the
+    /// store list is the unfiltered view); a real status arms the
+    /// `list --status` fetch via `sync_handoffs`.
+    fn handoffs_set_status_filter(&mut self, status: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            if d.status_filter != status {
+                d.status_filter = status.to_string();
+                if status == "all" {
+                    d.filtered = None;
+                    d.issued_filter_key = None;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// `HandoffRow.onSelect` — toggle the record detail like the TS
+    /// `setSelectedId(current === item.id ? null : item.id)`.
+    fn handoffs_select(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            d.selected_id = if d.selected_id.as_deref() == Some(id) {
+                None
+            } else {
+                Some(id.to_string())
+            };
+            if d.selected_id.is_none() {
+                d.detail = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Lineage parent/child navigation — `onSelectChild` selects the
+    /// linked record id (empty ids are ignored like the TS guard).
+    fn handoffs_select_child(&mut self, id: &str, cx: &mut Context<Self>) {
+        if id.is_empty() {
+            return;
+        }
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            d.selected_id = Some(id.to_string());
+            d.detail = None;
+        }
+        cx.notify();
+    }
+
+    /// `ResumeInfoSection` toggle — opens fetches on first open.
+    fn handoffs_toggle_resume(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            d.toggle_resume();
+        }
+        cx.notify();
+    }
+
+    /// Open the mutation confirmation for `action` against the open
+    /// record — gated on `handoffsSupportsMutation` and the record
+    /// shape like `HandoffActions` (`execute` needs pending/ready,
+    /// `merge-back` needs a lineage link).
+    fn handoffs_open_mutation(&mut self, action: handoffs::HandoffMutationAction, cx: &mut Context<Self>) {
+        let now = self.handoffs_now_ms();
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            let machine = d.machine.clone();
+            let cap = self
+                .handoffs
+                .capability_lookup(&machine, now)
+                .or_else(|| d.capability_lookup());
+            let command = action.command();
+            if handoffs::supports_mutation(cap, command) != Some(true) {
+                cx.notify();
+                return;
+            }
+            // Record-shape gates need the detail report.
+            let record = d
+                .detail
+                .as_ref()
+                .and_then(|det| det.report.as_ref())
+                .map(|r| &r.handoff);
+            let allowed = match action {
+                handoffs::HandoffMutationAction::Execute => record.is_some_and(|r| {
+                    r.status == "pending" || r.status == "ready"
+                }),
+                handoffs::HandoffMutationAction::Delegate => record.is_some(),
+                handoffs::HandoffMutationAction::MergeBack => record
+                    .is_some_and(|r| r.relationship.is_some()),
+            };
+            if allowed && d.mutation.is_none() {
+                d.mutation = Some(handoffs::HandoffMutationForm::new(action));
+            }
+        }
+        cx.notify();
+    }
+
+    /// Close the mutation form (blocked while `busy`, like the TS
+    /// `close()` guard).
+    fn handoffs_close_mutation(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            if d.mutation.as_ref().is_some_and(|m| !m.busy) {
+                d.mutation = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Mutation form text edit — routed through `dialog_edit` like
+    /// every other dialog field.
+    fn handoffs_mutation_edit(&mut self, f: impl FnOnce(&mut handoffs::HandoffMutationForm), cx: &mut Context<Self>) {
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            if let Some(m) = &mut d.mutation {
+                f(m);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Mutation target-surface select — option buttons cycle the
+    /// `targetMode` value.
+    fn handoffs_mutation_set_target(&mut self, mode: handoffs::HandoffTargetMode, cx: &mut Context<Self>) {
+        self.handoffs_mutation_edit(|m| m.target_mode = mode, cx);
+    }
+
+    /// Mutation strategy select (delegate only).
+    fn handoffs_mutation_set_strategy(&mut self, strategy: &str, cx: &mut Context<Self>) {
+        let strategy = strategy.to_string();
+        self.handoffs_mutation_edit(move |m| m.strategy = strategy, cx);
+    }
+
+    /// Mutation boolean toggles — `cleanupOnFailure` / `noExecute`.
+    fn handoffs_mutation_toggle(&mut self, cleanup: bool, cx: &mut Context<Self>) {
+        self.handoffs_mutation_edit(
+            |m| {
+                if cleanup {
+                    m.cleanup_on_failure = !m.cleanup_on_failure;
+                } else {
+                    m.no_execute = !m.no_execute;
+                }
+            },
+            cx,
+        );
+    }
+
+    /// `HandoffMutationDialog.submit` — validates the form, marks
+    /// busy, builds the action argv and issues the `plugin_call`.
+    /// The record id comes from the open detail report (falling back
+    /// to the selection id like the TS `record.id`).
+    fn handoffs_mutation_submit(&mut self, cx: &mut Context<Self>) {
+        let mut issue: Option<(String, String, String, Vec<String>)> = None;
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            let Some(m) = &mut d.mutation else {
+                cx.notify();
+                return;
+            };
+            if m.busy || m.result.is_some() || !m.form_valid() {
+                cx.notify();
+                return;
+            }
+            let record_id = d
+                .detail
+                .as_ref()
+                .and_then(|det| det.report.as_ref())
+                .map(|r| r.handoff.id.clone())
+                .or_else(|| d.selected_id.clone());
+            let Some(record_id) = record_id else {
+                cx.notify();
+                return;
+            };
+            m.busy = true;
+            m.error = None;
+            let key = format!("{}\n{}\n{}", d.machine, record_id, d.detail_nonce);
+            let args = m.mutation_args(&record_id);
+            issue = Some((d.machine.clone(), m.action.command().to_string(), key, args));
+        }
+        if let Some((machine, command, key, args)) = issue {
+            self.issue_handoffs_mutation(&machine, &command, &key, args);
+        }
+        cx.notify();
+    }
+
+    /* ---------------- handoffs rpc_result handlers (#716) -------------- */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` (keeps the last good list like the TS
+    /// outer `catch`) + inflight release.
+    fn handoffs_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = handoffs::classify_handoff_error(code, detail);
+        let detail = if classified.detail.is_empty() {
+            None
+        } else {
+            Some(classified.detail)
+        };
+        self.handoffs
+            .apply_refresh_failed(machine, classified.reason, detail);
+        self.handoffs.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires (the TS `refreshHandoffs`
+    /// gate chain; a transport/parse failure lands in the outer
+    /// `catch` → `apply_refresh_failed`).
+    fn handle_handoffs_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Handoffs(_))) {
+            self.handoffs.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.handoffs_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.handoffs.apply_refresh_failed(
+                &machine,
+                handoffs::HandoffUnavailableReason::Error,
+                Some("plugin_list returned an unrecognized document".to_string()),
+            );
+            self.handoffs.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == handoffs::HANDOFF_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.handoffs.apply_unavailable(
+                &machine,
+                handoffs::HandoffUnavailableReason::NotInstalled,
+                None,
+            );
+            self.handoffs.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.handoffs.apply_unavailable(
+                &machine,
+                handoffs::HandoffUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.handoffs.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.handoffs.apply_unavailable(
+                &machine,
+                handoffs::HandoffUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.handoffs.end_refresh(&machine);
+            return;
+        }
+        self.issue_handoffs_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + all three required commands) flips the machine to
+    /// `ready` and fires `list --limit 500`; a contract miss is the
+    /// hard `incompatible` early exit, a transport failure the outer
+    /// `catch` (`apply_refresh_failed`). The refresh stays inflight
+    /// until the list settles.
+    fn handle_handoffs_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Handoffs(_))) {
+            self.handoffs.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = handoffs::capability_ok(&doc) {
+                self.handoffs
+                    .apply_ready_kept(&machine, contract.clone(), version.clone());
+                self.issue_handoffs_registry(&machine, &contract, &version);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.handoffs.apply_unavailable(
+                &machine,
+                handoffs::HandoffUnavailableReason::Incompatible,
+                detail,
+            );
+            self.handoffs.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.handoffs_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// Refresh step 3 result — `list --limit 500`: success applies the
+    /// parsed report; failure keeps the machine `ready` with
+    /// `listError` set (`apply_list_error` — status/resume-info may
+    /// still work). Either way the refresh settles.
+    fn handle_handoffs_registry(
+        &mut self,
+        machine: String,
+        contract: String,
+        version: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(self.dialog, Some(DialogState::Handoffs(_))) {
+            self.handoffs.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match handoffs::list_from_doc(&doc) {
+                Some(report) => {
+                    self.handoffs
+                        .apply_list(&machine, contract, version, report);
+                }
+                None => {
+                    let classified = handoffs::classify_handoff_error(
+                        "plugin_bad_output",
+                        "handoff plugin returned an unrecognized list document",
+                    );
+                    self.handoffs.apply_list_error(
+                        &machine,
+                        contract,
+                        version,
+                        handoffs::list_error_text(&classified),
+                    );
+                }
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let classified = handoffs::classify_handoff_error(&code, &detail);
+            self.handoffs.apply_list_error(
+                &machine,
+                contract,
+                version,
+                handoffs::list_error_text(&classified),
+            );
+        }
+        self.handoffs.end_refresh(&machine);
+    }
+
+    /// Lazy `list --status` result — applies only while the issued
+    /// filter signature is still current (the TS `cancelled` cleanup);
+    /// failures render `errorText` (reason + detail + hint) like the
+    /// TS `setFiltered` catch.
+    fn handle_handoffs_filtered_list(
+        &mut self,
+        machine: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let stale = match &self.dialog {
+            Some(DialogState::Handoffs(d)) => {
+                d.machine != machine || d.issued_filter_key.as_deref() != Some(key.as_str())
+            }
+            _ => true,
+        };
+        if stale {
+            return;
+        }
+        let Some(DialogState::Handoffs(d)) = &mut self.dialog else {
+            return;
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match handoffs::list_from_doc(&doc) {
+                Some(report) => {
+                    d.apply_filtered_report(&key, report);
+                }
+                None => {
+                    let classified = handoffs::classify_handoff_error(
+                        "plugin_bad_output",
+                        "handoff plugin returned an unrecognized list document",
+                    );
+                    d.apply_filtered_error(&key, handoffs::error_text(&classified, None));
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = handoffs::classify_handoff_error(&code, &detail);
+            let hint = handoffs::error_hint(fields.as_ref());
+            let text = handoffs::error_text(&classified, hint.as_deref());
+            let _ = error_text;
+            d.apply_filtered_error(&key, text);
+        }
+    }
+
+    /// `status` result — the record-detail fetch; applies only while
+    /// the detail key (machine + id + nonce) is still current so a
+    /// post-mutation refetch never applies a stale report.
+    fn handle_handoffs_status(
+        &mut self,
+        machine: String,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let stale = match &self.dialog {
+            Some(DialogState::Handoffs(d)) => {
+                d.machine != machine || d.detail_key().as_deref() != Some(key.as_str())
+            }
+            _ => true,
+        };
+        if stale {
+            return;
+        }
+        let Some(DialogState::Handoffs(d)) = &mut self.dialog else {
+            return;
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match handoffs::status_from_doc(&doc) {
+                Some(report) => {
+                    d.apply_detail_report(&key, report);
+                }
+                None => {
+                    let classified = handoffs::classify_handoff_error(
+                        "plugin_bad_output",
+                        "handoff plugin returned an unrecognized status document",
+                    );
+                    d.apply_detail_error(&key, handoffs::error_text(&classified, None));
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = handoffs::classify_handoff_error(&code, &detail);
+            let hint = handoffs::error_hint(fields.as_ref());
+            let text = handoffs::error_text(&classified, hint.as_deref());
+            let _ = error_text;
+            d.apply_detail_error(&key, text);
+        }
+    }
+
+    /// `resume-info` result — applies while the dialog is still open
+    /// on the same machine (the section resets on machine change like
+    /// the TS `[machine]` effect).
+    fn handle_handoffs_resume_info(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let live = matches!(
+            &self.dialog,
+            Some(DialogState::Handoffs(d)) if d.machine == machine
+        );
+        if !live {
+            return;
+        }
+        let Some(DialogState::Handoffs(d)) = &mut self.dialog else {
+            return;
+        };
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match handoffs::resume_info_from_doc(&doc) {
+                Some(report) => d.apply_resume_report(report),
+                None => {
+                    let classified = handoffs::classify_handoff_error(
+                        "plugin_bad_output",
+                        "handoff plugin returned an unrecognized resume-info document",
+                    );
+                    d.apply_resume_error(handoffs::error_text(&classified, None));
+                }
+            }
+        } else {
+            let (code, detail, fields) = Self::conversations_error_parts(&result);
+            let classified = handoffs::classify_handoff_error(&code, &detail);
+            let hint = handoffs::error_hint(fields.as_ref());
+            d.apply_resume_error(handoffs::error_text(&classified, hint.as_deref()));
+            let _ = error_text;
+        }
+    }
+
+    /// Surface `handoffCapability` probe result — caches the parsed
+    /// document (or the boundary failure) in the store's TTL cache and
+    /// mirrors it into the dialog's probe state; the inflight slot is
+    /// released on every settle path.
+    fn handle_handoffs_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let now = self.handoffs_now_ms();
+        let cap = if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            handoffs::capability_from_doc(&doc)
+        } else {
+            let _ = error_text;
+            None
+        };
+        self.handoffs.cache_capability(&machine, cap.clone(), now);
+        self.handoffs.end_capability_probe(&machine);
+        if let Some(DialogState::Handoffs(d)) = &mut self.dialog {
+            if d.machine == machine {
+                d.capability = match cap {
+                    Some(cap) => handoffs::HandoffCapabilityProbe::Ready(cap),
+                    None => handoffs::HandoffCapabilityProbe::Failed,
+                };
+            }
+        }
+    }
+
+    /// `execute`/`delegate`/`merge-back` result — applies only while
+    /// the mutation form is still busy (one outstanding submit per
+    /// form; a stale/duplicate response drops). Success stores the
+    /// parsed `HandoffMutationResult`, runs `onMutated` (`detailNonce`
+    /// bump + store refresh) and clears busy; failure stores the
+    /// `errorText` phrasing (reason + detail + hint).
+    fn handle_handoffs_mutation(
+        &mut self,
+        machine: String,
+        command: String,
+        _key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let mut mutated = false;
+        {
+            let Some(DialogState::Handoffs(d)) = &mut self.dialog else {
+                return;
+            };
+            if d.machine != machine {
+                return;
+            }
+            let Some(m) = &mut d.mutation else {
+                return;
+            };
+            if !m.busy {
+                return;
+            }
+            m.busy = false;
+            if result.ok {
+                let doc = result.result.clone().unwrap_or(Value::Null);
+                match handoffs::mutation_from_doc(&doc, &command) {
+                    Some(mres) => {
+                        m.result = Some(mres);
+                        m.error = None;
+                        mutated = true;
+                    }
+                    None => {
+                        let classified = handoffs::classify_handoff_error(
+                            "plugin_bad_output",
+                            &format!(
+                                "handoff plugin returned an unrecognized {command} document"
+                            ),
+                        );
+                        m.error = Some(handoffs::error_text(&classified, None));
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                let classified = handoffs::classify_handoff_error(&code, &detail);
+                let hint = handoffs::error_hint(fields.as_ref());
+                m.error = Some(handoffs::error_text(&classified, hint.as_deref()));
+                let _ = error_text;
+            }
+            if mutated {
+                // `onMutated` — the detail nonce bump makes the open
+                // `status` fetch refetch the post-mutation record on
+                // the next sync; the list refresh runs below.
+                d.detail_nonce += 1;
+            }
+        }
+        if mutated {
+            self.issue_handoffs_refresh(&machine);
+        }
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -8303,6 +9246,9 @@ impl AppView {
             Some(DialogState::Conversations(_)) => 1,
             // Filter bar fields in render order: provider, from, to.
             Some(DialogState::Usage(_)) => 3,
+            // The surface itself has no text fields; the open mutation
+            // form contributes its conditional inputs.
+            Some(DialogState::Handoffs(d)) => handoffs_mutation_field_count(d),
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -8353,6 +9299,7 @@ impl AppView {
                 2 => Some(&mut d.to),
                 _ => None,
             },
+            Some(DialogState::Handoffs(d)) => handoffs_mutation_field_slot(d, idx),
             Some(DialogState::PaneCopy(d)) => match idx {
                 0 => Some(&mut d.start_pattern),
                 1 => Some(&mut d.end_pattern),
@@ -8603,6 +9550,93 @@ fn badge_variant(tone: StatusTone) -> BadgeVariant {
     }
 }
 
+/* ----------------- handoffs mutation form fields (#716) ----------------- */
+
+/// `remoteSupported` for the open mutation form — execute only AND the
+/// capability's `execution` advertises `remote`.
+fn handoffs_mutation_remote_ok(d: &handoffs::HandoffDialog) -> bool {
+    d.mutation
+        .as_ref()
+        .is_some_and(|m| m.remote_supported(d.capability_execution()))
+}
+
+/// Text-field count of the open mutation form — mirrors the TS
+/// conditional render order exactly so Tab walks fields in render
+/// order (`showsExecuteFlags` block → remote → task/link-note →
+/// merge-back wait).
+fn handoffs_mutation_field_count(d: &handoffs::HandoffDialog) -> usize {
+    let Some(m) = &d.mutation else {
+        return 0;
+    };
+    let remote_ok = m.remote_supported(d.capability_execution());
+    let mut n = 0usize;
+    if m.shows_execute_flags() {
+        n += match m.target_mode {
+            handoffs::HandoffTargetMode::Pane
+            | handoffs::HandoffTargetMode::Workspace => 1,
+            handoffs::HandoffTargetMode::Worktree => 2,
+            handoffs::HandoffTargetMode::Auto | handoffs::HandoffTargetMode::NewWorkspace => 0,
+        };
+        n += 3; // provider, model, wait_ms
+    }
+    if remote_ok {
+        n += 1;
+    }
+    if m.is_delegate() || m.action == handoffs::HandoffMutationAction::MergeBack {
+        n += 2; // task, link_note
+    }
+    if m.action == handoffs::HandoffMutationAction::MergeBack {
+        n += 1; // wait_ms
+    }
+    n
+}
+
+/// Field `idx` of the open mutation form in render order — the
+/// `dialog_field_text` arm. `None` when the form is closed or `idx`
+/// is out of range.
+fn handoffs_mutation_field_slot<'a>(
+    d: &'a mut handoffs::HandoffDialog,
+    idx: usize,
+) -> Option<&'a mut String> {
+    let remote_ok = handoffs_mutation_remote_ok(d);
+    let m = d.mutation.as_mut()?;
+    let mut i = 0usize;
+    macro_rules! slot {
+        ($field:expr) => {{
+            if i == idx {
+                return Some(&mut $field);
+            }
+            i += 1;
+        }};
+    }
+    if m.shows_execute_flags() {
+        match m.target_mode {
+            handoffs::HandoffTargetMode::Pane => slot!(m.pane_id),
+            handoffs::HandoffTargetMode::Workspace => slot!(m.workspace_id),
+            handoffs::HandoffTargetMode::Worktree => {
+                slot!(m.worktree_branch);
+                slot!(m.worktree_base);
+            }
+            _ => {}
+        }
+        slot!(m.provider);
+        slot!(m.model);
+        slot!(m.wait_ms);
+    }
+    if remote_ok {
+        slot!(m.remote);
+    }
+    if m.is_delegate() || m.action == handoffs::HandoffMutationAction::MergeBack {
+        slot!(m.task);
+        slot!(m.link_note);
+    }
+    if m.action == handoffs::HandoffMutationAction::MergeBack {
+        slot!(m.wait_ms);
+    }
+    let _ = i;
+    None
+}
+
 /* -------------------------------- render -------------------------------- */
 
 impl Render for AppView {
@@ -8640,6 +9674,8 @@ impl Render for AppView {
         self.sync_conversations();
         // Usage surface refresh + debounced section sync (issue #716).
         self.sync_usage();
+        // Handoffs surface refresh + lazy fetch sync (issue #716).
+        self.sync_handoffs();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -13409,6 +14445,23 @@ impl AppView {
                     "Usage".to_string(),
                     Some(
                         "Token usage, subscription quota, estimated cost, and quota-vs-measured divergence from the rebuildup.usage plugin. Usage, cost and divergence aggregate the conversations index; estimated cost is a list-price estimate, never a bill."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    680.0,
+                )
+            }
+            DialogState::Handoffs(d) => {
+                let body = self.handoffs_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.handoffs", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "handoffs",
+                    "Handoffs".to_string(),
+                    Some(
+                        "Handoff and delegation records from the rebuildup.handoff plugin — payload references bound to a source pane/agent generation with a status lifecycle, execution targets, and lineage. execute/delegate/merge-back are offered per host capability behind a confirmation; create stays agent-side (CLI/MCP)."
                             .to_string(),
                     ),
                     body,
@@ -18687,6 +19740,2293 @@ impl AppView {
             body = body.child(self.usage_usage_section(d, p, cx));
             body = body.child(self.usage_cost_section(d, p));
             body = body.child(self.usage_divergence_section(d, p));
+        }
+        body.into_any_element()
+    }
+
+    /* -------------------- handoffs surface body (#716) ------------------ */
+
+    /// `StatusBadge` analogue for the handoff status/check/resume
+    /// variant names (`handoff_status_variant` etc.).
+    fn handoffs_badge(
+        &self,
+        id: String,
+        label: String,
+        variant_name: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let variant = match variant_name {
+            "success" => BadgeVariant::Success,
+            "warning" => BadgeVariant::Warning,
+            "error" => BadgeVariant::Error,
+            "info" => BadgeVariant::Info,
+            _ => BadgeVariant::Secondary,
+        };
+        Badge::new(SharedString::from(id), label)
+            .variant(variant)
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// Section heading — the TS `text-2xs font-medium uppercase
+    /// tracking-wide text-muted-foreground` h3/h4 style.
+    fn handoffs_heading(&self, text: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(11.0))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(p.muted_foreground)
+            .child(text.to_uppercase())
+            .into_any_element()
+    }
+
+    /// `TransferCheckBadge` — `ok` renders nothing; anything else is a
+    /// `{state}: {reason}` badge.
+    fn handoffs_transfer_badge(
+        &self,
+        check: &handoffs::HandoffCheck,
+        p: &Palette,
+    ) -> Option<gpui::AnyElement> {
+        if check.state == "ok" {
+            return None;
+        }
+        let label = match &check.reason {
+            Some(reason) if !reason.is_empty() => format!("{}: {reason}", check.state),
+            _ => check.state.clone(),
+        };
+        Some(
+            self.handoffs_badge(
+                format!("dialog.handoffs.badge.check.{}", check.state),
+                label,
+                handoffs::check_status_variant(&check.state),
+                p,
+            ),
+        )
+    }
+
+    /// `CheckLine` — shared by `HandoffCheck`/`HandoffTargetCheck`
+    /// (both carry `state`+`reason`); the caller decides presence.
+    fn handoffs_check_line(
+        &self,
+        label: &str,
+        state: &str,
+        reason: Option<&str>,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .w(px(80.0))
+                    .flex_shrink_0()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(self.handoffs_badge(
+                format!("dialog.handoffs.badge.line.{label}.{state}"),
+                state.to_string(),
+                handoffs::check_status_variant(state),
+                p,
+            ));
+        if let Some(reason) = reason {
+            row = row.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(reason.to_string()),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `HandoffRow` — the selectable record row (id + badges +
+    /// metadata lines).
+    fn handoffs_row(
+        &self,
+        item: &handoffs::HandoffListItem,
+        selected: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let id = item.id.clone();
+        let target = handoffs::item_target_label(item);
+        let lineage = item.relationship.as_ref().map(|rel| {
+            if handoffs::is_lineage_kind(&rel.kind) {
+                rel.kind.clone()
+            } else {
+                format!("lineage:{}", rel.kind)
+            }
+        });
+        let child_count = item.child_count;
+        let refs = item.ref_count;
+        let has_excerpt = item.has_excerpt;
+        let updated_differs = item
+            .updated_at
+            .as_ref()
+            .zip(item.created_at.as_ref())
+            .is_some_and(|(u, c)| u != c);
+        let created = handoffs::format_time(item.created_at.as_deref());
+        let src_pane = item
+            .transfer
+            .as_ref()
+            .and_then(|t| t.pane_id.clone());
+        let updated = handoffs::format_time(item.updated_at.as_deref());
+
+        let mut row = div()
+            .id(SharedString::from(format!("dialog.handoffs.row.{id}")))
+            .debug_selector({
+                let i = id.clone();
+                move || format!("dialog.handoffs.row.{i}")
+            })
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(if selected {
+                p.primary
+            } else {
+                p.border
+            })
+            .px(px(8.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .hover(|s| s.bg(p.accent))
+            .when(selected, |el| el.bg(p.accent));
+
+        let mut top = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .child(item.id.clone()),
+            )
+            .child(self.handoffs_badge(
+                format!("dialog.handoffs.badge.status.{id}"),
+                item.status.clone(),
+                handoffs::handoff_status_variant(&item.status),
+                p,
+            ));
+        if let Some(strategy) = &item.strategy {
+            top = top.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(strategy.clone()),
+            );
+        }
+        if let Some(kind) = lineage {
+            top = top.child(
+                Badge::new(
+                    SharedString::from(format!("dialog.handoffs.badge.lineage.{id}")),
+                    kind,
+                )
+                .variant(BadgeVariant::Outline)
+                .size(BadgeSize::Sm)
+                .render(p)
+                .into_any_element(),
+            );
+        }
+        if child_count > 0.0 {
+            top = top.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "{} child{}",
+                        child_count as i64,
+                        if child_count == 1.0 { "" } else { "ren" }
+                    )),
+            );
+        }
+        if let Some(badge) = self.handoffs_transfer_badge(&item.transfer_check, p) {
+            top = top.child(badge);
+        }
+        row = row.child(top);
+
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.0))
+            .gap_y(px(2.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("created {created}")),
+            );
+        if let Some(pane) = src_pane {
+            meta = meta.child(
+                div()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("src {pane}")),
+            );
+        }
+        if let Some(target) = target {
+            meta = meta.child(
+                div()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("→ {target}")),
+            );
+        }
+        meta = meta.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(format!(
+                    "{} ref{}{}",
+                    refs as i64,
+                    if refs == 1.0 { "" } else { "s" },
+                    if has_excerpt { " + excerpt" } else { "" }
+                )),
+        );
+        if updated_differs {
+            meta = meta.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("updated {updated}")),
+            );
+        }
+        row = row.child(meta);
+
+        row.on_click(cx.listener(move |view, _ev, _win, cx| {
+            view.handoffs_select(&id, cx);
+        }))
+        .into_any_element()
+    }
+
+    /// `remote {label ?? machine_id ?? "?"} (target) · session s` —
+    /// shared by the execution block and the mutation result; the
+    /// `disabled` suffix appears only on `execution.remote`.
+    fn handoffs_remote_text(remote: &handoffs::HandoffRemoteExecution, disabled: bool) -> String {
+        let mut text = format!(
+            "remote {}",
+            remote
+                .label
+                .as_deref()
+                .or(remote.machine_id.as_deref())
+                .unwrap_or("?")
+        );
+        if let Some(target) = &remote.target {
+            text.push_str(&format!(" ({target})"));
+        }
+        if let Some(session) = &remote.session {
+            text.push_str(&format!(" · session {session}"));
+        }
+        if disabled && !remote.enabled {
+            text.push_str(" · disabled");
+        }
+        text
+    }
+
+    /// `PayloadSection` — refs (resolved or raw), excerpt, requirements.
+    fn handoffs_payload_section(
+        &self,
+        record: &handoffs::HandoffRecord,
+        report: &handoffs::HandoffStatusReport,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(self.handoffs_heading("Payload", p));
+        let payload = &record.payload;
+        if payload.refs.is_empty() && payload.excerpt.is_none() {
+            el = el.child(self.git_note("no payload refs or excerpt".to_string(), p));
+        }
+        if !payload.refs.is_empty() {
+            let mut refs = div().flex().flex_col();
+            if let Some(resolutions) = &report.payload_resolution {
+                for (index, resolution) in resolutions.iter().enumerate() {
+                    let mut line = div()
+                        .flex()
+                        .items_start()
+                        .gap(px(8.0))
+                        .rounded(px(2.0))
+                        .px(px(6.0))
+                        .py(px(4.0))
+                        .child(
+                            div()
+                                .mt(px(2.0))
+                                .flex_shrink_0()
+                                .child(self.handoffs_badge(
+                                    format!("dialog.handoffs.badge.res.{index}"),
+                                    resolution.state.clone(),
+                                    handoffs::check_status_variant(&resolution.state),
+                                    p,
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .min_w(px(0.0))
+                                        .truncate()
+                                        .font_family("mono")
+                                        .text_size(px(11.0))
+                                        .child(handoffs::ref_summary(&resolution.refr)),
+                                ),
+                        );
+                    if let Some(detail) = &resolution.detail {
+                        line = line.child(
+                            div()
+                                .min_w(px(0.0))
+                                .truncate()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(detail.clone()),
+                        );
+                    }
+                    refs = refs.child(line);
+                }
+            } else {
+                for refr in &payload.refs {
+                    refs = refs.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .rounded(px(2.0))
+                            .px(px(6.0))
+                            .py(px(4.0))
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .flex_1()
+                                    .truncate()
+                                    .font_family("mono")
+                                    .text_size(px(11.0))
+                                    .child(handoffs::ref_summary(refr)),
+                            ),
+                    );
+                }
+            }
+            el = el.child(refs);
+        }
+        if report.payload_resolution.is_none() {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child("ref resolution not requested for this read".to_string()),
+            );
+        }
+        if let Some(missing) = report.missing_refs {
+            if missing > 0.0 {
+                el = el.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.warning)
+                        .child(format!(
+                            "{} missing ref{} — owner plugin confirmed absence (never an error)",
+                            missing as i64,
+                            if missing == 1.0 { "" } else { "s" }
+                        )),
+                );
+            }
+        }
+        if let Some(excerpt) = &payload.excerpt {
+            let mut box_el = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border)
+                .px(px(8.0))
+                .py(px(6.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .child(excerpt.text.clone()),
+                );
+            let mut meta = format!(
+                "excerpt{}",
+                if excerpt.truncated { " (truncated)" } else { "" }
+            );
+            if let Some(source) = &excerpt.source {
+                meta.push_str(&format!(" · source: {source}"));
+            }
+            box_el = box_el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(meta),
+            );
+            el = el.child(box_el);
+        }
+        if !payload.requirements.is_empty() {
+            let mut reqs = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child("requirements".to_string()),
+                );
+            for req in &payload.requirements {
+                reqs = reqs.child(
+                    div().text_size(px(11.0)).child(format!("• {req}")),
+                );
+            }
+            el = el.child(reqs);
+        }
+        el.into_any_element()
+    }
+
+    /// `ExecutionSection` — the recorded execute outcome, or
+    /// "never executed".
+    fn handoffs_execution_section(
+        &self,
+        record: &handoffs::HandoffRecord,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(self.handoffs_heading("Execution", p));
+        let Some(exec) = &record.execution else {
+            return el
+                .child(self.git_note("never executed".to_string(), p))
+                .into_any_element();
+        };
+        // strategy + provider + decided row.
+        let mut strategy = format!(
+            "strategy {}",
+            exec.strategy_used.as_deref().unwrap_or("—")
+        );
+        if let Some(record_strategy) = &record.strategy {
+            if Some(record_strategy.as_str()) != exec.strategy_used.as_deref() {
+                strategy.push_str(&format!(" (record: {record_strategy})"));
+            }
+        }
+        let mut head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.0))
+            .gap_y(px(2.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(strategy),
+            );
+        if let Some(kind) = &exec.provider_kind {
+            head = head.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("provider {kind}")),
+            );
+        }
+        if let Some(decided) = &exec.decided_at {
+            head = head.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("decided {}", handoffs::format_time(Some(decided)))),
+            );
+        }
+        el = el.child(head);
+        if let Some(decision) = &exec.decision {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(decision.clone()),
+            );
+        }
+        if let Some(target) = &exec.target {
+            let mut line = format!(
+                "target {}",
+                target.pane_id.as_deref().unwrap_or("?")
+            );
+            if let Some(ws) = &target.workspace_id {
+                line.push_str(&format!(" ws {ws}"));
+            }
+            line.push_str(if target.created {
+                " (created)"
+            } else {
+                " (reused)"
+            });
+            el = el.child(
+                div()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        if let Some(agent) = &exec.agent {
+            let mut line = format!(
+                "agent {} ({})",
+                agent.name.as_deref().unwrap_or("?"),
+                agent.kind.as_deref().unwrap_or("?")
+            );
+            if let Some(status) = &agent.agent_status {
+                line.push_str(&format!(" · {status}"));
+            }
+            if let Some(pane) = &agent.pane_id {
+                line.push_str(&format!(" · {pane}"));
+            }
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        if let Some(prompt) = &exec.prompt {
+            let mut line = format!(
+                "prompt {}",
+                match prompt.chars {
+                    Some(chars) => format!("{chars} chars"),
+                    None => "delivered".to_string(),
+                }
+            );
+            if let Some(at) = &prompt.delivered_at {
+                line.push_str(&format!(" at {}", handoffs::format_time(Some(at))));
+            }
+            if prompt.waited {
+                line.push_str(" · waited");
+            }
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        if let Some(error) = &exec.error {
+            let mut line = format!(
+                "failed at {}: {}",
+                error.step.as_deref().unwrap_or("?"),
+                error.message.as_deref().unwrap_or("unknown error")
+            );
+            if let Some(at) = &error.at {
+                line.push_str(&format!(" ({})", handoffs::format_time(Some(at))));
+            }
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(line),
+            );
+        }
+        if let Some(observed) = &exec.observed {
+            let mut line = format!(
+                "observed agent_status {}",
+                observed.agent_status.as_deref().unwrap_or("—")
+            );
+            if let Some(present) = observed.pane_present {
+                line.push_str(&format!(
+                    " · pane {}",
+                    if present { "present" } else { "missing" }
+                ));
+            }
+            if let Some(at) = &observed.checked_at {
+                line.push_str(&format!(" · {}", handoffs::format_time(Some(at))));
+            }
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        if let Some(remote) = &exec.remote {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(Self::handoffs_remote_text(remote, true)),
+            );
+        }
+        if let Some(worktree) = &exec.worktree {
+            let mut line = format!("worktree {}", worktree.path.as_deref().unwrap_or("?"));
+            if let Some(branch) = &worktree.branch {
+                line.push_str(&format!(" @ {branch}"));
+            }
+            el = el.child(
+                div()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+        if exec.cleaned_up {
+            el = el.child(self.git_note(
+                "failure cleanup closed the created pane".to_string(),
+                p,
+            ));
+        }
+        el.into_any_element()
+    }
+
+    /// `HandoffActions` — the mutation buttons gated on
+    /// `handoffsSupportsMutation` + record shape; `None` renders
+    /// nothing like the TS `null`.
+    fn handoffs_actions(
+        &self,
+        d: &handoffs::HandoffDialog,
+        record: &handoffs::HandoffRecord,
+        transfer_check: &handoffs::HandoffCheck,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let cap = d.capability_lookup();
+        let can_execute = handoffs::supports_mutation(cap, "execute") == Some(true)
+            && matches!(record.status.as_str(), "pending" | "ready");
+        let can_delegate = handoffs::supports_mutation(cap, "delegate") == Some(true);
+        let can_merge_back = handoffs::supports_mutation(cap, "merge-back") == Some(true)
+            && record.relationship.is_some();
+        if !can_execute && !can_delegate && !can_merge_back {
+            return None;
+        }
+        let mut row = div().flex().flex_wrap().items_center().gap(px(4.0));
+        if can_execute {
+            row = row.child(
+                Button::new("dialog.handoffs.action.execute", "Execute")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.handoffs.action.execute".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.handoffs_open_mutation(
+                            handoffs::HandoffMutationAction::Execute,
+                            cx,
+                        );
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        if can_delegate {
+            row = row.child(
+                Button::new("dialog.handoffs.action.delegate", "Delegate")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.handoffs.action.delegate".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.handoffs_open_mutation(
+                            handoffs::HandoffMutationAction::Delegate,
+                            cx,
+                        );
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        if can_merge_back {
+            row = row.child(
+                Button::new("dialog.handoffs.action.merge-back", "Merge back")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.handoffs.action.merge-back".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.handoffs_open_mutation(
+                            handoffs::HandoffMutationAction::MergeBack,
+                            cx,
+                        );
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        let _ = transfer_check;
+        Some(row.into_any_element())
+    }
+
+    /// `HandoffDetail` — loading/error states plus the full record
+    /// card (identity, actions, source/target/lineage, checks,
+    /// payload, execution, fetch footer).
+    fn handoffs_detail(
+        &self,
+        d: &handoffs::HandoffDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let detail = d.detail.as_ref();
+        let handoff_id = d.selected_id.clone().unwrap_or_default();
+        let loading = detail.map(|x| x.loading).unwrap_or(true);
+        let report = detail.and_then(|x| x.report.as_ref());
+        let error = detail.and_then(|x| x.error.as_ref());
+        if loading && report.is_none() {
+            return self
+                .git_note(
+                    format!(
+                        "loading status for {handoff_id}… (resolves payload refs via owner plugins)"
+                    ),
+                    p,
+                );
+        }
+        if let Some(error) = error {
+            return div()
+                .text_size(px(11.0))
+                .text_color(p.destructive)
+                .child(format!("status failed: {error}"))
+                .into_any_element();
+        }
+        let Some(report) = report else {
+            return div().into_any_element();
+        };
+        let record = &report.handoff;
+
+        let mut card = div()
+            .id("dialog.handoffs.detail")
+            .debug_selector(|| "dialog.handoffs.detail".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .px(px(8.0))
+            .py(px(6.0));
+
+        // Identity row — id + status badge + strategy.
+        let mut head = div()
+            .flex()
+            .min_w(px(0.0))
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .child(record.id.clone()),
+            )
+            .child(self.handoffs_badge(
+                format!("dialog.handoffs.badge.detail.{}", record.id),
+                record.status.clone(),
+                handoffs::handoff_status_variant(&record.status),
+                p,
+            ));
+        if let Some(strategy) = &record.strategy {
+            head = head.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(strategy.clone()),
+            );
+        }
+        card = card.child(head);
+        card = card.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(12.0))
+                .gap_y(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "created {}",
+                            handoffs::format_time(record.created_at.as_deref())
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "updated {}",
+                            handoffs::format_time(record.updated_at.as_deref())
+                        )),
+                ),
+        );
+
+        if let Some(actions) =
+            self.handoffs_actions(d, record, &report.transfer_check, p, cx)
+        {
+            card = card.child(actions);
+        }
+
+        // Source — transfer identity captured at create time.
+        if let Some(transfer) = &record.transfer {
+            let mut source = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(self.handoffs_heading("Source", p));
+            let mut meta = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(12.0))
+                .gap_y(px(2.0));
+            if let Some(pane) = &transfer.pane_id {
+                meta = meta.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("pane {pane}")),
+                );
+            }
+            if let Some(ws) = &transfer.workspace_id {
+                meta = meta.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("ws {ws}")),
+                );
+            }
+            if let Some(host) = &transfer.host {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("host {host}")),
+                );
+            }
+            if let Some(session) = &transfer.herdr_session {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("session {session}")),
+                );
+            }
+            if let Some(kind) = &transfer.provider_kind {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("provider {kind}")),
+                );
+            }
+            if let Some(cwd) = &transfer.cwd {
+                meta = meta.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(cwd.clone()),
+                );
+            }
+            source = source.child(meta);
+            if let Some(value) = transfer
+                .agent_session
+                .as_ref()
+                .and_then(|a| a.value.clone())
+            {
+                let mut line = format!("agent_session {value}");
+                if let Some(seq) = transfer.state_change_seq {
+                    line.push_str(&format!(" · seq {seq}"));
+                }
+                source = source.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+            card = card.child(source);
+        }
+
+        // Target intent.
+        if let Some(target) = &record.target {
+            let mut section = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(self.handoffs_heading("Target intent", p));
+            let mut meta = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(12.0))
+                .gap_y(px(2.0));
+            if let Some(pane) = &target.pane_id {
+                meta = meta.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("pane {pane}")),
+                );
+            }
+            if let Some(ws) = &target.workspace_id {
+                meta = meta.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("ws {ws}")),
+                );
+            }
+            if let Some(hint) = &target.provider_hint {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("hint {hint}")),
+                );
+            }
+            if let Some(note) = &target.note {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(note.clone()),
+                );
+            }
+            section = section.child(meta);
+            card = card.child(section);
+        }
+
+        // Lineage.
+        if let Some(rel) = &record.relationship {
+            let mut section = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(self.handoffs_heading("Lineage", p));
+            let parent_id = rel.parent_id.clone();
+            section = section.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("{} · parent ", rel.kind)),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!(
+                                "dialog.handoffs.parent.{}",
+                                record.id
+                            )),
+                            parent_id.clone(),
+                        )
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector(SharedString::from(format!(
+                            "dialog.handoffs.parent.{}",
+                            record.id
+                        )))
+                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                            view.handoffs_select_child(&parent_id, cx);
+                        }))
+                        .render(p, false, false),
+                    )
+                    .when_some(rel.note.clone(), |el, note| {
+                        el.child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!(" — {note}")),
+                        )
+                    }),
+            );
+            if let Some(lineage) = &report.lineage {
+                if !lineage.children.is_empty() {
+                    let mut children = div()
+                        .id("dialog.handoffs.children")
+                        .debug_selector(|| "dialog.handoffs.children".to_string())
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .pl(px(8.0));
+                    for child in &lineage.children {
+                        let cid = child.id.clone();
+                        let mut line = div()
+                            .id(SharedString::from(format!(
+                                "dialog.handoffs.child.{cid}"
+                            )))
+                            .debug_selector({
+                                let c = cid.clone();
+                                move || format!("dialog.handoffs.child.{c}")
+                            })
+                            .flex()
+                            .min_w(px(0.0))
+                            .items_center()
+                            .gap(px(8.0))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(p.accent))
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .flex_1()
+                                    .truncate()
+                                    .font_family("mono")
+                                    .text_size(px(11.0))
+                                    .child(child.id.clone()),
+                            );
+                        if let Some(kind) = &child.kind {
+                            line = line.child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground.opacity(0.7))
+                                    .child(kind.clone()),
+                            );
+                        }
+                        if let Some(status) = &child.status {
+                            line = line.child(self.handoffs_badge(
+                                format!("dialog.handoffs.badge.child.{cid}"),
+                                status.clone(),
+                                handoffs::handoff_status_variant(status),
+                                p,
+                            ));
+                        }
+                        children = children.child(
+                            line.on_click(cx.listener(move |view, _ev, _win, cx| {
+                                view.handoffs_select_child(&cid, cx);
+                            })),
+                        );
+                    }
+                    section = section.child(children);
+                }
+                if lineage.parent_missing {
+                    section = section.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.warning)
+                            .child("linked parent record is missing".to_string()),
+                    );
+                }
+            }
+            card = card.child(section);
+        }
+
+        // Checks.
+        let mut checks = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(self.handoffs_heading("Checks", p));
+        checks = checks.child(self.handoffs_check_line(
+            "transfer",
+            &report.transfer_check.state,
+            report.transfer_check.reason.as_deref(),
+            p,
+        ));
+        if let Some(target_check) = &report.target_check {
+            let mut detail = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(self.handoffs_check_line(
+                    "target",
+                    &target_check.state,
+                    target_check.reason.as_deref(),
+                    p,
+                ));
+            let mut meta = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(12.0))
+                .gap_y(px(2.0))
+                .pl(px(80.0));
+            if let Some(present) = target_check.pane_present {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "pane {}",
+                            if present { "present" } else { "missing" }
+                        )),
+                );
+            }
+            if let Some(status) = &target_check.agent_status {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("agent: {status}")),
+                );
+            }
+            if let Some(seq) = target_check.state_change_seq {
+                meta = meta.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("seq {seq}")),
+                );
+            }
+            if let Some(value) = target_check
+                .agent_session
+                .as_ref()
+                .and_then(|a| a.value.clone())
+            {
+                meta = meta.child(
+                    div()
+                        .font_family("mono")
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!("session {value}")),
+                );
+            }
+            detail = detail.child(meta);
+            checks = checks.child(detail);
+        }
+        if let Some(remote_check) = &report.remote_check {
+            let mut parts: Vec<String> = Vec::new();
+            if let Some(label) = remote_check
+                .label
+                .as_ref()
+                .or(remote_check.machine_id.as_ref())
+            {
+                parts.push(label.clone());
+            }
+            if let Some(target) = &remote_check.target {
+                parts.push(target.clone());
+            }
+            if let Some(session) = &remote_check.session {
+                parts.push(format!("session {session}"));
+            }
+            if let Some(reason) = &remote_check.reason {
+                parts.push(reason.clone());
+            }
+            if let Some(note) = &remote_check.note {
+                parts.push(note.clone());
+            }
+            checks = checks.child(
+                div()
+                    .flex()
+                    .min_w(px(0.0))
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .w(px(80.0))
+                            .flex_shrink_0()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child("remote".to_string()),
+                    )
+                    .child(self.handoffs_badge(
+                        format!("dialog.handoffs.badge.remote.{}", record.id),
+                        remote_check.state.clone(),
+                        handoffs::check_status_variant(&remote_check.state),
+                        p,
+                    ))
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(parts.join(" · ")),
+                    ),
+            );
+        }
+        card = card.child(checks);
+
+        card = card.child(self.handoffs_payload_section(record, report, p));
+        card = card.child(self.handoffs_execution_section(record, p));
+
+        let mut footer = format!(
+            "status fetched {}",
+            handoffs::format_time(report.generated_at.as_deref())
+        );
+        if let Some(state_file) = &report.state_file {
+            footer.push_str(&format!(" · {state_file}"));
+        }
+        footer.push_str(" · read with --no-reconcile (no state writes)");
+        card = card.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child(footer),
+        );
+        card.into_any_element()
+    }
+
+    /// `ResumeInfoSection` — collapsible provider resume-capability
+    /// table; opens fetch `resume-info` once via `sync_handoffs`.
+    fn handoffs_resume_section(
+        &self,
+        d: &handoffs::HandoffDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let resume = &d.resume;
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0));
+        let mut head = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Provider resume capability", p));
+        head = head.child(
+            Button::new(
+                "dialog.handoffs.resume.toggle",
+                if resume.open { "Hide" } else { "Load" },
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Xs)
+            .disabled(resume.loading)
+            .selector("dialog.handoffs.resume.toggle".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.handoffs_toggle_resume(cx);
+            }))
+            .render(p, false, false),
+        );
+        section = section.child(head);
+        if resume.open {
+            if resume.loading && resume.report.is_none() {
+                section = section.child(self.git_note("loading resume info…".to_string(), p));
+            } else if let Some(error) = &resume.error {
+                section = section.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.destructive)
+                        .child(format!("resume-info failed: {error}")),
+                );
+            } else if let Some(report) = &resume.report {
+                if report.providers.is_empty() {
+                    section = section.child(self.git_note(
+                        "no providers in the resume table".to_string(),
+                        p,
+                    ));
+                } else {
+                    let mut providers = div()
+                        .id("dialog.handoffs.resume.providers")
+                        .debug_selector(|| "dialog.handoffs.resume.providers".to_string())
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0));
+                    for provider in &report.providers {
+                        let mut card = div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(p.border)
+                            .px(px(8.0))
+                            .py(px(6.0));
+                        let mut head = div()
+                            .flex()
+                            .min_w(px(0.0))
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(provider.kind.clone()),
+                            )
+                            .child(self.handoffs_badge(
+                                format!("dialog.handoffs.badge.resume.{}", provider.kind),
+                                provider.native_resume.clone(),
+                                handoffs::resume_status_variant(&provider.native_resume),
+                                p,
+                            ));
+                        if let Some(source) = &provider.session_id_source {
+                            head = head.child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .flex_1()
+                                    .truncate()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("id: {source}")),
+                            );
+                        }
+                        card = card.child(head);
+                        let mut meta = div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(12.0))
+                            .gap_y(px(2.0));
+                        if let Some(args) = &provider.resume_args_template {
+                            meta = meta.child(
+                                div()
+                                    .font_family("mono")
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("resume {}", args.join(" "))),
+                            );
+                        }
+                        if let Some(flag) = &provider.model_flag {
+                            meta = meta.child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("model flag {flag}")),
+                            );
+                        }
+                        card = card.child(meta);
+                        if let Some(notes) = &provider.notes {
+                            card = card.child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground.opacity(0.7))
+                                    .child(notes.clone()),
+                            );
+                        }
+                        providers = providers.child(card);
+                    }
+                    section = section.child(providers);
+                }
+                if !report.notes.is_empty() {
+                    let mut notes = div().flex().flex_col().gap(px(2.0));
+                    for note in &report.notes {
+                        notes = notes.child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground.opacity(0.7))
+                                .child(note.clone()),
+                        );
+                    }
+                    section = section.child(notes);
+                }
+                section = section.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(
+                            "native_resume=supported means the provider CLI documents session resume; unknown/unsupported fall back to portable_context — resume is never guessed"
+                                .to_string(),
+                        ),
+                );
+            }
+        }
+        section.into_any_element()
+    }
+
+    /// `HandoffMutationDialog` — the confirmation form rendered inline
+    /// at the foot of the surface body (the TS nested modal reduced
+    /// to a bordered panel; submit gating and busy/result states are
+    /// identical).
+    fn handoffs_mutation_section(
+        &self,
+        d: &handoffs::HandoffDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let m = d.mutation.as_ref()?;
+        let action = m.action;
+        let record = d
+            .detail
+            .as_ref()
+            .and_then(|det| det.report.as_ref())
+            .map(|r| &r.handoff);
+        let transfer_check = d
+            .detail
+            .as_ref()
+            .and_then(|det| det.report.as_ref())
+            .map(|r| &r.transfer_check);
+        let remote_ok = m.remote_supported(d.capability_execution());
+        let remote_target = m.remote.trim().to_string();
+        let result = m.result.clone();
+
+        let mut panel = div()
+            .id("dialog.handoffs.mutation")
+            .debug_selector(|| "dialog.handoffs.mutation".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.ring)
+            .px(px(12.0))
+            .py(px(10.0));
+
+        panel = panel
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(action.title().to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(action.description().to_string()),
+            );
+
+        // Identity block — always names the target before anything
+        // is sent.
+        let mut identity = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .px(px(8.0))
+            .py(px(6.0));
+        if let Some(record) = record {
+            for line in handoffs::mutation_identity_lines(record) {
+                identity = identity.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+        }
+        if m.is_execute() && remote_ok && !remote_target.is_empty() {
+            identity = identity.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.warning)
+                    .child(format!(
+                        "remote target: saved machine \"{remote_target}\" on this host — probed before any mutation; the remote snapshot drives target planning"
+                    )),
+            );
+        }
+        if m.shows_execute_flags() && m.target_mode != handoffs::HandoffTargetMode::Auto {
+            let target = match m.target_mode {
+                handoffs::HandoffTargetMode::Pane => {
+                    format!("pane {}", m.pane_id.trim())
+                }
+                handoffs::HandoffTargetMode::Workspace => {
+                    format!("workspace {}", m.workspace_id.trim())
+                }
+                handoffs::HandoffTargetMode::NewWorkspace => "new workspace".to_string(),
+                handoffs::HandoffTargetMode::Worktree => {
+                    let branch = m.worktree_branch.trim();
+                    if branch.is_empty() {
+                        "worktree".to_string()
+                    } else {
+                        format!("worktree branch {branch}")
+                    }
+                }
+                handoffs::HandoffTargetMode::Auto => unreachable!(),
+            };
+            identity = identity.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!("target: {target}")),
+            );
+        }
+        panel = panel.child(identity);
+
+        // Execute-flags block — target surface select + conditional
+        // fields + provider/model/wait. Field indices follow the TS
+        // render order (`handoffs_mutation_field_count`).
+        let mut fi = 0usize;
+        if m.shows_execute_flags() {
+            let mut grid = div().flex().flex_col().gap(px(8.0));
+            // Target surface select — five option buttons.
+            let mut modes = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("Target surface".to_string()),
+                );
+            let mut mode_row = div().flex().flex_wrap().gap(px(4.0));
+            for mode in handoffs::HandoffTargetMode::ALL {
+                let active = m.target_mode == mode;
+                mode_row = mode_row.child(
+                    Button::new(
+                        SharedString::from(format!(
+                            "dialog.handoffs.mutation.target.{}",
+                            mode.label()
+                        )),
+                        mode.label(),
+                    )
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(format!(
+                        "dialog.handoffs.mutation.target.{}",
+                        mode.label()
+                    )))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.handoffs_mutation_set_target(mode, cx);
+                    }))
+                    .render(p, false, false),
+                );
+            }
+            modes = modes.child(mode_row);
+            grid = grid.child(modes);
+            match m.target_mode {
+                handoffs::HandoffTargetMode::Pane => {
+                    grid = grid.child(self.dialog_field_row(
+                        p,
+                        "dialog.handoffs.mutation.pane",
+                        "Pane id",
+                        &m.pane_id,
+                        fi,
+                        "w1:p2",
+                    ));
+                    fi += 1;
+                }
+                handoffs::HandoffTargetMode::Workspace => {
+                    grid = grid.child(self.dialog_field_row(
+                        p,
+                        "dialog.handoffs.mutation.workspace",
+                        "Workspace id",
+                        &m.workspace_id,
+                        fi,
+                        "w2",
+                    ));
+                    fi += 1;
+                }
+                handoffs::HandoffTargetMode::Worktree => {
+                    grid = grid.child(self.dialog_field_row(
+                        p,
+                        "dialog.handoffs.mutation.worktree-branch",
+                        "Worktree branch (optional)",
+                        &m.worktree_branch,
+                        fi,
+                        "handoff/x",
+                    ));
+                    fi += 1;
+                    grid = grid.child(self.dialog_field_row(
+                        p,
+                        "dialog.handoffs.mutation.worktree-base",
+                        "Worktree base (optional)",
+                        &m.worktree_base,
+                        fi,
+                        "HEAD",
+                    ));
+                    fi += 1;
+                }
+                _ => {}
+            }
+            let provider_placeholder = record
+                .and_then(|r| r.target.as_ref())
+                .and_then(|t| t.provider_hint.clone())
+                .unwrap_or_else(|| "e.g. claude".to_string());
+            grid = grid
+                .child(self.dialog_field_row(
+                    p,
+                    "dialog.handoffs.mutation.provider",
+                    "Provider hint (optional)",
+                    &m.provider,
+                    fi,
+                    &provider_placeholder,
+                ))
+                .child({
+                    fi += 1;
+                    self.dialog_field_row(
+                        p,
+                        "dialog.handoffs.mutation.model",
+                        "Model (optional)",
+                        &m.model,
+                        fi,
+                        "provider model flag value",
+                    )
+                })
+                .child({
+                    fi += 1;
+                    self.dialog_field_row(
+                        p,
+                        "dialog.handoffs.mutation.wait",
+                        "Wait for agent ms (optional)",
+                        &m.wait_ms,
+                        fi,
+                        "e.g. 30000",
+                    )
+                });
+            fi += 1;
+            panel = panel.child(grid);
+        }
+        if m.is_execute() && remote_ok {
+            panel = panel.child(self.dialog_field_row(
+                p,
+                "dialog.handoffs.mutation.remote",
+                "Remote machine (optional — saved herdr machine label or id on this host)",
+                &m.remote,
+                fi,
+                "e.g. lab-box",
+            ));
+            fi += 1;
+        }
+        if m.is_delegate() {
+            let mut strategy = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("Strategy".to_string()),
+                );
+            let mut row = div().flex().flex_wrap().gap(px(4.0));
+            for (value, label) in [
+                ("inherit", "record default"),
+                ("native_resume", "native_resume"),
+                ("portable_context", "portable_context"),
+            ] {
+                let active = m.strategy == value;
+                row = row.child(
+                    Button::new(
+                        SharedString::from(format!("dialog.handoffs.mutation.strategy.{value}")),
+                        label,
+                    )
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(format!(
+                        "dialog.handoffs.mutation.strategy.{value}"
+                    )))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.handoffs_mutation_set_strategy(value, cx);
+                    }))
+                    .render(p, false, false),
+                );
+            }
+            strategy = strategy.child(row);
+            panel = panel.child(strategy);
+        }
+        if m.is_delegate() || action == handoffs::HandoffMutationAction::MergeBack {
+            let (label, placeholder) = if m.is_delegate() {
+                (
+                    "Task / note for the child (optional)",
+                    "bounded task description — becomes the payload excerpt",
+                )
+            } else {
+                (
+                    "Result summary for the parent (optional)",
+                    "what the child accomplished — delivered to the delegating agent",
+                )
+            };
+            panel = panel.child(self.dialog_field_row(
+                p,
+                "dialog.handoffs.mutation.task",
+                label,
+                &m.task,
+                fi,
+                placeholder,
+            ));
+            fi += 1;
+            panel = panel.child(self.dialog_field_row(
+                p,
+                "dialog.handoffs.mutation.link-note",
+                "Link note (optional)",
+                &m.link_note,
+                fi,
+                "annotates the lineage link",
+            ));
+            fi += 1;
+        }
+        if action == handoffs::HandoffMutationAction::MergeBack {
+            panel = panel.child(self.dialog_field_row(
+                p,
+                "dialog.handoffs.mutation.wait",
+                "Wait for agent ms (optional)",
+                &m.wait_ms,
+                fi,
+                "e.g. 30000",
+            ));
+        }
+
+        // Toggles — cleanup (execute flags) / record-only (!execute).
+        let mut toggles = div().flex().flex_col().gap(px(8.0));
+        if m.shows_execute_flags() {
+            toggles = toggles.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new(
+                            "dialog.handoffs.mutation.cleanup",
+                            if m.cleanup_on_failure { "on" } else { "off" },
+                        )
+                        .variant(if m.cleanup_on_failure {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(m.cleanup_on_failure)
+                        .selector("dialog.handoffs.mutation.cleanup".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.handoffs_mutation_toggle(true, cx);
+                        }))
+                        .render(p, false, false),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(
+                                "Clean up the created surface on failure — only panes the plugin created are closed; reused panes are never closed"
+                                    .to_string(),
+                            ),
+                    ),
+            );
+        }
+        if !m.is_execute() {
+            toggles = toggles.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new(
+                            "dialog.handoffs.mutation.no-execute",
+                            if m.no_execute { "on" } else { "off" },
+                        )
+                        .variant(if m.no_execute {
+                            ButtonVariant::Secondary
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .size(ButtonSize::Xs)
+                        .pressed(m.no_execute)
+                        .selector("dialog.handoffs.mutation.no-execute".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.handoffs_mutation_toggle(false, cx);
+                        }))
+                        .render(p, false, false),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(
+                                "Record intent only — skip the execute/delivery pipeline"
+                                    .to_string(),
+                            ),
+                    ),
+            );
+        }
+        panel = panel.child(toggles);
+
+        // Warnings — source check + wait validity + submit error.
+        if m.shows_execute_flags() {
+            if let Some(check) = transfer_check {
+                if check.state != "ok" {
+                    let mut text = format!("source check: {}", check.state);
+                    if let Some(reason) = &check.reason {
+                        text.push_str(&format!(" ({reason})"));
+                    }
+                    text.push_str(
+                        " — the plugin will refuse until the source pane/agent generation matches",
+                    );
+                    panel = panel.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.warning)
+                            .child(text),
+                    );
+                }
+            }
+        }
+        if !m.wait_ms_valid() {
+            panel = panel.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child("wait ms must be a non-negative integer".to_string()),
+            );
+        }
+        if let Some(error) = &m.error {
+            panel = panel.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("mutation failed: {error}")),
+            );
+        }
+
+        // Result block — the post-mutation record summary.
+        if let Some(result) = &result {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border)
+                .px(px(8.0))
+                .py(px(6.0));
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(self.handoffs_badge(
+                    format!("dialog.handoffs.badge.result.{}", result.record.id),
+                    result.record.status.clone(),
+                    handoffs::handoff_status_variant(&result.record.status),
+                    p,
+                ))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "{} → {}{}",
+                            result.command,
+                            result.outcome.as_deref().unwrap_or("completed"),
+                            if result.dry_run { " (dry run)" } else { "" }
+                        )),
+                );
+            block = block.child(head);
+            let mut ids = format!("record {}", result.record.id);
+            if let Some(parent) = &result.parent_id {
+                ids.push_str(&format!(" · parent {parent}"));
+            }
+            if let Some(child) = &result.child_id {
+                ids.push_str(&format!(" · child {child}"));
+            }
+            block = block.child(
+                div()
+                    .font_family("mono")
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(ids),
+            );
+            if let Some(exec) = &result.record.execution {
+                let mut lines = div().flex().flex_col().gap(px(2.0));
+                if let Some(strategy) = &exec.strategy_used {
+                    lines = lines.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("strategy {strategy}")),
+                    );
+                }
+                if let Some(target) = &exec.target {
+                    let mut line = format!(
+                        "target {}",
+                        target.pane_id.as_deref().unwrap_or("?")
+                    );
+                    if let Some(ws) = &target.workspace_id {
+                        line.push_str(&format!(" ws {ws}"));
+                    }
+                    line.push_str(if target.created {
+                        " (created)"
+                    } else {
+                        " (reused)"
+                    });
+                    lines = lines.child(
+                        div()
+                            .font_family("mono")
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(line),
+                    );
+                }
+                if let Some(agent) = &exec.agent {
+                    let mut line = format!(
+                        "agent {} ({})",
+                        agent.name.as_deref().unwrap_or("?"),
+                        agent.kind.as_deref().unwrap_or("?")
+                    );
+                    if let Some(status) = &agent.agent_status {
+                        line.push_str(&format!(" · {status}"));
+                    }
+                    lines = lines.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(line),
+                    );
+                }
+                if let Some(prompt) = &exec.prompt {
+                    lines = lines.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "prompt {}",
+                                match prompt.chars {
+                                    Some(chars) => format!("{chars} chars"),
+                                    None => "delivered".to_string(),
+                                }
+                            )),
+                    );
+                }
+                if let Some(error) = &exec.error {
+                    lines = lines.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.destructive)
+                            .child(format!(
+                                "failed at {}: {}",
+                                error.step.as_deref().unwrap_or("?"),
+                                error.message.as_deref().unwrap_or("unknown")
+                            )),
+                    );
+                }
+                if let Some(worktree) = &exec.worktree {
+                    let mut line = format!(
+                        "worktree {}",
+                        worktree.path.as_deref().unwrap_or("?")
+                    );
+                    if let Some(branch) = &worktree.branch {
+                        line.push_str(&format!(" @ {branch}"));
+                    }
+                    lines = lines.child(
+                        div()
+                            .font_family("mono")
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(line),
+                    );
+                }
+                block = block.child(lines);
+            }
+            if let Some(remote) = &result.remote {
+                block = block.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(Self::handoffs_remote_text(remote, false)),
+                );
+            }
+            panel = panel.child(block);
+        }
+
+        // Footer — Cancel/Done + the gated confirm button.
+        let mut footer = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(8.0));
+        footer = footer.child(
+            Button::new(
+                "dialog.handoffs.mutation.close",
+                if result.is_some() { "Done" } else { "Cancel" },
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .disabled(m.busy)
+            .selector("dialog.handoffs.mutation.close".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.handoffs_close_mutation(cx);
+            }))
+            .render(p, false, false),
+        );
+        if result.is_none() {
+            footer = footer.child(
+                Button::new("dialog.handoffs.mutation.submit", action.confirm_label())
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Sm)
+                    .disabled(m.busy || !m.form_valid())
+                    .selector("dialog.handoffs.mutation.submit".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.handoffs_mutation_submit(cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        panel = panel.child(footer);
+        Some(panel.into_any_element())
+    }
+
+    /// `HandoffsSurface` body — intro + refresh, status notes,
+    /// contract line, records list with the lazy status filter, the
+    /// open record detail and the resume-info section.
+    fn handoffs_body(
+        &self,
+        d: &handoffs::HandoffDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine = d.machine.clone();
+        let refreshing = self.handoffs.is_refreshing(&machine);
+        let mut body = div()
+            .id("dialog.handoffs.scroll")
+            .debug_selector(|| "dialog.handoffs.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Header — intro copy + Refresh (the TS header row).
+        let head = div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(
+                        "Handoff and delegation records from the rebuildup.handoff plugin — payload references bound to a source pane/agent generation with a status lifecycle, execution targets, and lineage. execute/delegate/merge-back are offered per host capability behind a confirmation dialog; create stays agent-side (CLI/MCP)."
+                            .to_string(),
+                    ),
+            )
+            .child(
+                Button::new(
+                    "dialog.handoffs.refresh",
+                    if refreshing { "Refreshing…" } else { "Refresh" },
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(refreshing)
+                .selector("dialog.handoffs.refresh".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.handoffs_refresh(cx);
+                }))
+                .render(p, false, false),
+            );
+        body = body.child(head);
+
+        let state = self.handoffs.state(&machine);
+        let status = state.and_then(|s| s.status.as_ref());
+        let store_list = state.and_then(|s| s.list.as_ref());
+        let store_list_error = state.and_then(|s| s.list_error.as_deref());
+
+        if matches!(status, Some(handoffs::HandoffMachineStatus::Loading))
+            && store_list.is_none()
+        {
+            body = body.child(
+                div()
+                    .py(px(16.0))
+                    .text_center()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("loading handoffs…".to_string()),
+            );
+        }
+        if let Some(handoffs::HandoffMachineStatus::Unavailable { reason, detail }) = status {
+            let mut note = handoffs::unavailable_label(*reason).to_string();
+            if let Some(detail) = detail {
+                note.push_str(" — ");
+                note.push_str(detail);
+            }
+            if store_list.is_some() {
+                note.push_str(" (showing last known records)");
+            }
+            body = body.child(
+                div()
+                    .py(px(16.0))
+                    .text_center()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(note),
+            );
+        }
+
+        // Contract line — only once the capability probe resolved.
+        if let handoffs::HandoffCapabilityProbe::Ready(cap) = &d.capability {
+            let mut line = format!("contract {} v{}", cap.contract, cap.version);
+            if let Some(execution) = &cap.execution {
+                line.push_str(&format!(" · execution: {execution}"));
+            }
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(line),
+            );
+        }
+
+        let ready = matches!(
+            status,
+            Some(handoffs::HandoffMachineStatus::Ready { .. })
+        );
+        if !(ready || store_list.is_some()) {
+            if let Some(mutation) = self.handoffs_mutation_section(d, p, cx) {
+                body = body.child(mutation);
+            }
+            return body.into_any_element();
+        }
+
+        // Records section.
+        let filtered = d.filtered.as_ref();
+        let list = filtered
+            .and_then(|f| f.report.as_ref())
+            .or(store_list);
+        let list_loading = filtered.map(|f| f.loading).unwrap_or(false);
+        let list_error = filtered
+            .and_then(|f| f.error.as_deref())
+            .or(store_list_error);
+        let filtering = d.status_filter != "all";
+
+        let mut records = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0));
+        let mut records_head = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(self.handoffs_heading("Records", p));
+        // Status filter — option buttons like the TS Select.
+        let mut filter_row = div()
+            .id("dialog.handoffs.filter")
+            .debug_selector(|| "dialog.handoffs.filter".to_string())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        let all_active = d.status_filter == "all";
+        filter_row = filter_row.child(
+            Button::new("dialog.handoffs.filter.all", "all statuses")
+                .variant(if all_active {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Xs)
+                .pressed(all_active)
+                .selector("dialog.handoffs.filter.all".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.handoffs_set_status_filter("all", cx);
+                }))
+                .render(p, false, false),
+        );
+        for status_word in handoffs::HANDOFF_STATUSES {
+            let active = d.status_filter == status_word;
+            filter_row = filter_row.child(
+                Button::new(
+                    SharedString::from(format!("dialog.handoffs.filter.{status_word}")),
+                    status_word,
+                )
+                .variant(if active {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Outline
+                })
+                .size(ButtonSize::Xs)
+                .pressed(active)
+                .selector(SharedString::from(format!(
+                    "dialog.handoffs.filter.{status_word}"
+                )))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.handoffs_set_status_filter(status_word, cx);
+                }))
+                .render(p, false, false),
+            );
+        }
+        records_head = records_head.child(filter_row);
+        records = records.child(records_head);
+
+        if let Some(error) = list_error {
+            records = records.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("list failed: {error}")),
+            );
+        }
+        if list_loading {
+            records = records.child(self.git_note("loading records…".to_string(), p));
+        }
+        if let Some(list) = list {
+            if !list_loading {
+                if list.truncated {
+                    records = records.child(self.git_note(
+                        format!(
+                            "registry truncated — showing {} of {} records",
+                            list.count as i64, list.total as i64
+                        ),
+                        p,
+                    ));
+                }
+                if list.items.is_empty() {
+                    records = records.child(self.git_note(
+                        if filtering {
+                            format!("no {} handoff records", d.status_filter)
+                        } else {
+                            "no handoff records — agents create them via the rebuildup.handoff CLI or MCP tools".to_string()
+                        },
+                        p,
+                    ));
+                } else {
+                    let mut rows = div()
+                        .id("dialog.handoffs.rows")
+                        .debug_selector(|| "dialog.handoffs.rows".to_string())
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0));
+                    for item in &list.items {
+                        rows = rows.child(self.handoffs_row(
+                            item,
+                            d.selected_id.as_deref() == Some(item.id.as_str()),
+                            p,
+                            cx,
+                        ));
+                    }
+                    records = records.child(rows);
+                }
+                let mut total = format!(
+                    "{} record{} total",
+                    list.total as i64,
+                    if list.total == 1.0 { "" } else { "s" }
+                );
+                if let Some(generated) = &list.generated_at {
+                    total.push_str(&format!(
+                        " · listed {}",
+                        handoffs::format_time(Some(generated))
+                    ));
+                }
+                records = records.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(total),
+                );
+            }
+        }
+        body = body.child(records);
+
+        // Record detail.
+        if d.selected_id.is_some() && ready {
+            let mut detail_section = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.handoffs_heading("Record detail", p));
+            detail_section = detail_section.child(self.handoffs_detail(d, p, cx));
+            body = body.child(detail_section);
+        }
+
+        if ready {
+            body = body.child(self.handoffs_resume_section(d, p, cx));
+        }
+
+        if let Some(mutation) = self.handoffs_mutation_section(d, p, cx) {
+            body = body.child(mutation);
         }
         body.into_any_element()
     }
