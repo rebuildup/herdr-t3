@@ -56,10 +56,10 @@ internal — alias layer, bridge var, or mechanism with no GPUI role).
 | `--sidebar-icon-color` | `mix(sidebar-muted-fg 85%, sidebar)` ≈ `#474749` | `mix(#a3a3a3 85%, #000)` | adopt |
 | `--app-chrome-background` | = background | = background | reject — pure alias |
 | `--toolbar-background` / `-foreground` / `-border` / `-control` / `-control-foreground` / `-control-hover` | background / foreground / border / popover / foreground / accent | same | reject — aliases of adopted roles; #805 consumes the roles directly |
-| `--app-scrollbar-width` | 6px | 6px | adopt-N (metric struct, #804 PR2) |
+| `--app-scrollbar-width` | 6px | 6px | adopt (`metrics.rs`) |
 | `--app-scrollbar-thumb` / `-hover` | `#d9d9d9` / `#bfbfbf` | white 36% / 45% | adopt |
 | `--stage-art-*` (11 colors) | oklch art palette | 3 dark overrides | reject-for-now — defined but **unreferenced in hoxay `src/`**; adopt only if a surface needs stage backdrop art |
-| `--surface-grain` / `--surface-grain-size` | SVG noise data URI / 256px | same | adopt-N (#804 PR2 or surface ticket that needs grain) |
+| `--surface-grain` / `--surface-grain-size` | SVG noise data URI / 256px | same | adopt-N (surface ticket that needs grain) |
 | `--ghostty-*` sourced roles | n/a | n/a | defer #807 — ghostty appearance mode redefines the whole palette |
 
 ## `--color-*` / `--contrast-*` bridge layer
@@ -73,35 +73,35 @@ resolve. These are CSS-internal aliases, not roles — **reject** all
 
 | CSS role | Value | Disposition |
 | --- | --- | --- |
-| `--font-sans` | `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif` | adopt-N (#804 PR2 type scale) |
-| `--font-mono` | `ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace` | adopt-N |
-| `--text-2xs` … `--text-5xs` (+ line-height pairs) | 0.6875/0.625/0.5/0.4375rem | adopt-N |
+| `--font-sans` | `-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif` | adopt — resolves to the GPUI default system font (no explicit family needed) |
+| `--font-mono` | `ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace` | adopt (`metrics.rs::font_mono`, first platform-available entry) |
+| `--text-2xs` … `--text-5xs` (+ line-height pairs) | 0.6875/0.625/0.5/0.4375rem | adopt (`metrics.rs::type_scale`) |
 | `--font-size-prompt-touch` | `max(1rem, 16px)` | reject — touch-media-query concern; hoxay targets desktop macOS/Windows |
 
 ## Radius / spacing metrics
 
 | CSS role | Value | Disposition |
 | --- | --- | --- |
-| `--radius` (+ `-sm/md/lg/xl/2xl/3xl` derived) | 0.5rem base | adopt-N |
-| `--control-radius` | 0.5rem | adopt-N |
-| sidebar/command/floating insets & gaps (`--sidebar-content-inset`, `--sidebar-control-gap`, `--sidebar-row-content-inset`, `--command-shell-inset`, `--command-content-inset`, `--floating-content-inset`) | 0.5–1rem | adopt-N with the surfaces that consume them (#805/#806) |
+| `--radius` (+ `-sm/md/lg/xl/2xl/3xl` derived) | 0.5rem base | adopt (`metrics.rs::chrome_metrics`) |
+| `--control-radius` | 0.5rem | adopt (`metrics.rs`) |
+| sidebar/command/floating insets & gaps (`--sidebar-content-inset`, `--sidebar-control-gap`, `--sidebar-row-content-inset`, `--command-shell-inset`, `--command-content-inset`, `--floating-content-inset`) | 0.5–1rem | adopt (`metrics.rs`); surface wiring in #805/#806 |
 
 ## Motion / elevation
 
 | CSS role | Value | Disposition |
 | --- | --- | --- |
-| `--motion-duration-fast` / `-base` | 120ms / 200ms | adopt-N (#807 motion parity consumes) |
-| `--motion-ease-standard` / `--ease-drawer` | cubic-bezier curves | adopt-N |
-| `--shadow-composer` / `-dark`, `--inset-shadow-control-highlight` / `-pressed` | shadow specs | adopt-N |
-| `--glass-blur` / `-opacity` / `-saturation` | 12–16px / 80% / ~1.1 | adopt-N (materials, #807) |
+| `--motion-duration-fast` / `-base` | 120ms / 200ms | adopt (`metrics.rs::motion`) |
+| `--motion-ease-standard` / `--ease-drawer` | cubic-bezier curves | adopt (`metrics.rs::Bezier`) |
+| `--shadow-composer` / `-dark`, `--inset-shadow-control-highlight` / `-pressed` | shadow specs | adopt-N (surface tickets) |
+| `--glass-blur` / `-opacity` / `-saturation` | 12–16px / 80% / ~1.1 | adopt-N (#807) |
 | `--animate-*` (skeleton, notice-in, marker-*) | keyframes | reject as tokens — GPUI motion is code, not CSS; #807 ports the behavior |
 
 ## Layout / window metrics
 
 | CSS role | Value | Disposition |
 | --- | --- | --- |
-| `--z-sheet` | 46 | adopt-N |
-| `--workspace-topbar-height`, `--workspace-controls-*`, `--workspace-titlebar-*`, `--workspace-gutter*`, `--native-titlebar-height` | 40–52px, safe-area/env() geometry | adopt-N with #805/#806 shell chrome (env()/safe-area are Electron/OS-titlebar concepts; GPUI maps to native window metrics) |
+| `--z-sheet` | 46 | adopt (`metrics.rs`) |
+| `--workspace-topbar-height`, `--workspace-controls-*`, `--workspace-titlebar-*`, `--workspace-gutter*`, `--native-titlebar-height` | 40–52px, safe-area/env() geometry | partial adopt (`metrics.rs` titlebar/gutter metrics); safe-area/env() geometry maps to native window metrics in #805/#806 |
 | `--stage-fade` fallback chain | sidebar-stage-fade → app-chrome-background | covered by `sidebar_stage_fade` |
 
 ## Corrections applied in `tokens.rs` (drift found by this audit)
