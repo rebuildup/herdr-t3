@@ -3064,11 +3064,62 @@ impl AppView {
         }
     }
 
+    /// Current workspace's docked-panel scope — the
+    /// `${machine}\n${workspace_id}` key upstream uses; `None` while
+    /// no workspace is resolved (the panel has no scope to hang tabs
+    /// on, matching `scope=""` upstream).
+    fn right_panel_scope(&self) -> Option<String> {
+        let content = self.model.content.as_ref()?;
+        let workspace_id = content.workspace_id.as_ref()?;
+        Some(crate::right_panel::scope_key(
+            &content.machine,
+            workspace_id,
+        ))
+    }
+
+    /// The scope's panel state — empty when no scope/workspace.
+    fn right_panel_state(&self) -> crate::right_panel::ScopeState {
+        self.right_panel_scope()
+            .map(|s| self.right_panel.state(&s))
+            .unwrap_or_default()
+    }
+
+    /// Whether the Plugins surface is open as a docked tab in the
+    /// current scope (or still pending as the legacy flag before a
+    /// workspace resolves).
+    fn plugins_surface_open(&self) -> bool {
+        self.plugin_panel_open
+            || self
+                .right_panel_state()
+                .surfaces
+                .iter()
+                .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+    }
+
     /// Issue whatever the panel currently needs — a `plugin_list`
     /// probe for the shown machine. Runs every render; the panel's
     /// state machine makes it a cheap no-op while loading/ready.
     fn sync_plugins(&mut self) {
-        if !self.plugin_panel_open {
+        // Issue #806 migration: the persisted `plugins-panel-open`
+        // flag becomes the `plugins` docked tab once a workspace
+        // scope exists — consumed here so render stays &self.
+        if self.plugin_panel_open {
+            if let Some(scope) = self.right_panel_scope() {
+                if !self
+                    .right_panel
+                    .state(&scope)
+                    .surfaces
+                    .iter()
+                    .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+                {
+                    self.right_panel
+                        .open_surface(&scope, crate::right_panel::DockedSurface::Plugins);
+                }
+                self.plugin_panel_open = false;
+                self.persist_save();
+            }
+        }
+        if !self.plugins_surface_open() {
             return;
         }
         let machine = self.plugin_machine();
@@ -3080,25 +3131,50 @@ impl AppView {
         }
     }
 
-    /// Palette `panel-plugins` row + topbar toggle: open the docked
-    /// panel and (re)probe when the shown machine has no result yet.
+    /// Palette `panel-plugins` row: open the Plugins docked surface —
+    /// `openSurface(scope, {kind:"plugins"})` upstream-equivalent —
+    /// and (re)probe when the shown machine has no result yet. Before
+    /// a workspace resolves the legacy flag carries the intent.
     pub fn open_plugins(&mut self, cx: &mut Context<Self>) {
-        self.plugin_panel_open = true;
-        self.persist_save();
+        if let Some(scope) = self.right_panel_scope() {
+            self.right_panel
+                .open_surface(&scope, crate::right_panel::DockedSurface::Plugins);
+            self.persist_save();
+        } else {
+            self.plugin_panel_open = true;
+            self.persist_save();
+        }
         self.sync_plugins();
         cx.notify();
     }
 
+    /// Topbar/palette/`mod+alt+b` toggle — the plugins surface flips
+    /// like `toggleSurface`; without a scope it flips the pending
+    /// flag.
     pub fn toggle_plugins(&mut self, cx: &mut Context<Self>) {
-        self.plugin_panel_open = !self.plugin_panel_open;
-        self.persist_save();
-        if self.plugin_panel_open {
+        if let Some(scope) = self.right_panel_scope() {
+            self.right_panel.toggle_surface(
+                &scope,
+                crate::right_panel::DockedSurface::Plugins,
+            );
+            self.persist_save();
+        } else {
+            self.plugin_panel_open = !self.plugin_panel_open;
+            self.persist_save();
+        }
+        if self.plugins_surface_open() {
             self.sync_plugins();
         }
         cx.notify();
     }
 
+    /// Panel close — removes the Plugins tab like `closeSurface`;
+    /// other tabs keep the panel open.
     pub fn close_plugins(&mut self, cx: &mut Context<Self>) {
+        if let Some(scope) = self.right_panel_scope() {
+            self.right_panel.close_surface(&scope, "plugins");
+            self.persist_save();
+        }
         self.plugin_panel_open = false;
         self.persist_save();
         cx.notify();
@@ -3231,9 +3307,11 @@ impl AppView {
 
     /* -------- plugin panel test/diagnostic accessors (issue #668) ---- */
 
-    /// Whether the docked Plugins panel is visible.
+    /// Test/diagnostic: whether the Plugins surface is open — the
+    /// pending legacy flag OR a `plugins` tab in the current scope
+    /// (issue #806 migration made the store the source of truth).
     pub fn plugin_panel_open(&self) -> bool {
-        self.plugin_panel_open
+        self.plugins_surface_open()
     }
 
     /// Probe state kind for `machine` — `"idle"`/`"loading"`/
@@ -4820,6 +4898,21 @@ impl AppView {
             }
             ContextMenuAction::OpenPanel { surface } => {
                 self.open_panel_surface(surface, window)
+            }
+            ContextMenuAction::DockedSurface { surface } => {
+                // `openSurface(scope, surface)` — the scope resolves
+                // from the live content like every other panel op.
+                if let Some(scope) = self.right_panel_scope() {
+                    self.right_panel.open_surface(&scope, surface);
+                    self.persist_save();
+                }
+            }
+            ContextMenuAction::HideRightPanel => {
+                // `setPanelOpen(scope, false)` — tabs survive.
+                if let Some(scope) = self.right_panel_scope() {
+                    self.right_panel.set_open(&scope, false);
+                    self.persist_save();
+                }
             }
         }
         self.rebuild_model();
@@ -19043,11 +19136,15 @@ impl Render for AppView {
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
         root = root.child(self.render_main(&p, model, cx));
-        // Docked plugin panel (issue #668) — a right-hand column like
-        // the TS ChatRightPanel, not a modal: terminal input and
-        // scroll stay live while it is open.
-        if self.plugin_panel_open {
-            root = root.child(self.render_plugin_panel(&p, cx));
+        // Docked right panel (issue #806) — a right-hand column like
+        // the TS RightPanel, not a modal: terminal input and scroll
+        // stay live while it is open. The legacy `plugin_panel_open`
+        // flag still forces it visible until `sync_plugins`
+        // materializes the pending Plugins tab.
+        if self.plugin_panel_open || self.right_panel_state().is_open {
+            if let Some(panel) = self.render_right_panel(&p, window, cx) {
+                root = root.child(panel);
+            }
         }
         // Hover/detail cards (issue #754) — non-interactive floating
         // panels above the shell, below toasts and every modal
@@ -20661,7 +20758,7 @@ impl AppView {
         // surface the palette's `panel-plugins` row also opens.
         topbar = topbar.child(
             Button::new("nav.plugins-toggle", "Plugins")
-                .variant(if self.plugin_panel_open {
+                .variant(if self.plugins_surface_open() {
                     ButtonVariant::Secondary
                 } else {
                     ButtonVariant::Ghost
@@ -22191,12 +22288,451 @@ impl AppView {
 
     /* ---------------------- plugin panel (#668) ------------------------ */
 
+    /// Docked right panel (issue #806 — `RightPanel.tsx`/`PanelFrame`
+    /// port): per-workspace surface tabs in a right-hand column
+    /// (`isOpen` scopes it; tabs survive hide like `setPanelOpen`).
+    /// Width follows `readStoredWidth`/`panelMaxWidth` (MIN 360,
+    /// 70%-of-window and sibling-360 caps); narrow (<980px) renders
+    /// as a right-edge sheet overlay instead of an in-flow column.
+    /// Surface bodies: `plugins` reuses the plugin panel; the
+    /// `PanelSurface` kinds render an honest dialog-routing
+    /// placeholder until #716 hosts them docked. Drag reorder and
+    /// the resize handle land in follow-up commits.
+    fn render_right_panel(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let scope = self.right_panel_scope()?;
+        let state = self.right_panel.state(&scope);
+        // `plugin_panel_open` pending materializes into a Plugins tab
+        // in `sync_plugins`; a still-pending flag with a resolved
+            // scope renders the tab view-only so nothing flickers.
+        let mut surfaces = state.surfaces.clone();
+        if self.plugin_panel_open
+            && !surfaces
+                .iter()
+                .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+        {
+            surfaces.push(crate::right_panel::DockedSurface::Plugins);
+        }
+        if !state.is_open && !self.plugin_panel_open {
+            return None;
+        }
+        let active_id = state
+            .active_surface_id
+            .clone()
+            .or_else(|| surfaces.first().map(|s| s.id()));
+
+        // `panelMaxWidth`: min(70% window, row width - 360), floor 360.
+        let vw = f32::from(window.viewport_size().width);
+        let sidebar_w = if self.sidebar_open {
+            clamp_sidebar_width(self.sidebar_width, window)
+        } else {
+            0.0
+        };
+        let row_w = vw - sidebar_w;
+        let max_w = (vw * crate::right_panel::MAX_WIDTH_FRACTION)
+            .min(row_w - crate::right_panel::SIBLING_MIN_WIDTH)
+            .max(crate::right_panel::MIN_WIDTH);
+        let width = self
+            .right_panel_width
+            .clamp(crate::right_panel::MIN_WIDTH, max_w);
+        let narrow = vw < crate::right_panel::NARROW_BREAKPOINT;
+
+        // ---- tab strip (`RightPanelTabs`) ----
+        let mut strip = div()
+            .h(px(36.0))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .border_b_1()
+            .border_color(p.border)
+            .overflow_hidden();
+        for surface in &surfaces {
+            let id = surface.id();
+            let active = active_id.as_deref() == Some(id.as_str());
+            let sid = scope.clone();
+            let tid = id.clone();
+            let sid2 = sid.clone();
+            let tid2 = tid.clone();
+            let label = surface.title().to_string();
+            strip = strip.child(
+                div()
+                    .id(SharedString::from(format!("panel.tab.{id}")))
+                    .debug_selector({
+                        let d = id.clone();
+                        move || format!("panel.tab.{d}")
+                    })
+                    .h(px(24.0))
+                    .max_w(px(144.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .text_size(px(12.0))
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    .when(active, |el| el.bg(p.accent))
+                    .when(!active, |el| {
+                        el.text_color(p.muted_foreground)
+                            .hover(move |s| s.bg(p.sidebar_row_hover))
+                    })
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("panel.tab.close.{id}")))
+                            .debug_selector({
+                                let d = id.clone();
+                                move || format!("panel.tab.close.{d}")
+                            })
+                            .w(px(14.0))
+                            .h(px(14.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.0))
+                            .text_size(px(10.0))
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(p.sidebar_row_hover))
+                            .child("×")
+                            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                view.right_panel.close_surface(&sid, &tid);
+                                view.persist_save();
+                                cx.notify();
+                            })),
+                    )
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.right_panel.activate_surface(&sid2, &tid2);
+                        view.persist_save();
+                        cx.notify();
+                    })),
+            );
+        }
+        // "+" add-surface menu — the `Add panel surface` button.
+        strip = strip.child(div().flex_1());
+        strip = strip.child(
+            div()
+                .id("panel.add")
+                .debug_selector(|| "panel.add".to_string())
+                .w(px(24.0))
+                .h(px(24.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .text_color(p.muted_foreground)
+                .hover(move |s| s.bg(p.sidebar_row_hover))
+                .child("+")
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    let pos = window.mouse_position();
+                    view.open_panel_add_menu(pos, window, cx);
+                })),
+        );
+        // Hide — `setPanelOpen(scope, false)`; tabs are kept.
+        let hide_scope = scope.clone();
+        strip = strip.child(
+            div()
+                .id("panel.hide")
+                .debug_selector(|| "panel.hide".to_string())
+                .w(px(24.0))
+                .h(px(24.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .text_color(p.muted_foreground)
+                .hover(move |s| s.bg(p.sidebar_row_hover))
+                .child("»")
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.right_panel.set_open(&hide_scope, false);
+                    view.persist_save();
+                    cx.notify();
+                })),
+        );
+
+        // ---- body ----
+        let mut body = div()
+            .id("panel.body")
+            .debug_selector(|| "panel.body".to_string())
+            .flex_1()
+            .min_h(px(0.0))
+            .flex()
+            .flex_col();
+        if surfaces.is_empty() {
+            body = body.child(self.render_panel_empty_state(p, &scope, window, cx));
+        } else if let Some(id) = active_id {
+            let active = surfaces
+                .iter()
+                .find(|s| s.id() == id)
+                .cloned()
+                .unwrap_or_else(|| surfaces[0].clone());
+            body = body.child(self.render_docked_surface(p, &active, cx));
+        }
+
+        let panel = div()
+            .id("shell.right-panel")
+            .debug_selector(|| "shell.right-panel".to_string())
+            .w(px(width))
+            .h_full()
+            .flex()
+            .flex_col()
+            .border_l_1()
+            .border_color(p.border)
+            .bg(p.background)
+            .child(strip)
+            .child(body);
+
+        if narrow {
+            // Sheet mode (`ui/sheet` analogue): overlay the canvas's
+            // right edge with a shadowed column.
+            Some(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .child(panel.shadow_lg())
+                    .into_any_element(),
+            )
+        } else {
+            Some(panel.into_any_element())
+        }
+    }
+
+    /// "+" / empty-state surface list — the `allActions` rows of
+    /// RightPanel.tsx mapped onto `DockedSurface` tabs. Git stays
+    /// disabled without a focused pane (`gitSurface === null`).
+    fn panel_add_items(&self) -> Vec<context_menu::ContextMenuItem> {
+        use context_menu::{ContextMenuItem, ContextMenuAction};
+        use crate::right_panel::DockedSurface;
+        let has_pane = self
+            .model
+            .content
+            .as_ref()
+            .map(|c| c.canvas.iter().any(|p| p.focused))
+            .unwrap_or(false);
+        let git_pane = self
+            .model
+            .content
+            .as_ref()
+            .and_then(|c| c.canvas.iter().find(|p| p.focused))
+            .map(|p| p.pane_id.clone());
+        let mut items = vec![ContextMenuItem {
+            id: "panel.add.plugins",
+            label: "Plugins".to_string(),
+            destructive: false,
+            disabled: false,
+            separator: false,
+            action: Some(ContextMenuAction::DockedSurface {
+                surface: DockedSurface::Plugins,
+            }),
+        }];
+        let panel = |id: &'static str, label: &str, surface: context_menu::PanelSurface| {
+            ContextMenuItem {
+                id,
+                label: label.to_string(),
+                destructive: false,
+                disabled: false,
+                separator: false,
+                action: Some(ContextMenuAction::DockedSurface {
+                    surface: DockedSurface::Panel(surface),
+                }),
+            }
+        };
+        items.push(ContextMenuItem {
+            id: "panel.add.git",
+            label: "Source Control".to_string(),
+            destructive: false,
+            disabled: !has_pane,
+            separator: false,
+            action: git_pane.clone().map(|pid| ContextMenuAction::DockedSurface {
+                surface: DockedSurface::Panel(context_menu::PanelSurface::Git {
+                    pane_id: Some(pid),
+                }),
+            }),
+        });
+        for (id, label, surface) in [
+            ("panel.add.projects", "Projects", context_menu::PanelSurface::Projects),
+            ("panel.add.scripts", "Project Scripts", context_menu::PanelSurface::Scripts),
+            (
+                "panel.add.checkpoints",
+                "Checkpoints",
+                context_menu::PanelSurface::Checkpoints {
+                    pane_id: git_pane.clone(),
+                },
+            ),
+            ("panel.add.worktrees", "Worktrees", context_menu::PanelSurface::Worktrees),
+            ("panel.add.automations", "Automations", context_menu::PanelSurface::Automations),
+            ("panel.add.conversations", "Conversations", context_menu::PanelSurface::Conversations),
+            ("panel.add.usage", "Usage", context_menu::PanelSurface::Usage),
+            ("panel.add.artifacts", "Artifacts", context_menu::PanelSurface::Artifacts),
+            ("panel.add.handoffs", "Handoffs", context_menu::PanelSurface::Handoffs),
+            ("panel.add.controls", "Controls", context_menu::PanelSurface::Controls),
+            ("panel.add.textgen", "Text Generation", context_menu::PanelSurface::Textgen),
+            ("panel.add.secrets", "Secrets", context_menu::PanelSurface::Secrets),
+            ("panel.add.mcp", "MCP", context_menu::PanelSurface::Mcp),
+        ] {
+            items.push(panel(id, label, surface));
+        }
+        items
+    }
+
+    fn open_panel_add_menu(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items = self.panel_add_items();
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// T3 `RightPanelEmptyState` — the "Open a surface" launcher shown
+    /// while the panel is open with zero tabs.
+    fn render_panel_empty_state(
+        &self,
+        p: &Palette,
+        _scope: &str,
+        _window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .p(px(8.0));
+        for item in self.panel_add_items() {
+            let Some(action) = item.action.clone() else {
+                continue;
+            };
+            let disabled = item.disabled;
+            list = list.child(
+                div()
+                    .id(SharedString::from(format!("panel.empty.{}", item.id)))
+                    .debug_selector({
+                        let d: &'static str = item.id;
+                        move || format!("panel.empty.{d}")
+                    })
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .text_size(px(13.0))
+                    .cursor_pointer()
+                    .text_color(if disabled { p.muted_foreground } else { p.foreground })
+                    .when(!disabled, |el| {
+                        el.hover(move |s| s.bg(p.sidebar_row_hover))
+                    })
+                    .child(item.label.clone())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        if disabled {
+                            return;
+                        }
+                        if let context_menu::ContextMenuAction::DockedSurface { surface } =
+                            action.clone()
+                        {
+                            if let Some(scope) = view.right_panel_scope() {
+                                view.right_panel.open_surface(&scope, surface);
+                                view.persist_save();
+                            }
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("Open a surface"),
+            )
+            .child(list)
+            .into_any_element()
+    }
+
+    /// Body for the active docked surface. `plugins` reuses the
+    /// existing plugin panel; `PanelSurface` kinds render an honest
+    /// placeholder that routes to the same dialog the ⋯ menu opens —
+    /// the real docked bodies are #716's surface tickets.
+    fn render_docked_surface(
+        &self,
+        p: &Palette,
+        surface: &crate::right_panel::DockedSurface,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        use crate::right_panel::DockedSurface;
+        match surface {
+            DockedSurface::Plugins => self.render_plugin_panel(p, cx).into_any_element(),
+            DockedSurface::Panel(panel_surface) => {
+                let title = surface.title();
+                let open_surface = panel_surface.clone();
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.0))
+                    .p(px(16.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("This surface opens as a dialog in the GPUI host for now."),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!("panel.open.{}", surface.id())),
+                            format!("Open {title}"),
+                        )
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .on_click(cx.listener(move |view, _ev, window, _cx| {
+                            view.open_panel_surface(open_surface.clone(), window);
+                        }))
+                        .render(p, false, false),
+                    )
+                    .into_any_element()
+            }
+        }
+    }
+
     /// Docked right-hand plugin panel — the GPUI counterpart of the TS
     /// `ChatRightPanel` plugin surfaces, generalized into one browser:
     /// the probed `plugin_list` for the shown machine with honest
     /// status verdicts (disabled / unsupported platform / version
     /// skew / probe failure) and `plugin_call` command invocation.
-    /// Not a modal — the canvas and terminal input stay live.
+    /// Not a modal — the canvas and terminal input stay live. Since
+    /// #806 it renders as the `plugins` tab body inside
+    /// `render_right_panel`.
     fn render_plugin_panel(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let machine = self.plugin_machine();
         let machine_label = self.machine_label(&machine);
