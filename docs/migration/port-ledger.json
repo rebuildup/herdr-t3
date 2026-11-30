@@ -1,0 +1,476 @@
+{
+ "schema_version": 1,
+ "description": "GPUI port-source ledger (issue #803, program #801). For every UI-facing capability the Electron src/ files it was ported from, the source commit SHA baseline, and whether intentional diffs exist. scripts/check-port-ledger.ts reports drift-suspect when src/ changes land after source_sha. Baseline SHAs recorded retroactively at port-ledger introduction; ported_at is the capability registry stage date, not a per-file port commit.",
+ "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+ "recorded_at": "2026-11-30",
+ "shared_src_paths": [
+  "src/components/ui",
+  "src/index.css",
+  "src/components/surfaceLayout.tsx"
+ ],
+ "entries": [
+  {
+   "capability": "inbox.organize",
+   "src_paths": [
+    "src/shell/inbox.ts",
+    "src/shell/agentOrganizeStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "attention.notices",
+   "src_paths": [
+    "src/shell/attention.ts",
+    "src/shell/notices.ts",
+    "src/shell/NoticeToasts.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/notices.rs"
+   ]
+  },
+  {
+   "capability": "git.surface",
+   "src_paths": [
+    "src/shell/git.ts",
+    "src/components/GitSurface.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/git.rs"
+   ]
+  },
+  {
+   "capability": "projects.registry",
+   "src_paths": [
+    "src/shell/projects.ts",
+    "src/components/ProjectsSurface.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "projects.scripts",
+   "src_paths": [
+    "src/shell/projectScripts.ts",
+    "src/components/ProjectScriptsSurface.tsx",
+    "src/shell/WorkspaceHeader.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "checkpoints.surface",
+   "src_paths": [
+    "src/shell/checkpoints.ts",
+    "src/components/CheckpointsSurface.tsx",
+    "src/shell/WorkspaceHeader.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/cards.rs"
+   ]
+  },
+  {
+   "capability": "automations.surface",
+   "src_paths": [
+    "src/shell/automations.ts",
+    "src/components/AutomationsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "conversations.surface",
+   "src_paths": [
+    "src/shell/conversations.ts",
+    "src/components/ConversationsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/conversations.rs"
+   ]
+  },
+  {
+   "capability": "usage.surface",
+   "src_paths": [
+    "src/shell/usage.ts",
+    "src/components/UsageSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/usage.rs"
+   ]
+  },
+  {
+   "capability": "artifacts.surface",
+   "src_paths": [
+    "src/shell/artifacts.ts",
+    "src/components/ArtifactsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "handoffs.surface",
+   "src_paths": [
+    "src/shell/handoffs.ts",
+    "src/components/HandoffsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/handoffs.rs"
+   ]
+  },
+  {
+   "capability": "controls.surface",
+   "src_paths": [
+    "src/shell/controls.ts",
+    "src/components/ControlsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "textgen.surface",
+   "src_paths": [
+    "src/shell/textgen.ts",
+    "src/components/TextGenSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "secrets.surface",
+   "src_paths": [
+    "src/shell/secrets.ts",
+    "src/components/SecretsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "machines.surface",
+   "src_paths": [
+    "src/shell/machines.ts",
+    "src/components/MachinesSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "mcp.surface",
+   "src_paths": [
+    "src/shell/mcp.ts",
+    "src/components/McpSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/plugins.rs"
+   ]
+  },
+  {
+   "capability": "terminal.scene",
+   "src_paths": [
+    "src/lib/ghostty/scene.ts",
+    "src/lib/ghostty/renderer.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.input",
+   "src_paths": [
+    "src/lib/ghostty/inputPolicy.ts",
+    "src/lib/ghostty/keys.ts",
+    "src/lib/ghostty/inputRuntime.ts",
+    "src/lib/ghostty/inputWasm.ts",
+    "src/lib/ghostty/terminal-input.wasm"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.surface",
+   "src_paths": [
+    "src/lib/ghostty/surfaceCore.ts",
+    "src/lib/ghostty/surface.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-surface/src"
+   ]
+  },
+  {
+   "capability": "terminal.attach",
+   "src_paths": [
+    "src/lib/ghostty/session.ts",
+    "src/components/PaneTerminal.tsx",
+    "src/lib/windowActivity.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/pane_terminal.rs"
+   ]
+  },
+  {
+   "capability": "terminal.render",
+   "src_paths": [
+    "src/lib/ghostty/renderer.ts",
+    "src/lib/ghostty/session.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.input-keys",
+   "src_paths": [
+    "src/lib/ghostty/keys.ts",
+    "src/lib/ghostty/session.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.input-ime",
+   "src_paths": [
+    "src/lib/ghostty/inputPolicy.ts",
+    "src/lib/ghostty/surface.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.mouse",
+   "src_paths": [
+    "src/lib/ghostty/surface.ts",
+    "src/lib/ghostty/inputPolicy.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.focus-report",
+   "src_paths": [
+    "src/lib/ghostty/inputPolicy.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.clipboard",
+   "src_paths": [
+    "src/lib/ghostty/session.ts",
+    "src/lib/ghostty/surface.ts"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.resize-authority",
+   "src_paths": [
+    "src/lib/ghostty/session.ts",
+    "src/components/PaneTerminal.tsx"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.mirror",
+   "src_paths": [
+    "src/lib/ghostty/session.ts",
+    "src/components/PaneTerminal.tsx"
+   ],
+   "gpui_paths": [
+    "crates/terminal-render/src"
+   ]
+  },
+  {
+   "capability": "terminal.scheduling",
+   "src_paths": [
+    "src/components/PaneTerminal.tsx",
+    "src/lib/ghostty/session.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/pane_terminal.rs"
+   ]
+  },
+  {
+   "capability": "ui.sidebar",
+   "src_paths": [
+    "src/shell/WorkspaceSidebar.tsx",
+    "src/shell/SidebarChrome.tsx",
+    "src/shell/AgentHoverCard.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "ui.tabstrip",
+   "src_paths": [
+    "src/shell/WorkspaceCanvas.tsx",
+    "src/shell/WorkspaceHeader.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "ui.panegrid",
+   "src_paths": [
+    "src/shell/WorkspaceCanvas.tsx",
+    "src/lib/paneCanvas.ts",
+    "src/lib/paneOrder.ts",
+    "src/lib/reorder.ts",
+    "src/hooks/useResizeDrag.ts",
+    "src/lib/observeResize.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "ui.command-palette",
+   "src_paths": [
+    "src/shell/CommandMenu.tsx",
+    "src/shell/GotoDialog.tsx",
+    "src/shell/goto.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/palette.rs"
+   ]
+  },
+  {
+   "capability": "ui.dialogs",
+   "src_paths": [
+    "src/components/RenameDialog.tsx",
+    "src/components/MachineDialog.tsx",
+    "src/components/PaneDetailsDialog.tsx",
+    "src/components/PaneMessageDialog.tsx",
+    "src/components/GitSurface.tsx",
+    "src/components/WorktreesSurface.tsx",
+    "src/components/ThemeModeTiles.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/dialogs.rs"
+   ]
+  },
+  {
+   "capability": "ui.theme-tokens",
+   "src_paths": [
+    "src/lib/theme.ts",
+    "src/index.css",
+    "src/components/ThemeModeTiles.tsx"
+   ],
+   "gpui_paths": [
+    "crates/ui-kit/src"
+   ]
+  },
+  {
+   "capability": "ui.shortcuts",
+   "src_paths": [
+    "src/lib/shortcuts.ts",
+    "src/hooks/useShortcuts.ts",
+    "src/shell/CommandMenu.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/shortcuts.rs"
+   ]
+  },
+  {
+   "capability": "ui.motion-a11y",
+   "src_paths": [
+    "src/lib/visibleAnimation.ts",
+    "src/lib/sidebarListMotion.ts",
+    "src/lib/accessibility.ts",
+    "src/hooks/useMediaQuery.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/app_view.rs"
+   ]
+  },
+  {
+   "capability": "os.window-chrome",
+   "src_paths": [
+    "src/lib/windowControlsOverlay.ts",
+    "src/workspaceTitlebar.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/lib.rs"
+   ]
+  },
+  {
+   "capability": "settings.general",
+   "src_paths": [
+    "src/lib/settings.ts",
+    "src/shell/SettingsModal.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/settings.rs"
+   ]
+  },
+  {
+   "capability": "settings.terminal",
+   "src_paths": [
+    "src/lib/settings.ts",
+    "src/lib/selectionCopy.ts",
+    "src/lib/ghostty/surfaceCore.ts",
+    "src/components/PaneTerminal.tsx",
+    "src/shell/SettingsModal.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/settings.rs"
+   ]
+  },
+  {
+   "capability": "settings.launch-login",
+   "src_paths": [
+    "src/lib/settings.ts"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/settings.rs"
+   ]
+  },
+  {
+   "capability": "ui.goto-picker",
+   "src_paths": [
+    "src/shell/goto.ts",
+    "src/shell/GotoDialog.tsx"
+   ],
+   "gpui_paths": [
+    "crates/herdr-ui/src/palette.rs"
+   ]
+  }
+ ]
+}
