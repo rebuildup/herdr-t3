@@ -69,6 +69,18 @@ pub struct PaneDrag {
 #[derive(Debug, Clone, Copy)]
 pub struct SidebarResize;
 
+/// Marker payload for the docked right-panel resize rail (issue #806)
+/// — same anchor-on-view pattern as `SidebarResize`.
+#[derive(Debug, Clone, Copy)]
+pub struct PanelResize;
+
+/// Drag payload for docked-panel tab reorder (issue #806) — the
+/// surface id, like `TabDrag`'s tab id.
+#[derive(Debug, Clone)]
+pub struct PanelTabDrag {
+    pub surface_id: String,
+}
+
 /// The ghost view gpui renders under the cursor for every payload —
 /// a small rounded chip. `cursor_offset` keeps it aligned like the
 /// source element's top-left under the pointer (the TS default

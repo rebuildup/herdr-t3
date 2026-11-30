@@ -85,7 +85,10 @@ use crate::dialogs::{
     GitPrStatusState, GitPrViewState, GitRemoteState, GitSection, GitSyncSection, MachineAction,
     MachineDialogMode, PaneCopyDialog, RenameKind, RenameTarget,
 };
-use crate::drag::{self, DragGhost, DropSide, PaneDrag, SidebarResize, TabDrag, WorkspaceDrag};
+use crate::drag::{
+    self, DragGhost, DropSide, PaneDrag, PanelResize, PanelTabDrag, SidebarResize, TabDrag,
+    WorkspaceDrag,
+};
 use crate::forensics::{self, Forensics};
 use crate::git::{self, GitStatusState};
 use crate::model::{
@@ -334,6 +337,20 @@ pub struct AppView {
     /// Whether the docked Plugins panel is visible (palette
     /// `panel-plugins` row / topbar toggle).
     plugin_panel_open: bool,
+    /// Docked right-panel store (issue #806 — the
+    /// `rightPanelStore.ts` port): per-workspace surface tabs under
+    /// the `${machine}\n${workspace_id}` scope key, persisted under
+    /// `herdr-t3:right-panel:v1`. The legacy Plugins panel migrates
+    /// into it as the `plugins` surface.
+    right_panel: crate::right_panel::RightPanelStore,
+    /// Docked panel width px — `readStoredWidth` port: `MIN_WIDTH`
+    /// floor at restore, `DEFAULT_WIDTH` when the key is absent; the
+    /// viewport/row caps clamp at render like `panelMaxWidth`.
+    right_panel_width: f32,
+    /// In-flight right-panel rail drag (issue #806) — the
+    /// `useResizeDrag` session pair; committed+persisted on the first
+    /// render after gpui clears `active_drag`, like the sidebar rail.
+    right_panel_resize: Option<SidebarResizeSession>,
     /// Plugin-call args editing (issue #716): the panel is non-modal,
     /// so at most one command's args field owns keystrokes —
     /// `plugin_args_active` names its (plugin, command),
@@ -468,6 +485,9 @@ pub struct AppView {
     /// capture-phase `on_drag_move` when the pointer is inside its
     /// bounds, cleared when the drag ends.
     tab_drag_hover: Option<DragHover>,
+    /// Docked-panel tab reorder hover (issue #806) — `id` is the
+    /// surface id, `side` the before/after insertion edge.
+    panel_tab_drag_hover: Option<DragHover>,
     workspace_drag_hover: Option<DragHover>,
     /// Agents shelf expansion flags (issue #211/#418) — the TS
     /// `agentShelves` store port: persisted per section under
@@ -1104,6 +1124,9 @@ impl AppView {
             worktrees: WorktreeIndex::new(),
             plugins: PluginPanel::new(),
             plugin_panel_open: false,
+            right_panel: crate::right_panel::RightPanelStore::new(),
+            right_panel_width: crate::right_panel::DEFAULT_WIDTH,
+            right_panel_resize: None,
             plugin_args_focus: cx.focus_handle(),
             plugin_args_active: None,
             plugin_args_drafts: HashMap::new(),
@@ -1137,6 +1160,7 @@ impl AppView {
             sidebar_width: SIDEBAR_DEFAULT_WIDTH,
             sidebar_resize: None,
             tab_drag_hover: None,
+            panel_tab_drag_hover: None,
             workspace_drag_hover: None,
             agent_shelf_expanded: state_projections::AGENT_SECTIONS
                 .iter()
@@ -1177,6 +1201,13 @@ impl AppView {
             // right-panel stores do.
             view.sidebar_open = state.sidebar_open;
             view.plugin_panel_open = state.plugins_panel_open;
+            // Issue #806: the docked panel's per-workspace tabs and
+            // width restore like the TS `right-panel:v1` /
+            // `right-panel-width` keys (`readStoredWidth` floor).
+            view.right_panel = crate::right_panel::RightPanelStore::from_json(&state.right_panel);
+            if let Some(width) = state.right_panel_width {
+                view.right_panel_width = width.max(crate::right_panel::MIN_WIDTH);
+            }
             // Issue #749: the TS `readInitialSidebarWidth` floor —
             // the viewport-relative ceiling is enforced at render.
             if let Some(width) = state.sidebar_width {
@@ -3124,11 +3155,62 @@ impl AppView {
         }
     }
 
+    /// Current workspace's docked-panel scope — the
+    /// `${machine}\n${workspace_id}` key upstream uses; `None` while
+    /// no workspace is resolved (the panel has no scope to hang tabs
+    /// on, matching `scope=""` upstream).
+    fn right_panel_scope(&self) -> Option<String> {
+        let content = self.model.content.as_ref()?;
+        let workspace_id = content.workspace_id.as_ref()?;
+        Some(crate::right_panel::scope_key(
+            &content.machine,
+            workspace_id,
+        ))
+    }
+
+    /// The scope's panel state — empty when no scope/workspace.
+    fn right_panel_state(&self) -> crate::right_panel::ScopeState {
+        self.right_panel_scope()
+            .map(|s| self.right_panel.state(&s))
+            .unwrap_or_default()
+    }
+
+    /// Whether the Plugins surface is open as a docked tab in the
+    /// current scope (or still pending as the legacy flag before a
+    /// workspace resolves).
+    fn plugins_surface_open(&self) -> bool {
+        self.plugin_panel_open
+            || self
+                .right_panel_state()
+                .surfaces
+                .iter()
+                .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+    }
+
     /// Issue whatever the panel currently needs — a `plugin_list`
     /// probe for the shown machine. Runs every render; the panel's
     /// state machine makes it a cheap no-op while loading/ready.
     fn sync_plugins(&mut self) {
-        if !self.plugin_panel_open {
+        // Issue #806 migration: the persisted `plugins-panel-open`
+        // flag becomes the `plugins` docked tab once a workspace
+        // scope exists — consumed here so render stays &self.
+        if self.plugin_panel_open {
+            if let Some(scope) = self.right_panel_scope() {
+                if !self
+                    .right_panel
+                    .state(&scope)
+                    .surfaces
+                    .iter()
+                    .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+                {
+                    self.right_panel
+                        .open_surface(&scope, crate::right_panel::DockedSurface::Plugins);
+                }
+                self.plugin_panel_open = false;
+                self.persist_save();
+            }
+        }
+        if !self.plugins_surface_open() {
             return;
         }
         let machine = self.plugin_machine();
@@ -3140,25 +3222,50 @@ impl AppView {
         }
     }
 
-    /// Palette `panel-plugins` row + topbar toggle: open the docked
-    /// panel and (re)probe when the shown machine has no result yet.
+    /// Palette `panel-plugins` row: open the Plugins docked surface —
+    /// `openSurface(scope, {kind:"plugins"})` upstream-equivalent —
+    /// and (re)probe when the shown machine has no result yet. Before
+    /// a workspace resolves the legacy flag carries the intent.
     pub fn open_plugins(&mut self, cx: &mut Context<Self>) {
-        self.plugin_panel_open = true;
-        self.persist_save();
+        if let Some(scope) = self.right_panel_scope() {
+            self.right_panel
+                .open_surface(&scope, crate::right_panel::DockedSurface::Plugins);
+            self.persist_save();
+        } else {
+            self.plugin_panel_open = true;
+            self.persist_save();
+        }
         self.sync_plugins();
         cx.notify();
     }
 
+    /// Topbar/palette/`mod+alt+b` toggle — the plugins surface flips
+    /// like `toggleSurface`; without a scope it flips the pending
+    /// flag.
     pub fn toggle_plugins(&mut self, cx: &mut Context<Self>) {
-        self.plugin_panel_open = !self.plugin_panel_open;
-        self.persist_save();
-        if self.plugin_panel_open {
+        if let Some(scope) = self.right_panel_scope() {
+            self.right_panel.toggle_surface(
+                &scope,
+                crate::right_panel::DockedSurface::Plugins,
+            );
+            self.persist_save();
+        } else {
+            self.plugin_panel_open = !self.plugin_panel_open;
+            self.persist_save();
+        }
+        if self.plugins_surface_open() {
             self.sync_plugins();
         }
         cx.notify();
     }
 
+    /// Panel close — removes the Plugins tab like `closeSurface`;
+    /// other tabs keep the panel open.
     pub fn close_plugins(&mut self, cx: &mut Context<Self>) {
+        if let Some(scope) = self.right_panel_scope() {
+            self.right_panel.close_surface(&scope, "plugins");
+            self.persist_save();
+        }
         self.plugin_panel_open = false;
         self.persist_save();
         cx.notify();
@@ -3291,9 +3398,11 @@ impl AppView {
 
     /* -------- plugin panel test/diagnostic accessors (issue #668) ---- */
 
-    /// Whether the docked Plugins panel is visible.
+    /// Test/diagnostic: whether the Plugins surface is open — the
+    /// pending legacy flag OR a `plugins` tab in the current scope
+    /// (issue #806 migration made the store the source of truth).
     pub fn plugin_panel_open(&self) -> bool {
-        self.plugin_panel_open
+        self.plugins_surface_open()
     }
 
     /// Probe state kind for `machine` — `"idle"`/`"loading"`/
@@ -4159,6 +4268,47 @@ impl AppView {
                 "insert_index": insert_index,
             }),
         );
+    }
+
+    /// `moveSurface` drop commit (issue #806) — the `RightPanel.tsx`
+    /// `onDrop` port. `insert` is the pre-removal insertion index
+    /// (`dropInsertFor`: target index, +1 on the after half);
+    /// `adjusted` converts it to the post-removal index
+    /// `moveSurface` expects.
+    fn commit_panel_tab_drop(&mut self, dragged_surface_id: &str, target_surface_id: &str) {
+        let Some(scope) = self.right_panel_scope() else {
+            return;
+        };
+        // Mirror the render's surface list — the pending Plugins tab
+        // participates in ordering even before `sync_plugins` commits.
+        let ids: Vec<String> = {
+            let mut surfaces = self.right_panel.state(&scope).surfaces.clone();
+            if self.plugin_panel_open
+                && !surfaces
+                    .iter()
+                    .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+            {
+                surfaces.push(crate::right_panel::DockedSurface::Plugins);
+            }
+            surfaces.iter().map(|s| s.id()).collect()
+        };
+        let (Some(from), Some(target)) = (
+            ids.iter().position(|i| i == dragged_surface_id),
+            ids.iter().position(|i| i == target_surface_id),
+        ) else {
+            return;
+        };
+        let side = self
+            .panel_tab_drag_hover
+            .as_ref()
+            .filter(|h| h.id == target_surface_id)
+            .map(|h| h.side)
+            .unwrap_or(DropSide::Before);
+        let insert = target + usize::from(side == DropSide::After);
+        let adjusted = if insert > from { insert - 1 } else { insert };
+        self.right_panel
+            .move_surface(&scope, dragged_surface_id, adjusted);
+        self.persist_save();
     }
 
     /// `workspace.move` drop commit (issue #749) — the
@@ -5036,6 +5186,21 @@ impl AppView {
             ContextMenuAction::OpenPanel { surface } => {
                 self.open_panel_surface(surface, window)
             }
+            ContextMenuAction::DockedSurface { surface } => {
+                // `openSurface(scope, surface)` — the scope resolves
+                // from the live content like every other panel op.
+                if let Some(scope) = self.right_panel_scope() {
+                    self.right_panel.open_surface(&scope, surface);
+                    self.persist_save();
+                }
+            }
+            ContextMenuAction::HideRightPanel => {
+                // `setPanelOpen(scope, false)` — tabs survive.
+                if let Some(scope) = self.right_panel_scope() {
+                    self.right_panel.set_open(&scope, false);
+                    self.persist_save();
+                }
+            }
             // Agents shelf row actions (issue #808).
             ContextMenuAction::FocusAgent {
                 machine,
@@ -5664,6 +5829,10 @@ impl AppView {
                 settings: self.settings.clone(),
                 sidebar_open: self.sidebar_open,
                 plugins_panel_open: self.plugin_panel_open,
+                right_panel: self.right_panel.to_json(),
+                right_panel_width: (self.right_panel_width
+                    != crate::right_panel::DEFAULT_WIDTH)
+                    .then_some(self.right_panel_width),
                 // `setLocalStorageNumber` parity: the key stays absent
                 // until a non-default width exists — absent reads back
                 // as the default, same as the TS store.
@@ -19641,8 +19810,14 @@ impl Render for AppView {
             if self.sidebar_resize.take().is_some() {
                 self.persist_save();
             }
+            // Same drag-end boundary for the right-panel rail
+            // (issue #806) — `setLocalStorageNumber` on pointer-up.
+            if self.right_panel_resize.take().is_some() {
+                self.persist_save();
+            }
             self.tab_drag_hover = None;
             self.workspace_drag_hover = None;
+            self.panel_tab_drag_hover = None;
         }
         // Issue #684: when the focused element unmounts (pane/tab close,
         // workspace switch) gpui drops window focus to `None` and every
@@ -19679,11 +19854,15 @@ impl Render for AppView {
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
         root = root.child(self.render_main(&p, model, window, cx));
-        // Docked plugin panel (issue #668) — a right-hand column like
-        // the TS ChatRightPanel, not a modal: terminal input and
-        // scroll stay live while it is open.
-        if self.plugin_panel_open {
-            root = root.child(self.render_plugin_panel(&p, cx));
+        // Docked right panel (issue #806) — a right-hand column like
+        // the TS RightPanel, not a modal: terminal input and scroll
+        // stay live while it is open. The legacy `plugin_panel_open`
+        // flag still forces it visible until `sync_plugins`
+        // materializes the pending Plugins tab.
+        if self.plugin_panel_open || self.right_panel_state().is_open {
+            if let Some(panel) = self.render_right_panel(&p, window, cx) {
+                root = root.child(panel);
+            }
         }
         // Hover/detail cards (issue #754) — non-interactive floating
         // panels above the shell, below toasts and every modal
@@ -21480,7 +21659,7 @@ impl AppView {
         // surface the palette's `panel-plugins` row also opens.
         topbar = topbar.child(
             Button::new("nav.plugins-toggle", "Plugins")
-                .variant(if self.plugin_panel_open {
+                .variant(if self.plugins_surface_open() {
                     ButtonVariant::Secondary
                 } else {
                     ButtonVariant::Ghost
@@ -23092,12 +23271,584 @@ impl AppView {
 
     /* ---------------------- plugin panel (#668) ------------------------ */
 
+    /// Docked right panel (issue #806 — `RightPanel.tsx`/`PanelFrame`
+    /// port): per-workspace surface tabs in a right-hand column
+    /// (`isOpen` scopes it; tabs survive hide like `setPanelOpen`).
+    /// Width follows `readStoredWidth`/`panelMaxWidth` (MIN 360,
+    /// 70%-of-window and sibling-360 caps); narrow (<980px) renders
+    /// as a right-edge sheet overlay instead of an in-flow column.
+    /// Surface bodies: `plugins` reuses the plugin panel; the
+    /// `PanelSurface` kinds render an honest dialog-routing
+    /// placeholder until #716 hosts them docked. Tab drag-reorder,
+    /// the left-edge resize rail, and the <980px sheet mode are all
+    /// wired (`right_panel.rs` records the artifacts/modal-coexistence
+    /// routing decisions).
+    fn render_right_panel(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let scope = self.right_panel_scope()?;
+        let state = self.right_panel.state(&scope);
+        // `plugin_panel_open` pending materializes into a Plugins tab
+        // in `sync_plugins`; a still-pending flag with a resolved
+            // scope renders the tab view-only so nothing flickers.
+        let mut surfaces = state.surfaces.clone();
+        if self.plugin_panel_open
+            && !surfaces
+                .iter()
+                .any(|s| matches!(s, crate::right_panel::DockedSurface::Plugins))
+        {
+            surfaces.push(crate::right_panel::DockedSurface::Plugins);
+        }
+        if !state.is_open && !self.plugin_panel_open {
+            return None;
+        }
+        let active_id = state
+            .active_surface_id
+            .clone()
+            .or_else(|| surfaces.first().map(|s| s.id()));
+
+        // `panelMaxWidth`: min(70% window, row width - 360), floor 360.
+        let vw = f32::from(window.viewport_size().width);
+        let sidebar_w = if self.sidebar_open {
+            clamp_sidebar_width(self.sidebar_width, window)
+        } else {
+            0.0
+        };
+        let row_w = vw - sidebar_w;
+        let max_w = (vw * crate::right_panel::MAX_WIDTH_FRACTION)
+            .min(row_w - crate::right_panel::SIBLING_MIN_WIDTH)
+            .max(crate::right_panel::MIN_WIDTH);
+        let width = self
+            .right_panel_width
+            .clamp(crate::right_panel::MIN_WIDTH, max_w);
+        let narrow = vw < crate::right_panel::NARROW_BREAKPOINT;
+
+        // ---- tab strip (`RightPanelTabs`) ----
+        let mut strip = div()
+            .h(px(36.0))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .border_b_1()
+            .border_color(p.border)
+            .overflow_hidden();
+        let hover_bg = p.sidebar_row_hover;
+        for surface in &surfaces {
+            let id = surface.id();
+            let active = active_id.as_deref() == Some(id.as_str());
+            let sid = scope.clone();
+            let tid = id.clone();
+            let sid2 = sid.clone();
+            let tid2 = tid.clone();
+            let label = surface.title().to_string();
+            // Drag-reorder captures (issue #806) — the
+            // `RightPanelTabs` HTML5-drag layer port.
+            let drag_surface = id.clone();
+            let hover_surface = id.clone();
+            let drop_surface = id.clone();
+            let can_drop_surface = id.clone();
+            let ghost_view = cx.entity().downgrade();
+            let hover_view = cx.entity().downgrade();
+            let drop_view = cx.entity().downgrade();
+            strip = strip.child(
+                div()
+                    .id(SharedString::from(format!("panel.tab.{id}")))
+                    .debug_selector({
+                        let d = id.clone();
+                        move || format!("panel.tab.{d}")
+                    })
+                    .relative()
+                    .h(px(24.0))
+                    .max_w(px(144.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .text_size(px(12.0))
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    // Insertion indicator — the TS `dropIndex`
+                    // before/after edge bar.
+                    .when_some(
+                        self.panel_tab_drag_hover
+                            .as_ref()
+                            .filter(|h| h.id == id),
+                        |el, hover| {
+                            let bar = div()
+                                .absolute()
+                                .top(px(2.0))
+                                .bottom(px(2.0))
+                                .w(px(2.0))
+                                .bg(p.primary);
+                            el.child(match hover.side {
+                                DropSide::Before => bar.left(px(0.0)),
+                                DropSide::After => bar.right(px(0.0)),
+                            })
+                        },
+                    )
+                    .when(active, |el| el.bg(p.accent))
+                    .when(!active, |el| {
+                        el.text_color(p.muted_foreground)
+                            .hover(move |s| s.bg(p.sidebar_row_hover))
+                    })
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("panel.tab.close.{id}")))
+                            .debug_selector({
+                                let d = id.clone();
+                                move || format!("panel.tab.close.{d}")
+                            })
+                            .w(px(14.0))
+                            .h(px(14.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.0))
+                            .text_size(px(10.0))
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(p.sidebar_row_hover))
+                            .child("×")
+                            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                view.right_panel.close_surface(&sid, &tid);
+                                view.persist_save();
+                                cx.notify();
+                            })),
+                    )
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.right_panel.activate_surface(&sid2, &tid2);
+                        view.persist_save();
+                        cx.notify();
+                    }))
+                    .on_drag(
+                        PanelTabDrag {
+                            surface_id: drag_surface,
+                        },
+                        move |_payload, _offset, window, cx| {
+                            make_drag_ghost(&ghost_view, window, cx)
+                        },
+                    )
+                    .on_drag_move::<PanelTabDrag>(
+                        move |ev: &DragMoveEvent<PanelTabDrag>, _window, cx| {
+                            if ev.bounds.contains(&ev.event.position) {
+                                let side = if ev.event.position.x < ev.bounds.center().x {
+                                    DropSide::Before
+                                } else {
+                                    DropSide::After
+                                };
+                                let _ = hover_view.update(cx, |view, cx| {
+                                    view.panel_tab_drag_hover = Some(DragHover {
+                                        id: hover_surface.clone(),
+                                        side,
+                                    });
+                                    cx.notify();
+                                });
+                            }
+                        },
+                    )
+                    .can_drop(move |value, _window, _cx| {
+                        value
+                            .downcast_ref::<PanelTabDrag>()
+                            .map(|d| d.surface_id != can_drop_surface)
+                            .unwrap_or(false)
+                    })
+                    .on_drop::<PanelTabDrag>(move |payload, _window, cx| {
+                        let dragged = payload.surface_id.clone();
+                        let _ = drop_view.update(cx, |view, _cx| {
+                            view.commit_panel_tab_drop(&dragged, &drop_surface);
+                        });
+                    })
+                    .drag_over::<PanelTabDrag>(move |style, _drag, _window, _cx| {
+                        style.bg(hover_bg)
+                    }),
+            );
+        }
+        // "+" add-surface menu — the `Add panel surface` button.
+        strip = strip.child(div().flex_1());
+        strip = strip.child(
+            div()
+                .id("panel.add")
+                .debug_selector(|| "panel.add".to_string())
+                .w(px(24.0))
+                .h(px(24.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .text_color(p.muted_foreground)
+                .hover(move |s| s.bg(p.sidebar_row_hover))
+                .child("+")
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    let pos = window.mouse_position();
+                    view.open_panel_add_menu(pos, window, cx);
+                })),
+        );
+        // Hide — `setPanelOpen(scope, false)`; tabs are kept.
+        let hide_scope = scope.clone();
+        strip = strip.child(
+            div()
+                .id("panel.hide")
+                .debug_selector(|| "panel.hide".to_string())
+                .w(px(24.0))
+                .h(px(24.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .text_color(p.muted_foreground)
+                .hover(move |s| s.bg(p.sidebar_row_hover))
+                .child("»")
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.right_panel.set_open(&hide_scope, false);
+                    view.persist_save();
+                    cx.notify();
+                })),
+        );
+
+        // ---- body ----
+        let mut body = div()
+            .id("panel.body")
+            .debug_selector(|| "panel.body".to_string())
+            .flex_1()
+            .min_h(px(0.0))
+            .flex()
+            .flex_col();
+        if surfaces.is_empty() {
+            body = body.child(self.render_panel_empty_state(p, &scope, window, cx));
+        } else if let Some(id) = active_id {
+            let active = surfaces
+                .iter()
+                .find(|s| s.id() == id)
+                .cloned()
+                .unwrap_or_else(|| surfaces[0].clone());
+            body = body.child(self.render_docked_surface(p, &active, cx));
+        }
+
+        // Left-edge resize rail — the `useResizeDrag` handle on the
+        // panel's left border; drag left grows, right shrinks (the
+        // panel sits on the right edge).
+        let rail_ghost = cx.entity().downgrade();
+        let rail_move = cx.entity().downgrade();
+        let rail = div()
+            .id("panel.resize-rail")
+            .debug_selector(|| "panel.resize-rail".to_string())
+            .w(px(5.0))
+            .h_full()
+            .flex_shrink_0()
+            .cursor(CursorStyle::ResizeLeftRight)
+            .hover(|s| s.bg(p.sidebar_row_hover))
+            .on_drag(PanelResize, move |_payload, _offset, window, cx| {
+                let _ = rail_ghost.update(cx, |view, cx| {
+                    view.right_panel_resize = Some(SidebarResizeSession {
+                        start_x: window.mouse_position().x,
+                        start_width: view.right_panel_width,
+                    });
+                    cx.notify();
+                });
+                make_drag_ghost(&rail_ghost, window, cx)
+            })
+            .on_drag_move::<PanelResize>(
+                move |ev: &DragMoveEvent<PanelResize>, window, cx| {
+                    let _ = rail_move.update(cx, |view, cx| {
+                        if let Some(session) = view.right_panel_resize {
+                            let dx = f32::from(ev.event.position.x)
+                                - f32::from(session.start_x);
+                            // Panel on the right: dragging left grows.
+                            let vw = f32::from(window.viewport_size().width);
+                            let sidebar_w = if view.sidebar_open {
+                                clamp_sidebar_width(view.sidebar_width, window)
+                            } else {
+                                0.0
+                            };
+                            let max_w = (vw
+                                * crate::right_panel::MAX_WIDTH_FRACTION)
+                                .min(
+                                    (vw - sidebar_w)
+                                        - crate::right_panel::SIBLING_MIN_WIDTH,
+                                )
+                                .max(crate::right_panel::MIN_WIDTH);
+                            view.right_panel_width = (session.start_width - dx)
+                                .clamp(crate::right_panel::MIN_WIDTH, max_w);
+                        }
+                        cx.notify();
+                    });
+                },
+            );
+
+        let panel = div()
+            .id("shell.right-panel")
+            .debug_selector(|| "shell.right-panel".to_string())
+            .w(px(width))
+            .h_full()
+            .flex()
+            .flex_row()
+            .border_l_1()
+            .border_color(p.border)
+            .bg(p.background)
+            .child(rail)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(strip)
+                    .child(body),
+            );
+
+        if narrow {
+            // Sheet mode (`ui/sheet` analogue): overlay the canvas's
+            // right edge with a shadowed column.
+            Some(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .child(panel.shadow_lg())
+                    .into_any_element(),
+            )
+        } else {
+            Some(panel.into_any_element())
+        }
+    }
+
+    /// "+" / empty-state surface list — the `allActions` rows of
+    /// RightPanel.tsx mapped onto `DockedSurface` tabs. Git stays
+    /// disabled without a focused pane (`gitSurface === null`).
+    fn panel_add_items(&self) -> Vec<context_menu::ContextMenuItem> {
+        use context_menu::{ContextMenuItem, ContextMenuAction};
+        use crate::right_panel::DockedSurface;
+        let has_pane = self
+            .model
+            .content
+            .as_ref()
+            .map(|c| c.canvas.iter().any(|p| p.focused))
+            .unwrap_or(false);
+        let git_pane = self
+            .model
+            .content
+            .as_ref()
+            .and_then(|c| c.canvas.iter().find(|p| p.focused))
+            .map(|p| p.pane_id.clone());
+        let mut items = vec![ContextMenuItem {
+            id: "panel.add.plugins",
+            label: "Plugins".to_string(),
+            destructive: false,
+            disabled: false,
+            separator: false,
+            action: Some(ContextMenuAction::DockedSurface {
+                surface: DockedSurface::Plugins,
+            }),
+        }];
+        let panel = |id: &'static str, label: &str, surface: context_menu::PanelSurface| {
+            ContextMenuItem {
+                id,
+                label: label.to_string(),
+                destructive: false,
+                disabled: false,
+                separator: false,
+                action: Some(ContextMenuAction::DockedSurface {
+                    surface: DockedSurface::Panel(surface),
+                }),
+            }
+        };
+        items.push(ContextMenuItem {
+            id: "panel.add.git",
+            label: "Source Control".to_string(),
+            destructive: false,
+            disabled: !has_pane,
+            separator: false,
+            action: git_pane.clone().map(|pid| ContextMenuAction::DockedSurface {
+                surface: DockedSurface::Panel(context_menu::PanelSurface::Git {
+                    pane_id: Some(pid),
+                }),
+            }),
+        });
+        for (id, label, surface) in [
+            ("panel.add.projects", "Projects", context_menu::PanelSurface::Projects),
+            ("panel.add.scripts", "Project Scripts", context_menu::PanelSurface::Scripts),
+            (
+                "panel.add.checkpoints",
+                "Checkpoints",
+                context_menu::PanelSurface::Checkpoints {
+                    pane_id: git_pane.clone(),
+                },
+            ),
+            ("panel.add.worktrees", "Worktrees", context_menu::PanelSurface::Worktrees),
+            ("panel.add.automations", "Automations", context_menu::PanelSurface::Automations),
+            ("panel.add.conversations", "Conversations", context_menu::PanelSurface::Conversations),
+            ("panel.add.usage", "Usage", context_menu::PanelSurface::Usage),
+            ("panel.add.artifacts", "Artifacts", context_menu::PanelSurface::Artifacts),
+            ("panel.add.handoffs", "Handoffs", context_menu::PanelSurface::Handoffs),
+            ("panel.add.controls", "Controls", context_menu::PanelSurface::Controls),
+            ("panel.add.textgen", "Text Generation", context_menu::PanelSurface::Textgen),
+            ("panel.add.secrets", "Secrets", context_menu::PanelSurface::Secrets),
+            ("panel.add.mcp", "MCP", context_menu::PanelSurface::Mcp),
+        ] {
+            items.push(panel(id, label, surface));
+        }
+        items
+    }
+
+    fn open_panel_add_menu(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items = self.panel_add_items();
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// T3 `RightPanelEmptyState` — the "Open a surface" launcher shown
+    /// while the panel is open with zero tabs.
+    fn render_panel_empty_state(
+        &self,
+        p: &Palette,
+        _scope: &str,
+        _window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .p(px(8.0));
+        for item in self.panel_add_items() {
+            let Some(action) = item.action.clone() else {
+                continue;
+            };
+            let disabled = item.disabled;
+            list = list.child(
+                div()
+                    .id(SharedString::from(format!("panel.empty.{}", item.id)))
+                    .debug_selector({
+                        let d: &'static str = item.id;
+                        move || format!("panel.empty.{d}")
+                    })
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .text_size(px(13.0))
+                    .cursor_pointer()
+                    .text_color(if disabled { p.muted_foreground } else { p.foreground })
+                    .when(!disabled, |el| {
+                        el.hover(move |s| s.bg(p.sidebar_row_hover))
+                    })
+                    .child(item.label.clone())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        if disabled {
+                            return;
+                        }
+                        if let context_menu::ContextMenuAction::DockedSurface { surface } =
+                            action.clone()
+                        {
+                            if let Some(scope) = view.right_panel_scope() {
+                                view.right_panel.open_surface(&scope, surface);
+                                view.persist_save();
+                            }
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.muted_foreground)
+                    .child("Open a surface"),
+            )
+            .child(list)
+            .into_any_element()
+    }
+
+    /// Body for the active docked surface. `plugins` reuses the
+    /// existing plugin panel; `PanelSurface` kinds render an honest
+    /// placeholder that routes to the same dialog the ⋯ menu opens —
+    /// the real docked bodies are #716's surface tickets.
+    fn render_docked_surface(
+        &self,
+        p: &Palette,
+        surface: &crate::right_panel::DockedSurface,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        use crate::right_panel::DockedSurface;
+        match surface {
+            DockedSurface::Plugins => self.render_plugin_panel(p, cx).into_any_element(),
+            DockedSurface::Panel(panel_surface) => {
+                let title = surface.title();
+                let open_surface = panel_surface.clone();
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.0))
+                    .p(px(16.0))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("This surface opens as a dialog in the GPUI host for now."),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!("panel.open.{}", surface.id())),
+                            format!("Open {title}"),
+                        )
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .on_click(cx.listener(move |view, _ev, window, _cx| {
+                            view.open_panel_surface(open_surface.clone(), window);
+                        }))
+                        .render(p, false, false),
+                    )
+                    .into_any_element()
+            }
+        }
+    }
+
     /// Docked right-hand plugin panel — the GPUI counterpart of the TS
     /// `ChatRightPanel` plugin surfaces, generalized into one browser:
     /// the probed `plugin_list` for the shown machine with honest
     /// status verdicts (disabled / unsupported platform / version
     /// skew / probe failure) and `plugin_call` command invocation.
-    /// Not a modal — the canvas and terminal input stay live.
+    /// Not a modal — the canvas and terminal input stay live. Since
+    /// #806 it renders as the `plugins` tab body inside
+    /// `render_right_panel`.
     fn render_plugin_panel(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let machine = self.plugin_machine();
         let machine_label = self.machine_label(&machine);

@@ -103,6 +103,14 @@ pub enum ContextMenuAction {
     /// items of WorkspaceHeader.tsx; each GPUI dialog is the host's
     /// rendering of that surface.
     OpenPanel { surface: PanelSurface },
+    /// Docked-panel "+" / "Open a surface" rows (issue #806) — opens
+    /// the surface as a tab in the current workspace's panel scope.
+    DockedSurface {
+        surface: crate::right_panel::DockedSurface,
+    },
+    /// Docked-panel hide button — `setPanelOpen(scope, false)`; tabs
+    /// are kept like upstream.
+    HideRightPanel,
     /// Agents shelf row "Focus" — `AgentRow.tsx` `focusAgent`:
     /// `requestFocusHandoff` + `selectWorkspace` + `pane.focus`.
     FocusAgent {
