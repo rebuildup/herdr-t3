@@ -2,15 +2,14 @@
 //! of the shared panel-density layer (issue #804).
 //!
 //! Ported: `SurfaceNote`, `SurfaceEmpty`, `SurfaceLoadingRow`,
-//! `SurfaceSkeletonRows`, `SurfaceLoadingRows`, `MutationFeedback`.
-//! The structural containers (`SurfaceSection`/`SurfacePanelHeader`/
-//! `SurfaceGroup`/`SurfaceRow`/`SurfaceDetailsSection`/`SurfaceGroupHeader`)
-//! land with the surface tickets that consume them — they are pure
-//! layout and porting them without a consumer would be speculative.
+//! `SurfaceSkeletonRows`, `SurfaceLoadingRows`, `MutationFeedback`,
+//! plus the structural family `SurfacePanelHeader`, `SurfaceSection`,
+//! `SurfaceGroup`, `SurfaceRow`, `SurfaceDetailsSection`,
+//! `SurfaceGroupHeader`.
 
 use gpui::{
-    div, px, AnyElement, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Stateful, Styled,
+    div, prelude::FluentBuilder, px, AnyElement, ElementId, InteractiveElement, IntoElement,
+    ParentElement, SharedString, Stateful, Styled,
 };
 
 use crate::primitives::{Skeleton, SkeletonShape};
@@ -408,5 +407,464 @@ mod tests {
         assert!(s.rows.min(4) == 4);
         let d = SurfaceLoadingRows::new("t");
         assert_eq!(d.rows, 4);
+    }
+}
+
+/* --------------------- structural composition family -------------------- */
+//
+// Panel/settings density + details/inline density containers from
+// surfaceLayout.tsx. Children are AnyElement slots; `render` consumes
+// self like the state helpers above.
+
+/// `SurfacePanelHeader` — titled-section composition: `text-sm
+/// font-medium` title, `text-xs` muted description, right-aligned
+/// action slot.
+pub struct SurfacePanelHeader {
+    pub id: ElementId,
+    pub title: SharedString,
+    pub description: Option<SharedString>,
+    pub actions: Vec<AnyElement>,
+}
+
+impl SurfacePanelHeader {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            description: None,
+            actions: Vec::new(),
+        }
+    }
+    pub fn description(mut self, d: impl Into<SharedString>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+    pub fn action(mut self, el: impl IntoElement) -> Self {
+        self.actions.push(el.into_any_element());
+        self
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            title,
+            description,
+            actions,
+        } = self;
+        let mut text = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .min_w(px(0.0))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.foreground)
+                    .child(title),
+            );
+        if let Some(description) = description {
+            text = text.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(description),
+            );
+        }
+        let mut el = div()
+            .id(id)
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(px(8.0))
+            .child(text);
+        if !actions.is_empty() {
+            let mut slot = div().flex().flex_shrink_0().items_center().gap(px(4.0));
+            for action in actions {
+                slot = slot.child(action);
+            }
+            el = el.child(slot);
+        }
+        el.into_any_element()
+    }
+}
+
+/// `SurfaceSection` — `SurfacePanelHeader` over the section body in a
+/// `flex flex-col gap-2` section.
+pub struct SurfaceSection {
+    pub id: ElementId,
+    pub title: SharedString,
+    pub description: Option<SharedString>,
+    pub action: Option<AnyElement>,
+    pub children: Vec<AnyElement>,
+}
+
+impl SurfaceSection {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            description: None,
+            action: None,
+            children: Vec::new(),
+        }
+    }
+    pub fn description(mut self, d: impl Into<SharedString>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+    pub fn action(mut self, el: impl IntoElement) -> Self {
+        self.action = Some(el.into_any_element());
+        self
+    }
+    pub fn child(mut self, el: impl IntoElement) -> Self {
+        self.children.push(el.into_any_element());
+        self
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            title,
+            description,
+            action,
+            children,
+        } = self;
+        let mut header = SurfacePanelHeader::new((id.clone(), "header"), title);
+        if let Some(description) = description {
+            header = header.description(description);
+        }
+        if let Some(action) = action {
+            header = header.action(action);
+        }
+        let mut el = div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(header.render(p));
+        for child in children {
+            el = el.child(child);
+        }
+        el.into_any_element()
+    }
+}
+
+/// `SurfaceGroup` — `rounded-xl border-border/60 bg-card/40` container;
+/// `divided` draws the `divide-y divide-border/50` rules between rows.
+pub struct SurfaceGroup {
+    pub id: ElementId,
+    pub divided: bool,
+    pub children: Vec<AnyElement>,
+}
+
+impl SurfaceGroup {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            divided: true,
+            children: Vec::new(),
+        }
+    }
+    pub fn divided(mut self, d: bool) -> Self {
+        self.divided = d;
+        self
+    }
+    pub fn child(mut self, el: impl IntoElement) -> Self {
+        self.children.push(el.into_any_element());
+        self
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            divided,
+            children,
+        } = self;
+        let mut el = div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(px(12.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .bg(p.card.opacity(0.4));
+        for (i, child) in children.into_iter().enumerate() {
+            // divide-y: every row after the first gets a top rule.
+            let row = if divided && i > 0 {
+                div()
+                    .border_t_1()
+                    .border_color(p.border.opacity(0.5))
+                    .child(child)
+            } else {
+                div().child(child)
+            };
+            el = el.child(row);
+        }
+        el.into_any_element()
+    }
+}
+
+/// `SurfaceRow` — `px-3 py-2.5 sm:px-4` row with the title/description
+/// type ramp, or free-form children.
+pub struct SurfaceRow {
+    pub id: ElementId,
+    pub title: Option<SharedString>,
+    pub description: Option<SharedString>,
+    pub children: Vec<AnyElement>,
+}
+
+impl SurfaceRow {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            title: None,
+            description: None,
+            children: Vec::new(),
+        }
+    }
+    pub fn title(mut self, t: impl Into<SharedString>) -> Self {
+        self.title = Some(t.into());
+        self
+    }
+    pub fn description(mut self, d: impl Into<SharedString>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+    pub fn child(mut self, el: impl IntoElement) -> Self {
+        self.children.push(el.into_any_element());
+        self
+    }
+
+    /// `sm:px-4` is what dialog-width surfaces render.
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            title,
+            description,
+            children,
+        } = self;
+        let mut el = div().id(id).px(px(16.0)).py(px(10.0));
+        if title.is_some() || description.is_some() {
+            let mut head = div().flex().flex_col().gap(px(2.0)).min_w(px(0.0));
+            if let Some(title) = title {
+                head = head.child(
+                    div()
+                        .text_size(px(14.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(p.foreground)
+                        .child(title),
+                );
+            }
+            if let Some(description) = description {
+                head = head.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(description),
+                );
+            }
+            el = el.child(head);
+        }
+        for child in children {
+            el = el.child(child);
+        }
+        el.into_any_element()
+    }
+}
+
+/// `SurfaceDetailsSection` — muted `text-2xs` heading row over the
+/// body, sections separated by a `border-t border-border/60`; `first`
+/// stays flush.
+pub struct SurfaceDetailsSection {
+    pub id: ElementId,
+    pub title: SharedString,
+    pub count: Option<usize>,
+    pub description: Option<SharedString>,
+    pub actions: Vec<AnyElement>,
+    pub children: Vec<AnyElement>,
+    pub first: bool,
+}
+
+impl SurfaceDetailsSection {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            count: None,
+            description: None,
+            actions: Vec::new(),
+            children: Vec::new(),
+            first: false,
+        }
+    }
+    pub fn count(mut self, c: usize) -> Self {
+        self.count = Some(c);
+        self
+    }
+    pub fn description(mut self, d: impl Into<SharedString>) -> Self {
+        self.description = Some(d.into());
+        self
+    }
+    pub fn action(mut self, el: impl IntoElement) -> Self {
+        self.actions.push(el.into_any_element());
+        self
+    }
+    pub fn first(mut self) -> Self {
+        self.first = true;
+        self
+    }
+    pub fn child(mut self, el: impl IntoElement) -> Self {
+        self.children.push(el.into_any_element());
+        self
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            title,
+            count,
+            description,
+            actions,
+            children,
+            first,
+        } = self;
+        let mut heading = div()
+            .flex()
+            .items_baseline()
+            .gap(px(6.0))
+            .min_w(px(0.0))
+            .text_size(px(11.0)) // text-2xs
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(p.muted_foreground)
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(title),
+            );
+        if let Some(count) = count {
+            heading = heading.child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(p.muted_foreground)
+                    .child(count.to_string()),
+            );
+        }
+        let mut head_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .min_h(px(32.0))
+            .min_w(px(0.0))
+            .child(heading);
+        if !actions.is_empty() {
+            let mut slot = div().flex().flex_shrink_0().items_center().gap(px(4.0));
+            for action in actions {
+                slot = slot.child(action);
+            }
+            head_row = head_row.child(slot);
+        }
+        let mut el = div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .when(!first, |el| {
+                el.border_t_1().border_color(p.border.opacity(0.6)).pt(px(12.0))
+            })
+            .child(head_row);
+        if let Some(description) = description {
+            el = el.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(description),
+            );
+        }
+        for child in children {
+            el = el.child(child);
+        }
+        el.into_any_element()
+    }
+}
+
+/// `SurfaceGroupHeader` — in-column sub-group header: `h-8` muted
+/// `text-xs` row, medium-foreground title + count + right actions.
+pub struct SurfaceGroupHeader {
+    pub id: ElementId,
+    pub title: SharedString,
+    pub count: Option<usize>,
+    pub actions: Vec<AnyElement>,
+}
+
+impl SurfaceGroupHeader {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            count: None,
+            actions: Vec::new(),
+        }
+    }
+    pub fn count(mut self, c: usize) -> Self {
+        self.count = Some(c);
+        self
+    }
+    pub fn action(mut self, el: impl IntoElement) -> Self {
+        self.actions.push(el.into_any_element());
+        self
+    }
+
+    pub fn render(self, p: &Palette) -> AnyElement {
+        let Self {
+            id,
+            title,
+            count,
+            actions,
+        } = self;
+        let mut el = div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .h(px(32.0))
+            .min_w(px(0.0))
+            .px(px(4.0))
+            .text_size(px(12.0))
+            .text_color(p.muted_foreground)
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.foreground)
+                    .child(title),
+            );
+        if let Some(count) = count {
+            el = el.child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(p.muted_foreground)
+                    .child(count.to_string()),
+            );
+        }
+        if !actions.is_empty() {
+            let mut slot = div()
+                .ml_auto()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(4.0));
+            for action in actions {
+                slot = slot.child(action);
+            }
+            el = el.child(slot);
+        }
+        el.into_any_element()
     }
 }
