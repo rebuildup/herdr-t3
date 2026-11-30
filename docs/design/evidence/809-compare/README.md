@@ -77,6 +77,18 @@ Region analysis (per-channel mean abs diff, sampled grid):
 GPUI README); 22/24 are the gaps above; 11-narrow/12-narrow-sheet
 are Electron-only extras kept for the mobile-sheet record.
 
+## Review status
+
+Pass A/B independent visual review is **pending reviewer
+availability**: the prescribed `codex exec` multimodal path hit its
+usage limit and the `claude` CLI sign-in is billing-blocked at
+capture time. Artifacts are ready — `.side.png` pairs per state plus
+the diff heatmaps; rerun the review when a vision-capable reviewer
+is reachable rather than treating self-inspection as the independent
+pass (visual-review skill: independent cold review is a separate
+layer). Findings above are from pixel/region analysis, labeled as
+such.
+
 ## Next
 
 Pass A/B visual review per `docs/design/verification.md` on the
