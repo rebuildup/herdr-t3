@@ -23,6 +23,7 @@ use serde_json::Value;
 use crate::artifacts::ArtifactsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
+use crate::textgen::TextgenDialog;
 use crate::usage::UsageDialog;
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
 use crate::git::{
@@ -958,6 +959,10 @@ pub enum DialogState {
     /// `rebuildup.artifacts` plugin surface; machine status/report
     /// truth lives in the view's `ArtifactsStore`.
     Artifacts(ArtifactsDialog),
+    /// `TextGenSurface` as a modal (issue #716) — the
+    /// `rebuildup.textgen` plugin surface; machine
+    /// status/report truth lives in the view's `TextgenStore`.
+    Textgen(TextgenDialog),
 }
 
 impl DialogState {
@@ -977,6 +982,7 @@ impl DialogState {
             DialogState::Usage(_) => "usage",
             DialogState::Handoffs(_) => "handoffs",
             DialogState::Artifacts(_) => "artifacts",
+            DialogState::Textgen(_) => "textgen",
         }
     }
 
