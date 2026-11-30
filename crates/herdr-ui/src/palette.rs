@@ -226,6 +226,9 @@ pub enum PaletteCommand {
     /// `SecretsSurface` — the `panel-secrets` surface rendered as a
     /// dialog (issue #716).
     OpenSecrets,
+    /// `CheckpointsSurface` — the `panel-checkpoints` surface rendered
+    /// as a dialog (issue #716).
+    OpenCheckpoints,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -779,6 +782,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "secrets bindings resolve inject run infisical provider plugin",
             PaletteCommand::OpenSecrets,
+        ));
+        // `panel-checkpoints` — same machine scope as conversations.
+        list.push(action(
+            "panel-checkpoints",
+            "Checkpoints",
+            PaletteGroup::Actions,
+            "checkpoints worktree snapshot restore diff gc prune plugin",
+            PaletteCommand::OpenCheckpoints,
         ));
     }
 

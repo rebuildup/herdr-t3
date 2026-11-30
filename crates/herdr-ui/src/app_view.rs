@@ -69,6 +69,7 @@ use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::mcp::{self, McpDialog, McpStore};
+use crate::checkpoints::{self, CheckpointsDialog};
 use crate::controls::{self, ControlsDialog, ControlsDialogKind, ControlsStore};
 use crate::secrets::{self, SecretsDialog, SecretsStore};
 use crate::textgen::{self, TextgenDialog, TextgenStore};
@@ -373,6 +374,9 @@ pub struct AppView {
     /// status plus the capability probe cache live in the view's
     /// `ControlsStore`.
     controls: ControlsStore,
+    /// Checkpoints surface — the `rebuildup.checkpoints` capability
+    /// probe cache (issue #716).
+    checkpoints: checkpoints::CheckpointsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -773,6 +777,42 @@ enum DialogRequest {
     ControlsWaitNow { machine: String },
     /// `start` operation — agent launch with provider options.
     ControlsStart { machine: String },
+    /// Checkpoints `capability` probe — feeds the surface gating
+    /// (`cap` state; cached per `CheckpointsStore` TTLs).
+    CheckpointsProbe { machine: String },
+    /// Checkpoints `list` — params live in the dialog's applied
+    /// filters; the result applies unconditionally like the TS
+    /// `loadList` (last write wins).
+    CheckpointsList { machine: String },
+    /// `show` for the open detail — `entry_id` guards against a
+    /// stale selection landing after the user moved on.
+    CheckpointsShow { machine: String, entry_id: String },
+    /// `create` submit.
+    CheckpointsCreate { machine: String },
+    /// `save` submit (group capture).
+    CheckpointsSave { machine: String },
+    /// `delete` submit — `entry_id` for the notice text.
+    CheckpointsDelete { machine: String, entry_id: String },
+    /// `plan` preview inside the restore overlay.
+    CheckpointsPlan { machine: String, entry_id: String },
+    /// `restore` submit — `force` distinguishes the labelled retry.
+    CheckpointsRestore {
+        machine: String,
+        entry_id: String,
+        force: bool,
+    },
+    /// `restore-group` submit.
+    CheckpointsRestoreGroup {
+        machine: String,
+        group_id: String,
+        force: bool,
+    },
+    /// `diff` compare — sides baked at issue time.
+    CheckpointsDiff { machine: String },
+    /// `gc` — `dry_run` selects preview vs execute.
+    CheckpointsGc { machine: String, dry_run: bool },
+    /// `prune` — `dry_run` selects preview vs execute.
+    CheckpointsPrune { machine: String, dry_run: bool },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -895,6 +935,7 @@ impl AppView {
             automations: AutomationsStore::new(),
             secrets: SecretsStore::new(),
             controls: ControlsStore::new(),
+            checkpoints: checkpoints::CheckpointsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4184,6 +4225,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_controls_dialog(&machine, window);
             }
+            PaletteCommand::OpenCheckpoints => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_checkpoints_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -5142,6 +5192,10 @@ impl AppView {
             self.controls.end_refresh(&machine);
             self.controls.end_capability_probe(&machine);
         }
+        if let Some(DialogState::Checkpoints(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.checkpoints.end_capability_probe(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -5282,6 +5336,33 @@ impl AppView {
                 match kind {
                     Some(k) => self.controls_submit(k, cx),
                     None => self.controls_refresh(cx),
+                }
+            }
+            // Checkpoints: an open overlay submits its primary
+            // action (restore → plan-gated Restore; group → Restore
+            // group; delete → Delete; maintenance → nothing —
+            // gc/prune need explicit button clicks for the
+            // dry-run gate); otherwise Enter applies the filters
+            // like the TS refresh button.
+            DialogState::Checkpoints(_) => {
+                let action = match &self.dialog {
+                    Some(DialogState::Checkpoints(d)) => match &d.overlay {
+                        Some(checkpoints::CheckpointsOverlay::Restore { .. }) => {
+                            Some(0u8)
+                        }
+                        Some(checkpoints::CheckpointsOverlay::RestoreGroup { .. }) => {
+                            Some(1u8)
+                        }
+                        Some(checkpoints::CheckpointsOverlay::Delete { .. }) => Some(2u8),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                match action {
+                    Some(0) => self.checkpoints_restore_submit(false, cx),
+                    Some(1) => self.checkpoints_restore_group_submit(false, cx),
+                    Some(2) => self.checkpoints_delete_submit(cx),
+                    _ => self.checkpoints_refresh(cx),
                 }
             }
             // Read-only/browse dialogs: Enter closes like Esc.
@@ -7787,6 +7868,56 @@ impl AppView {
             }
             DialogRequest::ControlsStart { machine } => {
                 self.handle_controls_start(machine, result, error_text);
+            }
+            DialogRequest::CheckpointsProbe { machine } => {
+                self.handle_checkpoints_probe(machine, result);
+            }
+            DialogRequest::CheckpointsList { machine } => {
+                self.handle_checkpoints_list(machine, result, error_text);
+            }
+            DialogRequest::CheckpointsShow { machine, entry_id } => {
+                self.handle_checkpoints_show(machine, entry_id, result, error_text);
+            }
+            DialogRequest::CheckpointsCreate { machine } => {
+                self.handle_checkpoints_create(machine, result, error_text);
+            }
+            DialogRequest::CheckpointsSave { machine } => {
+                self.handle_checkpoints_save(machine, result, error_text);
+            }
+            DialogRequest::CheckpointsDelete {
+                machine,
+                entry_id,
+            } => {
+                self.handle_checkpoints_delete(machine, entry_id, result, error_text);
+            }
+            DialogRequest::CheckpointsPlan {
+                machine,
+                entry_id,
+            } => {
+                self.handle_checkpoints_plan(machine, entry_id, result, error_text);
+            }
+            DialogRequest::CheckpointsRestore {
+                machine,
+                entry_id,
+                force,
+            } => {
+                self.handle_checkpoints_restore(machine, entry_id, force, result, error_text);
+            }
+            DialogRequest::CheckpointsRestoreGroup {
+                machine,
+                group_id,
+                force,
+            } => {
+                self.handle_checkpoints_restore_group(machine, group_id, force, result, error_text);
+            }
+            DialogRequest::CheckpointsDiff { machine } => {
+                self.handle_checkpoints_diff(machine, result, error_text);
+            }
+            DialogRequest::CheckpointsGc { machine, dry_run } => {
+                self.handle_checkpoints_gc(machine, dry_run, result, error_text);
+            }
+            DialogRequest::CheckpointsPrune { machine, dry_run } => {
+                self.handle_checkpoints_prune(machine, dry_run, result, error_text);
             }
         }
     }
@@ -13275,6 +13406,1410 @@ impl AppView {
         self.controls_op_settled(&result, true);
     }
 
+    /* ----------------- checkpoints wiring (#716) ---------------------- */
+
+    fn checkpoints_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// The `cap` probe state — `None` = probing, `Some(None)` =
+    /// failed, `Some(Some)` = doc (the TS `cap` tri-state).
+    fn checkpoints_capability(
+        &self,
+        machine: &str,
+    ) -> Option<Option<checkpoints::CheckpointsCapability>> {
+        self.checkpoints
+            .cached_capability(machine, self.checkpoints_now_ms())
+    }
+
+    /// The focused pane of `machine`'s snapshot — the TS surface's
+    /// `pane` prop (`findPane(surface.paneId)` resolves to the pane
+    /// the panel was opened against; the dialog port uses the
+    /// session's focused pane, the same pane the TS panel defaults
+    /// to in practice).
+    fn checkpoints_focused_pane(&self, machine: &str) -> Option<protocol_codec::PaneInfo> {
+        Self::focused_pane_for(&self.data, machine)
+    }
+
+    /// `checkpoints_focused_pane` over an explicit data source — lets
+    /// `dialog_field_text` resolve pane presence while `self.dialog`
+    /// is mutably borrowed (disjoint field access only).
+    fn focused_pane_for(
+        data: &DataSource,
+        machine: &str,
+    ) -> Option<protocol_codec::PaneInfo> {
+        let snapshot = match data {
+            DataSource::Live(b) => b.snapshots.get(machine),
+            DataSource::Fixture(f) => f.snapshots.get(machine),
+        }?;
+        let focused = snapshot.focused_pane_id.as_deref()?;
+        snapshot
+            .panes
+            .as_ref()?
+            .iter()
+            .find(|p| p.pane_id.as_deref() == Some(focused))
+            .cloned()
+    }
+
+    /// Classified plugin error text for the inline slots — boundary
+    /// codes become unavailable reasons, contract kinds keep their
+    /// code, unknown degrades to `plugin_error`.
+    fn checkpoints_error_text(result: &crate::bridge_host::RpcResultFrame) -> String {
+        let (code, detail, fields) = Self::conversations_error_parts(result);
+        let classified =
+            checkpoints::classify_checkpoints_error(&code, &detail, fields.as_ref());
+        checkpoints::checkpoints_error_text(&classified)
+    }
+
+    /// `plugin_bad_output` text for a parse miss.
+    fn checkpoints_bad_output(command: &str) -> String {
+        let classified = checkpoints::classify_checkpoints_error(
+            "plugin_bad_output",
+            &checkpoints::bad_output(command),
+            None,
+        );
+        checkpoints::checkpoints_error_text(&classified)
+    }
+
+    /// `CheckpointsDialog::field_specs` resolved against the probe
+    /// cache + focused-pane presence — the visible text inputs in
+    /// Tab order, shared by `dialog_field_count`, `dialog_field_text`
+    /// and the multiline-Enter check.
+    fn checkpoints_dialog_fields(&self) -> Vec<checkpoints::CheckpointsField> {
+        match &self.dialog {
+            Some(DialogState::Checkpoints(d)) => {
+                let cap = self
+                    .checkpoints_capability(&d.machine)
+                    .and_then(|o| o);
+                let pane_present =
+                    self.checkpoints_focused_pane(&d.machine).is_some();
+                d.field_specs(cap.as_ref(), pane_present)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /* ---- test/diagnostic accessors ---- */
+
+    #[doc(hidden)]
+    pub fn checkpoints_overlay_kind(&self) -> Option<&'static str> {
+        match &self.dialog {
+            Some(DialogState::Checkpoints(d)) => match &d.overlay {
+                None => None,
+                Some(checkpoints::CheckpointsOverlay::Restore { .. }) => Some("restore"),
+                Some(checkpoints::CheckpointsOverlay::RestoreGroup { .. }) => {
+                    Some("restore-group")
+                }
+                Some(checkpoints::CheckpointsOverlay::Maintenance) => Some("maintenance"),
+                Some(checkpoints::CheckpointsOverlay::Delete { .. }) => Some("delete"),
+            },
+            _ => None,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn checkpoints_selected_id(&self) -> Option<&str> {
+        match &self.dialog {
+            Some(DialogState::Checkpoints(d)) => d.selected_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn checkpoints_list_len(&self) -> usize {
+        match &self.dialog {
+            Some(DialogState::Checkpoints(d)) => {
+                d.list.as_ref().map(|l| l.checkpoints.len()).unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn checkpoints_detail_showing(&self) -> bool {
+        matches!(
+            &self.dialog,
+            Some(DialogState::Checkpoints(d))
+                if d.detail.as_ref().is_some_and(|s| s.show.is_some())
+        )
+    }
+
+    /* ---- issue functions ---- */
+
+    /// `checkpointsCapability(machine)` — the standalone probe
+    /// feeding `cap`; cached per the store TTLs with inflight dedup.
+    fn issue_checkpoints_probe(&mut self, machine: &str) {
+        let now = self.checkpoints_now_ms();
+        if self.checkpoints.cached_capability(machine, now).is_some() {
+            return;
+        }
+        if !self.checkpoints.begin_capability_probe(machine) {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::CheckpointsProbe {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchCheckpointsList` — the applied filters + limit are
+    /// baked at issue time; the result applies unconditionally.
+    fn issue_checkpoints_list(&mut self, machine: &str) {
+        let opts = match &self.dialog {
+            Some(DialogState::Checkpoints(d)) => d.list_opts(),
+            _ => return,
+        };
+        let args = checkpoints::checkpoints_list_args(&opts);
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.list_loading = true;
+            d.list_error = None;
+            d.list_issued_key = Some(d.list_params_key());
+        }
+        self.dialog_plugin_call(
+            machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "list",
+            args,
+            None,
+            DialogRequest::CheckpointsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `fetchCheckpointShow` for the selected entry — lazy like the
+    /// TS `useEffect([machine, entry.id])`.
+    fn issue_checkpoints_show(&mut self, machine: &str, entry_id: &str) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.detail = Some(checkpoints::CheckpointsDetailState {
+                entry_id: entry_id.to_string(),
+                show: None,
+                loading: true,
+                error: None,
+            });
+        }
+        self.dialog_plugin_call(
+            machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "show",
+            checkpoints::checkpoint_show_args(entry_id, None),
+            None,
+            DialogRequest::CheckpointsShow {
+                machine: machine.to_string(),
+                entry_id: entry_id.to_string(),
+            },
+        );
+    }
+
+    /// `fetchCheckpointPlan` — restore-dialog mount and explicit
+    /// "Refresh preview" (with the current `--repo` override).
+    fn issue_checkpoints_plan(&mut self, machine: &str, entry_id: &str, repo: Option<String>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.restore.plan_loading = true;
+            d.restore.plan_error = None;
+        }
+        self.dialog_plugin_call(
+            machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "plan",
+            checkpoints::checkpoint_plan_args(entry_id, repo.as_deref()),
+            None,
+            DialogRequest::CheckpointsPlan {
+                machine: machine.to_string(),
+                entry_id: entry_id.to_string(),
+            },
+        );
+    }
+
+    /* ---- open / sync / refresh ---- */
+
+    /// Open the checkpoints surface — the `CheckpointsSurface`
+    /// modal. Mount kicks the capability probe; the list issues once
+    /// `supports(cap, "list")` resolves (the TS `useEffect` chain).
+    pub fn open_checkpoints_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(
+            DialogState::Checkpoints(CheckpointsDialog::new(machine)),
+            window,
+        );
+        self.issue_checkpoints_probe(machine);
+    }
+
+    /// Per-render sync — machine prune, probe TTL refresh, the
+    /// `listSupported`-gated list issue (dep-tuple key), the lazy
+    /// `show` load for the selection and the diff `defaultA` reset.
+    fn sync_checkpoints(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.checkpoints.prune(&keep);
+        }
+        let (machine, cap, list_supported) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            let machine = d.machine.clone();
+            let cap = self.checkpoints_capability(&machine);
+            let lookup = cap.as_ref().map(|o| o.as_ref());
+            let supported = checkpoints::supports(lookup, "list") == Some(true);
+            (machine, cap, supported)
+        };
+        let now = self.checkpoints_now_ms();
+        if self.checkpoints.cached_capability(&machine, now).is_none() {
+            self.issue_checkpoints_probe(&machine);
+        }
+        // List issue — gated on `listSupported === true` like the TS
+        // `useEffect([listSupported, loadList])`; the dep-tuple key
+        // decides staleness (filter/limit edits + refreshAll bumps).
+        let issue_list = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            list_supported
+                && d.list_issued_key.as_deref() != Some(d.list_params_key().as_str())
+                && !d.list_loading
+        };
+        if issue_list {
+            self.issue_checkpoints_list(&machine);
+        }
+        // Selection-driven detail load + clear (the TS detail
+        // effect keyed on `entry.id`; deselect/unresolved selection
+        // unmounts the detail → `None`).
+        let detail_load = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            match d.selected_entry(d.list.as_ref()) {
+                Some(entry) => {
+                    let in_flight = d
+                        .detail
+                        .as_ref()
+                        .is_some_and(|det| det.entry_id == entry.id && det.loading);
+                    let stale = match &d.detail {
+                        Some(det) => det.entry_id != entry.id,
+                        None => true,
+                    };
+                    (stale && !in_flight).then(|| entry.id.clone())
+                }
+                None => None,
+            }
+        };
+        match detail_load {
+            Some(entry_id) => self.issue_checkpoints_show(&machine, &entry_id),
+            None => {
+                if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+                    if d.selected_id.is_none() || d.selected_entry(d.list.as_ref()).is_none() {
+                        d.detail = None;
+                    }
+                }
+            }
+        }
+        // Diff `defaultA` reset — the TS `useEffect([defaultA])`.
+        let default_a = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            d.selected_entry(d.list.as_ref())
+                .map(|e| e.id.clone())
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            if d.diff_default != default_a {
+                d.diff_default = default_a.clone();
+                d.diff.reset_for(default_a.as_deref());
+            }
+        }
+        let _ = cap;
+    }
+
+    /// Header/filter "apply" — the TS refresh button: drafts become
+    /// applied filters and the list refetches; the selection stays
+    /// (unlike `refreshAll`).
+    pub fn checkpoints_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.apply_filters();
+            d.list_issued_key = None;
+        }
+        cx.notify();
+    }
+
+    /// Entry-row click — `onSelect` toggle.
+    pub fn checkpoints_toggle_entry(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.toggle_selected(id);
+        }
+        cx.notify();
+    }
+
+    /// Limit select — one of `LIMIT_OPTIONS`.
+    pub fn checkpoints_set_limit(&mut self, limit: i64, cx: &mut Context<Self>) {
+        if checkpoints::LIMIT_OPTIONS.contains(&limit) {
+            if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+                d.limit = limit;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Filter "apply" — the TS refresh button / Enter-in-filter
+    /// path: drafts become applied filters and the list refetches.
+    pub fn checkpoints_apply_filters(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.apply_filters();
+            d.list_issued_key = None;
+        }
+        cx.notify();
+    }
+
+    /// Open the restore overlay for an entry — mounts
+    /// `RestoreDialog` and kicks the `plan` preview (the TS
+    /// `useEffect(loadPlan)` on mount).
+    pub fn checkpoints_open_restore(&mut self, entry: checkpoints::CheckpointEntry, cx: &mut Context<Self>) {
+        let entry_id = entry.id.clone();
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.open_overlay(checkpoints::CheckpointsOverlay::Restore { entry });
+        }
+        let machine = self
+            .dialog
+            .as_ref()
+            .and_then(|d| match d {
+                DialogState::Checkpoints(c) => Some(c.machine.clone()),
+                _ => None,
+            });
+        if let Some(machine) = machine {
+            self.issue_checkpoints_plan(&machine, &entry_id, None);
+        }
+        cx.notify();
+    }
+
+    /// Open the restore-group overlay — members are the visible
+    /// list entries sharing the group id.
+    pub fn checkpoints_open_restore_group(
+        &mut self,
+        entry: checkpoints::CheckpointEntry,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = entry.group_id.clone() else {
+            return;
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            let members = d.group_members(&group_id, &entry, d.list.as_ref());
+            d.open_overlay(checkpoints::CheckpointsOverlay::RestoreGroup {
+                group_id,
+                members,
+            });
+        }
+        cx.notify();
+    }
+
+    /// Open the maintenance overlay (gc/prune).
+    pub fn checkpoints_open_maintenance(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.open_overlay(checkpoints::CheckpointsOverlay::Maintenance);
+        }
+        cx.notify();
+    }
+
+    /// Open the delete confirm for an entry.
+    pub fn checkpoints_open_delete(
+        &mut self,
+        entry: checkpoints::CheckpointEntry,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.open_overlay(checkpoints::CheckpointsOverlay::Delete { entry });
+        }
+        cx.notify();
+    }
+
+    /// Overlay cancel — `onOpenChange(false)`/`onClose`; busy
+    /// overlays refuse like `close_blocked`.
+    pub fn checkpoints_close_overlay(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &self.dialog {
+            if d.busy() {
+                cx.notify();
+                return;
+            }
+        }
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.close_overlay();
+        }
+        cx.notify();
+    }
+
+    /// Restore-dialog "Open pre-restore checkpoint" — `onSelectCheckpoint`
+    /// + `close()`: refresh the list and select the pre-restore id.
+    pub fn checkpoints_select_pre_restore(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.close_overlay();
+            d.refresh_all();
+            d.selected_id = Some(id.to_string());
+        }
+        cx.notify();
+    }
+
+    /// Restore-dialog close — `close()` reports `onRestored` when a
+    /// result exists (the view refetches the list).
+    pub fn checkpoints_close_restore(&mut self, cx: &mut Context<Self>) {
+        let restored = match &mut self.dialog {
+            Some(DialogState::Checkpoints(d)) => d.close_restore(),
+            _ => false,
+        };
+        if restored {
+            if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+                d.list_issued_key = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Restore-group close — same `onRestored` rule.
+    pub fn checkpoints_close_restore_group(&mut self, cx: &mut Context<Self>) {
+        let restored = match &mut self.dialog {
+            Some(DialogState::Checkpoints(d)) => d.close_restore_group(),
+            _ => false,
+        };
+        if restored {
+            if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+                d.list_issued_key = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// "Refresh preview" inside the restore dialog — re-runs `plan`
+    /// with the current `--repo` override.
+    pub fn checkpoints_plan_refresh(&mut self, cx: &mut Context<Self>) {
+        let (machine, entry_id, repo) = match &self.dialog {
+            Some(DialogState::Checkpoints(d)) => {
+                let Some(checkpoints::CheckpointsOverlay::Restore { entry }) = &d.overlay
+                else {
+                    return;
+                };
+                if d.restore.busy {
+                    return;
+                }
+                (d.machine.clone(), entry.id.clone(), d.restore.repo_arg())
+            }
+            _ => return,
+        };
+        self.issue_checkpoints_plan(&machine, &entry_id, repo);
+        cx.notify();
+    }
+
+    /* ---- submits ---- */
+
+    /// `CreateForm.submit` — pane-or-repo target, label, `--auto`.
+    pub fn checkpoints_create_submit(&mut self, cx: &mut Context<Self>) {
+        let (machine, target, opts) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            if d.create.busy {
+                return;
+            }
+            let pane = self.checkpoints_focused_pane(&d.machine);
+            let pane_present = pane.is_some();
+            if !d.create_target_valid(pane_present) {
+                return;
+            }
+            let mode = d.create_effective_mode(pane_present);
+            let target = match mode {
+                checkpoints::CheckpointCreateMode::Pane => checkpoints::CheckpointCreateTarget {
+                    repo: None,
+                    pane_id: pane.and_then(|p| p.pane_id.clone()),
+                },
+                checkpoints::CheckpointCreateMode::Repo => {
+                    checkpoints::CheckpointCreateTarget {
+                        repo: Some(d.create.repo_path.trim().to_string()),
+                        pane_id: None,
+                    }
+                }
+            };
+            let opts = checkpoints::CheckpointCreateOpts {
+                label: {
+                    let t = d.create.label.trim();
+                    (!t.is_empty()).then(|| t.to_string())
+                },
+                auto: d.create.auto,
+            };
+            (d.machine.clone(), target, opts)
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.create.busy = true;
+            d.create.error = None;
+            d.create.notice = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "create",
+            checkpoints::checkpoint_create_args(&target, &opts),
+            None,
+            DialogRequest::CheckpointsCreate {
+                machine: machine.clone(),
+            },
+        );
+        cx.notify();
+    }
+
+    /// `SaveGroupForm.submit` — discover/pane/repos target + label.
+    pub fn checkpoints_save_submit(&mut self, cx: &mut Context<Self>) {
+        let (machine, target, opts) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            if d.save.busy {
+                return;
+            }
+            let pane = self.checkpoints_focused_pane(&d.machine);
+            if !d.save_target_valid(pane.is_some()) {
+                return;
+            }
+            let mode = d.save_effective_mode(pane.is_some());
+            let target = match mode {
+                checkpoints::CheckpointSaveMode::Repos => checkpoints::CheckpointSaveTarget {
+                    repos: d.save_repos(),
+                    pane_id: None,
+                },
+                checkpoints::CheckpointSaveMode::Pane => checkpoints::CheckpointSaveTarget {
+                    repos: Vec::new(),
+                    pane_id: pane.and_then(|p| p.pane_id.clone()),
+                },
+                checkpoints::CheckpointSaveMode::Discover => {
+                    checkpoints::CheckpointSaveTarget::default()
+                }
+            };
+            let opts = checkpoints::CheckpointSaveOpts {
+                label: {
+                    let t = d.save.label.trim();
+                    (!t.is_empty()).then(|| t.to_string())
+                },
+            };
+            (d.machine.clone(), target, opts)
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.save.busy = true;
+            d.save.error = None;
+            d.save.result = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "save",
+            checkpoints::checkpoint_save_args(&target, &opts),
+            None,
+            DialogRequest::CheckpointsSave {
+                machine: machine.clone(),
+            },
+        );
+        cx.notify();
+    }
+
+    /// Delete confirm button — `removeCheckpoint`.
+    pub fn checkpoints_delete_submit(&mut self, cx: &mut Context<Self>) {
+        let (machine, entry_id) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            if d.delete_busy {
+                return;
+            }
+            let Some(checkpoints::CheckpointsOverlay::Delete { entry }) = &d.overlay else {
+                return;
+            };
+            (d.machine.clone(), entry.id.clone())
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.delete_busy = true;
+            d.delete_error = None;
+            d.delete_notice = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "delete",
+            checkpoints::checkpoint_delete_args(&entry_id),
+            None,
+            DialogRequest::CheckpointsDelete {
+                machine: machine.clone(),
+                entry_id,
+            },
+        );
+        cx.notify();
+    }
+
+    /// Restore submit — `runRestore(force)`; `force` only ever comes
+    /// from the labelled force button.
+    pub fn checkpoints_restore_submit(&mut self, force: bool, cx: &mut Context<Self>) {
+        let (machine, entry_id, repo) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            let Some(checkpoints::CheckpointsOverlay::Restore { entry }) = &d.overlay else {
+                return;
+            };
+            if d.restore.busy || d.restore.result.is_some() {
+                return;
+            }
+            // The TS disables Restore until a plan (or plan error
+            // absence) resolves — `disabled={busy || plan === null
+            // || planError !== null}`.
+            if d.restore.plan.is_none() || d.restore.plan_error.is_some() {
+                return;
+            }
+            (d.machine.clone(), entry.id.clone(), d.restore.repo_arg())
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.restore.busy = true;
+            d.restore.failure = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "restore",
+            checkpoints::checkpoint_restore_args(&entry_id, repo.as_deref(), force),
+            None,
+            DialogRequest::CheckpointsRestore {
+                machine: machine.clone(),
+                entry_id,
+                force,
+            },
+        );
+        cx.notify();
+    }
+
+    /// Restore-group submit — `run(force)` re-runs the WHOLE group.
+    pub fn checkpoints_restore_group_submit(&mut self, force: bool, cx: &mut Context<Self>) {
+        let (machine, group_id) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            let Some(checkpoints::CheckpointsOverlay::RestoreGroup { group_id, .. }) =
+                &d.overlay
+            else {
+                return;
+            };
+            if d.restore_group.busy || d.restore_group.result.is_some() {
+                return;
+            }
+            (d.machine.clone(), group_id.clone())
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.restore_group.busy = true;
+            d.restore_group.failure = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "restore-group",
+            checkpoints::checkpoint_restore_group_args(&group_id, force),
+            None,
+            DialogRequest::CheckpointsRestoreGroup {
+                machine: machine.clone(),
+                group_id,
+                force,
+            },
+        );
+        cx.notify();
+    }
+
+    /// DiffPane "Compare" — `fetchCheckpointDiff(sideA, sideB)`;
+    /// disabled while loading or when both sides match.
+    pub fn checkpoints_diff_compare(&mut self, cx: &mut Context<Self>) {
+        let (machine, a, b) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            if d.diff.loading || d.diff.side_a == d.diff.side_b {
+                return;
+            }
+            (
+                d.machine.clone(),
+                d.diff.side_a.clone(),
+                d.diff.side_b.clone(),
+            )
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.diff.loading = true;
+            d.diff.error = None;
+            d.diff.result = None;
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            "diff",
+            checkpoints::checkpoint_diff_args(&a, &b, None),
+            None,
+            DialogRequest::CheckpointsDiff {
+                machine: machine.clone(),
+            },
+        );
+        cx.notify();
+    }
+
+    /// gc/prune `run(dryRun)` — the params are baked at issue time;
+    /// `record_result` applies the preview/execute bookkeeping.
+    pub fn checkpoints_maintenance_run(
+        &mut self,
+        section: checkpoints::CheckpointsMaintSection,
+        dry_run: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let (machine, command, args) = {
+            let Some(DialogState::Checkpoints(d)) = &self.dialog else {
+                return;
+            };
+            match section {
+                checkpoints::CheckpointsMaintSection::Gc => {
+                    let parsed = match d.gc.parsed() {
+                        Ok(p) => p,
+                        Err(()) => return,
+                    };
+                    if d.gc.busy.is_some() {
+                        return;
+                    }
+                    // `run` gates: preview button needs valid params;
+                    // execute additionally needs `canRun`.
+                    if !dry_run && !d.gc.can_run() {
+                        return;
+                    }
+                    (
+                        d.machine.clone(),
+                        "gc",
+                        checkpoints::checkpoint_gc_args(&checkpoints::CheckpointGcOpts {
+                            repo: parsed.repo,
+                            dry_run,
+                            max_count: parsed.max_count,
+                            max_age_days: parsed.max_age_days,
+                            protect_days: parsed.protect_days,
+                        }),
+                    )
+                }
+                checkpoints::CheckpointsMaintSection::Prune => {
+                    if d.prune.busy.is_some() {
+                        return;
+                    }
+                    if !dry_run && !d.prune.can_run() {
+                        return;
+                    }
+                    let repo = checkpoints::trimmed_nonempty_pub(&d.prune.repo);
+                    (
+                        d.machine.clone(),
+                        "prune",
+                        checkpoints::checkpoint_prune_args(&checkpoints::CheckpointPruneOpts {
+                            repo,
+                            dry_run,
+                        }),
+                    )
+                }
+            }
+        };
+        let request = match section {
+            checkpoints::CheckpointsMaintSection::Gc => DialogRequest::CheckpointsGc {
+                machine: machine.clone(),
+                dry_run,
+            },
+            checkpoints::CheckpointsMaintSection::Prune => {
+                DialogRequest::CheckpointsPrune {
+                    machine: machine.clone(),
+                    dry_run,
+                }
+            }
+        };
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            let busy = if dry_run {
+                checkpoints::CheckpointsMaintBusy::Preview
+            } else {
+                checkpoints::CheckpointsMaintBusy::Run
+            };
+            match section {
+                checkpoints::CheckpointsMaintSection::Gc => {
+                    d.gc.busy = Some(busy);
+                    d.gc.error = None;
+                }
+                checkpoints::CheckpointsMaintSection::Prune => {
+                    d.prune.busy = Some(busy);
+                    d.prune.error = None;
+                }
+            }
+        }
+        self.dialog_plugin_call(
+            &machine,
+            checkpoints::CHECKPOINTS_PLUGIN_ID,
+            command,
+            args,
+            None,
+            request,
+        );
+        cx.notify();
+    }
+
+    /* ---- form picks (selects/switches reduced to buttons) ---- */
+
+    /// Create-form target select — `pane`/`repo`.
+    pub fn checkpoints_pick_create_mode(
+        &mut self,
+        mode: checkpoints::CheckpointCreateMode,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.create.mode = mode;
+        }
+        cx.notify();
+    }
+
+    /// Create-form `auto` switch — labels the entry `kind:"auto"`.
+    pub fn checkpoints_toggle_create_auto(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.create.auto = !d.create.auto;
+        }
+        cx.notify();
+    }
+
+    /// Save-form repo-set select — `discover`/`pane`/`repos`.
+    pub fn checkpoints_pick_save_mode(
+        &mut self,
+        mode: checkpoints::CheckpointSaveMode,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.save.mode = mode;
+        }
+        cx.notify();
+    }
+
+    /// Diff-pane side select — `side_a` picks A, otherwise B; the
+    /// value is `"HEAD"` or a checkpoint id.
+    pub fn checkpoints_pick_diff_side(
+        &mut self,
+        side_a: bool,
+        value: String,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            if side_a {
+                d.diff.side_a = value;
+            } else {
+                d.diff.side_b = value;
+            }
+        }
+        cx.notify();
+    }
+
+    /// `CheckpointsPick` dispatcher — every select/switch on the
+    /// surface routes here.
+    fn checkpoints_pick(&mut self, pick: CheckpointsPick, cx: &mut Context<Self>) {
+        match pick {
+            CheckpointsPick::CreateMode(m) => self.checkpoints_pick_create_mode(m, cx),
+            CheckpointsPick::CreateAuto => self.checkpoints_toggle_create_auto(cx),
+            CheckpointsPick::SaveMode(m) => self.checkpoints_pick_save_mode(m, cx),
+            CheckpointsPick::Limit(n) => self.checkpoints_set_limit(n, cx),
+            CheckpointsPick::DiffA(v) => self.checkpoints_pick_diff_side(true, v, cx),
+            CheckpointsPick::DiffB(v) => self.checkpoints_pick_diff_side(false, v, cx),
+        }
+    }
+
+    /* ---- rpc_result handlers ---- */
+
+    /// `capability` probe result — ANY failure caches `None` like
+    /// the TS catch-all; a parsed doc caches `Some`.
+    fn handle_checkpoints_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+    ) {
+        self.checkpoints.end_capability_probe(&machine);
+        if !matches!(self.dialog, Some(DialogState::Checkpoints(_))) {
+            return;
+        }
+        let cap = if result.ok {
+            result
+                .result
+                .as_ref()
+                .and_then(checkpoints::checkpoints_capability_from_doc)
+        } else {
+            None
+        };
+        let now = self.checkpoints_now_ms();
+        self.checkpoints.cache_capability(&machine, cap, now);
+    }
+
+    /// `list` result — applies unconditionally (last write wins).
+    fn handle_checkpoints_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.list_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoints_list_from_doc)
+                {
+                    Some(list) => {
+                        d.list = Some(list);
+                        d.list_error = None;
+                    }
+                    None => {
+                        d.list = None;
+                        d.list_error = Some(Self::checkpoints_bad_output("list"));
+                    }
+                }
+            } else {
+                d.list = None;
+                d.list_error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `show` result — applies only while the detail still targets
+    /// this entry.
+    fn handle_checkpoints_show(
+        &mut self,
+        machine: String,
+        entry_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            let Some(det) = d.detail.as_mut() else {
+                return;
+            };
+            if det.entry_id != entry_id {
+                return;
+            }
+            det.loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_show_from_doc)
+                {
+                    Some(show) => {
+                        det.show = Some(show);
+                        det.error = None;
+                    }
+                    None => {
+                        det.show = None;
+                        det.error = Some(Self::checkpoints_bad_output("show"));
+                    }
+                }
+            } else {
+                det.show = None;
+                det.error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `create` result — notice + label clear + list refresh on
+    /// success; inline error otherwise (the surface stays open).
+    fn handle_checkpoints_create(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.create.busy = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_create_from_doc)
+                {
+                    Some(res) => {
+                        let warnings = if res.warnings.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" — {}", res.warnings.join("; "))
+                        };
+                        let kind = if res.checkpoint.kind == "auto" {
+                            " (kind:auto)"
+                        } else {
+                            ""
+                        };
+                        d.create.notice = Some(format!(
+                            "checkpoint {} captured{}{}{}",
+                            res.checkpoint.id,
+                            kind,
+                            warnings,
+                            checkpoints::describe_auto_captures(res.auto_captures.as_ref())
+                        ));
+                        d.create.label.clear();
+                        d.create.error = None;
+                        d.refresh_all();
+                    }
+                    None => {
+                        d.create.error = Some(Self::checkpoints_bad_output("create"));
+                    }
+                }
+            } else {
+                d.create.error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `save` result — the report renders verbatim (partial
+    /// `ok:false` docs included); `onSaved` refreshes the list.
+    fn handle_checkpoints_save(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.save.busy = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_save_from_doc)
+                {
+                    Some(res) => {
+                        d.save.result = Some(res);
+                        d.save.error = None;
+                        d.refresh_all();
+                    }
+                    None => {
+                        d.save.error = Some(Self::checkpoints_bad_output("save"));
+                    }
+                }
+            } else {
+                d.save.error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `delete` result — idempotent outcome verbatim
+    /// (`ref_existed:false` + warnings), then refresh + deselect;
+    /// failures surface at the panel bottom and close the confirm.
+    fn handle_checkpoints_delete(
+        &mut self,
+        machine: String,
+        entry_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.delete_busy = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_delete_from_doc)
+                {
+                    Some(res) => {
+                        let warnings = if res.warnings.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" — {}", res.warnings.join("; "))
+                        };
+                        d.delete_notice = Some(format!(
+                            "{}{}{}",
+                            if res.ref_existed {
+                                format!("deleted {}", res.id)
+                            } else {
+                                format!("removed {} (ref already gone){}", res.id, warnings)
+                            },
+                            "",
+                            checkpoints::describe_auto_captures(res.auto_captures.as_ref())
+                        ));
+                        d.close_overlay();
+                        d.refresh_all();
+                    }
+                    None => {
+                        d.delete_error = Some(Self::checkpoints_bad_output("delete"));
+                        d.close_overlay();
+                    }
+                }
+            } else {
+                d.delete_error = Some(Self::checkpoints_error_text(&result));
+                d.close_overlay();
+            }
+            let _ = entry_id;
+        }
+    }
+
+    /// `plan` result — feeds the restore dialog's preview card.
+    fn handle_checkpoints_plan(
+        &mut self,
+        machine: String,
+        entry_id: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            let Some(checkpoints::CheckpointsOverlay::Restore { entry }) = &d.overlay else {
+                return;
+            };
+            if entry.id != entry_id {
+                return;
+            }
+            d.restore.plan_loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_plan_from_doc)
+                {
+                    Some(plan) => {
+                        d.restore.plan = Some(plan);
+                        d.restore.plan_error = None;
+                    }
+                    None => {
+                        d.restore.plan = None;
+                        d.restore.plan_error =
+                            Some(Self::checkpoints_bad_output("plan"));
+                    }
+                }
+            } else {
+                d.restore.plan = None;
+                d.restore.plan_error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `restore` result — success renders the result card; failure
+    /// keeps the classified error (fields carry `panes`/
+    /// `pre_restore_*` verbatim for the force/recovery affordances).
+    fn handle_checkpoints_restore(
+        &mut self,
+        machine: String,
+        entry_id: String,
+        _force: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            let Some(checkpoints::CheckpointsOverlay::Restore { entry }) = &d.overlay else {
+                return;
+            };
+            if entry.id != entry_id {
+                return;
+            }
+            d.restore.busy = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_restore_from_doc)
+                {
+                    Some(res) => {
+                        d.restore.result = Some(res);
+                        d.restore.failure = None;
+                    }
+                    None => {
+                        d.restore.failure = Some(
+                            checkpoints::classify_checkpoints_error(
+                                "plugin_bad_output",
+                                &checkpoints::bad_output("restore"),
+                                None,
+                            ),
+                        );
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                d.restore.failure = Some(
+                    checkpoints::classify_checkpoints_error(&code, &detail, fields.as_ref()),
+                );
+            }
+        }
+    }
+
+    /// `restore-group` result — per-member report verbatim; partial
+    /// `ok:false` docs land in `result` like the TS.
+    fn handle_checkpoints_restore_group(
+        &mut self,
+        machine: String,
+        group_id: String,
+        _force: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            let Some(checkpoints::CheckpointsOverlay::RestoreGroup {
+                group_id: overlay_group,
+                ..
+            }) = &d.overlay
+            else {
+                return;
+            };
+            if *overlay_group != group_id {
+                return;
+            }
+            d.restore_group.busy = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_restore_group_from_doc)
+                {
+                    Some(res) => {
+                        d.restore_group.result = Some(res);
+                        d.restore_group.failure = None;
+                    }
+                    None => {
+                        d.restore_group.failure = Some(
+                            checkpoints::classify_checkpoints_error(
+                                "plugin_bad_output",
+                                &checkpoints::bad_output("restore-group"),
+                                None,
+                            ),
+                        );
+                    }
+                }
+            } else {
+                let (code, detail, fields) = Self::conversations_error_parts(&result);
+                d.restore_group.failure = Some(
+                    checkpoints::classify_checkpoints_error(&code, &detail, fields.as_ref()),
+                );
+            }
+        }
+    }
+
+    /// `diff` result.
+    fn handle_checkpoints_diff(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.diff.loading = false;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_diff_from_doc)
+                {
+                    Some(res) => {
+                        d.diff.result = Some(res);
+                        d.diff.error = None;
+                    }
+                    None => {
+                        d.diff.result = None;
+                        d.diff.error = Some(Self::checkpoints_bad_output("diff"));
+                    }
+                }
+            } else {
+                d.diff.result = None;
+                d.diff.error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `gc` result — preview stores the params key; execute consumes
+    /// the preview (`record_result`).
+    fn handle_checkpoints_gc(
+        &mut self,
+        machine: String,
+        dry_run: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.gc.busy = None;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_gc_from_doc)
+                {
+                    Some(res) => d.gc.record_result(dry_run, res),
+                    None => {
+                        d.gc.error = Some(Self::checkpoints_bad_output("gc"));
+                    }
+                }
+            } else {
+                d.gc.error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
+    /// `prune` result — same bookkeeping as gc.
+    fn handle_checkpoints_prune(
+        &mut self,
+        machine: String,
+        dry_run: bool,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(&self.dialog, Some(DialogState::Checkpoints(d)) if d.machine == machine) {
+            return;
+        }
+        let _ = error_text;
+        if let Some(DialogState::Checkpoints(d)) = &mut self.dialog {
+            d.prune.busy = None;
+            if result.ok {
+                match result
+                    .result
+                    .as_ref()
+                    .and_then(checkpoints::checkpoint_prune_from_doc)
+                {
+                    Some(res) => d.prune.record_result(dry_run, res),
+                    None => {
+                        d.prune.error = Some(Self::checkpoints_bad_output("prune"));
+                    }
+                }
+            } else {
+                d.prune.error = Some(Self::checkpoints_error_text(&result));
+            }
+        }
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -13729,6 +15264,10 @@ impl AppView {
                     .and_then(|o| o);
                 d.field_specs(cap.as_ref()).len()
             }
+            // The surface + open overlay's visible text inputs in
+            // render order (`CheckpointsDialog::field_specs` against
+            // the probe-cache capability + focused-pane presence).
+            Some(DialogState::Checkpoints(_)) => self.checkpoints_dialog_fields().len(),
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -13800,6 +15339,23 @@ impl AppView {
                     .min(u64::MAX as u128) as u64;
                 let cap = self.controls.cached_capability(&machine, now).and_then(|o| o);
                 d.field_specs(cap.as_ref())
+                    .get(idx)
+                    .map(|f| d.field_slot(*f))
+            }
+            Some(DialogState::Checkpoints(d)) => {
+                let machine = d.machine.clone();
+                let now = self
+                    .memory_epoch
+                    .elapsed()
+                    .as_millis()
+                    .min(u64::MAX as u128) as u64;
+                let cap = self
+                    .checkpoints
+                    .cached_capability(&machine, now)
+                    .and_then(|o| o);
+                let pane_present =
+                    Self::focused_pane_for(&self.data, &machine).is_some();
+                d.field_specs(cap.as_ref(), pane_present)
                     .get(idx)
                     .map(|f| d.field_slot(*f))
             }
@@ -13946,6 +15502,14 @@ impl AppView {
                         GitSection::Prs => d.pr.show_create && self.dialog_field == 3,
                         _ => false,
                     },
+                    // The save form's repo list is the TS `Textarea`
+                    // (one repo per line); plain Enter is a newline.
+                    Some(DialogState::Checkpoints(_)) => self
+                        .checkpoints_dialog_fields()
+                        .get(self.dialog_field)
+                        .is_some_and(|f| {
+                            *f == checkpoints::CheckpointsField::SaveReposText
+                        }),
                     _ => false,
                 };
                 let submit = !needs_chord || ks.modifiers.platform || ks.modifiers.control;
@@ -14277,6 +15841,24 @@ enum ControlsPick {
     StartResumeFrom(String),
 }
 
+/// `Select`/`Switch` `onValueChange`/`onCheckedChange` callbacks on
+/// the checkpoints surface reduced to one enum (issue #716).
+#[derive(Clone)]
+enum CheckpointsPick {
+    /// Create-form target select (`pane`/`repo`).
+    CreateMode(checkpoints::CheckpointCreateMode),
+    /// Create-form `auto` switch.
+    CreateAuto,
+    /// Save-form repo-set select (`discover`/`pane`/`repos`).
+    SaveMode(checkpoints::CheckpointSaveMode),
+    /// List-limit select (`LIMIT_OPTIONS`).
+    Limit(i64),
+    /// Diff-pane side A select (`"HEAD"` or a checkpoint id).
+    DiffA(String),
+    /// Diff-pane side B select.
+    DiffB(String),
+}
+
 /* -------------------------------- render -------------------------------- */
 
 impl Render for AppView {
@@ -14325,6 +15907,8 @@ impl Render for AppView {
         self.sync_secrets();
         // Controls surface refresh + probe sync (#716).
         self.sync_controls();
+        // Checkpoints surface probe/list/detail/diff sync (#716).
+        self.sync_checkpoints();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -19222,6 +20806,10 @@ impl AppView {
                     footer,
                     720.0,
                 )
+            }
+            DialogState::Checkpoints(d) => {
+                let (id, title, description, body, footer, width) = self.checkpoints_spec(d, p, cx);
+                (id, title, description, body, footer, width)
             }
         }
     }
@@ -34497,6 +36085,2878 @@ impl AppView {
             params,
             DialogRequest::WorktreesRemove,
         );
+    }
+
+    /* ---------------- checkpoints surface body (#716) ----------------- */
+
+    /// `StatusBadge` analogue — `neutral`/`ok`/`warning`/`error`/`info`.
+    fn checkpoints_badge(
+        &self,
+        id: String,
+        label: String,
+        status: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let tone = match status {
+            "ok" => StatusTone::Success,
+            "warning" => StatusTone::Warning,
+            "error" => StatusTone::Error,
+            "info" => StatusTone::Info,
+            _ => StatusTone::Neutral,
+        };
+        Badge::new(SharedString::from(id), label)
+            .variant(badge_variant(tone))
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// `SurfaceNote` — one note line; `tone` recolors (`error` →
+    /// destructive, `warning` → warning, otherwise muted).
+    fn checkpoints_note(
+        &self,
+        text: String,
+        tone: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let color = match tone {
+            "error" => p.destructive,
+            "warning" => p.warning,
+            _ => p.muted_foreground,
+        };
+        div()
+            .text_size(px(11.0))
+            .text_color(color)
+            .child(text)
+            .into_any_element()
+    }
+
+    /// `SurfaceLoadingRows` — label + skeleton bars.
+    fn checkpoints_loading(
+        &self,
+        label: &str,
+        rows: usize,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(6.0));
+        el = el.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child(label.to_string()),
+        );
+        for i in 0..rows {
+            el = el.child(
+                div()
+                    .h(px(10.0))
+                    .w(px(200.0 - i as f32 * 28.0))
+                    .rounded(px(3.0))
+                    .bg(p.muted.opacity(0.5)),
+            );
+        }
+        el.into_any_element()
+    }
+
+    /// `SurfaceEmpty` — title + optional description.
+    fn checkpoints_empty(
+        &self,
+        title: &str,
+        description: Option<&str>,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(4.0))
+            .py(px(16.0));
+        el = el.child(
+            div()
+                .text_size(px(13.0))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .child(title.to_string()),
+        );
+        if let Some(description) = description {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(description.to_string()),
+            );
+        }
+        el.into_any_element()
+    }
+
+    /// `SurfaceDetailsSection` — heading row (title + optional count +
+    /// trailing actions) over the section body.
+    fn checkpoints_section(
+        &self,
+        title: &str,
+        count: Option<i64>,
+        actions: Option<gpui::AnyElement>,
+        body: gpui::AnyElement,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(git_block_title(title, p));
+        if let Some(count) = count {
+            head = head.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(count.to_string()),
+            );
+        }
+        if let Some(actions) = actions {
+            head = head.child(div().ml_auto().child(actions));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(head)
+            .child(body)
+            .into_any_element()
+    }
+
+    /// `KindBadge` — muted 2xs provenance text (`kindLabel`).
+    fn checkpoints_kind_label(&self, kind: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground)
+            .child(checkpoints::kind_label(kind))
+            .into_any_element()
+    }
+
+    /// `AutoCapturesNote` — the honest drain-outcome line rendered
+    /// wherever a result carries the `auto_captures` block.
+    fn checkpoints_auto_captures(
+        &self,
+        report: Option<&checkpoints::AutoCapturesReport>,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let Some(report) = report else {
+            return div().into_any_element();
+        };
+        let mut segments: Vec<String> = Vec::new();
+        if !report.captured.is_empty() {
+            segments.push(format!(
+                "{} work-unit checkpoint{} auto-captured",
+                report.captured.len(),
+                if report.captured.len() == 1 { "" } else { "s" }
+            ));
+        }
+        if !report.skipped.is_empty() {
+            segments.push(format!(
+                "skipped {}",
+                report
+                    .skipped
+                    .iter()
+                    .map(|s| format!("{} ({})", s.pane_id, s.reason))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        if report.session_unreachable {
+            segments.push(
+                "herdr session unreachable — pending captures stay queued".to_string(),
+            );
+        }
+        if segments.is_empty() {
+            return div().into_any_element();
+        }
+        self.checkpoints_note(
+            format!("auto-capture: {}", segments.join("; ")),
+            "note",
+            p,
+        )
+    }
+
+    /// `MutationFeedback` — destructive error + success notice lines.
+    fn checkpoints_feedback(
+        &self,
+        error: &Option<String>,
+        notice: &Option<String>,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(2.0));
+        if let Some(error) = error {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(error.clone()),
+            );
+        }
+        if let Some(notice) = notice {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.success)
+                    .child(notice.clone()),
+            );
+        }
+        el.into_any_element()
+    }
+
+    /// Labeled text field bound to a `CheckpointsField` — the active
+    /// Tab field gets the ring border (`dialog_field_row` analogue;
+    /// an empty label omits the label row for placeholder-only
+    /// inputs).
+    fn checkpoints_field_row(
+        &self,
+        d: &CheckpointsDialog,
+        fields: &[checkpoints::CheckpointsField],
+        field: checkpoints::CheckpointsField,
+        id: &str,
+        label: &str,
+        placeholder: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let index = fields.iter().position(|f| *f == field);
+        let active = index.is_some_and(|i| self.dialog_field == i);
+        let value = d.field_text(field).to_string();
+        let mut el = div().flex().flex_col().gap(px(4.0));
+        if !label.is_empty() {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            );
+        }
+        el.child(
+            div()
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(if active { p.ring } else { p.border })
+                .child(
+                    Input::new(SharedString::from(id.to_string()))
+                        .value(value)
+                        .placeholder(placeholder.to_string())
+                        .render(p),
+                ),
+        )
+        .into_any_element()
+    }
+
+    /// Option-button row for the checkpoints selects — the TS
+    /// `Select`/`Switch` equivalent (`controls_option_row` analogue).
+    /// `options` is `(value, label, active)`; `make_pick` maps a value
+    /// to the click payload.
+    fn checkpoints_option_row(
+        &self,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> CheckpointsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let row_id = format!("{id_prefix}.row");
+        let sel = row_id.clone();
+        let mut row = div()
+            .id(SharedString::from(row_id))
+            .debug_selector(move || sel.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        for (value, label, active) in options {
+            let oid = format!("{id_prefix}.{value}");
+            let pick = make_pick(value);
+            row = row.child(
+                Button::new(SharedString::from(oid.clone()), label)
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(oid))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.checkpoints_pick(pick.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// Labeled select row — `label` + option buttons.
+    fn checkpoints_select_field(
+        &self,
+        label: &str,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> CheckpointsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(self.checkpoints_option_row(id_prefix, options, make_pick, p, cx))
+            .into_any_element()
+    }
+
+    /// `UNSUPPORTED_TEXT` + ` (command)` muted suffix.
+    fn checkpoints_unsupported(&self, command: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground)
+            .child(format!("not supported by this plugin version ({command})"))
+            .into_any_element()
+    }
+
+    /// Bounded `<pre>` block — `max_h`/`overflow`/mono/border like the
+    /// TS `pre` stat/files/diff containers.
+    fn checkpoints_pre(
+        &self,
+        id: &str,
+        text: &str,
+        max_h: f32,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        div()
+            .id(SharedString::from(id.to_string()))
+            .debug_selector(move || id.to_string())
+            .max_h(px(max_h))
+            .overflow_y_scroll()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.muted.opacity(0.4))
+            .p(px(8.0))
+            .font_family("Menlo")
+            .text_size(px(10.0))
+            .child(text.to_string())
+            .into_any_element()
+    }
+
+    /// `pluginErrorLabel(kind) — message` for a contract `error` block.
+    fn checkpoints_doc_error_text(kind: &str, message: &str) -> String {
+        format!("{} — {}", checkpoints::plugin_error_label(kind), message)
+    }
+
+    /// `ISOLATION_LABELS` — restore isolation display text.
+    fn checkpoints_isolation_label(isolation: Option<&str>) -> String {
+        match isolation {
+            Some("isolated") => "isolated (no other panes in the worktree)".to_string(),
+            Some("single_pane") => "single pane".to_string(),
+            Some("no_panes") => "no panes".to_string(),
+            Some("forced") => "forced (--force bypassed the isolation check)".to_string(),
+            Some(other) => other.to_string(),
+            None => "—".to_string(),
+        }
+    }
+
+    /// `IdList` — first 8 entries then a "+M more" suffix; `none` when
+    /// empty.
+    fn checkpoints_id_list(&self, ids: &[String], p: &Palette) -> gpui::AnyElement {
+        if ids.is_empty() {
+            return div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child("none")
+                .into_any_element();
+        }
+        let shown = &ids[..ids.len().min(8)];
+        let mut text = shown.join(", ");
+        if ids.len() > shown.len() {
+            text.push_str(&format!(" … +{} more", ids.len() - shown.len()));
+        }
+        div()
+            .font_family("Menlo")
+            .text_size(px(11.0))
+            .child(text)
+            .into_any_element()
+    }
+
+    /// `UnreachableRepos` — "state untouched" per-repo error list.
+    fn checkpoints_unreachable(
+        &self,
+        repos: &[checkpoints::CheckpointUnreachableRepo],
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(2.0));
+        el = el.child(git_block_title("Unreachable (state untouched)", p));
+        for repo in repos {
+            let kind = if repo.kind.is_empty() {
+                "git_error"
+            } else {
+                repo.kind.as_str()
+            };
+            el = el.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .font_family("Menlo")
+                            .text_size(px(11.0))
+                            .child(repo.repo_root.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "— {}: {}",
+                                checkpoints::plugin_error_label(kind),
+                                repo.message
+                            )),
+                    ),
+            );
+        }
+        el.into_any_element()
+    }
+
+    /// The `CheckpointsSurface` main column — the cap tri-state gate,
+    /// then create/save/list/detail/diff sections.
+    fn checkpoints_surface_body(
+        &self,
+        d: &CheckpointsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let cap_res = self.checkpoints_capability(&d.machine);
+        let pane = Self::focused_pane_for(&self.data, &d.machine);
+        let pane_id = pane.as_ref().and_then(|p| p.pane_id.clone());
+        let pane_present = pane.is_some();
+
+        let mut body = div()
+            .id("dialog.checkpoints.scroll")
+            .debug_selector(|| "dialog.checkpoints.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+        body = body.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(
+                    "Worktree checkpoints from the rebuildup.checkpoints plugin — synthetic commits under hidden git refs. Capture never touches your index or staging area; restore previews changes first and always keeps a pre-restore checkpoint.",
+                ),
+        );
+        match &cap_res {
+            None => {
+                body = body.child(self.checkpoints_loading("Checking plugin capabilities", 4, p));
+            }
+            Some(None) => {
+                body = body.child(self.checkpoints_empty(
+                    "Checkpoints plugin unavailable",
+                    Some("Install or enable rebuildup.checkpoints on this host and reopen."),
+                    p,
+                ));
+            }
+            Some(Some(cap)) => {
+                let fields = d.field_specs(Some(cap), pane_present);
+                let lookup = Some(Some(cap));
+                let list_supported = checkpoints::supports(lookup, "list") == Some(true);
+                let mut content = div().flex().flex_col().gap(px(16.0));
+                content = content.child(self.checkpoints_create_section(
+                    d,
+                    cap,
+                    pane_id.as_deref(),
+                    &fields,
+                    p,
+                    cx,
+                ));
+                content = content.child(self.checkpoints_save_section(
+                    d,
+                    cap,
+                    pane_id.as_deref(),
+                    &fields,
+                    p,
+                    cx,
+                ));
+                content = content.child(self.checkpoints_list_section(
+                    d,
+                    &fields,
+                    list_supported,
+                    p,
+                    cx,
+                ));
+                content = content.child(self.checkpoints_detail_section(d, cap, p, cx));
+                content = content.child(self.checkpoints_diff_section(d, p, cx));
+                body = body.child(content);
+            }
+        }
+        body = body.child(self.checkpoints_feedback(&d.delete_error, &d.delete_notice, p));
+        body.into_any_element()
+    }
+
+    /// `CreateForm` — pane-or-repo target, label, `auto` switch.
+    fn checkpoints_create_section(
+        &self,
+        d: &CheckpointsDialog,
+        cap: &checkpoints::CheckpointsCapability,
+        pane_id: Option<&str>,
+        fields: &[checkpoints::CheckpointsField],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let pane_present = pane_id.is_some();
+        let can_create = checkpoints::supports_mutation(Some(Some(cap)), "create");
+        let effective = d.create_effective_mode(pane_present);
+        let target_valid = d.create_target_valid(pane_present);
+        let mut form = div().flex().flex_col().gap(px(8.0));
+
+        let mut options: Vec<(String, String, bool)> = Vec::new();
+        if let Some(pid) = pane_id {
+            options.push((
+                "pane".to_string(),
+                format!("Focused pane ({pid})"),
+                effective == checkpoints::CheckpointCreateMode::Pane,
+            ));
+        }
+        options.push((
+            "repo".to_string(),
+            "Repository path".to_string(),
+            effective == checkpoints::CheckpointCreateMode::Repo,
+        ));
+        form = form.child(self.checkpoints_select_field(
+            "Target",
+            "dialog.checkpoints.create.target",
+            options,
+            |v| {
+                CheckpointsPick::CreateMode(if v == "repo" {
+                    checkpoints::CheckpointCreateMode::Repo
+                } else {
+                    checkpoints::CheckpointCreateMode::Pane
+                })
+            },
+            p,
+            cx,
+        ));
+
+        match effective {
+            checkpoints::CheckpointCreateMode::Repo => {
+                form = form.child(self.checkpoints_field_row(
+                    d,
+                    fields,
+                    checkpoints::CheckpointsField::CreateRepoPath,
+                    "dialog.checkpoints.create.repo",
+                    "Repo path",
+                    "path/inside/repo",
+                    p,
+                ));
+            }
+            checkpoints::CheckpointCreateMode::Pane => {
+                form = form.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("captures the work tree of the pane's repo"),
+                );
+            }
+        }
+        form = form.child(self.checkpoints_field_row(
+            d,
+            fields,
+            checkpoints::CheckpointsField::CreateLabel,
+            "dialog.checkpoints.create.label",
+            "Label (optional)",
+            "e.g. before refactor",
+            p,
+        ));
+
+        form = form.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    Button::new(
+                        "dialog.checkpoints.create.auto",
+                        if d.create.auto { "on" } else { "off" },
+                    )
+                    .variant(if d.create.auto {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(d.create.auto)
+                    .selector("dialog.checkpoints.create.auto".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.checkpoints_pick(CheckpointsPick::CreateAuto, cx);
+                    }))
+                    .render(p, false, false),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.",
+                        ),
+                ),
+        );
+
+        let mut actions = div().flex().items_center().gap(px(8.0));
+        actions = actions.child(
+            Button::new(
+                "dialog.checkpoints.create.submit",
+                if d.create.busy {
+                    "Capturing…"
+                } else {
+                    "Capture checkpoint"
+                },
+            )
+            .variant(ButtonVariant::Secondary)
+            .size(ButtonSize::Xs)
+            .disabled(can_create != Some(true) || d.create.busy || !target_valid)
+            .selector("dialog.checkpoints.create.submit".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_create_submit(cx);
+            }))
+            .render(p, false, false),
+        );
+        if can_create == Some(false) {
+            actions = actions.child(self.checkpoints_unsupported("create", p));
+        }
+        form = form.child(actions);
+        form = form.child(self.checkpoints_feedback(&d.create.error, &d.create.notice, p));
+        self.checkpoints_section("New checkpoint", None, None, form.into_any_element(), p)
+    }
+
+    /// `SaveGroupForm` + `SaveGroupReport` — discover/pane/repos
+    /// target, label, per-repo result list.
+    fn checkpoints_save_section(
+        &self,
+        d: &CheckpointsDialog,
+        cap: &checkpoints::CheckpointsCapability,
+        pane_id: Option<&str>,
+        fields: &[checkpoints::CheckpointsField],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let pane_present = pane_id.is_some();
+        let can_save = checkpoints::supports_mutation(Some(Some(cap)), "save");
+        let effective = d.save_effective_mode(pane_present);
+        let target_valid = d.save_target_valid(pane_present);
+        let mut form = div().flex().flex_col().gap(px(8.0));
+
+        let mut options: Vec<(String, String, bool)> = vec![(
+            "discover".to_string(),
+            "All session repos (live discovery)".to_string(),
+            effective == checkpoints::CheckpointSaveMode::Discover,
+        )];
+        if let Some(pid) = pane_id {
+            options.push((
+                "pane".to_string(),
+                format!("Focused pane ({pid})"),
+                effective == checkpoints::CheckpointSaveMode::Pane,
+            ));
+        }
+        options.push((
+            "repos".to_string(),
+            "Repository list".to_string(),
+            effective == checkpoints::CheckpointSaveMode::Repos,
+        ));
+        form = form.child(self.checkpoints_select_field(
+            "Repo set",
+            "dialog.checkpoints.save.target",
+            options,
+            |v| {
+                CheckpointsPick::SaveMode(match v.as_str() {
+                    "repos" => checkpoints::CheckpointSaveMode::Repos,
+                    "pane" => checkpoints::CheckpointSaveMode::Pane,
+                    _ => checkpoints::CheckpointSaveMode::Discover,
+                })
+            },
+            p,
+            cx,
+        ));
+
+        match effective {
+            checkpoints::CheckpointSaveMode::Repos => {
+                form = form.child(self.checkpoints_field_row(
+                    d,
+                    fields,
+                    checkpoints::CheckpointsField::SaveReposText,
+                    "dialog.checkpoints.save.repos",
+                    "Repo paths (one per line)",
+                    "path/to/repo-a / path/to/repo-b",
+                    p,
+                ));
+            }
+            checkpoints::CheckpointSaveMode::Pane => {
+                form = form.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("captures the work tree of the pane's repo only"),
+                );
+            }
+            checkpoints::CheckpointSaveMode::Discover => {
+                form = form.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "captures every repo resolved from live pane cwds; non-repo cwds are reported as skipped",
+                        ),
+                );
+            }
+        }
+        form = form.child(self.checkpoints_field_row(
+            d,
+            fields,
+            checkpoints::CheckpointsField::SaveLabel,
+            "dialog.checkpoints.save.label",
+            "Label (optional — applied to every captured entry)",
+            "e.g. release prep",
+            p,
+        ));
+
+        let mut actions = div().flex().items_center().gap(px(8.0));
+        actions = actions.child(
+            Button::new(
+                "dialog.checkpoints.save.submit",
+                if d.save.busy { "Saving…" } else { "Save group" },
+            )
+            .variant(ButtonVariant::Secondary)
+            .size(ButtonSize::Xs)
+            .disabled(can_save != Some(true) || d.save.busy || !target_valid)
+            .selector("dialog.checkpoints.save.submit".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_save_submit(cx);
+            }))
+            .render(p, false, false),
+        );
+        if can_save == Some(false) {
+            actions = actions.child(self.checkpoints_unsupported("save", p));
+        }
+        form = form.child(actions);
+        form = form.child(self.checkpoints_feedback(&d.save.error, &None, p));
+        if let Some(result) = &d.save.result {
+            form = form.child(self.checkpoints_save_report(result, p));
+        }
+        self.checkpoints_section("Save group", None, None, form.into_any_element(), p)
+    }
+
+    /// `SaveGroupReport` — per-repo result list; partial stays visible.
+    fn checkpoints_save_report(
+        &self,
+        result: &checkpoints::CheckpointSaveResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .bg(p.muted.opacity(0.3))
+            .p(px(8.0))
+            .text_size(px(12.0));
+        let mut head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(if result.ok {
+                        format!("saved {}/{} repos", result.succeeded, result.total)
+                    } else {
+                        format!(
+                            "partial save — {}/{} repos captured",
+                            result.succeeded, result.total
+                        )
+                    }),
+            );
+        if let Some(group) = &result.group {
+            head = head.child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(group.clone()),
+            );
+        }
+        el = el.child(head);
+        for item in &result.results {
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .font_family("Menlo")
+                        .child(checkpoints::repo_label(item_repo_root(item))),
+                );
+            match item {
+                checkpoints::CheckpointSaveRepoResult::Ok(ok) => {
+                    row = row.child(
+                        div()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(ok.checkpoint.id.clone()),
+                    );
+                    if ok.checkpoint.kind != "manual" {
+                        row = row.child(self.checkpoints_kind_label(&ok.checkpoint.kind, p));
+                    }
+                }
+                checkpoints::CheckpointSaveRepoResult::Fail(fail) => {
+                    row = row.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.destructive)
+                            .child(Self::checkpoints_doc_error_text(&fail.kind, &fail.message)),
+                    );
+                }
+            }
+            el = el.child(row);
+        }
+        if !result.skipped_panes.is_empty() {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "skipped panes (not repos): {}",
+                        result
+                            .skipped_panes
+                            .iter()
+                            .map(|s| format!("{} ({})", s.pane_id, s.reason))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
+            );
+        }
+        if let Some(error) = &result.error {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.warning)
+                    .child(Self::checkpoints_doc_error_text(&error.kind, &error.message)),
+            );
+        }
+        el = el.child(self.checkpoints_auto_captures(result.auto_captures.as_ref(), p));
+        el.into_any_element()
+    }
+
+    /// `CheckpointList` + filter bar — repo/group drafts, limit
+    /// select, refresh, entry rows, truncation note.
+    fn checkpoints_list_section(
+        &self,
+        d: &CheckpointsDialog,
+        fields: &[checkpoints::CheckpointsField],
+        list_supported: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let list = d.list.as_ref();
+        let refresh = Button::new("dialog.checkpoints.list.refresh", "Refresh")
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Xs)
+            .disabled(d.list_loading)
+            .selector("dialog.checkpoints.list.refresh".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_refresh(cx);
+            }))
+            .render(p, false, false)
+            .into_any_element();
+
+        let mut inner = div().flex().flex_col().gap(px(8.0));
+
+        let mut filters = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0));
+        filters = filters.child(
+            div()
+                .flex_1()
+                .min_w(px(160.0))
+                .child(self.checkpoints_field_row(
+                    d,
+                    fields,
+                    checkpoints::CheckpointsField::RepoDraft,
+                    "dialog.checkpoints.filter.repo",
+                    "",
+                    "Filter by repo path (empty = all)",
+                    p,
+                )),
+        );
+        filters = filters.child(
+            div()
+                .w(px(180.0))
+                .child(self.checkpoints_field_row(
+                    d,
+                    fields,
+                    checkpoints::CheckpointsField::GroupDraft,
+                    "dialog.checkpoints.filter.group",
+                    "",
+                    "Filter by group id (empty = all)",
+                    p,
+                )),
+        );
+        filters = filters.child(
+            div().w(px(140.0)).child(self.checkpoints_option_row(
+                "dialog.checkpoints.list.limit",
+                checkpoints::LIMIT_OPTIONS
+                    .iter()
+                    .map(|n| (n.to_string(), n.to_string(), d.limit == *n))
+                    .collect(),
+                |v| CheckpointsPick::Limit(v.parse().unwrap_or(100)),
+                p,
+                cx,
+            )),
+        );
+        inner = inner.child(filters);
+
+        // The list command itself drains pending auto-captures.
+        inner = inner.child(
+            self.checkpoints_auto_captures(list.and_then(|l| l.auto_captures.as_ref()), p),
+        );
+
+        if d.list_loading && list.is_none() {
+            inner = inner.child(self.checkpoints_loading("Loading checkpoints", 5, p));
+        } else if let Some(error) = &d.list_error {
+            inner = inner.child(
+                self.checkpoints_note(format!("checkpoints unavailable: {error}"), "error", p),
+            );
+        } else if let Some(l) = list {
+            if l.checkpoints.is_empty() {
+                inner = inner.child(self.checkpoints_empty("No checkpoints recorded", None, p));
+            } else {
+                let mut rows = div()
+                    .id("dialog.checkpoints.list")
+                    .debug_selector(|| "dialog.checkpoints.list".to_string())
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .max_h(px(288.0))
+                    .overflow_y_scroll();
+                for (i, entry) in l.checkpoints.iter().enumerate() {
+                    rows = rows.child(self.checkpoints_entry_row(d, entry, i, p, cx));
+                }
+                inner = inner.child(rows);
+                if l.truncated {
+                    inner = inner.child(self.checkpoints_note(
+                        format!(
+                            "showing {} of {} — raise the limit or narrow the repo filter",
+                            l.count, l.total
+                        ),
+                        "note",
+                        p,
+                    ));
+                }
+            }
+        } else if !list_supported {
+            inner = inner.child(self.checkpoints_unsupported("list", p));
+        }
+
+        self.checkpoints_section(
+            "Checkpoints",
+            list.map(|l| l.count),
+            Some(refresh),
+            inner.into_any_element(),
+            p,
+        )
+    }
+
+    /// One selectable entry row — title, `repo · time · branch`
+    /// subtitle, group/kind/submodule markers.
+    fn checkpoints_entry_row(
+        &self,
+        d: &CheckpointsDialog,
+        entry: &checkpoints::CheckpointEntry,
+        index: usize,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let selected = d.selected_id.as_deref() == Some(entry.id.as_str());
+        let entry_id = entry.id.clone();
+        let sel_id = format!("dialog.checkpoints.entry.{index}");
+        let dbg = sel_id.clone();
+        let title = checkpoints::checkpoint_title(entry);
+        let mut line2 = format!(
+            "{} · {}",
+            checkpoints::repo_label(&entry.repo_root),
+            checkpoints::format_time(Some(entry.created_at.as_str()))
+        );
+        if let Some(branch) = &entry.branch {
+            line2.push_str(&format!(" · {branch}"));
+        }
+
+        let mut row = div()
+            .id(SharedString::from(sel_id))
+            .debug_selector(move || dbg.clone())
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(4.0))
+            .px(px(6.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .when(selected, |el| el.bg(p.accent))
+            .hover(move |s| s.bg(p.accent.opacity(0.6)))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.checkpoints_toggle_entry(&entry_id, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(line2),
+                    ),
+            );
+        if let Some(group) = &entry.group_id {
+            row = row.child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(group.clone()),
+            );
+        }
+        if entry.kind != "manual" {
+            row = row.child(self.checkpoints_kind_label(&entry.kind, p));
+        }
+        if !entry.submodules.is_empty() {
+            row = row.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("submodules"),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `CheckpointDetail` — action row, dl fields, show-driven stat /
+    /// files blocks, capability-gated notes.
+    fn checkpoints_detail_section(
+        &self,
+        d: &CheckpointsDialog,
+        cap: &checkpoints::CheckpointsCapability,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let lookup = Some(Some(cap));
+        let can_delete = checkpoints::supports_mutation(lookup, "delete");
+        let can_restore = checkpoints::supports_mutation(lookup, "restore");
+        let can_restore_group = checkpoints::supports_mutation(lookup, "restore-group");
+        let can_plan = checkpoints::supports(lookup, "plan");
+        let selected = d.selected_entry(d.list.as_ref()).cloned();
+        let title = selected
+            .as_ref()
+            .map(checkpoints::checkpoint_title)
+            .unwrap_or_else(|| "Checkpoint".to_string());
+        let body = match &selected {
+            None => self.checkpoints_empty("Select a checkpoint to inspect it", None, p),
+            Some(entry) => self.checkpoints_detail_body(
+                d,
+                entry,
+                can_delete,
+                can_restore,
+                can_restore_group,
+                can_plan,
+                p,
+                cx,
+            ),
+        };
+        self.checkpoints_section(&title, None, None, body, p)
+    }
+
+    /// One `dt`/`dd` row — fixed muted label + flexible value slot.
+    fn checkpoints_dl_row(
+        &self,
+        label: &str,
+        value: gpui::AnyElement,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .w(px(64.0))
+                    .flex_shrink_0()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(div().flex_1().min_w(px(0.0)).child(value))
+            .into_any_element()
+    }
+
+    fn checkpoints_detail_body(
+        &self,
+        d: &CheckpointsDialog,
+        entry: &checkpoints::CheckpointEntry,
+        can_delete: Option<bool>,
+        can_restore: Option<bool>,
+        can_restore_group: Option<bool>,
+        can_plan: Option<bool>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(8.0));
+
+        // Action row — id takes the flexible slot, buttons trail.
+        let entry_restore = entry.clone();
+        let entry_group = entry.clone();
+        let entry_delete = entry.clone();
+        let mut actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .truncate()
+                    .child(entry.id.clone()),
+            );
+        if can_restore == Some(true) {
+            actions = actions.child(
+                Button::new("dialog.checkpoints.detail.restore", "Restore…")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.checkpoints.detail.restore".to_string())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.checkpoints_open_restore(entry_restore.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        if entry.group_id.is_some() && can_restore_group == Some(true) {
+            actions = actions.child(
+                Button::new("dialog.checkpoints.detail.restore-group", "Restore group…")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.checkpoints.detail.restore-group".to_string())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.checkpoints_open_restore_group(entry_group.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        if can_restore == Some(false) {
+            actions = actions.child(self.checkpoints_unsupported("restore", p));
+        }
+        if can_delete == Some(true) {
+            actions = actions.child(
+                Button::new("dialog.checkpoints.detail.delete", "Delete…")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Xs)
+                    .selector("dialog.checkpoints.detail.delete".to_string())
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.checkpoints_open_delete(entry_delete.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        if can_delete == Some(false) {
+            actions = actions.child(self.checkpoints_unsupported("delete", p));
+        }
+        el = el.child(actions);
+
+        // dl fields.
+        let mut dl = div().flex().flex_col().gap(px(4.0)).text_size(px(12.0));
+        dl = dl.child(self.checkpoints_dl_row(
+            "repo",
+            div()
+                .min_w(px(0.0))
+                .truncate()
+                .font_family("Menlo")
+                .child(entry.repo_root.clone())
+                .into_any_element(),
+            p,
+        ));
+        // ref + exists badge from the show probe.
+        let detail = d
+            .detail
+            .as_ref()
+            .filter(|s| s.entry_id == entry.id);
+        let show = detail.and_then(|s| s.show.as_ref());
+        let mut ref_val = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .child(entry.ref_.clone()),
+            );
+        if let Some(status) = show.and_then(|s| s.ref_.as_ref()) {
+            ref_val = ref_val.child(self.checkpoints_badge(
+                "dialog.checkpoints.detail.ref-badge".to_string(),
+                if status.exists { "exists" } else { "ref missing" }.to_string(),
+                if status.exists { "ok" } else { "warning" },
+                p,
+            ));
+        }
+        dl = dl.child(self.checkpoints_dl_row("ref", ref_val.into_any_element(), p));
+        dl = dl.child(self.checkpoints_dl_row(
+            "commit",
+            div()
+                .min_w(px(0.0))
+                .truncate()
+                .font_family("Menlo")
+                .child(entry.commit.clone())
+                .into_any_element(),
+            p,
+        ));
+        let head_text = format!(
+            "{}{}",
+            entry.head_sha,
+            entry
+                .branch
+                .as_ref()
+                .map(|b| format!(" ({b})"))
+                .unwrap_or_else(|| " (detached)".to_string())
+        );
+        dl = dl.child(self.checkpoints_dl_row(
+            "head",
+            div()
+                .min_w(px(0.0))
+                .truncate()
+                .font_family("Menlo")
+                .child(head_text)
+                .into_any_element(),
+            p,
+        ));
+        dl = dl.child(self.checkpoints_dl_row(
+            "created",
+            div()
+                .child(checkpoints::format_time(Some(entry.created_at.as_str())))
+                .into_any_element(),
+            p,
+        ));
+        dl = dl.child(self.checkpoints_dl_row(
+            "kind",
+            self.checkpoints_kind_label(&entry.kind, p),
+            p,
+        ));
+        if let Some(group) = &entry.group_id {
+            dl = dl.child(self.checkpoints_dl_row(
+                "group",
+                div()
+                    .font_family("Menlo")
+                    .child(group.clone())
+                    .into_any_element(),
+                p,
+            ));
+        }
+        if let Some(label) = &entry.label {
+            dl = dl.child(self.checkpoints_dl_row(
+                "label",
+                div().child(label.clone()).into_any_element(),
+                p,
+            ));
+        }
+        el = el.child(dl);
+
+        el = el.child(self.checkpoints_auto_captures(
+            show.and_then(|s| s.auto_captures.as_ref()),
+            p,
+        ));
+
+        let ref_missing = show
+            .and_then(|s| s.ref_.as_ref())
+            .is_some_and(|r| !r.exists);
+        if ref_missing {
+            el = el.child(self.checkpoints_note(
+                "The hidden ref no longer exists — the state entry is still shown honestly; the checkpoint payload may be gone.".to_string(),
+                "warning",
+                p,
+            ));
+        }
+
+        match detail {
+            Some(det) if det.loading => {
+                el = el.child(self.checkpoints_loading("Loading checkpoint", 3, p));
+            }
+            Some(det) if det.error.is_some() => {
+                el = el.child(self.checkpoints_note(
+                    format!("checkpoint unavailable: {}", det.error.clone().unwrap_or_default()),
+                    "error",
+                    p,
+                ));
+            }
+            Some(det) => {
+                if let Some(show) = &det.show {
+                    if let Some(summary) = &show.summary {
+                        let mut stat = div().flex().flex_col().gap(px(4.0));
+                        stat = stat.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(git_block_title("Stat", p))
+                                .when(summary.truncated, |el| {
+                                    el.child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child("(truncated)"),
+                                    )
+                                }),
+                        );
+                        stat = stat.child(self.checkpoints_pre(
+                            "dialog.checkpoints.detail.stat",
+                            &summary.output,
+                            160.0,
+                            p,
+                        ));
+                        el = el.child(stat.into_any_element());
+                    } else if let Some(err) = &show.summary_error {
+                        el = el.child(self.checkpoints_note(
+                            format!("stat unavailable: {err}"),
+                            "error",
+                            p,
+                        ));
+                    }
+                    if let Some(files) = &entry.files_summary {
+                        let mut files_el = div().flex().flex_col().gap(px(4.0));
+                        files_el = files_el.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(git_block_title("Changed files", p))
+                                .when(entry.files_summary_truncated, |el| {
+                                    el.child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child("(truncated)"),
+                                    )
+                                }),
+                        );
+                        files_el = files_el.child(self.checkpoints_pre(
+                            "dialog.checkpoints.detail.files",
+                            files,
+                            128.0,
+                            p,
+                        ));
+                        el = el.child(files_el.into_any_element());
+                    }
+                    if !entry.submodules.is_empty() {
+                        el = el.child(self.checkpoints_note(
+                            format!(
+                                "submodule gitlinks recorded (worktree contents not captured): {}",
+                                entry.submodules.join(", ")
+                            ),
+                            "note",
+                            p,
+                        ));
+                    }
+                }
+            }
+            None => {}
+        }
+
+        if can_plan == Some(false) {
+            el = el.child(self.checkpoints_unsupported("plan", p));
+        }
+        el.into_any_element()
+    }
+
+    /// `DiffPane` — side A/B pickers (HEAD + entries), Compare,
+    /// truncation notice, patch block.
+    fn checkpoints_diff_section(
+        &self,
+        d: &CheckpointsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let entries = d
+            .list
+            .as_ref()
+            .map(|l| l.checkpoints.clone())
+            .unwrap_or_default();
+        let mut side_a_opts: Vec<(String, String, bool)> = vec![(
+            "HEAD".to_string(),
+            "HEAD".to_string(),
+            d.diff.side_a == "HEAD",
+        )];
+        let mut side_b_opts: Vec<(String, String, bool)> = vec![(
+            "HEAD".to_string(),
+            "HEAD".to_string(),
+            d.diff.side_b == "HEAD",
+        )];
+        for e in &entries {
+            let title = checkpoints::checkpoint_title(e);
+            side_a_opts.push((e.id.clone(), title.clone(), d.diff.side_a == e.id));
+            side_b_opts.push((e.id.clone(), title, d.diff.side_b == e.id));
+        }
+
+        let mut el = div().flex().flex_col().gap(px(8.0));
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(px(8.0))
+            .child(self.checkpoints_diff_picker(
+                true,
+                side_a_opts,
+                p,
+                cx,
+            ))
+            .child(
+                div()
+                    .pb(px(18.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("→"),
+            )
+            .child(self.checkpoints_diff_picker(
+                false,
+                side_b_opts,
+                p,
+                cx,
+            ))
+            .child(
+                div().pb(px(2.0)).child(
+                    Button::new("dialog.checkpoints.diff.compare", if d.diff.loading { "Comparing…" } else { "Compare" })
+                        .variant(ButtonVariant::Secondary)
+                        .size(ButtonSize::Xs)
+                        .disabled(d.diff.loading || d.diff.side_a == d.diff.side_b)
+                        .selector("dialog.checkpoints.diff.compare".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.checkpoints_diff_compare(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+            );
+        el = el.child(row);
+
+        if d.diff.side_a == d.diff.side_b {
+            el = el.child(self.checkpoints_note("pick two different sides".to_string(), "note", p));
+        }
+        if let Some(error) = &d.diff.error {
+            el = el.child(
+                self.checkpoints_note(format!("diff unavailable: {error}"), "error", p),
+            );
+        }
+        if let Some(result) = &d.diff.result {
+            if result.truncated {
+                el = el.child(self.checkpoints_note(
+                    format!(
+                        "patch truncated at {} bytes — narrow the selection or raise --max-bytes via the CLI for the full diff",
+                        result.bytes
+                    ),
+                    "note",
+                    p,
+                ));
+            }
+            el = el.child(self.checkpoints_pre(
+                "dialog.checkpoints.diff.patch",
+                if result.patch.is_empty() {
+                    "(empty diff)"
+                } else {
+                    result.patch.as_str()
+                },
+                224.0,
+                p,
+            ));
+            el = el.child(self.checkpoints_auto_captures(result.auto_captures.as_ref(), p));
+        }
+        self.checkpoints_section("Diff", None, None, el.into_any_element(), p)
+    }
+
+    /// One diff side picker — label + scrollable option-button list.
+    fn checkpoints_diff_picker(
+        &self,
+        side_a: bool,
+        options: Vec<(String, String, bool)>,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let label = if side_a { "A" } else { "B" };
+        let prefix = if side_a {
+            "dialog.checkpoints.diff.a"
+        } else {
+            "dialog.checkpoints.diff.b"
+        };
+        div()
+            .flex_1()
+            .min_w(px(140.0))
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("{prefix}.scroll")))
+                    .max_h(px(96.0))
+                    .overflow_y_scroll()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border)
+                    .p(px(4.0))
+                    .child(self.checkpoints_option_row(
+                        prefix,
+                        options,
+                        move |v| {
+                            if side_a {
+                                CheckpointsPick::DiffA(v)
+                            } else {
+                                CheckpointsPick::DiffB(v)
+                            }
+                        },
+                        p,
+                        cx,
+                    )),
+            )
+            .into_any_element()
+    }
+
+    /// `MaintenanceDialog` body — gc + prune sections, each gated on
+    /// capability and a mandatory dry-run preview.
+    fn checkpoints_maintenance_body(
+        &self,
+        d: &CheckpointsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let cap_res = self.checkpoints_capability(&d.machine);
+        let pane_present = Self::focused_pane_for(&self.data, &d.machine).is_some();
+        let mut el = div().flex().flex_col().gap(px(16.0));
+        match &cap_res {
+            Some(Some(cap)) => {
+                let lookup = Some(Some(cap));
+                let can_gc = checkpoints::supports_mutation(lookup, "gc") == Some(true);
+                let can_prune = checkpoints::supports_mutation(lookup, "prune") == Some(true);
+                if can_gc {
+                    el = el.child(self.checkpoints_gc_section(d, cap, pane_present, p, cx));
+                }
+                if can_prune {
+                    el = el.child(self.checkpoints_prune_section(d, cap, pane_present, p, cx));
+                }
+                if !can_gc && !can_prune {
+                    el = el.child(self.checkpoints_unsupported("gc/prune", p));
+                }
+            }
+            _ => {
+                el = el.child(self.checkpoints_unsupported("gc/prune", p));
+            }
+        }
+        el.into_any_element()
+    }
+
+    /// `GcSection` — policy fields, dry-run-gated execute, report.
+    fn checkpoints_gc_section(
+        &self,
+        d: &CheckpointsDialog,
+        cap: &checkpoints::CheckpointsCapability,
+        pane_present: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let fields = d.field_specs(Some(cap), pane_present);
+        let params_valid = d.gc.parsed().is_ok();
+        let can_run = d.gc.can_run();
+        let mut form = div().flex().flex_col().gap(px(8.0));
+        form = form.child(self.checkpoints_note(
+            "Evicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).".to_string(),
+            "note",
+            p,
+        ));
+        form = form.child(self.checkpoints_field_row(
+            d,
+            &fields,
+            checkpoints::CheckpointsField::GcRepo,
+            "dialog.checkpoints.gc.repo",
+            "Repo scope (optional — empty = every repo known to state)",
+            "path/inside/repo",
+            p,
+        ));
+        form = form.child(self.checkpoints_field_row(
+            d,
+            &fields,
+            checkpoints::CheckpointsField::GcMaxCount,
+            "dialog.checkpoints.gc.max-count",
+            "Max count",
+            "50",
+            p,
+        ));
+        form = form.child(self.checkpoints_field_row(
+            d,
+            &fields,
+            checkpoints::CheckpointsField::GcMaxAgeDays,
+            "dialog.checkpoints.gc.max-age",
+            "Max age (days)",
+            "30",
+            p,
+        ));
+        form = form.child(self.checkpoints_field_row(
+            d,
+            &fields,
+            checkpoints::CheckpointsField::GcProtectDays,
+            "dialog.checkpoints.gc.protect-days",
+            "Pre-restore protect (days)",
+            "7",
+            p,
+        ));
+        if !params_valid {
+            form = form.child(self.checkpoints_note(
+                "policy values must be positive integers".to_string(),
+                "error",
+                p,
+            ));
+        }
+
+        let mut actions = div().flex().flex_wrap().items_center().gap(px(8.0));
+        actions = actions.child(
+            Button::new(
+                "dialog.checkpoints.gc.preview",
+                match d.gc.busy {
+                    Some(checkpoints::CheckpointsMaintBusy::Preview) => "Previewing…",
+                    _ => "Preview (dry-run)",
+                },
+            )
+            .variant(ButtonVariant::Secondary)
+            .size(ButtonSize::Xs)
+            .disabled(d.gc.busy.is_some() || !params_valid)
+            .selector("dialog.checkpoints.gc.preview".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_maintenance_run(
+                    checkpoints::CheckpointsMaintSection::Gc,
+                    true,
+                    cx,
+                );
+            }))
+            .render(p, false, false),
+        );
+        actions = actions.child(
+            Button::new(
+                "dialog.checkpoints.gc.run",
+                match d.gc.busy {
+                    Some(checkpoints::CheckpointsMaintBusy::Run) => "Running…",
+                    _ => "Run gc",
+                },
+            )
+            .variant(ButtonVariant::Destructive)
+            .size(ButtonSize::Xs)
+            .disabled(d.gc.busy.is_some() || !params_valid || !can_run)
+            .selector("dialog.checkpoints.gc.run".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_maintenance_run(
+                    checkpoints::CheckpointsMaintSection::Gc,
+                    false,
+                    cx,
+                );
+            }))
+            .render(p, false, false),
+        );
+        if d.gc.preview.is_none() && d.gc.executed.is_none() {
+            actions = actions.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("a dry-run preview is required before gc can run"),
+            );
+        }
+        form = form.child(actions);
+        form = form.child(self.checkpoints_feedback(&d.gc.error, &None, p));
+        if let Some(preview) = &d.gc.preview {
+            form = form.child(self.checkpoints_gc_report(preview, p));
+        }
+        if let Some(executed) = &d.gc.executed {
+            form = form.child(self.checkpoints_gc_report(executed, p));
+        }
+        self.checkpoints_section("Retention GC", None, None, form.into_any_element(), p)
+    }
+
+    /// `GcReportView` — policy echo, per-repo evaluation, totals.
+    fn checkpoints_gc_report(
+        &self,
+        result: &checkpoints::CheckpointGcResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .bg(p.muted.opacity(0.3))
+            .p(px(8.0))
+            .text_size(px(12.0));
+        let head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(self.checkpoints_badge(
+                "dialog.checkpoints.gc.badge".to_string(),
+                if result.dry_run {
+                    "dry-run preview"
+                } else {
+                    "executed"
+                }
+                .to_string(),
+                if result.dry_run { "info" } else { "neutral" },
+                p,
+            ))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(if result.ok {
+                        "ok".to_string()
+                    } else if let Some(error) = &result.error {
+                        Self::checkpoints_doc_error_text(&error.kind, &error.message)
+                    } else {
+                        "not ok".to_string()
+                    }),
+            );
+        el = el.child(head);
+        if let Some(policy) = &result.policy {
+            el = el.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "policy: max-count {} · max-age-days {} · pre-restore protect-days {}",
+                        policy.max_count, policy.max_age_days, policy.pre_restore_protect_days
+                    )),
+            );
+        }
+        for repo in &result.repos {
+            let evicted = if result.dry_run {
+                repo.would_delete.as_ref()
+            } else {
+                repo.deleted.as_ref()
+            };
+            let mut repo_el = div().flex().flex_col().gap(px(2.0));
+            let mut summary = format!(
+                "{} evaluated · {} kept",
+                repo.evaluated, repo.kept
+            );
+            if !repo.protected_ids.is_empty() {
+                summary.push_str(&format!(" · {} protected", repo.protected_ids.len()));
+            }
+            if let Some(evicted) = evicted {
+                if !evicted.is_empty() {
+                    summary.push_str(&format!(
+                        " · {} {}",
+                        evicted.len(),
+                        if result.dry_run { "would delete" } else { "deleted" }
+                    ));
+                }
+            }
+            repo_el = repo_el.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .font_family("Menlo")
+                            .child(repo.repo_root.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("({summary})")),
+                    ),
+            );
+            if let Some(evicted) = evicted {
+                if !evicted.is_empty() {
+                    repo_el = repo_el.child(
+                        div()
+                            .pl(px(12.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(if result.dry_run {
+                                        "would delete:"
+                                    } else {
+                                        "deleted:"
+                                    }),
+                            )
+                            .child(self.checkpoints_id_list(evicted, p)),
+                    );
+                }
+            }
+            if !repo.errors.is_empty() {
+                repo_el = repo_el.child(
+                    div()
+                        .pl(px(12.0))
+                        .text_size(px(11.0))
+                        .text_color(p.destructive)
+                        .child(
+                            repo.errors
+                                .iter()
+                                .map(|e| format!("{}: {}", e.id, e.message))
+                                .collect::<Vec<_>>()
+                                .join("; "),
+                        ),
+                );
+            }
+            el = el.child(repo_el.into_any_element());
+        }
+        if !result.unreachable.is_empty() {
+            el = el.child(self.checkpoints_unreachable(&result.unreachable, p));
+        }
+        let mut totals = format!(
+            "totals: {} evaluated · ",
+            result.totals.evaluated
+        );
+        totals.push_str(&if result.dry_run {
+            format!("{} would delete", result.totals.would_delete.unwrap_or(0))
+        } else {
+            format!("{} deleted", result.totals.deleted.unwrap_or(0))
+        });
+        totals.push_str(&format!(
+            " · {} protected · {} kept · {} errors",
+            result.totals.protected, result.totals.kept, result.totals.errors
+        ));
+        el = el.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(totals),
+        );
+        el = el.child(self.checkpoints_auto_captures(result.auto_captures.as_ref(), p));
+        el.into_any_element()
+    }
+
+    /// `PruneSection` — repo scope, dry-run-gated execute, report.
+    fn checkpoints_prune_section(
+        &self,
+        d: &CheckpointsDialog,
+        cap: &checkpoints::CheckpointsCapability,
+        pane_present: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let fields = d.field_specs(Some(cap), pane_present);
+        let can_run = d.prune.can_run();
+        let mut form = div().flex().flex_col().gap(px(8.0));
+        form = form.child(self.checkpoints_note(
+            "Deletes hidden checkpoint refs that no state entry references. Empty repo scope scans every repo known to state.".to_string(),
+            "note",
+            p,
+        ));
+        form = form.child(self.checkpoints_field_row(
+            d,
+            &fields,
+            checkpoints::CheckpointsField::PruneRepo,
+            "dialog.checkpoints.prune.repo",
+            "Repo scope (optional)",
+            "path/inside/repo",
+            p,
+        ));
+
+        let mut actions = div().flex().flex_wrap().items_center().gap(px(8.0));
+        actions = actions.child(
+            Button::new(
+                "dialog.checkpoints.prune.preview",
+                match d.prune.busy {
+                    Some(checkpoints::CheckpointsMaintBusy::Preview) => "Previewing…",
+                    _ => "Preview (dry-run)",
+                },
+            )
+            .variant(ButtonVariant::Secondary)
+            .size(ButtonSize::Xs)
+            .disabled(d.prune.busy.is_some())
+            .selector("dialog.checkpoints.prune.preview".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_maintenance_run(
+                    checkpoints::CheckpointsMaintSection::Prune,
+                    true,
+                    cx,
+                );
+            }))
+            .render(p, false, false),
+        );
+        actions = actions.child(
+            Button::new(
+                "dialog.checkpoints.prune.run",
+                match d.prune.busy {
+                    Some(checkpoints::CheckpointsMaintBusy::Run) => "Running…",
+                    _ => "Run prune",
+                },
+            )
+            .variant(ButtonVariant::Destructive)
+            .size(ButtonSize::Xs)
+            .disabled(d.prune.busy.is_some() || !can_run)
+            .selector("dialog.checkpoints.prune.run".to_string())
+            .on_click(cx.listener(|view, _ev, _win, cx| {
+                view.checkpoints_maintenance_run(
+                    checkpoints::CheckpointsMaintSection::Prune,
+                    false,
+                    cx,
+                );
+            }))
+            .render(p, false, false),
+        );
+        if d.prune.preview.is_none() && d.prune.executed.is_none() {
+            actions = actions.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("a dry-run preview is required before prune can run"),
+            );
+        }
+        form = form.child(actions);
+        form = form.child(self.checkpoints_feedback(&d.prune.error, &None, p));
+        if let Some(preview) = &d.prune.preview {
+            form = form.child(self.checkpoints_prune_report(preview, p));
+        }
+        if let Some(executed) = &d.prune.executed {
+            form = form.child(self.checkpoints_prune_report(executed, p));
+        }
+        self.checkpoints_section("Orphan ref prune", None, None, form.into_any_element(), p)
+    }
+
+    /// `PruneReportView` — per-repo orphan scan, totals.
+    fn checkpoints_prune_report(
+        &self,
+        result: &checkpoints::CheckpointPruneResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .bg(p.muted.opacity(0.3))
+            .p(px(8.0))
+            .text_size(px(12.0));
+        el = el.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(self.checkpoints_badge(
+                    "dialog.checkpoints.prune.badge".to_string(),
+                    if result.dry_run {
+                        "dry-run preview"
+                    } else {
+                        "executed"
+                    }
+                    .to_string(),
+                    if result.dry_run { "info" } else { "neutral" },
+                    p,
+                ))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(if result.ok {
+                            "ok".to_string()
+                        } else if let Some(error) = &result.error {
+                            Self::checkpoints_doc_error_text(&error.kind, &error.message)
+                        } else {
+                            "not ok".to_string()
+                        }),
+                ),
+        );
+        for repo in &result.repos {
+            let mut summary = format!("{} refs scanned · {} orphans", repo.scanned, repo.orphans.len());
+            if let Some(deleted) = &repo.deleted {
+                summary.push_str(&format!(" · {} deleted", deleted.len()));
+            }
+            let mut repo_el = div().flex().flex_col().gap(px(2.0));
+            repo_el = repo_el.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .font_family("Menlo")
+                            .child(repo.repo_root.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("({summary})")),
+                    ),
+            );
+            let ids: &[String] = if result.dry_run {
+                &repo.orphans
+            } else {
+                repo.deleted.as_deref().unwrap_or(&[])
+            };
+            if !ids.is_empty() {
+                repo_el = repo_el.child(
+                    div()
+                        .pl(px(12.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(if result.dry_run {
+                                    "orphan refs:"
+                                } else {
+                                    "deleted refs:"
+                                }),
+                        )
+                        .child(self.checkpoints_id_list(ids, p)),
+                );
+            }
+            if !repo.errors.is_empty() {
+                repo_el = repo_el.child(
+                    div()
+                        .pl(px(12.0))
+                        .text_size(px(11.0))
+                        .text_color(p.destructive)
+                        .child(
+                            repo.errors
+                                .iter()
+                                .map(|e| format!("{}: {}", e.ref_, e.message))
+                                .collect::<Vec<_>>()
+                                .join("; "),
+                        ),
+                );
+            }
+            el = el.child(repo_el.into_any_element());
+        }
+        if !result.unreachable.is_empty() {
+            el = el.child(self.checkpoints_unreachable(&result.unreachable, p));
+        }
+        let mut totals = format!(
+            "totals: {} scanned · {} orphans · ",
+            result.totals.scanned, result.totals.orphans
+        );
+        totals.push_str(&if result.dry_run {
+            format!("{} would delete", result.totals.would_delete.unwrap_or(0))
+        } else {
+            format!("{} deleted", result.totals.deleted.unwrap_or(0))
+        });
+        totals.push_str(&format!(" · {} errors", result.totals.errors));
+        el = el.child(
+            div()
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(totals),
+        );
+        el = el.child(self.checkpoints_auto_captures(result.auto_captures.as_ref(), p));
+        el.into_any_element()
+    }
+
+    /* --------------------- overlay bodies + chrome --------------------- */
+
+    /// `RestoreDialog` body — repo override, plan preview (gated),
+    /// failure affordances (sharing panes / pre-restore / force),
+    /// result card.
+    fn checkpoints_restore_body(
+        &self,
+        d: &CheckpointsDialog,
+        entry: &checkpoints::CheckpointEntry,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let fields = d.field_specs(None, false);
+        let mut el = div().flex().flex_col().gap(px(12.0));
+        el = el.child(self.checkpoints_field_row(
+            d,
+            &fields,
+            checkpoints::CheckpointsField::RestoreRepoOverride,
+            "dialog.checkpoints.restore.repo",
+            "Target worktree (optional — defaults to the checkpoint's repo root; another worktree of the same repository only)",
+            &entry.repo_root,
+            p,
+        ));
+        el = el.child(
+            div().flex().items_center().gap(px(8.0)).child(
+                Button::new("dialog.checkpoints.restore.plan-refresh", if d.restore.plan_loading { "Previewing…" } else { "Refresh preview" })
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .disabled(d.restore.plan_loading || d.restore.busy)
+                    .selector("dialog.checkpoints.restore.plan-refresh".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.checkpoints_plan_refresh(cx);
+                    }))
+                    .render(p, false, false),
+            ),
+        );
+        if d.restore.plan_loading && d.restore.plan.is_none() {
+            el = el.child(self.checkpoints_loading("Computing restore preview", 3, p));
+        } else if let Some(error) = &d.restore.plan_error {
+            el = el.child(self.checkpoints_note(
+                format!("preview unavailable: {error}"),
+                "error",
+                p,
+            ));
+        } else if let Some(plan) = &d.restore.plan {
+            el = el.child(self.checkpoints_plan_preview(plan, p));
+            el = el.child(self.checkpoints_auto_captures(plan.auto_captures.as_ref(), p));
+        }
+
+        if let Some(failure) = &d.restore.failure {
+            let mut box_el = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.destructive.opacity(0.4))
+                .p(px(8.0));
+            box_el = box_el.child(self.checkpoints_note(
+                checkpoints::checkpoints_error_text(failure),
+                "error",
+                p,
+            ));
+            let panes = d.restore.sharing_panes();
+            if !panes.is_empty() {
+                let joined = panes.join(", ");
+                box_el = box_el.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("sharing panes:")
+                        .child(
+                            div()
+                                .font_family("Menlo")
+                                .child(joined),
+                        ),
+                );
+            }
+            if let Some(pre_id) = d.restore.pre_restore_id() {
+                let pid = pre_id.clone();
+                box_el = box_el.child(self.checkpoints_note(
+                    format!(
+                        "A pre-restore checkpoint {pre_id} was captured before the failure — restore it to recover the previous state."
+                    ),
+                    "note",
+                    p,
+                ));
+                box_el = box_el.child(
+                    div().child(
+                        Button::new("dialog.checkpoints.restore.pre-restore", "Open pre-restore checkpoint")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Xs)
+                            .selector("dialog.checkpoints.restore.pre-restore".to_string())
+                            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                view.checkpoints_select_pre_restore(&pid, cx);
+                            }))
+                            .render(p, false, false),
+                    ),
+                );
+            }
+            if d.restore.can_force() {
+                box_el = box_el.child(self.checkpoints_note(
+                    "Forcing bypasses the shared-worktree isolation check — other panes may be editing this worktree right now.".to_string(),
+                    "warning",
+                    p,
+                ));
+                box_el = box_el.child(
+                    div().child(
+                        Button::new("dialog.checkpoints.restore.force", if d.restore.busy { "Restoring…" } else { "Force restore anyway" })
+                            .variant(ButtonVariant::Destructive)
+                            .size(ButtonSize::Xs)
+                            .disabled(d.restore.busy)
+                            .selector("dialog.checkpoints.restore.force".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.checkpoints_restore_submit(true, cx);
+                            }))
+                            .render(p, false, false),
+                    ),
+                );
+            }
+            el = el.child(box_el.into_any_element());
+        }
+
+        if let Some(result) = &d.restore.result {
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .bg(p.muted.opacity(0.3))
+                .p(px(8.0))
+                .text_size(px(12.0));
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child("restored commit".to_string())
+                    .child(
+                        div()
+                            .font_family("Menlo")
+                            .child(result.restored_commit.clone().unwrap_or_else(|| "—".to_string())),
+                    ),
+            );
+            let mut iso = format!(
+                "isolation: {}",
+                Self::checkpoints_isolation_label(result.isolation.as_deref())
+            );
+            if !result.sharing_panes.is_empty() {
+                iso.push_str(&format!(" (sharing: {})", result.sharing_panes.join(", ")));
+            }
+            card = card.child(div().child(iso));
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child("clean passes:".to_string())
+                    .child(
+                        div()
+                            .child(result.clean_passes.map(|n| n.to_string()).unwrap_or_else(|| "—".to_string())),
+                    ),
+            );
+            if let Some(pre) = &result.pre_restore {
+                let mut line = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child("pre-restore checkpoint".to_string())
+                    .child(div().font_family("Menlo").child(pre.id.clone()))
+                    .child(
+                        div()
+                            .font_family("Menlo")
+                            .text_color(p.muted_foreground)
+                            .child(pre.commit.clone()),
+                    );
+                if let Some(label) = &pre.label {
+                    line = line.child(format!(" ({label})"));
+                }
+                card = card.child(line.into_any_element());
+            }
+            for warning in &result.warnings {
+                card = card.child(self.checkpoints_note(warning.clone(), "note", p));
+            }
+            card = card.child(self.checkpoints_auto_captures(result.auto_captures.as_ref(), p));
+            el = el.child(card.into_any_element());
+        }
+        el.into_any_element()
+    }
+
+    /// `PlanPreview` — files-to-change counts, safety badges,
+    /// permanent-delete warning, warnings.
+    fn checkpoints_plan_preview(
+        &self,
+        plan: &checkpoints::CheckpointPlanResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(6.0));
+        let mut counts = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .text_size(px(12.0));
+        counts = counts
+            .child(
+                div()
+                    .text_color(p.muted_foreground)
+                    .child("files to change:"),
+            )
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .child(plan.files_to_change.to_string()),
+            )
+            .child(
+                div()
+                    .text_color(p.muted_foreground)
+                    .child("untracked to delete:"),
+            )
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .child(plan.untracked_to_delete.to_string()),
+            );
+        if plan.already_matches {
+            counts = counts.child(self.checkpoints_badge(
+                "dialog.checkpoints.plan.already".to_string(),
+                "already matches".to_string(),
+                "neutral",
+                p,
+            ));
+        }
+        if plan.ref_.as_ref().is_some_and(|r| !r.exists) {
+            counts = counts.child(self.checkpoints_badge(
+                "dialog.checkpoints.plan.ref-missing".to_string(),
+                "ref missing — planning recorded commit".to_string(),
+                "warning",
+                p,
+            ));
+        }
+        el = el.child(counts);
+        if plan.untracked_to_delete > 0 {
+            el = el.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.warning)
+                    .child(format!(
+                        "{} untracked file{} will be permanently deleted by restore (git clean -fd) — this cannot be undone.",
+                        plan.untracked_to_delete,
+                        if plan.untracked_to_delete == 1 { "" } else { "s" }
+                    )),
+            );
+        }
+        for warning in &plan.warnings {
+            el = el.child(self.checkpoints_note(warning.clone(), "note", p));
+        }
+        el.into_any_element()
+    }
+
+    /// `RestoreGroupDialog` body — member repos, failure note,
+    /// per-member results, force retry.
+    fn checkpoints_restore_group_body(
+        &self,
+        d: &CheckpointsDialog,
+        _group_id: &str,
+        members: &[checkpoints::CheckpointEntry],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut el = div().flex().flex_col().gap(px(12.0));
+        let repos = checkpoints::CheckpointsDialog::group_member_repos(members);
+        if !repos.is_empty() {
+            let mut block = div().flex().flex_col().gap(px(4.0));
+            block = block.child(git_block_title("Member repos", p));
+            for root in &repos {
+                block = block.child(
+                    div()
+                        .truncate()
+                        .font_family("Menlo")
+                        .text_size(px(10.0))
+                        .child(root.clone()),
+                );
+            }
+            el = el.child(block.into_any_element());
+        }
+        if let Some(failure) = &d.restore_group.failure {
+            el = el.child(self.checkpoints_note(
+                checkpoints::checkpoints_error_text(failure),
+                "error",
+                p,
+            ));
+        }
+        if let Some(result) = &d.restore_group.result {
+            let mut block = div().flex().flex_col().gap(px(6.0));
+            block = block.child(
+                div()
+                    .text_size(px(12.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(if result.ok {
+                        p.muted_foreground
+                    } else {
+                        p.warning
+                    })
+                    .child(if result.ok {
+                        format!("restored {}/{} repos", result.succeeded, result.total)
+                    } else {
+                        format!(
+                            "partial restore — {}/{} repos restored",
+                            result.succeeded, result.total
+                        )
+                    }),
+            );
+            for item in &result.results {
+                block = block.child(self.checkpoints_group_member_card(item, p));
+            }
+            if let Some(error) = &result.error {
+                block = block.child(self.checkpoints_note(
+                    Self::checkpoints_doc_error_text(&error.kind, &error.message),
+                    "warning",
+                    p,
+                ));
+            }
+            block = block.child(self.checkpoints_auto_captures(result.auto_captures.as_ref(), p));
+            el = el.child(block.into_any_element());
+        }
+        if d.restore_group.can_force() {
+            let mut force = div().flex().flex_col().gap(px(6.0));
+            force = force.child(self.checkpoints_note(
+                "Forcing bypasses the shared-worktree isolation check for every member — other panes may be editing these worktrees. Retrying re-runs the whole group, including repos that already restored.".to_string(),
+                "warning",
+                p,
+            ));
+            force = force.child(
+                div().child(
+                    Button::new("dialog.checkpoints.restore-group.force", if d.restore_group.busy { "Restoring…" } else { "Retry group with --force" })
+                        .variant(ButtonVariant::Destructive)
+                        .size(ButtonSize::Xs)
+                        .disabled(d.restore_group.busy)
+                        .selector("dialog.checkpoints.restore-group.force".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.checkpoints_restore_group_submit(true, cx);
+                        }))
+                        .render(p, false, false),
+                ),
+            );
+            el = el.child(force.into_any_element());
+        }
+        el.into_any_element()
+    }
+
+    /// One `restore-group` member card — ok/fail badge, commit or
+    /// error detail with panes/pre-restore notes.
+    fn checkpoints_group_member_card(
+        &self,
+        item: &checkpoints::CheckpointGroupRestoreResult,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let (id, repo_root, ok, pre_restore) = match item {
+            checkpoints::CheckpointGroupRestoreResult::Ok(o) => {
+                (o.id.clone(), o.repo_root.clone(), true, o.pre_restore.clone())
+            }
+            checkpoints::CheckpointGroupRestoreResult::Fail(f) => {
+                (f.id.clone(), f.repo_root.clone(), false, f.pre_restore.clone())
+            }
+        };
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .bg(p.muted.opacity(0.3))
+            .p(px(8.0))
+            .text_size(px(12.0));
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .font_family("Menlo")
+                    .child(checkpoints::repo_label(&repo_root)),
+            )
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(id.clone()),
+            )
+            .child(self.checkpoints_badge(
+                format!("dialog.checkpoints.group.{id}.badge"),
+                if ok { "restored" } else { "failed" }.to_string(),
+                if ok { "ok" } else { "error" },
+                p,
+            ));
+        card = card.child(head);
+        match item {
+            checkpoints::CheckpointGroupRestoreResult::Ok(o) => {
+                let mut line = format!(
+                    "commit {}",
+                    o.restored_commit.clone().unwrap_or_else(|| "—".to_string())
+                );
+                if let Some(iso) = &o.isolation {
+                    line.push_str(&format!(
+                        " · isolation: {}",
+                        Self::checkpoints_isolation_label(Some(iso))
+                    ));
+                }
+                if let Some(pre) = &o.pre_restore {
+                    line.push_str(&format!(" · pre-restore {}", pre.id));
+                }
+                card = card.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+            checkpoints::CheckpointGroupRestoreResult::Fail(f) => {
+                card = card.child(self.checkpoints_note(
+                    format!("{} — {}", checkpoints::plugin_error_label(&f.kind), f.message),
+                    "error",
+                    p,
+                ));
+                if let Some(panes) = f.fields.get("panes").and_then(Value::as_array) {
+                    let panes: Vec<String> = panes
+                        .iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect();
+                    if !panes.is_empty() {
+                        card = card.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(4.0))
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child("sharing panes:")
+                                .child(
+                                    div()
+                                        .font_family("Menlo")
+                                        .child(panes.join(", ")),
+                                ),
+                        );
+                    }
+                }
+                let pre_id = f
+                    .fields
+                    .get("pre_restore_checkpoint_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .or_else(|| pre_restore.as_ref().map(|pr| pr.id.clone()));
+                if let Some(pre_id) = pre_id {
+                    card = card.child(self.checkpoints_note(
+                        format!("pre-restore checkpoint {pre_id} captured before the failure"),
+                        "note",
+                        p,
+                    ));
+                }
+            }
+        }
+        card.into_any_element()
+    }
+
+    /// `Delete` confirm body — the TS dialog carries the detail in
+    /// its description; a compact summary keeps context in-body.
+    fn checkpoints_delete_body(
+        &self,
+        entry: &checkpoints::CheckpointEntry,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .text_size(px(12.0))
+            .child(
+                div()
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(checkpoints::checkpoint_title(entry)),
+            )
+            .child(
+                div()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(format!(
+                        "{} · {}",
+                        entry.repo_root,
+                        entry.ref_
+                    )),
+            )
+            .into_any_element()
+    }
+
+    /// Per-overlay dialog chrome — `(id, title, description, body,
+    /// footer, width)` like `dialog_spec`, with the nested TS
+    /// `Dialog`s swapped in for the surface body.
+    #[allow(clippy::type_complexity)]
+    fn checkpoints_spec(
+        &self,
+        d: &CheckpointsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> (
+        &'static str,
+        String,
+        Option<String>,
+        gpui::AnyElement,
+        gpui::AnyElement,
+        f32,
+    ) {
+        match &d.overlay {
+            Some(checkpoints::CheckpointsOverlay::Restore { entry }) => {
+                let desc = format!(
+                    "Restores the worktree and index of {} to checkpoint {}. A pre-restore checkpoint is always captured first as the recovery path; untracked files absent from the checkpoint are permanently deleted.",
+                    entry.repo_root,
+                    checkpoints::checkpoint_title(entry),
+                );
+                let body = self.checkpoints_restore_body(d, entry, p, cx);
+                let mut footer = div().flex().gap(px(8.0));
+                footer = footer.child(
+                    Button::new(
+                        "dialog.checkpoints.restore.cancel",
+                        if d.restore.result.is_some() { "Done" } else { "Cancel" },
+                    )
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .selector("dialog.checkpoints.restore.cancel".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.checkpoints_close_restore(cx);
+                    }))
+                    .render(p, false, false),
+                );
+                if d.restore.result.is_none() {
+                    footer = footer.child(
+                        Button::new(
+                            "dialog.checkpoints.restore.submit",
+                            if d.restore.busy { "Restoring…" } else { "Restore" },
+                        )
+                        .variant(ButtonVariant::Destructive)
+                        .size(ButtonSize::Sm)
+                        .disabled(
+                            d.restore.busy
+                                || d.restore.plan.is_none()
+                                || d.restore.plan_error.is_some(),
+                        )
+                        .selector("dialog.checkpoints.restore.submit".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.checkpoints_restore_submit(false, cx);
+                        }))
+                        .render(p, false, false),
+                    );
+                }
+                (
+                    "checkpoints.restore",
+                    "Restore checkpoint?".to_string(),
+                    Some(desc),
+                    body,
+                    footer.into_any_element(),
+                    560.0,
+                )
+            }
+            Some(checkpoints::CheckpointsOverlay::RestoreGroup {
+                group_id,
+                members,
+            }) => {
+                let visible = if members.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({} visible in the current list)", members.len())
+                };
+                let desc = format!(
+                    "Restores every checkpoint recorded under group {group_id} — one repo at a time, each through the full restore pipeline. A pre-restore checkpoint is captured per repo before any mutation; untracked files absent from each checkpoint are permanently deleted. The plugin restores all state entries under this group id{visible}."
+                );
+                let members = members.clone();
+                let gid = group_id.clone();
+                let body =
+                    self.checkpoints_restore_group_body(d, &gid, &members, p, cx);
+                let mut footer = div().flex().gap(px(8.0));
+                footer = footer.child(
+                    Button::new(
+                        "dialog.checkpoints.restore-group.cancel",
+                        if d.restore_group.result.is_some() {
+                            "Done"
+                        } else {
+                            "Cancel"
+                        },
+                    )
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .selector("dialog.checkpoints.restore-group.cancel".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.checkpoints_close_restore_group(cx);
+                    }))
+                    .render(p, false, false),
+                );
+                if d.restore_group.result.is_none() {
+                    footer = footer.child(
+                        Button::new(
+                            "dialog.checkpoints.restore-group.submit",
+                            if d.restore_group.busy {
+                                "Restoring…"
+                            } else {
+                                "Restore group"
+                            },
+                        )
+                        .variant(ButtonVariant::Destructive)
+                        .size(ButtonSize::Sm)
+                        .disabled(d.restore_group.busy)
+                        .selector("dialog.checkpoints.restore-group.submit".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.checkpoints_restore_group_submit(false, cx);
+                        }))
+                        .render(p, false, false),
+                    );
+                }
+                (
+                    "checkpoints.restore-group",
+                    "Restore checkpoint group?".to_string(),
+                    Some(desc),
+                    body,
+                    footer.into_any_element(),
+                    560.0,
+                )
+            }
+            Some(checkpoints::CheckpointsOverlay::Maintenance) => {
+                let body = self.checkpoints_maintenance_body(d, p, cx);
+                let footer = div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("dialog.checkpoints.maintenance.close", "Close")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .selector("dialog.checkpoints.maintenance.close".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.checkpoints_close_overlay(cx);
+                            }))
+                            .render(p, false, false),
+                    )
+                    .into_any_element();
+                (
+                    "checkpoints.maintenance",
+                    "Checkpoint maintenance".to_string(),
+                    Some(
+                        "Bounded retention and orphan-ref cleanup from the rebuildup.checkpoints plugin. Every destructive run requires a fresh dry-run preview of the same parameters first."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
+                )
+            }
+            Some(checkpoints::CheckpointsOverlay::Delete { entry }) => {
+                let label_part = entry
+                    .label
+                    .as_ref()
+                    .map(|l| format!(" \"{l}\""))
+                    .unwrap_or_default();
+                let desc = format!(
+                    "Removes the checkpoint record{label_part} and its hidden ref {}. The worktree itself is untouched.",
+                    entry.ref_
+                );
+                let body = self.checkpoints_delete_body(entry, p);
+                let mut footer = div().flex().gap(px(8.0));
+                footer = footer.child(
+                    Button::new("dialog.checkpoints.delete.cancel", "Cancel")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Sm)
+                        .selector("dialog.checkpoints.delete.cancel".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.checkpoints_close_overlay(cx);
+                        }))
+                        .render(p, false, false),
+                );
+                footer = footer.child(
+                    Button::new(
+                        "dialog.checkpoints.delete.submit",
+                        if d.delete_busy { "Deleting…" } else { "Delete" },
+                    )
+                    .variant(ButtonVariant::Destructive)
+                    .size(ButtonSize::Sm)
+                    .disabled(d.delete_busy)
+                    .selector("dialog.checkpoints.delete.submit".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.checkpoints_delete_submit(cx);
+                    }))
+                    .render(p, false, false),
+                );
+                (
+                    "checkpoints.delete",
+                    "Delete checkpoint?".to_string(),
+                    Some(desc),
+                    body,
+                    footer.into_any_element(),
+                    480.0,
+                )
+            }
+            None => {
+                let body = self.checkpoints_surface_body(d, p, cx);
+                let cap_res = self.checkpoints_capability(&d.machine);
+                let lookup = cap_res.as_ref().map(|o| o.as_ref());
+                let can_maint =
+                    checkpoints::supports_mutation(lookup, "gc") == Some(true)
+                        || checkpoints::supports_mutation(lookup, "prune") == Some(true);
+                let mut footer = div().flex().gap(px(8.0));
+                if can_maint {
+                    footer = footer.child(
+                        Button::new("dialog.checkpoints.maintenance.open", "Maintenance…")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Sm)
+                            .selector("dialog.checkpoints.maintenance.open".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.checkpoints_open_maintenance(cx);
+                            }))
+                            .render(p, false, false),
+                    );
+                }
+                footer = footer.child(
+                    Button::new("dialog.checkpoints.close", "Close")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Sm)
+                        .selector("dialog.checkpoints.close".to_string())
+                        .on_click(cx.listener(|view, _ev, window, cx| {
+                            view.cancel_dialog(window, cx);
+                        }))
+                        .render(p, false, false),
+                );
+                (
+                    "checkpoints",
+                    "Checkpoints".to_string(),
+                    Some(
+                        "Worktree checkpoints from the rebuildup.checkpoints plugin — synthetic commits under hidden git refs captured via plugin_call; restore previews changes first and always keeps a pre-restore checkpoint."
+                            .to_string(),
+                    ),
+                    body,
+                    footer.into_any_element(),
+                    760.0,
+                )
+            }
+        }
+    }
+}
+
+/// `repo_root` of a save-report row regardless of outcome.
+fn item_repo_root(item: &checkpoints::CheckpointSaveRepoResult) -> &str {
+    match item {
+        checkpoints::CheckpointSaveRepoResult::Ok(ok) => &ok.repo_root,
+        checkpoints::CheckpointSaveRepoResult::Fail(fail) => &fail.repo_root,
     }
 }
 

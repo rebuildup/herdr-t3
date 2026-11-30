@@ -25,6 +25,7 @@ use crate::automations::AutomationsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
 use crate::mcp::McpDialog;
+use crate::checkpoints::CheckpointsDialog;
 use crate::controls::{self, ControlsDialog};
 use crate::secrets::SecretsDialog;
 use crate::textgen::TextgenDialog;
@@ -982,6 +983,10 @@ pub enum DialogState {
     /// `ControlsSurface` as a modal (issue #716) — the
     /// status/capability truth lives in the view's `ControlsStore`.
     Controls(ControlsDialog),
+    /// `CheckpointsSurface` as a modal (issue #716) — the
+    /// `rebuildup.checkpoints` plugin surface; the capability probe
+    /// cache lives in the view's `CheckpointsStore`.
+    Checkpoints(CheckpointsDialog),
 }
 
 impl DialogState {
@@ -1006,6 +1011,7 @@ impl DialogState {
             DialogState::Automations(_) => "automations",
             DialogState::Secrets(_) => "secrets",
             DialogState::Controls(_) => "controls",
+            DialogState::Checkpoints(_) => "checkpoints",
         }
     }
 
@@ -1035,6 +1041,8 @@ impl DialogState {
                         None => false,
                     }
             }
+            // Any in-flight checkpoints mutation refuses close.
+            DialogState::Checkpoints(d) => d.busy(),
             _ => false,
         }
     }

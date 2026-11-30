@@ -4447,3 +4447,456 @@ fn controls_operation_error_stays_open_with_inline_error() {
         assert!(v.controls_form_errored());
     });
 }
+
+/* ---------------- checkpoints dialog (#716) ---------------- */
+
+fn checkpoints_request_ids(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.checkpoints")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .filter_map(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .collect()
+    })
+}
+
+fn checkpoints_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.checkpoints")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        f.get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+fn checkpoints_call_count(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> usize {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.checkpoints")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .count()
+    })
+}
+
+fn open_checkpoints(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_checkpoints_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+/// Capability doc advertising every command + mutation — the
+/// surface renders all sections and every action button.
+fn checkpoints_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.checkpoints/v1",
+        "commands": [
+            "capability", "list", "show", "create", "save", "delete",
+            "restore", "restore-group", "gc", "prune", "plan", "diff"
+        ],
+        "mutation_commands": [
+            "create", "save", "delete", "restore", "restore-group", "gc", "prune"
+        ],
+        "read_only": false
+    })
+}
+
+fn checkpoints_entry_doc() -> serde_json::Value {
+    json!({
+        "id": "cp-001",
+        "repo_root": "/repo/app",
+        "repo_key": "app",
+        "ref": "refs/herdr/checkpoints/cp-001",
+        "commit": "abc123def456",
+        "head_sha": "def456abc123",
+        "branch": "main",
+        "created_at": "2026-03-01T09:00:00.000Z",
+        "label": "before refactor",
+        "kind": "manual",
+        "group_id": "grp-1",
+        "files_summary": " M src/a.ts\n?? src/b.ts",
+        "files_summary_truncated": false,
+        "submodules": []
+    })
+}
+
+fn checkpoints_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.checkpoints/v1",
+        "command": "list",
+        "repo_root": null,
+        "group": null,
+        "count": 1,
+        "total": 1,
+        "truncated": false,
+        "checkpoints": [checkpoints_entry_doc()],
+        "generated_at": "2026-03-01T10:00:00.000Z"
+    })
+}
+
+fn checkpoints_show_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.checkpoints/v1",
+        "command": "show",
+        "checkpoint": checkpoints_entry_doc(),
+        "repo_root": "/repo/app",
+        "ref": {
+            "name": "refs/herdr/checkpoints/cp-001",
+            "exists": true,
+            "oid": "abc123def456"
+        },
+        "summary": {
+            "output": "commit abc123def456\n 2 files changed",
+            "truncated": false,
+            "bytes": 40
+        },
+        "generated_at": "2026-03-01T10:00:00.000Z"
+    })
+}
+
+fn checkpoints_plan_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.checkpoints/v1",
+        "command": "plan",
+        "checkpoint": checkpoints_entry_doc(),
+        "repo_root": "/repo/app",
+        "commit": "abc123def456",
+        "ref": {
+            "name": "refs/herdr/checkpoints/cp-001",
+            "exists": true,
+            "oid": "abc123def456"
+        },
+        "plan": {
+            "files_to_change": 2,
+            "untracked_to_delete": 1,
+            "already_matches": false
+        },
+        "warnings": [],
+        "generated_at": "2026-03-01T10:00:00.000Z"
+    })
+}
+
+fn checkpoints_gc_result(dry_run: bool) -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.checkpoints/v1",
+        "command": "gc",
+        "ok": true,
+        "dry_run": dry_run,
+        "policy": {
+            "max_count": 50,
+            "max_age_days": 30,
+            "pre_restore_protect_days": 7
+        },
+        "repos": [{
+            "repo_root": "/repo/app",
+            "evaluated": 3,
+            "kept": 2,
+            "would_delete": if dry_run { json!(["cp-old"]) } else { json!([]) },
+            "deleted": if dry_run { json!([]) } else { json!(["cp-old"]) },
+            "protected": [],
+            "errors": []
+        }],
+        "unreachable": [],
+        "totals": {
+            "evaluated": 3,
+            "deleted": if dry_run { json!(null) } else { json!(1) },
+            "would_delete": if dry_run { json!(1) } else { json!(null) },
+            "protected": 0,
+            "kept": 2,
+            "errors": 0
+        },
+        "generated_at": "2026-03-01T10:00:00.000Z"
+    })
+}
+
+/// Drive the open dialog through probe → capability → list and
+/// return once the entry row is on screen.
+fn checkpoints_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_checkpoints(view, vcx);
+
+    // The mount probe is the first `capability` frame.
+    let probe_id = checkpoints_request_ids(view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+    inject_dialog(view, vcx, &probe_id, checkpoints_capability_result());
+    redraw(vcx);
+
+    let list_id = checkpoints_request_ids(view, vcx, "list")
+        .into_iter()
+        .next()
+        .expect("list frame issued after capability resolves");
+    inject_dialog(view, vcx, &list_id, checkpoints_list_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.checkpoints.entry.0")).is_some(),
+        "entry row missing after ready"
+    );
+}
+
+#[test]
+fn checkpoints_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("checkpoints");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("checkpoints"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.checkpoints.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn checkpoints_unavailable_plugin_shows_note_without_list() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_checkpoints(&view, vcx);
+
+    let probe_id = checkpoints_request_ids(&view, vcx, "capability")
+        .into_iter()
+        .next()
+        .expect("probe capability frame issued at open");
+    inject_dialog_err(&view, vcx, &probe_id, "plugin_not_installed", "not installed");
+    redraw(vcx);
+
+    // The failed probe caches `Some(None)` — no list ever issues and
+    // no second probe fires.
+    assert_eq!(checkpoints_call_count(&view, vcx, "list"), 0);
+    assert_eq!(checkpoints_call_count(&view, vcx, "capability"), 1);
+    assert!(vcx.debug_bounds(sel("dialog.checkpoints.scroll")).is_some());
+}
+
+#[test]
+fn checkpoints_select_entry_loads_show_and_detail_renders() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    checkpoints_ready(&view, vcx);
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 40);
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.entry.0");
+    redraw(vcx);
+
+    let show_id = checkpoints_request_ids(&view, vcx, "show")
+        .into_iter()
+        .next()
+        .expect("show frame issued for the selection");
+    inject_dialog(&view, vcx, &show_id, checkpoints_show_result());
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.checkpoints_detail_showing());
+        assert_eq!(v.checkpoints_selected_id(), Some("cp-001"));
+    });
+    assert!(vcx
+        .debug_bounds(sel("dialog.checkpoints.detail.stat"))
+        .is_some());
+}
+
+#[test]
+fn checkpoints_create_pane_target_submits() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    checkpoints_ready(&view, vcx);
+
+    // Default create mode is `pane`; the fixture's focused pane
+    // (w1:p1) makes the target valid without typing.
+    click_selector(vcx, "dialog.checkpoints.create.submit");
+    redraw(vcx);
+
+    let args = checkpoints_request_args(&view, vcx, "create");
+    assert_eq!(args, vec!["w1:p1".to_string()]);
+}
+
+#[test]
+fn checkpoints_delete_confirm_flow() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    checkpoints_ready(&view, vcx);
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 40);
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.entry.0");
+    redraw(vcx);
+    let show_id = checkpoints_request_ids(&view, vcx, "show")
+        .into_iter()
+        .next()
+        .expect("show frame issued");
+    inject_dialog(&view, vcx, &show_id, checkpoints_show_result());
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 60);
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.detail.delete");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.checkpoints_overlay_kind(), Some("delete"));
+    });
+
+    click_selector(vcx, "dialog.checkpoints.delete.submit");
+    redraw(vcx);
+    let args = checkpoints_request_args(&view, vcx, "delete");
+    assert_eq!(args, vec!["cp-001".to_string()]);
+}
+
+#[test]
+fn checkpoints_restore_gated_on_plan_then_submits() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    checkpoints_ready(&view, vcx);
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 40);
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.entry.0");
+    redraw(vcx);
+    let show_id = checkpoints_request_ids(&view, vcx, "show")
+        .into_iter()
+        .next()
+        .expect("show frame issued");
+    inject_dialog(&view, vcx, &show_id, checkpoints_show_result());
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 60);
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.detail.restore");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.checkpoints_overlay_kind(), Some("restore"));
+    });
+    // Mount kicked the `plan` preview.
+    let plan_id = checkpoints_request_ids(&view, vcx, "plan")
+        .into_iter()
+        .next()
+        .expect("plan frame issued on restore open");
+    assert_eq!(
+        checkpoints_request_args(&view, vcx, "plan"),
+        vec!["cp-001".to_string()]
+    );
+
+    // Restore stays disabled while the preview is unresolved.
+    click_selector(vcx, "dialog.checkpoints.restore.submit");
+    redraw(vcx);
+    assert_eq!(checkpoints_call_count(&view, vcx, "restore"), 0);
+
+    inject_dialog(&view, vcx, &plan_id, checkpoints_plan_result());
+    redraw(vcx);
+    click_selector(vcx, "dialog.checkpoints.restore.submit");
+    redraw(vcx);
+    let args = checkpoints_request_args(&view, vcx, "restore");
+    assert_eq!(args, vec!["cp-001".to_string()]);
+}
+
+#[test]
+fn checkpoints_diff_compare_issues_sides() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    checkpoints_ready(&view, vcx);
+
+    // Selecting an entry makes it diff side A vs HEAD.
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 40);
+    redraw(vcx);
+    click_selector(vcx, "dialog.checkpoints.entry.0");
+    redraw(vcx);
+    let show_id = checkpoints_request_ids(&view, vcx, "show")
+        .into_iter()
+        .next()
+        .expect("show frame issued");
+    inject_dialog(&view, vcx, &show_id, checkpoints_show_result());
+    redraw(vcx);
+    scroll_selector(vcx, "dialog.checkpoints.scroll", 120);
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.diff.compare");
+    redraw(vcx);
+    let args = checkpoints_request_args(&view, vcx, "diff");
+    assert_eq!(args, vec!["cp-001".to_string(), "HEAD".to_string()]);
+}
+
+#[test]
+fn checkpoints_maintenance_gc_requires_preview() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    checkpoints_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.checkpoints.maintenance.open");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.checkpoints_overlay_kind(), Some("maintenance"));
+    });
+
+    // Execute is gated: no `gc` frame until a dry-run preview lands.
+    click_selector(vcx, "dialog.checkpoints.gc.run");
+    redraw(vcx);
+    assert_eq!(checkpoints_call_count(&view, vcx, "gc"), 0);
+
+    click_selector(vcx, "dialog.checkpoints.gc.preview");
+    redraw(vcx);
+    let preview_args = checkpoints_request_args(&view, vcx, "gc");
+    assert!(preview_args.contains(&"--dry-run".to_string()));
+
+    let gc_id = checkpoints_request_ids(&view, vcx, "gc")
+        .into_iter()
+        .next()
+        .expect("gc preview frame issued");
+    inject_dialog(&view, vcx, &gc_id, checkpoints_gc_result(true));
+    redraw(vcx);
+
+    click_selector(vcx, "dialog.checkpoints.gc.run");
+    redraw(vcx);
+    let run_args = checkpoints_request_args(&view, vcx, "gc");
+    assert!(!run_args.contains(&"--dry-run".to_string()));
+}
