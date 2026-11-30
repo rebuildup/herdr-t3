@@ -57,7 +57,7 @@ use ui_kit::{
     primitives::{
         Alert, AlertVariant, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant,
         DialogFrame, Empty, EmptySize, Input, Kbd, MenuItem, MenuSurface, MiddleTruncate,
-        Separator,
+        Separator, Switch,
     },
     surface::{SurfaceEmpty, SurfaceLoadingRows},
     tokens::{self, Palette},
@@ -27531,55 +27531,25 @@ impl AppView {
         checked: bool,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
     ) -> Stateful<Div> {
-        div()
-            .id(SharedString::from(id.to_string()))
+        Switch::new(SharedString::from(id.to_string()), checked)
+            .on_click(on_click)
+            .render(p)
             .debug_selector({
                 let i = id.to_string();
                 move || format!("settings.toggle.{i}")
             })
-            .w(px(36.0))
-            .h(px(20.0))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .px(px(2.0))
-            .cursor_pointer()
-            .bg(if checked { p.primary } else { p.input })
-            .when(checked, |el| el.justify_end())
-            .child(
-                div()
-                    .w(px(16.0))
-                    .h(px(16.0))
-                    .rounded_full()
-                    .bg(if checked { p.primary_foreground } else { p.muted_foreground }),
-            )
-            .on_click(move |ev, window, cx| on_click(ev, window, cx))
     }
 
     /// Dimmed, non-interactive switch — rows whose backing service is
     /// not in the GPUI host (launch-at-login, Ghostty theme sync).
     fn settings_disabled_toggle(&self, p: &Palette, id: &str) -> Stateful<Div> {
-        div()
-            .id(SharedString::from(id.to_string()))
+        Switch::new(SharedString::from(id.to_string()), false)
+            .disabled(true)
+            .render(p)
             .debug_selector({
                 let i = id.to_string();
                 move || format!("settings.toggle.{i}")
             })
-            .w(px(36.0))
-            .h(px(20.0))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .px(px(2.0))
-            .bg(p.input)
-            .opacity(0.5)
-            .child(
-                div()
-                    .w(px(16.0))
-                    .h(px(16.0))
-                    .rounded_full()
-                    .bg(p.muted_foreground),
-            )
     }
 
     /// −/value/+ stepper for numeric settings rows.
