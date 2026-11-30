@@ -497,6 +497,8 @@ benches — no parallel harness.
 | `terminal.link.open` / `terminal.link.close` | counter | client-protocol attach/detach lifecycle |
 | `bridge.terminal.attach` / `bridge.terminal.detach` | counter | bridge attach attempts / slot teardowns (clean unsubscribe and failure paths) |
 | `bridge.terminal.op{op=input|resize|mouse|scroll}` | counter | client ops that reached a live or attaching slot — compare against `client.frame{type=…}` issued counts to spot drops/amplification |
+| `bridge.terminal.queue.ops` / `bridge.terminal.queue.bytes` | gauge | ops/bytes currently held in attach-resolve queues across all sessions (#425, #499 follow-up) — a stalled attach shows as a rising gauge long before the per-slot cap drops it; drains to baseline on flush/detach |
+| `bridge.terminal.queue_overrun` | counter | attach queues that hit the #499 cap and failed safe (`attach_overrun`) |
 
 **Bench legs.**
 
