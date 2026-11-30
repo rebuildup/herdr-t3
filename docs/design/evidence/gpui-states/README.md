@@ -16,47 +16,57 @@ through arbitrary states via the `HOXAY_UI_RPC` JSON-lines transport
   same handlers user input reaches (`select_workspace`,
   `toggle_palette`, `open_settings_section`, `bridge_rpc` pane ops,
   `set_appearance` + `persist_save`, `open_*_context_menu`,
-  `right_panel.open_surface`/`set_open`).
+  `right_panel.open_surface`/`set_open`, `NoticeStore::push`/dismiss,
+  `Window::resize`).
 - Context menus have no pointer in the transport, so
   `contextmenu.open {kind}` picks the real open handler and anchors
   the popover at a fixed point inside that surface's region — menu
   contents are identical to a right-click; only the position is
   approximated.
 - Each state: act/observe steps → settle → `screencapture` of the
-  1440x900 window at 40,40 → `NN-name.png` + `manifest.json` (every
-  RPC reply recorded; gitignored PNGs, committed manifest).
+  window → `NN-name.png` + `manifest.json` (every RPC reply recorded;
+  gitignored PNGs, committed manifest).
 
-## Coverage (23 captured states)
+## Coverage (27 captured states, zero skips)
 
 shell-default, workspace select (b→a), sidebar collapse/restore,
 command palette open/close, goto picker open/close, settings
 general/appearance open + close, pane split-right, pane zoom
 on/off, theme light/dark/system, context menus
-(workspace/pane/closed), right panel plugins open/closed.
+(workspace/pane/closed), right panel plugins open/closed, notice
+toast push/clear, narrow viewport (680x800 — GPUI's 640px
+`window_min_size` floors below Electron's 480 leg, still under the
+768/980 breakpoints), window restore.
 
 Identical-md5 groups are the honest return-to-baseline states:
 
 - `03==05==07==09==12` — workspace/sidebar/palette/goto/settings
-  close all resolve to the same dark shell frame.
+  close all resolve to the same dark workspace-a frame.
 - `13==15==17==18==21` — split-right is the post-split baseline;
   unzoom, dark theme, system theme (resolves dark here) and
   context-menu close all land on it.
+- `25==27` — notices cleared and window restored share the
+  post-panel baseline.
 
-`23-right-panel-closed` differs from `21` only in terminal
-selection-wash pixels (`terminal_selection_background`): a stored
-per-pane selection repaints at a different anchor after the panel
-focus round-trip. The panel column itself is fully closed (no
-layout-region diff) and `state.panel_open` observed `false` —
-recorded as a transient paint artifact, not a panel-state defect.
+Recorded pixel deltas (all verified, none are state defects):
 
-## Recorded skips (transport gaps — never faked)
-
-- `notices-toast` — no notice-injection verb yet
-- `narrow-viewport` — no window-resize verb yet
+- `23-right-panel-closed` vs `21` — terminal selection-wash pixels
+  (`terminal_selection_background`) repaint at a different anchor
+  after the panel focus round-trip; the panel column itself is fully
+  closed and `state.panel_open` observed `false`.
+- `25`/`27` vs `21` — ~800 px confined to the tabstrip region
+  (x600–800, y0–100): live agent-status/tab-label text updated by a
+  bridge poll during the run. Real data flow, not a layout change.
+- `01`/`02` vs the `03` group — startup/first-select frames settle
+  at slightly different paint phases (attach cursor, scroll
+  position); subsequent selects are pixel-stable.
 
 ## Pairing
 
 Electron legs for the same states come from
 `scripts/capture-evidence.ts` (headless Chrome CDP); diff/visual
 review per `docs/design/verification.md` Pass A/B is the #809
-triage step that consumes these PNGs.
+triage step that consumes these PNGs. Known leg differences:
+Electron narrow is 480x800 mobile-sheet; GPUI floors at 640px
+min-size so the narrow leg is 680x800 (same sub-768/980 layout
+modes, no mobile sheet chrome — GPUI has no sheet-sidebar port).

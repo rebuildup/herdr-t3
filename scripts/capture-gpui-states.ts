@@ -203,6 +203,10 @@ interface StateDef {
   name: string;
   file: string;
   steps: Step[];
+  /** `screencapture -R` rect; defaults to the 1440x900 window at 40,40. */
+  region?: string;
+  /** Per-state settle override (default GPUI_SETTLE_MS/1200). */
+  settle_ms?: number;
   /** When set, the state is recorded skipped — transport gap. */
   skip?: string;
 }
@@ -227,9 +231,10 @@ async function runState(ctx: Ctx, state: StateDef) {
     ctx.log.push({ state: state.name, act: step.act, reply: r });
     if (!r.ok) throw new Error(`${state.name}: act ${step.act} failed: ${r.error}`);
   }
-  spawnSync(["sleep", String(SETTLE_MS / 1000)]);
+  spawnSync(["sleep", String((state.settle_ms ?? SETTLE_MS) / 1000)]);
   const shot = join(OUT, `${state.file}.png`);
-  const r = spawnSync(["screencapture", "-o", "-x", "-R40,40,1440,900", shot]);
+  const region = state.region ?? "40,40,1440,900";
+  const r = spawnSync(["screencapture", "-o", "-x", `-R${region}`, shot]);
   if (r.exitCode !== 0) throw new Error(`screencapture failed for ${state.name}`);
   console.log(`captured ${shot}`);
 }
@@ -362,22 +367,52 @@ function states(ws: string[]): StateDef[] {
       file: "23-right-panel-closed",
       steps: [{ act: "panel.close" }, { observe: "state.panel_open" }],
     },
-    /* Transport gaps — recorded, never faked:
-       - notices/toasts: needs a notice-injection verb
-       - narrow viewport (<980px sheet, <768px shelves): needs a
-         window-resize verb
-    */
     {
       name: "notices-toast",
       file: "24-notices-toast",
-      skip: "no notice-injection verb in HOXAY_UI_RPC yet",
-      steps: [],
+      // Extra settle: the toast mounts on the next frame after the
+      // act; one observed run captured before the frame presented.
+      settle_ms: 2500,
+      steps: [
+        {
+          act: "notice.push",
+          params: {
+            kind: "attention",
+            status: "blocked",
+            agent: "claude",
+            title: "Agent needs input",
+            body: "hoxay · workspace-a",
+            context: "workspace-a · local",
+            action_label: "Open",
+          },
+        },
+        { observe: "state.notices" },
+      ],
     },
     {
+      name: "notices-cleared",
+      file: "25-notices-cleared",
+      steps: [{ act: "notice.clear" }, { observe: "state.notices" }],
+    },
+    {
+      // Electron leg uses 480x800; GPUI's window_min_size floors at
+      // 640x480, so 680x800 is the narrowest honest capture — still
+      // under the 768/980 breakpoints (inline shelves + panel sheet).
       name: "narrow-viewport",
-      file: "25-narrow-viewport",
-      skip: "no window-resize verb in HOXAY_UI_RPC yet",
-      steps: [],
+      file: "26-narrow-viewport",
+      region: "40,40,680,800",
+      steps: [
+        { act: "window.resize", params: { width: 680, height: 800 } },
+        { observe: "state.viewport" },
+      ],
+    },
+    {
+      name: "window-restored",
+      file: "27-window-restored",
+      steps: [
+        { act: "window.resize", params: { width: 1440, height: 900 } },
+        { observe: "state.viewport" },
+      ],
     },
   ];
 }

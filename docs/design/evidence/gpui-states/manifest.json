@@ -1,15 +1,15 @@
 {
- "generated_at": "2026-11-30T17:12:11.648Z",
+ "generated_at": "2026-11-30T17:38:43.837Z",
  "session": "ht3gpui",
  "socket": "/Users/rebui/.config/herdr/sessions/ht3gpui/herdr.sock",
  "fixture": {
   "workspaces": [
-   "wJ",
-   "wK"
+   "wW",
+   "wX"
   ],
   "panes": [
-   "wJ:p1",
-   "wK:p1"
+   "wW:p1",
+   "wX:p1"
   ]
  },
  "settle_ms": 1200,
@@ -30,7 +30,7 @@
     "id": 2,
     "ok": true,
     "value": {
-     "selected": "wK"
+     "selected": "wX"
     }
    }
   },
@@ -40,7 +40,7 @@
    "reply": {
     "id": 3,
     "ok": true,
-    "value": "wK"
+    "value": "wX"
    }
   },
   {
@@ -50,7 +50,7 @@
     "id": 4,
     "ok": true,
     "value": {
-     "selected": "wJ"
+     "selected": "wW"
     }
    }
   },
@@ -60,7 +60,7 @@
    "reply": {
     "id": 5,
     "ok": true,
-    "value": "wJ"
+    "value": "wW"
    }
   },
   {
@@ -261,7 +261,7 @@
     "id": 25,
     "ok": true,
     "value": {
-     "zoom": "wJ:p2"
+     "zoom": "wW:p2"
     }
    }
   },
@@ -281,7 +281,7 @@
     "id": 27,
     "ok": true,
     "value": {
-     "zoom": "wJ:p2"
+     "zoom": "wW:p2"
     }
    }
   },
@@ -467,11 +467,95 @@
   },
   {
    "state": "notices-toast",
-   "skipped": "no notice-injection verb in HOXAY_UI_RPC yet"
+   "act": "notice.push",
+   "reply": {
+    "id": 46,
+    "ok": true,
+    "value": {
+     "notice": 1
+    }
+   }
+  },
+  {
+   "state": "notices-toast",
+   "observe": "state.notices",
+   "reply": {
+    "id": 47,
+    "ok": true,
+    "value": 1
+   }
+  },
+  {
+   "state": "notices-cleared",
+   "act": "notice.clear",
+   "reply": {
+    "id": 48,
+    "ok": true,
+    "value": {
+     "notices": 0
+    }
+   }
+  },
+  {
+   "state": "notices-cleared",
+   "observe": "state.notices",
+   "reply": {
+    "id": 49,
+    "ok": true,
+    "value": 0
+   }
   },
   {
    "state": "narrow-viewport",
-   "skipped": "no window-resize verb in HOXAY_UI_RPC yet"
+   "act": "window.resize",
+   "reply": {
+    "id": 50,
+    "ok": true,
+    "value": {
+     "size": [
+      680,
+      800
+     ]
+    }
+   }
+  },
+  {
+   "state": "narrow-viewport",
+   "observe": "state.viewport",
+   "reply": {
+    "id": 51,
+    "ok": true,
+    "value": {
+     "width": 680,
+     "height": 800
+    }
+   }
+  },
+  {
+   "state": "window-restored",
+   "act": "window.resize",
+   "reply": {
+    "id": 52,
+    "ok": true,
+    "value": {
+     "size": [
+      1440,
+      900
+     ]
+    }
+   }
+  },
+  {
+   "state": "window-restored",
+   "observe": "state.viewport",
+   "reply": {
+    "id": 53,
+    "ok": true,
+    "value": {
+     "width": 1440,
+     "height": 900
+    }
+   }
   }
  ]
 }

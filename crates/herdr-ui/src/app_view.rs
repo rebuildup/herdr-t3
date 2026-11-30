@@ -1568,7 +1568,7 @@ impl AppView {
         match req.get("cmd").and_then(Value::as_str).unwrap_or("") {
             "observe" => {
                 let assert = req.get("assert").and_then(Value::as_str).unwrap_or("");
-                self.ui_rpc_observe(assert)
+                self.ui_rpc_observe(window, assert)
             }
             "act" => {
                 let action = req.get("action").and_then(Value::as_str).unwrap_or("");
@@ -1579,7 +1579,7 @@ impl AppView {
         }
     }
 
-    fn ui_rpc_observe(&self, assert: &str) -> Result<Value, String> {
+    fn ui_rpc_observe(&self, window: &Window, assert: &str) -> Result<Value, String> {
         let model = &self.model;
         Ok(match assert {
             "state.selected_workspace" => serde_json::json!(model.selected_workspace),
@@ -1605,6 +1605,14 @@ impl AppView {
                 .right_panel_scope()
                 .map(|s| self.right_panel.state(&s).is_open)
                 .unwrap_or(false)),
+            "state.notices" => serde_json::json!(self.notice_store.notices().len()),
+            "state.viewport" => {
+                let vp = window.viewport_size();
+                serde_json::json!({
+                    "width": f32::from(vp.width),
+                    "height": f32::from(vp.height),
+                })
+            }
             "state.workspace_ids" => serde_json::json!(model
                 .sidebar
                 .iter()
@@ -1837,6 +1845,80 @@ impl AppView {
                 self.persist_save();
                 cx.notify();
                 Ok(serde_json::json!({ "panel_open": false }))
+            }
+            // Notice injection (#809 captures): pushes a real
+            // `NoticeDraft` through `NoticeStore::push` — the same
+            // path attention/conversation notices take — so the
+            // toast chrome, agent glyph and auto-dismiss budget are
+            // all genuine. `notice.clear` dismisses every stored
+            // notice for the return-to-baseline shot.
+            "notice.push" => {
+                let kind = match param_str("kind").as_deref() {
+                    Some("info") => crate::notices::NoticeKind::Info,
+                    Some("error") => crate::notices::NoticeKind::Error,
+                    _ => crate::notices::NoticeKind::Attention,
+                };
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| "local".to_string());
+                let workspace_id = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.workspace_id.clone());
+                let draft = crate::notices::NoticeDraft {
+                    kind,
+                    status: param_str("status")
+                        .or_else(|| Some("blocked".to_string())),
+                    agent: param_str("agent"),
+                    title: param_str("title")
+                        .unwrap_or_else(|| "Agent needs input".to_string()),
+                    body: param_str("body"),
+                    context: param_str("context"),
+                    action: param_str("action_label").map(|label| {
+                        crate::notices::NoticeAction {
+                            label,
+                            machine: machine.clone(),
+                            workspace_id: workspace_id.clone(),
+                            pane_id: None,
+                        }
+                    }),
+                };
+                let id = self.notice_store.push(draft);
+                cx.notify();
+                Ok(serde_json::json!({ "notice": id }))
+            }
+            "notice.clear" => {
+                let ids: Vec<u64> = self
+                    .notice_store
+                    .notices()
+                    .iter()
+                    .map(|n| n.id)
+                    .collect();
+                for id in ids {
+                    self.notice_store.dismiss(id);
+                }
+                cx.notify();
+                Ok(serde_json::json!({ "notices": 0 }))
+            }
+            // Window resize (#809 narrow-viewport capture): the
+            // platform clamps to `window_min_size` (640x480), which
+            // still lands under the 768/980 breakpoints.
+            "window.resize" => {
+                let w = params
+                    .get("width")
+                    .and_then(Value::as_f64)
+                    .ok_or("missing params.width")?;
+                let h = params
+                    .get("height")
+                    .and_then(Value::as_f64)
+                    .ok_or("missing params.height")?;
+                window.resize(gpui::size(px(w as f32), px(h as f32)));
+                cx.notify();
+                Ok(serde_json::json!({ "size": [w, h] }))
             }
             other => Err(format!("unknown action {other}")),
         }
