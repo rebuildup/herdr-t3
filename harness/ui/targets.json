@@ -93,6 +93,10 @@
     "contextmenu.item": {
       "kind": "item",
       "evidence": ["src/components/ui/context-menu.tsx role=menuitem", "crates/ui-test-host/src/main.rs"]
+    },
+    "dialog.input": {
+      "kind": "field",
+      "evidence": ["src/components/RenameDialog.tsx", "uiObserve dialog_input"]
     }
   }
 }

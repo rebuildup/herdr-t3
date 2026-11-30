@@ -37,6 +37,9 @@ export interface UiState {
    *  shared dialog primitive's data-slot markers. */
   dialog_open: boolean;
   dialog_title: string | null;
+  /** Value of the dialog's text input (RenameDialog's controlled
+   *  field); null when no dialog input is rendered. */
+  dialog_input: string | null;
 }
 
 type ScrollProbe = () => number | null;
@@ -157,6 +160,8 @@ export async function observeUi(): Promise<UiState> {
   const dialogEl = document.querySelector('[data-slot="dialog-popup"]');
   const dialogTitleEl = dialogEl?.querySelector('[data-slot="dialog-title"]');
   const dialogTitle = dialogTitleEl?.textContent?.replace(/\s+/g, " ").trim() || null;
+  const dialogInputEl = dialogEl?.querySelector<HTMLInputElement>("input");
+  const dialogInput = dialogInputEl ? dialogInputEl.value : null;
   return {
     route:
       route.name === "workspace"
@@ -179,6 +184,7 @@ export async function observeUi(): Promise<UiState> {
     context_menu_items: contextMenuItems,
     dialog_open: dialogEl !== null,
     dialog_title: dialogTitle,
+    dialog_input: dialogInput,
   };
 }
 

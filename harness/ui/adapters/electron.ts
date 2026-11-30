@@ -483,7 +483,7 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: false, error: `activate not supported for target ${target}` };
           }
           case "type": {
-            if (target === "goto.input") {
+            if (target === "goto.input" || target === "dialog.input") {
               const text = String(params["text"] ?? "");
               await send("Input.insertText", { text });
               await sleep(150);
@@ -685,6 +685,8 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: true, value: state["dialog_open"] ?? null };
           case "dialog.title":
             return { ok: true, value: state["dialog_title"] ?? null };
+          case "dialog.input":
+            return { ok: true, value: state["dialog_input"] ?? null };
           case "terminal.cursor_visible":
           case "element.visible":
           case "element.enabled":
