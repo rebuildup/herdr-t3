@@ -579,6 +579,84 @@ impl MenuSurface {
     }
 }
 
+/* --------------------------------- Switch -------------------------------- */
+
+/// Toggle switch (`switch.tsx` semantics, issue #804): rounded track
+/// with a sliding thumb — primary track + light thumb when checked,
+/// input track + muted thumb otherwise. `disabled` dims the control
+/// and drops pointer/click handling. The TS `size="sm"`/`mixed` variants
+/// have no GPUI consumer yet and are intentionally not ported.
+pub struct Switch {
+    pub id: ElementId,
+    pub checked: bool,
+    pub disabled: bool,
+    pub on_click: Option<ClickHandler>,
+}
+
+impl Switch {
+    pub fn new(id: impl Into<ElementId>, checked: bool) -> Self {
+        Self {
+            id: id.into(),
+            checked,
+            disabled: false,
+            on_click: None,
+        }
+    }
+
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.disabled = d;
+        self
+    }
+
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static) -> Self {
+        self.on_click = Some(Arc::new(f));
+        self
+    }
+
+    /// Track 36×20 / thumb 16 — the metrics the settings rows already
+    /// shipped (TS default is thumb-20 → 38×22; recorded drift, not yet
+    /// re-verified against visual evidence).
+    pub fn render(&self, theme: &Palette) -> Stateful<Div> {
+        let mut el = div()
+            .id(self.id.clone())
+            .w(px(36.0))
+            .h(px(20.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .px(px(2.0))
+            .bg(if self.checked {
+                theme.primary
+            } else {
+                theme.input
+            })
+            .when(self.checked, |el| el.justify_end())
+            .when(!self.disabled, |el| el.cursor_pointer())
+            .when(self.disabled, |el| el.opacity(0.5))
+            .child(
+                div()
+                    .w(px(16.0))
+                    .h(px(16.0))
+                    .rounded_full()
+                    .bg(if self.checked {
+                        theme.primary_foreground
+                    } else {
+                        theme.muted_foreground
+                    }),
+            );
+        if let Some(cb) = &self.on_click {
+            let cb = cb.clone();
+            let disabled = self.disabled;
+            el = el.on_click(move |ev, window, cx| {
+                if !disabled {
+                    cb(ev, window, cx);
+                }
+            });
+        }
+        el
+    }
+}
+
 /* --------------------------------- Input -------------------------------- */
 
 /// Single-line text field (`input.tsx` semantics): bordered control,
