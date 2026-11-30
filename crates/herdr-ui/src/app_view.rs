@@ -4731,10 +4731,111 @@ impl AppView {
                     serde_json::json!({ "pane_id": pane_id }),
                 );
             }
+            ContextMenuAction::RenamePane {
+                machine,
+                pane_id,
+                label,
+            } => self.open_rename(
+                RenameKind::Pane,
+                pane_id,
+                label,
+                machine,
+                window,
+                cx,
+            ),
+            ContextMenuAction::PaneMessage { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    self.open_pane_message(&pane, window);
+                }
+            }
+            ContextMenuAction::PaneDetails { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    self.open_pane_details(&pane, window);
+                }
+            }
+            ContextMenuAction::OpenPanel { surface } => {
+                self.open_panel_surface(surface, window)
+            }
         }
         self.rebuild_model();
         self.refocus_top(window);
         cx.notify();
+    }
+
+    /// ⋯ menu surface rows — `openPanelSurface` in WorkspaceHeader.tsx.
+    /// Each kind resolves to the same dialog the palette `Open*`
+    /// command opens; `Git` is pane-scoped upstream (`git:<pane_id>`)
+    /// and stays pane-scoped here via `open_git_dialog`.
+    fn open_panel_surface(
+        &mut self,
+        surface: context_menu::PanelSurface,
+        window: &mut Window,
+    ) {
+        let machine = self
+            .model
+            .content
+            .as_ref()
+            .map(|c| c.machine.clone())
+            .unwrap_or_else(|| self.model.selected_machine.clone());
+        match surface {
+            context_menu::PanelSurface::Git { pane_id } => {
+                let pane = pane_id.and_then(|pid| {
+                    self.model
+                        .content
+                        .as_ref()
+                        .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pid))
+                        .cloned()
+                });
+                if let Some(pane) = pane {
+                    self.open_git_dialog(&pane, window);
+                }
+            }
+            context_menu::PanelSurface::Scripts => {
+                self.open_project_scripts_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Worktrees => self.open_worktrees_dialog(window),
+            context_menu::PanelSurface::Projects => {
+                self.open_projects_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Checkpoints { .. } => {
+                self.open_checkpoints_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Automations => {
+                self.open_automations_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Conversations => {
+                self.open_conversations_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Usage => self.open_usage_dialog(&machine, window),
+            context_menu::PanelSurface::Artifacts => {
+                self.open_artifacts_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Handoffs => {
+                self.open_handoffs_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Controls => {
+                self.open_controls_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Textgen => {
+                self.open_textgen_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Secrets => {
+                self.open_secrets_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Mcp => self.open_mcp_dialog(&machine, window),
+        }
     }
 
     /// Global chords — the `window` keydown listeners of App.tsx
