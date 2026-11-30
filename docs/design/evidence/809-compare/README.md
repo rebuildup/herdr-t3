@@ -4,6 +4,33 @@ Program #801. Second full-matrix run: both legs now capture the same
 isolated `ht3gpui` fixture (two workspaces `ui-a`/`ui-b`, scrollback
 panes) at 1440x900@2x, dark-pinned where applicable.
 
+> **r2/r3/r4 regeneration (three fixture/capture fixes).** Round 1:
+> the first Electron leg ran with the maintainer's real
+> `XDG_STATE_HOME`, so `endpoints.json` exposed three saved SSH
+> machines (Windows / Ubuntu WSL / Lab Windows) that the GPUI leg
+> (isolated `XDG_STATE_HOME=/tmp/hoxay-gpui-states-state`) never saw —
+> Pass-A round 1 flagged the asymmetric sidebar machine tree. Round 2
+> fixed that (`XDG_STATE_HOME` + fresh `HERDR_T3_CDP_PROFILE`) but
+> exposed a second asymmetry: the Electron leg does not reseed the
+> fixture, so it captured the `ht3gpui` session *after* the GPUI leg's
+> own state sequence had mutated it (extra split panes, changed
+> focus). Round 3 reseeds before each leg (`UI_RESEED=1` in
+> `capture-evidence.ts`, self-seed in `capture-gpui-states.ts`). Round
+> 4 fixed the capture method itself: `screencapture -R` grabs whatever
+> is on screen — an Adobe After Effects floating panel occluded the
+> canvas mid-run — so both GPUI legs now capture the window directly
+> (`screencapture -l<windowid>` via `scripts/gpui-window-id.swift`,
+> resolved by owner PID). All pairs + `manifest.json` regenerated.
+> Prior rounds preserved under `reviews-r1-contaminated/`
+> (machine-list asymmetry), `reviews-r2-session-drift/`
+> (post-mutation session state) and `reviews-r3-occluded/` (screen-
+> region occlusion); `reviews/` holds the clean r4 pass.
+>
+> **r4 metric note.** Changed-pixel fractions dropped from ~17–19%
+> to 0.5–5.5% once chrome aligned — the residual is now dominated by
+> the known GPUI terminal-canvas defect (#853: attach/data flow but
+> no glyphs paint) plus renderer-inherent text rasterization.
+
 - Electron leg: `scripts/capture-evidence.ts` (extended this leg) →
   `docs/design/evidence/809-electron/` — 20 PNGs, every state DOM-
   or session-asserted before capture.
@@ -26,7 +53,8 @@ panes) at 1440x900@2x, dark-pinned where applicable.
 
 All pairs verdict `review` — expected: two different renderers
 (Chromium vs GPUI/ghostty) never reach pixel equality; triage judges
-diff regions, not scalars. Range: mean 15.9–26.2, changed 5.2–18.7%.
+diff regions, not scalars. r4 range: mean 4.1–19.4, changed 0.6–5.5%
+(r3 contaminated range was mean 15.9–26.2, changed 5.2–18.7%).
 
 Region analysis (per-channel mean abs diff, sampled grid):
 
@@ -73,6 +101,20 @@ Region analysis (per-channel mean abs diff, sampled grid):
    CSS px) on BOTH legs — widths agree; the residual diff is glyph/
    icon metrics inside the rail, not geometry. Still worth a Pass-B
    look but downgraded from structural suspect to cosmetic.
+8. **[defect → #853] Terminal canvas blank.** Every r4 GPUI capture
+   shows a uniform `(17,17,17)` canvas — attach + `terminal_data`
+   frames flow (diag.jsonl) and panes hold scrollback, but no glyphs
+   paint. Electron shows live `seq` scrollback. Filed as #853; it
+   dominates the canvas-region diff in all 20 pairs and must be fixed
+   before canvas pixels are meaningful evidence.
+9. **[defect — chrome parity, ticket pending] Sidebar/topbar/footer
+   chrome deltas.** Confirmed in code + OCR: workspace-row meta format
+   (`1t · 1p` vs `1 tab(s) · 1 pane(s)`), missing branch/machineLabel
+   and `AgentIdentityIcon`, persistent × close (Electron: context-menu
+   only), breadcrumb separator `/` vs `›` + machine label case,
+   extra "Plugins" topbar toggle (no Electron counterpart), sidebar
+   footer status pill vs Electron's attention+settings utility row.
+   Candidate fix ticket under #801.
 
 ## Unpaired GPUI states (baselines by design)
 

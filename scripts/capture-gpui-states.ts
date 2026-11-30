@@ -126,6 +126,38 @@ function seedFixture() {
 
 /* --------------------------- RPC transport ---------------------------- */
 
+// Occlusion-proof capture (issue #809 r4): `screencapture -R` grabs
+// whatever is on screen — a floating dialog from any app (observed:
+// an Adobe After Effects panel) silently replaces canvas pixels.
+// `-l<windowid>` captures only the herdr-ui window's own surface, so
+// overlapping windows cannot contaminate evidence. The window id is
+// resolved once per run via scripts/gpui-window-id.swift and refetched
+// if a capture fails (window recreation edge cases).
+let windowId: string | null = null;
+let appPid: number | null = null;
+
+function resolveWindowId(): string {
+  const swift = join(ROOT, "scripts/gpui-window-id.swift");
+  const r = spawnSync(["swift", swift, String(appPid)]);
+  const id = new TextDecoder().decode(r.stdout).trim().split("\n")[0];
+  if (r.exitCode !== 0 || !/^\d+$/.test(id)) {
+    throw new Error(
+      `gpui-window-id failed: ${new TextDecoder().decode(r.stderr)}`,
+    );
+  }
+  return id;
+}
+
+function captureWindow(shot: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    windowId ??= resolveWindowId();
+    const r = spawnSync(["screencapture", "-o", "-x", `-l${windowId}`, shot]);
+    if (r.exitCode === 0) return;
+    windowId = null; // refetch once — the window may have been recreated
+  }
+  throw new Error(`screencapture -l failed for ${shot}`);
+}
+
 interface RpcReply {
   id: number;
   ok: boolean;
@@ -203,8 +235,6 @@ interface StateDef {
   name: string;
   file: string;
   steps: Step[];
-  /** `screencapture -R` rect; defaults to the 1440x900 window at 40,40. */
-  region?: string;
   /** Per-state settle override (default GPUI_SETTLE_MS/1200). */
   settle_ms?: number;
   /** When set, the state is recorded skipped — transport gap. */
@@ -233,9 +263,7 @@ async function runState(ctx: Ctx, state: StateDef) {
   }
   spawnSync(["sleep", String((state.settle_ms ?? SETTLE_MS) / 1000)]);
   const shot = join(OUT, `${state.file}.png`);
-  const region = state.region ?? "40,40,1440,900";
-  const r = spawnSync(["screencapture", "-o", "-x", `-R${region}`, shot]);
-  if (r.exitCode !== 0) throw new Error(`screencapture failed for ${state.name}`);
+  captureWindow(shot);
   console.log(`captured ${shot}`);
 }
 
@@ -400,7 +428,6 @@ function states(ws: string[]): StateDef[] {
       // under the 768/980 breakpoints (inline shelves + panel sheet).
       name: "narrow-viewport",
       file: "26-narrow-viewport",
-      region: "40,40,680,800",
       steps: [
         { act: "window.resize", params: { width: 680, height: 800 } },
         { observe: "state.viewport" },
@@ -443,6 +470,7 @@ const build = spawnSync(["cargo", "build", "-p", "herdr-ui", "--quiet"], { cwd: 
 if (build.exitCode !== 0) throw new Error("cargo build -p herdr-ui failed");
 
 const { proc, rpc } = startApp();
+appPid = proc.pid ?? null;
 const log: unknown[] = [];
 const ctx: Ctx = { rpc, ws: fixture.workspaces, log };
 

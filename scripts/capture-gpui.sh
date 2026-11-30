@@ -174,11 +174,16 @@ FRONTMOST="$(osascript -e 'tell application "System Events" to get name of first
 [[ "$FRONTMOST" == "herdr-ui" ]] || echo "capture-gpui: warning — frontmost is '$FRONTMOST', not herdr-ui" >&2
 
 mkdir -p "$OUT"
+# Occlusion-proof capture (issue #809 r4): `-R` grabs whatever is on
+# screen — a floating dialog from any app silently replaces canvas
+# pixels. `-l<windowid>` captures only the herdr-ui window surface.
+WIN_ID="$(swift "$REPO_ROOT/scripts/gpui-window-id.swift" "$APP_PID" | head -1)"
+[[ "$WIN_ID" =~ ^[0-9]+$ ]] || fail "could not resolve herdr-ui window id"
 shot() {
   local name="$1"
-  # -o: no shadow; -R: exact window rect in screen points. The window
-  # was placed at 40,40 sized 1440x900, so the region is deterministic.
-  screencapture -o -x -R40,40,1440,900 "$OUT/$name.png" || fail "screencapture failed for $name"
+  # -o: no shadow; -l: capture the window itself (any position/size,
+  # immune to overlapping windows from other apps).
+  screencapture -o -x -l"$WIN_ID" "$OUT/$name.png" || fail "screencapture failed for $name"
   echo "captured $OUT/$name.png"
 }
 shot "01-fixture-initial"

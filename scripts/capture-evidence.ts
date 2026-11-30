@@ -13,6 +13,7 @@
  * between this env and the server's env cannot silently capture the live
  * session.
  */
+import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertBridgeTargetIsolated } from "./verify-guard";
@@ -223,6 +224,49 @@ const assertDom = async (expr: string, label: string) => {
   }
 };
 
+// Optional fixture reseed (issue #809 r3): the GPUI leg reseeds the
+// fixture before every run; without the same reset here the Electron
+// leg captures whatever session state the previous leg left behind
+// (extra split panes, changed focus). UI_RESEED=1 performs the
+// identical seed as scripts/capture-gpui-states.ts — only for the
+// dedicated comparison fixture, never arbitrary sessions.
+const RESEED_SESSION = process.env.UI_RESEED === "1" ? "ht3gpui" : null;
+
+function herdrCli(args: string[]): any {
+  const r = spawnSync(["herdr", "--session", RESEED_SESSION!, ...args], {
+    encoding: "utf8",
+  });
+  if (r.status !== 0) {
+    throw new Error(`herdr ${args[0]} failed: ${r.stderr}`);
+  }
+  const out = r.stdout.toString().trim();
+  return out ? JSON.parse(out).result : {};
+}
+
+function reseedFixture() {
+  for (const ws of herdrCli(["workspace", "list"]).workspaces) {
+    herdrCli(["workspace", "close", ws.workspace_id]);
+  }
+  const a = herdrCli(["workspace", "create", "--label", "ui-a", "--no-focus"]);
+  const b = herdrCli(["workspace", "create", "--label", "ui-b", "--no-focus"]);
+  const paneA = a.root_pane.pane_id as string;
+  const paneB = b.root_pane.pane_id as string;
+  herdrCli(["pane", "run", paneA, "seq 1 400; cat"]);
+  herdrCli(["pane", "run", paneB, "seq 101 500; cat"]);
+  const deadline = Date.now() + 30_000;
+  for (const p of [paneA, paneB]) {
+    for (;;) {
+      const max = herdrCli(["pane", "get", p]).pane.scroll
+        .max_offset_from_bottom as number;
+      if (max > 300 || Date.now() > deadline) break;
+      spawnSync(["sleep", "0.5"]);
+    }
+  }
+  console.log(
+    `reseeded ${RESEED_SESSION}: ${a.workspace.workspace_id}, ${b.workspace.workspace_id}`,
+  );
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   try {
@@ -231,6 +275,7 @@ async function main() {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(2);
   }
+  if (RESEED_SESSION) reseedFixture();
   const chrome = await launchChrome();
   try {
     const targets = (await (
