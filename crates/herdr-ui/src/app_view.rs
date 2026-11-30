@@ -65,6 +65,7 @@ use ui_kit::{
 use crate::agent_identity;
 use crate::bridge_host::{BridgeHost, TerminalInbound, LOCAL_MACHINE};
 use crate::cards;
+use crate::context_card;
 use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
@@ -521,11 +522,8 @@ pub struct AppView {
     /// topbar info button, scoped to the selected workspace like the
     /// upstream `${machine}\n${workspace_id}` key, and reset on
     /// workspace switch. The card re-resolves against the live model
-    /// each render; content sections beyond the snapshot-backed pane
-    /// fields (git/scripts/checkpoints/automations/usage — the TS
-    /// `useContextCardData` plugin reads) have no GPUI host yet and
-    /// are omitted rather than fabricated.
-    context_card_open: bool,
+    /// each render; the plugin-backed sections fetch through the
+    /// `context_card` slice cache (issue #808).
     /// Per-machine folder collapse flags (issue #805 — the TS
     /// `collapsedMachines` `useState` port): session-scoped like the
     /// original, keyed by machine id.
@@ -537,6 +535,26 @@ pub struct AppView {
     /// observer, and `poll_bridge` has no `Window`).
     hovered_notice: Option<u64>,
     window_active_probe: Rc<Cell<bool>>,
+    /// `contextCardStore.ts` port (issue #808): per-scope open flags
+    /// keyed `"{machine}\n{workspace_id}"` — only `true` entries,
+    /// persisted verbatim like the TS `openByScope` map.
+    context_card_open: serde_json::Map<String, Value>,
+    /// `detailsCardItems.ts` overrides — only diffs from the defaults
+    /// are stored; persisted verbatim.
+    context_card_items: serde_json::Map<String, Value>,
+    /// `sliceCache.ts` + `useGitStatus` entries — the card's TTL
+    /// slice/git cache with in-flight dedupe.
+    context_card_store: context_card::ContextCardStore,
+    /// Transient card chrome: show-all toggles and the busy
+    /// script/automation ids (`busyScript`/`busyAutomation`).
+    context_card_show_agents: bool,
+    context_card_show_scripts: bool,
+    context_card_busy_script: Option<String>,
+    context_card_busy_automation: Option<String>,
+    /// The "Choose what to show" checklist's inline expansion — the
+    /// GPUI counterpart of the TS items `MenuPopup` (the card has no
+    /// floating-menu host, so the list expands inside the footer).
+    context_card_items_open: bool,
     /// Last window-activity verdict pushed to the session hub (issue
     /// #808 — the #600 operator gate). `true` at mount like the TS
     /// `useState(true)`; render diffs `window.is_window_active()`
@@ -1019,6 +1037,23 @@ enum DialogRequest {
         command: String,
         args: Vec<String>,
     },
+    /// Context card git status (`useGitStatus` entries) — `key` is
+    /// the `context_card::slice_cache_key` the result stores under.
+    ContextCardGit { key: String },
+    /// Context card plugin slice (`sliceCache.ts`) — `kind` picks the
+    /// document parser.
+    ContextCardSlice {
+        key: String,
+        kind: context_card::CardSliceKind,
+    },
+    /// `scripts run` issued from the card — the dialog's
+    /// `ProjectScriptsRun` handler is dialog-scoped, so the card
+    /// carries its own request and notice path.
+    ContextCardScriptRun {
+        machine: String,
+        project_id: String,
+        script_name: String,
+    },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -1175,12 +1210,19 @@ impl AppView {
             sidebar_query: String::new(),
             sidebar_search_focus: cx.focus_handle(),
             tab_rename: None,
-            context_card_open: false,
             tab_rename_focus: cx.focus_handle(),
             sidebar_collapsed_machines: HashMap::new(),
             hovered_notice: None,
             window_active_probe: Rc::new(Cell::new(true)),
             window_activity_gate: true,
+            context_card_open: serde_json::Map::new(),
+            context_card_items: serde_json::Map::new(),
+            context_card_store: context_card::ContextCardStore::new(),
+            context_card_show_agents: false,
+            context_card_show_scripts: false,
+            context_card_busy_script: None,
+            context_card_busy_automation: None,
+            context_card_items_open: false,
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -1233,6 +1275,10 @@ impl AppView {
             // Issue #808: the #173 legacy organize map restores for
             // the inbox migration pass (ADR-0011 §8).
             view.inbox_legacy_organize = state.agent_organize;
+            // Issue #808: the context card's per-scope open flags and
+            // items-visibility overrides restore verbatim.
+            view.context_card_open = state.context_card_open;
+            view.context_card_items = state.details_card_items;
         }
         view.rebuild_model();
         view.spawn_forensics(cx);
@@ -3539,9 +3585,9 @@ impl AppView {
         // A workspace switch unmounts the strip the rename field
         // lives in — drop the session like the TS route change does.
         self.tab_rename = None;
-        // The context card's scope key is `${machine}\n${workspace}` —
-        // a switch closes it like the upstream keyed state.
-        self.context_card_open = false;
+        // The context card's open state is per-scope
+        // (`contextCardStore.ts`) — a switch only changes which
+        // scope's flag the card reads; nothing is cleared.
         self.sidebar_open = true;
         self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
@@ -3564,8 +3610,6 @@ impl AppView {
         if machine == self.selected_machine {
             return;
         }
-        // Machine switch changes the card's scope key as well.
-        self.context_card_open = false;
         self.forensics
             .lock()
             .unwrap()
@@ -4007,57 +4051,399 @@ impl AppView {
     /// hover card. Density rungs and the plugin-backed sections
     /// (git/scripts/checkpoints/automations/usage) have no GPUI host
     /// yet — only the snapshot-backed pane fields render.
+    /* ------------------- context card (issue #808) ------------------- */
+
+    /// The card's scope for the current content —
+    /// `WorkspaceContextCard`'s `"{machine}\n{workspace_id}"`.
+    /// `None` without a content model (no canvas → no card).
+    fn context_card_current_scope(&self) -> Option<String> {
+        let content = self.model.content.as_ref()?;
+        Some(context_card::card_scope(
+            &content.machine,
+            content.workspace_id.as_deref(),
+        ))
+    }
+
+    /// `useContextCardState(scope).open` — only literal `true`
+    /// entries count, like the TS `readPersisted` filter.
+    fn context_card_is_open(&self, scope: &str) -> bool {
+        self.context_card_open
+            .get(scope)
+            .and_then(Value::as_bool)
+            == Some(true)
+    }
+
+    /// `setContextCardOpen` — `true` entries persist, closing deletes
+    /// the key (the TS `openByScope` delete-on-false rule).
+    fn set_context_card_open(&mut self, scope: &str, open: bool) {
+        if open {
+            self.context_card_open
+                .insert(scope.to_string(), Value::Bool(true));
+        } else {
+            self.context_card_open.remove(scope);
+        }
+        self.persist_save();
+    }
+
+    /// `toggleContextCard` for the current scope.
+    fn toggle_context_card(&mut self) {
+        if let Some(scope) = self.context_card_current_scope() {
+            let open = !self.context_card_is_open(&scope);
+            self.set_context_card_open(&scope, open);
+        }
+    }
+
+    /// Test hook — the current scope's persisted open flag. Rendered
+    /// bounds linger in `debug_bounds` after unmount, so close
+    /// assertions read state, not selectors.
+    pub fn context_card_open_for_test(&self) -> bool {
+        self.context_card_current_scope()
+            .map(|s| self.context_card_is_open(&s))
+            .unwrap_or(false)
+    }
+
+    /// Test hook — the resolved items-visibility flag for `id`
+    /// (`DetailsCardVisibility::get`), for assertions that can't read
+    /// stale `debug_bounds` entries after a section unmounts.
+    pub fn context_card_item_visible_for_test(&self, id: &str) -> bool {
+        context_card::DetailsCardVisibility::resolve(&self.context_card_items).get(id)
+    }
+
+    /// The focused canvas pane the card describes — `None` without a
+    /// content model or a focused pane (upstream `disabled` gate).
+    fn context_card_pane<'a>(
+        content: &'a crate::model::ContentModel,
+    ) -> Option<&'a CanvasPane> {
+        content.canvas.iter().find(|pane| pane.focused)
+    }
+
+    /// Per-render sync for the open card (`useContextCardData` +
+    /// store subscriptions): kicks the store-backed refreshes for the
+    /// card's machine and issues every stale slice/git fetch through
+    /// the shared TTL cache.
+    fn sync_context_card(&mut self) {
+        let Some(content) = self.model.content.clone() else {
+            return;
+        };
+        let scope = context_card::card_scope(
+            &content.machine,
+            content.workspace_id.as_deref(),
+        );
+        if !self.context_card_is_open(&scope) {
+            return;
+        }
+        let Some(pane) = Self::context_card_pane(&content).cloned() else {
+            return;
+        };
+        let machine = content.machine.clone();
+        let pane_id = pane.pane_id.clone();
+        let now = self.context_card_now_ms();
+        let visibility = context_card::DetailsCardVisibility::resolve(&self.context_card_items);
+
+        /* Store-backed slices: the per-machine stores refresh on the
+         * same chains their dialogs use — the card adds zero new
+         * execs beyond what an open dialog would already run. */
+        if self.conversations.refresh_due(&machine, now) {
+            self.issue_conversations_refresh(&machine);
+        }
+        if self.usage.refresh_due(&machine, now) {
+            self.issue_usage_refresh(&machine);
+        }
+        if self.automations.refresh_due(&machine, now) {
+            self.issue_automations_refresh(&machine);
+        }
+        self.issue_automations_probe(&machine);
+
+        /* Git status feeds repoRoot for the scripts/checkpoints
+         * slices, so it stays enabled while any of those (or the git
+         * section itself) is visible — the TS gate chain verbatim. */
+        let git_enabled = visibility.git || visibility.scripts || visibility.checkpoints;
+        if git_enabled {
+            self.ensure_context_card_git(&machine, &pane_id, now);
+        }
+
+        /* Slice chain: projects → project resolution → scripts. The
+         * projects slice only fetches while scripts is visible (its
+         * sole consumer upstream). */
+        if visibility.scripts {
+            let projects_key = context_card::slice_cache_key(&machine, "projects");
+            if self.context_card_store.slice_fresh(&projects_key, now).is_none()
+                && self.context_card_store.begin(&projects_key)
+            {
+                self.dialog_plugin_call(
+                    &machine,
+                    projects::PROJECTS_PLUGIN_ID,
+                    "list",
+                    projects::projects_list_args(false),
+                    None,
+                    DialogRequest::ContextCardSlice {
+                        key: projects_key,
+                        kind: context_card::CardSliceKind::Projects,
+                    },
+                );
+            }
+        }
+
+        let repo_root = self
+            .context_card_store
+            .git_fresh(
+                &context_card::slice_cache_key(&machine, &format!("git:{pane_id}")),
+                now,
+            )
+            .and_then(|s| match s {
+                GitStatusState::Ready(r) => Some(r.repo.root.clone()),
+                _ => None,
+            })
+            .filter(|r| !r.is_empty());
+
+        if visibility.git {
+            let key = context_card::slice_cache_key(&machine, &format!("pr:{pane_id}"));
+            if self.context_card_store.slice_fresh(&key, now).is_none()
+                && self.context_card_store.begin(&key)
+            {
+                self.dialog_plugin_call(
+                    &machine,
+                    git::GIT_PLUGIN_ID,
+                    "pr",
+                    git::git_pr_status_args(&pane_id, ""),
+                    Some(git::GIT_REMOTE_TIMEOUT_MS),
+                    DialogRequest::ContextCardSlice {
+                        key,
+                        kind: context_card::CardSliceKind::Pr,
+                    },
+                );
+            }
+        }
+
+        /* Project resolution — honest matching only: a registered
+         * repo root equal to the pane's git root. */
+        let projects_key = context_card::slice_cache_key(&machine, "projects");
+        let project = repo_root
+            .as_deref()
+            .and_then(|_root| {
+                self.context_card_store
+                    .slice_fresh(&projects_key, now)
+                    .and_then(|s| match s {
+                        context_card::SliceResult::Ready(
+                            context_card::CardSliceData::Projects(projects),
+                        ) => Some(projects.clone()),
+                        _ => None,
+                    })
+            })
+            .and_then(|projects| {
+                let root = repo_root.as_deref()?;
+                projects
+                    .into_iter()
+                    .find(|p| p.repos.iter().any(|r| r.root == root))
+            });
+
+        if visibility.scripts && project.is_some() {
+            let project = project.as_ref().unwrap();
+            let key = context_card::slice_cache_key(
+                &machine,
+                &format!(
+                    "scripts:{}:{}",
+                    project.id,
+                    repo_root.as_deref().unwrap_or("")
+                ),
+            );
+            if self.context_card_store.slice_fresh(&key, now).is_none()
+                && self.context_card_store.begin(&key)
+            {
+                let multi_repo = project.repos.len() > 1;
+                let repo = multi_repo.then(|| repo_root.clone()).flatten();
+                self.dialog_plugin_call(
+                    &machine,
+                    projects::PROJECTS_PLUGIN_ID,
+                    "scripts",
+                    project_scripts::project_scripts_list_args(&project.id, repo.as_deref()),
+                    None,
+                    DialogRequest::ContextCardSlice {
+                        key,
+                        kind: context_card::CardSliceKind::Scripts,
+                    },
+                );
+            }
+        }
+
+        if visibility.checkpoints {
+            if let Some(root) = repo_root.as_deref() {
+                let key = context_card::slice_cache_key(&machine, &format!("checkpoints:{root}"));
+                if self.context_card_store.slice_fresh(&key, now).is_none()
+                    && self.context_card_store.begin(&key)
+                {
+                    self.dialog_plugin_call(
+                        &machine,
+                        checkpoints::CHECKPOINTS_PLUGIN_ID,
+                        "list",
+                        checkpoints::checkpoints_list_args(&checkpoints::CheckpointsListOpts {
+                            repo: Some(root.to_string()),
+                            group: None,
+                            limit: Some(context_card::CHECKPOINT_PREVIEW_COUNT),
+                        }),
+                        None,
+                        DialogRequest::ContextCardSlice {
+                            key,
+                            kind: context_card::CardSliceKind::Checkpoints,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    /// Millisecond clock for the card caches — the same
+    /// `SystemTime`-based source the other stores use.
+    fn context_card_now_ms(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    /// `useGitStatus` fetch — the card's own entries map (15s TTL),
+    /// independent of the git dialog's status state.
+    fn ensure_context_card_git(&mut self, machine: &str, pane_id: &str, now: u64) {
+        let key = context_card::slice_cache_key(machine, &format!("git:{pane_id}"));
+        if self.context_card_store.git_fresh(&key, now).is_some()
+            || self.context_card_store.is_pending(&key)
+        {
+            return;
+        }
+        if !self.context_card_store.begin(&key) {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            git::GIT_PLUGIN_ID,
+            "status",
+            vec![pane_id.to_string()],
+            None,
+            DialogRequest::ContextCardGit { key },
+        );
+    }
+
+    /// `runProjectScript` from the card — the same `scripts run`
+    /// command the dialog issues, with the card's own busy slot.
+    fn context_card_run_script(
+        &mut self,
+        machine: String,
+        project_id: String,
+        script_name: String,
+        repo: Option<String>,
+    ) {
+        if self.context_card_busy_script.is_some() {
+            return;
+        }
+        self.context_card_busy_script = Some(script_name.clone());
+        let args = project_scripts::project_scripts_run_args(
+            &project_id,
+            &script_name,
+            repo.as_deref(),
+            project_scripts::ProjectScriptShell::Auto,
+        );
+        self.dialog_plugin_call(
+            &machine,
+            projects::PROJECTS_PLUGIN_ID,
+            "scripts",
+            args,
+            None,
+            DialogRequest::ContextCardScriptRun {
+                machine: machine.clone(),
+                project_id,
+                script_name,
+            },
+        );
+    }
+
+    /// `toggleAutomation`/`runAutomation` from the card — reuses the
+    /// dialog's `AutomationsSetEnabled`/`AutomationsRunNow` requests;
+    /// their handlers are store-scoped and dialog-safe, and the card
+    /// busy id rides the same `busy_task`-free path.
+    fn context_card_automation_mutation(
+        &mut self,
+        machine: &str,
+        task_id: &str,
+        enabled: bool,
+    ) {
+        if self.context_card_busy_automation.is_some() {
+            return;
+        }
+        self.context_card_busy_automation = Some(task_id.to_string());
+        let args = automations::automations_set_enabled_args(task_id, enabled);
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "set-enabled",
+            args,
+            None,
+            DialogRequest::AutomationsSetEnabled {
+                machine: machine.to_string(),
+                task_id: task_id.to_string(),
+                enabled,
+            },
+        );
+    }
+
+    fn context_card_automation_run(&mut self, machine: &str, task_id: &str) {
+        if self.context_card_busy_automation.is_some() {
+            return;
+        }
+        self.context_card_busy_automation = Some(task_id.to_string());
+        let args = automations::automations_run_now_args(task_id);
+        self.dialog_plugin_call(
+            machine,
+            automations::AUTOMATIONS_PLUGIN_ID,
+            "run-now",
+            args,
+            None,
+            DialogRequest::AutomationsRunNow {
+                machine: machine.to_string(),
+                task_id: task_id.to_string(),
+            },
+        );
+    }
+
     fn render_context_card(
         &self,
         p: &Palette,
         content: &crate::model::ContentModel,
         window: &Window,
+        cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
-        if !self.context_card_open {
+        let scope = context_card::card_scope(
+            &content.machine,
+            content.workspace_id.as_deref(),
+        );
+        if !self.context_card_is_open(&scope) {
             return None;
         }
-        let pane = content.canvas.iter().find(|pane| pane.focused)?;
-        let multi_machine = self.model.sidebar.len() > 1;
-        let machine_label = multi_machine.then(|| {
-            self.model
-                .sidebar
-                .iter()
-                .map(|g| &g.machine)
-                .find(|m| m.id == content.machine)
-                .map(|m| m.label.clone())
-                .unwrap_or_else(|| content.machine.clone())
-        });
-        let tab_title = pane.info.tab_id.as_deref().and_then(|tid| {
-            content
-                .tabs
-                .iter()
-                .find(|t| t.tab_id == tid)
-                .map(|t| t.title.clone())
-        });
-        let agent_rows: Vec<crate::model::AgentRow> = self
-            .model
-            .agents
-            .iter()
-            .flat_map(|s| s.rows.iter().cloned())
-            .collect();
-        let model = cards::pane_card(
-            pane,
-            machine_label.as_deref(),
-            &content.title,
-            tab_title.as_deref(),
-            &agent_rows,
-        );
-        let body = self.pane_card_body(p, &model);
+        let pane = content.canvas.iter().find(|pane| pane.focused)?.clone();
 
-        const CARD_W: f32 = 280.0;
-        const GAP: f32 = 12.0;
-        const MIN_HEIGHT: f32 = 160.0;
+        /* `resolveContextCardPlacement` + density (issue #808): the
+         * card's available height picks the densest content rung whose
+         * estimated height fits — rows are fixed-height here so the
+         * estimate is exact, unlike TS's measured `offsetHeight`. */
+        let vp = window.viewport_size();
+        let container_w = f32::from(vp.width);
+        let container_h = f32::from(vp.height) - TOPBAR_HEIGHT;
+        let placement = context_card::resolve_placement(container_w, container_h, 0.0);
+        let available_h = placement
+            .map(|pl| pl.height)
+            .unwrap_or((container_h - context_card::CONTEXT_CARD_GAP * 2.0).max(0.0));
+        let body = self.context_card_body(p, content, &pane, available_h, window, cx);
+
+        const CARD_W: f32 = context_card::CONTEXT_CARD_WIDTH;
+        const GAP: f32 = context_card::CONTEXT_CARD_GAP;
+        const MIN_HEIGHT: f32 = context_card::CONTEXT_CARD_MIN_HEIGHT;
         // `resolveContextCardPlacement`'s width/height guards only
         // choose between the inline card and the popover fallback —
         // both anchor at this same top-right slot relative to the
         // trigger, so the rendered result is identical either way.
-        let canvas_h = f32::from(window.viewport_size().height) - TOPBAR_HEIGHT;
-        let max_h = (canvas_h - GAP * 2.0).max(MIN_HEIGHT);
+        let canvas_h = container_h;
+        let max_h = placement
+            .map(|pl| pl.height)
+            .unwrap_or_else(|| (canvas_h - GAP * 2.0).max(MIN_HEIGHT));
         Some(
             div()
                 .id("shell.context-card")
@@ -4067,6 +4453,17 @@ impl AppView {
                 .right(px(GAP))
                 .w(px(CARD_W))
                 .max_h(px(max_h))
+                // Right-click opens the items checklist — the TS
+                // `onCardContextMenu` → `DetailsItemsMenuItems` path
+                // (the footer row is upstream dead code: the Actions
+                // section is never `:empty`, so the group-has rule
+                // always hides it).
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|view, _ev, _window, _cx| {
+                        view.context_card_items_open = !view.context_card_items_open;
+                    }),
+                )
                 .child(
                     div()
                         .flex()
@@ -4089,6 +4486,1541 @@ impl AppView {
                 )
                 .into_any_element(),
         )
+    }
+
+    /* ------------------ context card body (issue #808) ----------------- */
+
+    /// `CardBody` — gathers every slice the card renders (agent row,
+    /// workspace row, git status, pr/projects/scripts/checkpoints
+    /// slices, automations/conversations/usage stores), resolves the
+    /// `show` matrix + density rung, then emits the section column.
+    /// Read paths mirror `useContextCardData`'s gate chain: stores
+    /// only count as ready in their `Ready` status, slices only when
+    /// `SliceResult::Ready`.
+    #[allow(clippy::too_many_lines)]
+    fn context_card_body(
+        &self,
+        p: &Palette,
+        content: &crate::model::ContentModel,
+        pane: &CanvasPane,
+        available_h: f32,
+        _window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine = content.machine.clone();
+        let pane_id = pane.pane_id.clone();
+        let visibility = context_card::DetailsCardVisibility::resolve(&self.context_card_items);
+
+        /* ---- resolved inputs (the `data` object upstream) ---- */
+        let agent_rows: Vec<crate::model::AgentRow> = self
+            .model
+            .agents
+            .iter()
+            .flat_map(|s| s.rows.iter().cloned())
+            .collect();
+        let agent_row = agent_rows
+            .iter()
+            .find(|a| a.pane_id.as_deref() == Some(pane_id.as_str()))
+            .cloned();
+        let workspace_row = self
+            .model
+            .sidebar
+            .iter()
+            .flat_map(|g| g.workspaces.iter())
+            .find(|w| {
+                content
+                    .workspace_id
+                    .as_deref()
+                    .is_some_and(|id| w.workspace_id == id)
+            })
+            .cloned();
+        let branch = workspace_row
+            .as_ref()
+            .and_then(|w| w.branch.clone());
+        let multi_machine = self.model.sidebar.len() > 1;
+        let machine_label = multi_machine.then(|| {
+            self.model
+                .sidebar
+                .iter()
+                .map(|g| &g.machine)
+                .find(|m| m.id == machine)
+                .map(|m| m.label.clone())
+                .unwrap_or_else(|| machine.clone())
+        });
+        let directory = agent_row
+            .as_ref()
+            .and_then(|a| a.directory.clone())
+            .or_else(|| pane.info.foreground_cwd.clone())
+            .or_else(|| pane.info.cwd.clone());
+
+        /* Git status — the card's own entries map (`useGitStatus`). */
+        let git_key = context_card::slice_cache_key(&machine, &format!("git:{pane_id}"));
+        let git = self.context_card_store.git_state(&git_key).cloned();
+        let git_ready = matches!(
+            git,
+            Some(GitStatusState::Ready(_)
+                | GitStatusState::Unavailable { .. }
+                | GitStatusState::RepoError { .. })
+        );
+        let repo_root = match &git {
+            Some(GitStatusState::Ready(r)) if !r.repo.root.is_empty() => {
+                Some(r.repo.root.clone())
+            }
+            _ => None,
+        };
+
+        /* Slice reads — last-known wins like the TS cache (a stale
+         * entry still renders until its refetch settles). */
+        let slice = |key: &str| self.context_card_store.slice(key).cloned();
+        let pr = match slice(&context_card::slice_cache_key(
+            &machine,
+            &format!("pr:{pane_id}"),
+        )) {
+            Some(context_card::SliceResult::Ready(context_card::CardSliceData::Pr(r))) => {
+                r.pr.clone()
+            }
+            _ => None,
+        };
+        let projects = match slice(&context_card::slice_cache_key(&machine, "projects")) {
+            Some(context_card::SliceResult::Ready(
+                context_card::CardSliceData::Projects(list),
+            )) => Some(list),
+            _ => None,
+        };
+        let project = repo_root.as_deref().and_then(|root| {
+            projects.and_then(|list| {
+                list.into_iter()
+                    .find(|prj| prj.repos.iter().any(|r| r.root == root))
+            })
+        });
+        let scripts_key = project.as_ref().map(|prj| {
+            context_card::slice_cache_key(
+                &machine,
+                &format!(
+                    "scripts:{}:{}",
+                    prj.id,
+                    repo_root.as_deref().unwrap_or("")
+                ),
+            )
+        });
+        let scripts = scripts_key.and_then(|key| match slice(&key) {
+            Some(context_card::SliceResult::Ready(context_card::CardSliceData::Scripts(s))) => {
+                Some(s)
+            }
+            _ => None,
+        });
+        let checkpoints = repo_root.as_deref().and_then(|root| {
+            match slice(&context_card::slice_cache_key(
+                &machine,
+                &format!("checkpoints:{root}"),
+            )) {
+                Some(context_card::SliceResult::Ready(
+                    context_card::CardSliceData::Checkpoints(list),
+                )) => Some(list),
+                _ => None,
+            }
+        });
+
+        /* Store-backed slices. */
+        let automations_state = self.automations.state(&machine);
+        let automations_ready = self.automations.ready(&machine);
+        let automations: Vec<&automations::AutomationsTask> = automations_state
+            .map(|s| {
+                context_card::card_automations(
+                    &s.tasks,
+                    &pane_id,
+                    content.workspace_id.as_deref(),
+                )
+            })
+            .unwrap_or_default();
+        let conv_state = self.conversations.state_or_loading(&machine);
+        let past_sessions: Vec<&conversations::ConversationsSession> =
+            if self.conversations.ready(&machine) {
+                context_card::card_sessions(
+                    &conv_state.sessions,
+                    &pane_id,
+                    directory.as_deref(),
+                )
+            } else {
+                Vec::new()
+            };
+        let usage_state = self.usage.state(&machine);
+        let usage_ready = matches!(
+            usage_state.and_then(|s| s.status.as_ref()),
+            Some(crate::usage::UsageMachineStatus::Ready { .. })
+        );
+        let usage_report = usage_state.and_then(|s| s.quota.as_ref());
+        let usage_ready = usage_ready
+            && usage_report.is_some_and(context_card::usage_has_content);
+
+        let related = context_card::related_agents(
+            &agent_rows,
+            &pane_id,
+            content.workspace_id.as_deref(),
+        );
+
+        /* ---- `show` matrix + density ---- */
+        let scripts_ready = project.is_some()
+            && scripts.as_ref().is_some_and(|s| !s.is_empty());
+        let checkpoints_ready =
+            checkpoints.as_ref().is_some_and(|c| !c.is_empty());
+        let automations_ready = automations_ready && !automations.is_empty();
+
+        /* Row counts feed the density estimate — counted at the
+         * `full` rung's visibility (compact drops whole sections,
+         * handled inside `estimate_content_heights`). */
+        let ws_rows = 1 // title
+            + usize::from(agent_row.is_some() || pane.info.agent.is_some())
+            + usize::from(agent_row.is_some())
+            + usize::from(directory.is_some())
+            + usize::from(workspace_row.is_some())
+            + usize::from(branch.is_some())
+            + usize::from(machine_label.is_some())
+            + usize::from(workspace_row.is_some());
+        let agents_rows = related.len().min(context_card::AGENT_PREVIEW_COUNT)
+            + usize::from(related.len() > context_card::AGENT_PREVIEW_COUNT)
+            + past_sessions.len();
+        let git_rows = if git_ready {
+            2 + usize::from(matches!(
+                &git,
+                Some(GitStatusState::Ready(r))
+                    if r.branch.upstream.is_some()
+                        && ((r.branch.ahead.unwrap_or(0.0) > 0.0)
+                            || (r.branch.behind.unwrap_or(0.0) > 0.0))
+            )) + usize::from(pr.is_some())
+        } else {
+            usize::from(matches!(
+                git,
+                Some(GitStatusState::Unavailable { .. } | GitStatusState::RepoError { .. })
+            ))
+        };
+        let script_rows = scripts
+            .as_ref()
+            .map(|s| {
+                let n = if self.context_card_show_scripts {
+                    s.len()
+                } else {
+                    s.len().min(context_card::SCRIPT_PREVIEW_COUNT)
+                };
+                n + usize::from(s.len() > context_card::SCRIPT_PREVIEW_COUNT)
+            })
+            .unwrap_or(0);
+        let checkpoint_rows = checkpoints.as_ref().map_or(0, |c| c.len());
+        let automation_rows = automations.len();
+        let usage_rows = usage_report.map_or(0, |r| {
+            r.providers
+                .iter()
+                .flat_map(|pr| pr.windows.iter())
+                .chain(
+                    r.hubs
+                        .iter()
+                        .flat_map(|h| h.accounts.iter())
+                        .flat_map(|a| a.windows.iter()),
+                )
+                .filter(|w| w.used_percent.is_some())
+                .count()
+        });
+        let (full_h, compact_h) = context_card::estimate_content_heights(
+            &context_card::SectionCounts {
+                workspace_rows: ws_rows,
+                agents_rows,
+                git_rows,
+                script_rows,
+                checkpoint_rows,
+                automation_rows,
+                usage_rows,
+            },
+        );
+        let density = context_card::resolve_density(available_h, full_h, compact_h);
+        let allowed = |item: &str| match item {
+            "workspace" | "agents" | "automations" => density == context_card::ContextCardDensity::Full,
+            "scripts" | "checkpoints" => density != context_card::ContextCardDensity::Essential,
+            _ => true,
+        };
+        let show_ws = visibility.workspace && allowed("workspace");
+        let show_agents = visibility.agents
+            && allowed("agents")
+            && (!related.is_empty() || !past_sessions.is_empty());
+        let show_git = visibility.git && allowed("git") && git_ready;
+        let show_scripts = visibility.scripts && allowed("scripts") && scripts_ready;
+        let show_checkpoints =
+            visibility.checkpoints && allowed("checkpoints") && checkpoints_ready;
+        let show_automations =
+            visibility.automations && allowed("automations") && automations_ready;
+        let show_usage = visibility.usage && allowed("usage") && usage_ready;
+        let prior = show_ws
+            || show_git
+            || show_scripts
+            || show_checkpoints
+            || show_automations
+            || show_agents
+            || show_usage;
+
+        /* ---- row builders ---- */
+        let mut sections: Vec<gpui::AnyElement> = Vec::new();
+        let mut separated = false;
+        let push_section = |title: &str,
+                                action: Option<gpui::AnyElement>,
+                                headed: bool,
+                                rows: Vec<gpui::AnyElement>,
+                                sections: &mut Vec<gpui::AnyElement>,
+                                separated: &mut bool| {
+            if rows.is_empty() && !headed {
+                return;
+            }
+            let sep = *separated;
+            *separated = true;
+            let slug = title.to_lowercase().replace(' ', "-");
+            let mut sec = div()
+                .id(SharedString::from(format!("cc.section.{slug}")))
+                .debug_selector(move || format!("cc.section.{slug}"))
+                .flex()
+                .flex_col()
+                .when(sep, |d| d.border_t_1().border_color(p.border));
+            if headed {
+                sec = sec.child(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(p.muted_foreground)
+                                .child(title.to_string()),
+                        )
+                        .children(action),
+                );
+            }
+            sections.push(
+                sec.children(rows).into_any_element(),
+            );
+        };
+        /* Workspace — heading-less identity rows (internal ids never
+         * render, T3's first-section contract). */
+        if show_ws {
+            let mut rows: Vec<gpui::AnyElement> = Vec::new();
+            // State row — agent record's resolved label, else the
+            // pane-level status only when herdr knows it (issue #417:
+            // a bare "Unknown" on plain panes is noise).
+            let state_row = if let Some(a) = &agent_row {
+                let mut text = a.state_label.clone();
+                if !a.aux_labels.is_empty() {
+                    text.push_str(&format!(" · {}", a.aux_labels.join(" · ")));
+                }
+                Some((a.agent_kind.clone().or_else(|| pane.info.agent.clone()), text))
+            } else if pane.info.agent.is_some()
+                && agent_status_label(pane.info.agent_status.as_deref()).is_some()
+            {
+                Some((
+                    pane.info.agent.clone(),
+                    agent_status_label(pane.info.agent_status.as_deref())
+                        .unwrap()
+                        .to_string(),
+                ))
+            } else {
+                None
+            };
+            if let Some((kind, label)) = state_row {
+                rows.push(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(10.0))
+                        .child(
+                            agent_identity::agent_identity_for_status(
+                                p,
+                                kind.as_deref(),
+                                pane.info.agent_status.as_deref(),
+                                agent_identity::AgentIconSize::Sm,
+                                "cc.ws.state",
+                            ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(label),
+                        )
+                        .into_any_element(),
+                );
+            }
+            if let Some(a) = &agent_row {
+                let mut name = a.name.clone();
+                if let Some(kind) = &a.agent_kind {
+                    if name != *kind {
+                        name.push_str(&format!(" · {kind}"));
+                    }
+                }
+                rows.push(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(name),
+                        )
+                        .into_any_element(),
+                );
+            }
+            let title = agent_row
+                .as_ref()
+                .and_then(|a| a.work_target.clone().or(Some(a.name.clone())))
+                .unwrap_or_else(|| pane.title.clone());
+            rows.push(
+                div()
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.foreground)
+                            .child(title),
+                    )
+                    .into_any_element(),
+            );
+            if let Some(dir) = &directory {
+                rows.push(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(dir.clone()),
+                        )
+                        .into_any_element(),
+                );
+            }
+            if let Some(ws) = &workspace_row {
+                rows.push(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(p.foreground)
+                                .child(ws.title.clone()),
+                        )
+                        .into_any_element(),
+                );
+            }
+            if let Some(b) = &branch {
+                if workspace_row.as_ref().is_none_or(|w| w.title != *b) {
+                    rows.push(
+                        div()
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .px(px(10.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(b.clone()),
+                            )
+                            .into_any_element(),
+                    );
+                }
+            }
+            if let Some(label) = &machine_label {
+                rows.push(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(label.clone()),
+                        )
+                        .into_any_element(),
+                );
+            }
+            if let Some(ws) = &workspace_row {
+                rows.push(
+                    div()
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!(
+                                    "{} tab{} · {} pane{}",
+                                    ws.tab_count,
+                                    if ws.tab_count == 1 { "" } else { "s" },
+                                    ws.pane_count,
+                                    if ws.pane_count == 1 { "" } else { "s" },
+                                )),
+                        )
+                        .into_any_element(),
+                );
+            }
+            push_section("Workspace", None, false, rows, &mut sections, &mut separated);
+        }
+
+        /* Version Control. */
+        if show_git {
+            let mut rows: Vec<gpui::AnyElement> = Vec::new();
+            let pane_for_git = pane.clone();
+            let machine_for_git = machine.clone();
+            let action = Some(
+                div()
+                    .id("cc.git.open")
+                    .debug_selector(|| "cc.git.open".to_string())
+                    .h(px(24.0))
+                    .px(px(8.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.0))
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent))
+                    .child("Open".to_string())
+                    .on_click(cx.listener(move |view, _ev, window, _cx| {
+                        view.open_git_dialog(&pane_for_git, window);
+                    }))
+                    .into_any_element(),
+            );
+            let _ = machine_for_git;
+            match &git {
+                Some(GitStatusState::Ready(report)) => {
+                    rows.push(
+                        div()
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .px(px(10.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.foreground)
+                                    .child(if report.branch.detached {
+                                        format!("{} (detached)", report.branch.name)
+                                    } else {
+                                        report.branch.name.clone()
+                                    }),
+                            )
+                            .into_any_element(),
+                    );
+                    rows.push(
+                        div()
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .px(px(10.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(context_card::git_changes_text(&report.changes)),
+                            )
+                            .into_any_element(),
+                    );
+                    let ahead = report.branch.ahead.unwrap_or(0.0);
+                    let behind = report.branch.behind.unwrap_or(0.0);
+                    if report.branch.upstream.is_some() && (ahead > 0.0 || behind > 0.0) {
+                        let mut text = String::new();
+                        if ahead > 0.0 {
+                            text.push_str(&format!("↑{} ", ahead as i64));
+                        }
+                        if behind > 0.0 {
+                            text.push_str(&format!("↓{}", behind as i64));
+                        }
+                        rows.push(
+                            div()
+                                .h(px(32.0))
+                                .flex()
+                                .items_center()
+                                .px(px(10.0))
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(p.muted_foreground)
+                                        .child(text.trim().to_string()),
+                                )
+                                .into_any_element(),
+                        );
+                    }
+                }
+                Some(GitStatusState::RepoError { detail, .. }) => {
+                    rows.push(
+                        div()
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .px(px(10.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("git error: {detail}")),
+                            )
+                            .into_any_element(),
+                    );
+                }
+                Some(GitStatusState::Unavailable { detail, .. }) => {
+                    rows.push(
+                        div()
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .px(px(10.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("git status unavailable: {detail}")),
+                            )
+                            .into_any_element(),
+                    );
+                }
+                _ => {}
+            }
+            if let Some(pr) = &pr {
+                let pane_for_pr = pane.clone();
+                rows.push(
+                    div()
+                        .id("cc.git.pr")
+                        .debug_selector(|| "cc.git.pr".to_string())
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!("#{}", pr.number as i64)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(format!(
+                                    "{}{}",
+                                    pr.title,
+                                    if pr.is_draft { " (draft)" } else { "" }
+                                )),
+                        )
+                        .on_click(cx.listener(move |view, _ev, window, _cx| {
+                            view.open_git_dialog(&pane_for_pr, window);
+                        }))
+                        .into_any_element(),
+                );
+            }
+            push_section(
+                "Version Control",
+                action,
+                true,
+                rows,
+                &mut sections,
+                &mut separated,
+            );
+        }
+
+        /* Project scripts. */
+        if show_scripts {
+            if let Some(list) = &scripts {
+                let pane_scripts = self.context_card_show_scripts;
+                let shown: Vec<&project_scripts::ProjectScript> = if pane_scripts {
+                    list.iter().collect()
+                } else {
+                    list.iter()
+                        .take(context_card::SCRIPT_PREVIEW_COUNT)
+                        .collect()
+                };
+                let mut rows: Vec<gpui::AnyElement> = Vec::new();
+                for (i, script) in shown.iter().enumerate() {
+                    let name = script.name.clone();
+                    let command = script.command.clone();
+                    let busy = self.context_card_busy_script.is_some();
+                    let run_name = name.clone();
+                    let run_machine = machine.clone();
+                    let run_project = project.as_ref().map(|prj| prj.id.clone());
+                    let run_repo = if project
+                        .as_ref()
+                        .is_some_and(|prj| prj.repos.len() > 1)
+                    {
+                        repo_root.clone()
+                    } else {
+                        None
+                    };
+                    rows.push(
+                        div()
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(10.0))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(p.foreground)
+                                            .child(name),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(p.muted_foreground)
+                                            .child(command),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("cc.script.run.{i}")))
+                                    .debug_selector(move || format!("cc.script.run.{i}"))
+                                    .h(px(24.0))
+                                    .w(px(24.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(6.0))
+                                    .text_color(if busy {
+                                        p.muted_foreground
+                                    } else {
+                                        p.foreground
+                                    })
+                                    .when(!busy, |d| {
+                                        d.cursor_pointer().hover(|s| s.bg(p.accent))
+                                    })
+                                    .child("▶".to_string())
+                                    .when(!busy, |d| {
+                                        d.on_click(cx.listener(
+                                            move |view, _ev, _window, _cx| {
+                                                if let Some(pid) = &run_project {
+                                                    view.context_card_run_script(
+                                                        run_machine.clone(),
+                                                        pid.clone(),
+                                                        run_name.clone(),
+                                                        run_repo.clone(),
+                                                    );
+                                                }
+                                            },
+                                        ))
+                                    }),
+                            )
+                            .into_any_element(),
+                    );
+                }
+                if list.len() > context_card::SCRIPT_PREVIEW_COUNT {
+                    let expanded = self.context_card_show_scripts;
+                    rows.push(
+                        div()
+                            .id("cc.scripts.more")
+                            .debug_selector(|| "cc.scripts.more".to_string())
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .px(px(10.0))
+                            .cursor_pointer()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .hover(|s| s.bg(p.accent))
+                            .child(if expanded {
+                                "Show less".to_string()
+                            } else {
+                                format!("+{} more", list.len() - context_card::SCRIPT_PREVIEW_COUNT)
+                            })
+                            .on_click(cx.listener(|view, _ev, _window, _cx| {
+                                view.context_card_show_scripts =
+                                    !view.context_card_show_scripts;
+                            }))
+                            .into_any_element(),
+                    );
+                }
+                let machine_for_scripts = machine.clone();
+                let action = project.as_ref().map(|_| {
+                    div()
+                        .id("cc.scripts.open")
+                        .debug_selector(|| "cc.scripts.open".to_string())
+                        .h(px(24.0))
+                        .px(px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.0))
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child("Open".to_string())
+                        .on_click(cx.listener(move |view, _ev, window, _cx| {
+                            view.open_project_scripts_dialog(&machine_for_scripts, window);
+                        }))
+                        .into_any_element()
+                });
+                push_section(
+                    "Project scripts",
+                    action,
+                    true,
+                    rows,
+                    &mut sections,
+                    &mut separated,
+                );
+            }
+        }
+
+        /* Checkpoints. */
+        if show_checkpoints {
+            if let Some(list) = &checkpoints {
+                let machine_for_ckpt = machine.clone();
+                let mut rows: Vec<gpui::AnyElement> = Vec::new();
+                for (i, entry) in list.iter().enumerate() {
+                    let label = entry
+                        .label
+                        .clone()
+                        .unwrap_or_else(|| checkpoints::kind_label(&entry.kind.to_string()));
+                    let time = context_card::format_row_time(Some(&entry.created_at))
+                        .unwrap_or_else(|| entry.created_at.clone());
+                    rows.push(
+                        div()
+                            .id(SharedString::from(format!("cc.ckpt.{i}")))
+                            .debug_selector(move || format!("cc.ckpt.{i}"))
+                            .h(px(32.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .px(px(10.0))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(p.accent))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.foreground)
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(p.muted_foreground)
+                                    .child(format!("· {time}")),
+                            )
+                            .on_click(cx.listener({
+                                let m = machine_for_ckpt.clone();
+                                move |view, _ev, window, _cx| {
+                                    view.open_checkpoints_dialog(&m, window);
+                                }
+                            }))
+                            .into_any_element(),
+                    );
+                }
+                let action = Some(
+                    div()
+                        .id("cc.ckpt.open")
+                        .debug_selector(|| "cc.ckpt.open".to_string())
+                        .h(px(24.0))
+                        .px(px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.0))
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child("Open".to_string())
+                        .on_click(cx.listener(move |view, _ev, window, _cx| {
+                            view.open_checkpoints_dialog(&machine_for_ckpt, window);
+                        }))
+                        .into_any_element(),
+                );
+                push_section(
+                    "Checkpoints",
+                    action,
+                    true,
+                    rows,
+                    &mut sections,
+                    &mut separated,
+                );
+            }
+        }
+
+        /* Automations. */
+        if show_automations {
+            let busy_auto = self.context_card_busy_automation.clone();
+            let mut rows: Vec<gpui::AnyElement> = Vec::new();
+            for (i, task) in automations.iter().enumerate() {
+                let summary = automations::automations_schedule_summary(&task.schedule);
+                let detail = if task.enabled {
+                    match context_card::format_row_time(task.next_run_at.as_deref())
+                        .or_else(|| task.next_run_at.clone())
+                    {
+                        Some(t) => format!("{summary} · next {t}"),
+                        None => summary,
+                    }
+                } else {
+                    format!("{summary} · paused")
+                };
+                let task_id = task.task_id.clone();
+                let task_name = task.name.clone();
+                let enabled = task.enabled;
+                let is_webhook = task.schedule.kind == "webhook";
+                let m_run = machine.clone();
+                let m_toggle = machine.clone();
+                let m_edit = machine.clone();
+                let busy = busy_auto.is_some();
+                rows.push(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .py(px(4.0))
+                        .child(
+                            div()
+                                .min_h(px(32.0))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .px(px(10.0))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .text_size(px(12.0))
+                                                .font_weight(gpui::FontWeight::MEDIUM)
+                                                .text_color(p.foreground)
+                                                .child(task_name.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(11.0))
+                                                .text_color(p.muted_foreground)
+                                                .child(detail),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.0))
+                                        .children((!is_webhook).then(|| {
+                                            div()
+                                                .id(SharedString::from(format!("cc.auto.run.{i}")))
+                                                .debug_selector(move || format!("cc.auto.run.{i}"))
+                                                .h(px(24.0))
+                                                .w(px(24.0))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .rounded(px(6.0))
+                                                .text_size(px(11.0))
+                                                .text_color(if busy {
+                                                    p.muted_foreground
+                                                } else {
+                                                    p.foreground
+                                                })
+                                                .when(!busy, |d| {
+                                                    d.cursor_pointer()
+                                                        .hover(|s| s.bg(p.accent))
+                                                })
+                                                .child("▶".to_string())
+                                                .when(!busy, |d| {
+                                                    d.on_click(cx.listener({
+                                                        let (m, id) =
+                                                            (m_run.clone(), task_id.clone());
+                                                        move |view, _ev, _w, _cx| {
+                                                            view.context_card_automation_run(
+                                                                &m, &id,
+                                                            );
+                                                        }
+                                                    }))
+                                                })
+                                                .into_any_element()
+                                        }))
+                                        .child(
+                                            div()
+                                                .id(SharedString::from(format!("cc.auto.edit.{i}")))
+                                                .debug_selector(move || format!("cc.auto.edit.{i}"))
+                                                .h(px(24.0))
+                                                .w(px(24.0))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .rounded(px(6.0))
+                                                .text_size(px(11.0))
+                                                .text_color(p.muted_foreground)
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(p.accent))
+                                                .child("✎".to_string())
+                                                .on_click(cx.listener({
+                                                    let m = m_edit.clone();
+                                                    move |view, _ev, window, _cx| {
+                                                        view.open_automations_dialog(
+                                                            &m, window,
+                                                        );
+                                                    }
+                                                }))
+                                                .into_any_element(),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(SharedString::from(format!("cc.auto.toggle.{i}")))
+                                                .debug_selector(move || format!("cc.auto.toggle.{i}"))
+                                                .h(px(20.0))
+                                                .w(px(36.0))
+                                                .rounded(px(10.0))
+                                                .flex()
+                                                .items_center()
+                                                .px(px(2.0))
+                                                .bg(if enabled { p.primary } else { p.border })
+                                                .cursor_pointer()
+                                                .when(!busy, |d| {
+                                                    d.on_click(cx.listener({
+                                                        let (m, id, en) = (
+                                                            m_toggle.clone(),
+                                                            task_id.clone(),
+                                                            !enabled,
+                                                        );
+                                                        move |view, _ev, _w, _cx| {
+                                                            view.context_card_automation_mutation(
+                                                                &m, &id, en,
+                                                            );
+                                                        }
+                                                    }))
+                                                })
+                                                .child(
+                                                    div()
+                                                        .size(px(16.0))
+                                                        .rounded(px(8.0))
+                                                        .bg(p.popover)
+                                                        .ml(if enabled {
+                                                            px(18.0)
+                                                        } else {
+                                                            px(0.0)
+                                                        }),
+                                                ),
+                                        ),
+                                ),
+                        )
+                        .into_any_element(),
+                );
+            }
+            let machine_for_auto = machine.clone();
+            let action = Some(
+                div()
+                    .id("cc.auto.open")
+                    .debug_selector(|| "cc.auto.open".to_string())
+                    .h(px(24.0))
+                    .px(px(8.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(6.0))
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent))
+                    .child("Open".to_string())
+                    .on_click(cx.listener(move |view, _ev, window, _cx| {
+                        view.open_automations_dialog(&machine_for_auto, window);
+                    }))
+                    .into_any_element(),
+            );
+            push_section(
+                "Automations",
+                action,
+                true,
+                rows,
+                &mut sections,
+                &mut separated,
+            );
+        }
+
+        /* Agents — related live rows + past sessions. */
+        if show_agents {
+            let mut rows: Vec<gpui::AnyElement> = Vec::new();
+            let shown_related: Vec<&&crate::model::AgentRow> = if self.context_card_show_agents {
+                related.iter().collect()
+            } else {
+                related
+                    .iter()
+                    .take(context_card::AGENT_PREVIEW_COUNT)
+                    .collect()
+            };
+            for a in shown_related {
+                let target = a
+                    .work_target
+                    .clone()
+                    .unwrap_or_else(|| a.name.clone());
+                let label = format!("{} · {}", target, a.state_label);
+                let pane_id = a.pane_id.clone();
+                let m = machine.clone();
+                rows.push(
+                    div()
+                        .id(SharedString::from(format!(
+                            "cc.agent.{}",
+                            a.pane_id.clone().unwrap_or_default()
+                        )))
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child(
+                            agent_identity::agent_identity_for_status(
+                                p,
+                                a.agent_kind.as_deref().or(pane.info.agent.as_deref()),
+                                a.status.as_deref(),
+                                agent_identity::AgentIconSize::Sm,
+                                SharedString::from(format!(
+                                    "cc.agent.icon.{}",
+                                    a.pane_id.clone().unwrap_or_default()
+                                )),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(label),
+                        )
+                        .on_click(cx.listener(move |view, _ev, _w, _cx| {
+                            if let Some(pid) = &pane_id {
+                                view.bridge_rpc(
+                                    &m,
+                                    "pane.focus",
+                                    serde_json::json!({ "pane_id": pid }),
+                                );
+                            }
+                        }))
+                        .into_any_element(),
+                );
+            }
+            if related.len() > context_card::AGENT_PREVIEW_COUNT {
+                let expanded = self.context_card_show_agents;
+                rows.push(
+                    div()
+                        .id("cc.agents.more")
+                        .debug_selector(|| "cc.agents.more".to_string())
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .hover(|s| s.bg(p.accent))
+                        .child(if expanded {
+                            "Show less".to_string()
+                        } else {
+                            format!("+{} more", related.len() - context_card::AGENT_PREVIEW_COUNT)
+                        })
+                        .on_click(cx.listener(|view, _ev, _w, _cx| {
+                            view.context_card_show_agents = !view.context_card_show_agents;
+                        }))
+                        .into_any_element(),
+                );
+            }
+            let machine_for_conv = machine.clone();
+            for (i, s) in past_sessions.iter().enumerate() {
+                let label = format!(
+                    "{} · {}",
+                    s.provider,
+                    s.session_id
+                );
+                let time = context_card::format_row_time(s.last_event_at.as_deref())
+                    .unwrap_or_default();
+                rows.push(
+                    div()
+                        .id(SharedString::from(format!("cc.session.{i}")))
+                        .debug_selector(move || format!("cc.session.{i}"))
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .hover(|s2| s2.bg(p.accent))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.muted_foreground)
+                                .child(format!("· {time}")),
+                        )
+                        .on_click(cx.listener({
+                            let m = machine_for_conv.clone();
+                            move |view, _ev, window, _cx| {
+                                view.open_conversations_dialog(&m, window);
+                            }
+                        }))
+                        .into_any_element(),
+                );
+            }
+            push_section("Agents", None, true, rows, &mut sections, &mut separated);
+        }
+
+        /* Usage. */
+        if show_usage {
+            if let Some(report) = usage_report {
+                let mut rows: Vec<gpui::AnyElement> = Vec::new();
+                for provider in &report.providers {
+                    for w in &provider.windows {
+                        let Some(pct) = w.used_percent else { continue };
+                        let mut text = provider.provider.clone();
+                        if let Some(l) = &w.label {
+                            text.push_str(&format!(" · {l}"));
+                        }
+                        text.push_str(&format!(" — {}% used", pct.round() as i64));
+                        rows.push(
+                            div()
+                                .h(px(32.0))
+                                .flex()
+                                .items_center()
+                                .px(px(10.0))
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(p.muted_foreground)
+                                        .child(text),
+                                )
+                                .into_any_element(),
+                        );
+                    }
+                }
+                for hub in &report.hubs {
+                    for account in &hub.accounts {
+                        for w in &account.windows {
+                            let Some(pct) = w.used_percent else { continue };
+                            let mut text = account
+                                .provider
+                                .clone()
+                                .or_else(|| hub.id.clone())
+                                .unwrap_or_else(|| "hub".to_string());
+                            if let Some(a) = &account.account {
+                                text.push_str(&format!(" · {a}"));
+                            }
+                            if let Some(l) = &w.label {
+                                text.push_str(&format!(" · {l}"));
+                            }
+                            text.push_str(&format!(" — {}% used", pct.round() as i64));
+                            rows.push(
+                                div()
+                                    .h(px(32.0))
+                                    .flex()
+                                    .items_center()
+                                    .px(px(10.0))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(p.muted_foreground)
+                                            .child(text),
+                                    )
+                                    .into_any_element(),
+                            );
+                        }
+                    }
+                }
+                push_section("Usage", None, true, rows, &mut sections, &mut separated);
+            }
+        }
+
+        /* Actions. */
+        {
+            let mut rows: Vec<gpui::AnyElement> = Vec::new();
+            if agent_row.is_some() || pane.info.agent.is_some() {
+                let pane_prompt = pane.clone();
+                rows.push(
+                    div()
+                        .id("cc.act.prompt")
+                        .debug_selector(|| "cc.act.prompt".to_string())
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child("Prompt agent…".to_string()),
+                        )
+                        .on_click(cx.listener(move |view, _ev, window, _cx| {
+                            view.open_pane_message(&pane_prompt, window);
+                        }))
+                        .into_any_element(),
+                );
+            }
+            let pane_details = pane.clone();
+            rows.push(
+                div()
+                    .id("cc.act.details")
+                    .debug_selector(|| "cc.act.details".to_string())
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.foreground)
+                            .child("Details…".to_string()),
+                    )
+                    .on_click(cx.listener(move |view, _ev, window, _cx| {
+                        view.open_pane_details(&pane_details, window);
+                    }))
+                    .into_any_element(),
+            );
+            let pane_git = pane.clone();
+            rows.push(
+                div()
+                    .id("cc.act.git")
+                    .debug_selector(|| "cc.act.git".to_string())
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.foreground)
+                            .child("Source Control".to_string()),
+                    )
+                    .on_click(cx.listener(move |view, _ev, window, _cx| {
+                        view.open_git_dialog(&pane_git, window);
+                    }))
+                    .into_any_element(),
+            );
+            let machine_ckpt = machine.clone();
+            rows.push(
+                div()
+                    .id("cc.act.ckpt")
+                    .debug_selector(|| "cc.act.ckpt".to_string())
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.foreground)
+                            .child("Checkpoints".to_string()),
+                    )
+                    .on_click(cx.listener(move |view, _ev, window, _cx| {
+                        view.open_checkpoints_dialog(&machine_ckpt, window);
+                    }))
+                    .into_any_element(),
+            );
+            let pane_id_copy = pane_id.clone();
+            rows.push(
+                div()
+                    .id("cc.act.copy-pane")
+                    .debug_selector(|| "cc.act.copy-pane".to_string())
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.accent))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.foreground)
+                            .child("Copy pane ID".to_string()),
+                    )
+                    .on_click(cx.listener(move |_view, _ev, _window, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                            pane_id_copy.clone(),
+                        ));
+                    }))
+                    .into_any_element(),
+            );
+            if let Some(ws) = &workspace_row {
+                let ws_id = ws.workspace_id.clone();
+                rows.push(
+                    div()
+                        .id("cc.act.copy-ws")
+                        .debug_selector(|| "cc.act.copy-ws".to_string())
+                        .h(px(32.0))
+                        .flex()
+                        .items_center()
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(p.foreground)
+                                .child("Copy workspace ID".to_string()),
+                        )
+                        .on_click(cx.listener(move |_view, _ev, _window, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                ws_id.clone(),
+                            ));
+                        }))
+                        .into_any_element(),
+                );
+            }
+            push_section(
+                "Actions",
+                None,
+                true,
+                rows,
+                &mut sections,
+                &mut separated,
+            );
+        }
+
+        /* "Choose what to show" — inline checklist (the TS items
+         * MenuPopup's GPUI counterpart). */
+        let any_section = prior;
+        let items_open = self.context_card_items_open;
+        let mut footer = div()
+            .flex()
+            .flex_col()
+            .px(px(8.0))
+            .pb(px(8.0));
+        if !any_section || items_open {
+            footer = footer.child(
+                div()
+                    .id("cc.items.toggle")
+                    .debug_selector(|| "cc.items.toggle".to_string())
+                    .h(px(32.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .cursor_pointer()
+                    .rounded(px(6.0))
+                    .hover(|s| s.bg(p.accent))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child(if items_open {
+                                "Done".to_string()
+                            } else {
+                                "Choose what to show".to_string()
+                            }),
+                    )
+                    .on_click(cx.listener(|view, _ev, _w, _cx| {
+                        view.context_card_items_open = !view.context_card_items_open;
+                    })),
+            );
+        }
+        if items_open {
+            for item in &context_card::DETAILS_CARD_ITEMS {
+                let id = item.id;
+                let visible = visibility.get(id);
+                footer = footer.child(
+                    div()
+                        .id(SharedString::from(format!("cc.item.{id}")))
+                        .debug_selector(move || format!("cc.item.{id}"))
+                        .h(px(28.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(10.0))
+                        .cursor_pointer()
+                        .child(
+                            div()
+                                .w(px(14.0))
+                                .text_size(px(12.0))
+                                .text_color(if visible {
+                                    p.foreground
+                                } else {
+                                    p.muted_foreground
+                                })
+                                .child(if visible { "✓" } else { "" }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(if visible {
+                                    p.foreground
+                                } else {
+                                    p.muted_foreground
+                                })
+                                .child(item.label.to_string()),
+                        )
+                        .on_click(cx.listener(move |view, _ev, _w, _cx| {
+                            context_card::set_details_card_item(
+                                &mut view.context_card_items,
+                                id,
+                                !visible,
+                            );
+                            view.persist_save();
+                        })),
+                );
+            }
+            footer = footer.child(
+                div()
+                    .id("cc.items.reset")
+                    .debug_selector(|| "cc.items.reset".to_string())
+                    .h(px(28.0))
+                    .flex()
+                    .items_center()
+                    .px(px(10.0))
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("Reset to default".to_string()),
+                    )
+                    .on_click(cx.listener(|view, _ev, _w, _cx| {
+                        context_card::reset_details_card_items(
+                            &mut view.context_card_items,
+                        );
+                        view.persist_save();
+                    })),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .children(sections)
+            .child(footer)
+            .into_any_element()
     }
 
     /* --------------------- palette / goto (issue #645) ------------------ */
@@ -5336,11 +7268,16 @@ impl AppView {
             return;
         }
         // The pinned context card is the next-most-transient surface —
-        // Escape closes it like the upstream popover mode (issue #805).
-        if ks.key == "escape" && self.context_card_open {
-            self.context_card_open = false;
-            cx.notify();
-            return;
+        // Escape closes the current scope's card like the upstream
+        // popover mode (issue #805/#808).
+        if ks.key == "escape" {
+            if let Some(scope) = self.context_card_current_scope() {
+                if self.context_card_is_open(&scope) {
+                    self.set_context_card_open(&scope, false);
+                    cx.notify();
+                    return;
+                }
+            }
         }
         if shortcuts::palette_chord(&ks.key, &mods) {
             self.toggle_palette(window, cx);
@@ -5853,6 +7790,8 @@ impl AppView {
                     .map(|(s, e)| (s.as_str().to_string(), *e))
                     .collect(),
                 agent_organize: self.inbox_legacy_organize.clone(),
+                context_card_open: self.context_card_open.clone(),
+                details_card_items: self.context_card_items.clone(),
             };
             let _ = persist::save(path, &state);
         }
@@ -8851,6 +10790,21 @@ impl AppView {
                 args,
             } => {
                 self.handle_inbox_mutation(machine, command, args, result, error_text);
+            }
+            DialogRequest::ContextCardGit { key } => {
+                self.handle_context_card_git(key, result, error_text);
+            }
+            DialogRequest::ContextCardSlice { key, kind } => {
+                self.handle_context_card_slice(key, kind, result, error_text);
+            }
+            DialogRequest::ContextCardScriptRun {
+                machine,
+                project_id,
+                script_name,
+            } => {
+                self.handle_context_card_script_run(
+                    machine, project_id, script_name, result, error_text,
+                );
             }
         }
     }
@@ -12780,6 +14734,11 @@ impl AppView {
             if d.pending.as_ref().map(|p| p.task_id.as_str()) == Some(task_id) {
                 d.pending = None;
             }
+        }
+        // The context card's busy slot rides the same task id — a
+        // card-issued mutation settles it here too.
+        if self.context_card_busy_automation.as_deref() == Some(task_id) {
+            self.context_card_busy_automation = None;
         }
         if succeeded {
             self.notice_store.push(crate::notices::NoticeDraft {
@@ -18274,6 +20233,130 @@ impl AppView {
         });
     }
 
+    /* ------------- context card rpc_result handlers (#808) ----------- */
+
+    /// `useGitStatus` settle — ready/unavailable/repo_error map onto
+    /// the same `GitStatusState` union the git dialog uses; errors
+    /// classify through `git_status_from_error`.
+    fn handle_context_card_git(
+        &mut self,
+        key: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let now = self.context_card_now_ms();
+        let state = if result.ok {
+            result
+                .result
+                .as_ref()
+                .and_then(git::git_status_from_doc)
+                .map(GitStatusState::Ready)
+                .unwrap_or_else(|| GitStatusState::Unavailable {
+                    reason: git::GitUnavailableReason::Incompatible,
+                    detail: "git plugin returned an unrecognized status document"
+                        .to_string(),
+                })
+        } else {
+            let classified = git::classify_git_error(
+                result.error_code().unwrap_or("git_error"),
+                &error_text,
+            );
+            git::git_status_from_error(&classified)
+        };
+        self.context_card_store.settle_git(&key, state, now);
+    }
+
+    /// `fetchSlice` settle — parse per `kind`; transport/parse
+    /// failures cache as `unavailable` on the short error TTL, the
+    /// TS `sliceError` path.
+    fn handle_context_card_slice(
+        &mut self,
+        key: String,
+        kind: context_card::CardSliceKind,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let now = self.context_card_now_ms();
+        let slice = if result.ok {
+            let doc = result.result.as_ref();
+            let parsed = match kind {
+                context_card::CardSliceKind::Pr => doc
+                    .and_then(git::git_pr_status_from_doc)
+                    .map(|r| context_card::CardSliceData::Pr(r)),
+                context_card::CardSliceKind::Projects => doc
+                    .and_then(project_scripts::projects_list_from_doc)
+                    .map(|r| context_card::CardSliceData::Projects(r.projects)),
+                context_card::CardSliceKind::Scripts => doc
+                    .and_then(project_scripts::project_scripts_list_from_doc)
+                    .map(|r| context_card::CardSliceData::Scripts(r.scripts)),
+                context_card::CardSliceKind::Checkpoints => doc
+                    .and_then(checkpoints::checkpoints_list_from_doc)
+                    .map(|r| context_card::CardSliceData::Checkpoints(r.checkpoints)),
+            };
+            match parsed {
+                Some(data) => context_card::SliceResult::Ready(data),
+                None => context_card::SliceResult::Unavailable {
+                    detail: "plugin returned an unrecognized document".to_string(),
+                },
+            }
+        } else {
+            context_card::SliceResult::Unavailable {
+                detail: if error_text.is_empty() {
+                    "plugin call failed".to_string()
+                } else {
+                    error_text
+                },
+            }
+        };
+        self.context_card_store.settle_slice(&key, slice, now);
+    }
+
+    /// Card `runScript` settle — `Started "<name>"` / failure notices
+    /// mirror the dialog's `handle_project_scripts_run` outcome text;
+    /// the busy slot clears either way.
+    fn handle_context_card_script_run(
+        &mut self,
+        _machine: String,
+        _project_id: String,
+        script_name: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        self.context_card_busy_script = None;
+        if result.ok {
+            self.notice_store.push(crate::notices::NoticeDraft {
+                kind: NoticeKind::Info,
+                status: None,
+                agent: None,
+                title: format!("Started \"{script_name}\""),
+                body: result
+                    .result
+                    .as_ref()
+                    .and_then(project_scripts::script_run_result_from_doc)
+                    .map(|d| d.run.result),
+                context: None,
+                action: None,
+            });
+            return;
+        }
+        let (_code, detail, _fields) = Self::conversations_error_parts(&result);
+        self.notice_store.push(crate::notices::NoticeDraft {
+            kind: NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: format!("Could not run \"{script_name}\""),
+            body: Some(if detail.is_empty() && error_text.is_empty() {
+                "The projects plugin rejected the scripts run call.".to_string()
+            } else if detail.is_empty() {
+                error_text
+            } else {
+                detail
+            }),
+            context: None,
+            action: None,
+        });
+    }
+
     /// Queue the next pending migration call for `machine`, or finish
     /// the pass: drop the machine's legacy keys, persist, and refresh
     /// the inbox (the TS `clearLegacyOrganize` + `refreshInbox`).
@@ -19815,6 +21898,9 @@ impl Render for AppView {
         // Inbox organize refresh sync (#808) — app-wide, every known
         // machine on the store's 15 s throttle.
         self.sync_inbox();
+        // Context card slice/store sync (#808) — only while the card
+        // is open for the current scope.
+        self.sync_context_card();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -21871,11 +23957,15 @@ impl AppView {
             }
 
             // Context card trigger — `ContextCardTrigger.tsx`: the
-            // ghost info button toggles the pinned card, renders
-            // secondary while open (`aria-pressed` → `pressed`), and
-            // stays disabled without a focused pane like upstream's
-            // `disabled={!focusedPane}`.
-            let card_open = self.context_card_open;
+            // ghost info button toggles the current scope's card,
+            // renders secondary while open (`aria-pressed` →
+            // `pressed`), and stays disabled without a focused pane
+            // like upstream's `disabled={!focusedPane}`.
+            let card_scope = self.context_card_current_scope();
+            let card_open = card_scope
+                .as_deref()
+                .map(|s| self.context_card_is_open(s))
+                .unwrap_or(false);
             topbar = topbar.child(
                 Button::new("topbar.context-card", "ℹ")
                     .variant(if card_open {
@@ -21888,7 +23978,7 @@ impl AppView {
                     .pressed(card_open)
                     .selector("topbar.context-card".to_string())
                     .on_click(cx.listener(|view, _ev, _win, cx| {
-                        view.context_card_open = !view.context_card_open;
+                        view.toggle_context_card();
                         cx.notify();
                     }))
                     .render(p, false, false),
@@ -22499,7 +24589,7 @@ impl AppView {
                 }
                 // Pinned context card (issue #805) — last child so it
                 // paints above the pane frames.
-                if let Some(card) = self.render_context_card(p, content, window) {
+                if let Some(card) = self.render_context_card(p, content, window, cx) {
                     canvas = canvas.child(card);
                 }
             }
