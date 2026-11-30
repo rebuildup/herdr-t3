@@ -85,6 +85,9 @@ struct HostState {
     /// `tab.focus`/`pane.focus` (real RPCs on the Electron side).
     goto_open: bool,
     goto_query: String,
+    /// Keyboard-highlighted row index — the host's stand-in for the
+    /// product autocomplete's data-highlighted item (issue #810).
+    goto_selected: usize,
     goto_entries: Vec<GotoEntry>,
     last_goto_jump: Option<Value>,
     focused_pane: Option<String>,
@@ -144,6 +147,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         scroll: BTreeMap::new(),
         goto_open: false,
         goto_query: String::new(),
+        goto_selected: 0,
         goto_entries: Vec::new(),
         last_goto_jump: None,
         focused_pane: None,
@@ -635,6 +639,7 @@ impl Render for HostView {
                 .child("Go to")
                 .on_click(cx.listener(|view, _event, window, cx| {
                     view.state.goto_open = true;
+                    view.state.goto_selected = 0;
                     let fh = view.goto_focus.clone();
                     window.focus(&fh);
                     cx.notify();
@@ -1096,14 +1101,35 @@ impl Render for HostView {
                     let ks = &event.keystroke;
                     if ks.key == "escape" {
                         view.state.goto_open = false;
+                        view.state.goto_selected = 0;
+                    } else if ks.key == "up" || ks.key == "down" {
+                        // Base UI autocomplete loops list focus
+                        // (loopFocus default) — the host wraps the same
+                        // way so keyboard parity holds (issue #810).
+                        let n = view.goto_rows().len();
+                        if n > 0 {
+                            let cur = view.state.goto_selected.min(n - 1);
+                            view.state.goto_selected = if ks.key == "up" {
+                                if cur == 0 { n - 1 } else { cur - 1 }
+                            } else {
+                                (cur + 1) % n
+                            };
+                        }
                     } else if ks.key == "enter" {
-                        if let Some(row) = view.goto_rows().into_iter().next() {
-                            view.goto_jump(&row);
+                        let rows = view.goto_rows();
+                        let idx = view
+                            .state
+                            .goto_selected
+                            .min(rows.len().saturating_sub(1));
+                        if let Some(row) = rows.get(idx) {
+                            view.goto_jump(row);
                         }
                     } else if ks.key == "backspace" {
                         view.state.goto_query.pop();
+                        view.state.goto_selected = 0;
                     } else if let Some(c) = &ks.key_char {
                         view.state.goto_query.push_str(c);
+                        view.state.goto_selected = 0;
                     } else {
                         return;
                     }
@@ -1272,6 +1298,7 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         scroll: v.state.scroll.clone(),
         goto_open: v.state.goto_open,
         goto_query: v.state.goto_query.clone(),
+        goto_selected: v.state.goto_selected,
         goto_entries: v.state.goto_entries.clone(),
         last_goto_jump: v.state.last_goto_jump.clone(),
         focused_pane: v.state.focused_pane.clone(),
@@ -1527,6 +1554,23 @@ fn act(
         ("dismiss", Some("goto.dialog")) => {
             redraw(vcx);
             vcx.simulate_keystrokes("escape");
+            Ok(())
+        }
+        ("key", _) => {
+            // Keyboard input for surfaces that own key handling (the goto
+            // picker's arrow/enter navigation, issue #810). Names map to
+            // GPUI keystroke syntax.
+            let key = params.get("key").and_then(Value::as_str).unwrap_or("");
+            let ks = match key {
+                "ArrowUp" => "up",
+                "ArrowDown" => "down",
+                "Enter" => "enter",
+                "Escape" => "escape",
+                "Backspace" => "backspace",
+                _ => return Err(format!("unknown key {key}")),
+            };
+            redraw(vcx);
+            vcx.simulate_keystrokes(ks);
             Ok(())
         }
         ("activate", Some("nav.settings-appearance")) => {

@@ -390,6 +390,23 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             }
             return { ok: false, error: `type not supported for target ${target}` };
           }
+          case "key": {
+            // Generic key press for keyboard-navigation coverage (issue
+            // #810). macVk mirrors the nativeVirtualKeyCode macOS reports
+            // for these keys so Chromium sees a realistic event.
+            const KEYS: Record<string, [string, string, number, number]> = {
+              ArrowUp: ["ArrowUp", "ArrowUp", 38, 126],
+              ArrowDown: ["ArrowDown", "ArrowDown", 40, 125],
+              Enter: ["Enter", "Enter", 13, 76],
+              Escape: ["Escape", "Escape", 27, 53],
+              Backspace: ["Backspace", "Backspace", 8, 51],
+            };
+            const spec = KEYS[String(params["key"] ?? "")];
+            if (!spec) return { ok: false, error: `unknown key "${String(params["key"] ?? "")}"` };
+            await pressKey(spec[0], spec[1], 0, spec[2], spec[3]);
+            await sleep(120);
+            return { ok: true };
+          }
           case "dismiss": {
             if (target === "goto.dialog") {
               await pressKey("Escape", "Escape", 0, 27, 53);
