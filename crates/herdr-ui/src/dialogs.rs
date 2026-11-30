@@ -24,6 +24,7 @@ use crate::artifacts::ArtifactsDialog;
 use crate::automations::AutomationsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
+use crate::machines::MachinesDialog;
 use crate::mcp::McpDialog;
 use crate::checkpoints::CheckpointsDialog;
 use crate::controls::{self, ControlsDialog};
@@ -998,6 +999,11 @@ pub enum DialogState {
     /// `rebuildup.projects` `scripts *` surface; same shared
     /// `ProjectsStore` probe cache.
     ProjectScripts(ProjectScriptsDialog),
+    /// `MachinesSurface` as a modal (issue #716) — the
+    /// `rebuildup.machines` saved-machine inventory surface;
+    /// per-machine state/capability live in the view's
+    /// `MachinesStore`, live probe bookkeeping in this dialog.
+    Machines(MachinesDialog),
 }
 
 impl DialogState {
@@ -1025,6 +1031,7 @@ impl DialogState {
             DialogState::Checkpoints(_) => "checkpoints",
             DialogState::Projects(_) => "projects",
             DialogState::ProjectScripts(_) => "project-scripts",
+            DialogState::Machines(_) => "machines",
         }
     }
 

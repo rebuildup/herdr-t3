@@ -235,6 +235,9 @@ pub enum PaletteCommand {
     /// `ProjectScriptsSurface` — the `panel-scripts` surface rendered
     /// as a dialog (issue #716).
     OpenProjectScripts,
+    /// `MachinesSurface` — the `panel-machines` surface rendered as a
+    /// dialog (issue #716).
+    OpenMachines,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -812,6 +815,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "checkpoints worktree snapshot restore diff gc prune plugin",
             PaletteCommand::OpenCheckpoints,
+        ));
+        // `panel-machines` — same machine scope as conversations.
+        list.push(action(
+            "panel-machines",
+            "Machines",
+            PaletteGroup::Actions,
+            "machines saved remote probe inventory plugin",
+            PaletteCommand::OpenMachines,
         ));
     }
 

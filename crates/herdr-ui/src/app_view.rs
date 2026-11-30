@@ -68,6 +68,7 @@ use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
+use crate::machines;
 use crate::mcp::{self, McpDialog, McpStore};
 use crate::checkpoints::{self, CheckpointsDialog};
 use crate::controls::{self, ControlsDialog, ControlsDialogKind, ControlsStore};
@@ -383,6 +384,12 @@ pub struct AppView {
     /// cache shared by the registry (`ProjectsSurface`) and scripts
     /// (`ProjectScriptsSurface`) dialogs (issue #716).
     projects: projects::ProjectsStore,
+    /// Machines surface store (`machines.rs`, issue #716) — the
+    /// `rebuildup.machines` saved-machine inventory behind the
+    /// `MachinesSurface` dialog: per-machine status/list projection,
+    /// refresh inflight dedup and the render-sync revalidation
+    /// throttle live here.
+    machines: machines::MachinesStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -882,6 +889,23 @@ enum DialogRequest {
     ProjectScriptsResults { machine: String },
     /// `scripts logs <run-id>` — lazy per-selection read.
     ProjectScriptsLogs { machine: String, run_id: String },
+    /// Machines refresh step 1: `plugin_list` discovery for the open
+    /// surface's machine (`refreshMachines`).
+    MachinesList { machine: String },
+    /// Machines refresh step 2: `capability` — `capabilityOk` gates
+    /// the `list` call; the parsed doc also lands in the store's
+    /// capability slot for `machinesSupports`.
+    MachinesCapability { machine: String },
+    /// Machines refresh step 3: `list` — contract/version carried so
+    /// a parse failure still lands `listError` on the ready status.
+    MachinesRegistry {
+        machine: String,
+        contract: String,
+        version: String,
+    },
+    /// `probe <selector|--all>` — `selector` is `None` for `--all`;
+    /// issued at the maximum `plugin_call` timeout.
+    MachinesProbe { machine: String, selector: Option<String> },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -1006,6 +1030,7 @@ impl AppView {
             controls: ControlsStore::new(),
             checkpoints: checkpoints::CheckpointsStore::new(),
             projects: projects::ProjectsStore::new(),
+            machines: machines::MachinesStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4322,6 +4347,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_project_scripts_dialog(&machine, window);
             }
+            PaletteCommand::OpenMachines => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_machines_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -5284,6 +5318,10 @@ impl AppView {
             let machine = d.machine.clone();
             self.checkpoints.end_capability_probe(&machine);
         }
+        if let Some(DialogState::Machines(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.machines.end_refresh(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -5458,6 +5496,10 @@ impl AppView {
             // plugin dialogs.
             DialogState::Projects(_) => self.projects_refresh(cx),
             DialogState::ProjectScripts(_) => self.project_scripts_refresh(cx),
+            // Machines surface is read-only too — Enter re-runs the
+            // refresh (never a probe: probes stay behind explicit
+            // buttons).
+            DialogState::Machines(_) => self.machines_refresh(cx),
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -8108,6 +8150,22 @@ impl AppView {
                 run_id,
             } => {
                 self.handle_project_scripts_logs(machine, run_id, result, error_text);
+            }
+            DialogRequest::MachinesList { machine } => {
+                self.handle_machines_list(machine, result, error_text);
+            }
+            DialogRequest::MachinesCapability { machine } => {
+                self.handle_machines_capability(machine, result, error_text);
+            }
+            DialogRequest::MachinesRegistry {
+                machine,
+                contract,
+                version,
+            } => {
+                self.handle_machines_registry(machine, contract, version, result, error_text);
+            }
+            DialogRequest::MachinesProbe { machine, selector } => {
+                self.handle_machines_probe(machine, selector, result, error_text);
             }
         }
     }
@@ -13788,6 +13846,49 @@ impl AppView {
         }
     }
 
+    #[doc(hidden)]
+    pub fn machines_status_kind(&self, machine: &str) -> &'static str {
+        match &self.machines.state(machine).map(|s| &s.status) {
+            Some(machines::MachinesMachineStatus::Loading) | None => "loading",
+            Some(machines::MachinesMachineStatus::Ready { .. }) => "ready",
+            Some(machines::MachinesMachineStatus::Unavailable { .. }) => "unavailable",
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn machines_list_len(&self, machine: &str) -> usize {
+        self.machines
+            .state(machine)
+            .and_then(|s| s.list.as_ref())
+            .map(|l| l.machines.len())
+            .unwrap_or(0)
+    }
+
+    #[doc(hidden)]
+    pub fn machines_list_error(&self, machine: &str) -> Option<&str> {
+        self.machines
+            .state(machine)
+            .and_then(|s| s.list_error.as_deref())
+    }
+
+    #[doc(hidden)]
+    pub fn machines_probing_all(&self) -> bool {
+        match &self.dialog {
+            Some(DialogState::Machines(d)) => d.probing_all,
+            _ => false,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn machines_row_busy(&self, id: &str) -> bool {
+        match &self.dialog {
+            Some(DialogState::Machines(d)) => {
+                d.row_probes.get(id).map(|r| r.busy).unwrap_or(false)
+            }
+            _ => false,
+        }
+    }
+
     /* ---- issue functions ---- */
 
     /// `checkpointsCapability(machine)` — the standalone probe
@@ -16341,6 +16442,16 @@ impl AppView {
         self.issue_projects_probe(machine);
     }
 
+    /// `MachinesSurface` open — the store's render-sync issues the
+    /// first `refreshMachines` chain (the TS `useEffect` on
+    /// `status.kind === "loading"`).
+    pub fn open_machines_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(
+            DialogState::Machines(machines::MachinesDialog::new(machine)),
+            window,
+        );
+    }
+
     /// `fetchProjectsList(machine)` — the picker list (no `--all`).
     fn issue_project_scripts_list(&mut self, machine: &str) {
         if let Some(DialogState::ProjectScripts(d)) = &mut self.dialog {
@@ -17101,6 +17212,374 @@ impl AppView {
                 det.logs = None;
                 det.error = Some(Self::project_scripts_error_text(&result));
             }
+        }
+    }
+
+    /* ----------------- machines wiring (#716) ---------------------- */
+
+    fn machines_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshMachines` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_machines_refresh(&mut self, machine: &str) {
+        let now = self.machines_now_ms();
+        if !self.machines.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            serde_json::Value::Null,
+            DialogRequest::MachinesList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2 (`capabilityOk`
+    /// gates the `list` call; the parsed doc also lands in the
+    /// store's capability slot for `machinesSupports`).
+    fn issue_machines_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            machines::MACHINES_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::MachinesCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call list` — refresh step 3; the contract/version ride
+    /// the request so a parse failure still lands `listError` on the
+    /// ready status.
+    fn issue_machines_list(&mut self, machine: &str, contract: &str, version: &str) {
+        self.dialog_plugin_call(
+            machine,
+            machines::MACHINES_PLUGIN_ID,
+            "list",
+            machines::machines_list_args(),
+            None,
+            DialogRequest::MachinesRegistry {
+                machine: machine.to_string(),
+                contract: contract.to_string(),
+                version: version.to_string(),
+            },
+        );
+    }
+
+    /// `fetchMachinesProbe` — the explicit on-demand SSH probe at the
+    /// maximum `plugin_call` timeout; `selector=None` maps to
+    /// `probe --all`. Outcomes are data — the result doc is only
+    /// parsed to detect `plugin_bad_output`; verdicts render through
+    /// the refreshed `list`.
+    fn issue_machines_probe(&mut self, machine: &str, selector: Option<&str>) {
+        let normalized = selector.filter(|s| !s.is_empty());
+        self.dialog_plugin_call(
+            machine,
+            machines::MACHINES_PLUGIN_ID,
+            "probe",
+            machines::machines_probe_args(normalized),
+            Some(machines::PROBE_TIMEOUT_MS),
+            DialogRequest::MachinesProbe {
+                machine: machine.to_string(),
+                selector: normalized.map(str::to_string),
+            },
+        );
+    }
+
+    /// Render-sync revalidation + machine-list prune — the open
+    /// surface's machine refreshes on the store's 15 s throttle
+    /// (the TS `onSnapshot`/`onMachines`/`onMachineStatus` wiring
+    /// reduced to the open dialog, like the sibling stores).
+    fn sync_machines(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.machines.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Machines(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.machines_now_ms();
+        if self.machines.refresh_due(&machine, now) {
+            self.issue_machines_refresh(&machine);
+        }
+    }
+
+    /// Header refresh action — an explicit `refreshMachines` re-run
+    /// (the store dedups an in-flight one).
+    pub fn machines_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Machines(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_machines_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Row "Probe" action — `probe <id>` at the max timeout; the row
+    /// busy flag clears when the probe frame settles, then the store
+    /// refresh merges the recorded last-known metadata (the TS
+    /// `runProbe` → `refreshMachines` chain).
+    pub fn machines_probe_row(&mut self, id: &str, cx: &mut Context<Self>) {
+        let machine = match &self.dialog {
+            Some(DialogState::Machines(d))
+                if !d.row_probes.get(id).map(|r| r.busy).unwrap_or(false) =>
+            {
+                d.machine.clone()
+            }
+            _ => return,
+        };
+        if let Some(DialogState::Machines(d)) = &mut self.dialog {
+            d.row_probe(id).busy = true;
+            d.row_probe(id).error = None;
+        }
+        self.issue_machines_probe(&machine, Some(id));
+        cx.notify();
+    }
+
+    /// Header "Probe all" action — `probe --all`; `probingAll` clears
+    /// when the probe frame settles.
+    pub fn machines_probe_all(&mut self, cx: &mut Context<Self>) {
+        let machine = match &self.dialog {
+            Some(DialogState::Machines(d)) if !d.probing_all => d.machine.clone(),
+            _ => return,
+        };
+        if let Some(DialogState::Machines(d)) = &mut self.dialog {
+            d.probing_all = true;
+            d.probe_error = None;
+        }
+        self.issue_machines_probe(&machine, None);
+        cx.notify();
+    }
+
+    /// `plugin_list` discovery result — the `refreshMachines` gate
+    /// chain: missing → `not_installed`, disabled → `disabled`, skew
+    /// → `incompatible`, otherwise the capability probe fires.
+    fn handle_machines_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Machines(_))) {
+            self.machines.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.machines.apply_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.machines.apply_unavailable(
+                &machine,
+                machines::MachinesUnavailableReason::Error,
+                Some("plugin_list returned an unrecognized document".to_string()),
+            );
+            self.machines.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == machines::MACHINES_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.machines.apply_unavailable(
+                &machine,
+                machines::MachinesUnavailableReason::NotInstalled,
+                None,
+            );
+            self.machines.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.machines.apply_unavailable(
+                &machine,
+                machines::MachinesUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.machines.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.machines.apply_unavailable(
+                &machine,
+                machines::MachinesUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.machines.end_refresh(&machine);
+            return;
+        }
+        self.issue_machines_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` (contract
+    /// prefix + all three required commands) flips the machine to
+    /// `ready`, stores the parsed capability doc and fires `list`; a
+    /// contract miss is the hard `incompatible` early exit (the TS
+    /// `cap === null` branch drops the list), a transport failure the
+    /// outer `catch` (`apply_refresh_failed`).
+    fn handle_machines_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Machines(_))) {
+            self.machines.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = machines::capability_ok(&doc) {
+                let capability = machines::machines_capability_from_doc(&doc);
+                self.machines.apply_ready_kept(
+                    &machine,
+                    contract.clone(),
+                    version.clone(),
+                    capability,
+                );
+                self.issue_machines_list(&machine, &contract, &version);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.machines.apply_unavailable(
+                &machine,
+                machines::MachinesUnavailableReason::Incompatible,
+                detail,
+            );
+            self.machines.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.machines.apply_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// Refresh step 3 result — `list`: success applies the parsed
+    /// report; a bad document or transport failure keeps the machine
+    /// `ready` with `listError` set (`apply_list_error` — `probe` may
+    /// still work). Either way the refresh settles.
+    fn handle_machines_registry(
+        &mut self,
+        machine: String,
+        contract: String,
+        version: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(self.dialog, Some(DialogState::Machines(_))) {
+            self.machines.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            match machines::machines_list_from_doc(&doc) {
+                Some(report) => {
+                    self.machines.apply_list(&machine, contract, version, report);
+                }
+                None => {
+                    let (reason, detail) = machines::classify_machines_error(
+                        "plugin_bad_output",
+                        "machines plugin returned an unrecognized list document",
+                    );
+                    self.machines.apply_list_error(
+                        &machine,
+                        contract,
+                        version,
+                        machines::error_text(reason, &detail),
+                    );
+                }
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let (reason, detail) = machines::classify_machines_error(&code, &detail);
+            self.machines.apply_list_error(
+                &machine,
+                contract,
+                version,
+                machines::error_text(reason, &detail),
+            );
+        }
+        self.machines.end_refresh(&machine);
+    }
+
+    /// `probe` result — the live SSH check at the max timeout.
+    /// Success re-runs `refreshMachines` so `list` merges the
+    /// just-recorded last-known probe metadata (the TS `runProbe`
+    /// chain); failure classifies into the row's `probe failed:` or
+    /// the header's `probe all failed:` line — `selector` picks the
+    /// slot (`Some(id)` row, `None` all). A `plugin_bad_output`
+    /// document is the same honest error path.
+    fn handle_machines_probe(
+        &mut self,
+        machine: String,
+        selector: Option<String>,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let dialog_open = matches!(
+            &self.dialog,
+            Some(DialogState::Machines(d)) if d.machine == machine
+        );
+        if !dialog_open {
+            return;
+        }
+        let failure = if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if machines::machines_probe_from_doc(&doc).is_some() {
+                None
+            } else {
+                let (reason, detail) = machines::classify_machines_error(
+                    "plugin_bad_output",
+                    "machines plugin returned an unrecognized probe document",
+                );
+                Some(machines::error_text(reason, &detail))
+            }
+        } else {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            let (reason, detail) = machines::classify_machines_error(&code, &detail);
+            Some(machines::error_text(reason, &detail))
+        };
+        if let Some(DialogState::Machines(d)) = &mut self.dialog {
+            match &selector {
+                Some(id) => {
+                    let row = d.row_probe(id);
+                    row.busy = false;
+                    row.error = failure.clone();
+                }
+                None => {
+                    d.probing_all = false;
+                    d.probe_error = failure.clone();
+                }
+            }
+        }
+        if failure.is_none() {
+            // `runProbe` success tail — refresh merges the recorded
+            // last-known probe metadata into `list`.
+            self.issue_machines_refresh(&machine);
         }
     }
 
@@ -18244,6 +18723,8 @@ impl Render for AppView {
         self.sync_projects();
         // Project-scripts surface probe/picker/pane/runs sync (#716).
         self.sync_project_scripts();
+        // Machines surface refresh sync (#716).
+        self.sync_machines();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -23153,6 +23634,11 @@ impl AppView {
             DialogState::ProjectScripts(d) => {
                 let (id, title, description, body, footer, width) =
                     self.project_scripts_spec(d, p, cx);
+                (id, title, description, body, footer, width)
+            }
+            DialogState::Machines(d) => {
+                let (id, title, description, body, footer, width) =
+                    self.machines_spec(d, p, cx);
                 (id, title, description, body, footer, width)
             }
         }
@@ -43599,6 +44085,579 @@ impl AppView {
             }
         }
         el.into_any_element()
+    }
+
+    /* ----------------- machines render layer (#716) ------------------- */
+
+    /// `MachinesSurface` spec — one scroll body + Close footer.
+    fn machines_spec(
+        &self,
+        d: &machines::MachinesDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> (
+        &'static str,
+        String,
+        Option<String>,
+        gpui::AnyElement,
+        gpui::AnyElement,
+        f32,
+    ) {
+        let body = self.machines_body(d, p, cx);
+        let footer = div()
+            .flex()
+            .gap(px(8.0))
+            .child(
+                Button::new("dialog.machines.close", "Close")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .selector("dialog.machines.close".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.cancel_dialog(window, cx);
+                    }))
+                    .render(p, false, false),
+            )
+            .into_any_element();
+        (
+            "machines",
+            "Machines".to_string(),
+            Some(
+                "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with `herdr machine …`; probe is an explicit on-demand SSH check and can be slow."
+                    .to_string(),
+            ),
+            body,
+            footer,
+            640.0,
+        )
+    }
+
+    /// `MachinesSurface` main column — intro + header actions +
+    /// status/error lines + the saved-machines list, contract notes
+    /// and footer metadata.
+    fn machines_body(
+        &self,
+        d: &machines::MachinesDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let state = self.machines.state_or_loading(&d.machine);
+        let can_probe = machines::supports(state.capability.as_ref(), "probe");
+        let list_has_rows = state
+            .list
+            .as_ref()
+            .map(|l| !l.machines.is_empty())
+            .unwrap_or(false);
+        let refreshing = self.machines.is_refreshing(&d.machine);
+
+        let mut body = div()
+            .id("dialog.machines.scroll")
+            .debug_selector(|| "dialog.machines.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Header row — intro left, Probe all + Refresh right.
+        let mut header = div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(px(8.0));
+        header = header.child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .text_size(px(11.0))
+                .text_color(p.muted_foreground)
+                .child(
+                    "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with `herdr machine …`; probe is an explicit on-demand SSH check and can be slow."
+                        .to_string(),
+                ),
+        );
+        let mut actions = div().flex().items_center().gap(px(4.0));
+        if can_probe && list_has_rows {
+            actions = actions.child(
+                Button::new("dialog.machines.probe-all", "Probe all")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Xs)
+                    .disabled(d.probing_all)
+                    .selector("dialog.machines.probe-all".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.machines_probe_all(cx);
+                    }))
+                    .render(p, d.probing_all, false),
+            );
+        }
+        actions = actions.child(
+            Button::new("dialog.machines.refresh", "Refresh")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(refreshing)
+                .selector("dialog.machines.refresh".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.machines_refresh(cx);
+                }))
+                .render(p, refreshing, false),
+        );
+        header = header.child(actions);
+        body = body.child(header);
+
+        // Status lines — loading / unavailable (+ last-known suffix).
+        match &state.status {
+            machines::MachinesMachineStatus::Loading => {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_center()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading machines…".to_string()),
+                );
+            }
+            machines::MachinesMachineStatus::Unavailable { reason, detail } => {
+                let mut text = reason.label().to_string();
+                if let Some(detail) = detail {
+                    text.push_str(&format!(" — {detail}"));
+                }
+                if state.list.is_some() {
+                    text.push_str(" (showing last known list)");
+                }
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_center()
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(text),
+                );
+            }
+            machines::MachinesMachineStatus::Ready { .. } => {}
+        }
+        if let Some(list_error) = &state.list_error {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("list failed: {list_error}")),
+            );
+        }
+        if let Some(probe_error) = &d.probe_error {
+            body = body.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("probe all failed: {probe_error}")),
+            );
+        }
+
+        // Content — `ready || list !== null` in the TS.
+        let show_content = matches!(
+            state.status,
+            machines::MachinesMachineStatus::Ready { .. }
+        ) || state.list.is_some();
+        if show_content {
+            match &state.list {
+                Some(list) => {
+                    let mut content = div().flex().flex_col().gap(px(12.0));
+                    // Saved machines section.
+                    let mut section = div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .gap(px(4.0))
+                                .child(git_block_title("Saved machines", p))
+                                .child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(p.muted_foreground.opacity(0.7))
+                                        .child(format!("{} on this host", list.total)),
+                                ),
+                        );
+                    if list.machines.is_empty() {
+                        section = section.child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(p.muted_foreground)
+                                .child(
+                                    "no saved machines — add them with `herdr machine add …`"
+                                        .to_string(),
+                                ),
+                        );
+                    } else {
+                        let mut rows = div()
+                            .id("dialog.machines.list")
+                            .debug_selector(|| "dialog.machines.list".to_string())
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0));
+                        for (i, item) in list.machines.iter().enumerate() {
+                            rows = rows.child(self.machines_row(
+                                d, item, i, can_probe, p, cx,
+                            ));
+                        }
+                        section = section.child(rows);
+                    }
+                    content = content.child(section);
+
+                    // Contract notes.
+                    if let Some(cap) = &state.capability {
+                        if !cap.notes.is_empty() {
+                            let mut notes = div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.0))
+                                .child(git_block_title("Contract notes", p));
+                            for note in &cap.notes {
+                                notes = notes.child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(p.muted_foreground.opacity(0.8))
+                                        .child(note.clone()),
+                                );
+                            }
+                            content = content.child(notes);
+                        }
+                    }
+
+                    // Footer metadata — contract/version + list report.
+                    let contract_label = state
+                        .capability
+                        .as_ref()
+                        .map(|c| c.contract.clone())
+                        .unwrap_or_else(|| machines::MACHINES_CONTRACT_PREFIX.trim_end_matches('/').to_string());
+                    let mut meta = format!("contract {contract_label}");
+                    if let Some(cap) = &state.capability {
+                        meta.push_str(&format!(
+                            " ({}) · plugin rebuildup.machines v{}",
+                            cap.contract_status.as_deref().unwrap_or("?"),
+                            if cap.version.is_empty() { "?" } else { &cap.version }
+                        ));
+                    }
+                    if let Some(generated) = &list.generated_at {
+                        meta.push_str(&format!(
+                            " · list reported {}",
+                            crate::handoffs::format_time(Some(generated))
+                        ));
+                    }
+                    let mut meta_el = div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(meta);
+                    if let Some(state_file) = &list.state_file {
+                        meta_el = meta_el.child(
+                            div()
+                                .truncate()
+                                .font_family("monospace")
+                                .child(format!("state: {state_file}")),
+                        );
+                    }
+                    content = content.child(meta_el);
+                    body = body.child(content);
+                }
+                None => {
+                    body = body.child(
+                        div()
+                            .py(px(16.0))
+                            .text_center()
+                            .text_size(px(12.0))
+                            .text_color(p.muted_foreground)
+                            .child("machine list unavailable on this host".to_string()),
+                    );
+                }
+            }
+        }
+        body.into_any_element()
+    }
+
+    /// `MachineRow` — label/id + selected/disabled badges + the
+    /// on-demand Probe button, target/session meta, the `ProbeBlock`
+    /// and the row's `probe failed:` line.
+    fn machines_row(
+        &self,
+        d: &machines::MachinesDialog,
+        item: &machines::MachinesListItem,
+        index: usize,
+        can_probe: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let saved = &item.machine;
+        let row_probe = d.row_probes.get(&saved.id);
+        let probing = row_probe.map(|r| r.busy).unwrap_or(false);
+        let probe_error = row_probe.and_then(|r| r.error.clone());
+        let probe_id = saved.id.clone();
+        let row_id = format!("dialog.machines.row.{index}");
+        let dbg = row_id.clone();
+
+        let mut head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(12.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(saved.label.clone().unwrap_or_else(|| saved.id.clone())),
+            );
+        if saved.selected {
+            head = head.child(
+                Badge::new("dialog.machines.selected", "selected")
+                    .variant(badge_variant(StatusTone::Info))
+                    .size(ui_kit::primitives::BadgeSize::Sm)
+                    .render(p),
+            );
+        }
+        if !saved.enabled {
+            head = head.child(
+                Badge::new("dialog.machines.disabled", "disabled")
+                    .variant(badge_variant(StatusTone::Neutral))
+                    .size(ui_kit::primitives::BadgeSize::Sm)
+                    .render(p),
+            );
+        }
+        if can_probe {
+            let pid = probe_id.clone();
+            head = head.child(
+                Button::new(
+                    SharedString::from(format!("{row_id}.probe")),
+                    if probing { "Probing…" } else { "Probe" },
+                )
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .disabled(probing)
+                .selector(SharedString::from(format!("{row_id}.probe")))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.machines_probe_row(&pid, cx);
+                }))
+                .render(p, probing, false),
+            );
+        }
+
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.0))
+            .gap_y(px(2.0))
+            .text_size(px(11.0))
+            .text_color(p.muted_foreground)
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .font_family("monospace")
+                    .child(saved.id.clone()),
+            );
+        if let Some(target) = &saved.target {
+            meta = meta.child(div().child(format!("→ {target}")));
+        }
+        if let Some(session) = &saved.session {
+            meta = meta.child(div().child(format!("session {session}")));
+        }
+
+        let mut row = div()
+            .id(SharedString::from(row_id))
+            .debug_selector(move || dbg.clone())
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .rounded(px(4.0))
+            .border_1()
+            .border_color(p.border)
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(head)
+            .child(meta)
+            .child(self.machines_probe_block(item.last_probe.as_ref(), p));
+        if let Some(error) = probe_error {
+            row = row.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.destructive)
+                    .child(format!("probe failed: {error}")),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// `ProbeBlock` — the last-known probe verdict rendered verbatim:
+    /// state badge, probe time, remote herdr version/protocol,
+    /// reachability, plugin-surface badge + remote plugin ids, and
+    /// the plugin-reported error line.
+    fn machines_probe_block(
+        &self,
+        probe: Option<&machines::MachinesProbe>,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let Some(probe) = probe else {
+            return div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child(
+                    "never probed by this plugin — run Probe to check reachability"
+                        .to_string(),
+                )
+                .into_any_element();
+        };
+        // Row 1 — state badge + probe metadata.
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.0))
+            .gap_y(px(4.0))
+            .text_size(px(11.0))
+            .text_color(p.muted_foreground)
+            .child(
+                Badge::new(
+                    "dialog.machines.probe-state",
+                    probe.state.clone(),
+                )
+                .variant(badge_variant(machines_probe_tone(&probe.state)))
+                .size(ui_kit::primitives::BadgeSize::Sm)
+                .render(p),
+            )
+            .child(div().child(format!(
+                "probed {}",
+                crate::handoffs::format_time(probe.probed_at.as_deref())
+            )));
+        if let Some(version) = &probe.server_version {
+            meta = meta.child(div().child(format!("herdr {version}")));
+        }
+        if let Some(protocol) = probe.protocol {
+            meta = meta.child(div().child(format!("protocol {protocol}")));
+        }
+        if let Some(reachable) = probe.reachable {
+            meta = meta.child(div().child(if reachable {
+                "reachable".to_string()
+            } else {
+                "unreachable".to_string()
+            }));
+        }
+
+        // Row 2 — plugin surface badge + remote plugin ids + surface
+        // error.
+        let mut surface = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.0))
+            .gap_y(px(4.0))
+            .text_size(px(11.0))
+            .text_color(p.muted_foreground)
+            .child(div().child("plugin surface".to_string()))
+            .child(
+                Badge::new(
+                    "dialog.machines.surface",
+                    probe
+                        .plugin_surface
+                        .clone()
+                        .unwrap_or_else(|| "unknown".to_string()),
+                )
+                .variant(badge_variant(machines_surface_tone(
+                    probe.plugin_surface.as_deref(),
+                )))
+                .size(ui_kit::primitives::BadgeSize::Sm)
+                .render(p),
+            );
+        match &probe.plugins {
+            Some(plugins) if plugins.is_empty() => {
+                surface = surface.child(
+                    div()
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child("no remote plugins reported".to_string()),
+                );
+            }
+            Some(plugins) => {
+                for plugin in plugins {
+                    let label = plugin
+                        .id
+                        .clone()
+                        .or_else(|| plugin.name.clone())
+                        .unwrap_or_else(|| "?".to_string());
+                    let text = match &plugin.version {
+                        Some(version) => format!("{label}@{version}"),
+                        None => label,
+                    };
+                    surface = surface.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .font_family("monospace")
+                            .text_color(p.muted_foreground.opacity(0.8))
+                            .child(text),
+                    );
+                }
+            }
+            None => {}
+        }
+        if let Some(surface_error) = &probe.plugin_surface_error {
+            surface = surface.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(surface_error.clone()),
+            );
+        }
+
+        let mut block = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .rounded(px(4.0))
+            .border_1()
+            .border_color(p.border.opacity(0.5))
+            .bg(p.muted.opacity(0.3))
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(meta)
+            .child(surface);
+        if probe.error_kind.is_some() || probe.error.is_some() {
+            let mut error_line = String::new();
+            if let Some(kind) = &probe.error_kind {
+                error_line.push_str(&format!("[{kind}] "));
+            }
+            error_line.push_str(probe.error.as_deref().unwrap_or(""));
+            block = block.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(error_line),
+            );
+        }
+        block.into_any_element()
+    }
+}
+
+/// `probeStatus` — verbatim probe `state` → badge tone (`ok`→success,
+/// `unreachable`/`error`→error, `unsupported_remote`/`disabled`→
+/// warning, anything else neutral).
+fn machines_probe_tone(state: &str) -> StatusTone {
+    match state {
+        "ok" => StatusTone::Success,
+        "unreachable" | "error" => StatusTone::Error,
+        "unsupported_remote" | "disabled" => StatusTone::Warning,
+        _ => StatusTone::Neutral,
+    }
+}
+
+/// `pluginSurfaceStatus` — `supported`→success, `unsupported`→
+/// warning (`plugin_surface=unsupported` means "unknown remote
+/// plugin inventory", never "no plugins"), else neutral.
+fn machines_surface_tone(surface: Option<&str>) -> StatusTone {
+    match surface {
+        Some("supported") => StatusTone::Success,
+        Some("unsupported") => StatusTone::Warning,
+        _ => StatusTone::Neutral,
     }
 }
 
