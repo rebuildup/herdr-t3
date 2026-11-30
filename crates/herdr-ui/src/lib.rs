@@ -30,6 +30,7 @@
 
 pub mod agent_identity;
 pub mod app_view;
+pub mod artifacts;
 pub mod bridge_host;
 pub mod cards;
 pub mod context_menu;
