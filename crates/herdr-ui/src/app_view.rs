@@ -22355,8 +22355,10 @@ impl AppView {
     /// as a right-edge sheet overlay instead of an in-flow column.
     /// Surface bodies: `plugins` reuses the plugin panel; the
     /// `PanelSurface` kinds render an honest dialog-routing
-    /// placeholder until #716 hosts them docked. Drag reorder and
-    /// the resize handle land in follow-up commits.
+    /// placeholder until #716 hosts them docked. Tab drag-reorder,
+    /// the left-edge resize rail, and the <980px sheet mode are all
+    /// wired (`right_panel.rs` records the artifacts/modal-coexistence
+    /// routing decisions).
     fn render_right_panel(
         &self,
         p: &Palette,

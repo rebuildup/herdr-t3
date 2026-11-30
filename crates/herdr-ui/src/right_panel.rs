@@ -13,6 +13,17 @@
 //! hosts the 15 `RightPanelSurface` kinds); it persists under a
 //! `plugins` kind the TS reader would drop, which is harmless because
 //! the GPUI host is the only writer of that entry.
+//!
+//! Host routing decisions (issue #806):
+//! - `artifacts.rs` stays dialog-routed — its store/dialog were wired
+//!   under #716, so the docked `Artifacts` tab body routes to
+//!   `open_artifacts_dialog` like every other `PanelSurface` kind
+//!   until #716 ports real docked bodies.
+//! - Modal↔docked coexistence: upstream surfaces are never modal, but
+//!   the GPUI host's dialog is the current rendering of each surface
+//!   body. A docked tab shows a routing placeholder whose "Open"
+//!   action launches the dialog; the panel and any open dialog are
+//!   independent — closing one never closes the other.
 
 use std::collections::HashMap;
 
