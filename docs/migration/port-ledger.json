@@ -1,7 +1,6 @@
 {
- "schema_version": 1,
- "description": "GPUI port-source ledger (issue #803, program #801). For every UI-facing capability the Electron src/ files it was ported from, the source commit SHA baseline, and whether intentional diffs exist. scripts/check-port-ledger.ts reports drift-suspect when src/ changes land after source_sha. Baseline SHAs recorded retroactively at port-ledger introduction; ported_at is the capability registry stage date, not a per-file port commit.",
- "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+ "schema_version": 2,
+ "description": "GPUI port-source ledger (issues #803/#823, program #801). For every UI-facing capability: the Electron src/ files it was ported from, the per-capability source_sha baseline, the visual-comparison state (comparison), and the persisted evaluation state of every known diff (diffs[]). Open diffs are data, not recomputed from git: source_sha updates or git history loss cannot erase them. scripts/check-port-ledger.ts reports drift-suspects and open diffs; a failed drift inspection is a check error, never a clean pass. Baseline SHAs recorded retroactively at ledger introduction; ported_at is the ledger recording date, not a per-file port commit.",
  "recorded_at": "2026-11-30",
  "shared_src_paths": [
   "src/components/ui",
@@ -17,7 +16,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "attention.notices",
@@ -28,7 +37,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/notices.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "git.surface",
@@ -38,7 +57,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/git.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "projects.registry",
@@ -48,7 +77,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "projects.scripts",
@@ -59,7 +98,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "checkpoints.surface",
@@ -70,7 +119,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/cards.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "automations.surface",
@@ -82,7 +141,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "conversations.surface",
@@ -94,7 +163,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/conversations.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "usage.surface",
@@ -106,7 +185,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/usage.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "artifacts.surface",
@@ -118,7 +207,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "handoffs.surface",
@@ -130,7 +229,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/handoffs.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "controls.surface",
@@ -142,7 +251,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "textgen.surface",
@@ -154,7 +273,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "secrets.surface",
@@ -166,7 +295,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "machines.surface",
@@ -178,7 +317,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "mcp.surface",
@@ -190,7 +339,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/plugins.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.scene",
@@ -200,7 +359,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.input",
@@ -213,7 +382,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.surface",
@@ -223,7 +402,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-surface/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.attach",
@@ -234,7 +423,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/pane_terminal.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.render",
@@ -244,7 +443,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.input-keys",
@@ -254,7 +463,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.input-ime",
@@ -264,7 +483,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.mouse",
@@ -274,7 +503,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.focus-report",
@@ -283,7 +522,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.clipboard",
@@ -293,7 +542,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.resize-authority",
@@ -303,7 +562,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.mirror",
@@ -313,7 +582,17 @@
    ],
    "gpui_paths": [
     "crates/terminal-render/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "terminal.scheduling",
@@ -323,7 +602,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/pane_terminal.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.sidebar",
@@ -334,7 +623,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.tabstrip",
@@ -344,7 +643,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.panegrid",
@@ -358,7 +667,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.command-palette",
@@ -369,7 +688,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/palette.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.dialogs",
@@ -384,7 +713,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/dialogs.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.theme-tokens",
@@ -395,7 +734,17 @@
    ],
    "gpui_paths": [
     "crates/ui-kit/src"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.shortcuts",
@@ -406,7 +755,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/shortcuts.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.motion-a11y",
@@ -418,7 +777,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "os.window-chrome",
@@ -428,7 +797,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/lib.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "settings.general",
@@ -438,7 +817,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/settings.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "settings.terminal",
@@ -451,7 +840,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/settings.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "settings.launch-login",
@@ -460,7 +859,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/settings.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   },
   {
    "capability": "ui.goto-picker",
@@ -470,7 +879,17 @@
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/palette.rs"
-   ]
+   ],
+   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
+   "ported_at": "2026-11-30",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": []
   }
  ]
 }
