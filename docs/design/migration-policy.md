@@ -183,16 +183,23 @@ capabilities must pin (registry-enforced).
   fidelity are separate judgments; neither substitutes for the other.
   Pixel-perfect equality is not required — deviations must be
   deliberate and justified.
-- **Port-source versioning is recorded and drift-checked** (issue
-  #803, program #801). Every UI-facing capability's Electron `src/`
-  baseline lives in `docs/migration/port-ledger.json`; `bun
+- **Port-source versioning is recorded and drift-checked** (issues
+  #803/#823, program #801). Every UI-facing capability's Electron
+  `src/` baseline lives per-entry in `docs/migration/port-ledger.json`
+  (schema v2): each entry carries its own `source_sha`, a
+  `comparison` state (`pending`/`captured`/`compared` with evidence
+  paths), and a `diffs[]` ledger recording every known difference with
+  an evaluation status (`open`/`accepted`/`resolved`). `bun
   scripts/check-port-ledger.ts` (wired into `scripts/ci.sh`,
-  report-only for now — `--strict` promotion is decided per #803) reports
-  drift-suspect entries when tracked `src/` paths change after the
-  recorded `source_sha`. Post-port `src/` changes must be triaged:
-  port them to GPUI, record an intentional diff in the ledger, or
-  advance the surface's ledger SHA together with fresh visual-diff
-  evidence.
+  report-only for now — `--strict` promotion is decided per #803)
+  reports drift-suspect entries when tracked `src/` paths change after
+  the entry's `source_sha`, and always surfaces `open` diffs.
+  Unresolved diffs are persisted data, not a git recomputation: a
+  `source_sha` update or git history loss cannot erase them, and a
+  failed drift inspection exits non-zero rather than reading as clean.
+  Post-port `src/` changes must be triaged: port them to GPUI, record
+  an `accepted` diff with its justification, or advance the surface's
+  ledger SHA together with fresh visual-diff evidence.
 - **Lint-equivalent on Rust/GPUI** is layered: semantic contract tests
   for token roles and state mapping, the ui-conformance scenario suite
   on both adapters, visual-diff review, and manual composition/density

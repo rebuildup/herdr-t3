@@ -10,7 +10,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # Full history: check-port-ledger.ts drift detection diffs each
+      # entry's recorded source_sha against HEAD (issue #823).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
       - uses: goto-bus-stop/setup-zig@v2
         with:
