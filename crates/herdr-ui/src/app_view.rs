@@ -25847,27 +25847,42 @@ impl AppView {
             .border_1()
             .border_color(p.border)
             .bg(p.popover)
-            // Query input — ui-kit Input is the visual contract; the
-            // query text itself is edited by `handle_palette_key`.
+            // Borderless query row — `CommandInput` upstream is a
+            // transparent field with a leading SearchIcon (`ps-9`
+            // inset); the query text is edited by `handle_palette_key`.
             .child(
                 div()
                     .h(px(44.0))
                     .flex()
                     .items_center()
-                    .px(px(8.0))
-                    .border_b_1()
-                    .border_color(p.border)
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .debug_selector(|| "palette.input".to_string())
+                    .child(crate::icons::svg_icon(
+                        crate::icons::UiIcon::Search,
+                        p.icon_muted,
+                        16.0,
+                    ))
                     .child(
-                        Input::new("palette.input")
-                            .value(self.palette_query.clone())
-                            .placeholder("Type a command or search workspaces…")
-                            .focused(true)
-                            .render(p)
-                            .debug_selector(|| "palette.input".to_string()),
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_size(px(13.0))
+                            .text_color(if self.palette_query.is_empty() {
+                                p.placeholder
+                            } else {
+                                p.foreground
+                            })
+                            .child(if self.palette_query.is_empty() {
+                                "Type a command or search workspaces…".to_string()
+                            } else {
+                                self.palette_query.clone()
+                            }),
                     ),
             )
             .child(div().h(px(340.0)).flex().flex_col().child(list))
-            .child(self.render_overlay_footer(p, flat_len > 0, "palette.hint", "Jump"));
+            .child(self.render_overlay_footer(p, flat_len > 0, "palette.hint", "Select"));
 
         div()
             .absolute()
@@ -25913,21 +25928,26 @@ impl AppView {
             .cursor_pointer()
             .text_size(px(13.0))
             .when(is_selected, |el| el.bg(p.accent))
-            .hover(move |s| s.bg(p.accent))
-            .child(
-                div()
-                    .flex_1()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(item.label.clone()),
-            );
+            .hover(move |s| s.bg(p.accent));
+        // `item.icon` upstream — the lucide glyph each PaletteAction
+        // carries (issue #861).
+        if let Some(icon) = crate::icons::for_palette_action(&item.id) {
+            row = row.child(icon.render(p, 16.0));
+        }
+        row = row.child(
+            div()
+                .flex_1()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(item.label.clone()),
+        );
         if drill_in {
-            row = row.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("›"),
-            );
+            // `ChevronRightIcon size-3.5 text-muted-foreground/60`.
+            row = row.child(crate::icons::svg_icon(
+                crate::icons::UiIcon::ChevronRight,
+                p.muted_foreground,
+                14.0,
+            ));
         }
         if let Some(kbd) = shortcut {
             row = row.child(
@@ -26138,18 +26158,31 @@ impl AppView {
                     .h(px(44.0))
                     .flex()
                     .items_center()
-                    .px(px(8.0))
-                    .border_b_1()
-                    .border_color(p.border)
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .debug_selector(|| "goto.input".to_string())
+                    .child(crate::icons::svg_icon(
+                        crate::icons::UiIcon::Search,
+                        p.icon_muted,
+                        16.0,
+                    ))
                     .child(
-                        Input::new("goto.input")
-                            .value(self.goto_query.clone())
-                            .placeholder(
-                                "Go to workspace, tab or pane — status: blocked/working/idle/done",
-                            )
-                            .focused(true)
-                            .render(p)
-                            .debug_selector(|| "goto.input".to_string()),
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_size(px(13.0))
+                            .text_color(if self.goto_query.is_empty() {
+                                p.placeholder
+                            } else {
+                                p.foreground
+                            })
+                            .child(if self.goto_query.is_empty() {
+                                "Go to workspace, tab or pane — status: blocked/working/idle/done"
+                                    .to_string()
+                            } else {
+                                self.goto_query.clone()
+                            }),
                     ),
             )
             .child(div().h(px(340.0)).flex().flex_col().child(list))
@@ -26199,6 +26232,23 @@ impl AppView {
             })
             .or_else(|| row.current.then(|| "current".to_string()));
 
+        // `rowIcon(row)` upstream — Monitor/Columns2/agent-work glyph
+        // instead of the kind text badge (issue #861).
+        let kind_icon: gpui::AnyElement = match row.kind {
+            state_projections::GotoKind::Workspace => {
+                crate::icons::UiIcon::Monitor.render(p, 16.0)
+            }
+            state_projections::GotoKind::Tab => {
+                crate::icons::UiIcon::Columns2.render(p, 16.0)
+            }
+            state_projections::GotoKind::Pane => agent_identity::agent_identity_for_status(
+                p,
+                row.agent_kind.as_deref(),
+                row.status.as_deref(),
+                agent_identity::AgentIconSize::Sm,
+                SharedString::from(format!("goto.icon.{}", row.id)),
+            ),
+        };
         let mut el = div()
             .id(SharedString::from(format!("goto.row.{}", row.id)))
             .debug_selector({
@@ -26223,15 +26273,7 @@ impl AppView {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(
-                    Badge::new(
-                        SharedString::from(format!("goto.kind.{}", row.id)),
-                        row.kind.as_str(),
-                    )
-                    .variant(BadgeVariant::Secondary)
-                    .size(ui_kit::primitives::BadgeSize::Sm)
-                    .render(p),
-                )
+                .child(kind_icon)
                 .child(
                     div()
                         .flex_1()
