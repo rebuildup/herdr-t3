@@ -118,9 +118,12 @@ struct HostState {
     /// ContextMenuItem order.
     context_menu: Option<ContextMenu>,
     /// Open dialog kind (issue #810): the host's stand-in for the shared
-    /// dialog primitive — currently only "pane-details" is reachable via
-    /// the pane context menu's Details… item.
+    /// dialog primitive — "pane-details" via the pane context menu's
+    /// Details…, "rename" via the workspace context menu's Rename….
     dialog: Option<String>,
+    /// Rename-dialog draft text (kind == "rename") — mirrors
+    /// RenameDialog's controlled input value.
+    rename_draft: String,
     /// Live herdr bridge (issue #329): real BridgeSession feeding
     /// state-projections view models. `None` for fixture states.
     live: Option<LiveState>,
@@ -184,6 +187,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         panel_surfaces: Vec::new(),
         context_menu: None,
         dialog: None,
+        rename_draft: String::new(),
         live: None,
     };
     match fixture {
@@ -671,6 +675,14 @@ impl HostView {
             }
             ("pane", "Focus") => {
                 self.state.focused_pane = Some(menu.id.clone());
+            }
+            ("workspace", "Rename…") => {
+                // RenameDialog mirror — the workspace row's displayed
+                // text is its id in the fixture world.
+                self.state.dialog = Some("rename".to_string());
+                self.state.rename_draft = menu.id.clone();
+                let fh = self.context_menu_focus.clone();
+                window.focus(&fh);
             }
             ("pane", "Details…") => {
                 // PaneDetailsDialog mirror — the only dialog the host's
@@ -1537,9 +1549,90 @@ impl Render for HostView {
         if let Some(kind) = self.state.dialog.clone() {
             let title = match kind.as_str() {
                 "pane-details" => "Pane details",
+                "rename" => "Rename workspace",
                 other => other,
             };
+            let rename = kind == "rename";
             let menu_focus = self.context_menu_focus.clone();
+            let mut card = gpui::div()
+                .id("host-dialog")
+                .debug_selector(|| "dialog".to_string())
+                .track_focus(&menu_focus)
+                .w(gpui::px(360.0))
+                .flex()
+                .flex_col()
+                .gap(gpui::px(8.0))
+                .p(gpui::px(16.0))
+                .rounded(gpui::px(8.0))
+                .border_1()
+                .border_color(gpui::rgb(0x555555))
+                .bg(gpui::rgb(0x252526))
+                .on_key_down(cx.listener(move |view, event: &KeyDownEvent, _window, cx| {
+                    if event.keystroke.key == "escape" {
+                        view.state.dialog = None;
+                        cx.notify();
+                        return;
+                    }
+                    if !rename {
+                        return;
+                    }
+                    // RenameDialog input parity: printable chars append,
+                    // backspace pops, Enter submits (close), matching the
+                    // product's controlled-input + onKeyDown contract.
+                    if event.keystroke.key == "enter" {
+                        view.state.dialog = None;
+                        cx.notify();
+                    } else if event.keystroke.key == "backspace" {
+                        view.state.rename_draft.pop();
+                        cx.notify();
+                    } else if let Some(c) = &event.keystroke.key_char {
+                        view.state.rename_draft.push_str(c);
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    gpui::div()
+                        .id("host-dialog-title")
+                        .debug_selector(|| "dialog.title".to_string())
+                        .text_size(gpui::px(15.0))
+                        .text_color(gpui::rgb(0xeeeeee))
+                        .child(title.to_string()),
+                );
+            if rename {
+                let draft = self.state.rename_draft.clone();
+                card = card.child(
+                    gpui::div()
+                        .id("host-dialog-input")
+                        .debug_selector(|| "dialog.input".to_string())
+                        .h(gpui::px(28.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .border_1()
+                        .border_color(gpui::rgb(0x555555))
+                        .bg(gpui::rgb(0x1e1e1e))
+                        .text_color(gpui::rgb(0xeeeeee))
+                        .child(draft),
+                );
+            }
+            card = card.child(
+                gpui::div()
+                    .id("host-dialog-close")
+                    .debug_selector(|| "dialog.close".to_string())
+                    .h(gpui::px(26.0))
+                    .px(gpui::px(10.0))
+                    .flex()
+                    .items_center()
+                    .rounded(gpui::px(4.0))
+                    .cursor_pointer()
+                    .text_color(gpui::rgb(0xaaaaaa))
+                    .child(if rename { "Cancel" } else { "Close" })
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.state.dialog = None;
+                        cx.notify();
+                    })),
+            );
             root = root.child(
                 gpui::div()
                     .absolute()
@@ -1550,52 +1643,7 @@ impl Render for HostView {
                     .items_center()
                     .justify_center()
                     .bg(gpui::rgba(0x00000088))
-                    .child(
-                        gpui::div()
-                            .id("host-dialog")
-                            .debug_selector(|| "dialog".to_string())
-                            .track_focus(&menu_focus)
-                            .w(gpui::px(360.0))
-                            .flex()
-                            .flex_col()
-                            .gap(gpui::px(8.0))
-                            .p(gpui::px(16.0))
-                            .rounded(gpui::px(8.0))
-                            .border_1()
-                            .border_color(gpui::rgb(0x555555))
-                            .bg(gpui::rgb(0x252526))
-                            .on_key_down(cx.listener(|view, event: &KeyDownEvent, _window, cx| {
-                                if event.keystroke.key == "escape" {
-                                    view.state.dialog = None;
-                                    cx.notify();
-                                }
-                            }))
-                            .child(
-                                gpui::div()
-                                    .id("host-dialog-title")
-                                    .debug_selector(|| "dialog.title".to_string())
-                                    .text_size(gpui::px(15.0))
-                                    .text_color(gpui::rgb(0xeeeeee))
-                                    .child(title.to_string()),
-                            )
-                            .child(
-                                gpui::div()
-                                    .id("host-dialog-close")
-                                    .debug_selector(|| "dialog.close".to_string())
-                                    .h(gpui::px(26.0))
-                                    .px(gpui::px(10.0))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(gpui::px(4.0))
-                                    .cursor_pointer()
-                                    .text_color(gpui::rgb(0xaaaaaa))
-                                    .child("Close")
-                                    .on_click(cx.listener(|view, _event, _window, cx| {
-                                        view.state.dialog = None;
-                                        cx.notify();
-                                    })),
-                            ),
-                    ),
+                    .child(card),
             );
         }
 
@@ -1669,6 +1717,7 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         panel_surfaces: v.state.panel_surfaces.clone(),
         context_menu: v.state.context_menu.clone(),
         dialog: v.state.dialog.clone(),
+        rename_draft: v.state.rename_draft.clone(),
         live: None,
     })
 }
@@ -1909,7 +1958,7 @@ fn act(
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             click_selector(vcx, &format!("goto.row.{id}"))
         }
-        ("type", Some("goto.input")) => {
+        ("type", Some("goto.input")) | ("type", Some("dialog.input")) => {
             let text = params.get("text").and_then(Value::as_str).unwrap_or("");
             redraw(vcx);
             vcx.simulate_input(text);
@@ -2097,8 +2146,14 @@ fn observe(
         "dialog.open" => Ok(json!(state.dialog.is_some())),
         "dialog.title" => Ok(json!(match state.dialog.as_deref() {
             Some("pane-details") => "Pane details",
+            Some("rename") => "Rename workspace",
             Some(other) => other,
             None => "",
+        })),
+        "dialog.input" => Ok(json!(if state.dialog.as_deref() == Some("rename") {
+            state.rename_draft.clone()
+        } else {
+            String::new()
         })),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
