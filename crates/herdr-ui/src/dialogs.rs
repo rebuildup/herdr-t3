@@ -23,6 +23,7 @@ use serde_json::Value;
 use crate::artifacts::ArtifactsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
+use crate::mcp::McpDialog;
 use crate::textgen::TextgenDialog;
 use crate::usage::UsageDialog;
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
@@ -963,6 +964,10 @@ pub enum DialogState {
     /// `rebuildup.textgen` plugin surface; machine
     /// status/report truth lives in the view's `TextgenStore`.
     Textgen(TextgenDialog),
+    /// `McpSurface` as a modal (issue #716) — the
+    /// `rebuildup.mcp` diagnostics plugin surface; machine
+    /// status/capability truth lives in the view's `McpStore`.
+    Mcp(McpDialog),
 }
 
 impl DialogState {
@@ -983,6 +988,7 @@ impl DialogState {
             DialogState::Handoffs(_) => "handoffs",
             DialogState::Artifacts(_) => "artifacts",
             DialogState::Textgen(_) => "textgen",
+            DialogState::Mcp(_) => "mcp",
         }
     }
 

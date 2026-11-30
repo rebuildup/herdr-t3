@@ -214,6 +214,9 @@ pub enum PaletteCommand {
     /// `TextGenSurface` — the `panel-textgen` surface rendered as a
     /// dialog (issue #716).
     OpenTextgen,
+    /// `McpSurface` — the `panel-mcp` diagnostics surface rendered as
+    /// a dialog (issue #716).
+    OpenMcp,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -735,6 +738,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "textgen generate text git-context providers tasks plugin",
             PaletteCommand::OpenTextgen,
+        ));
+        // `panel-mcp` — same machine scope as conversations.
+        list.push(action(
+            "panel-mcp",
+            "MCP",
+            PaletteGroup::Actions,
+            "mcp diagnostics capability tools session access-levels plugin",
+            PaletteCommand::OpenMcp,
         ));
     }
 
