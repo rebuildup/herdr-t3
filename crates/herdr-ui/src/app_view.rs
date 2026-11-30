@@ -474,6 +474,24 @@ pub struct AppView {
     /// it back to the root handle so typing never leaks into the
     /// query after the user moves on.
     sidebar_search_focus: FocusHandle,
+    /// Inline tab rename (issue #805 — the TS `renamingTabId` /
+    /// `renameDraft` port): the tab-strip pill swaps its label for a
+    /// field while this is `Some`; double-click, the tab context
+    /// menu's "Rename…" and the ⋯ "Rename tab" row all land here.
+    tab_rename: Option<TabRenameDraft>,
+    /// Focus handle for the inline rename field — same manual
+    /// key-editing convention as `sidebar_search_focus`.
+    tab_rename_focus: FocusHandle,
+    /// Pinned pane context card (issue #805 — the TS
+    /// `ContextCardTrigger`/`detailsCardOpen` port): toggled by the
+    /// topbar info button, scoped to the selected workspace like the
+    /// upstream `${machine}\n${workspace_id}` key, and reset on
+    /// workspace switch. The card re-resolves against the live model
+    /// each render; content sections beyond the snapshot-backed pane
+    /// fields (git/scripts/checkpoints/automations/usage — the TS
+    /// `useContextCardData` plugin reads) have no GPUI host yet and
+    /// are omitted rather than fabricated.
+    context_card_open: bool,
     /// Per-machine folder collapse flags (issue #805 — the TS
     /// `collapsedMachines` `useState` port): session-scoped like the
     /// original, keyed by machine id.
@@ -494,7 +512,6 @@ const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0;
 const SIDEBAR_MIN_WIDTH: f32 = 208.0;
 const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0;
 const TOPBAR_HEIGHT: f32 = 52.0;
-const TABSTRIP_HEIGHT: f32 = 36.0;
 /// Bridge poll cadence — snapshot pushes are event-driven, this only
 /// bounds how fast the UI notices channel deliveries.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -560,6 +577,17 @@ struct SidebarResizeSession {
 struct DragHover {
     id: String,
     side: DropSide,
+}
+
+/// Inline tab-rename session (issue #805) — the TS `renamingTabId` +
+/// `renameDraft` pair. `draft` is the live field text seeded with the
+/// tab's current label; commit trims and sends `tab.rename`, empty
+/// cancels without an RPC (the `RenameDialog.submit` contract).
+#[derive(Debug, Clone)]
+struct TabRenameDraft {
+    tab_id: String,
+    machine: String,
+    draft: String,
 }
 
 /// What an in-flight dialog-suite request id resolves to — the
@@ -1076,6 +1104,9 @@ impl AppView {
             agent_shelf_limits: HashMap::new(),
             sidebar_query: String::new(),
             sidebar_search_focus: cx.focus_handle(),
+            tab_rename: None,
+            context_card_open: false,
+            tab_rename_focus: cx.focus_handle(),
             sidebar_collapsed_machines: HashMap::new(),
             hovered_notice: None,
             window_active_probe: Rc::new(Cell::new(true)),
@@ -3342,6 +3373,12 @@ impl AppView {
         ));
         let prev_machine = std::mem::replace(&mut self.selected_machine, machine.clone());
         self.selected_workspace = Some(workspace_id.clone());
+        // A workspace switch unmounts the strip the rename field
+        // lives in — drop the session like the TS route change does.
+        self.tab_rename = None;
+        // The context card's scope key is `${machine}\n${workspace}` —
+        // a switch closes it like the upstream keyed state.
+        self.context_card_open = false;
         self.sidebar_open = true;
         self.persist_save();
         if let DataSource::Live(bridge) = &self.data {
@@ -3364,6 +3401,8 @@ impl AppView {
         if machine == self.selected_machine {
             return;
         }
+        // Machine switch changes the card's scope key as well.
+        self.context_card_open = false;
         self.forensics
             .lock()
             .unwrap()
@@ -3792,6 +3831,103 @@ impl AppView {
         body.into_any_element()
     }
 
+    /// `ContextCardTrigger.tsx` + `contextCardLayout.ts` port (issue
+    /// #805) — the pinned pane context card toggled by the topbar
+    /// info button. Placement mirrors `resolveContextCardPlacement`:
+    /// a 280px card floats at the canvas's top-right with 12px gaps,
+    /// and only renders inline while ≥400px of canvas width and
+    /// ≥160px of height remain; below that the TS falls back to a
+    /// popover anchored at the header trigger — approximated here by
+    /// the same top-right slot since the trigger sits at the canvas's
+    /// top edge. `None` while closed or without a focused pane; the
+    /// body re-resolves against the live model each render like the
+    /// hover card. Density rungs and the plugin-backed sections
+    /// (git/scripts/checkpoints/automations/usage) have no GPUI host
+    /// yet — only the snapshot-backed pane fields render.
+    fn render_context_card(
+        &self,
+        p: &Palette,
+        content: &crate::model::ContentModel,
+        window: &Window,
+    ) -> Option<gpui::AnyElement> {
+        if !self.context_card_open {
+            return None;
+        }
+        let pane = content.canvas.iter().find(|pane| pane.focused)?;
+        let multi_machine = self.model.sidebar.len() > 1;
+        let machine_label = multi_machine.then(|| {
+            self.model
+                .sidebar
+                .iter()
+                .map(|g| &g.machine)
+                .find(|m| m.id == content.machine)
+                .map(|m| m.label.clone())
+                .unwrap_or_else(|| content.machine.clone())
+        });
+        let tab_title = pane.info.tab_id.as_deref().and_then(|tid| {
+            content
+                .tabs
+                .iter()
+                .find(|t| t.tab_id == tid)
+                .map(|t| t.title.clone())
+        });
+        let agent_rows: Vec<crate::model::AgentRow> = self
+            .model
+            .agents
+            .iter()
+            .flat_map(|s| s.rows.iter().cloned())
+            .collect();
+        let model = cards::pane_card(
+            pane,
+            machine_label.as_deref(),
+            &content.title,
+            tab_title.as_deref(),
+            &agent_rows,
+        );
+        let body = self.pane_card_body(p, &model);
+
+        const CARD_W: f32 = 280.0;
+        const GAP: f32 = 12.0;
+        const MIN_HEIGHT: f32 = 160.0;
+        // `resolveContextCardPlacement`'s width/height guards only
+        // choose between the inline card and the popover fallback —
+        // both anchor at this same top-right slot relative to the
+        // trigger, so the rendered result is identical either way.
+        let canvas_h = f32::from(window.viewport_size().height) - TOPBAR_HEIGHT;
+        let max_h = (canvas_h - GAP * 2.0).max(MIN_HEIGHT);
+        Some(
+            div()
+                .id("shell.context-card")
+                .debug_selector(|| "shell.context-card".to_string())
+                .absolute()
+                .top(px(GAP))
+                .right(px(GAP))
+                .w(px(CARD_W))
+                .max_h(px(max_h))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .rounded(px(16.0))
+                        .border_1()
+                        .border_color(p.border)
+                        .bg(p.popover)
+                        .shadow_lg()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .id("shell.context-card.scroll")
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .child(div().p(px(12.0)).child(body)),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     /* --------------------- palette / goto (issue #645) ------------------ */
 
     /// Snapshot lookup shared by goto entries and machine-target
@@ -4197,14 +4333,7 @@ impl AppView {
                 tab_id,
                 label,
                 machine,
-            } => self.open_rename(
-                RenameKind::Tab,
-                tab_id.clone(),
-                label.clone(),
-                machine.clone(),
-                window,
-                cx,
-            ),
+            } => self.start_tab_rename(&tab_id, &machine, &label, window, cx),
             PaletteCommand::TabMove {
                 tab_id,
                 insert_index,
@@ -4702,7 +4831,7 @@ impl AppView {
                 machine,
                 tab_id,
                 label,
-            } => self.open_rename(RenameKind::Tab, tab_id, label, machine, window, cx),
+            } => self.start_tab_rename(&tab_id, &machine, &label, window, cx),
             ContextMenuAction::TabMove {
                 machine,
                 tab_id,
@@ -4896,6 +5025,13 @@ impl AppView {
         // non-modal transient surface (issue #754).
         if ks.key == "escape" && self.hover_card.is_some() {
             self.hover_card = None;
+            cx.notify();
+            return;
+        }
+        // The pinned context card is the next-most-transient surface —
+        // Escape closes it like the upstream popover mode (issue #805).
+        if ks.key == "escape" && self.context_card_open {
+            self.context_card_open = false;
             cx.notify();
             return;
         }
@@ -5359,6 +5495,10 @@ impl AppView {
             self.settings_focus.clone()
         } else if self.goto_open {
             self.goto_focus.clone()
+        } else if self.tab_rename.is_some() {
+            // Inline tab rename owns focus until commit/cancel —
+            // overlay closes must not steal it back to the shell.
+            self.tab_rename_focus.clone()
         } else {
             self.root_focus.clone()
         };
@@ -19019,7 +19159,7 @@ impl Render for AppView {
             root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx));
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
-        root = root.child(self.render_main(&p, model, cx));
+        root = root.child(self.render_main(&p, model, window, cx));
         // Docked plugin panel (issue #668) — a right-hand column like
         // the TS ChatRightPanel, not a modal: terminal input and
         // scroll stay live while it is open.
@@ -19246,6 +19386,13 @@ impl AppView {
         sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
         sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
 
+        // Agents shelf placement (issues #211/#418 + #805): at `md`
+        // (768px) and up the shelves pin in the dock below the
+        // workspace scroll; below it the pinned dock would starve the
+        // list, so every shelf renders inline at the end of the scroll
+        // region instead — the TS `md:hidden`/`md:` split.
+        let agents_inline = f32::from(window.viewport_size().width) < 768.0;
+
         // Body — machine groups + workspace rows, scrollable. The TS
         // `searching` split: a non-empty query renders one flat,
         // filtered list across machines (no folder headers, no agent
@@ -19303,6 +19450,22 @@ impl AppView {
             {
                 body = body.child(self.render_sidebar_empty(p, cx));
             }
+            // Inline shelves below `md` — the TS block is
+            // `mt-1 border-t border-sidebar-border/60 pt-1 md:hidden`
+            // at the end of the scroll list; rows share the body's
+            // scroll (no per-shelf scroller).
+            if agents_inline && !model.agents.is_empty() {
+                let mut block = div()
+                    .mt(px(4.0))
+                    .border_t_1()
+                    .border_color(p.sidebar_border.opacity(0.6))
+                    .pt(px(4.0));
+                for shelf in &model.agents {
+                    block =
+                        block.child(self.render_agent_shelf(p, shelf, multi_machine, false, cx));
+                }
+                body = body.child(block);
+            }
         }
 
         sidebar = sidebar.child(body);
@@ -19319,7 +19482,7 @@ impl AppView {
         // settled-tail sizes; Attention is uncapped).
         // `!searching && hasAgentEntries` — the TS gates both the
         // inline and docked shelf regions on an empty query.
-        if !searching && !model.agents.is_empty() {
+        if !searching && !agents_inline && !model.agents.is_empty() {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
@@ -19523,6 +19686,128 @@ impl AppView {
         }
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /* --------------------- inline tab rename (#805) --------------------- */
+
+    /// `onRenameStart` — the tab label's double-click, the tab context
+    /// menu's "Rename…" and the ⋯ "Rename tab" row all land here
+    /// (TabStrip's `renamingTabId`/`renameDraft` state port).
+    fn start_tab_rename(
+        &mut self,
+        tab_id: &str,
+        machine: &str,
+        label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tab_rename = Some(TabRenameDraft {
+            tab_id: tab_id.to_string(),
+            machine: machine.to_string(),
+            draft: label.to_string(),
+        });
+        let fh = self.tab_rename_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// `onRenameCommit` — trimmed-empty cancels without an RPC (the
+    /// `RenameDialog.submit` contract); otherwise `tab.rename`.
+    fn commit_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.tab_rename.take() else {
+            return;
+        };
+        let label = d.draft.trim();
+        if !label.is_empty() {
+            self.bridge_rpc(
+                &d.machine,
+                "tab.rename",
+                serde_json::json!({ "tab_id": d.tab_id, "label": label }),
+            );
+        }
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// `onRenameCancel` — Escape / blur-equivalent discard.
+    fn cancel_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab_rename = None;
+        self.refocus_top(window);
+        cx.notify();
+    }
+
+    /// The inline field's keys — Enter commits, Escape cancels,
+    /// Backspace pops, printable text appends (the same manual
+    /// editing convention as `handle_sidebar_search_key`).
+    fn handle_tab_rename_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "enter" => {
+                self.commit_tab_rename(window, cx);
+                return;
+            }
+            "escape" => {
+                self.cancel_tab_rename(window, cx);
+                return;
+            }
+            "backspace" => {
+                if let Some(d) = &mut self.tab_rename {
+                    d.draft.pop();
+                }
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control
+                        && !ks.modifiers.platform
+                        && !ks.modifiers.alt
+                    {
+                        if let Some(d) = &mut self.tab_rename {
+                            d.draft.push_str(c);
+                        }
+                    }
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// The rename field that replaces the tab pill's label —
+    /// `TabStrip.tsx`'s `w-24` bordered input.
+    fn render_tab_rename_field(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let draft = self
+            .tab_rename
+            .as_ref()
+            .map(|d| d.draft.clone())
+            .unwrap_or_default();
+        div()
+            .w(px(96.0))
+            .track_focus(&self.tab_rename_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_tab_rename_key(event, window, cx);
+            }))
+            .child(
+                Input::new("tab.rename")
+                    .value(draft)
+                    .focused(self.tab_rename_focus.is_focused(window))
+                    .render(p)
+                    .debug_selector(|| "tab.rename".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        let fh = view.tab_rename_focus.clone();
+                        window.focus(&fh);
+                        cx.notify();
+                    })),
+            )
     }
 
     /// The fixed header row under the brand band — search field
@@ -20053,20 +20338,24 @@ impl AppView {
             .pb(px(8.0))
             .gap(px(2.0));
         for shelf in &model.agents {
-            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, cx));
+            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, true, cx));
         }
         dock
     }
 
-    /// One Agents shelf inside the dock — `CollapsibleSectionHeader`
-    /// (leading chevron, muted/warning tone, trailing count) outside
-    /// the row list's own scroll container, then the visible rows and
-    /// the "Show N more" disclosure row inside it.
+    /// One Agents shelf — `CollapsibleSectionHeader` (leading
+    /// chevron, muted/warning tone, trailing count) outside the row
+    /// list, then the visible rows and the "Show N more" disclosure
+    /// row. `docked` selects the md+ shape: the shelf flexes inside
+    /// the pinned dock and its row list gets its own scroll
+    /// container; inline (<md) shelves share the sidebar's scroll and
+    /// take no flex/scroll constraints (issue #805).
     fn render_agent_shelf(
         &self,
         p: &Palette,
         shelf: &AgentShelf,
         multi_machine: bool,
+        docked: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let section = shelf.section;
@@ -20085,9 +20374,10 @@ impl AppView {
                 move || format!("agents.shelf.{name}")
             })
             .flex()
-            .flex_col()
-            .flex_auto()
-            .min_h(px(0.0));
+            .flex_col();
+        if docked {
+            el = el.flex_auto().min_h(px(0.0));
+        }
 
         // Header — the fixed toggle/count row (never inside the row
         // scroll container, issue #418).
@@ -20149,7 +20439,9 @@ impl AppView {
 
         // Row list — its own scroll container inside the dock; the
         // "Show N more" disclosure row rides at the bottom of the
-        // list like the TS `<li>` inside the shelf's `<ul>`.
+        // list like the TS `<li>` inside the shelf's `<ul>`. Inline
+        // (<md) shelves drop both constraints and share the body's
+        // scroll region.
         let mut list = div()
             .id(SharedString::from(format!("agents.shelf.list.{}", section.as_str())))
             .debug_selector({
@@ -20157,10 +20449,10 @@ impl AppView {
                 move || format!("agents.shelf.list.{name}")
             })
             .flex()
-            .flex_col()
-            .flex_auto()
-            .min_h(px(0.0))
-            .overflow_y_scroll();
+            .flex_col();
+        if docked {
+            list = list.flex_auto().min_h(px(0.0)).overflow_y_scroll();
+        }
         for &row in &visible {
             list = list.child(self.render_agent_row(p, row, multi_machine, cx));
         }
@@ -20390,7 +20682,9 @@ impl AppView {
         overlay = if top {
             overlay
                 .justify_start()
-                .pt(px(TOPBAR_HEIGHT + TABSTRIP_HEIGHT + 8.0))
+                // The tab strip lives inside the topbar row now —
+                // toasts clear the 52px header only.
+                .pt(px(TOPBAR_HEIGHT + 8.0))
                 .pb(px(12.0))
         } else {
             overlay.justify_end().pt(px(12.0)).pb(px(12.0))
@@ -20608,6 +20902,7 @@ impl AppView {
         &self,
         p: &Palette,
         model: &ShellModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut main = div().flex_1().h_full().flex().flex_col().bg(p.background);
@@ -20661,7 +20956,6 @@ impl AppView {
                 .items_center()
                 .gap(px(6.0))
                 .min_w(px(0.0))
-                .flex_1()
                 .overflow_hidden()
                 .child(
                     div()
@@ -20683,6 +20977,11 @@ impl AppView {
                         )
                 }),
         );
+        // Tab strip — a flex-1 child of the same header row upstream
+        // (`TabStrip` sits inside WorkspaceHeader's <header>).
+        if let Some(content) = model.content.as_ref() {
+            topbar = topbar.child(self.render_tabstrip(p, content, window, cx));
+        }
         // Focused-pane summary + pane actions — the WorkspaceHeader
         // right cluster (issue #805): "title · agent" capped before
         // the breadcrumb, the AgentStatusBadge glyph for known
@@ -20825,6 +21124,30 @@ impl AppView {
                 );
             }
 
+            // Context card trigger — `ContextCardTrigger.tsx`: the
+            // ghost info button toggles the pinned card, renders
+            // secondary while open (`aria-pressed` → `pressed`), and
+            // stays disabled without a focused pane like upstream's
+            // `disabled={!focusedPane}`.
+            let card_open = self.context_card_open;
+            topbar = topbar.child(
+                Button::new("topbar.context-card", "ℹ")
+                    .variant(if card_open {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    })
+                    .size(ButtonSize::IconSm)
+                    .disabled(!has_pane)
+                    .pressed(card_open)
+                    .selector("topbar.context-card".to_string())
+                    .on_click(cx.listener(|view, _ev, _win, cx| {
+                        view.context_card_open = !view.context_card_open;
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            );
+
             // ⋯ overflow — `pane_menu` items resolved from the live
             // model inside `open_pane_context_menu`.
             topbar = topbar.child(
@@ -20841,43 +21164,46 @@ impl AppView {
         }
 
         main = main.child(topbar);
-        main = main.child(Separator::new("shell.topbar.sep").render(p));
-
-        // Tab strip for the selected workspace's active tab list.
-        if let Some(content) = &model.content {
-            main = main.child(self.render_tabstrip(p, content, cx));
-        }
 
         // Canvas.
-        main.child(self.render_canvas(p, model, cx))
+        main.child(self.render_canvas(p, model, window, cx))
     }
 
+    /// `TabStrip.tsx` root — `flex min-w-11 flex-1 items-center
+    /// gap-1`: the h-4 w-px hairline separating the breadcrumb from
+    /// the strip (issue #130) plus the 44px floor so the trailing
+    /// "+" never collapses onto the pane summary (issue #417). The
+    /// scroller inside carries the pills and the new-tab button.
     fn render_tabstrip(
         &self,
         p: &Palette,
         content: &crate::model::ContentModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let mut strip = div()
+        let mut row = div()
             .id("shell.tabstrip")
             .debug_selector(|| "shell.tabstrip".to_string())
-            .h(px(TABSTRIP_HEIGHT))
+            .flex()
+            .flex_1()
+            .min_w(px(44.0))
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .h(px(16.0))
+                    .w(px(1.0))
+                    .flex_shrink_0()
+                    .bg(p.border.opacity(0.6)),
+            );
+        let mut strip = div()
+            .id("shell.tabstrip.pills")
+            .flex_1()
+            .min_w(px(0.0))
             .flex()
             .items_center()
             .gap(px(4.0))
-            .px(px(8.0))
-            .border_b_1()
-            .border_color(p.border)
             .overflow_x_scroll();
-
-        if content.tabs.is_empty() {
-            strip = strip.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("No tabs"),
-            );
-        }
         let content_machine = content.machine.clone();
         for tab in &content.tabs {
             let tab_id = tab.tab_id.clone();
@@ -20911,7 +21237,33 @@ impl AppView {
             }))
             .render(p, false, false)
             .opacity(0.0)
+            .when(tab_selected, |s| s.opacity(1.0))
             .group_hover(group_name.clone(), |s| s.opacity(1.0));
+            // Inline rename (issue #805) — the TS `renamingTabId`
+            // swap: the pill's icon+label give way to the w-24 field.
+            let renaming = self.tab_rename.as_ref().is_some_and(|r| {
+                r.tab_id == tab.tab_id && r.machine == content_machine
+            });
+            let label_el: gpui::AnyElement = if renaming {
+                self.render_tab_rename_field(p, window, cx)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    // `AgentIdentityIcon agent={null} status size="sm"`
+                    // — the unified agent-work mark ahead of the label.
+                    .child(agent_identity::agent_identity_for_status(
+                        p,
+                        None,
+                        agent.as_deref(),
+                        agent_identity::AgentIconSize::Sm,
+                        SharedString::from(format!("tab.icon.{}", tab.tab_id)),
+                    ))
+                    .child(title.clone())
+                    .into_any_element()
+            };
             // Drag-reorder captures (issue #749) — cloned before the
             // pill chain moves `tab_id` into its click/context
             // closures.
@@ -20919,6 +21271,9 @@ impl AppView {
             let hover_tab = tab_id.clone();
             let drop_tab = tab_id.clone();
             let can_drop_tab = tab_id.clone();
+            let dbl_tab = tab_id.clone();
+            let dbl_machine = content_machine.clone();
+            let dbl_label = title.clone();
             let ghost_view = cx.entity().downgrade();
             let hover_view = cx.entity().downgrade();
             let drop_view = cx.entity().downgrade();
@@ -20960,15 +21315,7 @@ impl AppView {
                         })
                     },
                 )
-                .child(title)
-                .when_some(agent, |el, st| {
-                    el.child(
-                        Badge::new(SharedString::from(format!("tab.agent.{tab_id}")), st)
-                            .variant(badge_variant(status_tone(tab.agent_status.as_deref())))
-                            .size(ui_kit::primitives::BadgeSize::Sm)
-                            .render(p),
-                    )
-                })
+                .child(label_el)
                 .child(close_button)
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     // Issue #435: the TS tab pill pairs `tab.focus`
@@ -20990,11 +21337,32 @@ impl AppView {
                             cx,
                         );
                     }),
+                )
+                // `onDoubleClick → onRenameStart` — the label's
+                // double-click starts the inline rename; a second
+                // double-click inside the open field must not reset
+                // the draft, so an active rename on this tab wins.
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                        if ev.click_count == 2
+                            && !view
+                                .tab_rename
+                                .as_ref()
+                                .is_some_and(|r| r.tab_id == dbl_tab)
+                        {
+                            view.start_tab_rename(
+                                &dbl_tab, &dbl_machine, &dbl_label, win, cx,
+                            );
+                        }
+                    }),
                 );
             // Drag-reorder (issue #749) — the `TabStrip.tsx` drag
             // layer port: payload is the tab id, `can_drop` rejects
             // self-drops, the commit maps the hovered half to the
-            // pre-removal `insert_index` (`tab.move`).
+            // pre-removal `insert_index` (`tab.move`). TS gates
+            // `draggable` on the pill not being mid-rename.
+            if !renaming {
             pill = pill
                 .on_drag(
                     TabDrag {
@@ -21033,13 +21401,16 @@ impl AppView {
                     });
                 })
                 .drag_over::<TabDrag>(move |style, _drag, _window, _cx| style.bg(hover_bg));
+            }
             strip = strip.child(pill);
         }
-        // Trailing "+" — the TS `HeaderIconButton` "New tab"
+        // Trailing "+" — the TS `HeaderIconButton` "New tab" sits
+        // *outside* the scroller so it never scrolls away
         // (`tab.create {workspace_id, focus: true}`).
+        row = row.child(strip);
         let new_tab_machine = content_machine.clone();
         let new_tab_ws = content.workspace_id.clone().unwrap_or_default();
-        strip = strip.child(
+        row.child(
             Button::new("tab.new", "+")
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::IconMicro)
@@ -21047,9 +21418,9 @@ impl AppView {
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
                 }))
-                .render(p, false, false),
-        );
-        strip
+                .render(p, false, false)
+                .flex_shrink_0(),
+        )
     }
 
     /// Canvas session-state resolution (issue #421) — the
@@ -21229,6 +21600,7 @@ impl AppView {
         &self,
         p: &Palette,
         model: &ShellModel,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut canvas = div()
@@ -21378,6 +21750,11 @@ impl AppView {
                         content.can_drag_panes,
                         cx,
                     ));
+                }
+                // Pinned context card (issue #805) — last child so it
+                // paints above the pane frames.
+                if let Some(card) = self.render_context_card(p, content, window) {
+                    canvas = canvas.child(card);
                 }
             }
         }
