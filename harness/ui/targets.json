@@ -85,6 +85,14 @@
     "panel.hide": {
       "kind": "control",
       "evidence": ["src/shell/RightPanel.tsx aria-label=Hide panel", "crates/ui-test-host/src/main.rs"]
+    },
+    "contextmenu": {
+      "kind": "menu",
+      "evidence": ["src/components/ui/context-menu.tsx", "src/shell/WorkspaceRow.tsx", "src/shell/WorkspaceCanvas.tsx"]
+    },
+    "contextmenu.item": {
+      "kind": "item",
+      "evidence": ["src/components/ui/context-menu.tsx role=menuitem", "crates/ui-test-host/src/main.rs"]
     }
   }
 }

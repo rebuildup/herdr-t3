@@ -22,8 +22,8 @@
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Entity, FocusHandle, KeyDownEvent, Modifiers, Point, Render, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
+    Context, Entity, FocusHandle, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, Point,
+    Render, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
 };
 use herdr_bridge::session::BridgeSession;
 use protocol_codec::{MachineInfo, SessionSnapshot};
@@ -67,6 +67,18 @@ struct GotoEntry {
     branch_index: HashMap<String, String>,
 }
 
+/// Open context menu (issue #810): which product surface it mirrors,
+/// the workspace/pane it was opened on, and the item labels in order —
+/// the host's stand-in for the Base UI ContextMenu popup the Electron
+/// adapter reads via role=menu/menuitem.
+#[derive(Clone)]
+struct ContextMenu {
+    /// "workspace" | "pane"
+    surface: String,
+    id: String,
+    items: Vec<String>,
+}
+
 struct HostState {
     workspaces: Vec<WorkspaceT>,
     selected: usize,
@@ -101,6 +113,10 @@ struct HostState {
     panel_open: bool,
     panel_active: Option<String>,
     panel_surfaces: Vec<String>,
+    /// Context menu (issue #810): open menu state — surface kind, the
+    /// workspace/pane it targets, and item labels mirroring the product's
+    /// ContextMenuItem order.
+    context_menu: Option<ContextMenu>,
     /// Live herdr bridge (issue #329): real BridgeSession feeding
     /// state-projections view models. `None` for fixture states.
     live: Option<LiveState>,
@@ -162,6 +178,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         panel_open: false,
         panel_active: None,
         panel_surfaces: Vec::new(),
+        context_menu: None,
         live: None,
     };
     match fixture {
@@ -279,6 +296,9 @@ struct HostView {
     /// focus, so simulate_input keystrokes travel the same dispatch
     /// path a user's keyboard does.
     goto_focus: FocusHandle,
+    /// Focus target for an open context menu's Escape handling (issue
+    /// #810) — same real-focus pattern as goto_focus.
+    context_menu_focus: FocusHandle,
     /// Real GPUI terminal surfaces (issue #620): one TerminalView entity
     /// per pane id, kept mounted across workspace switches so scroll
     /// and selection state survive — the same preservation contract
@@ -297,6 +317,7 @@ impl HostView {
             state: fixture_state(None),
             inject_fault: std::env::var("UI_INJECT_FAULT").ok(),
             goto_focus: cx.focus_handle(),
+            context_menu_focus: cx.focus_handle(),
             terminals: HashMap::new(),
             terminal_events: Rc::new(RefCell::new(Vec::new())),
             memory_host: MemoryHost::for_platform(),
@@ -554,6 +575,99 @@ fn sel(name: &str) -> &'static str {
     Box::leak(name.to_string().into_boxed_str())
 }
 
+/// Context-menu item labels mirrored verbatim from the product's
+/// ContextMenuItem children (WorkspaceRow.tsx / WorkspaceCanvas.tsx) so
+/// `state.context_menu_items` agrees across adapters (issue #810).
+const CONTEXT_MENU_WORKSPACE: &[&str] = &[
+    "Focus",
+    "Rename…",
+    "New workspace here",
+    "Copy workspace ID",
+    "Close",
+];
+const CONTEXT_MENU_PANE: &[&str] = &[
+    "Focus",
+    "Split right",
+    "Split down",
+    "Zoom",
+    "Details…",
+    "Copy output…",
+    "Close pane",
+];
+
+fn right_click_selector(vcx: &mut VisualTestContext, selector: &str) -> Result<(), String> {
+    redraw(vcx);
+    let bounds = vcx
+        .debug_bounds(sel(selector))
+        .ok_or_else(|| format!("no bounds for {selector}"))?;
+    let center = bounds.center();
+    let pos = Point {
+        x: center.x,
+        y: center.y,
+    };
+    vcx.simulate_mouse_down(pos, MouseButton::Right, Modifiers::none());
+    vcx.simulate_mouse_up(pos, MouseButton::Right, Modifiers::none());
+    vcx.run_until_parked();
+    Ok(())
+}
+
+impl HostView {
+    /// Open the context menu mirroring one product surface (issue #810).
+    /// Focus moves to the menu so Escape travels the same key path a
+    /// user's does.
+    fn open_context_menu(
+        &mut self,
+        surface: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items: Vec<String> = match surface {
+            "workspace" => CONTEXT_MENU_WORKSPACE.iter().map(|s| s.to_string()).collect(),
+            "pane" => CONTEXT_MENU_PANE.iter().map(|s| s.to_string()).collect(),
+            _ => return,
+        };
+        self.state.context_menu = Some(ContextMenu {
+            surface: surface.to_string(),
+            id: id.to_string(),
+            items,
+        });
+        let fh = self.context_menu_focus.clone();
+        window.focus(&fh);
+        cx.notify();
+    }
+
+    /// Activate a context-menu item by index. Mirror scope: only the
+    /// Focus items mutate host state — every other product action is
+    /// plugin/RPC-domain and outside the host's fixture world; they
+    /// still close the menu exactly like a real select does.
+    fn activate_context_item(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(menu) = self.state.context_menu.clone() else {
+            return;
+        };
+        self.state.context_menu = None;
+        let label = menu.items.get(index).cloned().unwrap_or_default();
+        match (menu.surface.as_str(), label.as_str()) {
+            ("workspace", "Focus") => {
+                if let Some(pos) = self
+                    .state
+                    .workspaces
+                    .iter()
+                    .position(|w| w.id == menu.id)
+                {
+                    self.state.selected = pos;
+                }
+                self.state.settings_open = false;
+            }
+            ("pane", "Focus") => {
+                self.state.focused_pane = Some(menu.id.clone());
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+}
+
 impl Render for HostView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut root = gpui::div()
@@ -575,6 +689,7 @@ impl Render for HostView {
                 let id = ws.id.clone();
                 let idx = i;
                 let sel_id = id.clone();
+                let menu_id = id.clone();
                 sidebar = sidebar.child(
                     gpui::div()
                         .id(gpui::SharedString::from(format!("ws-{id}")))
@@ -587,9 +702,18 @@ impl Render for HostView {
                         .cursor_pointer()
                         .text_color(gpui::rgb(0xe0e0e0))
                         .child(id.clone())
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                            if event.button != MouseButton::Right {
+                                return;
+                            }
+                            view.open_context_menu("workspace", &menu_id, window, cx);
+                        }))
                         .on_click(cx.listener(move |view, _event, _window, cx| {
                             view.state.selected = idx;
                             view.state.settings_open = false;
+                            // A real select also dismisses any open
+                            // context menu (outside-press parity).
+                            view.state.context_menu = None;
                             // Fault injection (issue #238): models a real
                             // "scroll not preserved" bug — switching
                             // workspaces drops saved scroll offsets.
@@ -965,6 +1089,7 @@ impl Render for HostView {
                 // the surface's own host events land in
                 // `terminal_events` (observable via `terminal.events`).
                 let surface = self.ensure_terminal(&pid, cx);
+                let menu_pid = pid.clone();
                 main = main.child(
                     gpui::div()
                         .id(gpui::SharedString::from(format!("pane-{pid}")))
@@ -1000,6 +1125,12 @@ impl Render for HostView {
                                 .min_h(gpui::px(0.0))
                                 .child(surface),
                         )
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                            if event.button != MouseButton::Right {
+                                return;
+                            }
+                            view.open_context_menu("pane", &menu_pid, window, cx);
+                        }))
                         .on_scroll_wheel(cx.listener(
                             move |view, event: &ScrollWheelEvent, _window, cx| {
                                 let lines = match event.delta {
@@ -1327,6 +1458,61 @@ impl Render for HostView {
             );
         }
 
+        // ---- context menu overlay (issue #810) ---------------------
+        // Mirrors the product's ContextMenu popup: item order and labels
+        // are verbatim, Escape closes through real focus, and item
+        // activation goes through activate_context_item.
+        if let Some(menu) = self.state.context_menu.clone() {
+            let mut list = gpui::div()
+                .flex()
+                .flex_col()
+                .gap(gpui::px(1.0))
+                .p(gpui::px(4.0));
+            for (i, label) in menu.items.iter().enumerate() {
+                let idx = i;
+                list = list.child(
+                    gpui::div()
+                        .id(gpui::SharedString::from(format!("ctx-item-{idx}")))
+                        .debug_selector(move || format!("contextmenu.item.{idx}"))
+                        .h(gpui::px(24.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(gpui::rgb(0xdddddd))
+                        .child(label.clone())
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.activate_context_item(idx, cx);
+                        })),
+                );
+            }
+            let menu_focus = self.context_menu_focus.clone();
+            root = root.child(
+                gpui::div()
+                    .id("context-menu")
+                    .debug_selector(|| "contextmenu".to_string())
+                    .track_focus(&menu_focus)
+                    .absolute()
+                    .top(gpui::px(48.0))
+                    .left(gpui::px(240.0))
+                    .w(gpui::px(200.0))
+                    .flex()
+                    .flex_col()
+                    .rounded(gpui::px(6.0))
+                    .border_1()
+                    .border_color(gpui::rgb(0x555555))
+                    .bg(gpui::rgb(0x252526))
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _window, cx| {
+                        if event.keystroke.key == "escape" {
+                            view.state.context_menu = None;
+                            cx.notify();
+                        }
+                    }))
+                    .child(list),
+            );
+        }
+
         root = root.child(main);
         if let Some(panel) = panel_el {
             root = root.child(panel);
@@ -1395,6 +1581,7 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         panel_open: v.state.panel_open,
         panel_active: v.state.panel_active.clone(),
         panel_surfaces: v.state.panel_surfaces.clone(),
+        context_menu: v.state.context_menu.clone(),
         live: None,
     })
 }
@@ -1724,6 +1911,33 @@ fn act(
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             click_selector(vcx, &format!("ui.button.{id}"))
         }
+        ("contextmenu", Some("workspace.item")) => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            right_click_selector(vcx, &format!("workspace.item.{id}"))
+        }
+        ("contextmenu", Some("terminal.pane")) => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            right_click_selector(vcx, &format!("terminal.pane.{id}"))
+        }
+        ("activate", Some("contextmenu.item")) => {
+            let label = params.get("label").and_then(Value::as_str).unwrap_or("");
+            let idx = view.read_with(&vcx.cx, |v, _| {
+                v.state
+                    .context_menu
+                    .as_ref()
+                    .and_then(|m| m.items.iter().position(|l| l == label))
+            });
+            match idx {
+                Some(i) => click_selector(vcx, &format!("contextmenu.item.{i}")),
+                None => Err(format!("no open context menu item \"{label}\"")),
+            }
+        }
+        ("dismiss", Some("contextmenu")) => {
+            redraw(vcx);
+            vcx.simulate_keystrokes("escape");
+            vcx.run_until_parked();
+            Ok(())
+        }
         ("terminal.scroll", Some("terminal.pane")) => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             let rows = params.get("rows").and_then(Value::as_i64).unwrap_or(0);
@@ -1787,6 +2001,12 @@ fn observe(
         "state.right_panel_open" => Ok(json!(state.panel_open)),
         "state.right_panel_active" => Ok(state.panel_active.clone().map(Value::String).unwrap_or(Value::Null)),
         "state.right_panel_count" => Ok(json!(state.panel_surfaces.len())),
+        "state.context_menu_open" => Ok(json!(state.context_menu.is_some())),
+        "state.context_menu_items" => Ok(json!(state
+            .context_menu
+            .as_ref()
+            .map(|m| m.items.clone())
+            .unwrap_or_default())),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {

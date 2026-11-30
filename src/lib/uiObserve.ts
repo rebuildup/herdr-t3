@@ -28,6 +28,11 @@ export interface UiState {
   right_panel_open: boolean;
   right_panel_active: string | null;
   right_panel_surfaces: string[];
+  /** Context-menu chrome (issue #810): open flag and visible item
+   *  labels. Context menus have no semantic store — the rendered ARIA
+   *  menu (`role="menu"`/`menuitem`) is the observable truth. */
+  context_menu_open: boolean;
+  context_menu_items: string[];
 }
 
 type ScrollProbe = () => number | null;
@@ -139,6 +144,12 @@ export async function observeUi(): Promise<UiState> {
     "";
   const panelMachine = (route.name === "workspace" ? route.machine : null) ?? "local";
   const panel = getPanelState(`${panelMachine}\n${panelWorkspaceId}`);
+  const menuEl = document.querySelector('[role="menu"]');
+  const contextMenuItems = menuEl
+    ? [...menuEl.querySelectorAll('[role="menuitem"]')]
+        .map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim())
+        .filter((t) => t.length > 0)
+    : [];
   return {
     route:
       route.name === "workspace"
@@ -157,6 +168,8 @@ export async function observeUi(): Promise<UiState> {
     right_panel_open: panel.isOpen,
     right_panel_active: panel.activeSurfaceId,
     right_panel_surfaces: panel.surfaces.map((s) => s.id),
+    context_menu_open: menuEl !== null,
+    context_menu_items: contextMenuItems,
   };
 }
 
