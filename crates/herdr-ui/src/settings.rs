@@ -377,7 +377,7 @@ pub const SETTING_SEARCH: &[SettingSearchEntry] = &[
     },
     SettingSearchEntry {
         anchor: "setting-about-app",
-        label: "herdr-t3",
+        label: "hoxay",
         section: SettingsSection::About,
         terms: "version about application",
     },

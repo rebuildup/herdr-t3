@@ -145,9 +145,18 @@ impl NoticeStore {
     /// Auto-dismiss sweep — removes notices whose visible budget
     /// elapsed. Returns how many were removed (the caller repaints).
     pub fn expire(&mut self, now: Instant) -> usize {
+        self.expire_exempt(now, None)
+    }
+
+    /// `expire` with one exempt id — the `ToastVisibleAutoDismiss`
+    /// hover pause: a hovered toast's visible-time budget stops
+    /// draining, so the sweep skips it regardless of age.
+    pub fn expire_exempt(&mut self, now: Instant, exempt: Option<u64>) -> usize {
         let before = self.notices.len();
         self.notices.retain(|n| {
-            now.saturating_duration_since(n.created_at) < Duration::from_millis(VISIBLE_MS)
+            Some(n.id) == exempt
+                || now.saturating_duration_since(n.created_at)
+                    < Duration::from_millis(VISIBLE_MS)
         });
         before - self.notices.len()
     }

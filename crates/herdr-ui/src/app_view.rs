@@ -29,7 +29,7 @@
 //! caller-supplied [`ShellModel`] with no bridge; `tests/` mounts it
 //! under `TestAppContext` like `ui-test-host` does.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -40,7 +40,8 @@ use std::time::{Duration, Instant};
 use gpui::prelude::*;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
-    KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle, ScrollWheelEvent,
+    DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
+    ScrollWheelEvent,
     SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
@@ -464,6 +465,26 @@ pub struct AppView {
     /// T3's `settledTail` is not persisted either): each "Show N more"
     /// adds one page on top of the section's current limit.
     agent_shelf_limits: HashMap<AgentSection, usize>,
+    /// Sidebar workspace-search query (issue #805 — the TS `query`
+    /// state port): filters workspace rows across machines and hides
+    /// the agent shelves while non-empty, matching `searching`.
+    sidebar_query: String,
+    /// Focus handle for the sidebar search field — the TS
+    /// `SidebarInput` focus analogue. Clicking a sidebar row releases
+    /// it back to the root handle so typing never leaks into the
+    /// query after the user moves on.
+    sidebar_search_focus: FocusHandle,
+    /// Per-machine folder collapse flags (issue #805 — the TS
+    /// `collapsedMachines` `useState` port): session-scoped like the
+    /// original, keyed by machine id.
+    sidebar_collapsed_machines: HashMap<String, bool>,
+    /// Toast auto-dismiss pause state (issue #805 — the
+    /// `ToastVisibleAutoDismiss` port): the hovered notice's id, and
+    /// the last-painted `window.is_window_active()` sampled by the
+    /// probe canvas each frame (gpui 0.2.2 exposes no activation
+    /// observer, and `poll_bridge` has no `Window`).
+    hovered_notice: Option<u64>,
+    window_active_probe: Rc<Cell<bool>>,
 }
 
 /// Sidebar geometry — the TS `AppShell.tsx` values (issue #749):
@@ -1053,6 +1074,11 @@ impl AppView {
                 .map(|s| (*s, agent_shelf_default_expanded(*s)))
                 .collect(),
             agent_shelf_limits: HashMap::new(),
+            sidebar_query: String::new(),
+            sidebar_search_focus: cx.focus_handle(),
+            sidebar_collapsed_machines: HashMap::new(),
+            hovered_notice: None,
+            window_active_probe: Rc::new(Cell::new(true)),
         };
         // B7: restore persisted appearance + settings before the first
         // model build so the initial palette/keys honor the saved mode.
@@ -1916,7 +1942,17 @@ impl AppView {
         // drains on the poll cadence; expiry repaints so toasts leave
         // on time. Live-only like the rest of this pass — fixture
         // mounts drive expiry through `expire_notices` in tests.
-        let notices_changed = self.notice_store.expire(Instant::now()) > 0;
+        // `ToastVisibleAutoDismiss` parity: the visible-time budget
+        // pauses while the window is inactive or a toast is hovered
+        // — the sweep exempts the hovered notice and skips entirely
+        // while the last-painted activation sample says inactive.
+        let notices_changed = if self.window_active_probe.get() {
+            self.notice_store
+                .expire_exempt(Instant::now(), self.hovered_notice)
+                > 0
+        } else {
+            false
+        };
         // Forensics frame-due (issue #715): any bridge/poll-driven
         // change requests a repaint — `note_render` measures how long
         // the due sat before the frame turned (`frame_stall` evidence).
@@ -4479,6 +4515,25 @@ impl AppView {
         self.show_context_menu(items, position, window, cx);
     }
 
+    /// Topbar ⋯ overflow menu (issue #805) — items resolve from the
+    /// *current* model's content, like the other context menus.
+    fn open_pane_context_menu(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.model.content.as_ref() else {
+            return;
+        };
+        let active_tab = content
+            .tabs
+            .iter()
+            .find(|t| Some(&t.tab_id) == content.active_tab_id.as_ref());
+        let items = context_menu::pane_menu(content, active_tab);
+        self.show_context_menu(items, position, window, cx);
+    }
+
     /// Right-click on a tab-strip pill — the strip only renders the
     /// content workspace's tabs, so the menu's machine is the content
     /// machine.
@@ -4665,10 +4720,156 @@ impl AppView {
                 // focus; no deferred refocus arm.
                 self.close_tab(machine, tab_id, cx);
             }
+            // Topbar ⋯ pane actions (issue #805) — the same
+            // `bridge_rpc` payloads the palette rows send.
+            ContextMenuAction::PaneSplit {
+                machine,
+                pane_id,
+                direction,
+            } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.split",
+                    serde_json::json!({
+                        "direction": direction,
+                        "target_pane_id": pane_id,
+                        "focus": true,
+                    }),
+                );
+            }
+            ContextMenuAction::PaneSwap { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.swap",
+                    serde_json::json!({ "pane_id": pane_id, "direction": "right" }),
+                );
+            }
+            ContextMenuAction::PaneFocus { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.focus",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+            }
+            ContextMenuAction::PaneClose { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.close",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+            }
+            ContextMenuAction::PaneZoom { machine, pane_id } => {
+                self.bridge_rpc(
+                    &machine,
+                    "pane.zoom",
+                    serde_json::json!({ "pane_id": pane_id }),
+                );
+            }
+            ContextMenuAction::RenamePane {
+                machine,
+                pane_id,
+                label,
+            } => self.open_rename(
+                RenameKind::Pane,
+                pane_id,
+                label,
+                machine,
+                window,
+                cx,
+            ),
+            ContextMenuAction::PaneMessage { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    self.open_pane_message(&pane, window);
+                }
+            }
+            ContextMenuAction::PaneDetails { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    self.open_pane_details(&pane, window);
+                }
+            }
+            ContextMenuAction::OpenPanel { surface } => {
+                self.open_panel_surface(surface, window)
+            }
         }
         self.rebuild_model();
         self.refocus_top(window);
         cx.notify();
+    }
+
+    /// ⋯ menu surface rows — `openPanelSurface` in WorkspaceHeader.tsx.
+    /// Each kind resolves to the same dialog the palette `Open*`
+    /// command opens; `Git` is pane-scoped upstream (`git:<pane_id>`)
+    /// and stays pane-scoped here via `open_git_dialog`.
+    fn open_panel_surface(
+        &mut self,
+        surface: context_menu::PanelSurface,
+        window: &mut Window,
+    ) {
+        let machine = self
+            .model
+            .content
+            .as_ref()
+            .map(|c| c.machine.clone())
+            .unwrap_or_else(|| self.model.selected_machine.clone());
+        match surface {
+            context_menu::PanelSurface::Git { pane_id } => {
+                let pane = pane_id.and_then(|pid| {
+                    self.model
+                        .content
+                        .as_ref()
+                        .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pid))
+                        .cloned()
+                });
+                if let Some(pane) = pane {
+                    self.open_git_dialog(&pane, window);
+                }
+            }
+            context_menu::PanelSurface::Scripts => {
+                self.open_project_scripts_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Worktrees => self.open_worktrees_dialog(window),
+            context_menu::PanelSurface::Projects => {
+                self.open_projects_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Checkpoints { .. } => {
+                self.open_checkpoints_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Automations => {
+                self.open_automations_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Conversations => {
+                self.open_conversations_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Usage => self.open_usage_dialog(&machine, window),
+            context_menu::PanelSurface::Artifacts => {
+                self.open_artifacts_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Handoffs => {
+                self.open_handoffs_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Controls => {
+                self.open_controls_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Textgen => {
+                self.open_textgen_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Secrets => {
+                self.open_secrets_dialog(&machine, window)
+            }
+            context_menu::PanelSurface::Mcp => self.open_mcp_dialog(&machine, window),
+        }
     }
 
     /// Global chords — the `window` keydown listeners of App.tsx
@@ -18338,6 +18539,46 @@ impl AppView {
 /// `clampSidebarWidth` + the `AppShell.tsx` resizable bounds (issue
 /// #749): floor 13rem; ceiling leaves ≥`MAIN_CONTENT_MIN_WIDTH` for
 /// the main content and never drops below the floor itself.
+/// Sidebar search predicate — the TS `filtered` memo's match rule:
+/// case-insensitive substring on the workspace title or id.
+/// `toastAgeLabel` port — the toast meta age ("just now" under 45 s,
+/// then minutes/hours; the TS date fallback is unreachable under the
+/// 10 s visible budget, so days get the same compact form).
+fn toast_age_label(elapsed: Duration) -> String {
+    let seconds = elapsed.as_secs();
+    if seconds < 45 {
+        return "just now".to_string();
+    }
+    let minutes = seconds / 60;
+    if minutes < 60 {
+        return format!("{minutes}m ago");
+    }
+    let hours = minutes / 60;
+    if hours < 24 {
+        return format!("{hours}h ago");
+    }
+    format!("{}d ago", hours / 24)
+}
+
+/// `agentStatusLabel`/`isKnownAgentStatus` port — the four statuses
+/// AgentStatusBadge knows; anything else renders no badge.
+fn agent_status_label(status: Option<&str>) -> Option<&'static str> {
+    match status {
+        Some("working") => Some("Working"),
+        Some("blocked") => Some("Blocked"),
+        Some("done") => Some("Done"),
+        Some("idle") => Some("Idle"),
+        _ => None,
+    }
+}
+
+fn sidebar_row_matches(row: &crate::model::WorkspaceRow, query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    q.is_empty()
+        || row.title.to_lowercase().contains(&q)
+        || row.workspace_id.to_lowercase().contains(&q)
+}
+
 fn clamp_sidebar_width(width: f32, window: &Window) -> f32 {
     let viewport = f32::from(window.viewport_size().width);
     let max = (viewport - MAIN_CONTENT_MIN_WIDTH).max(SIDEBAR_MIN_WIDTH);
@@ -18824,10 +19065,20 @@ impl Render for AppView {
         // next `note_render` flushes their latencies (the Electron
         // `pendingInputs` → next-rAF analogue).
         let input_probe = self.forensics.clone();
+        // Sidebar-search blur (issue #805): the TS input releases
+        // focus on any outside press. GPUI clicks on non-focusable
+        // chrome never move window focus, so a capture-phase press
+        // listener hands focus back to the shell root; presses inside
+        // the search row re-focus it in their own click handler, so
+        // the net effect is blur-only-outside.
+        let sidebar_search_fh = self.sidebar_search_focus.clone();
+        let shell_root_fh = self.root_focus.clone();
+        let window_active_probe = self.window_active_probe.clone();
         root = root.child(
             gpui::canvas(
                 |_, _, _| {},
                 move |_, _, window, _cx| {
+                    window_active_probe.set(window.is_window_active());
                     let f = input_probe.clone();
                     window.on_key_event::<KeyDownEvent>(move |_, _, _, _| {
                         f.lock().unwrap().note_input();
@@ -18839,6 +19090,15 @@ impl Render for AppView {
                     let f = input_probe.clone();
                     window.on_mouse_event::<ScrollWheelEvent>(move |_, _, _, _| {
                         f.lock().unwrap().note_input();
+                    });
+                    let search_fh = sidebar_search_fh.clone();
+                    let root_fh = shell_root_fh.clone();
+                    window.on_mouse_event::<MouseDownEvent>(move |_, phase, window, cx| {
+                        if phase == DispatchPhase::Capture
+                            && window.focused(cx).as_ref() == Some(&search_fh)
+                        {
+                            window.focus(&root_fh);
+                        }
                     });
                 },
             )
@@ -18968,21 +19228,29 @@ impl AppView {
                 .items_center()
                 .px(px(12.0))
                 .gap(px(8.0))
+                // BrandWordmark parity (issue #612): single "hoxay"
+                // wordmark, text-sm semibold — no engine subtitle.
                 .child(
                     div()
-                        .text_size(px(15.0))
+                        .text_size(px(14.0))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child("herdr-t3"),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(p.sidebar_muted_foreground)
-                        .child("GPUI"),
+                        .child("hoxay"),
                 ),
         );
 
-        // Body — machine groups + workspace rows, scrollable.
+        // Fixed header under the brand row — the TS `fixedHeader`
+        // port (issue #805): the workspace search field plus the New
+        // workspace icon button, then the hairline separating it from
+        // the scrolled list (the issue #204 review separator).
+        let searching = !self.sidebar_query.trim().is_empty();
+        sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
+        sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
+
+        // Body — machine groups + workspace rows, scrollable. The TS
+        // `searching` split: a non-empty query renders one flat,
+        // filtered list across machines (no folder headers, no agent
+        // shelves); otherwise multi-machine mode groups rows under
+        // collapsible machine folders.
         let mut body = div()
             .id("shell.sidebar.list")
             .debug_selector(|| "shell.sidebar.list".to_string())
@@ -18992,30 +19260,48 @@ impl AppView {
             .px(px(8.0))
             .pb(px(8.0));
 
-        for group in &model.sidebar {
-            if multi_machine {
-                body = body.child(self.render_machine_header(p, group, cx));
+        if searching {
+            let mut any = false;
+            for group in &model.sidebar {
+                for row in &group.workspaces {
+                    if sidebar_row_matches(row, &self.sidebar_query) {
+                        any = true;
+                        body = body.child(self.render_workspace_row(p, row, cx));
+                    }
+                }
             }
-            for row in &group.workspaces {
-                body = body.child(self.render_workspace_row(p, row, cx));
-            }
-            if group.workspaces.is_empty() {
+            if !any {
                 body = body.child(
                     div()
                         .px(px(8.0))
-                        .py(px(4.0))
+                        .py(px(24.0))
                         .text_size(px(12.0))
                         .text_color(p.sidebar_muted_foreground)
-                        .child(if group.machine.has_snapshot {
-                            "No workspaces".to_string()
-                        } else {
-                            format!(
-                                "{} — {}",
-                                group.machine.label,
-                                status_label(Some(&group.machine.status))
-                            )
-                        }),
+                        .child("No workspaces found"),
                 );
+            }
+        } else {
+            let mut total_workspaces = 0usize;
+            for group in &model.sidebar {
+                total_workspaces += group.workspaces.len();
+                if multi_machine {
+                    let collapsed = self.sidebar_machine_collapsed(&group.machine.id);
+                    body = body.child(self.render_machine_header(p, group, collapsed, cx));
+                    if collapsed {
+                        continue;
+                    }
+                }
+                for row in &group.workspaces {
+                    body = body.child(self.render_workspace_row(p, row, cx));
+                }
+            }
+            // `!searching && totalWorkspaces === 0 && connection open
+            // && !snapshotsPending` — the empty-state CTA block.
+            if total_workspaces == 0
+                && model.connected
+                && model.pending_machines.is_empty()
+            {
+                body = body.child(self.render_sidebar_empty(p, cx));
             }
         }
 
@@ -19031,7 +19317,9 @@ impl AppView {
         // route-selected row; capped shelves disclose 4/10 initially
         // and page by 4/25 (Working 4/4 per #418, others the T3
         // settled-tail sizes; Attention is uncapped).
-        if !model.agents.is_empty() {
+        // `!searching && hasAgentEntries` — the TS gates both the
+        // inline and docked shelf regions on an empty query.
+        if !searching && !model.agents.is_empty() {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
@@ -19158,58 +19446,346 @@ impl AppView {
             })
     }
 
+    /// `collapsedMachines[id] ?? false` — absent entries are expanded,
+    /// matching the TS `useState<Record<string, boolean>>` default.
+    fn sidebar_machine_collapsed(&self, machine: &str) -> bool {
+        self.sidebar_collapsed_machines
+            .get(machine)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// Folder-header click — toggles collapse only (the TS
+    /// `onToggle`); machine selection is not a folder-header action.
+    fn toggle_sidebar_machine(&mut self, machine: String, cx: &mut Context<Self>) {
+        let entry = self
+            .sidebar_collapsed_machines
+            .entry(machine)
+            .or_insert(false);
+        *entry = !*entry;
+        cx.notify();
+    }
+
+    /// `newWorkspaceOn(machineId)` — the TS `workspace.create
+    /// {focus:true}` + default-route return, dispatched through the
+    /// same `ContextMenuAction` the palette and menus use.
+    fn sidebar_new_workspace(
+        &mut self,
+        machine: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_context_action(
+            ContextMenuAction::NewWorkspace { machine },
+            window,
+            cx,
+        );
+    }
+
+    /// Release the sidebar search focus back to the shell root — the
+    /// TS input's blur-on-outside-click analogue: once the user
+    /// interacts with a sidebar row the query field must not keep
+    /// swallowing keystrokes.
+    fn release_sidebar_search(&mut self, window: &mut Window) {
+        if self.sidebar_search_focus.is_focused(window) {
+            let fh = self.root_focus.clone();
+            window.focus(&fh);
+        }
+    }
+
+    /// Sidebar search field keys — the TS `SidebarInput` `onKeyDown`
+    /// port: printable text extends the query, Backspace pops,
+    /// Escape clears it while the field keeps focus.
+    fn handle_sidebar_search_key(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "escape" => {
+                self.sidebar_query.clear();
+            }
+            "backspace" => {
+                self.sidebar_query.pop();
+            }
+            _ => {
+                if let Some(c) = &ks.key_char {
+                    if !ks.modifiers.control
+                        && !ks.modifiers.platform
+                        && !ks.modifiers.alt
+                    {
+                        self.sidebar_query.push_str(c);
+                    }
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// The fixed header row under the brand band — search field
+    /// (flex-1) + New workspace icon button, the TS `fixedHeader`
+    /// composition. The field is a ui-kit `Input` for visuals; text
+    /// editing rides `handle_sidebar_search_key` on
+    /// `sidebar_search_focus` (the palette/find-bar convention).
+    fn render_sidebar_search(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let searching = !self.sidebar_query.trim().is_empty();
+        // `machines.find(online) ?? find(LOCAL_MACHINE) ?? machines[0]`
+        // — resolved by the caller through the model at click time.
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .pt(px(8.0))
+            .pb(px(8.0))
+            .track_focus(&self.sidebar_search_focus)
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.handle_sidebar_search_key(event, window, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(
+                        Input::new("sidebar.search")
+                            .value(self.sidebar_query.clone())
+                            .placeholder("Search")
+                            .focused(self.sidebar_search_focus.is_focused(window))
+                            .render(p)
+                            .debug_selector(|| "sidebar.search".to_string())
+                            .on_click(cx.listener(|view, _ev, window, cx| {
+                                let fh = view.sidebar_search_focus.clone();
+                                window.focus(&fh);
+                                cx.notify();
+                            })),
+                    ),
+            );
+        let row = if searching {
+            row.child(
+                Button::new("sidebar.search.clear", "×")
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(ButtonSize::Micro)
+                    .selector("sidebar.search.clear".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.sidebar_query.clear();
+                        // TS keeps focus in the field after clearing.
+                        let fh = view.sidebar_search_focus.clone();
+                        window.focus(&fh);
+                        cx.notify();
+                    }))
+                    .render(p, false, false),
+            )
+        } else {
+            row
+        };
+        // New workspace icon button — `SidebarHeaderIconButton`
+        // parity: icon-xs ghost, targets the first online machine.
+        row.child(
+            Button::new("sidebar.new-workspace", "+")
+                .variant(ButtonVariant::GhostMuted)
+                .size(ButtonSize::IconXs)
+                .selector("sidebar.new-workspace".to_string())
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.release_sidebar_search(window);
+                    if let Some(machine) = view.sidebar_new_workspace_target() {
+                        view.sidebar_new_workspace(machine, window, cx);
+                    }
+                }))
+                .render(p, false, false),
+        )
+        .into_any_element()
+    }
+
+    /// Empty-state block — the TS `!searching && totalWorkspaces ===
+    /// 0 && connection open && !snapshotsPending` branch: muted copy
+    /// plus the bordered New workspace CTA targeting `machines[0]`.
+    fn render_sidebar_empty(
+        &self,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(8.0))
+            .py(px(24.0))
+            .text_size(px(12.0))
+            .text_color(p.sidebar_muted_foreground)
+            .child("No workspaces yet")
+            .child(
+                Button::new("sidebar.empty.new-workspace", "+ New workspace")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .selector("sidebar.empty.new-workspace".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.release_sidebar_search(window);
+                        if let Some(machine) = view.sidebar_first_machine() {
+                            view.sidebar_new_workspace(machine, window, cx);
+                        }
+                    }))
+                    .render(p, false, false),
+            )
+    }
+
+    /// First machine id in sidebar order — the empty-state CTA's
+    /// `machines[0]` target.
+    fn sidebar_first_machine(&self) -> Option<String> {
+        self.model
+            .sidebar
+            .first()
+            .map(|g| g.machine.id.clone())
+    }
+
+    /// `machines.find(online) ?? find(LOCAL_MACHINE) ?? machines[0]`
+    /// — the header New workspace button's target resolution.
+    fn sidebar_new_workspace_target(&self) -> Option<String> {
+        let groups = &self.model.sidebar;
+        groups
+            .iter()
+            .find(|g| g.machine.status == "online")
+            .or_else(|| groups.iter().find(|g| g.machine.id == LOCAL_MACHINE))
+            .or_else(|| groups.first())
+            .map(|g| g.machine.id.clone())
+    }
+
+    /// Machine folder header — the `MachineFolderHeader` port
+    /// (issue #805): disclosure row (status icon + label + collapsed
+    /// count + chevron) whose click toggles collapse, a hover-revealed
+    /// "+" New-workspace affordance, and the same machine context
+    /// menu (Connect/Disconnect/New workspace here).
     fn render_machine_header(
         &self,
         p: &Palette,
         group: &crate::model::SidebarGroup,
+        collapsed: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let machine_id = group.machine.id.clone();
         let machine_id_rc = machine_id.clone();
+        let machine_id_toggle = machine_id.clone();
+        let machine_id_plus = machine_id.clone();
         let label = group.machine.label.clone();
         let status = group.machine.status.clone();
-        let tone = group.machine.tone;
-        let enabled = group.machine.enabled;
+        let count = group.workspaces.len();
+        // `offline = status !== "online" && status !== "connecting"`.
+        let offline = status != "online" && status != "connecting";
+        let group_name = SharedString::from(format!("machine.folder.{machine_id}"));
         let hover_bg = p.sidebar_row_hover;
-        div()
+        let icon_color = p.sidebar_muted_foreground;
+        let label_color = if offline {
+            p.sidebar_muted_foreground
+        } else {
+            p.sidebar_foreground
+        };
+
+        // Hover-revealed "+" — `New workspace on {machine}`; the
+        // absolute overlay keeps the row's layout stable like the TS
+        // `absolute inset-y-0 right-6` span.
+        let plus_button = Button::new(
+            SharedString::from(format!("machine.new-ws.{machine_id}")),
+            "+",
+        )
+        .variant(ButtonVariant::GhostMuted)
+        .size(ButtonSize::IconMicro)
+        .selector(SharedString::from(format!("machine.new-ws.{machine_id}")))
+        .on_click(cx.listener(move |view, _ev, window, cx| {
+            // Sibling of the disclosure row in TS — never toggles.
+            cx.stop_propagation();
+            view.release_sidebar_search(window);
+            view.sidebar_new_workspace(machine_id_plus.clone(), window, cx);
+        }))
+        .render(p, false, false)
+        .opacity(0.0)
+        .group_hover(group_name.clone(), |s| s.opacity(1.0));
+
+        let mut header = div()
             .id(SharedString::from(format!("machine.{}", group.machine.id)))
             .debug_selector({
                 let id = machine_id.clone();
                 move || format!("machine.item.{id}")
             })
+            .group(group_name.clone())
+            .relative()
             .mt(px(8.0))
             .mb(px(2.0))
+            .h(px(32.0))
             .px(px(8.0))
-            .py(px(4.0))
             .flex()
             .items_center()
-            .justify_between()
+            .gap(px(10.0))
             .rounded(px(6.0))
-            .when(enabled, |el| {
-                el.cursor_pointer().hover(move |s| s.bg(hover_bg))
-            })
-            .when(!enabled, |el| el.opacity(0.55))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .when(!group.machine.enabled, |el| el.opacity(0.55))
+            // Status glyph — MonitorIcon/WifiOffIcon parity: a
+            // monochrome block glyph, muted either way.
             .child(
                 div()
-                    .text_size(px(11.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(label.to_uppercase()),
+                    .flex_shrink_0()
+                    .text_size(px(13.0))
+                    .text_color(icon_color)
+                    .child(if offline { "⊘" } else { "▣" }),
             )
             .child(
-                Badge::new(
-                    SharedString::from(format!("machine.status.{machine_id}")),
-                    status_label(Some(&status)),
-                )
-                .variant(badge_variant(tone))
-                .size(ui_kit::primitives::BadgeSize::Sm)
-                .render(p),
-            )
-            .when(enabled, |el| {
-                el.on_click(cx.listener(move |view, _ev, _win, cx| {
-                    view.select_machine(machine_id.clone(), cx);
-                }))
-            })
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(px(14.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(label_color)
+                    .child(label),
+            );
+        // Collapsed count — visible only while collapsed, and hidden
+        // on row hover like the TS `group-hover:invisible` (the "+"
+        // affordance takes its place).
+        if collapsed {
+            header = header.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .group_hover(group_name.clone(), |s| s.opacity(0.0))
+                    .child(count.to_string()),
+            );
+        }
+        // Chevron — `collapsed || count > 0` gates it; collapsed
+        // rotates -90 in TS, expressed here as the closed glyph.
+        if collapsed || count > 0 {
+            header = header.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(if collapsed { "▸" } else { "▾" }),
+            );
+        }
+        header = header.child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(px(24.0))
+                .flex()
+                .items_center()
+                .child(plus_button),
+        );
+        header
+            .on_click(cx.listener(move |view, _ev, window, cx| {
+                view.release_sidebar_search(window);
+                view.toggle_sidebar_machine(machine_id_toggle.clone(), cx);
+            }))
             // Right-click opens the machine context menu (issue #748)
             // even on disabled rows — the menu items gate themselves.
             .on_mouse_down(
@@ -19387,6 +19963,11 @@ impl AppView {
         let drop_machine = row.machine.clone();
         let drop_ws = row.workspace_id.clone();
         let can_drop_ws = drop_ws.clone();
+        // `wsDragEnabled = !searching` — the TS disables row
+        // drag-reorder while a query filters the list, since the flat
+        // result order is not the canonical workspace order.
+        let drag_enabled = self.sidebar_query.trim().is_empty();
+        if drag_enabled {
         el = el
             .on_drag(
                 WorkspaceDrag {
@@ -19437,6 +20018,7 @@ impl AppView {
             .drag_over::<WorkspaceDrag>(move |style, _drag, _window, _cx| {
                 style.bg(hover_bg)
             });
+        }
         el
     }
 
@@ -19827,12 +20409,13 @@ impl AppView {
         overlay
     }
 
-    /// One toast card — title, secondary line, muted context meta and
-    /// the "Open" action (`focusAgent` in attention.ts → the same
-    /// `focus_agent_row` path the Agents shelf rows take) plus a
-    /// dismiss control. The accent dot stands in for the TS toast
-    /// type icon (`toastTypeFor`: attention → warning, done →
-    /// success, info/error → their own tones).
+    /// One toast card — the `toast.tsx` layout port (issue #805):
+    /// leading glyph column (attention toasts render the unified
+    /// `AgentIdentityIcon` `lg` glyph — brand mark + status ring +
+    /// marker — per issue #550; other kinds keep the accent dot in
+    /// place of the TS type icon), title over secondary line, then a
+    /// meta footer row joining context and age with " · " and the
+    /// action chip at its right end. The × dismiss stays top-right.
     fn render_notice(
         &self,
         p: &Palette,
@@ -19855,6 +20438,23 @@ impl AppView {
         let body = notice.body.clone();
         let context = notice.context.clone();
         let action = notice.action.clone();
+        // Issue #550: attention toasts lead with the agent identity
+        // glyph (`toast.data.agentStatus` gate) — `lg` density.
+        let agent_glyph = (notice.kind == NoticeKind::Attention
+            && notice.status.is_some())
+        .then(|| {
+            agent_identity::agent_identity_for_status(
+                p,
+                notice.agent.as_deref(),
+                notice.status.as_deref(),
+                agent_identity::AgentIconSize::Lg,
+                SharedString::from(format!("notice.icon.{id}")),
+            )
+        });
+        // `toastAgeLabel` — the visible-time budget is 10 s, so the
+        // label is almost always "just now"; the coarser buckets port
+        // verbatim for fixture-driven ages.
+        let age = toast_age_label(notice.created_at.elapsed());
         // The Open action needs a pane to focus — `focus_agent_row`
         // no-ops without one, so a pane-less notice renders no dead
         // button (honest absence, like the TS sink which would send
@@ -19863,6 +20463,33 @@ impl AppView {
             .as_ref()
             .filter(|a| a.pane_id.as_deref().is_some_and(|p| !p.is_empty()))
             .map(|a| (a.machine.clone(), a.workspace_id.clone(), a.pane_id.clone()));
+
+        // Hover pause — `ToastVisibleAutoDismiss`: while the pointer
+        // rests on the card its auto-dismiss budget stops draining.
+        let hover_view = cx.entity().downgrade();
+        let hover_id = id;
+
+        let mut text_col = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(p.popover_foreground)
+                    .child(title),
+            );
+        if let Some(body) = body.filter(|b| !b.is_empty()) {
+            text_col = text_col.child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(body),
+            );
+        }
 
         let mut card = div()
             .id(SharedString::from(format!("notice.{id}")))
@@ -19873,33 +20500,34 @@ impl AppView {
             .w(px(340.0))
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .gap(px(6.0))
             .p(px(12.0))
             .rounded(px(10.0))
             .border_1()
             .border_color(p.border)
             .bg(p.popover)
+            .on_hover(move |hovered, _window, cx| {
+                let _ = hover_view.update(cx, |view, cx| {
+                    view.hovered_notice = if *hovered { Some(hover_id) } else { None };
+                    cx.notify();
+                });
+            })
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        div()
+                    .gap(px(10.0))
+                    .child(match agent_glyph {
+                        Some(glyph) => glyph,
+                        None => div()
                             .flex_none()
                             .w(px(8.0))
                             .h(px(8.0))
                             .rounded_full()
-                            .bg(accent),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(13.0))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(p.popover_foreground)
-                            .child(title),
-                    )
+                            .bg(accent)
+                            .into_any_element(),
+                    })
+                    .child(text_col)
                     .child(
                         Button::new(
                             SharedString::from(format!("notice.dismiss.{id}")),
@@ -19915,29 +20543,38 @@ impl AppView {
                         .render(p, false, false),
                     ),
             );
-        if let Some(body) = body.filter(|b| !b.is_empty()) {
-            card = card.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child(body),
-            );
-        }
-        if let Some(context) = context.filter(|c| !c.is_empty()) {
-            card = card.child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(p.muted_foreground)
-                    .child(context),
-            );
-        }
-        if let Some((machine, workspace_id, pane_id)) = open_target {
-            let label = action
-                .as_ref()
-                .map(|a| a.label.clone())
-                .unwrap_or_else(|| "Open".to_string());
-            card = card.child(
-                div().flex().justify_end().child(
+
+        // Meta footer row — `ToastMeta` parts joined " · " on the
+        // left, the action chip at the right end (issue #550: the
+        // action lives on the meta row, never beside the title).
+        let meta = [
+            context.filter(|c| !c.is_empty()),
+            Some(age).filter(|a| !a.is_empty()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        if !meta.is_empty() || open_target.is_some() {
+            let mut meta_row = div().flex().items_center().gap(px(8.0));
+            if !meta.is_empty() {
+                meta_row = meta_row.child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(meta),
+                );
+            }
+            if let Some((machine, workspace_id, pane_id)) = open_target {
+                let label = action
+                    .as_ref()
+                    .map(|a| a.label.clone())
+                    .unwrap_or_else(|| "Open".to_string());
+                meta_row = meta_row.child(
                     Button::new(
                         SharedString::from(format!("notice.open.{id}")),
                         label,
@@ -19958,8 +20595,9 @@ impl AppView {
                         );
                     }))
                     .render(p, false, false),
-                ),
-            );
+                );
+            }
+            card = card.child(meta_row);
         }
         card
     }
@@ -20045,6 +20683,163 @@ impl AppView {
                         )
                 }),
         );
+        // Focused-pane summary + pane actions — the WorkspaceHeader
+        // right cluster (issue #805): "title · agent" capped before
+        // the breadcrumb, the AgentStatusBadge glyph for known
+        // statuses, the Zoomed chip while `layout.zoomed`, split
+        // right/down icon buttons, and the ⋯ overflow menu
+        // (`pane_menu` — the pane-operation section of the TS menu).
+        if let Some(content) = model.content.as_ref() {
+            let focused = content.canvas.iter().find(|pane| pane.focused);
+            let machine = content.machine.clone();
+            let focused_pane_id = focused.map(|pane| pane.pane_id.clone());
+            let has_pane = focused_pane_id.is_some();
+
+            if let Some(pane) = focused {
+                let pane_title = if pane.title.is_empty() {
+                    "pane".to_string()
+                } else {
+                    pane.title.clone()
+                };
+                let agent_kind = pane.info.agent.clone();
+                let status = pane.info.agent_status.clone();
+                let badge_status = status.clone();
+                let badge_agent = agent_kind.clone();
+                let badge_id = SharedString::from(format!(
+                    "topbar.agent-badge.{}",
+                    pane.pane_id
+                ));
+                let mut summary = div()
+                    .flex()
+                    .min_w(px(0.0))
+                    .max_w(px(192.0))
+                    .items_center()
+                    .gap(px(8.0))
+                    .text_size(px(12.0))
+                    .text_color(p.secondary_label)
+                    .child(
+                        div()
+                            .flex()
+                            .min_w(px(0.0))
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .min_w(px(0.0))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .child(pane_title),
+                            )
+                            .when_some(agent_kind.filter(|a| !a.is_empty()), |el, agent| {
+                                el.child(
+                                    div()
+                                        .min_w(px(0.0))
+                                        .max_w(px(112.0))
+                                        .flex_shrink()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .child(format!("· {agent}")),
+                                )
+                            }),
+                    );
+                if let Some(label) = agent_status_label(status.as_deref()) {
+                    let tone = status_tone(status.as_deref());
+                    let color = match tone {
+                        StatusTone::Info => p.primary,
+                        StatusTone::Error => p.warning,
+                        StatusTone::Success => p.success,
+                        StatusTone::Neutral | StatusTone::Warning => p.muted_foreground,
+                    };
+                    summary = summary.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .flex_shrink_0()
+                            .text_size(px(11.0))
+                            .text_color(color)
+                            .child(agent_identity::agent_identity_for_status(
+                                p,
+                                badge_agent.as_deref(),
+                                badge_status.as_deref(),
+                                agent_identity::AgentIconSize::Sm,
+                                badge_id,
+                            ))
+                            .child(label),
+                    );
+                }
+                topbar = topbar.child(summary);
+            }
+
+            // Zoomed chip — `layout.zoomed` → the secondary "Zoomed"
+            // button whose click toggles `pane.zoom`.
+            if content.zoomed {
+                if let Some(pane_id) = focused_pane_id.clone() {
+                    let zoom_machine = machine.clone();
+                    topbar = topbar.child(
+                        Button::new("topbar.pane-zoomed", "Zoomed")
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Sm)
+                            .selector("topbar.pane-zoomed".to_string())
+                            .on_click(cx.listener(move |view, _ev, _win, _cx| {
+                                view.bridge_rpc(
+                                    &zoom_machine,
+                                    "pane.zoom",
+                                    serde_json::json!({ "pane_id": pane_id }),
+                                );
+                            }))
+                            .render(p, false, false),
+                    );
+                }
+            }
+
+            // Split right/down icon buttons — `HeaderIconButton`
+            // parity; disabled without a focused pane.
+            for (id, glyph, direction) in [
+                ("topbar.pane-split-right", "▥", "right"),
+                ("topbar.pane-split-down", "▤", "down"),
+            ] {
+                let split_machine = machine.clone();
+                let split_pane = focused_pane_id.clone();
+                let dir = direction.to_string();
+                topbar = topbar.child(
+                    Button::new(id, glyph)
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::IconSm)
+                        .disabled(!has_pane)
+                        .selector(id.to_string())
+                        .on_click(cx.listener(move |view, _ev, _win, _cx| {
+                            if let Some(pane_id) = &split_pane {
+                                view.bridge_rpc(
+                                    &split_machine,
+                                    "pane.split",
+                                    serde_json::json!({
+                                        "direction": dir,
+                                        "target_pane_id": pane_id,
+                                        "focus": true,
+                                    }),
+                                );
+                            }
+                        }))
+                        .render(p, false, false),
+                );
+            }
+
+            // ⋯ overflow — `pane_menu` items resolved from the live
+            // model inside `open_pane_context_menu`.
+            topbar = topbar.child(
+                Button::new("topbar.pane-menu", "⋯")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::IconSm)
+                    .selector("topbar.pane-menu".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        let pos = window.mouse_position();
+                        view.open_pane_context_menu(pos, window, cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+
         main = main.child(topbar);
         main = main.child(Separator::new("shell.topbar.sep").render(p));
 
@@ -22317,7 +23112,7 @@ impl AppView {
                     div()
                         .text_size(px(12.0))
                         .text_color(p.muted_foreground)
-                        .child("SSH endpoints and the local session herdr-t3 can attach to."),
+                        .child("SSH endpoints and the local session hoxay can attach to."),
                 )
                 .child(
                     Button::new("settings.machine.add", "Add machine")
@@ -22829,7 +23624,7 @@ impl AppView {
         group = group.child(self.settings_row(
             p,
             "setting-about-app",
-            "herdr-t3",
+            "hoxay",
             "A personal GUI client for herdr.",
             div()
                 .font_family("Menlo")
@@ -22855,7 +23650,7 @@ impl AppView {
             p,
             "setting-license",
             "License",
-            "herdr-t3 is MIT licensed; third-party notices are in THIRD_PARTY_NOTICES.md.",
+            "hoxay is MIT licensed; third-party notices are in THIRD_PARTY_NOTICES.md.",
             "MIT",
         ));
         div().flex().flex_col().gap(px(24.0)).child(group)

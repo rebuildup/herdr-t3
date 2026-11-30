@@ -67,6 +67,79 @@ pub enum ContextMenuAction {
     },
     /// Tab "Close tab" (destructive) — `tab.close { tab_id }`.
     CloseTab { machine: String, tab_id: String },
+    /// Topbar ⋯ "Split right/down" — `pane.split { direction,
+    /// target_pane_id, focus: true }` (WorkspaceHeader icon buttons
+    /// and menu items share this dispatch).
+    PaneSplit {
+        machine: String,
+        pane_id: String,
+        direction: String,
+    },
+    /// Topbar ⋯ "Swap pane" — `pane.swap { pane_id, direction:
+    /// "right" }` verbatim from WorkspaceHeader.tsx.
+    PaneSwap { machine: String, pane_id: String },
+    /// Topbar ⋯ "Focus next pane" — the reading-order successor is
+    /// resolved when the menu is built (`nextPaneInReadingOrder`
+    /// port), so the action carries the concrete target.
+    PaneFocus { machine: String, pane_id: String },
+    /// Topbar ⋯ "Close pane" — `pane.close { pane_id }`.
+    PaneClose { machine: String, pane_id: String },
+    /// Topbar ⋯ "Zoom"/"Unzoom" — `pane.zoom { pane_id }`.
+    PaneZoom { machine: String, pane_id: String },
+    /// Topbar ⋯ "Rename pane…" — `RenameKind::Pane` → `pane.rename`
+    /// (the TS `setRename({ kind: "pane", … })` row).
+    RenamePane {
+        machine: String,
+        pane_id: String,
+        label: String,
+    },
+    /// Topbar ⋯ "Prompt agent…"/"Send text to pane…" —
+    /// `PaneMessageDialog` for the focused pane.
+    PaneMessage { pane_id: String },
+    /// Topbar ⋯ "Details…" — `PaneDetailsDialog` for the focused
+    /// pane.
+    PaneDetails { pane_id: String },
+    /// Topbar ⋯ right-panel surface rows — the `openPanelSurface`
+    /// items of WorkspaceHeader.tsx; each GPUI dialog is the host's
+    /// rendering of that surface.
+    OpenPanel { surface: PanelSurface },
+}
+
+/// The right-panel surfaces the WorkspaceHeader ⋯ menu opens —
+/// `RightPanelSurface["kind"]` minus `machines` (the GPUI host has no
+/// machines-management surface yet; the sidebar machine rows and
+/// `MachineDialog` cover add/connect/remove today).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PanelSurface {
+    /// `panel-git` scoped to a pane (`git:<pane_id>`).
+    Git { pane_id: Option<String> },
+    /// `panel-scripts`.
+    Scripts,
+    /// `panel-worktrees`.
+    Worktrees,
+    /// `panel-projects`.
+    Projects,
+    /// `panel-checkpoints` (optionally pane-scoped upstream; the
+    /// GPUI dialog is machine-scoped).
+    Checkpoints { pane_id: Option<String> },
+    /// `panel-automations`.
+    Automations,
+    /// `panel-conversations`.
+    Conversations,
+    /// `panel-usage`.
+    Usage,
+    /// `panel-artifacts`.
+    Artifacts,
+    /// `panel-handoffs`.
+    Handoffs,
+    /// `panel-controls`.
+    Controls,
+    /// `panel-textgen`.
+    Textgen,
+    /// `panel-secrets`.
+    Secrets,
+    /// `panel-mcp`.
+    Mcp,
 }
 
 /// One rendered menu row. `separator` rows carry no action/label —
@@ -103,6 +176,25 @@ fn destructive(id: &'static str, label: &str, action: ContextMenuAction) -> Cont
 fn disabled(mut it: ContextMenuItem, d: bool) -> ContextMenuItem {
     it.disabled = d;
     it
+}
+
+/// A non-separator row whose action may be absent — the ⋯ menu lists
+/// pane rows even when no focused pane resolves a target (the TS
+/// `disabled={!focusedPane}` rows).
+fn opt_item(
+    id: &'static str,
+    label: &str,
+    action: Option<ContextMenuAction>,
+    disabled: bool,
+) -> ContextMenuItem {
+    ContextMenuItem {
+        id,
+        label: label.to_string(),
+        destructive: false,
+        disabled,
+        separator: false,
+        action,
+    }
 }
 
 fn separator() -> ContextMenuItem {
@@ -416,4 +508,327 @@ mod tests {
             Some(ContextMenuAction::TabMove { insert_index: 1, .. })
         ));
     }
+
+    fn pane(id: &str, focused: bool, frame: (f64, f64, f64, f64)) -> crate::model::CanvasPane {
+        crate::model::CanvasPane {
+            pane_id: id.to_string(),
+            title: format!("pane-{id}"),
+            focused,
+            frame,
+            emphasis: state_projections::PaneFrameEmphasis::None,
+            terminal_state: crate::model::PaneTerminalState::AttachPending,
+            terminal_id: None,
+            closed: false,
+            closed_reason: None,
+            info: protocol_codec::PaneInfo {
+                agent: Some("claude".to_string()),
+                ..Default::default()
+            },
+        }
+    }
+
+    #[test]
+    fn pane_menu_matches_workspaceheader_order() {
+        let mut c = content(vec![tab("t1", true)]);
+        c.canvas = vec![
+            pane("p1", true, (0.0, 0.0, 0.5, 1.0)),
+            pane("p2", false, (0.5, 0.0, 0.5, 1.0)),
+        ];
+        c.active_tab_id = Some("t1".to_string());
+        let active = c.tabs.iter().find(|t| t.tab_id == "t1");
+        let items = pane_menu(&c, active);
+        assert_eq!(
+            ids(&items),
+            vec![
+                "pane.split-right",
+                "pane.split-down",
+                "",
+                "pane.swap",
+                "pane.focus-next",
+                "pane.close",
+                "",
+                "pane.zoom",
+                "tab.rename",
+                "pane.rename",
+                "pane.message",
+                "pane.details",
+                "",
+                "panel.git",
+                "panel.scripts",
+                "panel.worktrees",
+                "panel.projects",
+                "panel.checkpoints",
+                "panel.automations",
+                "panel.conversations",
+                "panel.usage",
+                "panel.artifacts",
+                "panel.handoffs",
+                "panel.controls",
+                "panel.textgen",
+                "panel.secrets",
+                "panel.mcp",
+                "tab.close",
+            ]
+        );
+        // Two side-by-side panes: focus-next resolves the right-hand
+        // successor; agent panes label the message row "Prompt agent…".
+        assert!(matches!(
+            items[4].action,
+            Some(ContextMenuAction::PaneFocus { ref pane_id, .. }) if pane_id == "p2"
+        ));
+        assert_eq!(items[10].label, "Prompt agent…");
+        assert!(matches!(
+            items[13].action,
+            Some(ContextMenuAction::OpenPanel {
+                surface: PanelSurface::Git { .. }
+            })
+        ));
+        // Close tab is a plain row here — the ⋯ menu has no destructive
+        // styling upstream.
+        assert!(!items[26].destructive);
+    }
+
+    #[test]
+    fn pane_menu_disables_pane_rows_without_focus() {
+        let mut c = content(vec![tab("t1", true)]);
+        c.canvas = vec![pane("p1", false, (0.0, 0.0, 1.0, 1.0))];
+        c.active_tab_id = Some("t1".to_string());
+        let active = c.tabs.iter().find(|t| t.tab_id == "t1");
+        let items = pane_menu(&c, active);
+        for id in [
+            "pane.split-right",
+            "pane.split-down",
+            "pane.swap",
+            "pane.focus-next",
+            "pane.close",
+            "pane.zoom",
+            "pane.rename",
+            "pane.message",
+            "pane.details",
+            "panel.git",
+        ] {
+            let row = items.iter().find(|i| i.id == id).unwrap();
+            assert!(row.disabled, "{id} should be disabled");
+        }
+        // Unfocused pane → "Send text to pane…" label.
+        let msg = items.iter().find(|i| i.id == "pane.message").unwrap();
+        assert_eq!(msg.label, "Send text to pane…");
+    }
+}
+
+/* ------------------------------ topbar pane menu ------------------------ */
+
+/// `nextPaneInReadingOrder` port — sort by layout rect (y, then x)
+/// and advance circularly. `CanvasPane::frame` carries the same
+/// fractional rect herdr's `PaneLayoutSnapshot` provides upstream.
+fn next_pane_in_reading_order(
+    panes: &[crate::model::CanvasPane],
+    focused_pane_id: &str,
+) -> Option<String> {
+    if panes.len() < 2 {
+        return None;
+    }
+    let mut ordered: Vec<&crate::model::CanvasPane> = panes.iter().collect();
+    ordered.sort_by(|a, b| {
+        a.frame
+            .1
+            .partial_cmp(&b.frame.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(
+                a.frame
+                    .0
+                    .partial_cmp(&b.frame.0)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
+    let index = ordered
+        .iter()
+        .position(|p| p.pane_id == focused_pane_id)?;
+    Some(ordered[(index + 1) % ordered.len()].pane_id.clone())
+}
+
+/// WorkspaceHeader ⋯ overflow menu — the full item list of
+/// `WorkspaceHeader.tsx` `DropdownMenuContent`: split right/down,
+/// swap/focus-next/close pane, zoom, rename tab/pane, message,
+/// details, the right-panel surface rows, then close tab. Surface
+/// dialogs resolve through the same `open_*_dialog` entry points the
+/// palette `Open*` commands use; the upstream `machines` surface has
+/// no GPUI host yet and is omitted (see [`PanelSurface`]).
+pub fn pane_menu(
+    content: &crate::model::ContentModel,
+    active_tab: Option<&crate::model::TabRow>,
+) -> Vec<ContextMenuItem> {
+    let machine = content.machine.clone();
+    let focused = content.canvas.iter().find(|p| p.focused);
+    let pane_id = focused.map(|p| p.pane_id.clone());
+    let has_pane = pane_id.is_some();
+    let pane_count = content.canvas.len();
+    let zoomed = content.zoomed;
+    let mut items = Vec::new();
+    // Pane ops stay listed but disabled without a focused pane —
+    // `disabled={!focusedPane}` on every pane row upstream. Actions
+    // are `Option` because a row can be enabled-by-count yet lack a
+    // resolvable target (e.g. focus-next with no focused pane).
+    let pane_act = |make: &dyn Fn(String) -> ContextMenuAction| {
+        pane_id.clone().map(|pid| make(pid))
+    };
+    items.push(opt_item(
+        "pane.split-right",
+        "Split right",
+        pane_act(&|pid| ContextMenuAction::PaneSplit {
+            machine: machine.clone(),
+            pane_id: pid,
+            direction: "right".to_string(),
+        }),
+        !has_pane,
+    ));
+    items.push(opt_item(
+        "pane.split-down",
+        "Split down",
+        pane_act(&|pid| ContextMenuAction::PaneSplit {
+            machine: machine.clone(),
+            pane_id: pid,
+            direction: "down".to_string(),
+        }),
+        !has_pane,
+    ));
+    items.push(separator());
+    items.push(opt_item(
+        "pane.swap",
+        "Swap pane",
+        pane_act(&|pid| ContextMenuAction::PaneSwap {
+            machine: machine.clone(),
+            pane_id: pid,
+        }),
+        !has_pane || pane_count < 2,
+    ));
+    let next = pane_id
+        .as_deref()
+        .and_then(|pid| next_pane_in_reading_order(&content.canvas, pid));
+    let next_disabled = pane_count < 2 || next.is_none();
+    items.push(opt_item(
+        "pane.focus-next",
+        "Focus next pane",
+        next.map(|pid| ContextMenuAction::PaneFocus {
+            machine: machine.clone(),
+            pane_id: pid,
+        }),
+        next_disabled,
+    ));
+    items.push(opt_item(
+        "pane.close",
+        "Close pane",
+        pane_act(&|pid| ContextMenuAction::PaneClose {
+            machine: machine.clone(),
+            pane_id: pid,
+        }),
+        !has_pane,
+    ));
+    items.push(separator());
+    items.push(opt_item(
+        "pane.zoom",
+        if zoomed { "Unzoom" } else { "Zoom" },
+        pane_act(&|pid| ContextMenuAction::PaneZoom {
+            machine: machine.clone(),
+            pane_id: pid,
+        }),
+        !has_pane,
+    ));
+    // Rename/message/details group — no separator after Zoom, per
+    // the TS menu; all three are `disabled={!focusedPane}` upstream.
+    if let Some(tab) = active_tab {
+        items.push(opt_item(
+            "tab.rename",
+            "Rename tab",
+            Some(ContextMenuAction::RenameTab {
+                machine: machine.clone(),
+                tab_id: tab.tab_id.clone(),
+                label: tab.title.clone(),
+            }),
+            false,
+        ));
+    }
+    items.push(opt_item(
+        "pane.rename",
+        "Rename pane",
+        focused.map(|p| ContextMenuAction::RenamePane {
+            machine: machine.clone(),
+            pane_id: p.pane_id.clone(),
+            label: p.title.clone(),
+        }),
+        !has_pane,
+    ));
+    items.push(opt_item(
+        "pane.message",
+        if focused.map(|p| p.info.agent.is_some()).unwrap_or(false) {
+            "Prompt agent…"
+        } else {
+            "Send text to pane…"
+        },
+        focused.map(|p| ContextMenuAction::PaneMessage {
+            pane_id: p.pane_id.clone(),
+        }),
+        !has_pane,
+    ));
+    items.push(opt_item(
+        "pane.details",
+        "Details…",
+        focused.map(|p| ContextMenuAction::PaneDetails {
+            pane_id: p.pane_id.clone(),
+        }),
+        !has_pane,
+    ));
+    items.push(separator());
+    // Right-panel surface rows — `openPanelSurface` order.
+    let surfaces: &[(&str, &str, PanelSurface)] = &[
+        (
+            "panel.git",
+            "Source Control",
+            PanelSurface::Git {
+                pane_id: pane_id.clone(),
+            },
+        ),
+        ("panel.scripts", "Project Scripts", PanelSurface::Scripts),
+        ("panel.worktrees", "Worktrees", PanelSurface::Worktrees),
+        ("panel.projects", "Projects", PanelSurface::Projects),
+        (
+            "panel.checkpoints",
+            "Checkpoints",
+            PanelSurface::Checkpoints { pane_id: None },
+        ),
+        ("panel.automations", "Automations", PanelSurface::Automations),
+        (
+            "panel.conversations",
+            "Conversations",
+            PanelSurface::Conversations,
+        ),
+        ("panel.usage", "Usage", PanelSurface::Usage),
+        ("panel.artifacts", "Artifacts", PanelSurface::Artifacts),
+        ("panel.handoffs", "Handoffs", PanelSurface::Handoffs),
+        ("panel.controls", "Controls", PanelSurface::Controls),
+        ("panel.textgen", "Text Generation", PanelSurface::Textgen),
+        ("panel.secrets", "Secrets", PanelSurface::Secrets),
+        ("panel.mcp", "MCP", PanelSurface::Mcp),
+    ];
+    for &(id, ref label, ref surface) in surfaces {
+        // Source Control is the only pane-gated surface upstream.
+        let gated = matches!(surface, PanelSurface::Git { .. });
+        items.push(disabled(
+            item(id, label, ContextMenuAction::OpenPanel {
+                surface: surface.clone(),
+            }),
+            gated && !has_pane,
+        ));
+    }
+    if let Some(tab) = active_tab {
+        items.push(item(
+            "tab.close",
+            "Close tab",
+            ContextMenuAction::CloseTab {
+                machine: content.machine.clone(),
+                tab_id: tab.tab_id.clone(),
+            },
+        ));
+    }
+    items
 }

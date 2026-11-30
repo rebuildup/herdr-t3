@@ -110,7 +110,7 @@ fn window_options() -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(window_bounds())),
         titlebar: Some(TitlebarOptions {
-            title: Some(SharedString::from("herdr-t3")),
+            title: Some(SharedString::from("hoxay")),
             appears_transparent: true,
             // 52px topbar, ~7px traffic-light radius -> y ≈ 19.
             traffic_light_position: Some(point(px(16.0), px(19.0))),
@@ -140,7 +140,7 @@ fn window_options() -> WindowOptions {
     // Windows keeps the standard frame for now; flipping to a fully
     // custom caption strip is B7 work (see module docs).
     options.titlebar = Some(TitlebarOptions {
-        title: Some(SharedString::from("herdr-t3")),
+        title: Some(SharedString::from("hoxay")),
         appears_transparent: false,
         traffic_light_position: None,
     });
@@ -154,7 +154,7 @@ fn window_options() -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(window_bounds())),
         titlebar: Some(TitlebarOptions {
-            title: Some(SharedString::from("herdr-t3")),
+            title: Some(SharedString::from("hoxay")),
             appears_transparent: false,
             traffic_light_position: None,
         }),
