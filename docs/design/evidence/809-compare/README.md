@@ -67,15 +67,30 @@ Region analysis (per-channel mean abs diff, sampled grid):
    has no sheet-sidebar port — the paired `26-narrow-viewport`
    (680px) still shows the sidebar-vs-sheet layout delta. Candidate
    fix ticket if sheet parity is in scope for a later ticket.
-7. **[watch] Collapsed-sidebar rail.** `04-sidebar-collapsed` is the
-   highest sidebar-region diff — worth a Pass-B look at rail width/
-   glyph metrics vs Electron's collapsed state.
+7. **[watch → measured] Collapsed-sidebar rail.** `04-sidebar-collapsed`
+   is the highest sidebar-region diff. Column-luminance measurement:
+   expanded sidebar content edge lands at x≈520–560 (2x px ≈ 260–280
+   CSS px) on BOTH legs — widths agree; the residual diff is glyph/
+   icon metrics inside the rail, not geometry. Still worth a Pass-B
+   look but downgraded from structural suspect to cosmetic.
 
 ## Unpaired GPUI states (baselines by design)
 
 07/09/12/21/23/25/27 resolve to earlier frames (md5-verified in the
 GPUI README); 22/24 are the gaps above; 11-narrow/12-narrow-sheet
 are Electron-only extras kept for the mobile-sheet record.
+
+## Review status
+
+Pass A/B independent visual review is **pending reviewer
+availability**: the prescribed `codex exec` multimodal path hit its
+usage limit and the `claude` CLI sign-in is billing-blocked at
+capture time. Artifacts are ready — `.side.png` pairs per state plus
+the diff heatmaps; rerun the review when a vision-capable reviewer
+is reachable rather than treating self-inspection as the independent
+pass (visual-review skill: independent cold review is a separate
+layer). Findings above are from pixel/region analysis, labeled as
+such.
 
 ## Next
 
