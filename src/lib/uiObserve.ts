@@ -33,6 +33,10 @@ export interface UiState {
    *  menu (`role="menu"`/`menuitem`) is the observable truth. */
   context_menu_open: boolean;
   context_menu_items: string[];
+  /** Dialog chrome (issue #810): open flag and title text from the
+   *  shared dialog primitive's data-slot markers. */
+  dialog_open: boolean;
+  dialog_title: string | null;
 }
 
 type ScrollProbe = () => number | null;
@@ -150,6 +154,9 @@ export async function observeUi(): Promise<UiState> {
         .map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim())
         .filter((t) => t.length > 0)
     : [];
+  const dialogEl = document.querySelector('[data-slot="dialog-popup"]');
+  const dialogTitleEl = dialogEl?.querySelector('[data-slot="dialog-title"]');
+  const dialogTitle = dialogTitleEl?.textContent?.replace(/\s+/g, " ").trim() || null;
   return {
     route:
       route.name === "workspace"
@@ -170,6 +177,8 @@ export async function observeUi(): Promise<UiState> {
     right_panel_surfaces: panel.surfaces.map((s) => s.id),
     context_menu_open: menuEl !== null,
     context_menu_items: contextMenuItems,
+    dialog_open: dialogEl !== null,
+    dialog_title: dialogTitle,
   };
 }
 

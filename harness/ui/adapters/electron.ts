@@ -681,8 +681,11 @@ export async function createElectronAdapter(opts: ElectronAdapterOptions): Promi
             return { ok: true, value: state["context_menu_open"] ?? null };
           case "state.context_menu_items":
             return { ok: true, value: state["context_menu_items"] ?? null };
-          case "terminal.cursor_visible":
           case "dialog.open":
+            return { ok: true, value: state["dialog_open"] ?? null };
+          case "dialog.title":
+            return { ok: true, value: state["dialog_title"] ?? null };
+          case "terminal.cursor_visible":
           case "element.visible":
           case "element.enabled":
             return { ok: false, error: `assert "${assertId}" not implemented in electron adapter yet` };

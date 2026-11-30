@@ -117,6 +117,10 @@ struct HostState {
     /// workspace/pane it targets, and item labels mirroring the product's
     /// ContextMenuItem order.
     context_menu: Option<ContextMenu>,
+    /// Open dialog kind (issue #810): the host's stand-in for the shared
+    /// dialog primitive — currently only "pane-details" is reachable via
+    /// the pane context menu's Details… item.
+    dialog: Option<String>,
     /// Live herdr bridge (issue #329): real BridgeSession feeding
     /// state-projections view models. `None` for fixture states.
     live: Option<LiveState>,
@@ -179,6 +183,7 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         panel_active: None,
         panel_surfaces: Vec::new(),
         context_menu: None,
+        dialog: None,
         live: None,
     };
     match fixture {
@@ -641,7 +646,12 @@ impl HostView {
     /// Focus items mutate host state — every other product action is
     /// plugin/RPC-domain and outside the host's fixture world; they
     /// still close the menu exactly like a real select does.
-    fn activate_context_item(&mut self, index: usize, cx: &mut Context<Self>) {
+    fn activate_context_item(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(menu) = self.state.context_menu.clone() else {
             return;
         };
@@ -661,6 +671,13 @@ impl HostView {
             }
             ("pane", "Focus") => {
                 self.state.focused_pane = Some(menu.id.clone());
+            }
+            ("pane", "Details…") => {
+                // PaneDetailsDialog mirror — the only dialog the host's
+                // fixture world can reach (issue #810).
+                self.state.dialog = Some("pane-details".to_string());
+                let fh = self.context_menu_focus.clone();
+                window.focus(&fh);
             }
             _ => {}
         }
@@ -1482,8 +1499,8 @@ impl Render for HostView {
                         .cursor_pointer()
                         .text_color(gpui::rgb(0xdddddd))
                         .child(label.clone())
-                        .on_click(cx.listener(move |view, _event, _window, cx| {
-                            view.activate_context_item(idx, cx);
+                        .on_click(cx.listener(move |view, _event, window, cx| {
+                            view.activate_context_item(idx, window, cx);
                         })),
                 );
             }
@@ -1510,6 +1527,75 @@ impl Render for HostView {
                         }
                     }))
                     .child(list),
+            );
+        }
+
+        // ---- dialog overlay (issue #810) ---------------------------
+        // Minimal mirror of the shared dialog primitive: centered card,
+        // title, Escape close through the same focus handle the context
+        // menu used.
+        if let Some(kind) = self.state.dialog.clone() {
+            let title = match kind.as_str() {
+                "pane-details" => "Pane details",
+                other => other,
+            };
+            let menu_focus = self.context_menu_focus.clone();
+            root = root.child(
+                gpui::div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::rgba(0x00000088))
+                    .child(
+                        gpui::div()
+                            .id("host-dialog")
+                            .debug_selector(|| "dialog".to_string())
+                            .track_focus(&menu_focus)
+                            .w(gpui::px(360.0))
+                            .flex()
+                            .flex_col()
+                            .gap(gpui::px(8.0))
+                            .p(gpui::px(16.0))
+                            .rounded(gpui::px(8.0))
+                            .border_1()
+                            .border_color(gpui::rgb(0x555555))
+                            .bg(gpui::rgb(0x252526))
+                            .on_key_down(cx.listener(|view, event: &KeyDownEvent, _window, cx| {
+                                if event.keystroke.key == "escape" {
+                                    view.state.dialog = None;
+                                    cx.notify();
+                                }
+                            }))
+                            .child(
+                                gpui::div()
+                                    .id("host-dialog-title")
+                                    .debug_selector(|| "dialog.title".to_string())
+                                    .text_size(gpui::px(15.0))
+                                    .text_color(gpui::rgb(0xeeeeee))
+                                    .child(title.to_string()),
+                            )
+                            .child(
+                                gpui::div()
+                                    .id("host-dialog-close")
+                                    .debug_selector(|| "dialog.close".to_string())
+                                    .h(gpui::px(26.0))
+                                    .px(gpui::px(10.0))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(gpui::px(4.0))
+                                    .cursor_pointer()
+                                    .text_color(gpui::rgb(0xaaaaaa))
+                                    .child("Close")
+                                    .on_click(cx.listener(|view, _event, _window, cx| {
+                                        view.state.dialog = None;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
             );
         }
 
@@ -1582,6 +1668,7 @@ fn state_of(vcx: &mut VisualTestContext, view: &Entity<HostView>) -> HostState {
         panel_active: v.state.panel_active.clone(),
         panel_surfaces: v.state.panel_surfaces.clone(),
         context_menu: v.state.context_menu.clone(),
+        dialog: v.state.dialog.clone(),
         live: None,
     })
 }
@@ -2007,6 +2094,12 @@ fn observe(
             .as_ref()
             .map(|m| m.items.clone())
             .unwrap_or_default())),
+        "dialog.open" => Ok(json!(state.dialog.is_some())),
+        "dialog.title" => Ok(json!(match state.dialog.as_deref() {
+            Some("pane-details") => "Pane details",
+            Some(other) => other,
+            None => "",
+        })),
         "state.primitives_open" => Ok(json!(state.primitives_open)),
         "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
         "state.live.connected" => Ok(json!(view.read_with(&vcx.cx, |v, _| {
