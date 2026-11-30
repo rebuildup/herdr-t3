@@ -21,6 +21,7 @@
 use serde_json::Value;
 
 use crate::artifacts::ArtifactsDialog;
+use crate::automations::AutomationsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
 use crate::mcp::McpDialog;
@@ -968,6 +969,10 @@ pub enum DialogState {
     /// `rebuildup.mcp` diagnostics plugin surface; machine
     /// status/capability truth lives in the view's `McpStore`.
     Mcp(McpDialog),
+    /// `AutomationsSurface` as a modal (issue #716) — the
+    /// `rebuildup.automations` plugin surface; machine
+    /// status/task truth lives in the view's `AutomationsStore`.
+    Automations(AutomationsDialog),
 }
 
 impl DialogState {
@@ -989,6 +994,7 @@ impl DialogState {
             DialogState::Artifacts(_) => "artifacts",
             DialogState::Textgen(_) => "textgen",
             DialogState::Mcp(_) => "mcp",
+            DialogState::Automations(_) => "automations",
         }
     }
 
