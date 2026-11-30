@@ -168,6 +168,24 @@ it is a starting point for diff review, not a fidelity claim.
 - T3 Code reference captures come from the pinned checkout's dev server
   on an isolated `--home-dir` seeded by `vp run migrate-dev-db`, paired
   with a one-time token.
+- `scripts/capture-gpui.sh <outDir>` captures the real GPUI product
+  window (`herdr-ui`) for Electron↔GPUI parity review (issue #802,
+  program #801). It reuses the same isolated-session fixture as
+  `scripts/ui-electron.sh` (two workspaces, scrollback-rich panes),
+  launches `herdr-ui` with `HERDR_UI_WINDOW_SIZE=1440x900` /
+  `HERDR_UI_WINDOW_POSITION=40,40` (the env override lives in
+  `crates/herdr-ui/src/lib.rs` `window_bounds()`), raises the window
+  via System Events — GPUI issues no draw callbacks while occluded —
+  and grabs pixels with `screencapture -R`. macOS leg only; the
+  watchdog/lease/pid-reap discipline matches `ui-electron.sh` and a
+  `HERDR_SOCKET` outside the named isolated session is refused.
+  `python3 scripts/compare-evidence.py <electronDir> <gpuiDir> <outDir>`
+  pairs same-named PNGs, emits amplified diff heatmaps, side-by-side
+  sheets and a `manifest.json` with mean-abs-diff / changed-pixel
+  fractions; initial triage thresholds are recorded in the script
+  docstring. Initial scope is the fixture's initial state; arbitrary
+  state transitions wait for the native-parity transport
+  (`docs/design/native-parity-plan.md` §4.1).
 - Multimodal review: `codex exec --sandbox read-only -i <image> -` with a
   review prompt (see issue #69 for the prompt text) evaluates layout,
   spacing, density, hierarchy and affordances against the T3 reference.

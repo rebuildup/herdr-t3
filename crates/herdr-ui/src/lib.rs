@@ -55,8 +55,40 @@ pub mod usage;
 pub mod worktrees;
 
 use gpui::{
-    point, px, App, AppContext, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions,
+    point, px, App, AppContext, Bounds, Pixels, SharedString, TitlebarOptions, WindowBounds,
+    WindowOptions,
 };
+
+/// Window bounds for the main window. `HERDR_UI_WINDOW_SIZE` (`WxH`)
+/// and `HERDR_UI_WINDOW_POSITION` (`X,Y`) override the default
+/// 1280x800@(80,80) so capture/evidence runs can match the Electron
+/// harness's 1440x900 logical viewport (issue #802). Invalid values
+/// fall back to the default — measurement tooling must never wedge
+/// the product window.
+fn window_bounds() -> Bounds<Pixels> {
+    let (w, h) = std::env::var("HERDR_UI_WINDOW_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once(['x', 'X'])?;
+            Some((
+                w.trim().parse::<f32>().ok()?,
+                h.trim().parse::<f32>().ok()?,
+            ))
+        })
+        .filter(|(w, h)| *w > 0.0 && *h > 0.0)
+        .unwrap_or((1280.0, 800.0));
+    let (x, y) = std::env::var("HERDR_UI_WINDOW_POSITION")
+        .ok()
+        .and_then(|v| {
+            let (x, y) = v.split_once(',')?;
+            Some((
+                x.trim().parse::<f32>().ok()?,
+                y.trim().parse::<f32>().ok()?,
+            ))
+        })
+        .unwrap_or((80.0, 80.0));
+    Bounds::new(point(px(x), px(y)), gpui::size(px(w), px(h)))
+}
 
 /// Window chrome per `docs/design/app-shell.md` §1.3: the T3 desktop
 /// uses `titleBarStyle: "hiddenInset"` on macOS with traffic lights at
@@ -66,10 +98,7 @@ use gpui::{
 #[cfg(target_os = "macos")]
 fn window_options() -> WindowOptions {
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-            point(px(80.0), px(80.0)),
-            gpui::size(px(1280.0), px(800.0)),
-        ))),
+        window_bounds: Some(WindowBounds::Windowed(window_bounds())),
         titlebar: Some(TitlebarOptions {
             title: Some(SharedString::from("herdr-t3")),
             appears_transparent: true,
@@ -113,10 +142,7 @@ fn window_options() -> WindowOptions {
     // Linux/other: unsupported target; keep a plain windowed default so
     // the crate still compiles for `cargo check`/docs on those hosts.
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-            point(px(80.0), px(80.0)),
-            gpui::size(px(1280.0), px(800.0)),
-        ))),
+        window_bounds: Some(WindowBounds::Windowed(window_bounds())),
         titlebar: Some(TitlebarOptions {
             title: Some(SharedString::from("herdr-t3")),
             appears_transparent: false,
@@ -143,10 +169,7 @@ fn window_options() -> WindowOptions {
 #[cfg(target_os = "windows")]
 fn window_options_shared() -> WindowOptions {
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-            point(px(80.0), px(80.0)),
-            gpui::size(px(1280.0), px(800.0)),
-        ))),
+        window_bounds: Some(WindowBounds::Windowed(window_bounds())),
         titlebar: None,
         focus: true,
         show: true,
