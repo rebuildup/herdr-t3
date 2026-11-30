@@ -338,12 +338,23 @@ function states(ws: string[]): StateDef[] {
     {
       name: "pane-zoomed",
       file: "14-pane-zoomed",
-      steps: [{ act: "pane.zoom" }, { observe: "state.zoomed" }],
+      steps: [
+        { act: "pane.zoom" },
+        // pane.zoom is an async bridge_rpc — without a settle the
+        // observe reads the pre-toggle snapshot (r4 manifest showed
+        // inverted zoomed values).
+        { wait_ms: 800 },
+        { observe: "state.zoomed" },
+      ],
     },
     {
       name: "pane-unzoomed",
       file: "15-pane-unzoomed",
-      steps: [{ act: "pane.zoom" }, { observe: "state.zoomed" }],
+      steps: [
+        { act: "pane.zoom" },
+        { wait_ms: 800 },
+        { observe: "state.zoomed" },
+      ],
     },
     {
       name: "theme-light",

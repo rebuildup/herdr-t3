@@ -134,10 +134,17 @@ Region analysis (per-channel mean abs diff, sampled grid):
 13. **[defect → #864] Narrow viewport.** r4 Pass-A HIGH: at 680px the
     Electron leg hides the sidebar (sheet); GPUI keeps it visible —
     no sheet-sidebar port exists. Filed as #864.
-14. **[watch] Pane zoom/split states (13/14/15).** r4 Pass-A reports
-    layout mismatches — reference single pane vs port split panes,
-    "Zoomed" indicator handling. Could be capture sequencing or a
-    real zoom-toggle defect; needs investigation before ticketing.
+14. **[watch → harness] Pane zoom/split states (13/14/15).** r4
+    Pass-A reports layout mismatches. Manifest analysis: `pane.zoom`
+    replies `ok` both times, but `state.zoomed` observes read
+    `false`→`true` — inverted because the steps have no `wait_ms`
+    between the async `bridge_rpc` act and the observe (stale-read
+    artifact, not a product defect; captures are covered by
+    `settle_ms`). Reviewer layout claims also conflict with the
+    Electron leg's session-API asserts (`zoomed===true/false`
+    verified). Action: add `wait_ms` + observe-gating to the zoom
+    steps and re-shoot 13–15; treat reviewer layout claims as
+    unverified until then.
 15. **[watch — pending #853] Terminal canvas chrome.** r4 Pass-A
     flags pane headers (`w1A:p1`/`w1A:p2`) above the canvas and a
     missing line-number gutter. The blank-canvas defect (#853, fix in
