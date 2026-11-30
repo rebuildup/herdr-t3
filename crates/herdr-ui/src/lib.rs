@@ -35,6 +35,7 @@ pub mod automations;
 pub mod bridge_host;
 pub mod cards;
 pub mod context_menu;
+pub mod controls;
 pub mod conversations;
 pub mod dialogs;
 pub mod drag;

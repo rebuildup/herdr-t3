@@ -3930,3 +3930,520 @@ fn secrets_run_confirm_mutation_reports_bridge_error() {
         .debug_bounds(sel("dialog.secrets.mutations.error"))
         .is_some());
 }
+
+/* ------------------- controls surface (#716) ----------------------- */
+
+/// `plugin_call` frame id for `rebuildup.controls` + `command`.
+fn controls_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.controls")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn controls_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+/// `args` of the most recent controls `plugin_call` for `command`.
+fn controls_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.controls")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        f.get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// Count of `plugin_call` frames for `rebuildup.controls` + `command`.
+fn controls_call_count(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> usize {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.controls")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .count()
+    })
+}
+
+fn open_controls(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_controls_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn controls_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.controls",
+            "name": "Controls",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/controls"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` verdict
+/// (contract prefix + the four required commands) and the tolerant
+/// `controls_capability_from_doc` probe parse — mutations advertised
+/// so every operation button renders.
+fn controls_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.controls/v1",
+        "version": "0.6.0",
+        "commands": ["capability", "command", "wait", "interrupt", "start"],
+        "mutation_commands": ["command", "interrupt", "start"],
+        "providers": [{
+            "id": "claude",
+            "launch": {
+                "model": true,
+                "reasoning": true,
+                "permission_modes": ["default", "acceptEdits", "plan"],
+                "resume": "supported",
+                "resume_detail": "--resume <session-id>"
+            },
+            "commands": ["model", "goal"],
+            "commands_fragile": true,
+            "commands_verified": false
+        }],
+        "dialogs": {"approval": "unsupported", "question": "pty_level"},
+        "upstream_gaps": ["structured approval dialog"],
+        "notes": []
+    })
+}
+
+/// Capability doc WITHOUT `mutation_commands` — mutations fail
+/// closed; `wait` (non-mutating) stays offered.
+fn controls_capability_no_mutations() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.controls/v1",
+        "version": "0.6.0",
+        "commands": ["capability", "command", "wait", "interrupt", "start"],
+        "providers": [],
+        "dialogs": {},
+        "upstream_gaps": [],
+        "notes": []
+    })
+}
+
+/// `wait` operation result document (command echo required).
+fn controls_wait_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.controls/v1",
+        "command": "wait",
+        "waited": true,
+        "identity": {
+            "pane_id": "w1:p1",
+            "agent": "claude",
+            "agent_status": "idle",
+            "state_change_seq": 7,
+            "agent_session": {"agent": "claude", "kind": "session", "value": "sess-1"}
+        }
+    })
+}
+
+/// `command` operation result document.
+fn controls_command_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.controls/v1",
+        "command": "command",
+        "waited": false,
+        "fragile": true,
+        "command_name": "model",
+        "text": "/model opus",
+        "provider": {"kind": "claude", "known_command": true, "note": "advisory"},
+        "identity": {"pane_id": "w1:p1", "agent": "claude", "agent_status": "working"}
+    })
+}
+
+/// The shared fixture plus one snapshot agent on `w1:p1` — the
+/// controls picker/expect guards need `snapshot.agents` non-empty.
+fn fixture_with_agent() -> FixtureData {
+    let mut data = fixture();
+    let snap = data.snapshots.get_mut("local").expect("local snapshot");
+    snap.agents = Some(vec![
+        serde_json::from_value(json!({
+            "pane_id": "w1:p1",
+            "agent": "claude",
+            "agent_status": "idle",
+            "display_agent": "Claude",
+            "state_change_seq": 7,
+            "agent_session": {"agent": "claude", "kind": "session", "value": "sess-1"},
+            "interactive_ready": true
+        }))
+        .expect("agent fixture parses"),
+    ]);
+    data
+}
+
+fn mount_data(
+    cx: &mut TestAppContext,
+    data: FixtureData,
+) -> (gpui::Entity<AppView>, &mut gpui::VisualTestContext) {
+    cx.add_window_view(|window, cx| AppView::with_model(window, cx, data))
+}
+
+/// Drive the open dialog through plugin_list → BOTH capability
+/// calls (the refresh verdict AND the standalone probe) and return
+/// once the agents section is on screen.
+fn controls_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_controls(view, vcx);
+
+    let list_id = controls_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, controls_plugin_list_result());
+    redraw(vcx);
+
+    // The probe fired at open; the refresh verdict fired after
+    // plugin_list — collect every capability frame id and resolve
+    // each with the same document.
+    let cap_ids = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.controls")
+                    && f.get("command").and_then(serde_json::Value::as_str)
+                        == Some("capability")
+            })
+            .filter_map(|f| {
+                f.get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .collect::<Vec<_>>()
+    });
+    assert!(cap_ids.len() >= 2, "expected probe + refresh capability frames");
+    for id in cap_ids {
+        inject_dialog(view, vcx, &id, controls_capability_result());
+    }
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.controls.agent.0")).is_some(),
+        "agent row missing after ready"
+    );
+}
+
+#[test]
+fn controls_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("controls");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("controls"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.controls.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn controls_refresh_chain_readies_surface() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    controls_ready(&view, vcx);
+
+    // Agents section + operations gated on the probe doc + the
+    // structured-dialogs/gaps footer line.
+    assert!(vcx.debug_bounds(sel("dialog.controls.agent.0")).is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.command"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.interrupt"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.waitnow"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.start"))
+        .is_some());
+}
+
+#[test]
+fn controls_unavailable_plugin_shows_note() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_controls(&view, vcx);
+
+    let list_id = controls_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+
+    // not_installed — no capability call follows the verdict (the
+    // probe fired at open; the refresh verdict stopped the chain).
+    assert_eq!(controls_call_count(&view, vcx, "capability"), 1);
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(matches!(
+            v.controls_status("local"),
+            Some(herdr_ui::controls::ControlsMachineStatus::Unavailable {
+                reason: herdr_ui::controls::ControlsUnavailableReason::NotInstalled,
+                ..
+            })
+        ));
+    });
+}
+
+#[test]
+fn controls_mutations_fail_closed_without_advertised_commands() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    open_controls(&view, vcx);
+
+    let list_id = controls_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, controls_plugin_list_result());
+    redraw(vcx);
+
+    let cap_ids = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("command").and_then(serde_json::Value::as_str)
+                        == Some("capability")
+            })
+            .filter_map(|f| {
+                f.get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .collect::<Vec<_>>()
+    });
+    for id in cap_ids {
+        inject_dialog(&view, vcx, &id, controls_capability_no_mutations());
+    }
+    redraw(vcx);
+
+    // `wait` is advertised (non-mutating) → Wait now + Wait… render;
+    // every mutation button stays gated off.
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.waitnow"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.wait"))
+        .is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.command"))
+        .is_none());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.interrupt"))
+        .is_none());
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.op.start"))
+        .is_none());
+}
+
+#[test]
+fn controls_wait_now_issues_call_and_reports() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    controls_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.controls.op.waitnow");
+    redraw(vcx);
+
+    // `wait w1:p1 --expect-pane w1:p1 --expect-state-seq 7
+    //  --expect-agent-session sess-1` — upstream defaults, no
+    // `--until`/`--timeout-ms`.
+    let args = controls_request_args(&view, vcx, "wait");
+    assert_eq!(
+        args,
+        vec![
+            "wait".to_string(),
+            "w1:p1".to_string(),
+            "--expect-pane".to_string(),
+            "w1:p1".to_string(),
+            "--expect-state-seq".to_string(),
+            "7".to_string(),
+            "--expect-agent-session".to_string(),
+            "sess-1".to_string(),
+        ]
+    );
+
+    let wait_id = controls_request_id(&view, vcx, "wait");
+    inject_dialog(&view, vcx, &wait_id, controls_wait_result());
+    redraw(vcx);
+
+    // Outcome card renders the ok result; no dialog was open so the
+    // surface stays.
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.outcome"))
+        .is_some());
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.controls_outcome_ok());
+        assert_eq!(v.controls_dialog_kind(), None);
+    });
+}
+
+#[test]
+fn controls_command_dialog_submits_and_closes() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    controls_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.controls.op.command");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.form.Send slash command"))
+        .is_some());
+
+    // Field 0 (command) is focused on open — type the slash command,
+    // Tab to args, type args.
+    vcx.simulate_input("/model");
+    redraw(vcx);
+    vcx.simulate_keystrokes("tab");
+    redraw(vcx);
+    vcx.simulate_input("opus high");
+    redraw(vcx);
+
+    scroll_selector(vcx, "dialog.controls.scroll", 60);
+    redraw(vcx);
+    click_selector(vcx, "dialog.controls.cmd.submit");
+    redraw(vcx);
+
+    // `command w1:p1 /model opus high --expect-*` — args split on
+    // whitespace, command normalized to a leading `/`.
+    let args = controls_request_args(&view, vcx, "command");
+    assert_eq!(
+        args,
+        vec![
+            "command".to_string(),
+            "w1:p1".to_string(),
+            "/model".to_string(),
+            "opus".to_string(),
+            "high".to_string(),
+            "--expect-pane".to_string(),
+            "w1:p1".to_string(),
+            "--expect-state-seq".to_string(),
+            "7".to_string(),
+            "--expect-agent-session".to_string(),
+            "sess-1".to_string(),
+        ]
+    );
+
+    let cmd_id = controls_request_id(&view, vcx, "command");
+    inject_dialog(&view, vcx, &cmd_id, controls_command_result());
+    redraw(vcx);
+
+    // Success closes the operation form and sets the outcome card.
+    view.read_with(&vcx.cx, |v, _| {
+        assert!(v.controls_outcome_ok());
+        assert_eq!(v.controls_dialog_kind(), None);
+    });
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.outcome"))
+        .is_some());
+}
+
+#[test]
+fn controls_operation_error_stays_open_with_inline_error() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount_data(&mut cx, fixture_with_agent());
+    redraw(vcx);
+    controls_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.controls.op.interrupt");
+    redraw(vcx);
+    assert!(vcx
+        .debug_bounds(sel("dialog.controls.form.Interrupt agent"))
+        .is_some());
+
+    // Empty keys → plugin default; submit directly.
+    scroll_selector(vcx, "dialog.controls.scroll", 60);
+    redraw(vcx);
+    click_selector(vcx, "dialog.controls.int.submit");
+    redraw(vcx);
+
+    let args = controls_request_args(&view, vcx, "interrupt");
+    assert_eq!(
+        args,
+        vec![
+            "interrupt".to_string(),
+            "w1:p1".to_string(),
+            "--expect-pane".to_string(),
+            "w1:p1".to_string(),
+            "--expect-state-seq".to_string(),
+            "7".to_string(),
+            "--expect-agent-session".to_string(),
+            "sess-1".to_string(),
+        ]
+    );
+
+    // Failure keeps the form open with the inline error AND sets
+    // the outcome error text (the TS `run` catch).
+    let int_id = controls_request_id(&view, vcx, "interrupt");
+    inject_dialog_err(&view, vcx, &int_id, "plugin_call_failed", "pty busy");
+    redraw(vcx);
+
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(
+            v.controls_dialog_kind(),
+            Some(herdr_ui::controls::ControlsDialogKind::Interrupt)
+        );
+        assert!(v.controls_form_errored());
+    });
+}

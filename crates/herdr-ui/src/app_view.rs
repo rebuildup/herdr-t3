@@ -69,6 +69,7 @@ use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::automations::{self, AutomationsDialog, AutomationsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
 use crate::mcp::{self, McpDialog, McpStore};
+use crate::controls::{self, ControlsDialog, ControlsDialogKind, ControlsStore};
 use crate::secrets::{self, SecretsDialog, SecretsStore};
 use crate::textgen::{self, TextgenDialog, TextgenStore};
 use crate::usage::{self, UsageDialog, UsageStore};
@@ -368,6 +369,10 @@ pub struct AppView {
     /// The `rebuildup.secrets` surface (issue #716) — machine
     /// status/capability truth lives in the view's `SecretsStore`.
     secrets: SecretsStore,
+    /// The `rebuildup.controls` surface (issue #716) — machine
+    /// status plus the capability probe cache live in the view's
+    /// `ControlsStore`.
+    controls: ControlsStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -749,6 +754,25 @@ enum DialogRequest {
     /// `run` mutation — the child's stdio is not streamed; a silent
     /// success surfaces as a bridge-level error, never fabricated.
     SecretsRun { machine: String },
+    /// Controls refresh step 1: `plugin_list` discovery.
+    ControlsList { machine: String },
+    /// Controls refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` readies the machine and ends the refresh.
+    ControlsCapability { machine: String },
+    /// The surface-level `controlsCapability` probe — feeds the
+    /// operation gating/provider tables (separate from the refresh
+    /// capability call, like the TS store/surface split).
+    ControlsProbe { machine: String },
+    /// `command` operation — provider slash-command passthrough.
+    ControlsCommand { machine: String },
+    /// `interrupt` operation — PTY-level key injection.
+    ControlsInterrupt { machine: String },
+    /// `wait` operation from the Wait dialog.
+    ControlsWait { machine: String },
+    /// `wait` operation from the inline "Wait now" action.
+    ControlsWaitNow { machine: String },
+    /// `start` operation — agent launch with provider options.
+    ControlsStart { machine: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -870,6 +894,7 @@ impl AppView {
             mcp: McpStore::new(),
             automations: AutomationsStore::new(),
             secrets: SecretsStore::new(),
+            controls: ControlsStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4150,6 +4175,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_secrets_dialog(&machine, window);
             }
+            PaletteCommand::OpenControls => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_controls_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -5103,6 +5137,11 @@ impl AppView {
             let machine = d.machine.clone();
             self.secrets.end_refresh(&machine);
         }
+        if let Some(DialogState::Controls(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.controls.end_refresh(&machine);
+            self.controls.end_capability_probe(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -5234,6 +5273,15 @@ impl AppView {
                     self.secrets_pending_confirm(cx);
                 } else {
                     self.secrets_refresh(cx);
+                }
+            }
+            // The open controls operation form submits like its
+            // submit button; otherwise Enter re-runs the refresh.
+            DialogState::Controls(d) => {
+                let kind = d.dialog;
+                match kind {
+                    Some(k) => self.controls_submit(k, cx),
+                    None => self.controls_refresh(cx),
                 }
             }
             // Read-only/browse dialogs: Enter closes like Esc.
@@ -7715,6 +7763,30 @@ impl AppView {
             }
             DialogRequest::SecretsRun { machine } => {
                 self.handle_secrets_run(machine, result, error_text);
+            }
+            DialogRequest::ControlsList { machine } => {
+                self.handle_controls_list(machine, result, error_text);
+            }
+            DialogRequest::ControlsCapability { machine } => {
+                self.handle_controls_capability(machine, result, error_text);
+            }
+            DialogRequest::ControlsProbe { machine } => {
+                self.handle_controls_probe(machine, result, error_text);
+            }
+            DialogRequest::ControlsCommand { machine } => {
+                self.handle_controls_command(machine, result, error_text);
+            }
+            DialogRequest::ControlsInterrupt { machine } => {
+                self.handle_controls_interrupt(machine, result, error_text);
+            }
+            DialogRequest::ControlsWait { machine } => {
+                self.handle_controls_wait(machine, result, error_text);
+            }
+            DialogRequest::ControlsWaitNow { machine } => {
+                self.handle_controls_wait_now(machine, result, error_text);
+            }
+            DialogRequest::ControlsStart { machine } => {
+                self.handle_controls_start(machine, result, error_text);
             }
         }
     }
@@ -10506,6 +10578,26 @@ impl AppView {
 
     /// Select/toggle picks — task/provider selects and the
     /// allow-expensive switch reduced to one enum.
+    fn controls_pick(&mut self, pick: ControlsPick, cx: &mut Context<Self>) {
+        match pick {
+            ControlsPick::CommandUntil(v) => self.controls_set_command_until(&v, cx),
+            ControlsPick::WaitUntil(v) => self.controls_set_wait_until(&v, cx),
+            ControlsPick::StartUntil(v) => self.controls_set_start_until(&v, cx),
+            ControlsPick::StartKind(v) => self.controls_set_start_kind(&v, cx),
+            ControlsPick::StartPane(v) => {
+                self.controls_set_start_pane(if v == "__none__" { "" } else { &v }, cx)
+            }
+            ControlsPick::StartPermissionMode(v) => self.controls_set_start_permission_mode(
+                if v == "__default__" { "" } else { &v },
+                cx,
+            ),
+            ControlsPick::StartResumeFrom(v) => self.controls_set_start_resume_from(
+                if v == "__none__" { "" } else { &v },
+                cx,
+            ),
+        }
+    }
+
     fn textgen_pick(&mut self, pick: TextgenPick, cx: &mut Context<Self>) {
         if let Some(DialogState::Textgen(d)) = &mut self.dialog {
             match pick {
@@ -12393,6 +12485,796 @@ impl AppView {
         d.mutation_error = Some(secrets::secrets_error_text(&classified, fields.as_ref()));
     }
 
+
+    /* ------------------- controls surface wiring (#716) ---------------- */
+
+    fn controls_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// Snapshot agents for `machine` — the TS `snapshot?.agents ?? []`
+    /// the agent picker and `--expect-*` guards read.
+    fn controls_snapshot_agents(&self, machine: &str) -> Vec<protocol_codec::AgentInfo> {
+        let snapshot = match &self.data {
+            DataSource::Live(b) => b.snapshots.get(machine),
+            DataSource::Fixture(f) => f.snapshots.get(machine),
+        };
+        snapshot
+            .and_then(|s| s.agents.clone())
+            .unwrap_or_default()
+    }
+
+    /// Snapshot panes for `machine` — the TS `snapshot?.panes ?? []`
+    /// the start dialog's pane picker reads.
+    fn controls_snapshot_panes(&self, machine: &str) -> Vec<protocol_codec::PaneInfo> {
+        let snapshot = match &self.data {
+            DataSource::Live(b) => b.snapshots.get(machine),
+            DataSource::Fixture(f) => f.snapshots.get(machine),
+        };
+        snapshot
+            .and_then(|s| s.panes.clone())
+            .unwrap_or_default()
+    }
+
+    /// Test/diagnostic accessor — the store's status projection for
+    /// `machine` (the TS `getControlsState` read).
+    #[doc(hidden)]
+    pub fn controls_status(
+        &self,
+        machine: &str,
+    ) -> Option<controls::ControlsMachineStatus> {
+        self.controls
+            .state(machine)
+            .and_then(|s| s.status.clone())
+    }
+
+    /// Test/diagnostic accessor — the open operation form kind
+    /// (`None` = surface only).
+    #[doc(hidden)]
+    pub fn controls_dialog_kind(&self) -> Option<ControlsDialogKind> {
+        match &self.dialog {
+            Some(DialogState::Controls(d)) => d.dialog,
+            _ => None,
+        }
+    }
+
+    /// Test/diagnostic accessor — the outcome card is an `Ok`.
+    #[doc(hidden)]
+    pub fn controls_outcome_ok(&self) -> bool {
+        matches!(
+            &self.dialog,
+            Some(DialogState::Controls(d))
+                if matches!(d.outcome, Some(controls::ControlsOutcome::Ok(_)))
+        )
+    }
+
+    /// Test/diagnostic accessor — the open form carries an inline
+    /// error AND the outcome is an `Error` (the TS `run` catch).
+    #[doc(hidden)]
+    pub fn controls_form_errored(&self) -> bool {
+        let Some(DialogState::Controls(d)) = &self.dialog else {
+            return false;
+        };
+        let run_error = d
+            .dialog
+            .map(|k| match k {
+                ControlsDialogKind::Command => d.command_form.run.error.is_some(),
+                ControlsDialogKind::Interrupt => d.interrupt_form.run.error.is_some(),
+                ControlsDialogKind::Wait => d.wait_form.run.error.is_some(),
+                ControlsDialogKind::Start => d.start_form.run.error.is_some(),
+            })
+            .unwrap_or(false);
+        run_error
+            && matches!(d.outcome, Some(controls::ControlsOutcome::Error(_)))
+    }
+
+    /// The probe-cache capability lookup for the open dialog —
+    /// `cached_capability` inside its TTL; `None` = probing like the
+    /// TS `cap === undefined`.
+    fn controls_capability(
+        &self,
+        machine: &str,
+    ) -> Option<Option<controls::ControlsCapability>> {
+        self.controls.cached_capability(machine, self.controls_now_ms())
+    }
+
+    /// `refreshControls` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_controls_refresh(&mut self, machine: &str) {
+        let now = self.controls_now_ms();
+        if !self.controls.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            Value::Null,
+            DialogRequest::ControlsList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `refreshControls` step 2 — `plugin_call capability`; the
+    /// `capabilityOk` verdict (contract + required commands) gates
+    /// `ready`.
+    fn issue_controls_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            controls::CONTROLS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::ControlsCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `controlsCapability(machine)` — the standalone probe feeding
+    /// the surface's `cap` state (provider tables, gating, footer).
+    /// Cached per the store TTLs; inflight dedup makes repeats cheap.
+    fn issue_controls_probe(&mut self, machine: &str) {
+        let now = self.controls_now_ms();
+        if self.controls.cached_capability(machine, now).is_some() {
+            return;
+        }
+        if !self.controls.begin_capability_probe(machine) {
+            return;
+        }
+        self.dialog_plugin_call(
+            machine,
+            controls::CONTROLS_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::ControlsProbe {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Shared operation issue — marks the open dialog's run state
+    /// busy, clears its inline error and fires the `plugin_call`; the
+    /// result handler settles busy/error/outcome (the TS
+    /// `useMutationRun` busy/error reset plus the outcome callback).
+    fn issue_controls_op(
+        &mut self,
+        machine: &str,
+        command: &str,
+        args: Vec<String>,
+        request: DialogRequest,
+    ) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            if let Some(run) = d.run_state() {
+                run.busy = true;
+                run.error = None;
+            }
+        }
+        self.dialog_plugin_call(
+            machine,
+            controls::CONTROLS_PLUGIN_ID,
+            command,
+            args,
+            None,
+            request,
+        );
+    }
+
+    /// Open the controls surface — the `ControlsSurface` modal. The
+    /// open kicks the refresh chain AND the capability probe (the TS
+    /// mount effects).
+    pub fn open_controls_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Controls(ControlsDialog::new(machine)), window);
+        self.issue_controls_refresh(machine);
+        self.issue_controls_probe(machine);
+    }
+
+    /// Per-render sync — the dialog-open window throttle, the probe
+    /// TTL refresh and the machine prune (same rule as `sync_mcp`).
+    fn sync_controls(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.controls.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Controls(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.controls_now_ms();
+        if self.controls.refresh_due(&machine, now) {
+            self.issue_controls_refresh(&machine);
+        }
+        self.issue_controls_probe(&machine);
+    }
+
+    /// Header refresh action — an explicit re-run of BOTH the refresh
+    /// chain and the capability probe (the TS `refresh` button only
+    /// re-runs `refreshControls`; the probe cache TTL governs `cap`,
+    /// so an expired probe re-fetches here too).
+    pub fn controls_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_controls_refresh(&machine);
+            self.issue_controls_probe(&machine);
+        }
+        cx.notify();
+    }
+
+    /// Agent-row click — `setSelectedPane` toggle (re-click clears →
+    /// first-agent fallback).
+    pub fn controls_toggle_agent(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.toggle_agent(pane_id);
+        }
+        cx.notify();
+    }
+
+    /// Open one operation dialog — resets its form like the TS
+    /// `useEffect([open])`.
+    pub fn controls_open_dialog(&mut self, kind: ControlsDialogKind, cx: &mut Context<Self>) {
+        let cap = self
+            .dialog
+            .as_ref()
+            .and_then(|d| match d {
+                DialogState::Controls(c) => Some(c.machine.clone()),
+                _ => None,
+            })
+            .and_then(|m| self.controls_capability(&m).flatten());
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.open_dialog(kind, cap.as_ref());
+        }
+        cx.notify();
+    }
+
+    /// Operation-dialog cancel — `onClose` (busy dialogs refuse).
+    pub fn controls_close_dialog(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.close_dialog();
+        }
+        cx.notify();
+    }
+
+    /// "Wait now" — `waitControlsAgent` with upstream defaults (no
+    /// `--until`/`--timeout-ms`), gated on `canWait === true` and a
+    /// selected agent like the TS button.
+    pub fn controls_wait_now(&mut self, cx: &mut Context<Self>) {
+        let (machine, target, expect) = {
+            let Some(DialogState::Controls(d)) = &self.dialog else {
+                return;
+            };
+            if d.busy_action {
+                return;
+            }
+            let cap = self.controls_capability(&d.machine);
+            let lookup = cap.as_ref().map(|o| o.as_ref());
+            if controls::supports(lookup, "wait") != Some(true) {
+                return;
+            }
+            let agents = self.controls_snapshot_agents(&d.machine);
+            let Some(agent) = d.selected_agent(&agents) else {
+                return;
+            };
+            let target = agent.pane_id.clone().unwrap_or_default();
+            if target.is_empty() {
+                return;
+            }
+            let expect = controls::controls_expect_from_agent(agent);
+            (d.machine.clone(), target, expect)
+        };
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.busy_action = true;
+            d.outcome = None;
+        }
+        let opts = controls::ControlsWaitOpts {
+            target,
+            until: Vec::new(),
+            timeout_ms: None,
+            expect: Some(expect),
+        };
+        self.dialog_plugin_call(
+            &machine,
+            controls::CONTROLS_PLUGIN_ID,
+            "wait",
+            controls::controls_wait_args(&opts),
+            None,
+            DialogRequest::ControlsWaitNow {
+                machine: machine.clone(),
+            },
+        );
+        cx.notify();
+    }
+
+    /// Shared submit plumbing for the operation dialogs — builds the
+    /// argv from the open form + selected agent's expect guards and
+    /// issues the `plugin_call`; the TS `submit` closes the dialog on
+    /// success inside `run` (the handler does `d.dialog = None` on
+    /// ok).
+    fn controls_submit(
+        &mut self,
+        kind: ControlsDialogKind,
+        cx: &mut Context<Self>,
+    ) {
+        let machine = match &self.dialog {
+            Some(DialogState::Controls(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let agents = self.controls_snapshot_agents(&machine);
+        let (target, expect) = {
+            let Some(DialogState::Controls(d)) = &self.dialog else {
+                return;
+            };
+            let Some(agent) = d.selected_agent(&agents) else {
+                return;
+            };
+            let target = agent.pane_id.clone().unwrap_or_default();
+            if target.is_empty() {
+                return;
+            }
+            (target, controls::controls_expect_from_agent(agent))
+        };
+        match kind {
+            ControlsDialogKind::Command => {
+                let Some(DialogState::Controls(d)) = &self.dialog else {
+                    return;
+                };
+                if d.command_form.run.busy
+                    || d.command_form.command.trim().is_empty()
+                    || !controls::controls_slash_command_valid(&d.command_form.command)
+                {
+                    return;
+                }
+                let opts = controls::command_submit_opts(
+                    &d.command_form,
+                    &target,
+                    Some(expect),
+                );
+                let args = controls::controls_command_args(&opts);
+                self.issue_controls_op(
+                    &machine,
+                    "command",
+                    args,
+                    DialogRequest::ControlsCommand {
+                        machine: machine.clone(),
+                    },
+                );
+            }
+            ControlsDialogKind::Interrupt => {
+                let Some(DialogState::Controls(d)) = &self.dialog else {
+                    return;
+                };
+                if d.interrupt_form.run.busy {
+                    return;
+                }
+                let opts = controls::interrupt_submit_opts(
+                    &d.interrupt_form,
+                    &target,
+                    Some(expect),
+                );
+                let args = controls::controls_interrupt_args(&opts);
+                self.issue_controls_op(
+                    &machine,
+                    "interrupt",
+                    args,
+                    DialogRequest::ControlsInterrupt {
+                        machine: machine.clone(),
+                    },
+                );
+            }
+            ControlsDialogKind::Wait => {
+                let Some(DialogState::Controls(d)) = &self.dialog else {
+                    return;
+                };
+                if d.wait_form.run.busy {
+                    return;
+                }
+                let opts = controls::wait_submit_opts(&d.wait_form, &target, Some(expect));
+                let args = controls::controls_wait_args(&opts);
+                self.issue_controls_op(
+                    &machine,
+                    "wait",
+                    args,
+                    DialogRequest::ControlsWait {
+                        machine: machine.clone(),
+                    },
+                );
+            }
+            ControlsDialogKind::Start => {
+                let Some(DialogState::Controls(d)) = &self.dialog else {
+                    return;
+                };
+                if d.start_form.run.busy || !d.start_form.can_submit() {
+                    return;
+                }
+                let opts = d.start_form.start_opts();
+                match controls::controls_start_args(&opts) {
+                    Ok(args) => {
+                        self.issue_controls_op(
+                            &machine,
+                            "start",
+                            args,
+                            DialogRequest::ControlsStart {
+                                machine: machine.clone(),
+                            },
+                        );
+                    }
+                    Err(msg) => {
+                        // The TS throws a plain Error → `errorText`
+                        // classifies it as `error — <msg>`.
+                        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+                            if let Some(run) = d.run_state() {
+                                run.error = Some(format!("error — {msg}"));
+                            }
+                            d.outcome = Some(controls::ControlsOutcome::Error(format!(
+                                "error — {msg}"
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Programmatic command-text set — the provider advisory chips
+    /// fill the command field like the TS chip `onClick`.
+    pub fn controls_set_command_text(&mut self, command: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.command_form.command = command.to_string();
+        }
+        cx.notify();
+    }
+
+    /// Select setters — the TS `Select onValueChange` for each
+    /// option row.
+    pub fn controls_set_command_until(&mut self, until: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.command_form.until = until.to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_command_wait(&mut self, wait: bool, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.command_form.wait = wait;
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_wait_until(&mut self, until: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.wait_form.until = until.to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_start_kind(&mut self, kind: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.start_form.kind = kind.to_string();
+            // The TS select onValueChange clears customKind.
+            d.start_form.custom_kind.clear();
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_start_permission_mode(&mut self, mode: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.start_form.permission_mode = mode.to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_start_resume_from(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.start_form.resume_from = pane_id.to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_start_wait(&mut self, wait: bool, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.start_form.wait = wait;
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_start_until(&mut self, until: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.start_form.until = until.to_string();
+        }
+        cx.notify();
+    }
+
+    pub fn controls_set_start_pane(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            d.start_form.pane_id = pane_id.to_string();
+        }
+        cx.notify();
+    }
+
+    /// Shared operation-result settlement — the TS `run` outcome:
+    /// `ok` parses the result document (`badOutput` on a miss) and
+    /// sets the outcome card + closes the dialog; failures set the
+    /// inline error AND the outcome error text. `settle_form` is
+    /// false for the inline "Wait now" action, which has no dialog
+    /// form — it only clears `busy_action` and sets the outcome.
+    fn controls_op_settled(
+        &mut self,
+        result: &crate::bridge_host::RpcResultFrame,
+        settle_form: bool,
+    ) {
+        if result.ok {
+            match result
+                .result
+                .as_ref()
+                .and_then(controls::controls_result_from_doc)
+            {
+                Some(res) => {
+                    if let Some(DialogState::Controls(d)) = &mut self.dialog {
+                        if settle_form {
+                            d.dialog = None;
+                        } else {
+                            d.busy_action = false;
+                        }
+                        d.outcome = Some(controls::ControlsOutcome::Ok(res));
+                    }
+                }
+                None => {
+                    let classified = controls::classify_controls_error(
+                        "plugin_bad_output",
+                        &controls::bad_output("operation"),
+                    );
+                    let text = controls::controls_error_text(&classified);
+                    if let Some(DialogState::Controls(d)) = &mut self.dialog {
+                        if settle_form {
+                            if let Some(run) = d.run_state() {
+                                run.busy = false;
+                                run.error = Some(text.clone());
+                            }
+                        } else {
+                            d.busy_action = false;
+                        }
+                        d.outcome = Some(controls::ControlsOutcome::Error(text));
+                    }
+                }
+            }
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(result);
+        let classified = controls::classify_controls_error(&code, &detail);
+        let text = controls::controls_error_text(&classified);
+        if let Some(DialogState::Controls(d)) = &mut self.dialog {
+            if settle_form {
+                if let Some(run) = d.run_state() {
+                    run.busy = false;
+                    run.error = Some(text.clone());
+                }
+            } else {
+                d.busy_action = false;
+            }
+            d.outcome = Some(controls::ControlsOutcome::Error(text));
+        }
+    }
+
+    /* ----------------- controls rpc_result handlers (#716) ----------- */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` + inflight release.
+    fn controls_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = controls::classify_controls_error(code, detail);
+        self.controls.apply_refresh_failed(machine, &classified);
+        self.controls.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires.
+    fn handle_controls_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Controls(_))) {
+            self.controls.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.controls_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.controls.apply_refresh_failed(
+                &machine,
+                &controls::ClassifiedControlsError {
+                    reason: controls::ControlsUnavailableReason::Error,
+                    detail: "plugin_list returned an unrecognized document".to_string(),
+                },
+            );
+            self.controls.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == controls::CONTROLS_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.controls.apply_unavailable(
+                &machine,
+                controls::ControlsUnavailableReason::NotInstalled,
+                None,
+            );
+            self.controls.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.controls.apply_unavailable(
+                &machine,
+                controls::ControlsUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.controls.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.controls.apply_unavailable(
+                &machine,
+                controls::ControlsUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.controls.end_refresh(&machine);
+            return;
+        }
+        self.issue_controls_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` gates
+    /// `ready` (contract/commands miss → `incompatible` with the
+    /// contract string verbatim).
+    fn handle_controls_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Controls(_))) {
+            self.controls.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = controls::capability_ok(&doc) {
+                self.controls.apply_ready(&machine, contract, version);
+                self.controls.end_refresh(&machine);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.controls.apply_unavailable(
+                &machine,
+                controls::ControlsUnavailableReason::Incompatible,
+                detail,
+            );
+            self.controls.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.controls_refresh_failed(&machine, &code, &detail);
+    }
+
+    /// `controlsCapability` probe result — ANY failure (boundary,
+    /// transport or foreign contract) caches `None` like the TS
+    /// catch-all; a parsed doc caches `Some`.
+    fn handle_controls_probe(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        self.controls.end_capability_probe(&machine);
+        if !matches!(self.dialog, Some(DialogState::Controls(_))) {
+            return;
+        }
+        let cap = if result.ok {
+            result
+                .result
+                .as_ref()
+                .and_then(controls::controls_capability_from_doc)
+        } else {
+            None
+        };
+        let now = self.controls_now_ms();
+        self.controls.cache_capability(&machine, cap, now);
+    }
+
+    /// `command` result — shared settlement.
+    fn handle_controls_command(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(&self.dialog, Some(DialogState::Controls(d)) if d.machine == machine) {
+            return;
+        }
+        self.controls_op_settled(&result, true);
+    }
+
+    /// `interrupt` result — shared settlement.
+    fn handle_controls_interrupt(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(&self.dialog, Some(DialogState::Controls(d)) if d.machine == machine) {
+            return;
+        }
+        self.controls_op_settled(&result, true);
+    }
+
+    /// `wait` dialog result — shared settlement.
+    fn handle_controls_wait(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(&self.dialog, Some(DialogState::Controls(d)) if d.machine == machine) {
+            return;
+        }
+        self.controls_op_settled(&result, true);
+    }
+
+    /// "Wait now" result — `busy_action` + outcome only; the TS never
+    /// writes a form error for the inline action.
+    fn handle_controls_wait_now(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(&self.dialog, Some(DialogState::Controls(d)) if d.machine == machine) {
+            return;
+        }
+        self.controls_op_settled(&result, false);
+    }
+
+    /// `start` result — shared settlement.
+    fn handle_controls_start(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        let _ = error_text;
+        if !matches!(&self.dialog, Some(DialogState::Controls(d)) if d.machine == machine) {
+            return;
+        }
+        self.controls_op_settled(&result, true);
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -12838,6 +13720,15 @@ impl AppView {
                 let cap = self.secrets.state(&d.machine).and_then(|s| s.capability.as_ref());
                 d.field_specs(cap).len()
             }
+            // The open operation form's conditional text inputs in
+            // render order (`ControlsDialog::field_specs` against the
+            // probe-cache capability document).
+            Some(DialogState::Controls(d)) => {
+                let cap = self
+                    .controls_capability(&d.machine)
+                    .and_then(|o| o);
+                d.field_specs(cap.as_ref()).len()
+            }
             Some(DialogState::Worktrees(d)) => {
                 if d.confirm_remove.is_some() {
                     0
@@ -12897,6 +13788,18 @@ impl AppView {
             Some(DialogState::Secrets(d)) => {
                 let cap = self.secrets.state(&d.machine).and_then(|s| s.capability.as_ref());
                 d.field_specs(cap)
+                    .get(idx)
+                    .map(|f| d.field_slot(*f))
+            }
+            Some(DialogState::Controls(d)) => {
+                let machine = d.machine.clone();
+                let now = self
+                    .memory_epoch
+                    .elapsed()
+                    .as_millis()
+                    .min(u64::MAX as u128) as u64;
+                let cap = self.controls.cached_capability(&machine, now).and_then(|o| o);
+                d.field_specs(cap.as_ref())
                     .get(idx)
                     .map(|f| d.field_slot(*f))
             }
@@ -13010,7 +13913,17 @@ impl AppView {
         match ks.key.as_str() {
             "escape" => {
                 if !blocked {
-                    self.cancel_dialog(window, cx);
+                    // An open controls operation form closes first —
+                    // the TS inner `Dialog` dismisses before the
+                    // surface itself.
+                    if matches!(
+                        &self.dialog,
+                        Some(DialogState::Controls(d)) if d.dialog.is_some()
+                    ) {
+                        self.controls_close_dialog(cx);
+                    } else {
+                        self.cancel_dialog(window, cx);
+                    }
                 }
             }
             "tab" => {
@@ -13341,6 +14254,29 @@ enum TextgenPick {
     GitContextTask(String),
 }
 
+/* ------------------ controls dialog fields (#716) ----------------------- */
+
+/// Click payload for the controls selects — the TS `Select`
+/// `onValueChange` callbacks reduced to one enum (per-form `until`
+/// selects stay distinct like the TS state slots).
+#[derive(Debug, Clone)]
+enum ControlsPick {
+    /// CommandDialog wait-until select.
+    CommandUntil(String),
+    /// WaitDialog until select.
+    WaitUntil(String),
+    /// StartDialog post-launch until select.
+    StartUntil(String),
+    /// StartDialog agent-kind select (provider id or `"__custom__"`).
+    StartKind(String),
+    /// StartDialog target-pane select (`"__none__"` clears).
+    StartPane(String),
+    /// StartDialog permission-mode select (`"__default__"` clears).
+    StartPermissionMode(String),
+    /// StartDialog resume-from-agent select (`"__none__"` clears).
+    StartResumeFrom(String),
+}
+
 /* -------------------------------- render -------------------------------- */
 
 impl Render for AppView {
@@ -13387,6 +14323,8 @@ impl Render for AppView {
         // Mcp surface refresh sync (#716).
         self.sync_mcp();
         self.sync_secrets();
+        // Controls surface refresh + probe sync (#716).
+        self.sync_controls();
         // Automations surface refresh + probe sync (#716).
         self.sync_automations();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
@@ -18261,6 +19199,23 @@ impl AppView {
                     "Secrets".to_string(),
                     Some(
                         "Secret bindings from the rebuildup.secrets plugin — declared env names resolved against Infisical and injected into child processes or new herdr surfaces. Secret values are never displayed, logged, or placed in argv (ADR-0027); resolve reports statuses only."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
+                )
+            }
+            DialogState::Controls(d) => {
+                let body = self.controls_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.controls", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "controls",
+                    "Controls".to_string(),
+                    Some(
+                        "Agent control operations from the rebuildup.controls plugin — provider slash commands, PTY-level interrupt, status wait, and agent launch with per-provider options. Only capabilities herdr does not already provide are offered; send/rename/read stay on the bridge RPCs."
                             .to_string(),
                     ),
                     body,
@@ -31714,6 +32669,1673 @@ impl AppView {
                     ),
             );
         panel.into_any_element()
+    }
+
+
+    /* ----------------- controls surface body (#716) ------------------ */
+
+    /// `agentStatus` badge tone — working→info, blocked→warning,
+    /// done→success, everything else neutral.
+    fn controls_agent_tone(status: Option<&str>) -> StatusTone {
+        match status {
+            Some("working") => StatusTone::Info,
+            Some("blocked") => StatusTone::Warning,
+            Some("done") => StatusTone::Success,
+            _ => StatusTone::Neutral,
+        }
+    }
+
+    fn controls_heading(&self, text: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(11.0))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(p.muted_foreground)
+            .child(text.to_uppercase())
+            .into_any_element()
+    }
+
+    fn controls_badge(
+        &self,
+        id: &str,
+        label: &str,
+        tone: StatusTone,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        Badge::new(SharedString::from(id.to_string()), label.to_string())
+            .variant(badge_variant(tone))
+            .size(ui_kit::primitives::BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// Index of `field` in the open form's `field_specs` order —
+    /// `None` when the conditional input is not rendered.
+    fn controls_field_index(
+        &self,
+        d: &controls::ControlsDialog,
+        cap: Option<&controls::ControlsCapability>,
+        field: controls::ControlsField,
+    ) -> Option<usize> {
+        d.field_specs(cap).iter().position(|f| *f == field)
+    }
+
+    /// Labeled text input bound to a `ControlsField` slot — reuses
+    /// `dialog_field_row` so Tab order and the focus ring match every
+    /// other dialog.
+    fn controls_text_field(
+        &self,
+        d: &controls::ControlsDialog,
+        cap: Option<&controls::ControlsCapability>,
+        field: controls::ControlsField,
+        id: &str,
+        label: &str,
+        placeholder: &str,
+        p: &Palette,
+    ) -> Option<gpui::AnyElement> {
+        let idx = self.controls_field_index(d, cap, field)?;
+        let value = d.field_text(field).to_string();
+        Some(
+            self.dialog_field_row(p, id, label, &value, idx, placeholder)
+                .into_any_element(),
+        )
+    }
+
+    /// `Field` hint line under an input.
+    fn controls_hint(&self, text: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground.opacity(0.7))
+            .child(text.to_string())
+            .into_any_element()
+    }
+
+    /// Inline error line — `{op} failed: {error}` like the TS
+    /// `useMutationRun` error paragraph.
+    fn controls_error_line(&self, op: &str, error: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(10.0))
+            .text_color(p.destructive)
+            .child(format!("{op} failed: {error}"))
+            .into_any_element()
+    }
+
+    /// Option-button row for the controls selects (same rendering as
+    /// `artifacts_option_row`, `ControlsPick` payloads).
+    fn controls_option_row(
+        &self,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> ControlsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let row_id = format!("{id_prefix}.row");
+        let sel = row_id.clone();
+        let mut row = div()
+            .id(SharedString::from(row_id))
+            .debug_selector(move || sel.clone())
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.0));
+        for (value, label, active) in options {
+            let oid = format!("{id_prefix}.{value}");
+            let pick = make_pick(value);
+            row = row.child(
+                Button::new(SharedString::from(oid.clone()), label)
+                    .variant(if active {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Outline
+                    })
+                    .size(ButtonSize::Xs)
+                    .pressed(active)
+                    .selector(SharedString::from(oid))
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.controls_pick(pick.clone(), cx);
+                    }))
+                    .render(p, false, false),
+            );
+        }
+        row.into_any_element()
+    }
+
+    /// Labeled select row — `label` + option buttons.
+    fn controls_select_field(
+        &self,
+        label: &str,
+        id_prefix: &str,
+        options: Vec<(String, String, bool)>,
+        make_pick: impl Fn(String) -> ControlsPick,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(self.controls_option_row(id_prefix, options, make_pick, p, cx))
+            .into_any_element()
+    }
+
+    /// `WAIT_UNTIL_OPTIONS` — `__default__` plus the five statuses;
+    /// `default_label` differs between the dialogs ("idle|done|
+    /// blocked" for command/wait, "idle|working" for start).
+    fn controls_until_options(current: &str, default_label: &str) -> Vec<(String, String, bool)> {
+        let mut options = vec![(
+            controls::WAIT_UNTIL_DEFAULT.to_string(),
+            default_label.to_string(),
+            current == controls::WAIT_UNTIL_DEFAULT,
+        )];
+        for status in controls::AGENT_STATUSES {
+            options.push((
+                status.to_string(),
+                status.to_string(),
+                current == status,
+            ));
+        }
+        options
+    }
+
+    /// `AgentRow` — composite selection row: label, kind, status and
+    /// launch-pending badges on line one; pane id, seq, session and
+    /// interactive-ready on line two.
+    fn controls_agent_row(
+        &self,
+        agent: &protocol_codec::AgentInfo,
+        selected: bool,
+        index: usize,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let pane_id = agent.pane_id.clone().unwrap_or_default();
+        let pid = pane_id.clone();
+        let sel_id = format!("dialog.controls.agent.{index}");
+        let dbg = sel_id.clone();
+        let label = controls::controls_agent_label(agent);
+        let kind = agent
+            .agent
+            .clone()
+            .filter(|a| !a.is_empty());
+        let status = agent.agent_status.clone();
+        let launch_pending = agent.launch_pending == Some(true);
+        let seq = agent.state_change_seq.clone();
+        let session = agent
+            .agent_session
+            .as_ref()
+            .and_then(|s| s.value.clone());
+        let not_ready = agent.interactive_ready == Some(false);
+
+        let mut line1 = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(10.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(label),
+            );
+        if let Some(kind) = kind {
+            line1 = line1.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(kind),
+            );
+        }
+        line1 = line1.child(self.controls_badge(
+            &format!("{sel_id}.status"),
+            status.as_deref().unwrap_or("unknown"),
+            Self::controls_agent_tone(status.as_deref()),
+            p,
+        ));
+        if launch_pending {
+            line1 = line1.child(self.controls_badge(
+                &format!("{sel_id}.pending"),
+                "launch pending",
+                StatusTone::Info,
+                p,
+            ));
+        }
+
+        let mut line2 = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(12.0))
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground)
+            .child(
+                div()
+                    .font_family("monospace")
+                    .child(if pane_id.is_empty() { "?".to_string() } else { pane_id }),
+            );
+        if let Some(seq) = seq {
+            line2 = line2.child(div().child(format!("seq {seq}")));
+        }
+        if let Some(session) = session {
+            line2 = line2.child(
+                div()
+                    .font_family("monospace")
+                    .child(format!("session {session}")),
+            );
+        }
+        if not_ready {
+            line2 = line2.child(div().child("not interactive-ready"));
+        }
+
+        div()
+            .id(SharedString::from(sel_id))
+            .debug_selector(move || dbg.clone())
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .w_full()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(if selected { p.ring } else { p.border })
+            .when(selected, |d| d.bg(p.accent.opacity(0.3)))
+            .px(px(8.0))
+            .py(px(6.0))
+            .cursor_pointer()
+            .hover(|d| d.bg(p.accent.opacity(0.4)))
+            .on_click(cx.listener(move |view, _ev, _win, cx| {
+                view.controls_toggle_agent(&pid, cx);
+            }))
+            .child(line1)
+            .child(line2)
+            .into_any_element()
+    }
+
+    /// `ResultView` — the shared outcome card: error text or the
+    /// operation result with its badges and identity footer.
+    fn controls_result_view(
+        &self,
+        outcome: &controls::ControlsOutcome,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let id = "dialog.controls.outcome".to_string();
+        match outcome {
+            controls::ControlsOutcome::Error(text) => div()
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id.clone())
+                .text_size(px(10.0))
+                .text_color(p.destructive)
+                .child(format!("operation failed: {text}"))
+                .into_any_element(),
+            controls::ControlsOutcome::Ok(r) => {
+                let mut card = div()
+                    .id(SharedString::from(id.clone()))
+                    .debug_selector(move || id.clone())
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(p.border.opacity(0.6))
+                    .px(px(8.0))
+                    .py(px(6.0));
+                let mut badges = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .font_family("monospace")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(r.command.clone()),
+                    );
+                if r.waited {
+                    badges = badges.child(self.controls_badge(
+                        "dialog.controls.outcome.waited",
+                        "waited",
+                        StatusTone::Info,
+                        p,
+                    ));
+                }
+                if r.pty_level {
+                    badges = badges.child(self.controls_badge(
+                        "dialog.controls.outcome.pty",
+                        "pty_level",
+                        StatusTone::Warning,
+                        p,
+                    ));
+                }
+                if r.fragile {
+                    badges = badges.child(self.controls_badge(
+                        "dialog.controls.outcome.fragile",
+                        "fragile",
+                        StatusTone::Warning,
+                        p,
+                    ));
+                }
+                if let Some(name) = &r.command_name {
+                    badges = badges.child(
+                        div()
+                            .font_family("monospace")
+                            .text_size(px(10.0))
+                            .child(name.clone()),
+                    );
+                }
+                if let Some(provider) = &r.provider {
+                    match provider.known_command {
+                        Some(true) => badges = badges.child(self.controls_badge(
+                            "dialog.controls.outcome.known",
+                            "known command",
+                            StatusTone::Neutral,
+                            p,
+                        )),
+                        Some(false) => badges = badges.child(self.controls_badge(
+                            "dialog.controls.outcome.unlisted",
+                            "unlisted command",
+                            StatusTone::Info,
+                            p,
+                        )),
+                        None => {}
+                    }
+                }
+                if let Some(status) = r
+                    .identity
+                    .as_ref()
+                    .and_then(|i| i.agent_status.as_deref())
+                {
+                    badges = badges.child(self.controls_badge(
+                        "dialog.controls.outcome.agentstatus",
+                        status,
+                        Self::controls_agent_tone(Some(status)),
+                        p,
+                    ));
+                }
+                card = card.child(badges);
+                if let Some(text) = &r.text {
+                    card = card.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .font_family("monospace")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!("submitted: {text}")),
+                    );
+                }
+                if let Some(keys) = &r.keys {
+                    card = card.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(format!(
+                                "keys: {} (PTY-level injection — effect depends on provider keybindings)",
+                                keys.join(", ")
+                            )),
+                    );
+                }
+                if let Some(note) = r.provider.as_ref().and_then(|pr| pr.note.as_deref()) {
+                    card = card.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(note.to_string()),
+                    );
+                }
+                if let Some(launch) = &r.launch {
+                    let mut line = format!(
+                        "launch {}",
+                        launch.kind.as_deref().unwrap_or("?")
+                    );
+                    if let Some(requested) = &launch.requested_kind {
+                        if launch.kind.as_deref() != Some(requested.as_str()) {
+                            line.push_str(&format!(" (requested {requested})"));
+                        }
+                    }
+                    if let Some(name) = &launch.name {
+                        line.push_str(&format!(" · name {name}"));
+                    }
+                    if let Some(pane) = &launch.pane_id {
+                        line.push_str(&format!(" · {pane}"));
+                    }
+                    card = card.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(line),
+                    );
+                    if !launch.argv.is_empty() {
+                        card = card.child(
+                            div()
+                                .min_w(px(0.0))
+                                .truncate()
+                                .font_family("monospace")
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground.opacity(0.7))
+                                .child(format!("argv: {}", launch.argv.join(" "))),
+                        );
+                    }
+                }
+                if let Some(identity) = &r.identity {
+                    let mut line = format!(
+                        "identity pane {}",
+                        identity.pane_id.as_deref().unwrap_or("?")
+                    );
+                    if let Some(agent) = &identity.agent {
+                        line.push_str(&format!(" · agent {agent}"));
+                    }
+                    if let Some(seq) = &identity.state_change_seq {
+                        line.push_str(&format!(" · seq {seq}"));
+                    }
+                    if let Some(session) = identity
+                        .agent_session
+                        .as_ref()
+                        .and_then(|s| s.value.as_deref())
+                    {
+                        line.push_str(&format!(" · session {session}"));
+                    }
+                    card = card.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(line),
+                    );
+                }
+                card.into_any_element()
+            }
+        }
+    }
+
+    /// Operation-form shell — title + description + fields + error +
+    /// footer buttons, mirroring the TS `DialogContent` layout.
+    fn controls_op_shell(
+        &self,
+        kind: ControlsDialogKind,
+        title: &str,
+        description: String,
+        fields: gpui::Div,
+        error: Option<&str>,
+        op_label: &str,
+        cancel_id: &str,
+        submit_id: &str,
+        submit_label: String,
+        submit_disabled: bool,
+        submit_danger: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut body = div()
+            .id(SharedString::from(format!("dialog.controls.form.{title}")))
+            .debug_selector({
+                let t = title.to_string();
+                move || format!("dialog.controls.form.{t}")
+            })
+            .flex()
+            .flex_col()
+            .gap(px(8.0));
+        body = body
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(title.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(p.muted_foreground)
+                    .child(description),
+            )
+            .child(fields);
+        if let Some(error) = error {
+            body = body.child(self.controls_error_line(op_label, error, p));
+        }
+        let mut footer = div().flex().justify_end().gap(px(8.0));
+        footer = footer.child(
+            Button::new(SharedString::from(cancel_id.to_string()), "Cancel")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .selector(SharedString::from(cancel_id.to_string()))
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.controls_close_dialog(cx);
+                    let _ = window;
+                }))
+                .render(p, false, false),
+        );
+        footer = footer.child(
+            Button::new(SharedString::from(submit_id.to_string()), submit_label)
+                .variant(if submit_danger {
+                    ButtonVariant::Destructive
+                } else {
+                    ButtonVariant::Default
+                })
+                .size(ButtonSize::Xs)
+                .disabled(submit_disabled)
+                .selector(SharedString::from(submit_id.to_string()))
+                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                    view.controls_submit(kind, cx);
+                }))
+                .render(p, false, false),
+        );
+        body.child(footer).into_any_element()
+    }
+
+    /// `CommandDialog` — slash-command passthrough form.
+    fn controls_command_form(
+        &self,
+        d: &controls::ControlsDialog,
+        cap: Option<&controls::ControlsCapability>,
+        agents: &[protocol_codec::AgentInfo],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let form = &d.command_form;
+        let provider = d.selected_provider(cap, agents);
+        let agent_label = d
+            .selected_agent(agents)
+            .map(controls::controls_agent_label)
+            .unwrap_or_default();
+        let pane_id = d
+            .selected_agent(agents)
+            .and_then(|a| a.pane_id.clone())
+            .unwrap_or_default();
+        let description = format!(
+            "Provider slash-command passthrough to {agent_label} ({pane_id}) via the controls plugin — submitted as prompt text, so interpretation is provider-TUI dependent (fragile by contract). Generation guards are applied automatically."
+        );
+
+        let mut fields = div().flex().flex_col().gap(px(8.0));
+        // Command field + validation + advisory chips + known note.
+        if let Some(input) = self.controls_text_field(
+            d,
+            cap,
+            controls::ControlsField::CommandCommand,
+            "dialog.controls.cmd.command",
+            "Command",
+            "/model",
+            p,
+        ) {
+            let mut block = div().flex().flex_col().gap(px(4.0)).child(input);
+            let command = form.command.clone();
+            let valid = controls::controls_slash_command_valid(&command);
+            if !command.is_empty() && !valid {
+                block = block.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.destructive)
+                        .child("must look like /name (letters, digits, _ and -)"),
+                );
+            }
+            if let Some(provider) = provider {
+                if !provider.commands.is_empty() {
+                    let mut chips = div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(4.0));
+                    for c in provider.commands.iter().take(12) {
+                        let cid = format!("dialog.controls.cmd.chip.{c}");
+                        let chip_cmd = c.clone();
+                        chips = chips.child(
+                            div()
+                                .id(SharedString::from(cid.clone()))
+                                .debug_selector(move || cid.clone())
+                                .rounded(px(4.0))
+                                .border_1()
+                                .border_color(p.border.opacity(0.6))
+                                .px(px(6.0))
+                                .py(px(2.0))
+                                .font_family("monospace")
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground)
+                                .cursor_pointer()
+                                .hover(|d| d.bg(p.accent.opacity(0.4)))
+                                .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                    view.controls_set_command_text(
+                                        &format!("/{chip_cmd}"),
+                                        cx,
+                                    );
+                                }))
+                                .child(format!("/{c}")),
+                        );
+                    }
+                    if provider.commands.len() > 12 {
+                        chips = chips.child(
+                            div()
+                                .text_size(px(10.0))
+                                .text_color(p.muted_foreground.opacity(0.7))
+                                .child(format!(
+                                    "+{} more",
+                                    provider.commands.len() - 12
+                                )),
+                        );
+                    }
+                    block = block.child(chips);
+                }
+                let stripped = command.strip_prefix('/').unwrap_or(&command);
+                let known = !command.is_empty()
+                    && provider
+                        .commands
+                        .iter()
+                        .any(|c| c == stripped || c == &command);
+                if known {
+                    block = block.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child("known_command: true (advisory, unverified)"),
+                    );
+                } else if !command.is_empty() && valid {
+                    block = block.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(
+                                "not in the advisory table — still forwarded (known_command is a hint, never a gate)",
+                            ),
+                    );
+                }
+            }
+            fields = fields.child(block);
+        }
+        if let Some(input) = self.controls_text_field(
+            d,
+            cap,
+            controls::ControlsField::CommandArgs,
+            "dialog.controls.cmd.args",
+            "Arguments",
+            "optional args",
+            p,
+        ) {
+            fields = fields.child(div().flex().flex_col().gap(px(4.0)).child(input).child(
+                self.controls_hint("joined with spaces upstream; no quoting layer", p),
+            ));
+        }
+        // wait toggle
+        fields = fields.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(self.settings_toggle(
+                    p,
+                    "dialog.controls.cmd.wait",
+                    form.wait,
+                    cx.listener(|view, _ev, _win, cx| {
+                        view.controls_set_command_wait(
+                            !matches!(
+                                &view.dialog,
+                                Some(DialogState::Controls(d))
+                                    if d.command_form.wait
+                            ),
+                            cx,
+                        );
+                    }),
+                ))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("wait for a status transition after submit"),
+                ),
+        );
+        if form.wait {
+            let mut wait_fields = div().flex().flex_col().gap(px(4.0));
+            wait_fields = wait_fields.child(self.controls_select_field(
+                "Wait until",
+                "dialog.controls.cmd.until",
+                Self::controls_until_options(&form.until, "default (idle|done|blocked)"),
+                |v| ControlsPick::CommandUntil(v),
+                p,
+                cx,
+            ));
+            if let Some(input) = self.controls_text_field(
+                d,
+                cap,
+                controls::ControlsField::CommandTimeout,
+                "dialog.controls.cmd.timeout",
+                "Timeout (ms)",
+                "optional",
+                p,
+            ) {
+                wait_fields = wait_fields.child(input);
+            }
+            fields = fields.child(wait_fields);
+        }
+
+        let valid = controls::controls_slash_command_valid(&form.command);
+        let submit_disabled = form.run.busy
+            || !valid
+            || form.command.trim().is_empty();
+        let submit_label = if form.run.busy {
+            "Sending…".to_string()
+        } else {
+            "Send command".to_string()
+        };
+        self.controls_op_shell(
+            ControlsDialogKind::Command,
+            "Send slash command",
+            description,
+            fields,
+            form.run.error.as_deref(),
+            "command",
+            "dialog.controls.cmd.cancel",
+            "dialog.controls.cmd.submit",
+            submit_label,
+            submit_disabled,
+            false,
+            p,
+            cx,
+        )
+    }
+
+    /// `InterruptDialog` — PTY-level key injection form.
+    fn controls_interrupt_form(
+        &self,
+        d: &controls::ControlsDialog,
+        agents: &[protocol_codec::AgentInfo],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let form = &d.interrupt_form;
+        let agent_label = d
+            .selected_agent(agents)
+            .map(controls::controls_agent_label)
+            .unwrap_or_default();
+        let pane_id = d
+            .selected_agent(agents)
+            .and_then(|a| a.pane_id.clone())
+            .unwrap_or_default();
+        let description = format!(
+            "PTY-level key injection into {agent_label} ({pane_id}) — NOT a structured interrupt; the effect depends on the provider's keybindings. Empty keys send the plugin default (esc). Generation guards are applied automatically."
+        );
+        let mut fields = div().flex().flex_col().gap(px(8.0));
+        if let Some(input) = self.controls_text_field(
+            d,
+            None,
+            controls::ControlsField::InterruptKeys,
+            "dialog.controls.int.keys",
+            "Keys",
+            "esc",
+            p,
+        ) {
+            fields = fields.child(div().flex().flex_col().gap(px(4.0)).child(input).child(
+                self.controls_hint("space or comma separated, e.g. esc or ctrl+c", p),
+            ));
+        }
+        self.controls_op_shell(
+            ControlsDialogKind::Interrupt,
+            "Interrupt agent",
+            description,
+            fields,
+            form.run.error.as_deref(),
+            "interrupt",
+            "dialog.controls.int.cancel",
+            "dialog.controls.int.submit",
+            if form.run.busy {
+                "Sending keys…".to_string()
+            } else {
+                "Send keys".to_string()
+            },
+            form.run.busy,
+            true,
+            p,
+            cx,
+        )
+    }
+
+    /// `WaitDialog` — non-mutating status wait form.
+    fn controls_wait_form(
+        &self,
+        d: &controls::ControlsDialog,
+        agents: &[protocol_codec::AgentInfo],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let form = &d.wait_form;
+        let agent_label = d
+            .selected_agent(agents)
+            .map(controls::controls_agent_label)
+            .unwrap_or_default();
+        let pane_id = d
+            .selected_agent(agents)
+            .and_then(|a| a.pane_id.clone())
+            .unwrap_or_default();
+        let description = format!(
+            "Observe {agent_label} ({pane_id}) until the status matches — non-mutating read through the controls plugin."
+        );
+        let mut fields = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(self.controls_select_field(
+                "Wait until",
+                "dialog.controls.wait.until",
+                Self::controls_until_options(&form.until, "default (idle|done|blocked)"),
+                |v| ControlsPick::WaitUntil(v),
+                p,
+                cx,
+            ));
+        if let Some(input) = self.controls_text_field(
+            d,
+            None,
+            controls::ControlsField::WaitTimeout,
+            "dialog.controls.wait.timeout",
+            "Timeout (ms)",
+            "optional",
+            p,
+        ) {
+            fields = fields.child(input);
+        }
+        self.controls_op_shell(
+            ControlsDialogKind::Wait,
+            "Wait for agent status",
+            description,
+            fields,
+            form.run.error.as_deref(),
+            "wait",
+            "dialog.controls.wait.cancel",
+            "dialog.controls.wait.submit",
+            if form.run.busy {
+                "Waiting…".to_string()
+            } else {
+                "Wait".to_string()
+            },
+            form.run.busy,
+            false,
+            p,
+            cx,
+        )
+    }
+
+    /// `paneLabel` — title fallbacks ending at `pane_id`.
+    fn controls_pane_label(pane: &protocol_codec::PaneInfo) -> String {
+        pane.terminal_title_stripped
+            .clone()
+            .or_else(|| pane.terminal_title.clone())
+            .or_else(|| pane.title.clone())
+            .or_else(|| pane.label.clone())
+            .or_else(|| pane.pane_id.clone())
+            .unwrap_or_else(|| "?".to_string())
+    }
+
+    /// `StartDialog` — agent launch form with per-provider options.
+    fn controls_start_form(
+        &self,
+        d: &controls::ControlsDialog,
+        cap: &controls::ControlsCapability,
+        panes: &[protocol_codec::PaneInfo],
+        agents: &[protocol_codec::AgentInfo],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let form = &d.start_form;
+        let provider_ids: Vec<String> =
+            cap.providers.iter().map(|pr| pr.id.clone()).collect();
+        // The effective kind resolves like the TS `agentKind` —
+        // `"__custom__"` reads the trimmed free-text field.
+        let agent_kind = form.agent_kind();
+        let provider = controls::controls_provider(
+            Some(Some(cap)),
+            Some(agent_kind.as_str()).filter(|k| !k.is_empty()),
+        );
+        let launch = provider.and_then(|pr| pr.launch.as_ref());
+        let both_resume = form.both_resume();
+        let description = "Launch a detected agent kind in an existing shell pane through the controls plugin. Launch options map to provider CLI args via the contract's per-provider table; unsupported options are hidden, never defaulted. Raw --arg passthrough is not exposed here.".to_string();
+
+        let mut fields = div().flex().flex_col().gap(px(8.0));
+
+        // Pane select — `"__none__"` placeholder option.
+        let mut pane_options = vec![(
+            "__none__".to_string(),
+            "select a pane…".to_string(),
+            form.pane_id.is_empty(),
+        )];
+        for pane in panes {
+            let pid = pane.pane_id.clone().unwrap_or_default();
+            let mut label = Self::controls_pane_label(pane);
+            if let Some(agent) = pane.agent.as_deref().filter(|a| !a.is_empty()) {
+                label.push_str(&format!(" · agent {agent}"));
+            }
+            pane_options.push((
+                pid,
+                label,
+                form.pane_id == pane.pane_id.clone().unwrap_or_default(),
+            ));
+        }
+        fields = fields.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child("Pane"),
+                )
+                .child(
+                    self.controls_option_row(
+                        "dialog.controls.start.pane",
+                        pane_options,
+                        |v| ControlsPick::StartPane(v),
+                        p,
+                        cx,
+                    ),
+                )
+                .child(self.controls_hint(
+                    "must sit at its interactive shell prompt; herdr rejects busy panes",
+                    p,
+                )),
+        );
+        if panes.is_empty() {
+            fields = fields.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("no panes in the snapshot"),
+            );
+        }
+
+        // Agent kind — provider select or free-text input.
+        let mut kind_row = div().flex().gap(px(8.0));
+        if !provider_ids.is_empty() {
+            let mut kind_options: Vec<(String, String, bool)> = provider_ids
+                .iter()
+                .map(|id| (id.clone(), id.clone(), form.kind == *id))
+                .collect();
+            kind_options.push((
+                "__custom__".to_string(),
+                "custom…".to_string(),
+                form.kind == "__custom__",
+            ));
+            kind_row = kind_row.child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("Agent kind"),
+                    )
+                    .child(self.controls_option_row(
+                        "dialog.controls.start.kind",
+                        kind_options,
+                        |v| ControlsPick::StartKind(v),
+                        p,
+                        cx,
+                    )),
+            );
+            if form.kind == "__custom__" {
+                if let Some(input) = self.controls_text_field(
+                    d,
+                    Some(cap),
+                    controls::ControlsField::StartCustomKind,
+                    "dialog.controls.start.customkind",
+                    "Custom kind",
+                    "provider kind or alias",
+                    p,
+                ) {
+                    kind_row = kind_row.child(div().flex_1().child(input));
+                }
+            }
+        } else if let Some(input) = self.controls_text_field(
+            d,
+            Some(cap),
+            controls::ControlsField::StartCustomKind,
+            "dialog.controls.start.customkind",
+            "Agent kind",
+            "claude",
+            p,
+        ) {
+            kind_row = kind_row.child(div().flex_1().child(input));
+        }
+        fields = fields.child(kind_row);
+
+        // Name.
+        if let Some(input) = self.controls_text_field(
+            d,
+            Some(cap),
+            controls::ControlsField::StartName,
+            "dialog.controls.start.name",
+            "Name",
+            "optional",
+            p,
+        ) {
+            fields = fields.child(div().flex().flex_col().gap(px(4.0)).child(input).child(
+                self.controls_hint(
+                    "optional; herdr rules [a-z][a-z0-9_-]{0,31}, default <kind>-<suffix>",
+                    p,
+                ),
+            ));
+        }
+
+        // Launch options box.
+        if let Some(launch) = launch {
+            let has_options = launch.model
+                || launch.reasoning
+                || !launch.permission_modes.is_empty()
+                || launch.resume_supported;
+            let mut box_el = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .px(px(8.0))
+                .py(px(6.0));
+            if has_options {
+                box_el = box_el.child(
+                    div()
+                        .text_size(px(10.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(p.muted_foreground)
+                        .child(format!(
+                            "Launch options — {}",
+                            provider.map(|pr| pr.id.as_str()).unwrap_or("provider")
+                        )),
+                );
+                if launch.model {
+                    if let Some(input) = self.controls_text_field(
+                        d,
+                        Some(cap),
+                        controls::ControlsField::StartModel,
+                        "dialog.controls.start.model",
+                        "Model",
+                        "optional",
+                        p,
+                    ) {
+                        box_el = box_el.child(input);
+                    }
+                }
+                if launch.reasoning {
+                    if let Some(input) = self.controls_text_field(
+                        d,
+                        Some(cap),
+                        controls::ControlsField::StartReasoning,
+                        "dialog.controls.start.reasoning",
+                        "Reasoning",
+                        "optional",
+                        p,
+                    ) {
+                        box_el = box_el.child(input);
+                    }
+                }
+                if !launch.permission_modes.is_empty() {
+                    let mut options = vec![(
+                        "__default__".to_string(),
+                        "provider default".to_string(),
+                        form.permission_mode.is_empty(),
+                    )];
+                    for mode in &launch.permission_modes {
+                        options.push((
+                            mode.clone(),
+                            mode.clone(),
+                            form.permission_mode == *mode,
+                        ));
+                    }
+                    box_el = box_el.child(self.controls_select_field(
+                        "Permission mode",
+                        "dialog.controls.start.perm",
+                        options,
+                        |v| ControlsPick::StartPermissionMode(v),
+                        p,
+                        cx,
+                    ));
+                }
+                if launch.resume_supported {
+                    box_el = box_el.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(format!(
+                                "resume supported: {}",
+                                launch
+                                    .resume_detail
+                                    .as_deref()
+                                    .unwrap_or("yes")
+                            )),
+                    );
+                }
+            } else {
+                box_el = box_el.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!(
+                            "no verified launch options for {} — model/reasoning/permission-mode/resume are unsupported upstream",
+                            provider.map(|pr| pr.id.as_str()).unwrap_or("this provider")
+                        )),
+                );
+            }
+            fields = fields.child(box_el);
+        } else if !agent_kind.is_empty() {
+            fields = fields.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(
+                        "provider not in the capability table — launch options stay unsupported (never defaulted)",
+                    ),
+            );
+        }
+
+        // Resume section — hidden only when a provider is known and
+        // marks resume unsupported.
+        let resume_hidden = launch.is_some_and(|l| !l.resume_supported);
+        if !resume_hidden {
+            let mut resume_box = div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.border.opacity(0.6))
+                .px(px(8.0))
+                .py(px(6.0))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(p.muted_foreground)
+                        .child("Resume (optional)"),
+                );
+            if let Some(input) = self.controls_text_field(
+                d,
+                Some(cap),
+                controls::ControlsField::StartResumeValue,
+                "dialog.controls.start.resumevalue",
+                "Resume session value",
+                "optional",
+                p,
+            ) {
+                resume_box = resume_box.child(div().flex().flex_col().gap(px(4.0)).child(input).child(
+                    self.controls_hint("literal provider session id/path", p),
+                ));
+            }
+            let mut resume_options = vec![(
+                "__none__".to_string(),
+                "none".to_string(),
+                form.resume_from.is_empty(),
+            )];
+            for agent in agents {
+                let pid = agent.pane_id.clone().unwrap_or_default();
+                resume_options.push((
+                    pid.clone(),
+                    format!(
+                        "{} ({pid})",
+                        controls::controls_agent_label(agent)
+                    ),
+                    form.resume_from == pid,
+                ));
+            }
+            resume_box = resume_box.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(p.muted_foreground)
+                            .child("Or resume from agent"),
+                    )
+                    .child(self.controls_option_row(
+                        "dialog.controls.start.resumefrom",
+                        resume_options,
+                        |v| ControlsPick::StartResumeFrom(v),
+                        p,
+                        cx,
+                    ))
+                    .child(self.controls_hint(
+                        "reuses the target's reported agent_session",
+                        p,
+                    )),
+            );
+            if both_resume {
+                resume_box = resume_box.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.destructive)
+                        .child("pick at most one of resume value or resume-from target"),
+                );
+            }
+            fields = fields.child(resume_box);
+        }
+
+        // wait toggle + conditional until select.
+        fields = fields.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(self.settings_toggle(
+                    p,
+                    "dialog.controls.start.wait",
+                    form.wait,
+                    cx.listener(|view, _ev, _win, cx| {
+                        view.controls_set_start_wait(
+                            !matches!(
+                                &view.dialog,
+                                Some(DialogState::Controls(d))
+                                    if d.start_form.wait
+                            ),
+                            cx,
+                        );
+                    }),
+                ))
+                .child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("wait for the agent to reach a status after launch"),
+                ),
+        );
+        if form.wait {
+            fields = fields.child(self.controls_select_field(
+                "Wait until",
+                "dialog.controls.start.until",
+                Self::controls_until_options(&form.until, "default (idle|working)"),
+                |v| ControlsPick::StartUntil(v),
+                p,
+                cx,
+            ));
+        }
+        if let Some(input) = self.controls_text_field(
+            d,
+            Some(cap),
+            controls::ControlsField::StartTimeoutMs,
+            "dialog.controls.start.timeoutms",
+            "Launch timeout (ms)",
+            "optional (upstream default 30000)",
+            p,
+        ) {
+            fields = fields.child(div().flex().flex_col().gap(px(4.0)).child(input).child(
+                self.controls_hint("agent.start readiness wait, (3000, 300000]", p),
+            ));
+        }
+
+        self.controls_op_shell(
+            ControlsDialogKind::Start,
+            "Start agent",
+            description,
+            fields,
+            form.run.error.as_deref(),
+            "start",
+            "dialog.controls.start.cancel",
+            "dialog.controls.start.submit",
+            if form.run.busy {
+                "Launching…".to_string()
+            } else {
+                "Start agent".to_string()
+            },
+            form.run.busy || !form.can_submit(),
+            false,
+            p,
+            cx,
+        )
+    }
+
+    /// `ControlsSurface` — scroll body: header actions, machine
+    /// status, the probe capability line, then agents / operations /
+    /// launch / gaps / outcome sections when ready. An open
+    /// operation form replaces the surface body like the TS modal
+    /// `Dialog` overlay.
+    fn controls_body(
+        &self,
+        d: &controls::ControlsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        // Operation form open → render the form instead of the
+        // surface (the TS inner `Dialog` blocks the surface).
+        if let Some(kind) = d.dialog {
+            let agents = self.controls_snapshot_agents(&d.machine);
+            let cap_res = self.controls_capability(&d.machine);
+            let cap = cap_res.as_ref().and_then(|o| o.as_ref());
+            return match kind {
+                ControlsDialogKind::Command => {
+                    self.controls_command_form(d, cap, &agents, p, cx)
+                }
+                ControlsDialogKind::Interrupt => {
+                    self.controls_interrupt_form(d, &agents, p, cx)
+                }
+                ControlsDialogKind::Wait => self.controls_wait_form(d, &agents, p, cx),
+                ControlsDialogKind::Start => match cap {
+                    Some(cap) => {
+                        let panes = self.controls_snapshot_panes(&d.machine);
+                        self.controls_start_form(d, cap, &panes, &agents, p, cx)
+                    }
+                    // The TS mounts `StartDialog` only when `cap` is a
+                    // document; probing/failed renders nothing — fall
+                    // back to the surface so the user can cancel.
+                    None => self.controls_surface_body(d, p, cx),
+                },
+            };
+        }
+        self.controls_surface_body(d, p, cx)
+    }
+
+    /// The `ControlsSurface` main column — everything except the
+    /// operation-form swap.
+    fn controls_surface_body(
+        &self,
+        d: &controls::ControlsDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine_state = self.controls.state(&d.machine);
+        let status = machine_state.and_then(|s| s.status.as_ref());
+        let agents = self.controls_snapshot_agents(&d.machine);
+        let cap_res = self.controls_capability(&d.machine);
+        // `cap` — `None` probing, `Some(None)` failed, `Some(Some)` doc.
+        let cap = cap_res.as_ref().and_then(|o| o.as_ref());
+        let cap_known = cap_res.is_some();
+        let loading = status.is_none()
+            || matches!(status, Some(controls::ControlsMachineStatus::Loading));
+        let ready = matches!(status, Some(controls::ControlsMachineStatus::Ready { .. }));
+
+        // Gating — `Option<bool>` tri-state; only `Some(true)` offers.
+        let lookup = cap_res.as_ref().map(|o| o.as_ref());
+        let can_command = controls::supports_mutation(lookup, "command") == Some(true);
+        let can_interrupt = controls::supports_mutation(lookup, "interrupt") == Some(true);
+        let can_start = controls::supports_mutation(lookup, "start") == Some(true);
+        let can_wait = controls::supports(lookup, "wait") == Some(true);
+        let mutations_advertised =
+            controls::ControlsDialog::mutations_advertised(cap);
+
+        let selected = d.selected_agent(&agents);
+
+        let mut body = div()
+            .id("dialog.controls.scroll")
+            .debug_selector(|| "dialog.controls.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Header — description + refresh.
+        let mut header = div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(px(8.0));
+        header = header.child(
+            div()
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child(
+                    "Agent control operations from the rebuildup.controls plugin — provider slash commands, PTY-level interrupt, status wait, and agent launch with per-provider options. Only capabilities herdr does not already provide are offered; send/rename/read stay on the bridge RPCs.",
+                ),
+        );
+        header = header.child(
+            Button::new("dialog.controls.refresh", "Refresh")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Xs)
+                .selector("dialog.controls.refresh".to_string())
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.controls_refresh(cx);
+                }))
+                .render(p, false, false),
+        );
+        body = body.child(header);
+
+        // Status lines.
+        if loading {
+            body = body.child(
+                div()
+                    .py(px(16.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child("loading controls…"),
+            );
+        }
+        if let Some(controls::ControlsMachineStatus::Unavailable { reason, detail }) = status {
+            let mut line = controls::unavailable_label(*reason).to_string();
+            if let Some(detail) = detail {
+                if !detail.is_empty() {
+                    line.push_str(&format!(" — {detail}"));
+                }
+            }
+            body = body.child(
+                div()
+                    .py(px(16.0))
+                    .text_size(px(12.0))
+                    .text_color(p.muted_foreground)
+                    .child(line),
+            );
+        }
+
+        // Capability line — `contract … v… · mutation_commands: … · N providers`.
+        if let Some(cap) = cap {
+            let mut line = format!("contract {} v{}", cap.contract, cap.version);
+            if !cap.mutation_commands.is_empty() {
+                let mut cmds: Vec<&str> =
+                    cap.mutation_commands.iter().map(String::as_str).collect();
+                cmds.sort();
+                line.push_str(&format!(" · mutation_commands: {}", cmds.join(", ")));
+            }
+            if !cap.providers.is_empty() {
+                line.push_str(&format!(" · {} providers", cap.providers.len()));
+            }
+            body = body.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(line),
+            );
+        }
+
+        if ready {
+            let mut sections = div().flex().flex_col().gap(px(16.0));
+            if cap_known && cap.is_none() {
+                sections = sections.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("capability probe unavailable — operations stay gated off"),
+                );
+            }
+            if cap.is_some() && !mutations_advertised {
+                sections = sections.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "this plugin build advertises no mutation commands — read-only wait remains available",
+                        ),
+                );
+            }
+
+            // Agents section.
+            let mut agents_section = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.controls_heading("Agents", p));
+            if agents.is_empty() {
+                agents_section = agents_section.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground)
+                        .child("no agents in the snapshot — start one below or in a pane"),
+                );
+            } else {
+                let mut list = div().flex().flex_col().gap(px(4.0));
+                for (i, agent) in agents.iter().enumerate() {
+                    let is_selected = selected
+                        .map(|a| a.pane_id == agent.pane_id)
+                        .unwrap_or(false);
+                    list = list.child(self.controls_agent_row(agent, is_selected, i, p, cx));
+                }
+                agents_section = agents_section.child(list);
+            }
+            sections = sections.child(agents_section);
+
+            // Operations section — only with a selected agent.
+            if let Some(agent) = selected {
+                let agent_label = controls::controls_agent_label(agent);
+                let mut ops = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(self.controls_heading(
+                        &format!("Operations — {agent_label}"),
+                        p,
+                    ));
+                if agent.agent_status.as_deref() == Some("blocked") {
+                    ops = ops.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.warning)
+                            .child(
+                                "agent is blocked — prompt-based commands are rejected upstream (requires_interactive_input); use interrupt or the pane itself for the open dialog",
+                            ),
+                    );
+                }
+                let mut buttons = div().flex().flex_wrap().items_center().gap(px(4.0));
+                if can_command {
+                    buttons = buttons.child(
+                        Button::new("dialog.controls.op.command", "Slash command…")
+                            .variant(ButtonVariant::GhostMuted)
+                            .size(ButtonSize::Xs)
+                            .selector("dialog.controls.op.command".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.controls_open_dialog(
+                                    ControlsDialogKind::Command,
+                                    cx,
+                                );
+                            }))
+                            .render(p, false, false),
+                    );
+                }
+                if can_interrupt {
+                    buttons = buttons.child(
+                        Button::new("dialog.controls.op.interrupt", "Interrupt…")
+                            .variant(ButtonVariant::GhostMuted)
+                            .size(ButtonSize::Xs)
+                            .selector("dialog.controls.op.interrupt".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.controls_open_dialog(
+                                    ControlsDialogKind::Interrupt,
+                                    cx,
+                                );
+                            }))
+                            .render(p, false, false),
+                    );
+                }
+                if can_wait {
+                    buttons = buttons.child(
+                        Button::new("dialog.controls.op.waitnow", "Wait now")
+                            .variant(ButtonVariant::GhostMuted)
+                            .size(ButtonSize::Xs)
+                            .disabled(d.busy_action)
+                            .selector("dialog.controls.op.waitnow".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.controls_wait_now(cx);
+                            }))
+                            .render(p, false, false),
+                    );
+                    buttons = buttons.child(
+                        Button::new("dialog.controls.op.wait", "Wait…")
+                            .variant(ButtonVariant::GhostMuted)
+                            .size(ButtonSize::Xs)
+                            .selector("dialog.controls.op.wait".to_string())
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.controls_open_dialog(ControlsDialogKind::Wait, cx);
+                            }))
+                            .render(p, false, false),
+                    );
+                }
+                ops = ops.child(buttons);
+                if !can_command && !can_interrupt && !can_wait {
+                    ops = ops.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(
+                                "no operations offered — capability gating closed every command for this host",
+                            ),
+                    );
+                }
+                sections = sections.child(ops);
+            }
+
+            // Launch section.
+            if can_start {
+                let launch_section = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(self.controls_heading("Launch", p))
+                    .child(
+                        div().child(
+                            Button::new("dialog.controls.op.start", "Start agent…")
+                                .variant(ButtonVariant::GhostMuted)
+                                .size(ButtonSize::Xs)
+                                .selector("dialog.controls.op.start".to_string())
+                                .on_click(cx.listener(|view, _ev, _win, cx| {
+                                    view.controls_open_dialog(ControlsDialogKind::Start, cx);
+                                }))
+                                .render(p, false, false),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(
+                                "agent.start in an existing shell pane with the contract's per-provider launch options (model / reasoning / permission-mode / resume)",
+                            ),
+                    );
+                sections = sections.child(launch_section);
+            }
+
+            // Structured-dialogs / upstream-gaps line.
+            if let Some(cap) = cap {
+                let dialogs_text = if cap.dialogs.is_empty() {
+                    "not advertised".to_string()
+                } else {
+                    cap.dialogs
+                        .iter()
+                        .map(|(name, status)| format!("{name}={status}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let mut line = format!(
+                    "structured dialogs (approval/question/attachments/goals): {dialogs_text}"
+                );
+                if !cap.upstream_gaps.is_empty() {
+                    line.push_str(&format!(
+                        " · upstream gaps: {}",
+                        cap.upstream_gaps.len()
+                    ));
+                }
+                sections = sections.child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(line),
+                );
+            }
+
+            // Outcome card.
+            if let Some(outcome) = &d.outcome {
+                sections = sections.child(self.controls_result_view(outcome, p));
+            }
+            body = body.child(sections);
+        }
+        body.into_any_element()
     }
 
     /* ------------------- dialog action helpers (#667) ------------------ */

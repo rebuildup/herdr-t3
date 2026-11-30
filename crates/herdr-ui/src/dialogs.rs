@@ -25,6 +25,7 @@ use crate::automations::AutomationsDialog;
 use crate::conversations::ConversationsDialog;
 use crate::handoffs::HandoffDialog;
 use crate::mcp::McpDialog;
+use crate::controls::{self, ControlsDialog};
 use crate::secrets::SecretsDialog;
 use crate::textgen::TextgenDialog;
 use crate::usage::UsageDialog;
@@ -978,6 +979,9 @@ pub enum DialogState {
     /// `rebuildup.secrets` plugin surface; machine
     /// status/capability truth lives in the view's `SecretsStore`.
     Secrets(SecretsDialog),
+    /// `ControlsSurface` as a modal (issue #716) — the
+    /// status/capability truth lives in the view's `ControlsStore`.
+    Controls(ControlsDialog),
 }
 
 impl DialogState {
@@ -1001,6 +1005,7 @@ impl DialogState {
             DialogState::Mcp(_) => "mcp",
             DialogState::Automations(_) => "automations",
             DialogState::Secrets(_) => "secrets",
+            DialogState::Controls(_) => "controls",
         }
     }
 
@@ -1010,6 +1015,26 @@ impl DialogState {
     pub fn close_blocked(&self) -> bool {
         match self {
             DialogState::Machine(d) => d.busy,
+            // A busy controls operation form refuses close (the TS
+            // `onOpenChange` guard on the operation `Dialog`).
+            DialogState::Controls(d) => {
+                d.busy_action
+                    || match d.dialog {
+                        Some(controls::ControlsDialogKind::Command) => {
+                            d.command_form.run.busy
+                        }
+                        Some(controls::ControlsDialogKind::Interrupt) => {
+                            d.interrupt_form.run.busy
+                        }
+                        Some(controls::ControlsDialogKind::Wait) => {
+                            d.wait_form.run.busy
+                        }
+                        Some(controls::ControlsDialogKind::Start) => {
+                            d.start_form.run.busy
+                        }
+                        None => false,
+                    }
+            }
             _ => false,
         }
     }
