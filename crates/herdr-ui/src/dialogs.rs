@@ -21,6 +21,7 @@
 use serde_json::Value;
 
 use crate::conversations::ConversationsDialog;
+use crate::handoffs::HandoffDialog;
 use crate::usage::UsageDialog;
 use crate::report_copy::{self, ReportCandidate, ScrollbackInput, TranscriptEvent, TranscriptSession};
 use crate::git::{
@@ -948,6 +949,10 @@ pub enum DialogState {
     /// `rebuildup.usage` plugin surface; machine status/quota truth
     /// lives in the view's `UsageStore`.
     Usage(UsageDialog),
+    /// `HandoffsSurface` as a modal (issue #716) — the
+    /// `rebuildup.handoff` plugin surface; machine status/list truth
+    /// lives in the view's `HandoffStore`.
+    Handoffs(HandoffDialog),
 }
 
 impl DialogState {
@@ -965,6 +970,7 @@ impl DialogState {
             DialogState::Git(_) => "git",
             DialogState::Conversations(_) => "conversations",
             DialogState::Usage(_) => "usage",
+            DialogState::Handoffs(_) => "handoffs",
         }
     }
 

@@ -1466,3 +1466,401 @@ fn usage_unavailable_plugin_shows_note() {
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
 }
+
+/* ------------------------ handoffs surface (#716) ---------------------- */
+
+/// Id of the most recent `plugin_call` frame for `command` on the
+/// handoff plugin.
+fn handoffs_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.handoff")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// `args` + `timeout_ms` of the most recent handoff `plugin_call`.
+fn handoffs_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> (Vec<String>, Option<u64>) {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.handoff")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        let args = f
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let timeout = f
+            .get("timeout_ms")
+            .and_then(serde_json::Value::as_u64);
+        (args, timeout)
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn handoffs_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_handoffs(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_handoffs_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn handoffs_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.handoff",
+            "name": "Handoff",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/handoff"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` check
+/// (contract prefix + required commands) and the surface
+/// `capability_from_doc` probe parse.
+fn handoffs_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.handoff/v1",
+        "plugin": "rebuildup.handoff",
+        "version": "0.9.0",
+        "commands": [
+            "create", "list", "status", "execute", "resume-info",
+            "remote-probe", "delegate", "merge-back", "capability"
+        ],
+        "actions": [],
+        "events": [],
+        "startup": [],
+        "execution": "same_host_and_remote_saved_machines",
+        "generated_at": "2026-02-01T00:00:00.000Z"
+    })
+}
+
+fn handoffs_list_item() -> serde_json::Value {
+    json!({
+        "id": "ho-child-1",
+        "status": "delivered",
+        "strategy": "native_resume",
+        "created_at": "2026-02-01T00:00:00.000Z",
+        "updated_at": "2026-02-01T00:06:00.000Z",
+        "relationship": {
+            "kind": "subagent_spawn",
+            "parent_id": "ho-parent-1",
+            "note": "delegated bounded task"
+        },
+        "child_count": 2,
+        "transfer": {
+            "host": "macbook",
+            "herdr_session": "default",
+            "workspace_id": "w1",
+            "tab_id": "w1:t1",
+            "pane_id": "w1:p1",
+            "provider_kind": "claude",
+            "agent_session": {"agent": "claude", "kind": "session", "value": "sess-uuid-1"},
+            "state_change_seq": 7
+        },
+        "target": null,
+        "target_pane_id": "w9:p1",
+        "ref_count": 5,
+        "has_excerpt": true,
+        "transfer_check": {"state": "ok"}
+    })
+}
+
+fn handoffs_list_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.handoff/v1",
+        "command": "list",
+        "total": 2,
+        "count": 2,
+        "truncated": false,
+        "items": [handoffs_list_item()],
+        "state_file": "/state/plugins/rebuildup.handoff/state.json",
+        "generated_at": "2026-02-01T01:00:00.000Z"
+    })
+}
+
+fn handoffs_status_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.handoff/v1",
+        "command": "status",
+        "handoff": {
+            "contract": "herdr-plugins.handoff/v1",
+            "id": "ho-child-1",
+            "created_at": "2026-02-01T00:00:00.000Z",
+            "updated_at": "2026-02-01T00:06:00.000Z",
+            "status": "delivered",
+            "strategy": "native_resume",
+            "transfer": {
+                "host": "macbook",
+                "herdr_session": "default",
+                "session_key": "macbook /Users/x/.config/herdr/herdr.sock",
+                "workspace_id": "w1",
+                "tab_id": "w1:t1",
+                "pane_id": "w1:p1",
+                "cwd": "/repo",
+                "provider_kind": "claude",
+                "agent_session": {"agent": "claude", "kind": "session", "value": "sess-uuid-1"},
+                "state_change_seq": 7
+            },
+            "target": {"provider_hint": "claude.openrouter"},
+            "relationship": {
+                "kind": "subagent_spawn",
+                "parent_id": "ho-parent-1",
+                "note": "delegated bounded task"
+            },
+            "payload": {
+                "refs": [
+                    {
+                        "kind": "conversation_session",
+                        "plugin": "rebuildup.conversations",
+                        "session_key": "claude:sess-uuid-1",
+                        "event_refs": ["u-1"]
+                    }
+                ],
+                "excerpt": {"text": "bounded note", "truncated": false, "source": "note"},
+                "requirements": ["keep the API stable"]
+            },
+            "execution": null
+        },
+        "lineage": {
+            "relationship": {
+                "kind": "subagent_spawn",
+                "parent_id": "ho-parent-1",
+                "note": "delegated bounded task"
+            },
+            "parent": {"id": "ho-parent-1", "status": "done", "missing": false},
+            "parent_missing": false,
+            "children": [
+                {"id": "ho-grandchild-1", "status": "pending", "kind": "subagent_result", "created_at": "2026-02-01T02:00:00.000Z"}
+            ]
+        },
+        "transfer_check": {"state": "ok"},
+        "target_check": {"state": "ok", "reason": null},
+        "remote_check": {"state": "ok", "machine_id": "m1", "label": "Lab Box"},
+        "payload_resolution": [],
+        "missing_refs": 0,
+        "state_file": "/state/plugins/rebuildup.handoff/state.json",
+        "generated_at": "2026-02-01T01:00:00.000Z"
+    })
+}
+
+fn handoffs_resume_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.handoff/v1",
+        "command": "resume-info",
+        "providers": [
+            {
+                "kind": "claude",
+                "native_resume": "supported",
+                "session_id_source": "agent_session.value",
+                "resume_args_template": ["--resume", "{session_id}"],
+                "model_flag": "--model",
+                "notes": "claude CLI accepts `--resume <session-id>`"
+            }
+        ],
+        "notes": ["unknown providers fall back to portable_context"],
+        "generated_at": "2026-02-01T01:00:00.000Z"
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability → list and
+/// return once the first record row is on screen. The surface probe
+/// (`capability` issued at open) stays in flight — it feeds the
+/// mutation/supports gate, not the refresh chain.
+fn handoffs_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_handoffs(view, vcx);
+    let list_id = handoffs_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, handoffs_plugin_list_result());
+
+    let cap_id = handoffs_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, handoffs_capability_result());
+
+    let registry_id = handoffs_request_id(view, vcx, "list");
+    inject_dialog(view, vcx, &registry_id, handoffs_list_result());
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.handoffs.row.ho-child-1")).is_some(),
+        "handoff row missing after ready"
+    );
+}
+
+#[test]
+fn handoffs_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("handoffs");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("handoffs"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.panel")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn handoffs_refresh_chain_issues_registry_with_limit() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    handoffs_ready(&view, vcx);
+
+    // Refresh step 3 — `list --limit 500` (the contract maximum), no
+    // custom timeout like the TS read calls.
+    let (args, timeout) = handoffs_request_args(&view, vcx, "list");
+    assert_eq!(args, vec!["--limit".to_string(), "500".to_string()]);
+    assert_eq!(timeout, None);
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.rows")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.filter")).is_some());
+}
+
+#[test]
+fn handoffs_select_row_issues_status_with_no_reconcile() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    handoffs_ready(&view, vcx);
+
+    click_selector(vcx, "dialog.handoffs.row.ho-child-1");
+    redraw(vcx);
+
+    // Detail read — `status <id> --no-reconcile` (the read surface
+    // never reconciles plugin state).
+    let (args, _timeout) = handoffs_request_args(&view, vcx, "status");
+    assert_eq!(args, vec!["ho-child-1".to_string(), "--no-reconcile".to_string()]);
+
+    let status_id = handoffs_request_id(&view, vcx, "status");
+    inject_dialog(&view, vcx, &status_id, handoffs_status_result());
+    redraw(vcx);
+
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.detail")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.children")).is_some());
+}
+
+#[test]
+fn handoffs_status_filter_issues_filtered_list() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    handoffs_ready(&view, vcx);
+
+    // Status filter — the lazy `list --status <s> --limit 500` refetch.
+    click_selector(vcx, "dialog.handoffs.filter.delivered");
+    redraw(vcx);
+
+    let (args, _timeout) = handoffs_request_args(&view, vcx, "list");
+    assert_eq!(
+        args,
+        vec![
+            "--status".to_string(),
+            "delivered".to_string(),
+            "--limit".to_string(),
+            "500".to_string()
+        ]
+    );
+}
+
+#[test]
+fn handoffs_resume_toggle_issues_resume_info() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    handoffs_ready(&view, vcx);
+
+    // The resume-info section is lazy — opening it issues
+    // `resume-info` once.
+    click_selector(vcx, "dialog.handoffs.resume.toggle");
+    redraw(vcx);
+
+    let (args, _timeout) = handoffs_request_args(&view, vcx, "resume-info");
+    assert!(args.is_empty());
+
+    let resume_id = handoffs_request_id(&view, vcx, "resume-info");
+    inject_dialog(&view, vcx, &resume_id, handoffs_resume_result());
+    redraw(vcx);
+    assert!(vcx.debug_bounds(sel("dialog.handoffs.resume.providers")).is_some());
+}
+
+#[test]
+fn handoffs_unavailable_plugin_shows_note_without_list() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_handoffs(&view, vcx);
+
+    let list_id = handoffs_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("handoffs"));
+    });
+    // The surface probe `capability` may still be in flight, but the
+    // refresh chain stops at plugin_list — no `list`/`status` reads.
+    let list_calls = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.handoff")
+                    && matches!(
+                        f.get("command").and_then(serde_json::Value::as_str),
+                        Some("list" | "status" | "resume-info")
+                    )
+            })
+            .count()
+    });
+    assert_eq!(list_calls, 0);
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}

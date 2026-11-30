@@ -205,6 +205,9 @@ pub enum PaletteCommand {
     /// `UsageSurface` — the `panel-usage` surface rendered as a
     /// dialog (issue #716).
     OpenUsage,
+    /// `HandoffsSurface` — the `panel-handoffs` surface rendered as a
+    /// dialog (issue #716).
+    OpenHandoffs,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -702,6 +705,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "usage quota cost tokens divergence plugin",
             PaletteCommand::OpenUsage,
+        ));
+        // `panel-handoffs` — same machine scope as conversations.
+        list.push(action(
+            "panel-handoffs",
+            "Handoffs",
+            PaletteGroup::Actions,
+            "handoffs delegation transfer records resume lineage plugin",
+            PaletteCommand::OpenHandoffs,
         ));
     }
 
