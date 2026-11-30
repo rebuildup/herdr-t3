@@ -338,8 +338,6 @@ pub fn supports_mutation(cap: CapabilityLookup<'_>, command: &str) -> Option<boo
 /// verbatim (kept as `String`, never relabelled).
 pub type CheckpointEntryKind = String;
 
-const CHECKPOINT_KINDS: &[&str] = &["manual", "auto", "pre_restore"];
-
 /// `CheckpointEntry` — one checkpoint state entry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckpointEntry {
@@ -1391,6 +1389,11 @@ fn trimmed_nonempty(raw: &str) -> Option<String> {
     (!t.is_empty()).then(|| t.to_string())
 }
 
+/// Public trim-or-none for view-layer arg building.
+pub fn trimmed_nonempty_pub(raw: &str) -> Option<String> {
+    trimmed_nonempty(raw)
+}
+
 fn positive_int_opt(value: Option<i64>) -> Option<i64> {
     value.filter(|v| *v > 0)
 }
@@ -1954,6 +1957,13 @@ pub enum CheckpointsMaintBusy {
     Run,
 }
 
+/// Which maintenance section a run targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckpointsMaintSection {
+    Gc,
+    Prune,
+}
+
 /// `policyInt` — trimmed empty → unset; positive integer → value;
 /// anything else → invalid (`None` inside `Parsed`, surfaced as
 /// `params_valid == false`).
@@ -2151,6 +2161,13 @@ pub struct CheckpointsDialog {
     pub list: Option<CheckpointsListResult>,
     pub list_loading: bool,
     pub list_error: Option<String>,
+    /// Params key of the last issued `list` call — the TS `loadList`
+    /// dep tuple `(repoFilter, groupFilter, limit, refreshKey)`; a
+    /// mismatch re-issues. `None` = never fetched / refresh pending.
+    pub list_issued_key: Option<String>,
+    /// `defaultA` the diff pane was last reset for — the TS
+    /// `useEffect([defaultA])` dep.
+    pub diff_default: Option<String>,
     pub selected_id: Option<String>,
     /* ---- surface-level delete feedback ---- */
     pub delete_busy: bool,
@@ -2181,6 +2198,8 @@ impl CheckpointsDialog {
             list: None,
             list_loading: false,
             list_error: None,
+            list_issued_key: None,
+            diff_default: None,
             selected_id: None,
             delete_busy: false,
             delete_error: None,
@@ -2322,6 +2341,27 @@ impl CheckpointsDialog {
             group: trimmed_nonempty(&self.group_filter),
             limit: Some(self.limit),
         }
+    }
+
+    /// The `loadList` dep-tuple key — `(repoFilter, groupFilter,
+    /// limit)`; `refreshKey` bumps surface as `list_issued_key =
+    /// None` via [`Self::refresh_all`].
+    pub fn list_params_key(&self) -> String {
+        format!(
+            "{:?}|{:?}|{}",
+            self.repo_filter, self.group_filter, self.limit
+        )
+    }
+
+    /// `refreshAll` — force a list refetch and clear the selection
+    /// (the TS `setRefreshKey(k+1)` + `setSelectedId(null)`; the
+    /// detail/diff reset follows the selection going `None`).
+    pub fn refresh_all(&mut self) {
+        self.selected_id = None;
+        self.detail = None;
+        self.list_issued_key = None;
+        self.diff_default = None;
+        self.diff.reset_for(None);
     }
 
     /* ---------- overlay ---------- */
