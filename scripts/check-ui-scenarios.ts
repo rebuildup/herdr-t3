@@ -42,6 +42,7 @@ const ASSERTS = new Set([
   "terminal.scroll_offset",
   "terminal.cursor_visible",
   "dialog.open",
+  "dialog.title",
   "dialog.section",
   "dialog.settings_frame_contract",
   "state.right_panel_open",
