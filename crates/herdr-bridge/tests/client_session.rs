@@ -642,3 +642,65 @@ fn hub_routes_machine_frames_and_machine_select_switches_detail() {
     // have been a second open).
     assert_eq!(factory.count(), 1);
 }
+
+/* ----------------- window-activity operator gate (#808) --------------- */
+
+#[test]
+fn window_inactive_releases_operator_and_blocks_intent() {
+    let fake = FakeHerdr::start();
+    let factory = Arc::new(FakeFactory::default());
+    let (session, _frames) = start_session(&fake, &factory, SnapshotDetail::Full);
+
+    session
+        .handle_json(r#"{"type":"subscribe_terminal","paneId":"p1","writable":false}"#)
+        .unwrap();
+    factory.resolve_next();
+    session.operator_intent("p1");
+    assert_eq!(factory.count(), 2);
+    factory.resolve_next();
+    assert!(session.is_operator("p1"));
+
+    // Losing window activity releases the role: the writable slot
+    // demotes back to observe (third attach) and is_operator clears.
+    session.set_window_active(false);
+    assert!(!session.is_operator("p1"));
+    assert_eq!(factory.count(), 3);
+    assert!(!factory.reqs()[2].writable);
+    factory.resolve_next();
+
+    // While inactive, operator_intent is dropped entirely — no role is
+    // recorded and no promotion attach opens.
+    session.operator_intent("p1");
+    assert!(!session.is_operator("p1"));
+    assert_eq!(factory.count(), 3);
+
+    // Regaining activity never restores the role silently; the next
+    // real intent re-grants it (fourth attach, writable).
+    session.set_window_active(true);
+    assert!(!session.is_operator("p1"));
+    session.operator_intent("p1");
+    assert!(session.is_operator("p1"));
+    assert_eq!(factory.count(), 4);
+    assert!(factory.reqs()[3].writable);
+    factory.resolve_next();
+
+    session.close();
+}
+
+#[test]
+fn window_inactive_without_operator_is_a_noop() {
+    let fake = FakeHerdr::start();
+    let factory = Arc::new(FakeFactory::default());
+    let (session, _frames) = start_session(&fake, &factory, SnapshotDetail::Full);
+
+    // No operator held: transitions only flip the gate — no demote
+    // attach opens for a role that does not exist.
+    session.set_window_active(false);
+    session.set_window_active(false);
+    session.set_window_active(true);
+    session.set_window_active(true);
+    assert_eq!(factory.count(), 0);
+    assert!(!session.is_operator("p1"));
+
+    session.close();
+}
