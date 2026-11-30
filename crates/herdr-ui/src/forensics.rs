@@ -143,6 +143,81 @@ struct PendingFrame {
     sent_at: u64,
 }
 
+/* ---------------- perf-gpui measurement state (issue #791) ------------ */
+
+/// Ring capacities for the perf-gpui report legs. Frame intervals and
+/// resource samples are the hot rings; input/RPC events are
+/// action-paced.
+pub const PERF_FRAME_RING: usize = 8192;
+pub const PERF_INPUT_RING: usize = 4096;
+pub const PERF_PENDING_INPUTS: usize = 128;
+pub const PERF_SAMPLE_RING: usize = 4096;
+pub const PERF_RPC_RING: usize = 8192;
+/// Intervals beyond this are idle gaps, not frames (the Electron
+/// bench's `d < 1000` filter, `perf-frame-bench.ts`).
+pub const PERF_FRAME_GAP_MS: u64 = 1_000;
+/// Native `longtask_*` definition (schema v1): a rendered frame whose
+/// interval exceeded the 16.7 ms frame budget — there is no DOM Long
+/// Tasks API on the native side.
+pub const PERF_FRAME_BUDGET_MS: u64 = 16;
+
+/// One resource sample — RSS/heap/cpu at a heartbeat cadence.
+#[derive(Debug, Clone, Copy)]
+pub struct PerfSample {
+    /// Probe uptime ms.
+    pub t: u64,
+    pub rss_mb: Option<u64>,
+    /// Aggregate session-probe bytes → MiB (MemoryHost `budget.total_bytes`).
+    pub heap_mb: Option<u64>,
+    /// Cumulative process CPU-ms (`os_mem::process_cpu_time_ms`).
+    pub cpu_ms: Option<u64>,
+}
+
+/// Timestamped rings the `herdr-t3/perf-gpui` report window-filters
+/// (issue #791). Everything is monotonic-uptime ms so windows compare
+/// against `activity_at`/leg bounds without wall-clock skew.
+#[derive(Debug, Default)]
+pub struct PerfState {
+    /// `(render_end_ms, interval_ms)` — interval since the previous
+    /// `note_render`, gaps > `PERF_FRAME_GAP_MS` dropped.
+    pub frame_intervals: VecDeque<(u64, u64)>,
+    /// Input-event timestamps awaiting the next render — the
+    /// `pendingInputs` analogue.
+    pub pending_inputs: VecDeque<u64>,
+    /// `(landed_ms, latency_ms)` — input dispatch → next `note_render`.
+    pub input_latencies: VecDeque<(u64, u64)>,
+    /// `(t_ms, method)` for every settled correlated RPC.
+    pub rpc_events: VecDeque<(u64, String)>,
+    /// Cumulative settled-RPC counts by method label — survives ring
+    /// eviction, feeds `rpc_counts`-style diagnostics.
+    pub rpc_totals: HashMap<String, u64>,
+    /// Heartbeat resource samples (1 Hz).
+    pub samples: VecDeque<PerfSample>,
+    /// First user input or navigation — ends the `idle` leg window.
+    pub activity_at: Option<u64>,
+    /// Cumulative delivery/attach counters (terminal_io/hidden legs).
+    pub delivery_bytes_total: u64,
+    pub attach_count: u64,
+    pub detach_count: u64,
+}
+
+/// Point-in-time copy of [`PerfState`] for report assembly — cloning
+/// the rings once per write (5 s cadence) is cheaper than fine-grained
+/// window bookkeeping in the hot paths.
+#[derive(Debug, Clone, Default)]
+pub struct PerfSnapshot {
+    pub uptime_ms: u64,
+    pub activity_at: Option<u64>,
+    pub frame_intervals: Vec<(u64, u64)>,
+    pub input_latencies: Vec<(u64, u64)>,
+    pub rpc_events: Vec<(u64, String)>,
+    pub rpc_totals: HashMap<String, u64>,
+    pub samples: Vec<PerfSample>,
+    pub delivery_bytes_total: u64,
+    pub attach_count: u64,
+    pub detach_count: u64,
+}
+
 /// The probe. Single-threaded (UI thread) like the view it serves —
 /// shared as `Arc<Mutex<Forensics>>`.
 pub struct Forensics {
@@ -198,6 +273,8 @@ pub struct Forensics {
     last_dump_at: Option<u64>,
     dumps_written: u64,
     dump_path: Option<PathBuf>,
+    /// perf-gpui measurement counters (issue #791) — see [`PerfState`].
+    perf: PerfState,
 }
 
 impl Forensics {
@@ -251,6 +328,7 @@ impl Forensics {
             last_dump_at: None,
             dumps_written: 0,
             dump_path,
+            perf: PerfState::default(),
         }
     }
 
@@ -308,6 +386,7 @@ impl Forensics {
     pub fn note_navigate(&mut self, target: &str) {
         let now = self.now();
         self.last_navigate_at = Some(now);
+        self.mark_activity(now);
         if self.last_navigate_target.as_deref() == Some(target) {
             return;
         }
@@ -376,9 +455,18 @@ impl Forensics {
         );
     }
 
-    /// Clear an RPC waiter that settled (result arrived).
+    /// Clear an RPC waiter that settled (result arrived). The method
+    /// label lands in the perf-gpui `rpc_events` ring before the
+    /// pending entry drops (issue #791).
     pub fn note_rpc_settled(&mut self, id: &str) {
-        self.pending_rpcs.remove(id);
+        if let Some(p) = self.pending_rpcs.remove(id) {
+            let now = self.now();
+            *self.perf.rpc_totals.entry(p.method.clone()).or_insert(0) += 1;
+            self.perf.rpc_events.push_back((now, p.method));
+            while self.perf.rpc_events.len() > PERF_RPC_RING {
+                self.perf.rpc_events.pop_front();
+            }
+        }
     }
 
     /// Total pending attach frames across machines — the ledger cap
@@ -461,11 +549,32 @@ impl Forensics {
     }
 
     /// A frame rendered — measure notify→render latency for
-    /// bridge-driven repaints.
+    /// bridge-driven repaints, plus the perf-gpui frame interval and
+    /// pending input→paint flushes (issue #791).
     pub fn note_render(&mut self) {
         let now = self.now();
         self.render_count += 1;
+        // Frame interval since the previous render — the rAF-interval
+        // analogue. First render and >1 s gaps are not frames.
+        if let Some(prev) = self.last_render_at {
+            let interval = now.saturating_sub(prev);
+            if interval > 0 && interval <= PERF_FRAME_GAP_MS {
+                self.perf.frame_intervals.push_back((now, interval));
+                while self.perf.frame_intervals.len() > PERF_FRAME_RING {
+                    self.perf.frame_intervals.pop_front();
+                }
+            }
+        }
         self.last_render_at = Some(now);
+        // Inputs dispatched since the last render land their
+        // input→paint latency here (the next-rAF flush analogue).
+        while let Some(t) = self.perf.pending_inputs.pop_front() {
+            let latency = now.saturating_sub(t);
+            self.perf.input_latencies.push_back((now, latency));
+            while self.perf.input_latencies.len() > PERF_INPUT_RING {
+                self.perf.input_latencies.pop_front();
+            }
+        }
         if let Some(due) = self.frame_due_since.take() {
             let latency = now.saturating_sub(due);
             self.last_render_latency_ms = Some(latency);
@@ -487,6 +596,88 @@ impl Forensics {
     /// sampled by the heartbeat (queue-depth signal).
     pub fn note_egress_depth(&mut self, depth: usize) {
         self.egress_pending = depth;
+        if depth > self.egress_pending_peak {
+            self.egress_pending_peak = depth;
+        }
+    }
+
+    /* ---------------- perf-gpui probes (issue #791) -------------------- */
+
+    /// First user input or navigation ends the `idle` leg window —
+    /// idempotent, earliest timestamp wins.
+    fn mark_activity(&mut self, now: u64) {
+        if self.perf.activity_at.is_none() {
+            self.perf.activity_at = Some(now);
+        }
+    }
+
+    /// One trusted input event (key/wheel/pointer) dispatched by the
+    /// window listener — timestamps it for the next render's
+    /// input→paint flush and marks activity. The `pendingInputs.push`
+    /// analogue; kind is not recorded (the Electron bench buckets by
+    /// kind only for its own probe label).
+    pub fn note_input(&mut self) {
+        let now = self.now();
+        self.mark_activity(now);
+        self.perf.pending_inputs.push_back(now);
+        while self.perf.pending_inputs.len() > PERF_PENDING_INPUTS {
+            self.perf.pending_inputs.pop_front();
+        }
+    }
+
+    /// One heartbeat resource sample (1 Hz caller cadence): RSS, the
+    /// aggregate session-probe heap estimate and cumulative process
+    /// CPU-ms. `None` fields mean the platform probe was unavailable —
+    /// the report omits them rather than writing fake zeros.
+    pub fn note_resource_sample(
+        &mut self,
+        rss_mb: Option<u64>,
+        heap_mb: Option<u64>,
+        cpu_ms: Option<u64>,
+    ) {
+        self.perf.samples.push_back(PerfSample {
+            t: self.now(),
+            rss_mb,
+            heap_mb,
+            cpu_ms,
+        });
+        while self.perf.samples.len() > PERF_SAMPLE_RING {
+            self.perf.samples.pop_front();
+        }
+    }
+
+    /// Decoded `terminal_data` payload bytes queued for the view —
+    /// the delivery-bytes counter (`terminal_io`/`hidden` legs).
+    pub fn note_delivery_bytes(&mut self, bytes: u64) {
+        self.perf.delivery_bytes_total = self.perf.delivery_bytes_total.saturating_add(bytes);
+    }
+
+    /// `subscribe_terminal` sent — attach batch count.
+    pub fn note_attach(&mut self) {
+        self.perf.attach_count += 1;
+    }
+
+    /// `unsubscribe_terminal` sent or `terminal_closed` received —
+    /// detach count.
+    pub fn note_detach(&mut self) {
+        self.perf.detach_count += 1;
+    }
+
+    /// Copy the perf rings for report assembly (`herdr-t3/perf-gpui`,
+    /// issue #791). Called at the report-write cadence only.
+    pub fn perf_snapshot(&self) -> PerfSnapshot {
+        PerfSnapshot {
+            uptime_ms: self.now(),
+            activity_at: self.perf.activity_at,
+            frame_intervals: self.perf.frame_intervals.iter().copied().collect(),
+            input_latencies: self.perf.input_latencies.iter().copied().collect(),
+            rpc_events: self.perf.rpc_events.iter().cloned().collect(),
+            rpc_totals: self.perf.rpc_totals.clone(),
+            samples: self.perf.samples.iter().copied().collect(),
+            delivery_bytes_total: self.perf.delivery_bytes_total,
+            attach_count: self.perf.attach_count,
+            detach_count: self.perf.detach_count,
+        }
     }
 
     /// The 250 ms heartbeat — call on the probe cadence. `gap` is the
@@ -778,6 +969,17 @@ impl Forensics {
             "egressPending": self.egress_pending,
             "egressPendingPeak": self.egress_pending_peak,
             "dumpsWritten": self.dumps_written,
+            "perf": {
+                "frameIntervals": self.perf.frame_intervals.len(),
+                "inputLatencies": self.perf.input_latencies.len(),
+                "rpcEvents": self.perf.rpc_events.len(),
+                "rpcTotals": self.perf.rpc_totals,
+                "samples": self.perf.samples.len(),
+                "activityAt": self.perf.activity_at,
+                "deliveryBytesTotal": self.perf.delivery_bytes_total,
+                "attachCount": self.perf.attach_count,
+                "detachCount": self.perf.detach_count,
+            },
             "events": events,
         })
     }
@@ -968,5 +1170,86 @@ mod tests {
         let mut f = f;
         assert!(f.write_dump("manual").is_none());
         assert_eq!(f.dumps_written, 1);
+    }
+
+    /* ---------------- perf-gpui counters (issue #791) ----------------- */
+
+    #[test]
+    fn perf_frame_intervals_drop_gaps_and_first_frame() {
+        let (mut f, now, _p) = manual();
+        f.note_render(); // t=0 — no interval yet
+        now.store(16, Ordering::Relaxed);
+        f.note_render(); // interval 16
+        now.store(30, Ordering::Relaxed);
+        f.note_render(); // interval 14
+        now.store(2_000, Ordering::Relaxed);
+        f.note_render(); // 1970 ms gap — dropped
+        now.store(2_010, Ordering::Relaxed);
+        f.note_render(); // interval 10
+        let snap = f.perf_snapshot();
+        let intervals: Vec<u64> = snap.frame_intervals.iter().map(|(_, d)| *d).collect();
+        assert_eq!(intervals, vec![16, 14, 10]);
+    }
+
+    #[test]
+    fn perf_input_latencies_flush_on_next_render() {
+        let (mut f, now, _p) = manual();
+        now.store(100, Ordering::Relaxed);
+        f.note_input();
+        now.store(105, Ordering::Relaxed);
+        f.note_input();
+        now.store(120, Ordering::Relaxed);
+        f.note_render();
+        let snap = f.perf_snapshot();
+        let lats: Vec<u64> = snap.input_latencies.iter().map(|(_, l)| *l).collect();
+        assert_eq!(lats, vec![20, 15]);
+        // inputs mark activity — the idle window already ended
+        assert_eq!(snap.activity_at, Some(100));
+    }
+
+    #[test]
+    fn perf_navigate_marks_activity_once() {
+        let (mut f, now, _p) = manual();
+        now.store(50, Ordering::Relaxed);
+        f.note_navigate("local/w1");
+        now.store(80, Ordering::Relaxed);
+        f.note_navigate("local/w2");
+        assert_eq!(f.perf_snapshot().activity_at, Some(50));
+    }
+
+    #[test]
+    fn perf_rpc_events_record_settled_methods() {
+        let (mut f, now, _p) = manual();
+        now.store(10, Ordering::Relaxed);
+        f.note_rpc_sent("a", "rpc", "pane.list", "local");
+        f.note_rpc_sent("b", "rpc", "worktree.list", "local");
+        f.note_rpc_settled("a");
+        f.note_rpc_settled("nonexistent"); // no event for unknown ids
+        f.note_rpc_settled("b");
+        let snap = f.perf_snapshot();
+        let methods: Vec<&str> = snap.rpc_events.iter().map(|(_, m)| m.as_str()).collect();
+        assert_eq!(methods, vec!["pane.list", "worktree.list"]);
+    }
+
+    #[test]
+    fn perf_resource_samples_and_delivery_counters() {
+        let (mut f, now, _p) = manual();
+        now.store(1_000, Ordering::Relaxed);
+        f.note_resource_sample(Some(100), Some(10), Some(5));
+        now.store(2_000, Ordering::Relaxed);
+        f.note_resource_sample(Some(110), None, Some(15));
+        f.note_delivery_bytes(4_096);
+        f.note_attach();
+        f.note_detach();
+        let snap = f.perf_snapshot();
+        assert_eq!(snap.samples.len(), 2);
+        assert_eq!(snap.samples[0].rss_mb, Some(100));
+        assert_eq!(snap.samples[1].heap_mb, None);
+        assert_eq!(snap.delivery_bytes_total, 4_096);
+        assert_eq!(snap.attach_count, 1);
+        assert_eq!(snap.detach_count, 1);
+        // dump exposes the counters too
+        let dump = f.dump_json("manual");
+        assert_eq!(dump["perf"]["deliveryBytesTotal"], json!(4_096));
     }
 }

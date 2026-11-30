@@ -40,8 +40,8 @@ use std::time::{Duration, Instant};
 use gpui::prelude::*;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
-    KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle, SharedString,
-    Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
+    KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle, ScrollWheelEvent,
+    SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::{MachineInfo, SessionSnapshot};
@@ -352,6 +352,10 @@ pub struct AppView {
     /// Always on — bounded and allocation-free in steady state; stall
     /// dumps append to `<config>/logs/diag.jsonl`.
     forensics: Arc<Mutex<Forensics>>,
+    /// `herdr-t3/perf-gpui` report emitter config (issue #791) —
+    /// `Some` only when `HOXAY_PERF_REPORT` is set at mount; the
+    /// forensics heartbeat writes the report on its cadence.
+    perf_report: Option<crate::perf_report::PerfReportConfig>,
     /// Memoized terminal [`SurfaceColors`] + the palette inputs that
     /// produced it (`sync_terminal_colors`, issue #741): the palette
     /// resolves to one of two token sets, but tests may push arbitrary
@@ -689,6 +693,7 @@ impl AppView {
             root_focused: false,
             persist_path: None,
             forensics: forensics.clone(),
+            perf_report: crate::perf_report::PerfReportConfig::from_env(),
             terminal_colors_memo: None,
             settings_pushes: 0,
             notice_store: NoticeStore::default(),
@@ -759,26 +764,99 @@ impl AppView {
     /// mounts too; under `TestAppContext` the background timer simply
     /// never fires, which is harmless.
     fn spawn_forensics(&mut self, cx: &mut Context<Self>) {
+        // Resource sampling + report cadence (issue #791): every 4th
+        // heartbeat (1 Hz) takes an RSS/heap/CPU sample; every
+        // `interval` of ticks the perf-gpui report rewrites atomically.
+        let report_ticks = self
+            .perf_report
+            .as_ref()
+            .map(|c| (c.interval.as_millis() / FORENSICS_HEARTBEAT.as_millis()).max(1) as u32);
         cx.spawn(
-            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| loop {
-                cx.background_executor().timer(FORENSICS_HEARTBEAT).await;
-                let alive = this
-                    .update(cx, |view, _cx| {
-                        view.forensics.lock().unwrap().heartbeat();
-                        let depth: usize = view
-                            .terminals
-                            .values()
-                            .map(|t| t.io.borrow().egress.pending_count())
-                            .sum();
-                        view.forensics.lock().unwrap().note_egress_depth(depth);
-                    })
-                    .is_ok();
-                if !alive {
-                    break;
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let mut tick: u32 = 0;
+                loop {
+                    cx.background_executor().timer(FORENSICS_HEARTBEAT).await;
+                    tick = tick.wrapping_add(1);
+                    let alive = this
+                        .update(cx, |view, _cx| {
+                            view.forensics.lock().unwrap().heartbeat();
+                            let depth: usize = view
+                                .terminals
+                                .values()
+                                .map(|t| t.io.borrow().egress.pending_count())
+                                .sum();
+                            view.forensics.lock().unwrap().note_egress_depth(depth);
+                            if tick % 4 == 1 {
+                                view.note_perf_sample();
+                            }
+                            // Clone the config out before the &mut
+                            // call — `cfg` borrows `view`.
+                            let report_due = match (&view.perf_report, report_ticks) {
+                                (Some(cfg), Some(every)) if tick % every == 1 => {
+                                    Some(cfg.clone())
+                                }
+                                _ => None,
+                            };
+                            if let Some(cfg) = report_due {
+                                view.write_perf_report(&cfg);
+                            }
+                        })
+                        .is_ok();
+                    if !alive {
+                        break;
+                    }
                 }
             },
         )
         .detach();
+    }
+
+    /// One perf-gpui resource sample (issue #791): RSS via
+    /// `os_mem::process_rss_bytes`, heap = MemoryHost aggregate
+    /// session-probe bytes, cpu = cumulative process CPU-ms. All
+    /// probes are best-effort — `None` fields stay unmeasured.
+    fn note_perf_sample(&mut self) {
+        let rss_mb = terminal_render::os_mem::process_rss_bytes()
+            .map(|b| b / (1024 * 1024));
+        let heap_mb = self
+            .memory_host
+            .as_ref()
+            .map(|h| h.diagnostics().budget.total_bytes / (1024 * 1024));
+        let cpu_ms = terminal_render::os_mem::process_cpu_time_ms();
+        self.forensics
+            .lock()
+            .unwrap()
+            .note_resource_sample(rss_mb, heap_mb, cpu_ms);
+    }
+
+    /// Assemble + atomically write the `herdr-t3/perf-gpui` report
+    /// (issue #791). Runs on the heartbeat cadence while
+    /// `HOXAY_PERF_REPORT` is set; failures are dropped silently —
+    /// measurement must never break the product path.
+    fn write_perf_report(&mut self, cfg: &crate::perf_report::PerfReportConfig) {
+        let snapshot = self.forensics.lock().unwrap().perf_snapshot();
+        let memory_host = self
+            .memory_host
+            .as_ref()
+            .and_then(|h| h.diagnostics_json().ok());
+        let marks = crate::startup::marks();
+        let cpu_count = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        let now_unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let report = crate::perf_report::build_report(
+            &crate::perf_report::ReportInputs {
+                snapshot: &snapshot,
+                memory_host: memory_host.as_ref(),
+                marks: &marks,
+                now_unix_ms,
+                cpu_count,
+            },
+        );
+        let _ = crate::perf_report::write_report(&cfg.path, &report);
     }
 
     /// Claim the root focus handle once so the global shortcut chords
@@ -8070,6 +8148,36 @@ impl Render for AppView {
         if self.context_menu.is_some() {
             root = root.child(self.render_context_menu(&p, cx));
         }
+        // perf-gpui input→paint probe (issue #791): a 1 px inert canvas
+        // whose paint phase re-registers window input listeners each
+        // frame — events land in `Forensics::pending_inputs` and the
+        // next `note_render` flushes their latencies (the Electron
+        // `pendingInputs` → next-rAF analogue).
+        let input_probe = self.forensics.clone();
+        root = root.child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, window, _cx| {
+                    let f = input_probe.clone();
+                    window.on_key_event::<KeyDownEvent>(move |_, _, _, _| {
+                        f.lock().unwrap().note_input();
+                    });
+                    let f = input_probe.clone();
+                    window.on_mouse_event::<MouseDownEvent>(move |_, _, _, _| {
+                        f.lock().unwrap().note_input();
+                    });
+                    let f = input_probe.clone();
+                    window.on_mouse_event::<ScrollWheelEvent>(move |_, _, _, _| {
+                        f.lock().unwrap().note_input();
+                    });
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(1.))
+            .h(px(1.)),
+        );
         root
     }
 

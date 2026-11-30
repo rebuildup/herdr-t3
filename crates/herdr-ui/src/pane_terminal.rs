@@ -178,9 +178,11 @@ impl PaneLink {
         match frame.get("type").and_then(Value::as_str) {
             Some("subscribe_terminal") => {
                 f.note_frame_sent("subscribe_terminal", &self.machine, &self.pane_id);
+                f.note_attach();
             }
             Some("unsubscribe_terminal") => {
                 f.note_frame_resolved(&self.machine, &self.pane_id);
+                f.note_detach();
             }
             Some("rpc") => {
                 let id = frame.get("id").and_then(Value::as_str).unwrap_or("");
