@@ -333,6 +333,16 @@ pub struct AppView {
     /// Whether the docked Plugins panel is visible (palette
     /// `panel-plugins` row / topbar toggle).
     plugin_panel_open: bool,
+    /// Docked right-panel store (issue #806 — the
+    /// `rightPanelStore.ts` port): per-workspace surface tabs under
+    /// the `${machine}\n${workspace_id}` scope key, persisted under
+    /// `herdr-t3:right-panel:v1`. The legacy Plugins panel migrates
+    /// into it as the `plugins` surface.
+    right_panel: crate::right_panel::RightPanelStore,
+    /// Docked panel width px — `readStoredWidth` port: `MIN_WIDTH`
+    /// floor at restore, `DEFAULT_WIDTH` when the key is absent; the
+    /// viewport/row caps clamp at render like `panelMaxWidth`.
+    right_panel_width: f32,
     /// Plugin-call args editing (issue #716): the panel is non-modal,
     /// so at most one command's args field owns keystrokes —
     /// `plugin_args_active` names its (plugin, command),
@@ -1038,6 +1048,8 @@ impl AppView {
             worktrees: WorktreeIndex::new(),
             plugins: PluginPanel::new(),
             plugin_panel_open: false,
+            right_panel: crate::right_panel::RightPanelStore::new(),
+            right_panel_width: crate::right_panel::DEFAULT_WIDTH,
             plugin_args_focus: cx.focus_handle(),
             plugin_args_active: None,
             plugin_args_drafts: HashMap::new(),
@@ -1105,6 +1117,13 @@ impl AppView {
             // right-panel stores do.
             view.sidebar_open = state.sidebar_open;
             view.plugin_panel_open = state.plugins_panel_open;
+            // Issue #806: the docked panel's per-workspace tabs and
+            // width restore like the TS `right-panel:v1` /
+            // `right-panel-width` keys (`readStoredWidth` floor).
+            view.right_panel = crate::right_panel::RightPanelStore::from_json(&state.right_panel);
+            if let Some(width) = state.right_panel_width {
+                view.right_panel_width = width.max(crate::right_panel::MIN_WIDTH);
+            }
             // Issue #749: the TS `readInitialSidebarWidth` floor —
             // the viewport-relative ceiling is enforced at render.
             if let Some(width) = state.sidebar_width {
@@ -5388,6 +5407,10 @@ impl AppView {
                 settings: self.settings.clone(),
                 sidebar_open: self.sidebar_open,
                 plugins_panel_open: self.plugin_panel_open,
+                right_panel: self.right_panel.to_json(),
+                right_panel_width: (self.right_panel_width
+                    != crate::right_panel::DEFAULT_WIDTH)
+                    .then_some(self.right_panel_width),
                 // `setLocalStorageNumber` parity: the key stays absent
                 // until a non-default width exists — absent reads back
                 // as the default, same as the TS store.

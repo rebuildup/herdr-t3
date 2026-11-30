@@ -81,6 +81,16 @@ pub struct UiState {
     /// absent sections fall back to the per-section default
     /// (`model::agent_shelf_default_expanded`).
     pub agent_shelves: std::collections::HashMap<String, bool>,
+    /// `herdr-t3:right-panel:v1` — the docked right-panel `byScope`
+    /// document verbatim (issue #806, the TS `rightPanelStore`
+    /// `persist()` shape). Stored as raw JSON so the codec stays in
+    /// `right_panel.rs` next to the store it describes; a non-object
+    /// value reads back as an empty panel map.
+    pub right_panel: Value,
+    /// `herdr-t3:right-panel-width` — the docked panel's width in px
+    /// (issue #806). `None` = key absent → `right_panel::DEFAULT_WIDTH`,
+    /// the `readStoredWidth` fallback.
+    pub right_panel_width: Option<f32>,
 }
 
 impl Default for UiState {
@@ -94,6 +104,8 @@ impl Default for UiState {
             plugins_panel_open: false,
             sidebar_width: None,
             agent_shelves: std::collections::HashMap::new(),
+            right_panel: Value::Object(Map::new()),
+            right_panel_width: None,
         }
     }
 }
@@ -146,6 +158,19 @@ impl UiState {
                 bool_storage(*expanded),
             );
         }
+        // The right-panel store persists its `byScope` object under
+        // the upstream key verbatim — same JSON the TS `persist()`
+        // writes to localStorage.
+        map.insert(
+            crate::right_panel::STORAGE_KEY.to_string(),
+            self.right_panel.clone(),
+        );
+        if let Some(width) = self.right_panel_width {
+            map.insert(
+                crate::right_panel::WIDTH_STORAGE_KEY.to_string(),
+                Value::String(width.to_string()),
+            );
+        }
         Value::Object(map)
     }
 
@@ -183,6 +208,12 @@ impl UiState {
                         .map(|b| (s.as_str().to_string(), b))
                 })
                 .collect(),
+            right_panel: get(crate::right_panel::STORAGE_KEY)
+                .filter(|v| v.is_object())
+                .cloned()
+                .unwrap_or_else(|| Value::Object(Map::new())),
+            right_panel_width: get(crate::right_panel::WIDTH_STORAGE_KEY)
+                .and_then(number_from_storage),
         }
     }
 }

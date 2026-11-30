@@ -56,6 +56,7 @@ pub mod plugins;
 pub mod project_scripts;
 pub mod projects;
 pub mod report_copy;
+pub mod right_panel;
 pub mod secrets;
 pub mod settings;
 pub mod shortcuts;
