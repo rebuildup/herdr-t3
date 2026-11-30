@@ -294,6 +294,34 @@ describe("terminal attach queue (slot.queue)", () => {
     expect(link.stream.contains("k599")).toBe(false);
     session.close();
   });
+
+  test("queue depth/bytes gauges rise while ops are held and drain on flush (issue #425)", async () => {
+    const { session, clientConns } = makeSession();
+    await session.start();
+    const before = metricsSnapshot().gauges;
+    const opsBefore = before["bridge.terminal.queue.ops"] ?? 0;
+    const bytesBefore = before["bridge.terminal.queue.bytes"] ?? 0;
+
+    session.handleFrame({ type: "subscribe_terminal", paneId: "p1", cols: 80, rows: 24 });
+    await waitFor(() => clientConns.length === 1, "client attach connection");
+    const link = clientConns[0]!;
+    session.handleFrame({ type: "terminal_input", paneId: "p1", data: b64("HELD") });
+    session.handleFrame({ type: "terminal_input", paneId: "p1", data: b64("MORE") });
+    await sleep(10);
+
+    const mid = metricsSnapshot().gauges;
+    expect(mid["bridge.terminal.queue.ops"] ?? 0).toBe(opsBefore + 2);
+    expect(mid["bridge.terminal.queue.bytes"] ?? 0).toBeGreaterThan(bytesBefore);
+
+    link.handlers.data(welcomeFrame());
+    await waitFor(() => link.stream.contains("MORE"), "queued input flush");
+    await sleep(10);
+
+    const after = metricsSnapshot().gauges;
+    expect(after["bridge.terminal.queue.ops"] ?? 0).toBe(opsBefore);
+    expect(after["bridge.terminal.queue.bytes"] ?? 0).toBe(bytesBefore);
+    session.close();
+  });
 });
 
 /* --------------------- snapshot push policy (issue #423) ------------------ */
