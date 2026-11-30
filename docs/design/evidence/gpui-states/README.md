@@ -27,7 +27,7 @@ through arbitrary states via the `HOXAY_UI_RPC` JSON-lines transport
   window → `NN-name.png` + `manifest.json` (every RPC reply recorded;
   gitignored PNGs, committed manifest).
 
-## Coverage (27 captured states, zero skips)
+## Coverage (28 captured states, zero skips)
 
 shell-default, workspace select (b→a), sidebar collapse/restore,
 command palette open/close, goto picker open/close, settings
@@ -36,7 +36,9 @@ on/off, theme light/dark/system, context menus
 (workspace/pane/closed), right panel plugins open/closed, notice
 toast push/clear, narrow viewport (680x800 — GPUI's 640px
 `window_min_size` floors below Electron's 480 leg, still under the
-768/980 breakpoints), window restore.
+768/980 breakpoints), window restore, right-panel usage surface
+(paired with the Electron leg's live Usage panel — the GPUI body is
+the honest #806 placeholder pending #716).
 
 Identical-md5 groups are the honest return-to-baseline states:
 

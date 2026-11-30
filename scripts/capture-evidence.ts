@@ -156,6 +156,16 @@ const contextMenu = (selector: string) =>
     el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
     return true;
   })()`);
+// Click the sidebar row whose label contains `text` (workspace or
+// agent row — `data-sidebar-row` carries the entity id as its value).
+const clickRow = (text: string) =>
+  evaluate(`(() => {
+    const rows = [...document.querySelectorAll('[data-sidebar-row]')];
+    const el = rows.find((b) => b.textContent.includes(${JSON.stringify(text)}));
+    if (!el) return false;
+    el.click();
+    return true;
+  })()`);
 // Right-click the sidebar row whose label contains `text` (falls back to
 // the first row so the script works against any seeded session).
 const contextMenuRow = (text: string) =>
@@ -256,7 +266,18 @@ async function main() {
     await evaluate(`localStorage.setItem("herdr-t3:appearance", "dark")`);
     await send("Page.navigate", { url: BASE });
     await waitForAppReady();
-    await shot("01-sidebar-populated");
+    // Shot names match the GPUI state matrix (scripts/capture-gpui-states.ts)
+    // so scripts/compare-evidence.py pairs them automatically (#809).
+    await shot("01-shell-default");
+
+    // Workspace select pair — the ht3gpui fixture labels its two
+    // workspaces ui-a / ui-b (capture-gpui-states.ts seeds them).
+    if ((await clickRow("ui-b")) !== true) throw new Error("workspace ui-b row not found");
+    await sleep(600);
+    await shot("02-workspace-b");
+    if ((await clickRow("ui-a")) !== true) throw new Error("workspace ui-a row not found");
+    await sleep(600);
+    await shot("03-workspace-a");
 
     // Collapse the sidebar via the topbar trigger. The CDP profile persists
     // localStorage (`herdr-t3:sidebar-open`), so normalize to expanded first —
@@ -273,9 +294,14 @@ async function main() {
       `document.querySelector('[data-slot="sidebar"][data-state="collapsed"]') !== null`,
       "sidebar collapsed",
     );
-    await shot("02-sidebar-collapsed");
+    await shot("04-sidebar-collapsed");
     await click('[data-slot="sidebar-trigger"]');
     await sleep(600);
+    await assertDom(
+      `document.querySelector('[data-slot="sidebar"][data-state="collapsed"]') === null`,
+      "sidebar restored",
+    );
+    await shot("05-sidebar-restored");
 
     // Command palette.
     await key("k", "KeyK", 75, 4);
@@ -284,15 +310,61 @@ async function main() {
       `document.querySelector('[data-slot="command-dialog-popup"]') !== null`,
       "command palette open",
     );
-    await shot("03-command-palette");
+    await shot("06-command-palette");
     await key("Escape", "Escape", 27);
     await sleep(400);
 
-    // Workspace context menu on the "ops-ws" row of the probe session.
-    await contextMenuRow("ops-ws");
+    // Go-to picker — palette item "Go to workspace, tab or pane…"
+    // (drillIn opens the goto dialog once the palette closes).
+    await key("k", "KeyK", 75, 4);
+    await waitFor(
+      `document.querySelector('[data-slot="command-dialog-popup"]') !== null`,
+      "command palette open for goto",
+      15_000,
+    );
+    const gotoClicked = await evaluate(`(() => {
+      const el = [...document.querySelectorAll('[data-slot="command-item"], [data-slot="autocomplete-item"]')]
+        .find((b) => b.textContent.toLowerCase().includes("go to workspace"));
+      el?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      return !!el;
+    })()`);
+    if (gotoClicked !== true) throw new Error("goto palette item not found");
+    await waitFor(
+      `document.querySelector('[data-goto-dialog="true"]') !== null`,
+      "goto picker open",
+      15_000,
+    );
+    await shot("08-goto-picker");
+    await key("Escape", "Escape", 27);
+    await sleep(400);
+
+    // Settings modal — hash route #/settings[/<section>] (router.ts).
+    await evaluate(`location.hash = "#/settings"`);
+    await waitFor(
+      `document.querySelector('[data-slot="settings-row"]') !== null`,
+      "settings general open",
+      15_000,
+    );
+    await shot("10-settings-general");
+    await evaluate(`location.hash = "#/settings/appearance"`);
     await sleep(600);
-    await assertDom(`document.querySelectorAll('[role="menu"]').length > 0`, "sidebar context menu open");
-    await shot("04-sidebar-context-menu");
+    await shot("11-settings-appearance");
+    const backClicked = await evaluate(
+      `document.querySelector('[aria-label="Back to workspaces"]')?.click() ?? false`,
+    );
+    await waitFor(
+      `document.querySelector('[data-slot="settings-row"]') === null`,
+      "settings closed",
+      15_000,
+    );
+    void backClicked;
+    await shot("12-settings-closed");
+
+    // Workspace context menu on the ui-a row (ht3gpui fixture label).
+    await contextMenuRow("ui-a");
+    await sleep(600);
+    await assertDom(`document.querySelectorAll('[role="menu"]').length > 0`, "workspace context menu open");
+    await shot("19-context-menu-workspace");
     await key("Escape", "Escape", 27);
     await sleep(400);
 
@@ -300,7 +372,7 @@ async function main() {
     await contextMenu(".ghostty-surface");
     await sleep(600);
     await assertDom(`document.querySelectorAll('[role="menu"]').length > 0`, "pane context menu open");
-    await shot("05-pane-context-menu");
+    await shot("20-context-menu-pane");
     await key("Escape", "Escape", 27);
     await sleep(400);
 
@@ -343,17 +415,14 @@ async function main() {
       if (!ok) throw new Error(`state assertion failed for ${label}`);
     };
     await paneMenuRun("Split right", (f) => f.tabPanes >= 2, "pane split");
-    await shot("07-pane-split");
+    await shot("13-pane-split-right");
     await paneMenuRun("Zoom", (f) => f.zoomed === true, "pane zoom");
-    await shot("08-pane-zoomed");
+    await shot("14-pane-zoomed");
     await paneMenuRun("Unzoom", (f) => f.zoomed === false, "pane unzoom");
+    await shot("15-pane-unzoomed");
 
-    // Dark / light appearance via the persisted setting + reload.
-    await evaluate(`localStorage.setItem("herdr-t3:appearance", "dark")`);
-    await send("Page.navigate", { url: BASE });
-    await waitForAppReady();
-    await assertDom(`document.documentElement.classList.contains("dark")`, "dark theme applied");
-    await shot("09-dark");
+    // Appearance via the persisted setting + reload — GPUI matrix
+    // order is light → dark → system (16/17/18).
     await evaluate(`localStorage.setItem("herdr-t3:appearance", "light")`);
     await send("Page.navigate", { url: BASE });
     // index.html ships class="dark" pre-hydration; theme.ts removes it only
@@ -363,10 +432,52 @@ async function main() {
       `!document.documentElement.classList.contains("dark")`,
       "light theme applied",
     );
-    await shot("10-light");
+    await shot("16-theme-light");
+    await evaluate(`localStorage.setItem("herdr-t3:appearance", "dark")`);
+    await send("Page.navigate", { url: BASE });
+    await waitForAppReady();
+    await assertDom(`document.documentElement.classList.contains("dark")`, "dark theme applied");
+    await shot("17-theme-dark");
     await evaluate(`localStorage.setItem("herdr-t3:appearance", "system")`);
+    await send("Page.navigate", { url: BASE });
+    await waitForAppReady();
+    await shot("18-theme-system");
 
-    // Narrow viewport: mobile sidebar sheet.
+    // Docked right panel — the shared-surface pair for GPUI
+    // 28-right-panel-usage (GPUI renders the #806 placeholder body;
+    // Electron renders the live Usage surface — container chrome is
+    // the comparable layer, body delta is the #716 boundary).
+    await paletteRun("usage");
+    await assertDom(
+      `document.querySelector('[aria-label="Hide panel"]') !== null`,
+      "right panel open",
+    );
+    await shot("28-right-panel-usage");
+    await click('[aria-label="Hide panel"]');
+    await sleep(600);
+
+    // Narrow viewport paired with GPUI 26-narrow-viewport: 680px is
+    // below both the 768 shelf and 980 panel breakpoints (GPUI's
+    // 640px window_min_size floors below Electron's earlier 480 leg;
+    // 680 is the matched pair size).
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 680,
+      height: 800,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await waitFor(`window.innerWidth === 680`, "680px viewport applied", 10_000);
+    await shot("26-narrow-viewport");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await waitFor(`window.innerWidth === 1440`, "viewport restored", 10_000);
+
+    // Narrow viewport: mobile sidebar sheet (480px leg kept as
+    // unpaired extra evidence — GPUI has no sheet-sidebar port).
     await send("Emulation.setDeviceMetricsOverride", {
       width: 480,
       height: 800,
