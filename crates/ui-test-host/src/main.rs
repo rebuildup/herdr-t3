@@ -136,7 +136,9 @@ fn fixture_state(fixture: Option<&str>) -> HostState {
         selected: 0,
         sidebar_open: true,
         settings_open: false,
-        settings_section: "appearance".into(),
+        // Electron SettingsModal opens on "general" — the host mirrors
+        // the same default so `dialog.section` agrees across adapters.
+        settings_section: "general".into(),
         appearance_mode: "system".into(),
         theme_resolved: "light".into(),
         scroll: BTreeMap::new(),
@@ -847,8 +849,19 @@ impl Render for HostView {
         }
 
         if self.state.settings_open {
-            // Settings surface: section nav + content, mirroring the real
-            // app where theme tiles live under the Appearance section.
+            // Settings surface: section nav + content, mirroring the
+            // real app's six sections (SettingsModal SECTIONS). Theme
+            // tiles live under Appearance only; other sections render
+            // their label — semantic assertions cover navigation, not
+            // row content.
+            const SETTINGS_SECTIONS: [(&str, &str); 6] = [
+                ("general", "General"),
+                ("appearance", "Appearance"),
+                ("connections", "Connections"),
+                ("terminal", "Terminal"),
+                ("diagnostics", "Diagnostics"),
+                ("about", "About"),
+            ];
             let mut body = gpui::div().flex_1().h_full().flex().flex_row();
             let mut nav = gpui::div()
                 .w(gpui::px(140.0))
@@ -856,52 +869,69 @@ impl Render for HostView {
                 .flex()
                 .flex_col()
                 .p(gpui::px(8.0));
-            nav = nav.child(
-                gpui::div()
-                    .id("nav-settings-appearance")
-                    .debug_selector(|| "nav.settings-appearance".to_string())
-                    .h(gpui::px(28.0))
-                    .px(gpui::px(8.0))
-                    .flex()
-                    .items_center()
-                    .rounded(gpui::px(4.0))
-                    .cursor_pointer()
-                    .text_color(gpui::rgb(0xdddddd))
-                    .child("Appearance")
-                    .on_click(cx.listener(|view, _event, _window, cx| {
-                        view.state.settings_section = "appearance".into();
-                        cx.notify();
-                    })),
-            );
+            for (id, label) in SETTINGS_SECTIONS {
+                let section_id = id.to_string();
+                nav = nav.child(
+                    gpui::div()
+                        .id(gpui::SharedString::from(format!("nav-sec-{id}")))
+                        .debug_selector({
+                            let s = section_id.clone();
+                            move || format!("nav.settings-section.{s}")
+                        })
+                        .h(gpui::px(28.0))
+                        .px(gpui::px(8.0))
+                        .flex()
+                        .items_center()
+                        .rounded(gpui::px(4.0))
+                        .cursor_pointer()
+                        .text_color(gpui::rgb(0xdddddd))
+                        .child(label)
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.state.settings_section = section_id.clone();
+                            cx.notify();
+                        })),
+                );
+            }
             body = body.child(nav);
             let mut section = gpui::div()
                 .flex()
-                .flex_row()
+                .flex_col()
                 .gap(gpui::px(8.0))
                 .p(gpui::px(12.0));
-            for mode in ["system", "light", "dark"] {
-                let m = mode.to_string();
+            if self.state.settings_section == "appearance" {
+                let mut tiles = gpui::div().flex().flex_row().gap(gpui::px(8.0));
+                for mode in ["system", "light", "dark"] {
+                    let m = mode.to_string();
+                    tiles = tiles.child(
+                        gpui::div()
+                            .id(gpui::SharedString::from(format!("mode-{mode}")))
+                            .debug_selector({
+                                let m = m.clone();
+                                move || format!("theme.mode-tile.{m}")
+                            })
+                            .h(gpui::px(48.0))
+                            .w(gpui::px(96.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(gpui::px(6.0))
+                            .cursor_pointer()
+                            .text_color(gpui::rgb(0xeeeeee))
+                            .child(mode)
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.state.appearance_mode = m.clone();
+                                view.state.theme_resolved =
+                                    HostView::resolved_for(&m).to_string();
+                                cx.notify();
+                            })),
+                    );
+                }
+                section = section.child(tiles);
+            } else {
                 section = section.child(
                     gpui::div()
-                        .id(gpui::SharedString::from(format!("mode-{mode}")))
-                        .debug_selector({
-                            let m = m.clone();
-                            move || format!("theme.mode-tile.{m}")
-                        })
-                        .h(gpui::px(48.0))
-                        .w(gpui::px(96.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(gpui::px(6.0))
-                        .cursor_pointer()
-                        .text_color(gpui::rgb(0xeeeeee))
-                        .child(mode)
-                        .on_click(cx.listener(move |view, _event, _window, cx| {
-                            view.state.appearance_mode = m.clone();
-                            view.state.theme_resolved = HostView::resolved_for(&m).to_string();
-                            cx.notify();
-                        })),
+                        .text_color(gpui::rgb(0x999999))
+                        .child(format!("{} settings", self.state.settings_section)),
                 );
             }
             body = body.child(section);
@@ -1500,7 +1530,15 @@ fn act(
             Ok(())
         }
         ("activate", Some("nav.settings-appearance")) => {
-            click_selector(vcx, "nav.settings-appearance")
+            // Legacy target — same element as nav.settings-section.appearance.
+            click_selector(vcx, "nav.settings-section.appearance")
+        }
+        ("activate", Some("nav.settings-section")) => {
+            let section = params.get("section").and_then(Value::as_str).unwrap_or("");
+            if section.is_empty() {
+                return Err("nav.settings-section requires params.section".into());
+            }
+            click_selector(vcx, &format!("nav.settings-section.{section}"))
         }
         ("activate", Some("ui.button")) => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
