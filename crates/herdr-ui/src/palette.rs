@@ -202,6 +202,9 @@ pub enum PaletteCommand {
     /// `ConversationsSurface` — the `panel-conversations` surface
     /// rendered as a dialog (issue #716).
     OpenConversations,
+    /// `UsageSurface` — the `panel-usage` surface rendered as a
+    /// dialog (issue #716).
+    OpenUsage,
     /// `selectWorkspace(machine, workspaceId)`.
     SelectWorkspace {
         machine: String,
@@ -691,6 +694,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "conversations transcripts sessions history search index plugin",
             PaletteCommand::OpenConversations,
+        ));
+        // `panel-usage` — same machine scope as conversations.
+        list.push(action(
+            "panel-usage",
+            "Usage",
+            PaletteGroup::Actions,
+            "usage quota cost tokens divergence plugin",
+            PaletteCommand::OpenUsage,
         ));
     }
 

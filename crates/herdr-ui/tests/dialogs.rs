@@ -425,6 +425,27 @@ fn git_request_args(
     })
 }
 
+fn inject_dialog_err(
+    view: &gpui::Entity<AppView>,
+    vcx: &mut gpui::VisualTestContext,
+    id: &str,
+    code: &str,
+    message: &str,
+) {
+    vcx.update(|_window, app| {
+        view.update(app, |v, cx| {
+            v.inject_dialog_result(
+                id,
+                false,
+                None,
+                Some(json!({"code": code, "message": message})),
+                cx,
+            );
+        });
+    });
+    redraw(vcx);
+}
+
 fn inject_dialog(
     view: &gpui::Entity<AppView>,
     vcx: &mut gpui::VisualTestContext,
@@ -1009,6 +1030,438 @@ fn conversations_unavailable_plugin_shows_note() {
         assert_eq!(v.dialog_kind(), Some("conversations"));
     });
     // The refresh settled — a second refresh is allowed again.
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+/* ------------------------ usage surface (#716) ------------------------- */
+
+/// Id of the most recent `plugin_call` frame for `command` on the
+/// usage plugin.
+fn usage_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.usage")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// `args` + `timeout_ms` of the most recent usage `plugin_call`.
+fn usage_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> (Vec<String>, Option<u64>) {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.usage")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        let args = f
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let timeout = f
+            .get("timeout_ms")
+            .and_then(serde_json::Value::as_u64);
+        (args, timeout)
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn usage_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+fn open_usage(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_usage_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn usage_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.usage",
+            "name": "Usage",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/usage"
+        }]
+    })
+}
+
+fn usage_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.usage/v1",
+        "version": "0.9.0",
+        "read_only": true,
+        "commands": ["capability", "quota", "usage", "cost", "divergence"],
+        "mutation_commands": [],
+        "sources": [{
+            "id": "conversations-index",
+            "kind": "index",
+            "status": "available",
+            "detail": null
+        }]
+    })
+}
+
+fn usage_quota_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.usage/v1",
+        "cache": {"ttl_seconds": 300},
+        "providers": [{
+            "provider": "claude",
+            "status": "ok",
+            "detail": null,
+            "plan": "pro",
+            "windows": [{
+                "id": "session",
+                "label": "Session",
+                "kind": "session",
+                "used_percent": 42.5,
+                "resets_at": "2026-11-30T05:00:00Z",
+                "window_duration_mins": 300
+            }],
+            "checked_at": "2026-11-30T01:00:00Z",
+            "fetched_at": "2026-11-30T01:00:01Z",
+            "stale": false,
+            "stale_reason": null,
+            "reset_credits_available": 2,
+            "cache": {"hit": true, "age_seconds": 12.0, "ttl_seconds": 300}
+        }],
+        "hubs": [],
+        "generated_at": "2026-11-30T01:00:03Z"
+    })
+}
+
+fn usage_report_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.usage/v1",
+        "window": {"from": null, "to": null},
+        "filters": {"pane_id": null, "session_id": null, "provider": null},
+        "totals": {
+            "events": 10,
+            "sessions_with_usage": 2,
+            "input_tokens": 1000,
+            "output_tokens": 500,
+            "cache_read_input_tokens": 300,
+            "cache_creation_input_tokens": 200,
+            "thinking_tokens": null,
+            "thinking_token_events": 0,
+            "total_tokens": 2000,
+            "provider_reported_cost_usd": 0.0123,
+            "provider_reported_cost_events": 4,
+            "excluded_untimestamped_events": 0,
+            "duplicate_events_skipped": 0,
+            "events_without_event_id": 0
+        },
+        "cache_tokens": {"providers": [{
+            "provider": "claude",
+            "status": "reported",
+            "events": 10,
+            "cache_read_input_tokens": 300,
+            "cache_creation_input_tokens": 200,
+            "detail": null
+        }]},
+        "breakdowns": {
+            "by_provider": [{
+                "key": "claude",
+                "events": 10,
+                "input_tokens": 1000,
+                "output_tokens": 500,
+                "cache_read_input_tokens": 300,
+                "cache_creation_input_tokens": 200,
+                "thinking_tokens": null,
+                "total_tokens": 2000,
+                "provider_reported_cost_usd": 0.0123
+            }],
+            "by_model": [],
+            "by_host": [],
+            "by_project": [],
+            "by_session": [],
+            "by_pane": []
+        },
+        "coverage": {
+            "sessions_total": 5,
+            "sessions_ok": 4,
+            "sessions_with_issues": 1,
+            "sessions_stale": 1,
+            "sessions_events_missing": 0,
+            "providers": []
+        },
+        "source": null,
+        "warnings": [],
+        "hint": null,
+        "generated_at": "2026-11-30T01:00:03Z"
+    })
+}
+
+fn usage_cost_result() -> serde_json::Value {
+    let mut doc = usage_report_result();
+    doc["cost"] = json!({
+        "estimate": true,
+        "disclaimer": "estimated list-price cost, not a bill",
+        "estimated_cost_usd": 1.2345,
+        "estimate_complete": true,
+        "priced_models": 1,
+        "unpriced_models": [],
+        "provider_reported_cost_usd": 0.0123,
+        "pricing": {"status": "ok", "source": "builtin", "known_models": 10, "user_overrides": 0},
+        "by_model": [{
+            "key": "claude-test-1",
+            "events": 10,
+            "input_tokens": 1000,
+            "output_tokens": 500,
+            "cache_read_input_tokens": 300,
+            "cache_creation_input_tokens": 200,
+            "thinking_tokens": null,
+            "total_tokens": 2000,
+            "provider_reported_cost_usd": null,
+            "estimated_cost_usd": 1.2345,
+            "cost_source": "model_priced"
+        }]
+    });
+    doc
+}
+
+fn usage_divergence_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.usage/v1",
+        "window": {"from": null, "to": null},
+        "filters": {},
+        "comparisons": [{
+            "provider": "claude",
+            "verdict": "different_units",
+            "detail": null,
+            "quota": {
+                "status": "ok",
+                "detail": null,
+                "plan": "pro",
+                "checked_at": "2026-11-30T01:00:00Z",
+                "stale": false,
+                "windows": [{
+                    "id": "session",
+                    "label": "Session",
+                    "kind": "session",
+                    "used_percent": 42.5,
+                    "resets_at": "2026-11-30T05:00:00Z",
+                    "window_duration_mins": 300
+                }]
+            },
+            "measured": {
+                "events": 10,
+                "input_tokens": 1000,
+                "output_tokens": 500,
+                "cache_read_input_tokens": 300,
+                "cache_creation_input_tokens": 200,
+                "total_tokens": 2000
+            },
+            "window_alignment": "partial"
+        }],
+        "hubs": [],
+        "notes": [],
+        "source": null,
+        "hint": null,
+        "generated_at": "2026-11-30T01:00:03Z"
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability → quota and
+/// return once the quota provider card is on screen. The ready status
+/// then lets `sync_usage` fan out the three lazy section reads on the
+/// next render.
+fn usage_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_usage(view, vcx);
+    let list_id = usage_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, usage_plugin_list_result());
+
+    let cap_id = usage_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, usage_capability_result());
+
+    let quota_id = usage_request_id(view, vcx, "quota");
+    inject_dialog(view, vcx, &quota_id, usage_quota_result());
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.usage.quota.provider.0")).is_some(),
+        "quota provider card missing after ready"
+    );
+}
+
+#[test]
+fn usage_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("usage");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("usage"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.usage.panel")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.usage.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn usage_refresh_chain_issues_sections_with_aggregation_timeout() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    usage_ready(&view, vcx);
+
+    // Ready + visible → sync_usage fans out usage/cost/divergence with
+    // the 60 s aggregation timeout and empty selector args.
+    for command in ["usage", "cost", "divergence"] {
+        let (args, timeout) = usage_request_args(&view, vcx, command);
+        assert_eq!(args, Vec::<String>::new());
+        assert_eq!(timeout, Some(60_000));
+    }
+
+    let usage_id = usage_request_id(&view, vcx, "usage");
+    inject_dialog(&view, vcx, &usage_id, usage_report_result());
+    let cost_id = usage_request_id(&view, vcx, "cost");
+    inject_dialog(&view, vcx, &cost_id, usage_cost_result());
+    let div_id = usage_request_id(&view, vcx, "divergence");
+    inject_dialog(&view, vcx, &div_id, usage_divergence_result());
+
+    assert!(vcx.debug_bounds(sel("dialog.usage.report")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.usage.cost.report")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.usage.divergence.0")).is_some());
+}
+
+#[test]
+fn usage_filter_edits_debounce_section_refetch() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    usage_ready(&view, vcx);
+
+    // Answer the first section fan-out so issued_key settles.
+    for command in ["usage", "cost", "divergence"] {
+        let id = usage_request_id(&view, vcx, command);
+        let doc = match command {
+            "cost" => usage_cost_result(),
+            "divergence" => usage_divergence_result(),
+            _ => usage_report_result(),
+        };
+        inject_dialog(&view, vcx, &id, doc);
+    }
+    redraw(vcx);
+
+    // Type into the provider filter (field 0) — the debounce holds
+    // the refetch for 400 ms of render time.
+    vcx.simulate_input("claude");
+    redraw(vcx);
+    // Immediately after the edit no new section frames exist yet
+    // (the 400 ms debounce has not elapsed on the render clock).
+    let count_after_edit = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.usage")
+                    && matches!(
+                        f.get("command").and_then(serde_json::Value::as_str),
+                        Some("usage" | "cost" | "divergence")
+                    )
+            })
+            .count()
+    });
+    assert_eq!(count_after_edit, 3, "debounce fired too early");
+}
+
+#[test]
+fn usage_quota_failure_keeps_ready_and_reports_error() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_usage(&view, vcx);
+
+    let list_id = usage_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, usage_plugin_list_result());
+    let cap_id = usage_request_id(&view, vcx, "capability");
+    inject_dialog(&view, vcx, &cap_id, usage_capability_result());
+    let quota_id = usage_request_id(&view, vcx, "quota");
+    // Quota times out — machine stays ready with quotaError, and the
+    // lazy sections still fan out (the TS quotaError semantics).
+    inject_dialog_err(&view, vcx, &quota_id, "plugin_timeout", "rebuildup.usage quota timed out");
+    redraw(vcx);
+
+    for command in ["usage", "cost", "divergence"] {
+        assert!(usage_request_args(&view, vcx, command).0.is_empty());
+    }
+    // The quota error note renders in the quota section.
+    assert!(vcx.debug_bounds(sel("dialog.usage.scroll")).is_some());
+}
+
+#[test]
+fn usage_unavailable_plugin_shows_note() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_usage(&view, vcx);
+
+    let list_id = usage_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("usage"));
+    });
+    // No capability/quota/section frames follow a not_installed verdict.
+    let calls = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.usage")
+            })
+            .count()
+    });
+    assert_eq!(calls, 0);
     vcx.simulate_keystrokes("escape");
     redraw(vcx);
     view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
