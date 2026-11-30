@@ -40,6 +40,7 @@ pub mod drag;
 pub mod forensics;
 pub mod git;
 pub mod handoffs;
+pub mod mcp;
 pub mod model;
 pub mod notices;
 pub mod palette;
