@@ -19266,6 +19266,13 @@ impl AppView {
         sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
         sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
 
+        // Agents shelf placement (issues #211/#418 + #805): at `md`
+        // (768px) and up the shelves pin in the dock below the
+        // workspace scroll; below it the pinned dock would starve the
+        // list, so every shelf renders inline at the end of the scroll
+        // region instead — the TS `md:hidden`/`md:` split.
+        let agents_inline = f32::from(window.viewport_size().width) < 768.0;
+
         // Body — machine groups + workspace rows, scrollable. The TS
         // `searching` split: a non-empty query renders one flat,
         // filtered list across machines (no folder headers, no agent
@@ -19323,6 +19330,22 @@ impl AppView {
             {
                 body = body.child(self.render_sidebar_empty(p, cx));
             }
+            // Inline shelves below `md` — the TS block is
+            // `mt-1 border-t border-sidebar-border/60 pt-1 md:hidden`
+            // at the end of the scroll list; rows share the body's
+            // scroll (no per-shelf scroller).
+            if agents_inline && !model.agents.is_empty() {
+                let mut block = div()
+                    .mt(px(4.0))
+                    .border_t_1()
+                    .border_color(p.sidebar_border.opacity(0.6))
+                    .pt(px(4.0));
+                for shelf in &model.agents {
+                    block =
+                        block.child(self.render_agent_shelf(p, shelf, multi_machine, false, cx));
+                }
+                body = body.child(block);
+            }
         }
 
         sidebar = sidebar.child(body);
@@ -19339,7 +19362,7 @@ impl AppView {
         // settled-tail sizes; Attention is uncapped).
         // `!searching && hasAgentEntries` — the TS gates both the
         // inline and docked shelf regions on an empty query.
-        if !searching && !model.agents.is_empty() {
+        if !searching && !agents_inline && !model.agents.is_empty() {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
@@ -20195,20 +20218,24 @@ impl AppView {
             .pb(px(8.0))
             .gap(px(2.0));
         for shelf in &model.agents {
-            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, cx));
+            dock = dock.child(self.render_agent_shelf(p, shelf, multi_machine, true, cx));
         }
         dock
     }
 
-    /// One Agents shelf inside the dock — `CollapsibleSectionHeader`
-    /// (leading chevron, muted/warning tone, trailing count) outside
-    /// the row list's own scroll container, then the visible rows and
-    /// the "Show N more" disclosure row inside it.
+    /// One Agents shelf — `CollapsibleSectionHeader` (leading
+    /// chevron, muted/warning tone, trailing count) outside the row
+    /// list, then the visible rows and the "Show N more" disclosure
+    /// row. `docked` selects the md+ shape: the shelf flexes inside
+    /// the pinned dock and its row list gets its own scroll
+    /// container; inline (<md) shelves share the sidebar's scroll and
+    /// take no flex/scroll constraints (issue #805).
     fn render_agent_shelf(
         &self,
         p: &Palette,
         shelf: &AgentShelf,
         multi_machine: bool,
+        docked: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let section = shelf.section;
@@ -20227,9 +20254,10 @@ impl AppView {
                 move || format!("agents.shelf.{name}")
             })
             .flex()
-            .flex_col()
-            .flex_auto()
-            .min_h(px(0.0));
+            .flex_col();
+        if docked {
+            el = el.flex_auto().min_h(px(0.0));
+        }
 
         // Header — the fixed toggle/count row (never inside the row
         // scroll container, issue #418).
@@ -20291,7 +20319,9 @@ impl AppView {
 
         // Row list — its own scroll container inside the dock; the
         // "Show N more" disclosure row rides at the bottom of the
-        // list like the TS `<li>` inside the shelf's `<ul>`.
+        // list like the TS `<li>` inside the shelf's `<ul>`. Inline
+        // (<md) shelves drop both constraints and share the body's
+        // scroll region.
         let mut list = div()
             .id(SharedString::from(format!("agents.shelf.list.{}", section.as_str())))
             .debug_selector({
@@ -20299,10 +20329,10 @@ impl AppView {
                 move || format!("agents.shelf.list.{name}")
             })
             .flex()
-            .flex_col()
-            .flex_auto()
-            .min_h(px(0.0))
-            .overflow_y_scroll();
+            .flex_col();
+        if docked {
+            list = list.flex_auto().min_h(px(0.0)).overflow_y_scroll();
+        }
         for &row in &visible {
             list = list.child(self.render_agent_row(p, row, multi_machine, cx));
         }
