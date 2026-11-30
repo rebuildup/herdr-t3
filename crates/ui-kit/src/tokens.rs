@@ -64,6 +64,53 @@ pub struct Palette {
     /// `rgba(0x00000055/66)` scrim in both themes — wrong hue in light
     /// mode and inconsistent alpha across overlay kinds (issue #534).
     pub overlay_scrim: Hsla,
+    /// `--placeholder` — input placeholder text (zinc-500 both schemes).
+    pub placeholder: Hsla,
+    /// `--secondary-label` — de-emphasized metadata labels; aliases
+    /// muted-foreground globally, `#8f8f8f` inside the sidebar scope.
+    pub secondary_label: Hsla,
+    /// `--icon-muted` — decorative icon tint (zinc-500 both schemes).
+    pub icon_muted: Hsla,
+    /// `--message-surface` / `-foreground` / `-action*` — inline message
+    /// (notice/banner) surface family.
+    pub message_surface: Hsla,
+    pub message_foreground: Hsla,
+    pub message_action: Hsla,
+    pub message_action_foreground: Hsla,
+    pub message_action_hover: Hsla,
+    /// `--error*` family — `destructive` aliases these; both fields are
+    /// kept so callers can pick the name matching their context.
+    pub error: Hsla,
+    pub error_foreground: Hsla,
+    pub error_surface: Hsla,
+    /// `--tool-error-icon` — tool-call error glyph (lighter red in dark).
+    pub tool_error_icon: Hsla,
+    /// `--warning-surface` — tinted warning banner background.
+    pub warning_surface: Hsla,
+    /// `--update*` — update-available accent (= primary; foreground is
+    /// blue-400 in dark).
+    pub update: Hsla,
+    pub update_foreground: Hsla,
+    /// `--guest*` — guest/unknown-identity surface family (fuchsia).
+    pub guest: Hsla,
+    pub guest_foreground: Hsla,
+    pub guest_surface: Hsla,
+    /// `--surface-raised` — subtly raised chrome surface (card at 20%
+    /// alpha in light, opaque `#111111` in dark).
+    pub surface_raised: Hsla,
+    /// `[data-app-sidebar]` scoped roles that diverge from the global
+    /// palette (issue #804 audit, `docs/design/ui-kit-token-audit.md`).
+    pub sidebar_control_surface: Hsla,
+    pub sidebar_stage_fade: Hsla,
+    pub sidebar_secondary_label: Hsla,
+    pub sidebar_icon_color: Hsla,
+    /// `--app-scrollbar-thumb(-hover)` — thin scrollbar paint.
+    pub app_scrollbar_thumb: Hsla,
+    pub app_scrollbar_thumb_hover: Hsla,
+    /// Which scheme this palette resolved — primitives need it for
+    /// rules that only exist under `@variant dark` (e.g. the default
+    /// alert's `dark:bg-input/32`).
+    pub is_dark: bool,
 }
 
 fn hx(v: u32) -> Hsla {
@@ -84,39 +131,41 @@ fn with_alpha(c: Hsla, a: f32) -> Hsla {
 /// Light scheme — `:root` values. Zinc/oklch literals are approximated
 /// with the closest sRGB hex; roles are what the contract pins.
 pub fn light() -> Palette {
+    let primary = hx(0x1b4ed8); // oklch(0.488 0.217 264)
+    let background = hx(0xfcfcfc); // zinc-25 oklch(99.2%)
     Palette {
-        background: hx(0xfafafa),       // zinc-25
+        background,
         foreground: hx(0x18181b),       // zinc-900
         card: hx(0xffffff),
         card_foreground: hx(0x18181b),
         popover: hx(0xffffff),
         popover_foreground: hx(0x18181b),
-        primary: hx(0x4f46e5),          // oklch(0.488 0.217 264) ≈ indigo-600
+        primary,
         primary_foreground: hx(0xffffff),
         secondary: hx(0xfafafa),        // zinc-50
         secondary_foreground: hx(0x27272a), // zinc-800
         muted: hx(0xfafafa),
-        muted_foreground: hx(0x71717a), // zinc-500
+        muted_foreground: hx(0x27272a), // zinc-800
         accent: hx(0xf4f4f5),           // zinc-100
         accent_foreground: hx(0x18181b),
-        destructive: hx(0xef4444),      // red-500
+        destructive: hx(0xef4444),      // red-500 (= --error)
         destructive_foreground: hx(0xb91c1c), // red-700
         border: hx(0xe4e4e7),           // zinc-200
         input: hx(0xd4d4d8),            // zinc-300
-        ring: hx(0x4f46e5),
+        ring: primary,
         sidebar: hx(0xfafafa),
         sidebar_foreground: hx(0x18181b),
-        sidebar_muted_foreground: hx(0x71717a),
-        sidebar_row_hover: hx(0xf4f4f5),
+        sidebar_muted_foreground: hx(0x27272a),
+        sidebar_row_hover: background,  // zinc-25
         sidebar_row_active: hx(0xffffff),
         sidebar_row_selected: hx(0xffffff),
         sidebar_border: hx(0xe4e4e7),
-        code_background: hx(0xf4f4f5),
+        code_background: hx(0xffffff),  // mix(card 90%, background)
         code_foreground: hx(0x18181b),
-        terminal_background: hx(0xfafafa),
+        terminal_background: background,
         terminal_foreground: hx(0x18181b),
         terminal_cursor: hx(0x26384e),
-        terminal_selection_background: gpui::rgba(0x253f63).into(),
+        terminal_selection_background: with_alpha(hx(0x253f63), 0.20),
         // `FALLBACK_ANSI_LIGHT` (src/lib/theme.ts, issue #480).
         terminal_ansi: [
             hx(0x2e3436), hx(0xcc0000), hx(0x4e9a06), hx(0xa08000),
@@ -130,14 +179,42 @@ pub fn light() -> Palette {
         warning_foreground: hx(0xb45309), // amber-700
         info: hx(0x3b82f6),             // blue-500
         info_foreground: hx(0x1d4ed8),  // blue-700
-        overlay_scrim: with_alpha(hx(0xfafafa), 0.60),
+        overlay_scrim: with_alpha(background, 0.60),
+        placeholder: hx(0x71717a),      // zinc-500
+        secondary_label: hx(0x27272a),  // = muted-foreground
+        icon_muted: hx(0x71717a),
+        message_surface: hx(0xebebed),  // mix(zinc-200 55%, zinc-100)
+        message_foreground: hx(0x18181b),
+        message_action: primary,
+        message_action_foreground: hx(0xffffff),
+        message_action_hover: hx(0x325fdc), // mix(primary 90%, background)
+        error: hx(0xef4444),
+        error_foreground: hx(0xb91c1c),
+        error_surface: with_alpha(hx(0xef4444), 0.08),
+        tool_error_icon: hx(0xef4444),
+        warning_surface: with_alpha(hx(0xf59e0b), 0.08),
+        update: primary,
+        update_foreground: primary,
+        guest: hx(0xd946ef),            // fuchsia-500
+        guest_foreground: hx(0xc026d3), // fuchsia-600
+        guest_surface: hx(0xe8d4ed),    // mix(guest 14%, message-surface)
+        surface_raised: with_alpha(hx(0xffffff), 0.20),
+        sidebar_control_surface: hx(0xf4f4f5), // zinc-100
+        sidebar_stage_fade: hx(0xfafafa),      // = sidebar
+        sidebar_secondary_label: hx(0x27272a),
+        sidebar_icon_color: hx(0x474749), // mix(sidebar-muted-fg 85%, sidebar)
+        app_scrollbar_thumb: hx(0xd9d9d9),
+        app_scrollbar_thumb_hover: hx(0xbfbfbf),
+        is_dark: false,
     }
 }
 
 /// Dark scheme — `@variant dark` values; alpha-white composites are
 /// expressed directly as hsla.
 pub fn dark() -> Palette {
-    let card = gpui::hsla(0.0, 0.0, 0.06, 0.97); // neutral-950 97% + white
+    let card = hx(0x111111); // mix(neutral-950 97%, white) — opaque
+    let primary = hx(0x346bf1); // oklch(0.571 0.21 264)
+    let sidebar_fg = hx(0xf1f3f7); // [data-app-sidebar] dark foreground
     Palette {
         background: hx(0x000000),
         foreground: hx(0xf5f5f5),       // neutral-100
@@ -145,7 +222,7 @@ pub fn dark() -> Palette {
         card_foreground: hx(0xf5f5f5),
         popover: card,
         popover_foreground: hx(0xf5f5f5),
-        primary: hx(0x6366f1),          // oklch(0.571 0.21 264) ≈ indigo-500
+        primary,
         primary_foreground: hx(0xffffff),
         secondary: alpha_white(0.03),
         secondary_foreground: hx(0xf5f5f5),
@@ -153,24 +230,24 @@ pub fn dark() -> Palette {
         muted_foreground: hx(0xa3a3a3), // neutral-400
         accent: alpha_white(0.04),
         accent_foreground: hx(0xf5f5f5),
-        destructive: hx(0xf87171),      // red-400-ish composite
-        destructive_foreground: hx(0xf87171),
+        destructive: hx(0xf15757),      // mix(red-500 90%, white) (= --error)
+        destructive_foreground: hx(0xf87171), // red-400
         border: alpha_white(0.08),
         input: alpha_white(0.11),
-        ring: hx(0x6366f1),
-        sidebar: card,
-        sidebar_foreground: hx(0xf5f5f5),
+        ring: primary,
+        sidebar: hx(0x000000),          // [data-app-sidebar] dark: card = #000
+        sidebar_foreground: sidebar_fg,
         sidebar_muted_foreground: hx(0xa3a3a3),
-        sidebar_row_hover: alpha_white(0.04),
-        sidebar_row_active: alpha_white(0.04),
-        sidebar_row_selected: alpha_white(0.03),
+        sidebar_row_hover: with_alpha(sidebar_fg, 0.08),
+        sidebar_row_active: with_alpha(sidebar_fg, 0.11),
+        sidebar_row_selected: with_alpha(sidebar_fg, 0.07),
         sidebar_border: alpha_white(0.08),
         code_background: card,
         code_foreground: hx(0xf5f5f5),
         terminal_background: hx(0x000000),
         terminal_foreground: hx(0xf5f5f5),
         terminal_cursor: hx(0xb4cbff),
-        terminal_selection_background: gpui::rgba(0xb4cbff).into(),
+        terminal_selection_background: with_alpha(hx(0xb4cbff), 0.25),
         // `FALLBACK_ANSI` (src/lib/theme.ts) — the xterm.js default hues.
         terminal_ansi: [
             hx(0x2e3436), hx(0xcc0000), hx(0x4e9a06), hx(0xc4a000),
@@ -185,6 +262,32 @@ pub fn dark() -> Palette {
         info: hx(0x3b82f6),
         info_foreground: hx(0x60a5fa),  // blue-400
         overlay_scrim: with_alpha(hx(0x000000), 0.64),
+        placeholder: hx(0x71717a),      // zinc-500 (not overridden in dark)
+        secondary_label: hx(0xa3a3a3),  // = muted-foreground
+        icon_muted: hx(0x71717a),
+        message_surface: hx(0x1e1e1e),  // mix(neutral-950 92%, white)
+        message_foreground: hx(0xf5f5f5),
+        message_action: primary,
+        message_action_foreground: hx(0xffffff),
+        message_action_hover: hx(0x2f60d9), // mix(primary 90%, background)
+        error: hx(0xf15757),
+        error_foreground: hx(0xf87171),
+        error_surface: with_alpha(hx(0xf15757), 0.16),
+        tool_error_icon: hx(0xfca5a5),
+        warning_surface: with_alpha(hx(0xf59e0b), 0.16),
+        update: primary,
+        update_foreground: hx(0x60a5fa), // blue-400
+        guest: hx(0xd946ef),
+        guest_foreground: hx(0xf0abfc), // fuchsia-300
+        guest_surface: hx(0x38243b),    // mix(guest 14%, message-surface)
+        surface_raised: hx(0x111111),
+        sidebar_control_surface: hx(0x0a0a0a), // sidebar-scoped --muted
+        sidebar_stage_fade: hx(0x000000),      // = sidebar card
+        sidebar_secondary_label: hx(0x8f8f8f), // explicit in dark sidebar scope
+        sidebar_icon_color: hx(0x8b8b8b), // mix(#a3a3a3 85%, #000)
+        app_scrollbar_thumb: alpha_white(0.36),
+        app_scrollbar_thumb_hover: alpha_white(0.45),
+        is_dark: true,
     }
 }
 
@@ -207,5 +310,41 @@ mod tests {
         assert_eq!(dark.overlay_scrim.h, dark.background.h);
         assert_eq!(dark.overlay_scrim.s, dark.background.s);
         assert_eq!(dark.overlay_scrim.l, dark.background.l);
+    }
+
+    /// `rgb(37 63 99 / 20%)` light / `rgb(180 203 255 / 25%)` dark —
+    /// the selection wash is translucent, not an opaque fill.
+    #[test]
+    fn terminal_selection_is_translucent() {
+        assert!((light().terminal_selection_background.a - 0.20).abs() < f32::EPSILON);
+        assert!((dark().terminal_selection_background.a - 0.25).abs() < f32::EPSILON);
+    }
+
+    /// `[data-app-sidebar]` dark rows are foreground-mix alphas, and the
+    /// scoped secondary label is the explicit `#8f8f8f`, not the global
+    /// muted-foreground (issue #804 audit).
+    #[test]
+    fn dark_sidebar_scope_matches_data_app_sidebar() {
+        let p = dark();
+        assert_eq!(p.sidebar, hx(0x000000));
+        assert_eq!(p.sidebar_foreground, hx(0xf1f3f7));
+        assert!((p.sidebar_row_hover.a - 0.08).abs() < f32::EPSILON);
+        assert!((p.sidebar_row_active.a - 0.11).abs() < f32::EPSILON);
+        assert!((p.sidebar_row_selected.a - 0.07).abs() < f32::EPSILON);
+        assert_eq!(p.sidebar_secondary_label, hx(0x8f8f8f));
+        assert_eq!(p.sidebar_control_surface, hx(0x0a0a0a));
+    }
+
+    /// `color-mix(... N%, transparent)` surfaces keep the hue and carry
+    /// the CSS alpha (8% light / 16% dark).
+    #[test]
+    fn tinted_surfaces_carry_scheme_alpha() {
+        let light = light();
+        assert!((light.error_surface.a - 0.08).abs() < f32::EPSILON);
+        assert!((light.warning_surface.a - 0.08).abs() < f32::EPSILON);
+        let dark = dark();
+        assert!((dark.error_surface.a - 0.16).abs() < f32::EPSILON);
+        assert!((dark.warning_surface.a - 0.16).abs() < f32::EPSILON);
+        assert_eq!(dark.error_surface.h, dark.error.h);
     }
 }
