@@ -36,6 +36,11 @@ pub struct FrameCache {
     pub overlay: Vec<PaintOp>,
     /// grid cell height in scene px — recognises row-band clears
     pub cell_h: f64,
+    /// grid cell width in scene px — band clears span `cols * cell_w`,
+    /// which is *not* `cols * cell_h` (cells are ~2:1 h:w); comparing
+    /// against cell_h rejected every band and left the cache empty
+    /// (issue #853 — the canvas painted nothing).
+    pub cell_w: f64,
     /// grid width in cells
     pub cols: u32,
 }
@@ -45,9 +50,10 @@ impl FrameCache {
         Self::default()
     }
 
-    /// Update the grid cell height used to recognise row-band clears.
-    pub fn set_cell_metrics(&mut self, cell_h: f64, cols: u32) {
+    /// Update the grid cell metrics used to recognise row-band clears.
+    pub fn set_cell_metrics(&mut self, cell_h: f64, cell_w: f64, cols: u32) {
         self.cell_h = cell_h;
+        self.cell_w = cell_w;
         self.cols = cols;
     }
 
@@ -68,7 +74,7 @@ impl FrameCache {
             if let PaintOp::Clear { rect } = op {
                 let is_band = rect.x.abs() < BAND_EPS
                     && (rect.h - self.cell_h).abs() < BAND_EPS
-                    && rect.w >= self.cols as f64 * self.cell_h - BAND_EPS;
+                    && rect.w >= self.cols as f64 * self.cell_w - BAND_EPS;
                 if is_band {
                     if let Some(r) = row.replace((rect.y / self.cell_h).round() as u16) {
                         self.rows.insert(r, std::mem::take(&mut buf));
@@ -556,5 +562,47 @@ mod tests {
         assert!(decode_background_file(&fake, 1 << 20).is_none());
         assert!(decode_background_file(&path, 1).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #853 regression: band clears span `cols * cell_w` — with
+    /// `cell_w != cell_h` (real terminal metrics are ~2:1 h:w) the old
+    /// `cols * cell_h` comparison rejected every band, leaving
+    /// `FrameCache::rows` permanently empty and the canvas blank.
+    #[test]
+    fn frame_cache_partitions_rows_when_cell_w_differs_from_cell_h() {
+        let (cols, cell_w, cell_h) = (80u32, 9.0f64, 18.0f64);
+        let mut cache = FrameCache::new();
+        cache.set_cell_metrics(cell_h, cell_w, cols);
+        let band = |y: f64| PaintOp::Clear {
+            rect: Rect {
+                x: 0.0,
+                y,
+                w: cols as f64 * cell_w,
+                h: cell_h,
+            },
+        };
+        let glyph = PaintOp::FillText {
+            x: 0.0,
+            y: 0.0,
+            text: "42".into(),
+            font: "Menlo".into(),
+            color: "#fff".into(),
+            alpha: 1.0,
+        };
+        let frame = SceneFrame {
+            text: vec![
+                band(0.0),
+                glyph.clone(),
+                band(cell_h),
+                glyph.clone(),
+                band(2.0 * cell_h),
+            ],
+            overlay: vec![],
+        };
+        cache.apply(&frame);
+        assert_eq!(cache.rows.len(), 3);
+        assert_eq!(cache.rows[&0].len(), 2);
+        assert_eq!(cache.rows[&1].len(), 2);
+        assert_eq!(cache.rows[&2].len(), 1);
     }
 }
