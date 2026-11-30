@@ -220,6 +220,9 @@ pub enum PaletteCommand {
     /// `AutomationsSurface` — the `panel-automations` surface rendered
     /// as a dialog (issue #716).
     OpenAutomations,
+    /// `ControlsSurface` — the `panel-controls` surface rendered as a
+    /// modal dialog.
+    OpenControls,
     /// `SecretsSurface` — the `panel-secrets` surface rendered as a
     /// dialog (issue #716).
     OpenSecrets,
@@ -760,6 +763,14 @@ pub fn build_palette_actions(model: &ShellModel) -> Vec<PaletteAction> {
             PaletteGroup::Actions,
             "automations scheduled tasks runs reconcile plugin",
             PaletteCommand::OpenAutomations,
+        ));
+        // `panel-controls` — same machine scope as conversations.
+        list.push(action(
+            "panel-controls",
+            "Controls",
+            PaletteGroup::Actions,
+            "controls agent command interrupt wait start slash plugin",
+            PaletteCommand::OpenControls,
         ));
         // `panel-secrets` — same machine scope as conversations.
         list.push(action(

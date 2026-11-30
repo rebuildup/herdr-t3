@@ -1274,6 +1274,25 @@ pub fn interrupt_submit_opts(
     }
 }
 
+/// One navigable text field of the open operation dialog, in render
+/// order — the TS conditional inputs: the command form's three text
+/// inputs, interrupt's keys, wait's timeout, and the start form's
+/// conditional launch/resume inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlsField {
+    CommandCommand,
+    CommandArgs,
+    CommandTimeout,
+    InterruptKeys,
+    WaitTimeout,
+    StartCustomKind,
+    StartName,
+    StartModel,
+    StartReasoning,
+    StartResumeValue,
+    StartTimeoutMs,
+}
+
 /// `ControlsDialog` — the modal view state mirroring the TS
 /// surface's `useState` slots: capability probe, agent selection,
 /// the open operation dialog, the shared outcome card and the
@@ -1404,6 +1423,101 @@ impl ControlsDialog {
             Some(ControlsDialogKind::Wait) => Some(&mut self.wait_form.run),
             Some(ControlsDialogKind::Start) => Some(&mut self.start_form.run),
             None => None,
+        }
+    }
+
+    /// The visible text fields of the open operation dialog in
+    /// render order — mirrors the TS conditional inputs. `cap` is
+    /// the probe-cache capability document (`None` while probing →
+    /// the start form's provider-conditional fields stay hidden,
+    /// like the TS `cap` gate on `StartDialog`).
+    pub fn field_specs(&self, cap: Option<&ControlsCapability>) -> Vec<ControlsField> {
+        let mut fields = Vec::new();
+        match self.dialog {
+            Some(ControlsDialogKind::Command) => {
+                fields.push(ControlsField::CommandCommand);
+                fields.push(ControlsField::CommandArgs);
+                // The timeout input only renders inside the `wait`
+                // block (the TS `{wait ? …}` conditional).
+                if self.command_form.wait {
+                    fields.push(ControlsField::CommandTimeout);
+                }
+            }
+            Some(ControlsDialogKind::Interrupt) => {
+                fields.push(ControlsField::InterruptKeys);
+            }
+            Some(ControlsDialogKind::Wait) => {
+                fields.push(ControlsField::WaitTimeout);
+            }
+            Some(ControlsDialogKind::Start) => {
+                let Some(cap) = cap else {
+                    return fields;
+                };
+                let provider = controls_provider(
+                    Some(Some(cap)),
+                    Some(self.start_form.agent_kind().as_str()).filter(|k| !k.is_empty()),
+                );
+                let launch = provider.and_then(|p| p.launch.as_ref());
+                // The custom-kind input renders when the provider
+                // table is empty (free-text path) or `kind` is the
+                // "__custom__" sentinel — the TS `providerIds`
+                // conditional plus the second Field.
+                if cap.providers.is_empty() || self.start_form.kind == "__custom__" {
+                    fields.push(ControlsField::StartCustomKind);
+                }
+                fields.push(ControlsField::StartName);
+                if let Some(launch) = launch {
+                    if launch.model {
+                        fields.push(ControlsField::StartModel);
+                    }
+                    if launch.reasoning {
+                        fields.push(ControlsField::StartReasoning);
+                    }
+                }
+                // The resume section hides only when a provider is
+                // known AND its launch table marks resume unsupported.
+                let resume_hidden = launch.is_some_and(|l| !l.resume_supported);
+                if !resume_hidden {
+                    fields.push(ControlsField::StartResumeValue);
+                }
+                fields.push(ControlsField::StartTimeoutMs);
+            }
+            None => {}
+        }
+        fields
+    }
+
+    /// `field_specs` field → its current text.
+    pub fn field_text(&self, field: ControlsField) -> &str {
+        match field {
+            ControlsField::CommandCommand => &self.command_form.command,
+            ControlsField::CommandArgs => &self.command_form.args_text,
+            ControlsField::CommandTimeout => &self.command_form.timeout,
+            ControlsField::InterruptKeys => &self.interrupt_form.keys_text,
+            ControlsField::WaitTimeout => &self.wait_form.timeout,
+            ControlsField::StartCustomKind => &self.start_form.custom_kind,
+            ControlsField::StartName => &self.start_form.name,
+            ControlsField::StartModel => &self.start_form.model,
+            ControlsField::StartReasoning => &self.start_form.reasoning,
+            ControlsField::StartResumeValue => &self.start_form.resume_value,
+            ControlsField::StartTimeoutMs => &self.start_form.timeout_ms,
+        }
+    }
+
+    /// `field_specs` field → mutable slot for edits.
+    pub fn field_slot(&mut self, field: ControlsField) -> &mut String {
+        match field {
+            ControlsField::CommandCommand => &mut self.command_form.command,
+            ControlsField::CommandArgs => &mut self.command_form.args_text,
+            ControlsField::CommandTimeout => &mut self.command_form.timeout,
+            ControlsField::InterruptKeys => &mut self.interrupt_form.keys_text,
+            ControlsField::WaitTimeout => &mut self.wait_form.timeout,
+            ControlsField::StartCustomKind => &mut self.start_form.custom_kind,
+            ControlsField::StartName => &mut self.start_form.name,
+            ControlsField::StartModel => &mut self.start_form.model,
+            ControlsField::StartReasoning => &mut self.start_form.reasoning,
+            ControlsField::StartResumeValue => &mut self.start_form.resume_value,
+            ControlsField::StartTimeoutMs => &mut self.start_form.timeout_ms,
         }
     }
 }
