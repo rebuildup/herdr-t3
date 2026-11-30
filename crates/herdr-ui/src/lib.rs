@@ -42,6 +42,7 @@ pub mod dialogs;
 pub mod drag;
 pub mod forensics;
 pub mod git;
+pub mod ghostty_theme;
 pub mod handoffs;
 pub mod inbox;
 pub mod machines;
