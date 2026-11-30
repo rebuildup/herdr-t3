@@ -67,6 +67,7 @@ use crate::context_menu::{self, ContextMenuAction, ContextMenuItem};
 use crate::conversations::{self, ConversationsDialog, ConversationsStore};
 use crate::artifacts::{self, ArtifactsDialog, ArtifactsStore};
 use crate::handoffs::{self, HandoffDialog, HandoffStore};
+use crate::mcp::{self, McpDialog, McpStore};
 use crate::textgen::{self, TextgenDialog, TextgenStore};
 use crate::usage::{self, UsageDialog, UsageStore};
 use crate::dialogs::{
@@ -355,6 +356,9 @@ pub struct AppView {
     artifacts: ArtifactsStore,
     /// truth lives in the view's `TextgenStore` (issue #716).
     textgen: TextgenStore,
+    /// The `rebuildup.mcp` diagnostics surface (issue #716) — machine
+    /// status/capability truth lives in the view's `McpStore`.
+    mcp: McpStore,
     /// In-pane find bar (issue #750 — the `PaneTerminal.tsx` search
     /// overlay): one bar at a time, bound to the terminal whose
     /// surface held focus when the chord landed. Non-modal — the
@@ -685,6 +689,11 @@ enum DialogRequest {
     /// `generate` mutation — argv + stdin + computed timeout; the
     /// response applies unconditionally like the TS promise.
     TextgenGenerate { machine: String },
+    /// Mcp refresh step 1: `plugin_list` discovery.
+    McpList { machine: String },
+    /// Mcp refresh step 2: the `capability` meta-command —
+    /// `capabilityOk` readies the machine and ends the refresh.
+    McpCapability { machine: String },
 }
 
 /// Recovery action offered by a canvas session-state notice (issue
@@ -803,6 +812,7 @@ impl AppView {
             handoffs: HandoffStore::new(),
             artifacts: ArtifactsStore::new(),
             textgen: TextgenStore::new(),
+            mcp: McpStore::new(),
             find: None,
             find_focus: cx.focus_handle(),
             first_frame_marked: false,
@@ -4056,6 +4066,15 @@ impl AppView {
                     .unwrap_or_else(|| self.model.selected_machine.clone());
                 self.open_textgen_dialog(&machine, window);
             }
+            PaletteCommand::OpenMcp => {
+                let machine = self
+                    .model
+                    .content
+                    .as_ref()
+                    .map(|c| c.machine.clone())
+                    .unwrap_or_else(|| self.model.selected_machine.clone());
+                self.open_mcp_dialog(&machine, window);
+            }
             PaletteCommand::OpenPlugins => self.open_plugins(cx),
             PaletteCommand::TogglePluginsPanel => self.toggle_plugins(cx),
         }
@@ -4996,6 +5015,10 @@ impl AppView {
             let machine = d.machine.clone();
             self.textgen.end_refresh(&machine);
         }
+        if let Some(DialogState::Mcp(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.mcp.end_refresh(&machine);
+        }
         self.dialog_pending.clear();
     }
 
@@ -5100,6 +5123,8 @@ impl AppView {
                     self.textgen_refresh(cx);
                 }
             }
+            // Read-only diagnostics: Enter re-runs the mcp refresh.
+            DialogState::Mcp(_) => self.mcp_refresh(cx),
             // Read-only/browse dialogs: Enter closes like Esc.
             DialogState::PaneDetails(_) | DialogState::PaneCopy(_) => {
                 self.cancel_dialog(window, cx);
@@ -7522,6 +7547,12 @@ impl AppView {
             }
             DialogRequest::TextgenGenerate { machine } => {
                 self.handle_textgen_generate(machine, result, error_text);
+            }
+            DialogRequest::McpList { machine } => {
+                self.handle_mcp_list(machine, result, error_text);
+            }
+            DialogRequest::McpCapability { machine } => {
+                self.handle_mcp_capability(machine, result, error_text);
             }
         }
     }
@@ -10626,6 +10657,205 @@ impl AppView {
         }
     }
 
+    /* ------------------- mcp surface wiring (#716) --------------------- */
+
+    fn mcp_now_ms(&self) -> u64 {
+        self.conversations_now_ms()
+    }
+
+    /// `refreshMcp` step 1 — `plugin_list` discovery through a
+    /// dialog-correlated client frame; the store's inflight dedup
+    /// makes repeat calls cheap.
+    fn issue_mcp_refresh(&mut self, machine: &str) {
+        let now = self.mcp_now_ms();
+        if !self.mcp.begin_refresh(machine, now) {
+            return;
+        }
+        self.dialog_client_frame(
+            machine,
+            "plugin_list",
+            Value::Null,
+            DialogRequest::McpList {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// `plugin_call capability` — refresh step 2 (`capabilityOk`
+    /// gates `ready`; the capability document IS the diagnostics
+    /// read — session resolution + reachability, access levels, tool
+    /// table, sibling-plugin availability).
+    fn issue_mcp_capability(&mut self, machine: &str) {
+        self.dialog_plugin_call(
+            machine,
+            mcp::MCP_PLUGIN_ID,
+            "capability",
+            Vec::new(),
+            None,
+            DialogRequest::McpCapability {
+                machine: machine.to_string(),
+            },
+        );
+    }
+
+    /// Open the mcp diagnostics surface — the `McpSurface` modal.
+    /// The open kicks the `plugin_list → capability` refresh the TS
+    /// mount effect runs.
+    pub fn open_mcp_dialog(&mut self, machine: &str, window: &mut Window) {
+        self.open_dialog(DialogState::Mcp(McpDialog::new(machine)), window);
+        self.issue_mcp_refresh(machine);
+    }
+
+    /// Per-render sync — the dialog-open window throttle (same rule
+    /// as `sync_textgen`).
+    fn sync_mcp(&mut self) {
+        let machines = match &self.data {
+            DataSource::Live(b) => &b.machines,
+            DataSource::Fixture(f) => &f.machines,
+        };
+        if !machines.is_empty() {
+            let keep: HashSet<String> =
+                machines.iter().filter_map(|m| m.id.clone()).collect();
+            self.mcp.prune(&keep);
+        }
+        let machine = match &self.dialog {
+            Some(DialogState::Mcp(d)) => d.machine.clone(),
+            _ => return,
+        };
+        let now = self.mcp_now_ms();
+        if self.mcp.refresh_due(&machine, now) {
+            self.issue_mcp_refresh(&machine);
+        }
+    }
+
+    /// Header refresh action — an explicit re-run of the refresh
+    /// flow (the store dedups an in-flight one).
+    pub fn mcp_refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(DialogState::Mcp(d)) = &self.dialog {
+            let machine = d.machine.clone();
+            self.issue_mcp_refresh(&machine);
+        }
+        cx.notify();
+    }
+
+    /* ----------------- mcp rpc_result handlers (#716) ------------------ */
+
+    /// Classified failure tail shared by the refresh steps —
+    /// `apply_refresh_failed` + inflight release.
+    fn mcp_refresh_failed(&mut self, machine: &str, code: &str, detail: &str) {
+        let classified = mcp::classify_mcp_error(code, detail);
+        self.mcp.apply_refresh_failed(machine, &classified);
+        self.mcp.end_refresh(machine);
+    }
+
+    /// Refresh step 1 result — `plugin_list` discovery: missing →
+    /// `not_installed`, disabled → `disabled`, skew → `incompatible`,
+    /// otherwise the capability probe fires.
+    fn handle_mcp_list(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Mcp(_))) {
+            self.mcp.end_refresh(&machine);
+            return;
+        }
+        if !result.ok {
+            let (code, detail, _fields) = Self::conversations_error_parts(&result);
+            let _ = error_text;
+            self.mcp_refresh_failed(&machine, &code, &detail);
+            return;
+        }
+        let entries = plugins::parse_plugin_list(result.result.as_ref());
+        let Some(entries) = entries else {
+            self.mcp.apply_refresh_failed(
+                &machine,
+                &mcp::ClassifiedMcpError {
+                    reason: mcp::McpUnavailableReason::Error,
+                    detail: "plugin_list returned an unrecognized document".to_string(),
+                },
+            );
+            self.mcp.end_refresh(&machine);
+            return;
+        };
+        let entry = entries
+            .iter()
+            .find(|e| e.plugin_id == mcp::MCP_PLUGIN_ID)
+            .cloned();
+        let Some(entry) = entry else {
+            self.mcp.apply_unavailable(
+                &machine,
+                mcp::McpUnavailableReason::NotInstalled,
+                None,
+            );
+            self.mcp.end_refresh(&machine);
+            return;
+        };
+        if !entry.enabled {
+            self.mcp.apply_unavailable(
+                &machine,
+                mcp::McpUnavailableReason::Disabled,
+                Some(entry.plugin_id.clone()),
+            );
+            self.mcp.end_refresh(&machine);
+            return;
+        }
+        let skew = herdr_bridge::plugins::plugin_herdr_skew(
+            entry.min_herdr_version.as_deref(),
+            self.machine_version(&machine).as_deref(),
+        );
+        if let Some(detail) = skew {
+            self.mcp.apply_unavailable(
+                &machine,
+                mcp::McpUnavailableReason::Incompatible,
+                Some(detail),
+            );
+            self.mcp.end_refresh(&machine);
+            return;
+        }
+        self.issue_mcp_capability(&machine);
+    }
+
+    /// Refresh step 2 result — `capability`: `capabilityOk` gates
+    /// `ready` (contract miss → `incompatible` with the contract
+    /// string verbatim); the tolerant parser's `Option` feeds
+    /// `apply_ready` (`parsed ?? previous.capability` parity).
+    fn handle_mcp_capability(
+        &mut self,
+        machine: String,
+        result: crate::bridge_host::RpcResultFrame,
+        error_text: String,
+    ) {
+        if !matches!(self.dialog, Some(DialogState::Mcp(_))) {
+            self.mcp.end_refresh(&machine);
+            return;
+        }
+        if result.ok {
+            let doc = result.result.clone().unwrap_or(Value::Null);
+            if let Some((contract, version)) = mcp::capability_ok(&doc) {
+                let parsed = mcp::mcp_capability_from_doc(&doc);
+                self.mcp.apply_ready(&machine, contract, version, parsed);
+                self.mcp.end_refresh(&machine);
+                return;
+            }
+            let detail = doc
+                .get("contract")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            self.mcp.apply_unavailable(
+                &machine,
+                mcp::McpUnavailableReason::Incompatible,
+                detail,
+            );
+            self.mcp.end_refresh(&machine);
+            return;
+        }
+        let (code, detail, _fields) = Self::conversations_error_parts(&result);
+        let _ = error_text;
+        self.mcp_refresh_failed(&machine, &code, &detail);
+    }
+
     /// `useGitMutation` result for the sync/forge slots — per-slot
     /// feedback plus the `onChanged` refetch set: status+files after
     /// every success, the remote list after fetch/push
@@ -11604,6 +11834,8 @@ impl Render for AppView {
         self.sync_artifacts();
         // Textgen surface refresh + probe sync (#716).
         self.sync_textgen();
+        // Mcp surface refresh sync (#716).
+        self.sync_mcp();
         // Deferred `focusPaneTerminal` — palette `refocusPane` rows and
         // go-to jumps land here once the focused pane's terminal is
         // mounted (issue #657).
@@ -16424,6 +16656,23 @@ impl AppView {
                     "TextGen".to_string(),
                     Some(
                         "Text generation from the rebuildup.textgen plugin — task registry, provider matrix, guards and git context. generate runs on demand behind confirmation; results are shown once and never retained."
+                            .to_string(),
+                    ),
+                    body,
+                    footer,
+                    720.0,
+                )
+            }
+            DialogState::Mcp(d) => {
+                let body = self.mcp_body(d, p, cx);
+                let footer = dialog_footer(p, cx, "dialog.mcp", "Close", |view, window, cx| {
+                    view.cancel_dialog(window, cx)
+                });
+                (
+                    "mcp",
+                    "MCP".to_string(),
+                    Some(
+                        "MCP diagnostics from the rebuildup.mcp plugin — the local stdio MCP server exposing herdr sessions and sibling plugin contracts to outside MCP clients. Read-only: serve is never spawned and MCP tools are never invoked here; access levels are negotiated per client at serve time."
                             .to_string(),
                     ),
                     body,
@@ -21870,7 +22119,7 @@ impl AppView {
                     .min_w(px(0.0))
                     .flex_1()
                     .truncate()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .child(item.id.clone()),
             )
@@ -21932,7 +22181,7 @@ impl AppView {
         if let Some(pane) = src_pane {
             meta = meta.child(
                 div()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .text_color(p.muted_foreground)
                     .child(format!("src {pane}")),
@@ -21941,7 +22190,7 @@ impl AppView {
         if let Some(target) = target {
             meta = meta.child(
                 div()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .text_color(p.muted_foreground)
                     .child(format!("→ {target}")),
@@ -22046,7 +22295,7 @@ impl AppView {
                                     div()
                                         .min_w(px(0.0))
                                         .truncate()
-                                        .font_family("mono")
+                                        .font_family("Menlo")
                                         .text_size(px(11.0))
                                         .child(handoffs::ref_summary(&resolution.refr)),
                                 ),
@@ -22078,7 +22327,7 @@ impl AppView {
                                     .min_w(px(0.0))
                                     .flex_1()
                                     .truncate()
-                                    .font_family("mono")
+                                    .font_family("Menlo")
                                     .text_size(px(11.0))
                                     .child(handoffs::ref_summary(refr)),
                             ),
@@ -22239,7 +22488,7 @@ impl AppView {
             });
             el = el.child(
                 div()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .text_color(p.muted_foreground)
                     .child(line),
@@ -22337,7 +22586,7 @@ impl AppView {
             }
             el = el.child(
                 div()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .text_color(p.muted_foreground)
                     .child(line),
@@ -22480,7 +22729,7 @@ impl AppView {
                     .min_w(px(0.0))
                     .flex_1()
                     .truncate()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .child(record.id.clone()),
             )
@@ -22546,7 +22795,7 @@ impl AppView {
             if let Some(pane) = &transfer.pane_id {
                 meta = meta.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(format!("pane {pane}")),
@@ -22555,7 +22804,7 @@ impl AppView {
             if let Some(ws) = &transfer.workspace_id {
                 meta = meta.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(format!("ws {ws}")),
@@ -22588,7 +22837,7 @@ impl AppView {
             if let Some(cwd) = &transfer.cwd {
                 meta = meta.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(cwd.clone()),
@@ -22606,7 +22855,7 @@ impl AppView {
                 }
                 source = source.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(line),
@@ -22630,7 +22879,7 @@ impl AppView {
             if let Some(pane) = &target.pane_id {
                 meta = meta.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(format!("pane {pane}")),
@@ -22639,7 +22888,7 @@ impl AppView {
             if let Some(ws) = &target.workspace_id {
                 meta = meta.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(format!("ws {ws}")),
@@ -22742,7 +22991,7 @@ impl AppView {
                                     .min_w(px(0.0))
                                     .flex_1()
                                     .truncate()
-                                    .font_family("mono")
+                                    .font_family("Menlo")
                                     .text_size(px(11.0))
                                     .child(child.id.clone()),
                             );
@@ -22845,7 +23094,7 @@ impl AppView {
             {
                 meta = meta.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_size(px(11.0))
                         .text_color(p.muted_foreground)
                         .child(format!("session {value}")),
@@ -23032,7 +23281,7 @@ impl AppView {
                         if let Some(args) = &provider.resume_args_template {
                             meta = meta.child(
                                 div()
-                                    .font_family("mono")
+                                    .font_family("Menlo")
                                     .text_size(px(11.0))
                                     .text_color(p.muted_foreground)
                                     .child(format!("resume {}", args.join(" "))),
@@ -23574,7 +23823,7 @@ impl AppView {
             }
             block = block.child(
                 div()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(11.0))
                     .text_color(p.muted_foreground)
                     .child(ids),
@@ -23604,7 +23853,7 @@ impl AppView {
                     });
                     lines = lines.child(
                         div()
-                            .font_family("mono")
+                            .font_family("Menlo")
                             .text_size(px(11.0))
                             .text_color(p.muted_foreground)
                             .child(line),
@@ -23662,7 +23911,7 @@ impl AppView {
                     }
                     lines = lines.child(
                         div()
-                            .font_family("mono")
+                            .font_family("Menlo")
                             .text_size(px(11.0))
                             .text_color(p.muted_foreground)
                             .child(line),
@@ -24319,7 +24568,7 @@ impl AppView {
             .child(
                 div()
                     .flex_shrink_0()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(10.0))
                     .text_color(p.muted_foreground.opacity(0.7))
                     .child(id.clone()),
@@ -24383,7 +24632,7 @@ impl AppView {
                             .min_w(px(0.0))
                             .flex_1()
                             .truncate()
-                            .font_family("mono")
+                            .font_family("Menlo")
                             .text_size(px(10.0))
                             .text_color(p.muted_foreground)
                             .child(path),
@@ -24829,7 +25078,7 @@ impl AppView {
                     .min_w(px(0.0))
                     .flex_1()
                     .truncate()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(10.0))
                     .child(id),
             );
@@ -25003,7 +25252,7 @@ impl AppView {
             }
             section = section.child(
                 div()
-                    .font_family("mono")
+                    .font_family("Menlo")
                     .text_size(px(10.0))
                     .text_color(p.muted_foreground)
                     .child(preview),
@@ -25040,7 +25289,7 @@ impl AppView {
                         )
                         .child(
                             div()
-                                .font_family("mono")
+                                .font_family("Menlo")
                                 .text_color(p.muted_foreground)
                                 .child(record.artifact_id.clone()),
                         ),
@@ -25279,7 +25528,7 @@ impl AppView {
                                 .min_w(px(0.0))
                                 .flex_1()
                                 .truncate()
-                                .font_family("mono")
+                                .font_family("Menlo")
                                 .child(eid),
                         );
                     let mut detail = entry
@@ -25441,7 +25690,7 @@ impl AppView {
                 card = card.child(head);
                 card = card.child(
                     div()
-                        .font_family("mono")
+                        .font_family("Menlo")
                         .text_color(p.muted_foreground)
                         .child(format!(
                             "artifact {}",
@@ -25451,7 +25700,7 @@ impl AppView {
                 if let Some(message) = &r.message {
                     card = card.child(
                         div()
-                            .font_family("mono")
+                            .font_family("Menlo")
                             .text_color(p.muted_foreground)
                             .child(message.clone()),
                     );
@@ -25477,7 +25726,7 @@ impl AppView {
                             ))
                             .child(
                                 div()
-                                    .font_family("mono")
+                                    .font_family("Menlo")
                                     .text_color(p.muted_foreground)
                                     .child(r.artifact_id.clone().unwrap_or_else(|| "?".to_string())),
                             ),
@@ -27432,6 +27681,702 @@ impl AppView {
                                 .as_ref()
                                 .map(|t| format!(" · reported {}", Self::textgen_format_time(Some(t))))
                                 .unwrap_or_default(),
+                        )),
+                );
+                body = body.child(sections);
+            } else {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("capability document unavailable on this host"),
+                );
+            }
+        }
+        body.into_any_element()
+    }
+
+    /* ---------------------- mcp surface renderers (#716) --------------- */
+
+    /// `StatusBadge` analogue for the mcp surface — the TS
+    /// `accessStatus`/`toolStatus` words map onto badge variants:
+    /// `ok`→success, `warning`→warning, `error`→error,
+    /// `info`→info, `neutral`→secondary.
+    fn mcp_badge(
+        &self,
+        id: String,
+        label: String,
+        status: &str,
+        p: &Palette,
+    ) -> gpui::AnyElement {
+        let variant = match status {
+            "ok" => BadgeVariant::Success,
+            "warning" => BadgeVariant::Warning,
+            "error" => BadgeVariant::Error,
+            "info" => BadgeVariant::Info,
+            _ => BadgeVariant::Secondary,
+        };
+        Badge::new(SharedString::from(id), label)
+            .variant(variant)
+            .size(BadgeSize::Sm)
+            .render(p)
+            .into_any_element()
+    }
+
+    /// `accessStatus` — read-only ok / supervised warning / full
+    /// error / anything else neutral.
+    fn mcp_access_status(access: Option<&str>) -> &'static str {
+        match access {
+            Some("read-only") => "ok",
+            Some("supervised") => "warning",
+            Some("full") => "error",
+            _ => "neutral",
+        }
+    }
+
+    /// `toolStatus` — implemented|stable ok / not_implemented
+    /// warning / missing neutral / anything else info.
+    fn mcp_tool_status(status: Option<&str>) -> &'static str {
+        match status {
+            Some("implemented") | Some("stable") => "ok",
+            Some("not_implemented") => "warning",
+            None => "neutral",
+            _ => "info",
+        }
+    }
+
+    /// Section heading — the `text-2xs uppercase tracking-wide`
+    /// muted label every mcp section shares.
+    fn mcp_heading(&self, text: &str, p: &Palette) -> gpui::AnyElement {
+        div()
+            .text_size(px(10.0))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(p.muted_foreground)
+            .child(text.to_uppercase())
+            .into_any_element()
+    }
+
+    /// `SessionSection` — resolution echo + socket + live
+    /// reachability probe + negotiated access level.
+    fn mcp_session_section(&self, cap: &mcp::McpCapability, p: &Palette) -> gpui::AnyElement {
+        let resolution = cap.session_resolution.as_ref();
+        let session = cap.session.as_ref();
+        let negotiated = cap.negotiated_access_level.clone().unwrap_or_else(|| "read-only".into());
+
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(12.0))
+            .gap_y(px(4.0))
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground);
+        if let Some(resolved_via) = resolution.and_then(|r| r.resolved_via.as_deref()) {
+            meta = meta.child(
+                div()
+                    .flex_shrink_0()
+                    .child("resolved via ")
+                    .child(
+                        div()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground)
+                            .child(resolved_via.to_string()),
+                    ),
+            );
+        }
+        if let Some(session_name) = resolution.and_then(|r| r.session_name.as_deref()) {
+            meta = meta.child(
+                div()
+                    .flex_shrink_0()
+                    .child(format!("session {session_name}")),
+            );
+        }
+        if let Some(socket) = cap.socket.as_deref() {
+            meta = meta.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .font_family("Menlo")
+                    .child(socket.to_string()),
+            );
+        }
+        if let Some(session) = session {
+            let label = if session.reachable {
+                "reachable"
+            } else {
+                "unreachable"
+            };
+            meta = meta.child(self.mcp_badge(
+                format!("dialog.mcp.session.{}", if session.reachable { "reachable" } else { "unreachable" }),
+                label.to_string(),
+                if session.reachable { "ok" } else { "error" },
+                p,
+            ));
+        }
+        if let Some(live) = session.and_then(|s| s.session_name.as_deref()) {
+            meta = meta.child(
+                div()
+                    .flex_shrink_0()
+                    .child(format!("live session {live}")),
+            );
+        }
+
+        let card_id = "dialog.mcp.session.card".to_string();
+        let mut card = div()
+            .id(SharedString::from(card_id.clone()))
+            .debug_selector(move || card_id.clone())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(meta);
+        if let Some(error) = session.and_then(|s| s.error.as_deref()) {
+            card = card.child(
+                div()
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(error.to_string()),
+            );
+        }
+        if let Some(rule) = resolution.and_then(|r| r.rule.as_deref()) {
+            card = card.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(rule.to_string()),
+            );
+        }
+        let negotiated_status = Self::mcp_access_status(cap.negotiated_access_level.as_deref());
+        card = card.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground.opacity(0.7))
+                .child("negotiated for this probe: ")
+                .child(self.mcp_badge(
+                    "dialog.mcp.negotiated".to_string(),
+                    negotiated,
+                    negotiated_status,
+                    p,
+                ))
+                .child(" — each MCP client negotiates its own level via ")
+                .child(
+                    div()
+                        .font_family("Menlo")
+                        .child("--access-level".to_string()),
+                )
+                .child(" at serve time"),
+        );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.mcp_heading("Session target", p))
+            .child(card)
+            .into_any_element()
+    }
+
+    /// `AccessSection` — level matrix + semantics + the contract's
+    /// own t3 permission-mode mapping. Hidden when the document
+    /// carries no `access_levels`.
+    fn mcp_access_section(
+        &self,
+        cap: &mcp::McpCapability,
+        p: &Palette,
+    ) -> Option<gpui::AnyElement> {
+        let access = cap.access_levels.as_ref()?;
+        let mut levels = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground);
+        for level in &access.levels {
+            let label = if Some(level) == access.default_level.as_ref() {
+                format!("{level} (default)")
+            } else {
+                level.clone()
+            };
+            levels = levels.child(label);
+        }
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(levels);
+        if let Some(semantics) = access.semantics.as_deref() {
+            card = card.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child(semantics.to_string()),
+            );
+        }
+        if !access.t3_mapping.is_empty() {
+            let mut mapping = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(12.0))
+                .gap_y(px(2.0))
+                .text_size(px(10.0))
+                .text_color(p.muted_foreground)
+                .child("t3 mapping: ");
+            for (level, mode) in &access.t3_mapping {
+                mapping = mapping.child(format!("{level} → {mode}"));
+            }
+            card = card.child(mapping);
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.mcp_heading("Access levels", p))
+                .child(card)
+                .into_any_element(),
+        )
+    }
+
+    /// `ToolRow` — name + access badge + read-only badge (skipped
+    /// when access already reads "read-only" — issue #480) + status
+    /// badge + backs-onto line.
+    fn mcp_tool_row(&self, tool: &mcp::McpTool, p: &Palette) -> gpui::AnyElement {
+        let access_label = tool.access.clone().unwrap_or_else(|| "?".into());
+        let mut head = div()
+            .flex()
+            .min_w(px(0.0))
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .child(tool.name.clone()),
+            )
+            .child(self.mcp_badge(
+                format!("dialog.mcp.tool.{}.access", tool.name),
+                access_label,
+                Self::mcp_access_status(tool.access.as_deref()),
+                p,
+            ));
+        if tool.read_only && tool.access.as_deref() != Some("read-only") {
+            head = head.child(self.mcp_badge(
+                format!("dialog.mcp.tool.{}.readonly", tool.name),
+                "read-only".to_string(),
+                "neutral",
+                p,
+            ));
+        }
+        head = head.child(self.mcp_badge(
+            format!("dialog.mcp.tool.{}.status", tool.name),
+            tool.status.clone().unwrap_or_else(|| "unknown".into()),
+            Self::mcp_tool_status(tool.status.as_deref()),
+            p,
+        ));
+        let card_id = format!("dialog.mcp.tool.{}", tool.name);
+        let mut card = div()
+            .id(SharedString::from(card_id.clone()))
+            .debug_selector(move || card_id.clone())
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0))
+            .child(head);
+        if let Some(backs) = tool.backs_onto.as_deref() {
+            card = card.child(
+                div()
+                    .truncate()
+                    .font_family("Menlo")
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(format!("→ {backs}")),
+            );
+        }
+        card.into_any_element()
+    }
+
+    /// `ToolsSection` — the per-tool table; the surface never invokes
+    /// the tools (they live inside `mcp serve`).
+    fn mcp_tools_section(&self, cap: &mcp::McpCapability, p: &Palette) -> gpui::AnyElement {
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.mcp_heading("Tool table", p))
+            .child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground.opacity(0.7))
+                    .child(format!(
+                        "({} tools — served inside `mcp serve`, never invoked here)",
+                        cap.tools.len()
+                    )),
+            );
+        if cap.tools.is_empty() {
+            section = section.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("no tools advertised"),
+            );
+        } else {
+            let mut list = div().flex().flex_col().gap(px(4.0));
+            for tool in &cap.tools {
+                list = list.child(self.mcp_tool_row(tool, p));
+            }
+            section = section.child(list);
+        }
+        section.into_any_element()
+    }
+
+    /// `PluginsSection` — sibling-plugin availability verdicts.
+    fn mcp_plugins_section(&self, cap: &mcp::McpCapability, p: &Palette) -> gpui::AnyElement {
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(self.mcp_heading("Sibling plugin availability", p));
+        if cap.plugins.is_empty() {
+            section = section.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground)
+                    .child("the plugin reports no sibling contracts"),
+            );
+        } else {
+            let mut list = div().flex().flex_col().gap(px(4.0));
+            for entry in &cap.plugins {
+                let mut head = div()
+                    .flex()
+                    .min_w(px(0.0))
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .truncate()
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .child(entry.plugin.clone()),
+                    )
+                    .child(self.mcp_badge(
+                        format!("dialog.mcp.plugin.{}", entry.plugin),
+                        if entry.available {
+                            "available".to_string()
+                        } else {
+                            "unavailable".to_string()
+                        },
+                        if entry.available { "ok" } else { "warning" },
+                        p,
+                    ));
+                if let Some(via) = entry.resolved_via.as_deref() {
+                    head = head.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(10.0))
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(format!("via {via}")),
+                    );
+                }
+                let mut meta = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(12.0))
+                    .gap_y(px(2.0))
+                    .text_size(px(10.0))
+                    .text_color(p.muted_foreground);
+                if let Some(contract) = entry.contract.as_deref() {
+                    meta = meta.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .font_family("Menlo")
+                            .child(contract.to_string()),
+                    );
+                }
+                if let Some(error) = entry.error.as_deref() {
+                    meta = meta.child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_color(p.muted_foreground.opacity(0.7))
+                            .child(error.to_string()),
+                    );
+                }
+                let row_id = format!("dialog.mcp.plugin.{}", entry.plugin);
+                list = list.child(
+                    div()
+                        .id(SharedString::from(row_id.clone()))
+                        .debug_selector(move || row_id.clone())
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(p.border.opacity(0.6))
+                        .px(px(8.0))
+                        .py(px(6.0))
+                        .child(head)
+                        .child(meta),
+                );
+            }
+            section = section.child(list);
+        }
+        section.into_any_element()
+    }
+
+    /// `DiagnosticsSection` — surfaces map, remote exclusion, state
+    /// note, upstream gaps, error codes. Hidden when every field is
+    /// empty (the TS early-return).
+    fn mcp_diagnostics_section(
+        &self,
+        cap: &mcp::McpCapability,
+        p: &Palette,
+    ) -> Option<gpui::AnyElement> {
+        if cap.upstream_gaps.is_empty()
+            && cap.error_codes.is_empty()
+            && cap.surfaces.is_empty()
+            && cap.remote.is_none()
+            && cap.state_note.is_none()
+        {
+            return None;
+        }
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(p.border.opacity(0.6))
+            .px(px(8.0))
+            .py(px(6.0))
+            .text_size(px(10.0))
+            .text_color(p.muted_foreground);
+        if !cap.surfaces.is_empty() {
+            let mut surfaces = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(12.0))
+                .gap_y(px(4.0));
+            surfaces = surfaces.child(
+                div()
+                    .flex_shrink_0()
+                    .child("surfaces: ".to_string()),
+            );
+            for (name, status) in &cap.surfaces {
+                surfaces = surfaces.child(self.mcp_badge(
+                    format!("dialog.mcp.surface.{name}"),
+                    format!("{name}: {status}"),
+                    Self::mcp_tool_status(Some(status)),
+                    p,
+                ));
+            }
+            card = card.child(surfaces);
+        }
+        if let Some(remote) = cap.remote.as_ref() {
+            let mut line = format!("remote: {}", remote.status.as_deref().unwrap_or("excluded"));
+            if let Some(tracking) = remote.tracking.as_deref() {
+                line.push_str(&format!(" (tracking {tracking})"));
+            }
+            if let Some(note) = remote.note.as_deref() {
+                line.push_str(&format!(" — {note}"));
+            }
+            card = card.child(
+                div()
+                    .min_w(px(0.0))
+                    .child(line),
+            );
+        }
+        if let Some(note) = cap.state_note.as_deref() {
+            card = card.child(div().min_w(px(0.0)).child(note.to_string()));
+        }
+        if !cap.upstream_gaps.is_empty() {
+            let mut gaps = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(div().flex_shrink_0().child("upstream gaps: ".to_string()));
+            for gap in &cap.upstream_gaps {
+                gaps = gaps.child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .text_color(p.muted_foreground.opacity(0.8))
+                        .child(gap.clone()),
+                );
+            }
+            card = card.child(gaps);
+        }
+        if !cap.error_codes.is_empty() {
+            card = card.child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .child(format!("error codes: {}", cap.error_codes.join(", "))),
+            );
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(self.mcp_heading("Diagnostics", p))
+                .child(card)
+                .into_any_element(),
+        )
+    }
+
+    /// `McpSurface` body — intro + refresh, status line, then the
+    /// capability sections when `ready || capability != null`.
+    fn mcp_body(
+        &self,
+        d: &mcp::McpDialog,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let machine_state = self.mcp.state(&d.machine);
+        let status = machine_state.and_then(|s| s.status.as_ref());
+        let capability = machine_state.and_then(|s| s.capability.as_ref());
+        let capability_error = machine_state.and_then(|s| s.capability_error.as_deref());
+        let ready = matches!(
+            status,
+            Some(mcp::McpMachineStatus::Ready { .. })
+        );
+
+        let mut body = div()
+            .id("dialog.mcp.scroll")
+            .debug_selector(|| "dialog.mcp.scroll".to_string())
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_h(px(560.0))
+            .overflow_y_scroll();
+
+        // Intro row — description + refresh.
+        body = body.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .text_size(px(11.0))
+                        .text_color(p.muted_foreground)
+                        .child(
+                            "MCP diagnostics from the rebuildup.mcp plugin — the local stdio MCP server that exposes herdr sessions and sibling plugin contracts to outside MCP clients. Read-only: serve is never spawned and MCP tools are never invoked here; access levels are negotiated per client at serve time.",
+                        ),
+                )
+                .child(
+                    Button::new("dialog.mcp.refresh", "Refresh")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .selector("dialog.mcp.refresh".to_string())
+                        .on_click(cx.listener(|view, _ev, _win, cx| {
+                            view.mcp_refresh(cx);
+                        }))
+                        .render(p, false, false),
+                ),
+        );
+
+        // Machine status.
+        match status {
+            Some(mcp::McpMachineStatus::Loading) | None => {
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child("loading mcp…"),
+                );
+            }
+            Some(mcp::McpMachineStatus::Unavailable { reason, detail }) => {
+                let mut line = mcp::unavailable_label(*reason).to_string();
+                if let Some(detail) = detail {
+                    if !detail.is_empty() {
+                        line.push_str(&format!(" — {detail}"));
+                    }
+                }
+                if capability.is_some() {
+                    line.push_str(" (showing last known capability)");
+                }
+                body = body.child(
+                    div()
+                        .py(px(16.0))
+                        .text_size(px(12.0))
+                        .text_color(p.muted_foreground)
+                        .child(line),
+                );
+            }
+            Some(mcp::McpMachineStatus::Ready { .. }) => {}
+        }
+        if let Some(error) = capability_error {
+            body = body.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(p.destructive)
+                    .child(format!("capability failed: {error}")),
+            );
+        }
+
+        if ready || capability.is_some() {
+            if let Some(cap) = capability {
+                let mut sections = div().flex().flex_col().gap(px(16.0));
+                sections = sections.child(self.mcp_session_section(cap, p));
+                if let Some(access) = self.mcp_access_section(cap, p) {
+                    sections = sections.child(access);
+                }
+                sections = sections.child(self.mcp_tools_section(cap, p));
+                sections = sections.child(self.mcp_plugins_section(cap, p));
+                if let Some(diagnostics) = self.mcp_diagnostics_section(cap, p) {
+                    sections = sections.child(diagnostics);
+                }
+                let footer_id = "dialog.mcp.footer".to_string();
+                sections = sections.child(
+                    div()
+                        .id(SharedString::from(footer_id.clone()))
+                        .debug_selector(move || footer_id.clone())
+                        .text_size(px(10.0))
+                        .text_color(p.muted_foreground.opacity(0.7))
+                        .child(format!(
+                            "contract {}{} · plugin {} v{}",
+                            cap.contract,
+                            cap.contract_status
+                                .as_ref()
+                                .map(|s| format!(" ({s})"))
+                                .unwrap_or_default(),
+                            cap.plugin.clone().unwrap_or_else(|| "rebuildup.mcp".to_string()),
+                            if cap.version.is_empty() { "?" } else { &cap.version },
                         )),
                 );
                 body = body.child(sections);

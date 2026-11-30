@@ -2752,3 +2752,282 @@ fn textgen_generate_error_shows_classified_text() {
         .debug_bounds(sel("dialog.textgen.generate.error"))
         .is_some());
 }
+
+/* ------------------------- mcp surface (#716) ------------------------ */
+
+/// Id of the most recent `plugin_call` frame for the mcp plugin —
+/// `command` selects the read.
+fn mcp_request_id(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.mcp")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"))
+    })
+}
+
+/// Id of the most recent `plugin_list` client frame.
+fn mcp_list_frame_id(view: &gpui::Entity<AppView>, vcx: &gpui::VisualTestContext) -> String {
+    view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .rev()
+            .find(|f| f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_list"))
+            .and_then(|f| f.get("id").and_then(serde_json::Value::as_str).map(str::to_string))
+            .expect("no plugin_list frame issued")
+    })
+}
+
+/// `args` of the most recent mcp `plugin_call` — the surface issues
+/// no-arg reads only.
+fn mcp_request_args(
+    view: &gpui::Entity<AppView>,
+    vcx: &gpui::VisualTestContext,
+    command: &str,
+) -> Vec<String> {
+    view.read_with(&vcx.cx, |v, _| {
+        let f = v
+            .plugin_requests()
+            .into_iter()
+            .rev()
+            .find(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.mcp")
+                    && f.get("command").and_then(serde_json::Value::as_str) == Some(command)
+            })
+            .unwrap_or_else(|| panic!("no plugin_call frame for command {command}"));
+        f.get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+fn open_mcp(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    vcx.update(|window, app| {
+        view.update(app, |v, _cx| v.open_mcp_dialog("local", window));
+    });
+    redraw(vcx);
+}
+
+fn mcp_plugin_list_result() -> serde_json::Value {
+    json!({
+        "plugins": [{
+            "plugin_id": "rebuildup.mcp",
+            "name": "MCP",
+            "version": "0.9.0",
+            "enabled": true,
+            "plugin_root": "/plugins/mcp"
+        }]
+    })
+}
+
+/// One document satisfies both the refresh `capabilityOk` check
+/// (contract prefix + `capability` command) and the tolerant
+/// `mcp_capability_from_doc` parse — mirrors the TS test fixture.
+fn mcp_capability_result() -> serde_json::Value {
+    json!({
+        "contract": "herdr-plugins.mcp/v1",
+        "contract_status": "stable",
+        "surfaces": {"read": "stable", "mutation": "stable", "events": "stable"},
+        "plugin": "rebuildup.mcp",
+        "version": "0.7.0",
+        "commands": ["capability", "serve", "help"],
+        "socket": "/run/herdr/herdr.sock",
+        "session_resolution": {
+            "resolved_via": "env-socket",
+            "session_name_flag": null,
+            "rule": "--socket > --session/HERDR_SESSION > HERDR_SOCKET_PATH > default; pane env ignored"
+        },
+        "session": {"reachable": true, "session_name": "default"},
+        "access_levels": {
+            "levels": ["read-only", "supervised", "full"],
+            "default": "read-only",
+            "semantics": "read-only: read tools only; supervised: + mutations with identity echo",
+            "t3_mapping": {
+                "read-only": "read-only",
+                "supervised": "approval-required..auto band",
+                "full": "full-access"
+            }
+        },
+        "negotiated_access_level": "read-only",
+        "tools": [
+            {
+                "name": "herdr_capability",
+                "access": "read-only",
+                "read_only": true,
+                "status": "implemented",
+                "backs_onto": "contract version, access level, resolved session, tool list"
+            },
+            {
+                "name": "agent_prompt",
+                "access": "supervised",
+                "read_only": false,
+                "status": "implemented",
+                "backs_onto": "rebuildup.controls send"
+            },
+            {
+                "name": "events_wait",
+                "access": "read-only",
+                "read_only": true,
+                "status": "not_implemented",
+                "backs_onto": "events.subscribe"
+            }
+        ],
+        "plugins": [
+            {
+                "plugin": "rebuildup.conversations",
+                "contract": "herdr-plugins.conversations/v1",
+                "available": true,
+                "resolved_via": "sibling"
+            },
+            {
+                "plugin": "rebuildup.controls",
+                "contract": "herdr-plugins.controls/v1",
+                "available": false,
+                "error": "rebuildup.controls plugin not found; install it or set HERDR_MCP_ROOT_CONTROLS"
+            }
+        ],
+        "error_codes": ["capability_denied", "not_found", "stale_generation"],
+        "upstream_gaps": ["remote HTTP/OAuth (herdrdev/herdr#6199)"],
+        "remote": {
+            "status": "excluded_v1",
+            "tracking": "herdrdev/herdr#6199",
+            "note": "no inbound HTTP/OAuth in herdr; local stdio only"
+        },
+        "state": "no durable state in v1 (per-client stdio process; ADR-0025 §5)"
+    })
+}
+
+/// Drive the open dialog through plugin_list → capability and return
+/// once the diagnostics sections are on screen — the capability
+/// document IS the eager read (no surface probe, no third doc).
+fn mcp_ready(view: &gpui::Entity<AppView>, vcx: &mut gpui::VisualTestContext) {
+    open_mcp(view, vcx);
+
+    let list_id = mcp_list_frame_id(view, vcx);
+    inject_dialog(view, vcx, &list_id, mcp_plugin_list_result());
+    redraw(vcx);
+
+    let cap_id = mcp_request_id(view, vcx, "capability");
+    inject_dialog(view, vcx, &cap_id, mcp_capability_result());
+    redraw(vcx);
+
+    assert!(
+        vcx.debug_bounds(sel("dialog.mcp.tool.agent_prompt")).is_some(),
+        "tool row missing after ready"
+    );
+}
+
+#[test]
+fn mcp_palette_row_opens_dialog() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+
+    vcx.simulate_keystrokes(palette_chord());
+    redraw(vcx);
+    vcx.simulate_input("mcp");
+    redraw(vcx);
+    vcx.simulate_keystrokes("enter");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("mcp"));
+    });
+    assert!(vcx.debug_bounds(sel("dialog.mcp.panel")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.mcp.scroll")).is_some());
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn mcp_refresh_chain_readies_surface() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    mcp_ready(&view, vcx);
+
+    // `capability` — no args like the TS read.
+    let args = mcp_request_args(&view, vcx, "capability");
+    assert!(args.is_empty());
+
+    // Sections: session card, tool table, sibling availability and
+    // the contract footer all render.
+    assert!(vcx.debug_bounds(sel("dialog.mcp.session.card")).is_some());
+    assert!(vcx.debug_bounds(sel("dialog.mcp.tool.herdr_capability")).is_some());
+    assert!(vcx
+        .debug_bounds(sel("dialog.mcp.plugin.rebuildup.conversations"))
+        .is_some());
+    assert!(vcx.debug_bounds(sel("dialog.mcp.footer")).is_some());
+}
+
+#[test]
+fn mcp_unavailable_plugin_shows_note_without_reads() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_mcp(&view, vcx);
+
+    let list_id = mcp_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, json!({"plugins": []}));
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| {
+        assert_eq!(v.dialog_kind(), Some("mcp"));
+    });
+    // The refresh chain stops at plugin_list — no capability read.
+    let calls = view.read_with(&vcx.cx, |v, _| {
+        v.plugin_requests()
+            .iter()
+            .filter(|f| {
+                f.get("type").and_then(serde_json::Value::as_str) == Some("plugin_call")
+                    && f.get("plugin").and_then(serde_json::Value::as_str)
+                        == Some("rebuildup.mcp")
+            })
+            .count()
+    });
+    assert_eq!(calls, 0);
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
+
+#[test]
+fn mcp_capability_error_keeps_unavailable_with_detail() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = mount(&mut cx);
+    redraw(vcx);
+    open_mcp(&view, vcx);
+
+    let list_id = mcp_list_frame_id(&view, vcx);
+    inject_dialog(&view, vcx, &list_id, mcp_plugin_list_result());
+    redraw(vcx);
+
+    let cap_id = mcp_request_id(&view, vcx, "capability");
+    inject_dialog_err(&view, vcx, &cap_id, "plugin_not_installed", "plugin missing");
+    redraw(vcx);
+
+    // The refresh ends unavailable — no capability sections render.
+    assert!(vcx.debug_bounds(sel("dialog.mcp.tool.agent_prompt")).is_none());
+    // The store keeps the machine for the next open; the dialog
+    // still closes cleanly.
+    vcx.simulate_keystrokes("escape");
+    redraw(vcx);
+    view.read_with(&vcx.cx, |v, _| assert_eq!(v.dialog_kind(), None));
+}
