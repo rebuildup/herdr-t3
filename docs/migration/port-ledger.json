@@ -976,7 +976,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.goto-picker.empty-state",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "Static story mount cannot seed bridge snapshots/branch index, so buildGotoRows (already ported in state-projections) yields zero rows — the CPUI port renders only the empty chrome (combobox + \"No matches.\" + footer kbd hints). Populated workspace/tab/pane rows, groupRows headers, row icons and the blocked:/b status query path need store fixtures (#940).",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/goto_dialog.rs",
+     "crates/state-projections/src/lib.rs"
+    ],
+    "source_sha": "4be3e6b200a0214f9ff64ef488a9b6aa366a7980",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "4be3e6b200a0214f9ff64ef488a9b6aa366a7980",
+     "cpui_sha": "4be3e6b200a0214f9ff64ef488a9b6aa366a7980",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "ui.icons",
