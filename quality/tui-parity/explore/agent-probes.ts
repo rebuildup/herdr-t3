@@ -78,7 +78,7 @@ async function main() {
     obs.push(o);
     console.log(`[probe] ${o.probe} ${o.seen}`);
   };
-  const { run, runJson } = herdrRunner(session);
+  const { runJson } = herdrRunner(session);
   const serverAgents = (): AgentRow[] => {
     try {
       const r = runJson<{ result?: { agents?: { name?: string; agent_status?: string; pane_id?: string }[] } }>([
@@ -259,23 +259,28 @@ async function main() {
         "-C", repoDir, "-c", "user.email=p@x", "-c", "user.name=p",
         "commit", "-m", "init",
       ]);
-      const ws = runJson<{
-        result?: { workspace?: { workspace_id?: string }; root_pane?: { pane_id?: string } };
-      }>(["workspace", "create", "--label", `probe-git-${side}-${Date.now().toString(36).slice(-4)}`]);
-      const gitWsId = ws.result?.workspace?.workspace_id ?? "";
-      const gitPane = ws.result?.root_pane?.pane_id ?? "";
-      if (gitPane) run(["pane", "run", gitPane, `cd ${repoDir}`]);
-      // The worktree branch index resolves asynchronously — poll.
-      let gitRow: { title?: string; branch?: string } | undefined;
+      // The canonical repo-backed workspace is a herdr worktree — a
+      // plain `workspace create` + `cd` never enters `worktree.list`,
+      // so no branch can resolve (verified: title stayed bare).
+      const wt = runJson<Record<string, unknown>>([
+        "worktree", "create",
+        "--cwd", repoDir,
+        "--branch", "p12wt",
+        "--label", `probe-git-${side}-${Date.now().toString(36).slice(-4)}`,
+      ]);
+      const wtText = JSON.stringify(wt);
+      const gitWsId =
+        (wt.result as { workspace?: { workspace_id?: string } } | undefined)?.workspace
+          ?.workspace_id ?? "";
+      // The worktree branch index resolves asynchronously — poll for
+      // the row whose title carries the branch name.
+      let gitRow: { title?: string } | undefined;
       const gitDeadline = Date.now() + 20_000;
       while (Date.now() < gitDeadline) {
         const rowsRaw = clientWorkspaces ? await clientWorkspaces() : null;
-        const rows = (Array.isArray(rowsRaw) ? rowsRaw : []) as {
-          workspace_id?: string;
-          title?: string;
-        }[];
-        gitRow = rows.find((w) => w.workspace_id === gitWsId);
-        if (gitRow?.title?.includes("p12probe")) break;
+        const rows = (Array.isArray(rowsRaw) ? rowsRaw : []) as { title?: string }[];
+        gitRow = rows.find((w) => w.title?.includes("p12wt") || w.title?.includes("p12probe"));
+        if (gitRow) break;
         await sleep(1_500);
       }
       const chromeNow = await clientText();
@@ -283,14 +288,12 @@ async function main() {
         probe: "P12",
         area: "情報可視性",
         side,
-        seen: `gitWs=${gitWsId || "none"} title=${gitRow?.title ?? "not-found"} branchInTitle=${Boolean(gitRow?.title?.includes("p12probe"))} branchInChrome=${chromeNow.includes("p12probe")}`,
-        detail: { gitWsId, gitPane, repoDir, row: gitRow },
+        seen: `worktree=${wtText.slice(0, 120)} title=${gitRow?.title ?? "not-found"} branchInTitle=${Boolean(gitRow?.title && /p12wt|p12probe/.test(gitRow.title))} branchInChrome=${/p12wt|p12probe/.test(chromeNow)}`,
+        detail: { gitWsId, repoDir, row: gitRow, worktreeResult: wt },
         notExecuted:
-          !clientWorkspaces && !chromeNow.includes("p12probe")
+          !clientWorkspaces && !/p12wt|p12probe/.test(chromeNow)
             ? "TUI leg has no structured workspace observe and the new workspace is not on screen"
-            : gitWsId
-              ? undefined
-              : "workspace create returned no ids",
+            : undefined,
       });
     } catch (e) {
       push({
