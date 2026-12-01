@@ -3189,6 +3189,52 @@
    }
   },
   {
+   "id": "ui.icons",
+   "title": "Icon system: lucide assets, UiIcon resolution, surface glyph parity",
+   "area": "ui",
+   "owner": "app",
+   "boundary": "B6",
+   "contracts": [
+    "ui-shell@1",
+    "design-system@1"
+   ],
+   "os": [
+    "macos",
+    "windows-11"
+   ],
+   "operations": [
+    "lucide-react import parity ledger",
+    "UiIcon variant to bundled SVG resolution",
+    "text-glyph substitution guard",
+    "icon sizing/color/state parity per surface"
+   ],
+   "errors": [
+    "unmapped lucide-react import",
+    "missing or non-currentColor bundled SVG",
+    "text glyph standing in for a Lucide icon"
+   ],
+   "side_effects": [
+    "none"
+   ],
+   "scenarios": [
+    "docs/design/verification.md"
+   ],
+   "evidence": [
+    "docs/migration/icon-ledger.json",
+    "scripts/check-icon-ledger.ts",
+    "crates/herdr-ui/src/icons.rs",
+    "crates/herdr-ui/assets/icons"
+   ],
+   "stage": "rust-implemented",
+   "status": {
+    "implemented": true,
+    "known_issues": [],
+    "os_gaps": [],
+    "upstream_deps": [],
+    "excluded": false
+   }
+  },
+  {
    "id": "os.window-chrome",
    "title": "Window chrome: macOS hiddenInset, Windows titleBarOverlay, fullscreen",
    "area": "os",

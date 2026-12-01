@@ -197,6 +197,29 @@ pub enum PanelSurface {
     Mcp,
 }
 
+impl PanelSurface {
+    /// `SURFACE_ICONS` in `RightPanel.tsx` — the tab/menu glyph for
+    /// each docked surface kind.
+    pub fn icon(&self) -> UiIcon {
+        match self {
+            PanelSurface::Git { .. } => UiIcon::FolderGit2,
+            PanelSurface::Projects => UiIcon::FolderKanban,
+            PanelSurface::Scripts => UiIcon::SquarePlay,
+            PanelSurface::Checkpoints { .. } => UiIcon::History,
+            PanelSurface::Worktrees => UiIcon::GitBranch,
+            PanelSurface::Automations => UiIcon::CalendarClock,
+            PanelSurface::Conversations => UiIcon::MessagesSquare,
+            PanelSurface::Usage => UiIcon::Gauge,
+            PanelSurface::Artifacts => UiIcon::Package,
+            PanelSurface::Handoffs => UiIcon::ArrowLeftRight,
+            PanelSurface::Controls => UiIcon::Bot,
+            PanelSurface::Textgen => UiIcon::Sparkles,
+            PanelSurface::Secrets => UiIcon::KeyRound,
+            PanelSurface::Mcp => UiIcon::Plug,
+        }
+    }
+}
+
 /// One rendered menu row. `separator` rows carry no action/label —
 /// they exist so builders can express `ContextMenuSeparator`.
 #[derive(Debug, Clone, PartialEq)]
