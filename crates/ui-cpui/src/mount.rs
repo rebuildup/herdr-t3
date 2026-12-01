@@ -71,6 +71,10 @@ pub struct MountCx {
     /// (issue #952). Keyed by `component_index`, seeded from the
     /// `value` prop on first mount.
     pub inputs: HashMap<usize, Rc<RefCell<String>>>,
+    /// Toast ids in their exit transition — persists across frames
+    /// like React state; the static mount has no transition clock so
+    /// "ending" toasts keep rendering (issue #956).
+    pub ending_toasts: std::collections::HashSet<String>,
 }
 
 impl MountCx {
@@ -96,6 +100,7 @@ impl MountCx {
             inflate: false,
             inflated: false,
             inputs: HashMap::new(),
+            ending_toasts: std::collections::HashSet::new(),
         }
     }
 }

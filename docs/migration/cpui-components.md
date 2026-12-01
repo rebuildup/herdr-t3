@@ -44,7 +44,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/scroll-area.tsx` | `ui.scroll-area` | `crates/ui-cpui/src/components/scroll_area.rs` | `ScrollArea` clipped viewport + `ScrollBar`; scroll/hover chrome is interaction-gated (`opacity-0` at rest) so the static render is the content column — recorded diff |
 | `src/components/ui/middle-truncate.tsx` | `ui.middle-truncate` | `crates/ui-cpui/src/components/middle_truncate.rs` | `splitForMiddleTruncate` ported to Rust (code-point safe, word-snap, segment tail); overflow ellipsis/clip needs DOM Range measurement — unported, recorded diff |
 | `src/components/ui/sidebar.tsx` + `sidebarState.ts` | `ui.sidebar` | `crates/ui-cpui/src/components/sidebar.rs` | static-layout subset: `SidebarProvider`/`Sidebar`/`Header`/`Footer`/`Content`/`Group`/`Menu`/`MenuItem`/`MenuButton`/`MenuSub`/`MenuSubItem`/`MenuSubButton`/`Inset`/`Input`; open state via `MountCx.sidebar_open`; sidebar color tokens added to `tokens.rs` (not `tokens_json` — Web `TOKEN_VARS` doesn't collect them); `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/`surface-grain`/localStorage unported — recorded diffs |
-| `src/components/ui/toast.tsx` + `toast.logic.ts` | — | — | **not ported**: `Toasts`/`Toast.Root` viewport is module-internal (only `toastManager`/`ToastProvider` export) and queue/dismiss/hover-pause semantics need runner-level state fixtures the static manifest cannot express — deferred to a follow-up ticket |
+| `src/components/ui/toast.tsx` + `toast.logic.ts` | `ui.toast` | `crates/ui-cpui/src/components/toast.rs` | `toast.logic.ts` ported verbatim (layout, action visibility, collapsed-content rule); fixture-seeded cards via `overlay(Place::At)`; `role=dialog`/`heading`/`button` parity; corner dismiss orb with click→`MountCx.ending_toasts`; collapsed deck approximates `translateY+scale` (origin-top/bottom) by per-metric scaling — no CPUI transform; see diffs |
 | `src/components/WorkspaceBreadcrumb.tsx` | `components.breadcrumb` | `crates/ui-cpui/src/components/breadcrumb.rs` | `nav`/`ol`/`li`/separator roles; `ol` label = concatenated textContent; `current` color via `MountCx.breadcrumb_current`; `MiddleTruncate` prop value read via `content_of`; `text-box:trim` + `py-1.5` approximated by fixed 2.5px pad |
 | `src/components/agentIdentityIcon.tsx` | `components.agent-identity-icon` | `crates/ui-cpui/src/components/agent_status.rs` | status ring grammar (working arc / blocked ring+"!" / done check / idle / dashed "?"); brand families resolve via `shared/agent-icons.json` but every mark renders as a Sparkle approximation (no SVG renderer); `SvgAssetIcon` counted as img+svg like Web; svg-family marks carry `role=img` |
 | `src/components/AgentStatusBadge.tsx` | `components.agent-status-badge` | `crates/ui-cpui/src/components/agent_status.rs` | `text-2xs` inline-flex status label led by the sm identity icon |
@@ -98,11 +98,10 @@ tree into the same observed-state shape the Web runner produces,
   `ui.middle-truncate`, `ui.sidebar`) and the #931
   overlay/form primitives (`ui.input`, `ui.dialog`, `ui.popover`,
   `ui.tooltip`, `ui.sheet`, `ui.menu`, `ui.context-menu`, `ui.select`,
-  `ui.autocomplete`, `ui.command`) have CPUI ports. `toast.tsx`
-  remains unported (module-internal viewport + queue semantics need
-  runner state fixtures — follow-up ticket). Every other
-  manifest added later must land a CPUI component (or an explicit
-  `unsupported` record) before it can run on this leg.
+  `ui.autocomplete`, `ui.command`) and the #956 Toast port
+  (`ui.toast`) have CPUI ports. Every other manifest added later must
+  land a CPUI component (or an explicit `unsupported` record) before
+  it can run on this leg.
 - **Non-semantic elements** (#935): `Badge`/`Kbd`/`Skeleton` are plain
   `span`/`kbd`/`div` on the Web leg — no ARIA role — so Structure and
   Geometry axes are `UNVERIFIED` for them by design (only
@@ -171,6 +170,20 @@ tree into the same observed-state shape the Web runner produces,
 - **Sidebar subset**: only the static layout primitives are ported;
   `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/localStorage/
   `surface-grain` are unported — recorded diffs.
+- **Toast stack**: the collapsed deck's `translateY(±(index*peek +
+  shrink*frontHeight)) scale(1-index*0.1)` with `origin-top`/
+  `origin-bottom` is reproduced by scaling every inner metric (padding,
+  gaps, text size, chip metrics, orb size) about the same edge — CPUI
+  has no transform primitive. Heights are estimated
+  (`estimate_height`) because CPUI cannot measure text during layout,
+  so `--toast-frontmost-height` approximates the Web leg's measured
+  value. Entry/exit transitions, swipe-to-dismiss, hover/focus/visibility
+  auto-dismiss pause, `AgentIdentityIcon` attention glyphs and the
+  `ToastManager` queue/timers are runtime scope — the fixture seeds
+  `toasts` directly and `MountCx.ending_toasts` stands in for
+  `transitionStatus="ending"` after a dismiss-orb click. The
+  `ui.toast__default` Geometry FAIL is the #936 font-advance root
+  cause (action chip 36px vs 40.6px; spec padding/border preserved).
 - **Agent brand artwork** (#937): `agentIcons.tsx` T3/official-SVG
   families resolve correctly through `shared/agent-icons.json`, but
   CPUI has no SVG renderer — every brand mark is a Sparkle
