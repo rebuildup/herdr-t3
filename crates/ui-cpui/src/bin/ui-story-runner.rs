@@ -364,7 +364,7 @@ fn run_case(
         "assets": {
             "icon": app.cx.assets_icon,
             "svg": app.cx.assets_svg,
-            "img": 0,
+            "img": app.cx.assets_img,
         },
         "perf": { "frame_ms": frame_ms, "method": "ctx.frame-median-of-7" },
         "captures": { "initial": format!("{tag}.png") },

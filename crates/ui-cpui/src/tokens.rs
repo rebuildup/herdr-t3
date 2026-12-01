@@ -65,6 +65,8 @@ pub struct Tokens {
     pub skeleton: Color,
     /// `--placeholder`: dark = muted-foreground, light = zinc-500.
     pub placeholder: Color,
+    /// `--icon-muted`: dark = muted-foreground, light = zinc-500.
+    pub icon_muted: Color,
     /// `--sidebar` surface.
     pub sidebar: Color,
     /// `--sidebar-foreground` (= `--foreground`).
@@ -135,6 +137,7 @@ pub fn tokens(dark: bool) -> Tokens {
             input: white11,
             skeleton: hex(0xa1a1a1).alpha(0.15), // muted-foreground/15
             placeholder: hex(0xa1a1a1),          // --placeholder = muted-foreground
+            icon_muted: hex(0xa1a1a1),           // --icon-muted = muted-foreground
             sidebar: card,                       // --sidebar: var(--card)
             sidebar_foreground: fg,
             sidebar_muted_foreground: hex(0xa1a1a1),
@@ -172,6 +175,7 @@ pub fn tokens(dark: bool) -> Tokens {
             input: hex(0xd4d4d8),                // zinc-300
             skeleton: hex(0x27272a).alpha(0.15), // muted-foreground/15
             placeholder: hex(0x71717a),          // --placeholder = zinc-500
+            icon_muted: hex(0x71717a),           // --icon-muted = zinc-500
             sidebar: hex(0xfafafa),              // --sidebar: zinc-50
             sidebar_foreground: hex(0x18181b),   // --foreground
             sidebar_muted_foreground: hex(0x27272a),

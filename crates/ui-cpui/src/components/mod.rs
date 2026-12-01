@@ -62,6 +62,67 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("status"),
             has_icon: false,
         },
+        // issue #937 — remaining surfaceLayout variants.
+        ("src/components/surfaceLayout.tsx", "SurfacePanelHeader") => ComponentDef {
+            render: surface::render_panel_header,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceSection") => ComponentDef {
+            render: surface::render_section,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceDetailsSection") => ComponentDef {
+            render: surface::render_details_section,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceGroupHeader") => ComponentDef {
+            render: surface::render_group_header,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceGroup") => ComponentDef {
+            render: surface::render_group,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceRow") => ComponentDef {
+            render: surface::render_row,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceLoadingRow") => ComponentDef {
+            render: surface::render_loading_row,
+            a11y_role: Some("status"),
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceNote") => ComponentDef {
+            render: surface::render_note,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceEmpty") => ComponentDef {
+            render: surface::render_surface_empty,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/surfaceLayout.tsx", "MutationFeedback") => ComponentDef {
+            render: surface::render_mutation_feedback,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles") => ComponentDef {
+            render: theme_tiles::render_tiles,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/agentIcons.tsx", "AgentProviderIcon") => ComponentDef {
+            render: agent_status::render_provider_icon,
+            a11y_role: None,
+            has_icon: true,
+        },
         ("src/components/ui/badge.tsx", "Badge") => ComponentDef {
             render: badge::render,
             a11y_role: None,
@@ -615,18 +676,80 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #937 — shared (non-`ui/`) components.
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumb") => ComponentDef {
+            render: breadcrumb::render,
+            a11y_role: Some("navigation"),
+            has_icon: false,
+        },
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumbItem") => ComponentDef {
+            render: breadcrumb::render_item,
+            a11y_role: Some("listitem"),
+            has_icon: false,
+        },
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumbText") => ComponentDef {
+            render: breadcrumb::render_text,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumbSeparator") => {
+            ComponentDef {
+                render: breadcrumb::render_separator,
+                a11y_role: None,
+                has_icon: false,
+            }
+        }
+        ("src/components/agentIdentityIcon.tsx", "AgentIdentityIcon") => ComponentDef {
+            render: agent_status::render_identity,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/AgentStatusBadge.tsx", "AgentStatusBadge") => ComponentDef {
+            render: agent_status::render_badge,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #937 — product dialogs (static prop-driven render).
+        ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
+            render: dialogs::render_rename,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/MachineDialog.tsx", "MachineDialog") => ComponentDef {
+            render: dialogs::render_machine,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog") => ComponentDef {
+            render: dialogs::render_details,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog") => ComponentDef {
+            render: dialogs::render_message,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog") => ComponentDef {
+            render: dialogs::render_copy,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
 }
 
+pub mod agent_status;
 pub mod alert;
 pub mod autocomplete;
 pub mod badge;
+pub mod breadcrumb;
 pub mod button;
 pub mod collapsible;
 pub mod command;
 pub mod dialog;
+pub mod dialogs;
 pub mod empty;
 pub mod input;
 pub mod kbd;
@@ -645,5 +768,6 @@ pub mod skeleton;
 pub mod spinner;
 pub mod surface;
 pub mod switch;
+pub mod theme_tiles;
 pub mod toggle;
 pub mod tooltip;
