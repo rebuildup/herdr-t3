@@ -22,7 +22,7 @@ const ROOT = join(UI_DIR, "..", "..");
 const EVIDENCE_DIR = join(UI_DIR, "evidence");
 // Must match makeAdapter + the ADAPTERS set in scripts/check-ui-scenarios.ts:
 // an unknown adapter would otherwise skip every scenario and exit 0.
-const KNOWN_ADAPTERS = new Set(["electron", "gpui"]);
+const KNOWN_ADAPTERS = new Set(["electron", "gpui", "cpui"]);
 
 function parseArgs(argv: string[]) {
   const opts = { adapter: "electron", cdpPort: 9223, scenario: undefined as string | undefined, injectFault: undefined as string | undefined };
@@ -51,6 +51,12 @@ async function makeAdapter(name: string, opts: ReturnType<typeof parseArgs>): Pr
   if (name === "gpui") {
     const { createGpuiAdapter } = await import("./adapters/gpui.ts");
     return createGpuiAdapter(
+      opts.injectFault !== undefined ? { injectFault: opts.injectFault } : {},
+    );
+  }
+  if (name === "cpui") {
+    const { createCpuiAdapter } = await import("./adapters/cpui.ts");
+    return createCpuiAdapter(
       opts.injectFault !== undefined ? { injectFault: opts.injectFault } : {},
     );
   }

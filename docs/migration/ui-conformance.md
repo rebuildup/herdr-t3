@@ -19,9 +19,11 @@ harness/ui/
   lib/                    runner + adapter interface (types.ts, runner.ts)
   adapters/electron.ts    real-app driver over CDP (Input.dispatch* + uiObserve)
   adapters/gpui.ts        JSON-lines client for the GPUI test host
+  adapters/cpui.ts        JSON-lines client for the CPUI conformance host
   evidence/<adapter>/     recorded run results (herdr-t3/ui-evidence v1)
   run.ts                  scenario runner CLI
 crates/ui-test-host/      durable GPUI test host (real gpui window + input)
+crates/ui-cpui/           CPUI component ports + ui-cpui-host conformance host
 scripts/ui-electron.sh    full-stack launcher: fixture herdr session -> bridge -> vite -> electron -> scenarios
 scripts/check-ui-scenarios.ts   validator (CI)
 ```
@@ -60,7 +62,7 @@ scripts/check-ui-scenarios.ts   validator (CI)
   are reported as `SKIP` and recorded under `evidence/<adapter>/` with
   `skipped: true` + `skip_reason` — never executed and never a silent
   pass (issue #631). Adapter names are validated against the runner's
-  known set (`electron`, `gpui`) so a typo cannot silently drop coverage
+  known set (`electron`, `gpui`, `cpui`) so a typo cannot silently drop coverage
   on every adapter.
 - `action`/`assert` come from the closed vocabularies in
   `scripts/check-ui-scenarios.ts`; `target` must exist in
@@ -97,16 +99,26 @@ never by pixel assertions in this scenario format.
   `TestAppContext` input simulation (`simulate_click`, `ScrollWheelEvent`
   over `debug_bounds`). `harness/ui/adapters/gpui.ts` speaks JSON-lines
   over stdio; `UI_INJECT_FAULT` mirrors the Electron fault names.
+- **CPUI adapter: implemented (issue #915).** `ui-cpui-host`
+  (`crates/ui-cpui/src/bin/ui-cpui-host.rs`, state machine in
+  `src/host.rs`) speaks the identical JSON-lines protocol and mirrors
+  the GPUI host's fixture world, act/observe vocabulary and
+  `UI_INJECT_FAULT` names. It is a headless *semantic* host: scenarios
+  assert `state.*`/`goto.*`/`dialog.*`/`terminal.*` values, never
+  pixels, so state-level parity is the honest CPUI stand-in until the
+  product surfaces are ported — CPUI pixel rendering of this world
+  arrives with the component-port tickets. `harness/ui/adapters/cpui.ts`
+  is a line-for-line port of the GPUI adapter client.
 - **Same scenarios, same verdicts.** `bun harness/ui/run.ts --adapter
-  electron|gpui` replays every scenario on both implementations and
+  electron|gpui|cpui` replays every scenario on all implementations and
   records `herdr-t3/ui-evidence` v1 files under `harness/ui/evidence/`.
 - **Fault-injection proven.** `--inject-fault scroll-not-preserved` and
   `--inject-fault selection-lost` make the session-switch scenario FAIL
-  on both adapters while unrelated scenarios still pass — the harness
+  on all adapters while unrelated scenarios still pass — the harness
   detects real misbehavior rather than rubber-stamping. The readiness
   gate (`scripts/check-migration-readiness.ts`, `ui-conformance`) requires
   committed PASS evidence for every scenario on every adapter it claims
-  (both, unless `adapters` restricts it) plus FAIL
+  (all known adapters, unless `adapters` restricts it) plus FAIL
   evidence for both faults before it reports PASS.
 - **Observation note.** Terminal scroll offsets are read from herdr's
   `pane.scroll.offset_from_bottom` via `session.snapshot` — herdr owns
