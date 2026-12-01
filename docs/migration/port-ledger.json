@@ -1025,23 +1025,27 @@
      "id": "settings.general.modal-ui",
      "kind": "behavioral",
      "status": "open",
-     "summary": "The settings.ts store is ported (state-projections/src/settings.rs) but SettingsModal.tsx — section nav, SettingsSection/SettingsRow chrome, switches/selects wired to the store — is unported; it needs the store-backed mount fixtures planned for #940 (route-driven section selection, persisted settings).",
+     "summary": "settings.ts store semantics are ported (state-projections/src/settings.rs) and the SettingsModal general-section chrome is ported with two-leg story evidence (surfaces.settings-modal: section nav, breadcrumb header, Application + Notifications rows, Switch/select controls). Still open: the other five sections (appearance/connections/terminal/diagnostics/about), settings search, route-driven section selection, persisted-settings wiring and all setters — they need the store/route fixtures planned for #940.",
      "evidence": "docs/migration/cpui-components.md",
      "recorded_at": "2026-12-02"
     }
    ],
    "cpui": {
     "paths": [
-     "crates/state-projections/src/settings.rs"
+     "crates/state-projections/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "crates/ui-cpui/src/components/mod.rs"
     ],
-    "source_sha": "ef29412800c7262e540bbb6a7b81f1e14afd4e31",
-    "status": "ported",
+    "source_sha": "cafabb5f8e1469f6b0c62bdde38f5d5bcdf11fe7",
+    "status": "evaluated",
     "comparison": {
-     "status": "pending",
-     "electron_sha": null,
-     "cpui_sha": null,
-     "evidence": [],
-     "compared_at": null
+     "status": "compared",
+     "electron_sha": "cafabb5f8e1469f6b0c62bdde38f5d5bcdf11fe7",
+     "cpui_sha": "cafabb5f8e1469f6b0c62bdde38f5d5bcdf11fe7",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
     }
    }
   },
