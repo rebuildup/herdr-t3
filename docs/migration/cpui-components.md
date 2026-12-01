@@ -319,3 +319,31 @@ FAILs under the fault on both legs as required.
   shrink-wrap heading/button widths under `theme-tokens.font-metrics`;
   pixel FAILs share the same root cause plus the single-line
   description approximation (the web `<p>` wraps to two lines).
+- **ProjectsSurface** (#939): `surfaces.projects` mounts the real
+  surface via `ProjectsSurfaceFixture`, which installs a story-only
+  `seedProjectsPluginCallForStory` stub in `projects.ts` — every
+  `callProjects`/`projectsCapability` funnels through `pluginCall`, so
+  the stub (a per-machine `Map` consulted before `pluginCall`, clearing
+  `capabilityCache`/`capabilityInflight` on set/clear) returns canned
+  contract-valid docs for `capability`/`list` and rejects everything
+  else. ready-list/ready-empty/list-error/unsupported/unavailable
+  cases render genuine chrome: header description, Projects section
+  (Show-archived switch + Refresh icon button, project rows with
+  Pinned/Archived badges and repo counts, empty/error/unsupported
+  `SurfaceRow` fallbacks), Discover section (header + gated
+  `FolderSearch`-approximated icon button; `result === null`
+  statically so no body), and the gated Register section
+  (`mutationCommands` contains `register`) with the three labeled
+  inputs and disabled Register button. CPUI reads the same fixture
+  props directly; `DetailSection` needs component-local
+  `selectedId` and never mounts statically, and all discover/register/
+  pin/archive callbacks plus the skeleton probe transient are
+  interaction diffs (#940). `FolderSearch` approximates to `Folder`;
+  `font-mono` ids/paths flatten into surrounding runs;
+  `tabular-nums` flattens into the repo-count text; the list-error
+  description reproduces the fixture's thrown
+  `Error("story: …")` message (`plugin error — story: {detail}`). One
+  framework quirk recorded: `overflow_hidden()` on a sized-by-children
+  column collapses its height in this UI layer — `group` omits it
+  (border/bg/rounding kept). Residual geometry FAILs are shrink-wrap
+  heading/button widths under `theme-tokens.font-metrics`.
