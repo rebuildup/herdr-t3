@@ -242,3 +242,19 @@ FAILs under the fault on both legs as required.
   both themes for `groups`; `empty` interaction stays UNVERIFIED (no
   actions declared). Live query filtering, jump rpc and Escape/close
   wiring are #940 application scope.
+- **CommandMenu** (#939): `surface.command-palette` mounts the real
+  palette chrome via `CommandMenuFixture` (prop-driven groups,
+  bridge/query/action dispatch bypassed). CPUI synthesizes the same
+  element tree through the shared command/menu/kbd renders;
+  `PaletteItemBody` carries the lucide icon + `flex-1` label +
+  drill-in chevron + `CommandShortcut` hint (children text nodes
+  replicate `textContent` for option labels), `PaletteGlyph`/
+  `PaletteFooterHint` delegate to the goto-picker renders. Footer
+  selection hints (Navigate/Select) render only for non-empty result
+  sets, matching the Web conditional. Recorded approximations:
+  lucide→`IconName` glyph mapping, footer `gap-x-3`→8px rung, footer
+  Kbd color/font overrides→default Kbd metrics, label truncation not
+  expressible, `ms-auto` shortcut→right-aligned cluster. `groups`
+  case PASSes all 8 axes on both themes; `empty` interaction
+  UNVERIFIED (no actions). Live filtering, action dispatch, GotoDialog
+  drill-in and keyboard navigation are #940 application scope.
