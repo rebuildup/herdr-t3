@@ -5911,7 +5911,15 @@ impl AppView {
                                     .when(!busy, |d| {
                                         d.cursor_pointer().hover(|s| s.bg(p.accent))
                                     })
-                                    .child("▶".to_string())
+                                    .child(crate::icons::svg_icon(
+                                        crate::icons::UiIcon::Play,
+                                        if busy {
+                                            p.muted_foreground
+                                        } else {
+                                            p.foreground
+                                        },
+                                        14.0,
+                                    ))
                                     .when(!busy, |d| {
                                         d.on_click(cx.listener(
                                             move |view, _ev, _window, _cx| {
@@ -6132,17 +6140,19 @@ impl AppView {
                                                 .items_center()
                                                 .justify_center()
                                                 .rounded(px(6.0))
-                                                .text_size(px(11.0))
-                                                .text_color(if busy {
-                                                    p.muted_foreground
-                                                } else {
-                                                    p.foreground
-                                                })
                                                 .when(!busy, |d| {
                                                     d.cursor_pointer()
                                                         .hover(|s| s.bg(p.accent))
                                                 })
-                                                .child("▶".to_string())
+                                                .child(crate::icons::svg_icon(
+                                                    crate::icons::UiIcon::Play,
+                                                    if busy {
+                                                        p.muted_foreground
+                                                    } else {
+                                                        p.foreground
+                                                    },
+                                                    14.0,
+                                                ))
                                                 .when(!busy, |d| {
                                                     d.on_click(cx.listener({
                                                         let (m, id) =
@@ -6166,11 +6176,13 @@ impl AppView {
                                                 .items_center()
                                                 .justify_center()
                                                 .rounded(px(6.0))
-                                                .text_size(px(11.0))
-                                                .text_color(p.muted_foreground)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(p.accent))
-                                                .child("✎".to_string())
+                                                .child(crate::icons::svg_icon(
+                                                    crate::icons::UiIcon::Pencil,
+                                                    p.muted_foreground,
+                                                    14.0,
+                                                ))
                                                 .on_click(cx.listener({
                                                     let m = m_edit.clone();
                                                     move |view, _ev, window, _cx| {
@@ -6656,13 +6668,19 @@ impl AppView {
                         .child(
                             div()
                                 .w(px(14.0))
-                                .text_size(px(12.0))
-                                .text_color(if visible {
-                                    p.foreground
+                                .child(if visible {
+                                    crate::icons::svg_icon(
+                                        crate::icons::UiIcon::Check,
+                                        p.foreground,
+                                        14.0,
+                                    )
                                 } else {
-                                    p.muted_foreground
-                                })
-                                .child(if visible { "✓" } else { "" }),
+                                    crate::icons::svg_icon(
+                                        crate::icons::UiIcon::Check,
+                                        gpui::transparent_black(),
+                                        14.0,
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -23275,14 +23293,13 @@ impl AppView {
                     .rounded(px(6.0))
                     .cursor_pointer()
                     .hover(|s| s.bg(p.sidebar_row_hover))
-                    // CircleXIcon warning glyph + count bubble — text
-                    // approximations until the shared icon set (#804).
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(p.warning)
-                            .child("⚠"),
-                    )
+                    // `AttentionUtilityItem` — CircleXIcon warning
+                    // glyph + count bubble (`SidebarChrome.tsx`).
+                    .child(crate::icons::svg_icon(
+                        crate::icons::UiIcon::CircleX,
+                        p.warning,
+                        16.0,
+                    ))
                     .when(count > 1, |el| {
                         el.child(
                             div()
@@ -23308,13 +23325,21 @@ impl AppView {
                     })),
             );
         }
+        let settings_icon_color = p.sidebar_icon_color;
         util = util.child(
-            Button::new("sidebar.footer.settings", "⚙")
+            Button::new("sidebar.footer.settings", "")
                 .variant(ButtonVariant::GhostMuted)
                 .size(if mobile {
                     ButtonSize::IconXl
                 } else {
                     ButtonSize::IconXs
+                })
+                .icon(move || {
+                    crate::icons::svg_icon(
+                        crate::icons::UiIcon::Settings,
+                        settings_icon_color,
+                        16.0,
+                    )
                 })
                 .selector("nav.settings".to_string())
                 .on_click(cx.listener(|view, _ev, window, cx| {
@@ -23774,13 +23799,29 @@ impl AppView {
                 window.focus(&fh);
                 cx.notify();
             }))
-            .child(div().flex_none().text_size(px(16.0)).child("⌕"))
+            .child(
+                div()
+                    .flex_none()
+                    .child(crate::icons::svg_icon(
+                        crate::icons::UiIcon::Search,
+                        p.sidebar_icon_color,
+                        16.0,
+                    )),
+            )
             .child(div().flex_1().min_w(px(0.0)).truncate().child(field_text));
         if searching {
+            let clear_icon_color = p.muted_foreground;
             field = field.child(
-                Button::new("sidebar.search.clear", "×")
+                Button::new("sidebar.search.clear", "")
                     .variant(ButtonVariant::GhostMuted)
                     .size(ButtonSize::Micro)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::X,
+                            clear_icon_color,
+                            12.0,
+                        )
+                    })
                     .selector("sidebar.search.clear".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
                         view.sidebar_query.clear();
@@ -23792,6 +23833,7 @@ impl AppView {
                     .render(p, false, false),
             );
         }
+        let new_workspace_icon_color = p.sidebar_icon_color;
         div()
             .flex()
             .items_center()
@@ -23806,12 +23848,19 @@ impl AppView {
             // `SidebarMenuButton` to the ≥44px touch target (issue
             // #864) — `IconXl` is the 44px ui-kit size.
             .child(
-                Button::new("sidebar.new-workspace", "✎")
+                Button::new("sidebar.new-workspace", "")
                     .variant(ButtonVariant::GhostMuted)
                     .size(if mobile {
                         ButtonSize::IconXl
                     } else {
                         ButtonSize::IconXs
+                    })
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::SquarePen,
+                            new_workspace_icon_color,
+                            16.0,
+                        )
                     })
                     .selector("sidebar.new-workspace".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
@@ -23833,6 +23882,7 @@ impl AppView {
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let empty_icon_color = p.sidebar_muted_foreground;
         div()
             .flex()
             .flex_col()
@@ -23844,9 +23894,16 @@ impl AppView {
             .text_color(p.sidebar_muted_foreground)
             .child("No workspaces yet")
             .child(
-                Button::new("sidebar.empty.new-workspace", "+ New workspace")
+                Button::new("sidebar.empty.new-workspace", "New workspace")
                     .variant(ButtonVariant::Outline)
                     .size(ButtonSize::Sm)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::Plus,
+                            empty_icon_color,
+                            12.0,
+                        )
+                    })
                     .selector("sidebar.empty.new-workspace".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
                         view.release_sidebar_search(window);
@@ -23903,6 +23960,12 @@ impl AppView {
         let group_name = SharedString::from(format!("machine.folder.{machine_id}"));
         let hover_bg = p.sidebar_row_hover;
         let icon_color = p.sidebar_muted_foreground;
+        let status_icon = if offline {
+            crate::icons::UiIcon::WifiOff
+        } else {
+            crate::icons::UiIcon::Monitor
+        };
+        let plus_icon_color = p.muted_foreground;
         let label_color = if offline {
             p.sidebar_muted_foreground
         } else {
@@ -23914,10 +23977,17 @@ impl AppView {
         // `absolute inset-y-0 right-6` span.
         let plus_button = Button::new(
             SharedString::from(format!("machine.new-ws.{machine_id}")),
-            "+",
+            "",
         )
         .variant(ButtonVariant::GhostMuted)
-        .size(ButtonSize::IconMicro)
+        .size(ButtonSize::IconXs)
+        .icon(move || {
+            crate::icons::svg_icon(
+                crate::icons::UiIcon::Plus,
+                plus_icon_color,
+                14.0,
+            )
+        })
         .selector(SharedString::from(format!("machine.new-ws.{machine_id}")))
         .on_click(cx.listener(move |view, _ev, window, cx| {
             // Sibling of the disclosure row in TS — never toggles.
@@ -23948,14 +24018,12 @@ impl AppView {
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
             .when(!group.machine.enabled, |el| el.opacity(0.55))
-            // Status glyph — MonitorIcon/WifiOffIcon parity: a
-            // monochrome block glyph, muted either way.
+            // Status glyph — `MonitorIcon`/`WifiOffIcon` parity: the
+            // shared Lucide asset tinted `sidebar-muted-foreground`.
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(13.0))
-                    .text_color(icon_color)
-                    .child(if offline { "⊘" } else { "▣" }),
+                    .child(crate::icons::svg_icon(status_icon, icon_color, 16.0)),
             )
             .child(
                 div()
@@ -23981,15 +24049,21 @@ impl AppView {
                     .child(count.to_string()),
             );
         }
-        // Chevron — `collapsed || count > 0` gates it; collapsed
-        // rotates -90 in TS, expressed here as the closed glyph.
+        // Chevron — `collapsed || count > 0` gates it; the collapsed
+        // -90° `ChevronDownIcon` rotation is `ChevronRightIcon` here.
         if collapsed || count > 0 {
             header = header.child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(11.0))
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(if collapsed { "▸" } else { "▾" }),
+                    .child(crate::icons::svg_icon(
+                        if collapsed {
+                            crate::icons::UiIcon::ChevronRight
+                        } else {
+                            crate::icons::UiIcon::ChevronDown
+                        },
+                        p.sidebar_muted_foreground,
+                        12.0,
+                    )),
             );
         }
         header = header.child(
@@ -24394,8 +24468,15 @@ impl AppView {
                 .child(
                     div()
                         .flex_none()
-                        .text_size(px(10.0))
-                        .child(if expanded { "▾" } else { "▸" }),
+                        .child(crate::icons::svg_icon(
+                            if expanded {
+                                crate::icons::UiIcon::ChevronDown
+                            } else {
+                                crate::icons::UiIcon::ChevronRight
+                            },
+                            header_tone,
+                            12.0,
+                        )),
                 )
                 .child(
                     div()
@@ -24465,8 +24546,11 @@ impl AppView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(10.0))
-                            .child("▾"),
+                            .child(crate::icons::svg_icon(
+                                crate::icons::UiIcon::ChevronDown,
+                                p.sidebar_muted_foreground,
+                                16.0,
+                            )),
                     )
                     .child(format!("Show {remaining} more"))
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
@@ -24798,6 +24882,7 @@ impl AppView {
             );
         }
 
+        let notice_icon_color = p.muted_foreground;
         let mut card = div()
             .id(SharedString::from(format!("notice.{id}")))
             .debug_selector({
@@ -24838,10 +24923,17 @@ impl AppView {
                     .child(
                         Button::new(
                             SharedString::from(format!("notice.dismiss.{id}")),
-                            "×",
+                            "",
                         )
                         .variant(ButtonVariant::Ghost)
-                        .size(ButtonSize::IconSm)
+                        .size(ButtonSize::IconXs)
+                        .icon(move || {
+                            crate::icons::svg_icon(
+                                crate::icons::UiIcon::X,
+                                notice_icon_color,
+                                12.0,
+                            )
+                        })
                         .selector(SharedString::from(format!("notice.dismiss.{id}")))
                         .on_click(cx.listener(move |view, _ev, _win, cx| {
                             view.notice_store.dismiss(id);
@@ -24934,18 +25026,34 @@ impl AppView {
         } else {
             self.sidebar_open
         };
-        topbar = topbar.child(
-            Button::new(
-                "nav.sidebar-toggle",
-                if sidebar_visible { "«" } else { "»" },
-            )
+        let sidebar_toggle_icon_color = p.foreground;
+        let sidebar_toggle = Button::new("nav.sidebar-toggle", "")
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::IconSm)
-            .selector("nav.sidebar-toggle")
-            .on_click(cx.listener(|view, _ev, window, cx| {
-                view.toggle_sidebar(window, cx);
-            }))
-            .render(p, false, false),
+            .selector("nav.sidebar-toggle");
+        let sidebar_toggle = if sidebar_visible {
+            sidebar_toggle.icon(move || {
+                crate::icons::svg_icon(
+                    crate::icons::UiIcon::PanelLeftClose,
+                    sidebar_toggle_icon_color,
+                    16.0,
+                )
+            })
+        } else {
+            sidebar_toggle.icon(move || {
+                crate::icons::svg_icon(
+                    crate::icons::UiIcon::PanelLeft,
+                    sidebar_toggle_icon_color,
+                    16.0,
+                )
+            })
+        };
+        topbar = topbar.child(
+            sidebar_toggle
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.toggle_sidebar(window, cx);
+                }))
+                .render(p, false, false),
         );
         // Plugins panel toggle (issue #668) — the docked right-panel
         // surface the palette's `panel-plugins` row also opens.
@@ -25145,18 +25253,22 @@ impl AppView {
 
             // Split right/down icon buttons — `HeaderIconButton`
             // parity; disabled without a focused pane.
-            for (id, glyph, direction) in [
-                ("topbar.pane-split-right", "▥", "right"),
-                ("topbar.pane-split-down", "▤", "down"),
+            for (id, icon, direction) in [
+                ("topbar.pane-split-right", crate::icons::UiIcon::Columns2, "right"),
+                ("topbar.pane-split-down", crate::icons::UiIcon::Rows2, "down"),
             ] {
                 let split_machine = machine.clone();
                 let split_pane = focused_pane_id.clone();
                 let dir = direction.to_string();
+                let icon_color = p.muted_foreground;
                 topbar = topbar.child(
-                    Button::new(id, glyph)
+                    Button::new(id, "")
                         .variant(ButtonVariant::Ghost)
                         .size(ButtonSize::IconSm)
                         .disabled(!has_pane)
+                        .icon(move || {
+                            crate::icons::svg_icon(icon, icon_color, 16.0)
+                        })
                         .selector(id.to_string())
                         .on_click(cx.listener(move |view, _ev, _win, _cx| {
                             if let Some(pane_id) = &split_pane {
@@ -25185,8 +25297,13 @@ impl AppView {
                 .as_deref()
                 .map(|s| self.context_card_is_open(s))
                 .unwrap_or(false);
+            let card_icon_color = if card_open {
+                p.foreground
+            } else {
+                p.muted_foreground
+            };
             topbar = topbar.child(
-                Button::new("topbar.context-card", "ℹ")
+                Button::new("topbar.context-card", "")
                     .variant(if card_open {
                         ButtonVariant::Secondary
                     } else {
@@ -25195,6 +25312,13 @@ impl AppView {
                     .size(ButtonSize::IconSm)
                     .disabled(!has_pane)
                     .pressed(card_open)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::Info,
+                            card_icon_color,
+                            16.0,
+                        )
+                    })
                     .selector("topbar.context-card".to_string())
                     .on_click(cx.listener(|view, _ev, _win, cx| {
                         view.toggle_context_card();
@@ -25205,10 +25329,18 @@ impl AppView {
 
             // ⋯ overflow — `pane_menu` items resolved from the live
             // model inside `open_pane_overflow_menu`.
+            let pane_menu_icon_color = p.muted_foreground;
             topbar = topbar.child(
-                Button::new("topbar.pane-menu", "⋯")
+                Button::new("topbar.pane-menu", "")
                     .variant(ButtonVariant::Ghost)
                     .size(ButtonSize::IconSm)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::Ellipsis,
+                            pane_menu_icon_color,
+                            16.0,
+                        )
+                    })
                     .selector("topbar.pane-menu".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
                         let pos = window.mouse_position();
@@ -25277,12 +25409,20 @@ impl AppView {
             let group_name = SharedString::from(format!("tab.{}", tab.tab_id));
             let close_machine = content_machine.clone();
             let close_tab_id = tab_id.clone();
+            let tab_close_icon_color = p.muted_foreground;
             let close_button = Button::new(
                 SharedString::from(format!("tab.close.{}", tab.tab_id)),
-                "×",
+                "",
             )
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::IconMicro)
+            .icon(move || {
+                crate::icons::svg_icon(
+                    crate::icons::UiIcon::X,
+                    tab_close_icon_color,
+                    12.0,
+                )
+            })
             .selector(SharedString::from(format!("tab.close.{}", tab.tab_id)))
             .on_click(cx.listener(move |view, _ev, _win, cx| {
                 // The pill's own click (focus_tab) sits up the bubble
@@ -25465,12 +25605,20 @@ impl AppView {
         row = row.child(strip);
         let new_tab_machine = content_machine.clone();
         let new_tab_ws = content.workspace_id.clone().unwrap_or_default();
+        let new_tab_icon_color = p.muted_foreground;
         row.child(
-            Button::new("tab.new", "+")
+            Button::new("tab.new", "")
                 .variant(ButtonVariant::Ghost)
                 // `HeaderIconButton` icon-sm → 28px desktop hit area
                 // (issue #860); IconMicro read as a stray glyph.
                 .size(ButtonSize::IconXs)
+                .icon(move || {
+                    crate::icons::svg_icon(
+                        crate::icons::UiIcon::Plus,
+                        new_tab_icon_color,
+                        16.0,
+                    )
+                })
                 .selector("tab.new".to_string())
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
@@ -26737,6 +26885,7 @@ impl AppView {
             let sid2 = sid.clone();
             let tid2 = tid.clone();
             let label = surface.title().to_string();
+            let surface_icon = surface.icon();
             // Drag-reorder captures (issue #806) — the
             // `RightPanelTabs` HTML5-drag layer port.
             let drag_surface = id.clone();
@@ -26788,6 +26937,15 @@ impl AppView {
                         el.text_color(p.muted_foreground)
                             .hover(move |s| s.bg(p.sidebar_row_hover))
                     })
+                    .child(crate::icons::svg_icon(
+                        surface_icon,
+                        if active {
+                            p.foreground
+                        } else {
+                            p.muted_foreground
+                        },
+                        14.0,
+                    ))
                     .child(
                         div()
                             .min_w(px(0.0))
@@ -26808,11 +26966,18 @@ impl AppView {
                             .items_center()
                             .justify_center()
                             .rounded(px(4.0))
-                            .text_size(px(10.0))
                             .flex_shrink_0()
                             .cursor_pointer()
                             .hover(|s| s.bg(p.sidebar_row_hover))
-                            .child("×")
+                            .child(crate::icons::svg_icon(
+                                crate::icons::UiIcon::X,
+                                if active {
+                                    p.foreground
+                                } else {
+                                    p.muted_foreground
+                                },
+                                12.0,
+                            ))
                             .on_click(cx.listener(move |view, _ev, _win, cx| {
                                 view.right_panel.close_surface(&sid, &tid);
                                 view.persist_save();
@@ -26882,7 +27047,11 @@ impl AppView {
                 .cursor_pointer()
                 .text_color(p.muted_foreground)
                 .hover(move |s| s.bg(p.sidebar_row_hover))
-                .child("+")
+                .child(crate::icons::svg_icon(
+                    crate::icons::UiIcon::Plus,
+                    p.muted_foreground,
+                    14.0,
+                ))
                 .on_click(cx.listener(|view, _ev, window, cx| {
                     let pos = window.mouse_position();
                     view.open_panel_add_menu(pos, window, cx);
@@ -26903,7 +27072,11 @@ impl AppView {
                 .cursor_pointer()
                 .text_color(p.muted_foreground)
                 .hover(move |s| s.bg(p.sidebar_row_hover))
-                .child("»")
+                .child(crate::icons::svg_icon(
+                    crate::icons::UiIcon::PanelLeftClose,
+                    p.muted_foreground,
+                    14.0,
+                ))
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.right_panel.set_open(&hide_scope, false);
                     view.persist_save();
@@ -27304,16 +27477,24 @@ impl AppView {
                     }))
                     .render(p, false, false),
             )
-            .child(
-                Button::new("plugins.close", "×")
+            .child({
+                let close_icon_color = p.muted_foreground;
+                Button::new("plugins.close", "")
                     .variant(ButtonVariant::Ghost)
                     .size(ButtonSize::IconSm)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::X,
+                            close_icon_color,
+                            16.0,
+                        )
+                    })
                     .selector("plugins.close".to_string())
                     .on_click(cx.listener(|view, _ev, _win, cx| {
                         view.close_plugins(cx);
                     }))
-                    .render(p, false, false),
-            );
+                    .render(p, false, false)
+            });
 
         let mut body = div()
             .id("plugins.body")
@@ -27859,11 +28040,19 @@ impl AppView {
                             })),
                     ),
             );
+        let settings_clear_icon_color = p.muted_foreground;
         nav = nav.child(if searching {
             search_row.child(
-                Button::new("settings.search.clear", "×")
+                Button::new("settings.search.clear", "")
                     .variant(ButtonVariant::GhostMuted)
                     .size(ButtonSize::Micro)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::X,
+                            settings_clear_icon_color,
+                            12.0,
+                        )
+                    })
                     .selector("settings.search.clear".to_string())
                     .on_click(cx.listener(|view, _ev, _win, cx| {
                         view.settings_query.clear();
@@ -29080,15 +29269,23 @@ impl AppView {
         minus: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
         plus: impl Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync + 'static,
     ) -> Stateful<Div> {
+        let stepper_icon_color = p.foreground;
         div()
             .id(SharedString::from(format!("{id}.stepper")))
             .flex()
             .items_center()
             .gap(px(4.0))
             .child(
-                Button::new(SharedString::from(format!("{id}.minus")), "−")
+                Button::new(SharedString::from(format!("{id}.minus")), "")
                     .variant(ButtonVariant::Outline)
-                    .size(ButtonSize::Xs)
+                    .size(ButtonSize::IconXs)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::Minus,
+                            stepper_icon_color,
+                            12.0,
+                        )
+                    })
                     .selector(SharedString::from(format!("{id}.minus")))
                     .on_click(move |ev, window, cx| minus(ev, window, cx))
                     .render(p, false, false),
@@ -29102,9 +29299,16 @@ impl AppView {
                     .child(value),
             )
             .child(
-                Button::new(SharedString::from(format!("{id}.plus")), "+")
+                Button::new(SharedString::from(format!("{id}.plus")), "")
                     .variant(ButtonVariant::Outline)
-                    .size(ButtonSize::Xs)
+                    .size(ButtonSize::IconXs)
+                    .icon(move || {
+                        crate::icons::svg_icon(
+                            crate::icons::UiIcon::Plus,
+                            stepper_icon_color,
+                            12.0,
+                        )
+                    })
                     .selector(SharedString::from(format!("{id}.plus")))
                     .on_click(move |ev, window, cx| plus(ev, window, cx))
                     .render(p, false, false),
@@ -30934,7 +31138,7 @@ impl AppView {
                                     row = row.child(
                                         Button::new(
                                             SharedString::from(format!("dialog.git.stage.{path}")),
-                                            "+",
+                                            "Stage",
                                         )
                                         .variant(ButtonVariant::Ghost)
                                         .size(ButtonSize::Xs)
@@ -30956,7 +31160,7 @@ impl AppView {
                                     row = row.child(
                                         Button::new(
                                             SharedString::from(format!("dialog.git.unstage.{path}")),
-                                            "−",
+                                            "Unstage",
                                         )
                                         .variant(ButtonVariant::Ghost)
                                         .size(ButtonSize::Xs)
@@ -32933,9 +33137,15 @@ impl AppView {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(10.0))
-                            .text_color(p.muted_foreground)
-                            .child(if expanded { "▾" } else { "▸" }),
+                            .child(crate::icons::svg_icon(
+                                if expanded {
+                                    crate::icons::UiIcon::ChevronDown
+                                } else {
+                                    crate::icons::UiIcon::ChevronRight
+                                },
+                                p.muted_foreground,
+                                12.0,
+                            )),
                     )
                     .child(
                         div()
@@ -33297,9 +33507,15 @@ impl AppView {
             row = row.child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(10.0))
-                    .text_color(p.muted_foreground)
-                    .child(if open { "▾" } else { "▸" }),
+                    .child(crate::icons::svg_icon(
+                        if open {
+                            crate::icons::UiIcon::ChevronDown
+                        } else {
+                            crate::icons::UiIcon::ChevronRight
+                        },
+                        p.muted_foreground,
+                        12.0,
+                    )),
             );
         }
         row = row
@@ -41613,9 +41829,15 @@ impl AppView {
         header = header
             .child(
                 div()
-                    .text_size(px(10.0))
-                    .text_color(p.muted_foreground)
-                    .child(if expanded { "▾" } else { "▸" }),
+                    .child(crate::icons::svg_icon(
+                        if expanded {
+                            crate::icons::UiIcon::ChevronDown
+                        } else {
+                            crate::icons::UiIcon::ChevronRight
+                        },
+                        p.muted_foreground,
+                        12.0,
+                    )),
             )
             .child(
                 div()

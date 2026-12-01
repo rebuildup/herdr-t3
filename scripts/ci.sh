@@ -64,4 +64,8 @@ printf 'Checking port-source ledger (issue #803)...\n'
 bun scripts/check-port-ledger.ts
 bun scripts/check-port-ledger.ts --self-test
 
+printf 'Checking icon parity ledger (issue #874)...\n'
+bun scripts/check-icon-ledger.ts
+bun scripts/check-icon-ledger.ts --self-test
+
 printf 'All repository checks passed.\n'

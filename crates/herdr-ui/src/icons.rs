@@ -72,6 +72,42 @@ pub enum UiIcon {
     MessageSquareText,
     Focus,
     Puzzle,
+    ArrowUpRight,
+    ArrowDownToLine,
+    ArrowUpFromLine,
+    ChevronsUpDown,
+    CircleAlert,
+    CircleCheck,
+    CircleStop,
+    CircleX,
+    Database,
+    Ellipsis,
+    Eraser,
+    Eye,
+    FileTerminal,
+    FolderOpen,
+    FolderSearch,
+    GitFork,
+    GitPullRequest,
+    Hourglass,
+    LayoutGrid,
+    LoaderCircle,
+    MapPin,
+    Merge,
+    PackagePlus,
+    PanelLeftClose,
+    Play,
+    Plus,
+    Minus,
+    Power,
+    RefreshCw,
+    Send,
+    SendHorizontal,
+    ShieldCheck,
+    SlidersHorizontal,
+    Trash2,
+    TriangleAlert,
+    WifiOff,
 }
 
 impl UiIcon {
@@ -135,6 +171,42 @@ impl UiIcon {
             UiIcon::MessageSquareText => "icons/message-square-text.svg",
             UiIcon::Focus => "icons/focus.svg",
             UiIcon::Puzzle => "icons/puzzle.svg",
+            UiIcon::ArrowUpRight => "icons/arrow-up-right.svg",
+            UiIcon::ArrowDownToLine => "icons/arrow-down-to-line.svg",
+            UiIcon::ArrowUpFromLine => "icons/arrow-up-from-line.svg",
+            UiIcon::ChevronsUpDown => "icons/chevrons-up-down.svg",
+            UiIcon::CircleAlert => "icons/circle-alert.svg",
+            UiIcon::CircleCheck => "icons/circle-check.svg",
+            UiIcon::CircleStop => "icons/circle-stop.svg",
+            UiIcon::CircleX => "icons/circle-x.svg",
+            UiIcon::Database => "icons/database.svg",
+            UiIcon::Ellipsis => "icons/ellipsis.svg",
+            UiIcon::Eraser => "icons/eraser.svg",
+            UiIcon::Eye => "icons/eye.svg",
+            UiIcon::FileTerminal => "icons/file-terminal.svg",
+            UiIcon::FolderOpen => "icons/folder-open.svg",
+            UiIcon::FolderSearch => "icons/folder-search.svg",
+            UiIcon::GitFork => "icons/git-fork.svg",
+            UiIcon::GitPullRequest => "icons/git-pull-request.svg",
+            UiIcon::Hourglass => "icons/hourglass.svg",
+            UiIcon::LayoutGrid => "icons/layout-grid.svg",
+            UiIcon::LoaderCircle => "icons/loader-circle.svg",
+            UiIcon::MapPin => "icons/map-pin.svg",
+            UiIcon::Merge => "icons/merge.svg",
+            UiIcon::PackagePlus => "icons/package-plus.svg",
+            UiIcon::PanelLeftClose => "icons/panel-left-close.svg",
+            UiIcon::Play => "icons/play.svg",
+            UiIcon::Plus => "icons/plus.svg",
+            UiIcon::Minus => "icons/minus.svg",
+            UiIcon::Power => "icons/power.svg",
+            UiIcon::RefreshCw => "icons/refresh-cw.svg",
+            UiIcon::Send => "icons/send.svg",
+            UiIcon::SendHorizontal => "icons/send-horizontal.svg",
+            UiIcon::ShieldCheck => "icons/shield-check.svg",
+            UiIcon::SlidersHorizontal => "icons/sliders-horizontal.svg",
+            UiIcon::Trash2 => "icons/trash-2.svg",
+            UiIcon::TriangleAlert => "icons/triangle-alert.svg",
+            UiIcon::WifiOff => "icons/wifi-off.svg",
         }
     }
 
@@ -223,6 +295,42 @@ pub(crate) fn ui_icon_svg(path: &str) -> Option<&'static [u8]> {
         }
         "focus" => include_bytes!("../assets/icons/focus.svg"),
         "puzzle" => include_bytes!("../assets/icons/puzzle.svg"),
+        "arrow-up-right" => include_bytes!("../assets/icons/arrow-up-right.svg"),
+        "arrow-down-to-line" => include_bytes!("../assets/icons/arrow-down-to-line.svg"),
+        "arrow-up-from-line" => include_bytes!("../assets/icons/arrow-up-from-line.svg"),
+        "chevrons-up-down" => include_bytes!("../assets/icons/chevrons-up-down.svg"),
+        "circle-alert" => include_bytes!("../assets/icons/circle-alert.svg"),
+        "circle-check" => include_bytes!("../assets/icons/circle-check.svg"),
+        "circle-stop" => include_bytes!("../assets/icons/circle-stop.svg"),
+        "circle-x" => include_bytes!("../assets/icons/circle-x.svg"),
+        "database" => include_bytes!("../assets/icons/database.svg"),
+        "ellipsis" => include_bytes!("../assets/icons/ellipsis.svg"),
+        "eraser" => include_bytes!("../assets/icons/eraser.svg"),
+        "eye" => include_bytes!("../assets/icons/eye.svg"),
+        "file-terminal" => include_bytes!("../assets/icons/file-terminal.svg"),
+        "folder-open" => include_bytes!("../assets/icons/folder-open.svg"),
+        "folder-search" => include_bytes!("../assets/icons/folder-search.svg"),
+        "git-fork" => include_bytes!("../assets/icons/git-fork.svg"),
+        "git-pull-request" => include_bytes!("../assets/icons/git-pull-request.svg"),
+        "hourglass" => include_bytes!("../assets/icons/hourglass.svg"),
+        "layout-grid" => include_bytes!("../assets/icons/layout-grid.svg"),
+        "loader-circle" => include_bytes!("../assets/icons/loader-circle.svg"),
+        "map-pin" => include_bytes!("../assets/icons/map-pin.svg"),
+        "merge" => include_bytes!("../assets/icons/merge.svg"),
+        "package-plus" => include_bytes!("../assets/icons/package-plus.svg"),
+        "panel-left-close" => include_bytes!("../assets/icons/panel-left-close.svg"),
+        "play" => include_bytes!("../assets/icons/play.svg"),
+        "plus" => include_bytes!("../assets/icons/plus.svg"),
+        "minus" => include_bytes!("../assets/icons/minus.svg"),
+        "power" => include_bytes!("../assets/icons/power.svg"),
+        "refresh-cw" => include_bytes!("../assets/icons/refresh-cw.svg"),
+        "send" => include_bytes!("../assets/icons/send.svg"),
+        "send-horizontal" => include_bytes!("../assets/icons/send-horizontal.svg"),
+        "shield-check" => include_bytes!("../assets/icons/shield-check.svg"),
+        "sliders-horizontal" => include_bytes!("../assets/icons/sliders-horizontal.svg"),
+        "trash-2" => include_bytes!("../assets/icons/trash-2.svg"),
+        "triangle-alert" => include_bytes!("../assets/icons/triangle-alert.svg"),
+        "wifi-off" => include_bytes!("../assets/icons/wifi-off.svg"),
         _ => return None,
     })
 }
@@ -277,4 +385,141 @@ pub fn for_palette_action(id: &str) -> Option<UiIcon> {
         _ if id.starts_with("ws-") || id.starts_with("mc-") => Monitor,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [UiIcon; 93] = [
+        UiIcon::Monitor,
+        UiIcon::Columns2,
+        UiIcon::SquarePen,
+        UiIcon::PanelLeft,
+        UiIcon::PanelRight,
+        UiIcon::Settings,
+        UiIcon::SquareTerminal,
+        UiIcon::SquarePlus,
+        UiIcon::Maximize2,
+        UiIcon::SquareSplitHorizontal,
+        UiIcon::Rows2,
+        UiIcon::SquareKanban,
+        UiIcon::X,
+        UiIcon::Pencil,
+        UiIcon::Info,
+        UiIcon::MessageSquare,
+        UiIcon::Copy,
+        UiIcon::FolderGit2,
+        UiIcon::FolderKanban,
+        UiIcon::SquarePlay,
+        UiIcon::GitBranch,
+        UiIcon::MessagesSquare,
+        UiIcon::Gauge,
+        UiIcon::Package,
+        UiIcon::ArrowLeftRight,
+        UiIcon::Bot,
+        UiIcon::Sparkles,
+        UiIcon::KeyRound,
+        UiIcon::Server,
+        UiIcon::Plug,
+        UiIcon::ChevronLeft,
+        UiIcon::ChevronRight,
+        UiIcon::ChevronUp,
+        UiIcon::ChevronDown,
+        UiIcon::ArrowLeft,
+        UiIcon::ArrowRight,
+        UiIcon::ArrowUp,
+        UiIcon::ArrowDown,
+        UiIcon::Moon,
+        UiIcon::Sun,
+        UiIcon::Search,
+        UiIcon::CalendarClock,
+        UiIcon::History,
+        UiIcon::RotateCcw,
+        UiIcon::Settings2,
+        UiIcon::Palette,
+        UiIcon::Wrench,
+        UiIcon::Terminal,
+        UiIcon::Check,
+        UiIcon::MousePointerClick,
+        UiIcon::Minimize2,
+        UiIcon::Wifi,
+        UiIcon::Unplug,
+        UiIcon::CheckCheck,
+        UiIcon::MessageSquareText,
+        UiIcon::Focus,
+        UiIcon::Puzzle,
+        UiIcon::ArrowUpRight,
+        UiIcon::ArrowDownToLine,
+        UiIcon::ArrowUpFromLine,
+        UiIcon::ChevronsUpDown,
+        UiIcon::CircleAlert,
+        UiIcon::CircleCheck,
+        UiIcon::CircleStop,
+        UiIcon::CircleX,
+        UiIcon::Database,
+        UiIcon::Ellipsis,
+        UiIcon::Eraser,
+        UiIcon::Eye,
+        UiIcon::FileTerminal,
+        UiIcon::FolderOpen,
+        UiIcon::FolderSearch,
+        UiIcon::GitFork,
+        UiIcon::GitPullRequest,
+        UiIcon::Hourglass,
+        UiIcon::LayoutGrid,
+        UiIcon::LoaderCircle,
+        UiIcon::MapPin,
+        UiIcon::Merge,
+        UiIcon::PackagePlus,
+        UiIcon::PanelLeftClose,
+        UiIcon::Play,
+        UiIcon::Plus,
+        UiIcon::Minus,
+        UiIcon::Power,
+        UiIcon::RefreshCw,
+        UiIcon::Send,
+        UiIcon::SendHorizontal,
+        UiIcon::ShieldCheck,
+        UiIcon::SlidersHorizontal,
+        UiIcon::Trash2,
+        UiIcon::TriangleAlert,
+        UiIcon::WifiOff,
+    ];
+
+    #[test]
+    fn every_ui_icon_resolves_a_bundled_svg() {
+        for icon in ALL {
+            let bytes = ui_icon_svg(icon.asset_path())
+                .unwrap_or_else(|| panic!("{} did not resolve", icon.asset_path()));
+            assert!(
+                bytes.starts_with(b"<svg"),
+                "{} is not an SVG document",
+                icon.asset_path()
+            );
+            let text = String::from_utf8_lossy(bytes);
+            assert!(
+                text.contains("currentColor"),
+                "{} does not use currentColor tinting",
+                icon.asset_path()
+            );
+        }
+    }
+
+    #[test]
+    fn every_bundled_icon_asset_is_resolvable() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icons");
+        for entry in std::fs::read_dir(dir).expect("assets/icons directory") {
+            let entry = entry.expect("icon asset entry");
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.ends_with(".svg") {
+                continue;
+            }
+            let path = format!("icons/{name}");
+            assert!(
+                ui_icon_svg(&path).is_some(),
+                "{path} has no ui_icon_svg include arm"
+            );
+        }
+    }
 }
