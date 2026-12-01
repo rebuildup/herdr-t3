@@ -1,0 +1,163 @@
+{
+ "format": "herdr-t3/story-manifest",
+ "version": 1,
+ "id": "surfaces.automations",
+ "title": "Surfaces/AutomationsSurface",
+ "level": "surface",
+ "component": "src/components/AutomationsSurface.tsx#AutomationsSurfaceFixture",
+ "theme": [
+  "dark",
+  "light"
+ ],
+ "cases": [
+  {
+   "id": "ready-tasks",
+   "root": {
+    "component": "src/components/AutomationsSurface.tsx#AutomationsSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "ready",
+     "contract": "herdr-plugins.automations/v1",
+     "version": "0.9.0",
+     "tasks": [
+      {
+       "task_id": "task-daily-review",
+       "name": "Daily review",
+       "enabled": true,
+       "schedule": {
+        "type": "interval",
+        "every_ms": 86400000
+       },
+       "destination": {
+        "kind": "launch",
+        "agent": "claude",
+        "surface": "workspace review"
+       },
+       "run_count": 12,
+       "next_run_at": null,
+       "driver": {
+        "state": "os-scheduler",
+        "detail": "launchd com.rebuildup.automations.task-daily-review"
+       },
+       "missed_total": 2,
+       "missed_truncated": false
+      },
+      {
+       "task_id": "task-standup",
+       "name": "Standup digest",
+       "enabled": false,
+       "schedule": {
+        "type": "fixed_time",
+        "time_of_day": "09:30",
+        "weekdays": [
+         1,
+         2,
+         3,
+         4,
+         5
+        ],
+        "time_zone": "Asia/Tokyo"
+       },
+       "destination": {
+        "kind": "pane",
+        "pane_id": "w1:p2"
+       },
+       "run_count": 3,
+       "next_run_at": null,
+       "driver": {
+        "state": "watch",
+        "detail": "fs watch on ~/work/hoxay"
+       },
+       "missed_total": 0,
+       "missed_truncated": false
+      },
+      {
+       "task_id": "task-pr",
+       "name": "PR review on open",
+       "enabled": true,
+       "schedule": {
+        "type": "event",
+        "on": "pr.opened",
+        "filter": {
+         "repo": "hoxay"
+        }
+       },
+       "destination": {
+        "kind": "pane"
+       },
+       "run_count": 0,
+       "next_run_at": null,
+       "driver": {
+        "state": "install_failed",
+        "detail": null
+       },
+       "missed_total": 0,
+       "missed_truncated": false
+      }
+     ]
+    }
+   },
+   "expect": {
+    "text": [
+     "Automations",
+     "Scheduled and event-triggered agent tasks",
+     "Daily review",
+     "every 1d",
+     "claude → workspace review",
+     "12 runs",
+     "2 missed",
+     "enabled",
+     "os-scheduler",
+     "driver: launchd com.rebuildup.automations.task-daily-review",
+     "Standup digest",
+     "Mon Tue Wed Thu Fri at 09:30 (Asia/Tokyo)",
+     "pane w1:p2",
+     "3 runs",
+     "disabled",
+     "watch",
+     "driver: fs watch on ~/work/hoxay",
+     "PR review on open",
+     "on pr.opened repo=hoxay",
+     "pane (unknown)",
+     "0 runs",
+     "install_failed"
+    ]
+   }
+  },
+  {
+   "id": "ready-empty",
+   "root": {
+    "component": "src/components/AutomationsSurface.tsx#AutomationsSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "ready",
+     "tasks": []
+    }
+   },
+   "expect": {
+    "text": [
+     "Automations",
+     "No scheduled tasks"
+    ]
+   }
+  },
+  {
+   "id": "unavailable",
+   "root": {
+    "component": "src/components/AutomationsSurface.tsx#AutomationsSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "unavailable",
+     "unavailableReason": "disabled",
+     "unavailableDetail": "rebuildup.automations"
+    }
+   },
+   "expect": {
+    "text": [
+     "Automations",
+     "automations plugin disabled — rebuildup.automations"
+    ]
+   }
+  }
+ ]
+}

@@ -5,39 +5,39 @@
   "web_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 172,
+  "pairs": 178,
   "axis_totals": {
     "asset": {
-      "PASS": 172
+      "PASS": 178
     },
     "token": {
-      "PASS": 172
+      "PASS": 178
     },
     "geometry": {
       "UNVERIFIED": 42,
-      "FAIL": 84,
+      "FAIL": 90,
       "PASS": 46
     },
     "structure": {
       "UNVERIFIED": 42,
-      "PASS": 126,
+      "PASS": 132,
       "FAIL": 4
     },
     "pixel": {
-      "PASS": 162,
+      "PASS": 168,
       "FAIL": 8,
       "UNVERIFIED": 2
     },
     "semantic": {
-      "PASS": 170,
+      "PASS": 176,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 164,
+      "UNVERIFIED": 170,
       "PASS": 8
     },
     "performance": {
-      "PASS": 172
+      "PASS": 178
     }
   },
   "results": [
@@ -958,6 +958,90 @@
         "asset": "PASS",
         "token": "PASS",
         "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.automations__ready-empty__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.automations__ready-empty__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.automations__ready-tasks__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.automations__ready-tasks__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.automations__unavailable__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.automations__unavailable__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",

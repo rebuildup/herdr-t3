@@ -793,6 +793,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/components/AutomationsSurface.tsx", "AutomationsSurfaceFixture") => ComponentDef {
+            render: automations_surface::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -801,6 +806,7 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
 pub mod agent_status;
 pub mod alert;
 pub mod autocomplete;
+pub mod automations_surface;
 pub mod badge;
 pub mod breadcrumb;
 pub mod button;

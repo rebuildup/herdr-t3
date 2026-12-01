@@ -255,3 +255,24 @@ FAILs under the fault on both legs as required.
   `refreshing` spinner and the loading auto-refresh effect are
   interaction diffs; inline `<code>`/`font-mono` styling flattens into
   surrounding text runs (#940 application scope).
+- **AutomationsSurface** (#939): `surfaces.automations` mounts the real
+  surface via `AutomationsSurfaceFixture`, which seeds the module store
+  through `seedAutomationsStateForStory` (new story-only export in
+  `automations.ts`) — ready-tasks/ready-empty/unavailable cases render
+  the genuine chrome. CPUI reads the same fixture props directly.
+  Covers the hand-rolled `SurfacePanelHeader` chrome (block h2 +
+  text-xs description, `icon-xs` ghost Refresh — `Button` gained
+  `icon-*` square sizes), task disclosure rows (role=button with
+  concatenated textContent label, `px-2 py-1.5`, 20px/16px line boxes,
+  missed/enabled/driver StatusBadges, `driver:` detail line), and the
+  ported `automationsScheduleSummary`/`destinationSummary`/`driverStatus`
+  helpers. The capability probe (`cap`) resolves through `plugin_call`
+  and cannot be seeded — fixture renders always show probe-in-flight
+  chrome (no Reconcile button, no `TaskActions`); recorded diff.
+  `formatTime`'s `toLocaleString` renders ISO verbatim (manifests keep
+  `next_run_at: null` → "next —"); `CalendarClock` approximates to
+  `Calendar`, collapsed chevron `-rotate-90` paints `ChevronRight`.
+  Residual geometry FAIL: header h2 `w` (web column hugs the ~959px
+  SF-rendered description; Helvetica measures ~839px — the recorded
+  `theme-tokens.font-metrics` root cause). Expansion/`TaskRuns`,
+  mutation dialogs and callbacks are interaction diffs (#940).

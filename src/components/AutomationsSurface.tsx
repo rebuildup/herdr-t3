@@ -62,10 +62,14 @@ import {
   reconcileAutomations,
   refreshAutomations,
   runAutomationsTaskNow,
+  seedAutomationsStateForStory,
   setAutomationsTaskEnabled,
   useAutomationsState,
   type AutomationsCapability,
+  type AutomationsDestination,
+  type AutomationsMachineState,
   type AutomationsRun,
+  type AutomationsSchedule,
   type AutomationsTask,
   type AutomationsUnavailableReason,
 } from "../shell/automations";
@@ -605,4 +609,98 @@ export function AutomationsSurface({ machine }: { machine: string }) {
       </DialogPanel>
     </div>
   );
+}
+
+/* --------------------------- story fixture ---------------------------- */
+
+/**
+ * Story-fixture props (issue #939): JSON-safe stand-in for
+ * `AutomationsMachineState`. `AutomationsTask` is already JSON-safe;
+ * `taskFromFixture` fills contract defaults for fields the manifest
+ * omits. The capability probe (`cap`) cannot be seeded — it resolves
+ * through `plugin_call` — so fixture renders always show the
+ * probe-in-flight chrome (no Reconcile button, no TaskActions).
+ */
+export interface AutomationsSurfaceFixtureProps {
+  machine?: string;
+  /** `ready` renders contract chrome + tasks; `unavailable` the reason line. */
+  status?: "ready" | "unavailable";
+  unavailableReason?: AutomationsUnavailableReason;
+  unavailableDetail?: string;
+  contract?: string;
+  version?: string;
+  tasks?: Array<Partial<AutomationsTask> & { task_id: string }>;
+}
+
+const EMPTY_SCHEDULE: AutomationsSchedule = {
+  type: "interval",
+  every_ms: null,
+  time_of_day: null,
+  weekdays: null,
+  time_zone: null,
+  run_at: null,
+  on: null,
+  filter: null,
+  debounce_ms: null,
+  cooldown_ms: null,
+  max_fires: null,
+};
+
+const EMPTY_DESTINATION: AutomationsDestination = {
+  kind: "pane",
+  pane_id: null,
+  agent: null,
+  surface: null,
+  via: null,
+};
+
+function taskFromFixture(raw: Partial<AutomationsTask> & { task_id: string }): AutomationsTask {
+  return {
+    task_id: raw.task_id,
+    name: raw.name ?? raw.task_id,
+    prompt: raw.prompt ?? "",
+    schedule: { ...EMPTY_SCHEDULE, ...(raw.schedule ?? {}) },
+    enabled: raw.enabled ?? true,
+    misfire: raw.misfire ?? null,
+    destination: { ...EMPTY_DESTINATION, ...(raw.destination ?? {}) },
+    created_by: raw.created_by ?? null,
+    created_at: raw.created_at ?? null,
+    updated_at: raw.updated_at ?? null,
+    enabled_at: raw.enabled_at ?? null,
+    disabled_at: raw.disabled_at ?? null,
+    schedule_anchor_at: raw.schedule_anchor_at ?? null,
+    last_run_at: raw.last_run_at ?? null,
+    run_count: raw.run_count ?? 0,
+    next_run_at: raw.next_run_at ?? null,
+    driver: raw.driver ?? { state: "none", detail: null },
+    missed_total: raw.missed_total ?? 0,
+    missed_truncated: raw.missed_truncated ?? false,
+  };
+}
+
+export function AutomationsSurfaceFixture(props: AutomationsSurfaceFixtureProps) {
+  const machine = props.machine ?? "local";
+  const status = props.status ?? "ready";
+  const state: AutomationsMachineState =
+    status === "ready"
+      ? {
+          status: {
+            kind: "ready",
+            contract: props.contract ?? "herdr-plugins.automations/v1",
+            version: props.version ?? "0.9.0",
+          },
+          tasks: (props.tasks ?? []).map(taskFromFixture),
+        }
+      : {
+          status: {
+            kind: "unavailable",
+            reason: props.unavailableReason ?? "not_installed",
+            ...(props.unavailableDetail !== undefined
+              ? { detail: props.unavailableDetail }
+              : {}),
+          },
+          tasks: [],
+        };
+  seedAutomationsStateForStory(machine, state);
+  return <AutomationsSurface machine={machine} />;
 }

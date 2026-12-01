@@ -34,36 +34,59 @@ struct ButtonLook {
 #[derive(Clone, Copy)]
 struct SizeSpec {
     h: f32,
+    /// Fixed square width for `icon-*` sizes (`size-N` both axes);
+    /// `None` lets text buttons size to content.
+    w: Option<f32>,
     px: f32,
     font: f32,
 }
 
 fn size_spec(size: &str) -> SizeSpec {
+    // Icon sizes are `size-N` squares; the story viewport is ≥sm so the
+    // `sm:` (desktop) rung applies — same convention as the text rungs.
+    let icon = |w: f32| SizeSpec {
+        h: w,
+        w: Some(w),
+        px: 0.0,
+        font: 14.0,
+    };
     match size {
+        "icon-xs" => icon(24.0),
+        "icon-sm" | "icon-sm-pill" => icon(28.0),
+        "icon" => icon(32.0),
+        "icon-lg" => icon(36.0),
+        "icon-micro" => icon(20.0),
+        "icon-tiny" => icon(16.0),
+        "icon-xl" => icon(40.0),
         "xs" => SizeSpec {
             h: 24.0,
+            w: None,
             px: 7.0,
             font: 12.0,
         },
         "sm" => SizeSpec {
             h: 28.0,
+            w: None,
             px: 9.0,
             font: 14.0,
         },
         "lg" => SizeSpec {
             h: 36.0,
+            w: None,
             px: 13.0,
             font: 14.0,
         },
         "xl" => SizeSpec {
             h: 40.0,
+            w: None,
             px: 15.0,
             font: 16.0,
         },
-        // "default" and unmapped sizes (icon-*, *-pill, multiline, micro,
+        // "default" and unmapped sizes (*-pill, multiline, micro,
         // compact) fall back to the default rung; diffs are ledgered.
         _ => SizeSpec {
             h: 32.0,
+            w: None,
             px: 11.0,
             font: 14.0,
         },
@@ -163,6 +186,9 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
             .rounded(RADIUS)
             .items_center()
             .justify_center();
+        if let Some(w) = spec.w {
+            row = row.w(w);
+        }
         if let Some(bg) = look.bg {
             row = row.bg(bg);
         }
