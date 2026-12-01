@@ -87,6 +87,27 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        ("src/components/ui/switch.tsx", "Switch") => ComponentDef {
+            render: switch::render,
+            a11y_role: Some("switch"),
+            has_icon: false,
+        },
+        ("src/components/ui/toggle.tsx", "Toggle") => ComponentDef {
+            render: toggle::render_toggle,
+            a11y_role: Some("button"),
+            has_icon: false,
+        },
+        ("src/components/ui/toggle-group.tsx", "ToggleGroup") => ComponentDef {
+            render: toggle::render_group,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/toggle-group.tsx", "ToggleGroupItem")
+        | ("src/components/ui/toggle-group.tsx", "Toggle") => ComponentDef {
+            render: toggle::render_toggle,
+            a11y_role: Some("button"),
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
@@ -100,3 +121,5 @@ pub mod separator;
 pub mod skeleton;
 pub mod spinner;
 pub mod surface;
+pub mod switch;
+pub mod toggle;

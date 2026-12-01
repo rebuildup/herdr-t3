@@ -1,0 +1,160 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.toggle",
+  "level": "primitive",
+  "case": "pressed",
+  "theme": "light",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "d766efc",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "On",
+        "ok": true
+      },
+      {
+        "want": "Pill On",
+        "ok": true
+      },
+      {
+        "want": "Ghost On",
+        "ok": true
+      },
+      {
+        "want": "Outline On",
+        "ok": true
+      },
+      {
+        "want": "Seg On",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "count": 5,
+        "matched": 5,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "On\nPill On\nGhost On\nOutline On\nSeg On",
+    "text_chars": 37,
+    "node_count": 6,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "OnPill OnGhost OnOutline OnSeg On",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "On",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 34.953125,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "Pill On",
+        "bounds": {
+          "x": 74.953125,
+          "y": 24,
+          "w": 67.296875,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "Ghost On",
+        "bounds": {
+          "x": 158.25,
+          "y": 24,
+          "w": 78.03125,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "Outline On",
+        "bounds": {
+          "x": 252.28125,
+          "y": 24,
+          "w": 86.03125,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "Seg On",
+        "bounds": {
+          "x": 354.3125,
+          "y": 24,
+          "w": 64.109375,
+          "h": 32
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafa",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafa",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(255, 38, 51, 0.078)",
+    "warning_surface": "rgba(255, 153, 0, 0.078)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "radius": "0.5rem",
+    "skeleton": "rgba(39, 39, 42, 0.15)"
+  },
+  "assets": {
+    "icon": 0,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.01133333332836628,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "ui.toggle__pressed__light.png"
+  }
+}

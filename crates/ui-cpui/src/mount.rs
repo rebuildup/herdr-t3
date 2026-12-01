@@ -42,6 +42,10 @@ pub struct MountCx {
     /// node by 40px (Geometry/Pixel axis self-proof).
     pub inflate: bool,
     pub inflated: bool,
+    /// `ToggleGroup` context for descendant `Toggle`/`ToggleGroupItem`
+    /// nodes: (variant, size) resolved by the enclosing group, mirroring
+    /// `ToggleGroupContext` in `toggle-group.tsx`.
+    pub toggle_group: Option<(&'static str, &'static str)>,
 }
 
 impl MountCx {
@@ -59,6 +63,7 @@ impl MountCx {
             assets_icon: 0,
             inflate: false,
             inflated: false,
+            toggle_group: None,
         }
     }
 }

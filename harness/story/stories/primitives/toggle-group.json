@@ -1,0 +1,74 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.toggle-group",
+  "title": "UI/ToggleGroup",
+  "level": "primitive",
+  "component": "src/components/ui/toggle-group.tsx#ToggleGroup",
+  "cases": [
+    {
+      "id": "segmented",
+      "root": {
+        "component": "src/components/ui/toggle-group.tsx#ToggleGroup",
+        "props": {},
+        "children": [
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": {}, "children": [{ "text": "Day" }] },
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": { "pressed": true }, "children": [{ "text": "Week" }] },
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": {}, "children": [{ "text": "Month" }] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "count": 3 }
+        ],
+        "text": ["Day", "Week", "Month"]
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Week" },
+          "then": {
+            "role": [
+              { "role": "button", "count": 3 },
+              { "role": "group", "label": "DayWeekMonth" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-variant",
+      "root": {
+        "component": "src/components/ui/toggle-group.tsx#ToggleGroup",
+        "props": { "variant": "default" },
+        "children": [
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": {}, "children": [{ "text": "One" }] },
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": {}, "children": [{ "text": "Two" }] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "count": 2 }
+        ],
+        "text": ["One", "Two"]
+      }
+    },
+    {
+      "id": "vertical",
+      "root": {
+        "component": "src/components/ui/toggle-group.tsx#ToggleGroup",
+        "props": { "orientation": "vertical" },
+        "children": [
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": {}, "children": [{ "text": "Top" }] },
+          { "component": "src/components/ui/toggle-group.tsx#ToggleGroupItem", "props": {}, "children": [{ "text": "Bottom" }] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "count": 2 }
+        ],
+        "text": ["Top", "Bottom"]
+      }
+    }
+  ]
+}

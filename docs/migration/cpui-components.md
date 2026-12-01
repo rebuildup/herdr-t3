@@ -26,6 +26,9 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
+| `src/components/ui/switch.tsx` | `ui.switch` | `crates/ui-cpui/src/components/switch.rs` | sizes `default/sm` (thumb 16/14px → track 30×18 / 26×16 at `sm:`); `checked`/`mixed`/`disabled` static states; `role=switch` on canvas; Base UI's hidden `<input type=checkbox>` mirrored as a 1×1 `textbox` node at the page origin (see diffs) |
+| `src/components/ui/toggle.tsx` | `ui.toggle` | `crates/ui-cpui/src/components/toggle.rs` | variants `default/pill/ghost/outline/segmented`; sizes `xs/sm/default/lg/compact/segmented` at `sm:` rungs; `pressed`/`disabled` static states; `role=button` + label |
+| `src/components/ui/toggle-group.tsx` | `ui.toggle-group` | `crates/ui-cpui/src/components/toggle.rs` (`render_group`) | `ToggleGroup`/`ToggleGroupItem`; variant `segmented` default chrome `gap-0.5 rounded-lg bg-input/40 p-0.5`; `{size,variant}` context propagated via `MountCx::toggle_group` (mirrors `ToggleGroupContext`); `orientation=vertical` → column; `role=group` carrier canvas under the items |
 
 Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app}.rs`
 — `tokens.rs` ports the `src/index.css` token set (light/dark), `mount.rs`
@@ -85,6 +88,24 @@ tree into the same observed-state shape the Web runner produces,
   #936 font-metric root cause as `ui.spinner` (Web text line boxes
   ~20-24px vs cpui 16px shift the separator's y/x/h by ~8px); the
   rule's own w/h (1392×1, 1×stretch) is exact.
+- **Interactive primitives** (#935 slice 2): `ui.switch`,
+  `ui.toggle`, `ui.toggle-group` — Structure/Pixel/Semantic all PASS
+  on both themes; Geometry FAILs are the same #936 font-metric root
+  cause (toggle widths run ~9-15% narrow on small `text-xs` labels,
+  accumulating into `x` drift across a row; heights and the
+  switch track bounds are exact). `pressed`/`checked`/`mixed` are
+  static props — cpui cannot hold uncontrolled toggle state across
+  frames, so post-click visual state is not asserted (the evidence
+  vocabulary has no `aria-pressed`/`aria-checked` observation anyway).
+- **Switch hidden input**: Base UI `Switch.Root` renders a
+  visually-hidden `<input type="checkbox">` that the Web runner
+  observes as a 1×1 `textbox` node at the page origin; the port emits
+  the same node via a `Place::At(0,0)` overlay canvas so Structure
+  stays at parity. It is out of flow and never intercepts input.
+- **ToggleGroup `role=group`**: the group's label is the
+  concatenated descendant text (`textContent`), matching
+  `labelOf`; the carrier canvas is declared before the items so it
+  sits below them in the stack and does not swallow clicks.
 
 ## Fault-injection parity
 
@@ -97,4 +118,6 @@ expect in its seed case), the #935 display primitives and
 finds sibling nodes or no role expect exists — identical to
 Web-runner semantics (`matchNode` uses bidirectional `includes`).
 `ui.separator` (added in #935, the only new story with a role expect)
-FAILs under the fault on both legs as required.
+FAILs under the fault on both legs as required. `ui.switch` (role
+`switch`) FAILs under `drop-first-role-node` on both legs; the #935
+interactive primitives' `button`/`group` roles behave like `ui.button`.

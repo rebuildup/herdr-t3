@@ -1,0 +1,73 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.switch",
+  "title": "UI/Switch",
+  "level": "primitive",
+  "component": "src/components/ui/switch.tsx#Switch",
+  "cases": [
+    {
+      "id": "states",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "align": "center",
+        "children": [
+          { "component": "src/components/ui/switch.tsx#Switch", "props": {}, "children": [] },
+          { "component": "src/components/ui/switch.tsx#Switch", "props": { "checked": true }, "children": [] },
+          { "component": "src/components/ui/switch.tsx#Switch", "props": { "mixed": true }, "children": [] },
+          { "component": "src/components/ui/switch.tsx#Switch", "props": { "disabled": true }, "children": [] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "switch", "count": 4 }
+        ]
+      }
+    },
+    {
+      "id": "sizes",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "align": "center",
+        "children": [
+          { "component": "src/components/ui/switch.tsx#Switch", "props": { "size": "default", "checked": true }, "children": [] },
+          { "component": "src/components/ui/switch.tsx#Switch", "props": { "size": "sm", "checked": true }, "children": [] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "switch", "count": 2 }
+        ]
+      }
+    },
+    {
+      "id": "disabled-click",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "align": "center",
+        "children": [
+          { "component": "src/components/ui/switch.tsx#Switch", "props": { "disabled": true, "checked": true }, "children": [] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "switch" }
+        ]
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "switch" },
+          "then": {
+            "role": [
+              { "role": "switch" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
