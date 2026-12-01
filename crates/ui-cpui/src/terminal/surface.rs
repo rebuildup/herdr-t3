@@ -24,7 +24,9 @@ use std::rc::Rc;
 
 use cpui::{FontKind, FontSet, Frame};
 use terminal_core::{GhosttySession, ScreenPoint, ScreenRange, SessionOptions};
-use terminal_render::{GhosttyScene, GhosttySceneOptions, SceneFrame, SceneMetrics, SelectionFx};
+use terminal_render::{
+    GhosttyScene, GhosttySceneOptions, SceneBackgroundImage, SceneFrame, SceneMetrics, SelectionFx,
+};
 use terminal_surface::{
     CoreResult, MeasureInput, MetricsJson, PointerInput, RangeJson, RectJson, SessionProvider,
     SurfaceColors, SurfaceCore, SurfaceEffect, SurfaceMetrics, SurfaceRect, WheelInput,
@@ -776,6 +778,42 @@ impl TerminalSurface {
     pub fn set_colors(&mut self, colors: SurfaceColors) -> Result<(), String> {
         let r = self.core.set_colors(colors);
         self.apply(r)
+    }
+
+    /// `background-image` placement spec — bypasses the core and hits
+    /// the scene directly (issue #807 semantics); the decoded pixels
+    /// arrive separately through [`Self::set_background_pixels`].
+    /// `None` clears the image.
+    pub fn set_background_image(
+        &mut self,
+        spec: Option<SceneBackgroundImage>,
+    ) -> Result<(), String> {
+        self.scene.borrow_mut().set_background_image(spec);
+        self.pending_actions.push(HostAction::ScheduleFrame);
+        Ok(())
+    }
+
+    /// Install host-decoded `background-image` pixels on the image
+    /// source — call *before* [`Self::set_background_image`] so the
+    /// next painted frame can serve `ImageRef::Background`.
+    pub fn set_background_pixels(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    ) -> Result<(), String> {
+        if let Some(images) = self.images.as_deref_mut() {
+            images.set_background(width, height, rgba);
+        }
+        Ok(())
+    }
+
+    /// Drop installed background pixels.
+    pub fn clear_background_pixels(&mut self) -> Result<(), String> {
+        if let Some(images) = self.images.as_deref_mut() {
+            images.clear_background();
+        }
+        Ok(())
     }
 
     pub fn set_read_only(&mut self, read_only: bool) -> Result<(), String> {
