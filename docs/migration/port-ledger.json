@@ -749,7 +749,34 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.command-palette.empty-store",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "Static story mount cannot seed bridge/route/sidebar stores, so CommandMenu renders only the 4 static Actions + 3 Appearance items and GotoDialog only its \"No matches.\" chrome — workspace-scoped actions, Workspaces/Machines groups, populated goto rows, query filtering and all run callbacks need store fixtures (#940). The ⌘B toggle-sidebar shortcut is macOS-only; Kbd outline approximates border-b-2 with a uniform 1px border; lucide glyphs map to cpui-icons approximations.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/command_menu.rs",
+     "crates/ui-cpui/src/components/goto_dialog.rs",
+     "crates/state-projections/src/lib.rs"
+    ],
+    "source_sha": "e5239457caa23d4d6022d723689f6c6c9a42a44c",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "e5239457caa23d4d6022d723689f6c6c9a42a44c",
+     "cpui_sha": "e5239457caa23d4d6022d723689f6c6c9a42a44c",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "ui.dialogs",
