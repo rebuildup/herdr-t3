@@ -53,8 +53,17 @@ interface Comparison {
   status: ComparisonStatus;
   electron_sha?: string | null;
   gpui_sha?: string | null;
+  cpui_sha?: string | null;
   evidence?: string[];
   compared_at?: string | null;
+}
+/** CPUI leg of the three-way ledger (issue #914, schema v3). Absent
+ * means the capability has no CPUI port yet (not-started). */
+interface CpuiLeg {
+  paths?: string[];
+  source_sha?: string;
+  status?: "not-started" | "ported" | "evaluated";
+  comparison?: Comparison;
 }
 interface DiffRecord {
   id: string;
@@ -74,6 +83,7 @@ interface LedgerEntry {
   source_sha: string;
   ported_at: string;
   comparison?: Comparison;
+  cpui?: CpuiLeg;
   diffs?: DiffRecord[];
 }
 interface Ledger {
@@ -123,7 +133,7 @@ function validate(
   pathExists: (rel: string) => boolean = repoPathExists,
 ): string[] {
   const errors: string[] = [];
-  if (ledger.schema_version !== 2) {
+  if (ledger.schema_version !== 2 && ledger.schema_version !== 3) {
     errors.push(`schema_version ${ledger.schema_version} unsupported`);
   }
   if (!DATE_RE.test(ledger.recorded_at)) {
@@ -167,6 +177,49 @@ function validate(
       }
     }
 
+    const cpui = entry.cpui;
+    if (cpui !== undefined) {
+      for (const p of cpui.paths ?? []) {
+        if (!pathExists(p)) {
+          errors.push(`'${cap}' cpui_path '${p}' does not exist`);
+        }
+      }
+      if (cpui.source_sha !== undefined && !SHA_RE.test(cpui.source_sha)) {
+        errors.push(`'${cap}' cpui.source_sha is not a 40-hex commit`);
+      }
+      if (
+        cpui.status !== undefined &&
+        !["not-started", "ported", "evaluated"].includes(cpui.status)
+      ) {
+        errors.push(`'${cap}' cpui.status '${cpui.status}' unknown`);
+      }
+      const ccmp = cpui.comparison;
+      if (ccmp !== undefined) {
+        if (!COMPARISON_STATUSES.includes(ccmp.status)) {
+          errors.push(`'${cap}' cpui.comparison.status '${ccmp.status}' unknown`);
+        } else if (ccmp.status !== "pending") {
+          const evidence = ccmp.evidence ?? [];
+          if (evidence.length === 0) {
+            errors.push(`'${cap}' cpui.comparison '${ccmp.status}' has no evidence`);
+          }
+          for (const p of evidence) {
+            if (!pathExists(p)) {
+              errors.push(`'${cap}' cpui.comparison evidence '${p}' does not exist`);
+            }
+          }
+          if (ccmp.status === "compared" && !DATE_RE.test(ccmp.compared_at ?? "")) {
+            errors.push(`'${cap}' cpui.comparison 'compared' lacks compared_at date`);
+          }
+          for (const key of ["electron_sha", "cpui_sha"] as const) {
+            const sha = ccmp[key];
+            if (sha != null && !SHA_RE.test(sha)) {
+              errors.push(`'${cap}' cpui.comparison.${key} is not a 40-hex commit`);
+            }
+          }
+        }
+      }
+    }
+
     const cmp = entry.comparison;
     if (cmp !== undefined) {
       if (!COMPARISON_STATUSES.includes(cmp.status)) {
@@ -184,7 +237,7 @@ function validate(
         if (cmp.status === "compared" && !DATE_RE.test(cmp.compared_at ?? "")) {
           errors.push(`'${cap}' comparison 'compared' lacks compared_at date`);
         }
-        for (const key of ["electron_sha", "gpui_sha"] as const) {
+        for (const key of ["electron_sha", "gpui_sha", "cpui_sha"] as const) {
           const sha = cmp[key];
           if (sha != null && !SHA_RE.test(sha)) {
             errors.push(`'${cap}' comparison.${key} is not a 40-hex commit`);
@@ -280,6 +333,20 @@ function buildReport(ledger: Ledger, driftFn: DriftFn): Report {
       );
     } else if (res.commits.length > 0) {
       report.suspects.push({ capability: entry.capability, commits: res.commits });
+    }
+    const cpui = entry.cpui;
+    if (cpui?.source_sha && (cpui.paths ?? []).length > 0) {
+      const res = driftFn(cpui.source_sha, cpui.paths ?? []);
+      if (!res.ok) {
+        report.checkErrors.push(
+          `'${entry.capability}' cpui @ ${cpui.source_sha.slice(0, 9)}: ${res.error}`,
+        );
+      } else if (res.commits.length > 0) {
+        report.suspects.push({
+          capability: `${entry.capability} (cpui)`,
+          commits: res.commits,
+        });
+      }
     }
     for (const diff of entry.diffs ?? []) {
       if (diff.status === "open") {

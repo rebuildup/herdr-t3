@@ -157,8 +157,13 @@ pub fn render_alert(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
                 }
             });
         });
+        // Accessible name from contents, mirroring the Web runner's
+        // labelOf(textContent) so Structure/Geometry compare equal
+        // (issue #914).
+        let acc_name = children.iter().map(Node::text_content).collect::<String>();
         ui.canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Alert)
+            .aria_label(acc_name)
             .paint(|_| {});
     });
 }

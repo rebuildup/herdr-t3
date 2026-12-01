@@ -91,7 +91,7 @@ pub fn tokens(dark: bool) -> Tokens {
         let white4 = mix(hex(0xffffff), bg, 0.04);
         let white8 = mix(hex(0xffffff), bg, 0.08);
         let white11 = mix(hex(0xffffff), bg, 0.11);
-        let error = mix(hex(0xfb2c36), hex(0xffffff), 0.10); // red-500 90% + white 10%
+        let error = mix(hex(0xffffff), hex(0xfb2c36), 0.10); // white 10% over red-500
         Tokens {
             background: bg,
             foreground: fg,
@@ -149,4 +149,86 @@ pub fn tokens(dark: bool) -> Tokens {
             skeleton: hex(0x27272a).alpha(0.15), // muted-foreground/15
         }
     }
+}
+
+/// Serialize the resolved tokens for one theme as the canonical
+/// `herdr-t3/token-map` the #914 Token axis compares against the Web
+/// leg's canvas-normalized CSS custom properties. Keys mirror the CSS
+/// custom property names (`--` stripped, `-` → `_` where the Rust field
+/// already uses underscores); values are `#rrggbb` or `rgba(r, g, b, a)`
+/// — the same normalization `canvas.fillStyle` produces on the Web leg.
+pub fn tokens_json(dark: bool) -> serde_json::Value {
+    let t = tokens(dark);
+    let c = |col: Color| -> String {
+        let chan = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        if col.a >= 0.999 {
+            format!("#{:02x}{:02x}{:02x}", chan(col.r), chan(col.g), chan(col.b))
+        } else {
+            format!(
+                "rgba({}, {}, {}, {:.3})",
+                chan(col.r),
+                chan(col.g),
+                chan(col.b),
+                col.a
+            )
+        }
+    };
+    let mut m = serde_json::Map::new();
+    for (k, v) in [
+        ("background", t.background),
+        ("foreground", t.foreground),
+        ("card", t.card),
+        ("popover", t.popover),
+        ("primary", t.primary),
+        ("primary_foreground", t.primary_foreground),
+        ("secondary", t.secondary),
+        ("secondary_foreground", t.secondary_foreground),
+        ("muted", t.muted),
+        ("muted_foreground", t.muted_foreground),
+        ("accent", t.accent),
+        ("accent_foreground", t.accent_foreground),
+        ("destructive", t.destructive),
+        ("destructive_foreground", t.destructive_foreground),
+        // --error-surface / --warning-surface are color-mix(X n%,
+        // transparent) on the Web leg — emit the equivalent rgba, not
+        // the opaque composite the Tokens field stores for painting.
+        (
+            "destructive_surface",
+            t.destructive.alpha(if dark { 0.16 } else { 0.08 }),
+        ),
+        ("info", t.info),
+        ("info_foreground", t.info_foreground),
+        ("success", t.success),
+        ("success_foreground", t.success_foreground),
+        ("warning", t.warning),
+        ("warning_foreground", t.warning_foreground),
+        (
+            "warning_surface",
+            t.warning.alpha(if dark { 0.16 } else { 0.08 }),
+        ),
+        ("border", t.border),
+        ("input", t.input),
+        ("skeleton", t.muted_foreground.alpha(0.15)),
+    ] {
+        m.insert(k.to_string(), c(v).into());
+    }
+    // Dark-theme --alpha(var(--color-white) / N%) utilities are
+    // translucent over the backdrop; the Tokens fields store the opaque
+    // composite used for painting. Emit the alpha form so the Token
+    // axis compares like with like (Web canvas normalization yields
+    // rgba(255, 255, 255, N)).
+    if dark {
+        for (k, a) in [
+            ("secondary", 0.03),
+            ("muted", 0.03),
+            ("accent", 0.04),
+            ("border", 0.08),
+            ("input", 0.11),
+        ] {
+            m.insert(k.to_string(), format!("rgba(255, 255, 255, {a})").into());
+        }
+    }
+    // --radius: 0.5rem → 8px at the 16px root size both legs assume.
+    m.insert("radius".to_string(), "8px".into());
+    serde_json::Value::Object(m)
 }

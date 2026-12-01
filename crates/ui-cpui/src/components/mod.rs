@@ -15,6 +15,8 @@ pub type ComponentFn = fn(&mut Ui<'_>, &Value, &[Node], &mut MountCx);
 pub struct ComponentDef {
     pub render: ComponentFn,
     pub a11y_role: Option<&'static str>,
+    /// Whether the component paints an icon/glyph asset (Asset axis).
+    pub has_icon: bool,
 }
 
 /// Look up the CPUI port for a manifest component ref
@@ -26,28 +28,34 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
         ("src/components/ui/button.tsx", "Button") => ComponentDef {
             render: button::render,
             a11y_role: Some("button"),
+            has_icon: false,
         },
         ("src/components/ui/alert.tsx", "Alert") => ComponentDef {
             render: alert::render_alert,
             a11y_role: Some("alert"),
+            has_icon: false,
         },
         ("src/components/ui/alert.tsx", "AlertTitle")
         | ("src/components/ui/alert.tsx", "AlertDescription")
         | ("src/components/ui/alert.tsx", "AlertAction") => ComponentDef {
             render: alert::render_slot,
             a11y_role: None,
+            has_icon: false,
         },
         ("src/components/ui/spinner.tsx", "Spinner") => ComponentDef {
             render: spinner::render,
             a11y_role: Some("status"),
+            has_icon: true,
         },
         ("src/components/surfaceLayout.tsx", "SurfaceLoadingRows") => ComponentDef {
             render: surface::render_loading_rows,
             a11y_role: Some("status"),
+            has_icon: false,
         },
         ("src/components/surfaceLayout.tsx", "SurfaceSkeletonRows") => ComponentDef {
             render: surface::render_skeleton_rows,
             a11y_role: Some("status"),
+            has_icon: false,
         },
         _ => return None,
     };

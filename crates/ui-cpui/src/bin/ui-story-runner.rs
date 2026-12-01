@@ -249,11 +249,19 @@ fn run_case(
         None
     };
     let mut app = StoryApp::new(kase.root.clone(), dark, drop);
+    match args.inject_fault.as_deref() {
+        Some("drop-first-asset") => app.cx.drop_asset = true,
+        Some("inflate-first-node") => app.cx.inflate = true,
+        _ => {}
+    }
+    let drop_action = args.inject_fault.as_deref() == Some("drop-first-action");
     let theme_obj = cpui_theme(dark);
     let mut ctx = Context::new(theme_obj);
     let mut off = Offscreen::new(vp.width, vp.height, vp.scale).expect("offscreen");
 
+    let frame_t0 = std::time::Instant::now();
     ctx.frame(&mut off, &mut app);
+    let frame_ms = frame_t0.elapsed().as_secs_f64() * 1000.0;
     let nodes: Vec<(cpui::accesskit::NodeId, AccessNode)> = ctx.accessibility().nodes.clone();
     let obs = observe::observe(&nodes);
     if std::env::var("DEBUG_NODES").is_ok() {
@@ -280,7 +288,11 @@ fn run_case(
 
     let mut action_results = Vec::new();
     for action in kase.actions.iter().flatten() {
-        let (delivered, matched) = act(&mut ctx, &mut off, &mut app, action, &obs);
+        let (delivered, matched) = if drop_action {
+            (false, 0)
+        } else {
+            act(&mut ctx, &mut off, &mut app, action, &obs)
+        };
         let mut then_result = None;
         let mut then_shot = String::new();
         if let Some(then) = &action.r#then {
@@ -332,9 +344,18 @@ fn run_case(
         "expect": expect_result,
         "actions": action_results,
         "observed": {
+            "text": obs.text,
             "text_chars": obs.text.len(),
             "node_count": obs.nodes.len(),
+            "nodes": obs.nodes,
         },
+        "tokens": ui_cpui::tokens::tokens_json(dark),
+        "assets": {
+            "icon": app.cx.assets_icon,
+            "svg": 0,
+            "img": 0,
+        },
+        "perf": { "frame_ms": frame_ms },
         "captures": { "initial": format!("{tag}.png") },
     });
     std::fs::write(
