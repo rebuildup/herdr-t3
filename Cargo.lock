@@ -6784,11 +6784,13 @@ name = "ui-cpui"
 version = "0.0.0"
 dependencies = [
  "cpui",
+ "cpui-render",
  "png 0.17.16",
  "protocol-codec",
  "serde",
  "serde_json",
  "state-projections",
+ "terminal-core",
  "terminal-render",
 ]
 
