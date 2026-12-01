@@ -30,6 +30,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use crate::context_menu::PanelSurface;
+use crate::icons::UiIcon;
 
 /// The TS `localStorage` key (`rightPanelStore.ts` `STORAGE_KEY`).
 pub const STORAGE_KEY: &str = "herdr-t3:right-panel:v1";
@@ -83,6 +84,16 @@ impl DockedSurface {
         match self {
             DockedSurface::Plugins => "Plugins",
             DockedSurface::Panel(s) => panel_surface_title(s),
+        }
+    }
+
+    /// Leading tab glyph — `SURFACE_ICONS` upstream; Plugins is the
+    /// GPUI-only plugin browser surface and uses the shared Puzzle
+    /// glyph its menu/empty-state rows already carry.
+    pub fn icon(&self) -> UiIcon {
+        match self {
+            DockedSurface::Plugins => UiIcon::Puzzle,
+            DockedSurface::Panel(s) => s.icon(),
         }
     }
 

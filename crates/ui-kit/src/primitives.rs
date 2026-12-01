@@ -102,6 +102,9 @@ pub struct Button {
     /// Optional debug selector (`ui.button.<id>`) for conformance hit
     /// testing — mirrors `data-*` hooks in the DOM implementation.
     pub selector: Option<gpui::SharedString>,
+    /// Optional leading glyph — same factory contract as
+    /// [`MenuItem::icon`] so the host owns icon resolution/tinting.
+    pub icon: Option<IconFactory>,
 }
 
 impl Button {
@@ -115,6 +118,7 @@ impl Button {
             pressed: false,
             on_click: None,
             selector: None,
+            icon: None,
         }
     }
 
@@ -140,6 +144,14 @@ impl Button {
     }
     pub fn selector(mut self, s: impl Into<gpui::SharedString>) -> Self {
         self.selector = Some(s.into());
+        self
+    }
+
+    /// Leading icon element — rendered before the label with the
+    /// button's existing `gap-2` rhythm. Icon-only buttons pass an
+    /// empty label and own centering through the icon factory.
+    pub fn icon(mut self, f: impl Fn() -> AnyElement + Send + Sync + 'static) -> Self {
+        self.icon = Some(Arc::new(f));
         self
     }
 
@@ -262,6 +274,9 @@ impl Button {
             .text_color(self.fg(theme))
             .when(!self.size.is_icon(), |el| el.px(px(px_)))
             .when(self.size.is_icon(), |el| el.w(px(h)))
+            .when_some(self.icon.as_ref().cloned(), |el, icon| {
+                el.child((icon)())
+            })
             .when(!self.label.is_empty(), |el| el.child(self.label.clone()))
             .when_some(self.bg(theme, hovered), |el, bg| el.bg(bg))
             .when_some(self.border(theme), |el, b| {
