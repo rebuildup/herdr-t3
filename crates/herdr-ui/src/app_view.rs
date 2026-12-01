@@ -40,7 +40,8 @@ use std::time::{Duration, Instant};
 use gpui::prelude::*;
 use gpui::AnimationExt;
 use gpui::{
-    div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
+    div, px, AnyElement, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity,
+    FocusHandle, Hsla,
     DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
     ScrollWheelEvent, relative,
     SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
@@ -22973,7 +22974,7 @@ impl Render for AppView {
             root = root.child(self.render_goto_overlay(&p, cx));
         }
         if self.settings_open {
-            root = root.child(self.render_settings_overlay(&p, cx));
+            root = root.child(self.render_settings_overlay(&p, window, cx));
         }
         if self.palette_open {
             root = root.child(self.render_palette_overlay(&p, cx));
@@ -28117,7 +28118,12 @@ impl AppView {
     /// add/edit, motion diagnostics) render honest unavailable states
     /// instead of dead controls. Selectors use the `settings.*`
     /// vocabulary for conformance reuse.
-    fn render_settings_overlay(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_settings_overlay(
+        &self,
+        p: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         // Settings search (issue #753) — the TS `query`/`SETTING_SEARCH`
         // port: the nav search field filters section rows and lists
         // row-level results under a "Settings" group; a result click
@@ -28126,15 +28132,30 @@ impl AppView {
         let visible_sections = settings_sections_matching(&self.settings_query);
         let search_results = setting_search_results(&self.settings_query);
 
+        // `w-60` sidebar nav (`px-2 pt-2 pb-3 gap-1`, bg-sidebar,
+        // border-r) — issue #877 frame-geometry parity. The modal is
+        // portaled outside `[data-app-sidebar]`, so `bg-sidebar` and
+        // the row state colors resolve to the *global* `--sidebar`
+        // scope, not the app-sidebar overrides `Palette.sidebar*`
+        // encodes: dark global is `--card` (#111) with accent/muted
+        // row states; light global matches the app-sidebar values.
+        let (nav_bg, nav_row_hover, nav_row_selected) = if p.is_dark {
+            (p.card, p.accent, p.muted)
+        } else {
+            (p.sidebar, p.sidebar_row_hover, p.sidebar_row_selected)
+        };
         let mut nav = div()
             .id("settings.nav")
             .debug_selector(|| "settings.nav".to_string())
-            .w(px(200.0))
+            .w(px(240.0))
             .h_full()
             .flex()
             .flex_col()
-            .gap(px(2.0))
-            .p(px(8.0))
+            .gap(px(4.0))
+            .px(px(8.0))
+            .pt(px(8.0))
+            .pb(px(12.0))
+            .bg(nav_bg)
             .border_r_1()
             .border_color(p.border)
             .overflow_y_scroll();
@@ -28216,16 +28237,37 @@ impl AppView {
                         let label = section.label().to_lowercase();
                         move || format!("settings.nav.{label}")
                     })
-                    .h(px(30.0))
-                    .px(px(10.0))
+                    // `h-8 rounded-(--control-radius) ps-2.5 pe-2
+                    // text-sm gap-2` — active `bg-sidebar-row-selected
+                    // font-medium text-sidebar-foreground`, inactive
+                    // `text-sidebar-muted-foreground/80` + row-hover
+                    // (issue #877).
+                    .h(px(32.0))
+                    .pl(px(10.0))
+                    .pr(px(8.0))
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .rounded(px(6.0))
+                    .rounded(px(8.0))
                     .cursor_pointer()
-                    .text_size(px(13.0))
-                    .when(active, |el| el.bg(p.accent))
-                    .hover(move |st| st.bg(p.accent))
+                    .text_size(px(14.0))
+                    .text_color(if active {
+                        p.foreground
+                    } else {
+                        gpui::Hsla {
+                            a: 0.8,
+                            ..p.muted_foreground
+                        }
+                    })
+                    .font_weight(if active {
+                        gpui::FontWeight::MEDIUM
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
+                    .when(active, |el| el.bg(nav_row_selected))
+                    .hover(move |st| {
+                        st.bg(nav_row_hover).text_color(p.foreground)
+                    })
                     .child(section.icon().render(p, 16.0))
                     .child(section.label())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
@@ -28406,19 +28448,45 @@ impl AppView {
                 ),
         );
 
+        // `max-w-4xl` (896px) centered column, `px-6 pt-6 pb-12
+        // gap-8` inside the scroll area (issue #877).
         let content = div()
             .id("settings.content")
             .debug_selector(|| "settings.content".to_string())
             .flex_1()
             .min_h(px(0.0))
+            .min_w(px(0.0))
             .overflow_y_scroll()
-            .px(px(16.0))
-            .py(px(16.0))
             .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(self.settings_section_body(p, cx));
+            .justify_center()
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(896.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(32.0))
+                    .px(px(24.0))
+                    .pt(px(24.0))
+                    .pb(px(48.0))
+                    .child(self.settings_section_body(p, cx)),
+            );
 
+        // Dialog frame (`SettingsModal.tsx` Dialog.Popup): fluid
+        // `size-full` capped at `sm:max-w-[72rem] sm:max-h-[60rem]`
+        // (1152×960), `rounded-2xl border bg-background shadow-2xl`,
+        // inside the viewport padding `sm:p-6 / lg:p-10` (issue #877).
+        // Tailwind `sm`/`lg` map to 640/1024 CSS px; GPUI window
+        // viewport is already logical px, so compare directly.
+        let vw = f32::from(window.viewport_size().width);
+        let pad = if vw >= 1024.0 {
+            40.0
+        } else if vw >= 640.0 {
+            24.0
+        } else {
+            // `max-sm`: full-bleed, `rounded-none`, top inset only.
+            0.0
+        };
         let panel = div()
             .id("settings.dialog")
             .debug_selector(|| "settings.dialog".to_string())
@@ -28426,14 +28494,17 @@ impl AppView {
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 view.handle_settings_key(event, window, cx);
             }))
-            .w(px(760.0))
-            .h(px(540.0))
+            .w_full()
+            .max_w(px(1152.0))
+            .h_full()
+            .max_h(px(960.0))
             .flex()
             .flex_col()
-            .rounded(px(10.0))
+            .rounded(if vw >= 640.0 { px(16.0) } else { px(0.0) })
             .border_1()
             .border_color(p.border)
-            .bg(p.popover)
+            .bg(p.background)
+            .shadow_lg()
             .overflow_hidden()
             .child(
                 div()
@@ -28462,6 +28533,7 @@ impl AppView {
             .flex()
             .items_center()
             .justify_center()
+            .p(px(pad))
             .bg(p.overlay_scrim)
             // Same modal occlusion as the palette backdrop.
             .occlude()
@@ -28484,7 +28556,7 @@ impl AppView {
     /// `SettingsSection title="Application"/"Notifications"` rows for
     /// the General section.
     fn settings_general(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut page = div().flex().flex_col().gap(px(24.0));
+        let mut page = div().flex().flex_col().gap(px(32.0));
 
         let mut app = self.settings_group(p, "Application");
         app = app.child(self.settings_row(
@@ -28526,7 +28598,7 @@ impl AppView {
     /// Appearance section — theme mode tiles (wired to the in-memory
     /// `appearance` override) + the honest Ghostty-sync unavailable row.
     fn settings_appearance(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut page = div().flex().flex_col().gap(px(24.0));
+        let mut page = div().flex().flex_col().gap(px(32.0));
 
         let mut theme = div()
             .id("setting-theme-mode")
@@ -28535,19 +28607,21 @@ impl AppView {
             .flex_col()
             .gap(px(10.0))
             .child(
+                // `h2` section heading — same metrics as the group
+                // title (`min-h-7 px-4 text-base font-semibold`).
                 div()
-                    .px(px(12.0))
-                    .text_size(px(14.0))
+                    .min_h(px(28.0))
+                    .px(px(16.0))
+                    .flex()
+                    .items_center()
+                    .text_size(px(16.0))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .child("Theme"),
             );
         // `ThemeModeTiles` (issue #862): 3-col grid of preview cards —
         // wireframe mini-preview + label; active gets the accent wash
         // + ring. Order upstream is system/light/dark.
-        let mut tiles = div()
-            .flex()
-            .gap(px(12.0))
-            .px(px(12.0));
+        let mut tiles = div().flex().gap(px(12.0));
         for mode in [
             AppearanceMode::System,
             AppearanceMode::Light,
@@ -28574,7 +28648,8 @@ impl AppView {
                     .rounded(px(12.0))
                     .cursor_pointer()
                     .when(active, |el| {
-                        // `bg-accent/30 ring-2 ring-ring` upstream.
+                        // `border-transparent bg-accent/30 ring-2
+                        // ring-inset ring-ring` upstream.
                         el.bg(gpui::Hsla {
                             a: 0.3,
                             ..p.accent
@@ -28583,9 +28658,24 @@ impl AppView {
                         .border_color(p.ring)
                     })
                     .when(!active, |el| {
-                        el.border_1().border_color(p.border)
+                        // `border-border/70 bg-card/60` +
+                        // `hover:bg-accent/10` upstream.
+                        el.border_1()
+                            .border_color(gpui::Hsla {
+                                a: 0.7,
+                                ..p.border
+                            })
+                            .bg(gpui::Hsla {
+                                a: 0.6,
+                                ..p.card
+                            })
+                            .hover(move |s| {
+                                s.bg(gpui::Hsla {
+                                    a: 0.1,
+                                    ..p.accent
+                                })
+                            })
                     })
-                    .hover(move |s| s.bg(p.accent))
                     .child(theme_wireframe(mode))
                     .child(
                         div()
@@ -28953,7 +29043,7 @@ impl AppView {
                 .child(right);
             group = group.child(row);
         }
-        div().flex().flex_col().gap(px(24.0)).child(group)
+        div().flex().flex_col().gap(px(32.0)).child(group)
     }
 
     /// Uncorrelated `machine_*` frame (`machine_connect`/
@@ -29135,7 +29225,7 @@ impl AppView {
             )),
         ));
 
-        div().flex().flex_col().gap(px(24.0)).child(group)
+        div().flex().flex_col().gap(px(32.0)).child(group)
     }
 
     /// Diagnostics section — real bridge/model state; rows the GPUI
@@ -29228,7 +29318,7 @@ impl AppView {
                 .child(env!("CARGO_PKG_VERSION").to_string()),
         ));
 
-        div().flex().flex_col().gap(px(24.0)).child(group)
+        div().flex().flex_col().gap(px(32.0)).child(group)
     }
 
     /// About section — credits mirror the TS rows with herdr-t3 naming.
@@ -29266,29 +29356,32 @@ impl AppView {
             "hoxay is MIT licensed; third-party notices are in THIRD_PARTY_NOTICES.md.",
             "MIT",
         ));
-        div().flex().flex_col().gap(px(24.0)).child(group)
+        div().flex().flex_col().gap(px(32.0)).child(group)
     }
 
     /* ------------------------- settings controls ------------------------ */
 
-    /// `SettingsSection` card — the bordered group container the TS
-    /// modal wraps each titled block of rows in.
-    fn settings_group(&self, p: &Palette, title: &str) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .rounded(px(8.0))
-            .border_1()
-            .border_color(p.border)
-            .child(
-                div()
-                    .px(px(12.0))
-                    .pt(px(12.0))
-                    .pb(px(4.0))
-                    .text_size(px(13.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(title.to_string()),
-            )
+    /// `SettingsSection` (`SettingsModal.tsx`): `flex-col gap-2.5`
+    /// section — the `h2` title sits *outside* the card (`px-4`,
+    /// `min-h-7`, `text-base font-semibold`), followed by the
+    /// `rounded-xl border bg-card/40` group card holding the rows
+    /// (issue #877 frame-geometry parity).
+    fn settings_group(&self, p: &Palette, title: &str) -> SettingsGroup {
+        SettingsGroup {
+            title: title.to_string(),
+            card: div()
+                .flex()
+                .flex_col()
+                .rounded(px(12.0))
+                .border_1()
+                .border_color(p.border)
+                .bg(gpui::Hsla {
+                    a: 0.4,
+                    ..p.card
+                }),
+            // `overflow-visible` upstream — row controls (the
+            // position Select popup) must paint outside the card.
+        }
     }
 
     /// One `SettingsRow`: label + description left, control right.
@@ -29306,9 +29399,9 @@ impl AppView {
                 let a = anchor.to_string();
                 move || format!("settings.row.{a}")
             })
-            .mx(px(4.0))
-            .px(px(8.0))
-            .py(px(10.0))
+            // `px-3 py-3 sm:px-4` → 16px inline, 12px block (issue #877).
+            .px(px(16.0))
+            .py(px(12.0))
             .flex()
             .items_center()
             .justify_between()
@@ -29319,11 +29412,11 @@ impl AppView {
                     .min_w(px(0.0))
                     .flex()
                     .flex_col()
-                    .gap(px(2.0))
+                    .gap(px(4.0))
                     .child(
                         div()
                             .id(SharedString::from(format!("settings.label.{anchor}")))
-                            .text_size(px(13.0))
+                            .text_size(px(14.0))
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .child(label.to_string()),
                     )
@@ -51219,6 +51312,47 @@ fn pane_state_text(pane: &CanvasPane) -> String {
     }
 }
 
+/* ---------------- settings group builder (#877) ---------------- */
+
+/// `SettingsSection` from `SettingsModal.tsx`: the titled section is
+/// `flex-col gap-2.5` — an `h2` title row outside the bordered card,
+/// with rows appended to the card via `child`. `Div` cannot express
+/// "append into the inner card after construction", so the group is
+/// a small builder that materializes the section on `into_element`.
+struct SettingsGroup {
+    title: String,
+    card: Div,
+}
+
+impl SettingsGroup {
+    fn child(mut self, el: impl IntoElement) -> Self {
+        self.card = self.card.child(el);
+        self
+    }
+}
+
+impl IntoElement for SettingsGroup {
+    type Element = AnyElement;
+
+    fn into_element(self) -> AnyElement {
+        let title = div()
+            .flex()
+            .items_center()
+            .min_h(px(28.0))
+            .px(px(16.0))
+            .text_size(px(16.0))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .child(self.title);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(title)
+            .child(self.card)
+            .into_any_element()
+    }
+}
+
 /* -------------------- theme mode wireframes (#862) -------------------- */
 
 /// `PREVIEW_COLORS` from `src/components/ThemeModeTiles.tsx` — hoxay's
@@ -51239,7 +51373,7 @@ fn wire_colors(mode: AppearanceMode) -> WireColors {
             canvas: gpui::rgb(0x000000).into(),
             sidebar: gpui::rgb(0x0d0d0d).into(),
             surface: gpui::rgb(0x171717).into(),
-            accent_surface: gpui::rgba(0xffffff06).into(),
+            accent_surface: gpui::rgba(0xffffff0a).into(),
             message_surface: gpui::rgb(0x1c1c1c).into(),
             message_action: gpui::rgb(0x5b8cff).into(),
         },
@@ -51384,10 +51518,12 @@ fn wireframe_pane(c: WireColors) -> Div {
         .border_1()
         .border_color(line)
         .bg(c.surface);
+    // Electron: `#34d399` / `colors.messageAction` / `#fbbf24` —
+    // the middle dot follows the pane's own accent, not a constant.
     for (i, dot) in [
-        gpui::rgb(0x34d399),
-        gpui::rgb(0x5b8cff),
-        gpui::rgb(0xfbbf24),
+        gpui::Hsla::from(gpui::rgb(0x34d399)),
+        c.message_action,
+        gpui::Hsla::from(gpui::rgb(0xfbbf24)),
     ]
     .iter()
     .enumerate()
