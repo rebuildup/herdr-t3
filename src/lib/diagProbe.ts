@@ -107,7 +107,15 @@ function heartbeat(): void {
     lastStallEventAt = now;
     pushEvent(
       "event_loop_stall",
-      { lagMs: lag, pendingRpcs: pendingRpcs.size },
+      {
+        lagMs: lag,
+        pendingRpcs: pendingRpcs.size,
+        // Chromium intensive-throttles timers on hidden pages to ~1/min,
+        // which surfaces here as lagMs≈60s with a healthy main thread.
+        // visibilityState lets forensics tell throttling from a real
+        // main-thread block (a real block also stalls CDP evaluate).
+        visibilityState: document.visibilityState,
+      },
       {
         forward: true,
         level: "warn",
