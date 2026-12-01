@@ -15,9 +15,9 @@
 //!   [`TerminalSurface::tick_frame`] once per painted frame.
 //! - pointer/wheel input flows through [`TerminalSurface::feed_pointer`]
 //!   (cpui's aggregate `Input`, see `terminal::input` for the fidelity
-//!   gaps); pointer-capture/IME-overlay host requests are still queued
-//!   for the host — the cpui view-side wiring lands with the attach
-//!   slice.
+//!   gaps); the attach binding (`terminal::attach`) drains the queued
+//!   host requests — acting on IME/focus/capture is view-side work that
+//!   lands with the application slice (#940).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -28,8 +28,9 @@ use terminal_render::{
     GhosttyScene, GhosttySceneOptions, SceneBackgroundImage, SceneFrame, SceneMetrics, SelectionFx,
 };
 use terminal_surface::{
-    CoreResult, MeasureInput, MetricsJson, PointerInput, RangeJson, RectJson, SessionProvider,
-    SurfaceColors, SurfaceCore, SurfaceEffect, SurfaceMetrics, SurfaceRect, WheelInput,
+    CoreResult, HostScrollInfo, MeasureInput, MetricsJson, PointerInput, RangeJson, RectJson,
+    SessionProvider, SurfaceColors, SurfaceCore, SurfaceEffect, SurfaceMetrics, SurfaceRect,
+    WheelInput,
 };
 
 use super::input;
@@ -759,6 +760,13 @@ impl TerminalSurface {
         self.apply(r)
     }
 
+    /// The host's authoritative scroll offset moved (herdr
+    /// `pane.scroll_changed`) — port of the GPUI surface passthrough.
+    pub fn host_scroll_changed(&mut self, info: HostScrollInfo) -> Result<(), String> {
+        let r = self.core.host_scroll_changed(info);
+        self.apply(r)
+    }
+
     pub fn selection_range(&self) -> Option<ScreenRange> {
         self.core.selection_range()
     }
@@ -814,6 +822,13 @@ impl TerminalSurface {
             images.clear_background();
         }
         Ok(())
+    }
+
+    /// Engine mouse-capture mode from `terminal_mouse_capture` server
+    /// frames (DEC 1000/1002/1003/1007 reporting gate).
+    pub fn set_mouse_capture(&mut self, enabled: Option<bool>) -> Result<(), String> {
+        let r = self.core.set_mouse_capture(enabled);
+        self.apply(r)
     }
 
     pub fn set_read_only(&mut self, read_only: bool) -> Result<(), String> {
