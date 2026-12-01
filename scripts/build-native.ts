@@ -1,9 +1,11 @@
 /**
- * Bundles the GPUI product host (`herdr-ui`) as `hoxay.app` (issue #728,
+ * Bundles the GPUI product host (`herdr-ui`) as `hoxay.app` on macOS
+ * and `hoxay-windows-x64/hoxay.exe` on Windows (issue #728, #744;
  * program #718/#720).
  *
  * The native shell is the desktop product path; the Electron/web build
- * remains the fallback. Output: `native-dist/hoxay.app` (gitignored).
+ * remains the fallback. Output: `native-dist/hoxay.app` /
+ * `native-dist/hoxay-windows-x64/` (gitignored).
  *
  *   bun scripts/build-native.ts            # debug binary (fast, dev smoke)
  *   bun scripts/build-native.ts --release  # release binary (distribution)
@@ -19,7 +21,14 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
 const PROFILE = process.argv.includes("--release") ? "--release" : "";
-const OUT = join(ROOT, "native-dist", "hoxay.app");
+const IS_WINDOWS = process.platform === "win32";
+// macOS bundles as hoxay.app; Windows ships a plain directory with
+// hoxay.exe — there is no bundle format to construct (issue #744).
+const OUT = join(
+  ROOT,
+  "native-dist",
+  IS_WINDOWS ? "hoxay-windows-x64" : "hoxay.app",
+);
 const ICON = join(ROOT, "build", "icon.icns");
 
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
@@ -27,19 +36,35 @@ const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { ve
 // crates/terminal-core links the native libghostty-vt archive; on a clean
 // checkout (managed installs, fresh clones) it must be built first —
 // ensure-native.sh is a no-op when the artifact already exists (#746).
-execFileSync(join(ROOT, "scripts", "ghostty-vt", "ensure-native.sh"), [], {
-  cwd: ROOT,
-  stdio: "inherit",
-});
+// On Windows the script runs through Git Bash (it is a bash script).
+const ensureNative = join(ROOT, "scripts", "ghostty-vt", "ensure-native.sh");
+if (IS_WINDOWS) {
+  execFileSync("bash", [ensureNative], { cwd: ROOT, stdio: "inherit" });
+} else {
+  execFileSync(ensureNative, [], { cwd: ROOT, stdio: "inherit" });
+}
 
 execFileSync("cargo", ["build", "-p", "herdr-ui", PROFILE].filter(Boolean), {
   cwd: ROOT,
   stdio: "inherit",
 });
 
-const binName = PROFILE ? "herdr-ui" : "herdr-ui";
+const binName = IS_WINDOWS ? "herdr-ui.exe" : "herdr-ui";
 const binSrc = join(ROOT, "target", PROFILE ? "release" : "debug", binName);
 if (!existsSync(binSrc)) throw new Error(`missing binary: ${binSrc}`);
+
+if (IS_WINDOWS) {
+  mkdirSync(OUT, { recursive: true });
+  // Product executable name is `hoxay`; the cargo target stays
+  // `herdr-ui` (internal runtime name, brand-migration.md).
+  copyFileSync(binSrc, join(OUT, "hoxay.exe"));
+  writeFileSync(
+    join(OUT, "VERSION.txt"),
+    `${pkg.version}\nwindows-x64\n${PROFILE ? "release" : "debug"}\n`,
+  );
+  console.log(`native bundle: ${OUT}`);
+  process.exit(0);
+}
 
 const contents = join(OUT, "Contents");
 mkdirSync(join(contents, "MacOS"), { recursive: true });
