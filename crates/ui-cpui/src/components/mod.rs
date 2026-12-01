@@ -719,6 +719,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — shell chrome surfaces (story fixtures).
+        ("src/shell/TabStrip.tsx", "TabStripFixture") => ComponentDef {
+            render: tab_strip::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
@@ -778,6 +784,7 @@ pub mod skeleton;
 pub mod spinner;
 pub mod surface;
 pub mod switch;
+pub mod tab_strip;
 pub mod theme_tiles;
 pub mod toast;
 pub mod toggle;

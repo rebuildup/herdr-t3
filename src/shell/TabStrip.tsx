@@ -332,3 +332,58 @@ export function TabStrip({
     </div>
   );
 }
+
+/** Fixture tab row for `TabStripFixture` (story manifests, issue #939). */
+export interface TabStripFixtureTab {
+  tab_id: string;
+  label?: string;
+  number?: number;
+  agent_status?: TabInfo["agent_status"];
+}
+
+/**
+ * Story-fixture provider: renders the real `TabStrip` with stubbed
+ * rpc/rename plumbing so manifests capture the strip's structure and
+ * styling without a live herdr session. Not used by the product shell.
+ */
+export function TabStripFixture({
+  tabs,
+  activeTabId,
+  workspaceId = "ws-1",
+  machine = "local",
+  renamingTabId = null,
+  renameDraft = "",
+}: {
+  tabs: TabStripFixtureTab[];
+  activeTabId: string;
+  workspaceId?: string;
+  machine?: string;
+  renamingTabId?: string | null;
+  renameDraft?: string;
+}) {
+  const infos: TabInfo[] = tabs.map((t, i) => ({
+    tab_id: t.tab_id,
+    label: t.label ?? "",
+    number: t.number ?? i + 1,
+    agent_status: t.agent_status ?? "idle",
+    focused: t.tab_id === activeTabId,
+    pane_count: 1,
+    workspace_id: workspaceId,
+  }));
+  const noop = () => {};
+  return (
+    <TabStrip
+      tabs={infos}
+      activeTabId={activeTabId}
+      machine={machine}
+      workspaceId={workspaceId}
+      rpc={async () => undefined}
+      renamingTabId={renamingTabId}
+      renameDraft={renameDraft}
+      onRenameDraftChange={noop}
+      onRenameStart={noop}
+      onRenameCommit={noop}
+      onRenameCancel={noop}
+    />
+  );
+}
