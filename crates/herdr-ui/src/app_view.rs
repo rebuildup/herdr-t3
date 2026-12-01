@@ -26138,8 +26138,16 @@ impl AppView {
                         );
                     }
                 }
+                // `WorkspaceCanvas.tsx` nests an in-flow
+                // `relative h-full w-full` div inside the `p-2`
+                // canvas: absolute frame fractions resolve against
+                // that inset box, so panes never touch the window
+                // edge. GPUI `relative()` offsets resolve against the
+                // padding box, so the same two-level structure is
+                // required here.
+                let mut frames = div().relative().size_full();
                 for pane in &content.canvas {
-                    canvas = canvas.child(self.render_pane(
+                    frames = frames.child(self.render_pane(
                         p,
                         pane,
                         &content.machine,
@@ -26150,8 +26158,9 @@ impl AppView {
                 // Pinned context card (issue #805) — last child so it
                 // paints above the pane frames.
                 if let Some(card) = self.render_context_card(p, content, window, cx) {
-                    canvas = canvas.child(card);
+                    frames = frames.child(card);
                 }
+                canvas = canvas.child(frames);
             }
         }
         canvas
