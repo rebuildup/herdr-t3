@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "b924dba",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -25,7 +25,30 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "you@example.com"
+      },
+      "delivered": true,
+      "matched": 4,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 4,
+            "matched": 4,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "ui.input__states__light__post-0.png"
+    }
+  ],
   "observed": {
     "text": "",
     "text_chars": 0,
@@ -177,7 +200,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.019333333323399225,
+    "frame_ms": 0.01900000000993411,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
