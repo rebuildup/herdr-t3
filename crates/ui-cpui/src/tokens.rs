@@ -65,6 +65,20 @@ pub struct Tokens {
     pub skeleton: Color,
     /// `--placeholder`: dark = muted-foreground, light = zinc-500.
     pub placeholder: Color,
+    /// `--sidebar` surface.
+    pub sidebar: Color,
+    /// `--sidebar-foreground` (= `--foreground`).
+    pub sidebar_foreground: Color,
+    /// `--sidebar-muted-foreground` (= `--muted-foreground`).
+    pub sidebar_muted_foreground: Color,
+    /// `--sidebar-control-surface`.
+    pub sidebar_control_surface: Color,
+    /// `--sidebar-row-hover`.
+    pub sidebar_row_hover: Color,
+    /// `--sidebar-row-selected`.
+    pub sidebar_row_selected: Color,
+    /// `--sidebar-border` (= `--border`).
+    pub sidebar_border: Color,
 }
 
 fn hex(v: u32) -> Color {
@@ -121,6 +135,13 @@ pub fn tokens(dark: bool) -> Tokens {
             input: white11,
             skeleton: hex(0xa1a1a1).alpha(0.15), // muted-foreground/15
             placeholder: hex(0xa1a1a1),          // --placeholder = muted-foreground
+            sidebar: card,                       // --sidebar: var(--card)
+            sidebar_foreground: fg,
+            sidebar_muted_foreground: hex(0xa1a1a1),
+            sidebar_control_surface: white3, // --muted
+            sidebar_row_hover: white4,       // --accent
+            sidebar_row_selected: white3,    // --muted
+            sidebar_border: white8,          // --border
         }
     } else {
         let bg = hex(0xfcfcfc); // zinc-25
@@ -151,6 +172,13 @@ pub fn tokens(dark: bool) -> Tokens {
             input: hex(0xd4d4d8),                // zinc-300
             skeleton: hex(0x27272a).alpha(0.15), // muted-foreground/15
             placeholder: hex(0x71717a),          // --placeholder = zinc-500
+            sidebar: hex(0xfafafa),              // --sidebar: zinc-50
+            sidebar_foreground: hex(0x18181b),   // --foreground
+            sidebar_muted_foreground: hex(0x27272a),
+            sidebar_control_surface: hex(0xf4f4f5), // zinc-100
+            sidebar_row_hover: hex(0xfcfcfc),       // zinc-25
+            sidebar_row_selected: hex(0xffffff),    // --sidebar-row-selected: white
+            sidebar_border: hex(0xe4e4e7),          // --border: zinc-200
         }
     }
 }

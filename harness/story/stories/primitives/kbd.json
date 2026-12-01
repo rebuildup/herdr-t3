@@ -1,0 +1,68 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.kbd",
+  "title": "UI/Kbd",
+  "level": "primitive",
+  "component": "src/components/ui/kbd.tsx#Kbd",
+  "cases": [
+    {
+      "id": "variants",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "children": [
+          {
+            "component": "src/components/ui/kbd.tsx#Kbd",
+            "children": [
+              {
+                "text": "\u2318K"
+              }
+            ]
+          },
+          {
+            "component": "src/components/ui/kbd.tsx#Kbd",
+            "props": {
+              "variant": "outline"
+            },
+            "children": [
+              {
+                "text": "\u2318\u21e7P"
+              }
+            ]
+          },
+          {
+            "component": "src/components/ui/kbd.tsx#KbdGroup",
+            "children": [
+              {
+                "component": "src/components/ui/kbd.tsx#Kbd",
+                "children": [
+                  {
+                    "text": "\u2318"
+                  }
+                ]
+              },
+              {
+                "component": "src/components/ui/kbd.tsx#Kbd",
+                "children": [
+                  {
+                    "text": "K"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "align": "center"
+      },
+      "expect": {
+        "text": [
+          "\u2318K",
+          "\u2318\u21e7P",
+          "\u2318",
+          "K"
+        ]
+      }
+    }
+  ]
+}

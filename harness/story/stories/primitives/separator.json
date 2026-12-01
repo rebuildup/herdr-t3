@@ -1,0 +1,61 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.separator",
+  "title": "UI/Separator",
+  "level": "primitive",
+  "component": "src/components/ui/separator.tsx#Separator",
+  "cases": [
+    {
+      "id": "orientations",
+      "root": {
+        "layout": "column",
+        "gap": "md",
+        "children": [
+          {
+            "layout": "row",
+            "gap": "md",
+            "children": [
+              {
+                "text": "above"
+              },
+              {
+                "component": "src/components/ui/separator.tsx#Separator"
+              },
+              {
+                "text": "below"
+              }
+            ]
+          },
+          {
+            "layout": "row",
+            "gap": "md",
+            "children": [
+              {
+                "text": "left"
+              },
+              {
+                "component": "src/components/ui/separator.tsx#Separator",
+                "props": {
+                  "orientation": "vertical"
+                }
+              },
+              {
+                "text": "right"
+              }
+            ],
+            "align": "center"
+          }
+        ]
+      },
+      "expect": {
+        "text": [
+          "above",
+          "below",
+          "left",
+          "right"
+        ]
+      }
+    }
+  ]
+}
