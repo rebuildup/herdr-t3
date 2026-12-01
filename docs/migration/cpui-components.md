@@ -216,3 +216,13 @@ finds sibling nodes or no role expect exists — identical to
 Web-runner semantics (`matchNode` uses bidirectional `includes`).
 `ui.separator` (added in #935, the only new story with a role expect)
 FAILs under the fault on both legs as required.
+- **TabStrip** (#939): `surface.tab-strip` mounts the real
+  `TabStrip` via `TabStripFixture` (stubbed rpc/rename/focus-handoff).
+  CPUI renders pills, `AgentIdentityIcon sm`, label buttons, close and
+  new-tab ghost buttons. The absolute-positioned close becomes an
+  in-flow last child (`pe-7` → `gap(2)+24px+pr(2)`, `py-1`→`py-2`) so
+  pill/close bounds match; `default` case Geometry FAIL is the #936
+  font-advance root cause (label widths ~4-9px narrow, cascading the
+  third "Close tab" x by 0.9px over tolerance). Drag-reorder,
+  ContextMenu, inline rename, overflow mask/scroll, hover-reveal
+  gating and rpc dispatch are recorded behavioral diffs (#940).

@@ -5,39 +5,39 @@
   "web_dir": "/Users/rebui/work/hoxay/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 138,
+  "pairs": 142,
   "axis_totals": {
     "asset": {
-      "PASS": 138
+      "PASS": 142
     },
     "token": {
-      "PASS": 138
+      "PASS": 142
     },
     "geometry": {
       "UNVERIFIED": 38,
-      "FAIL": 72,
-      "PASS": 28
+      "FAIL": 74,
+      "PASS": 30
     },
     "structure": {
       "UNVERIFIED": 38,
-      "PASS": 96,
+      "PASS": 100,
       "FAIL": 4
     },
     "pixel": {
       "UNVERIFIED": 90,
-      "PASS": 47,
+      "PASS": 51,
       "FAIL": 1
     },
     "semantic": {
-      "PASS": 136,
+      "PASS": 140,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 132,
-      "PASS": 6
+      "UNVERIFIED": 134,
+      "PASS": 8
     },
     "performance": {
-      "PASS": 138
+      "PASS": 142
     }
   },
   "results": [
@@ -790,6 +790,62 @@
         "asset": "PASS",
         "token": "PASS",
         "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.tab-strip__default__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.tab-strip__default__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.tab-strip__single-tab__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.tab-strip__single-tab__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
