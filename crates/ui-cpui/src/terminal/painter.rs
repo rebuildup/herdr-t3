@@ -47,13 +47,13 @@ fn shifted(r: &Rect, base: (f32, f32)) -> CpRect {
 /// `Clear` ops are no-ops: every CPUI frame repaints the whole custom
 /// area, so the canvas is already "clear" (same reasoning as the GPUI
 /// painter).
-pub fn paint_ops(
+pub fn paint_ops<I: ImageSource + ?Sized>(
     frame: &mut Frame<'_>,
     ops: &[PaintOp],
     base: (f32, f32),
     _cell_h: f64,
     font_kind: FontKind,
-    images: Option<&mut dyn ImageSource>,
+    images: Option<&mut I>,
 ) -> PaintStats {
     let clip = frame.bounds();
     let mut stats = PaintStats::default();
@@ -64,14 +64,38 @@ pub fn paint_ops(
     stats
 }
 
+/// Paint a whole [`terminal_render::SceneFrame`] — `text` ops then
+/// `overlay` ops, the compositing order every runtime uses. `images`
+/// is reborrowed across both passes.
+pub fn paint_frame<I: ImageSource + ?Sized>(
+    frame: &mut Frame<'_>,
+    scene: &terminal_render::SceneFrame,
+    base: (f32, f32),
+    cell_h: f64,
+    font_kind: FontKind,
+    mut images: Option<&mut I>,
+) -> PaintStats {
+    let mut stats = paint_ops(
+        frame,
+        &scene.text,
+        base,
+        cell_h,
+        font_kind,
+        images.as_deref_mut(),
+    );
+    let overlay = paint_ops(frame, &scene.overlay, base, cell_h, font_kind, images);
+    stats.images_skipped += overlay.images_skipped;
+    stats
+}
+
 #[allow(clippy::too_many_arguments)]
-fn paint_op(
+fn paint_op<I: ImageSource + ?Sized>(
     frame: &mut Frame<'_>,
     op: &PaintOp,
     base: (f32, f32),
     font_kind: FontKind,
     clip: CpRect,
-    images: &mut Option<&mut dyn ImageSource>,
+    images: &mut Option<&mut I>,
     stats: &mut PaintStats,
 ) {
     match op {
@@ -127,7 +151,13 @@ fn paint_op(
             // takes the baseline directly, no line-box inversion
             // needed (the GPUI painter converts because
             // ShapedLine::paint wants a line box top).
-            frame.text(parsed.font, (*x as f32 + base.0, *y as f32 + base.1), text.as_str(), c, clip);
+            frame.text(
+                parsed.font,
+                (*x as f32 + base.0, *y as f32 + base.1),
+                text.as_str(),
+                c,
+                clip,
+            );
         }
         PaintOp::DrawImage {
             image,
@@ -201,7 +231,7 @@ mod render_tests {
         }
 
         fn paint(&mut self, _tag: u32, frame: &mut Frame<'_>, _rect: cpui::Rect) {
-            paint_ops(frame, &self.ops, (0.0, 0.0), 16.0, FontKind::Mono, None);
+            paint_ops::<dyn ImageSource>(frame, &self.ops, (0.0, 0.0), 16.0, FontKind::Mono, None);
         }
     }
 
@@ -243,9 +273,7 @@ mod render_tests {
         ctx.frame(&mut off, &mut app);
         let snap = off.snapshot();
         // The accent rect must paint its exact colour at its centre.
-        let px = |x: u32, y: u32| -> u32 {
-            snap.pixels[(y * snap.width + x) as usize]
-        };
+        let px = |x: u32, y: u32| -> u32 { snap.pixels[(y * snap.width + x) as usize] };
         // Snapshot pixels are 0xAARRGGBB.
         let got = px(20, 18);
         let (r, g, b) = ((got >> 16) & 0xff, (got >> 8) & 0xff, got & 0xff);
