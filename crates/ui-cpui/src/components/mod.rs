@@ -462,6 +462,159 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        ("src/components/ui/switch.tsx", "Switch") => ComponentDef {
+            render: switch::render_switch,
+            a11y_role: Some("switch"),
+            has_icon: false,
+        },
+        ("src/components/ui/toggle.tsx", "Toggle") => ComponentDef {
+            render: toggle::render_toggle,
+            a11y_role: Some("button"),
+            has_icon: false,
+        },
+        ("src/components/ui/toggle-group.tsx", "ToggleGroup") => ComponentDef {
+            render: toggle::render_toggle_group,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/toggle-group.tsx", "Toggle")
+        | ("src/components/ui/toggle-group.tsx", "ToggleGroupItem") => ComponentDef {
+            render: toggle::render_toggle_group_item,
+            a11y_role: Some("button"),
+            has_icon: false,
+        },
+        ("src/components/ui/show-more-button.tsx", "ShowMoreButton") => ComponentDef {
+            render: show_more::render_show_more,
+            a11y_role: Some("button"),
+            has_icon: true,
+        },
+        ("src/components/ui/refresh-icon.tsx", "RefreshIcon") => ComponentDef {
+            render: refresh_icon::render_refresh_icon,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ui/collapsible-section-header.tsx", "CollapsibleSectionHeader") => {
+            ComponentDef {
+                render: collapsible::render_collapsible_header,
+                a11y_role: Some("button"),
+                has_icon: true,
+            }
+        }
+        ("src/components/ui/empty.tsx", "Empty") => ComponentDef {
+            render: empty::render_empty,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyHeader") => ComponentDef {
+            render: empty::render_empty_header,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyMedia") => ComponentDef {
+            render: empty::render_empty_media,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyTitle") => ComponentDef {
+            render: empty::render_empty_title,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyDescription") => ComponentDef {
+            render: empty::render_empty_description,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyContent") => ComponentDef {
+            render: empty::render_empty_content,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/scroll-area.tsx", "ScrollArea") => ComponentDef {
+            render: scroll_area::render_scroll_area,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/scroll-area.tsx", "ScrollBar") => ComponentDef {
+            render: scroll_area::render_scroll_bar,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/middle-truncate.tsx", "MiddleTruncate") => ComponentDef {
+            render: middle_truncate::render_middle_truncate,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarProvider") => ComponentDef {
+            render: sidebar::render_sidebar_provider,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "Sidebar") => ComponentDef {
+            render: sidebar::render_sidebar,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarHeader") => ComponentDef {
+            render: sidebar::render_sidebar_header,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarFooter") => ComponentDef {
+            render: sidebar::render_sidebar_footer,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarContent") => ComponentDef {
+            render: sidebar::render_sidebar_content,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarGroup") => ComponentDef {
+            render: sidebar::render_sidebar_group,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarMenu") => ComponentDef {
+            render: sidebar::render_sidebar_menu,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarMenuItem") => ComponentDef {
+            render: sidebar::render_sidebar_menu_item,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarMenuSubItem") => ComponentDef {
+            render: sidebar::render_sidebar_menu_sub_item,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarMenuButton") => ComponentDef {
+            render: sidebar::render_sidebar_menu_button,
+            a11y_role: Some("button"),
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarMenuSub") => ComponentDef {
+            render: sidebar::render_sidebar_menu_sub,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarMenuSubButton") => ComponentDef {
+            render: sidebar::render_sidebar_menu_sub_button,
+            a11y_role: Some("link"),
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarInset") => ComponentDef {
+            render: sidebar::render_sidebar_inset,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/sidebar.tsx", "SidebarInput") => ComponentDef {
+            render: sidebar::render_sidebar_input,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
@@ -471,17 +624,26 @@ pub mod alert;
 pub mod autocomplete;
 pub mod badge;
 pub mod button;
+pub mod collapsible;
 pub mod command;
 pub mod dialog;
+pub mod empty;
 pub mod input;
 pub mod kbd;
 pub mod menu;
+pub mod middle_truncate;
 pub mod overlay;
 pub mod popover;
+pub mod refresh_icon;
+pub mod scroll_area;
 pub mod select;
 pub mod separator;
 pub mod sheet;
+pub mod show_more;
+pub mod sidebar;
 pub mod skeleton;
 pub mod spinner;
 pub mod surface;
+pub mod switch;
+pub mod toggle;
 pub mod tooltip;

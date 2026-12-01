@@ -42,18 +42,18 @@
             "role": "status",
             "label": "Loading",
             "field": "w",
-            "web": 18.482894897460938,
+            "web": 16.601285934448242,
             "cpui": 14.0,
-            "delta": 4.48,
+            "delta": 2.6,
             "tol": 2.0
           },
           {
             "role": "status",
             "label": "Loading",
             "field": "h",
-            "web": 18.482894897460938,
+            "web": 16.601285934448242,
             "cpui": 14.0,
-            "delta": 4.48,
+            "delta": 2.6,
             "tol": 2.0
           }
         ],
@@ -74,7 +74,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.137,
+        "mean_abs_diff": 0.136,
         "changed_fraction": 0.0007,
         "size": "2880x1800",
         "heatmap": "ui.spinner__inline-with-text__dark.diff.png",
@@ -107,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.21620799999999998,
+          "frame_ms": 0.26316700000000004,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 24.947,
+        "ratio": 30.365,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

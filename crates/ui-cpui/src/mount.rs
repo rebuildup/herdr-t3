@@ -39,6 +39,16 @@ pub struct MountCx {
     /// Icon/glyph elements painted this pass (Asset axis observation).
     pub assets_icon: usize,
     pub assets_svg: usize,
+    /// `ToggleGroup` context: (variant, size) inherited by
+    /// `ToggleGroupItem` children — the static mount's stand-in for
+    /// React context.
+    pub toggle_group: Option<(String, String)>,
+    /// `Empty` size context inherited by `EmptyTitle`/
+    /// `EmptyDescription` — same React-context stand-in.
+    pub empty_size: Option<String>,
+    /// `SidebarProvider` open state (`defaultOpen` prop) read by
+    /// `Sidebar`/`SidebarMenuButton` — React-context stand-in.
+    pub sidebar_open: Option<bool>,
     /// Story content width (`viewport.width - 2 * 24px` root padding).
     /// Anchored popups approximate `--anchor-width` with it — the
     /// static mount has no trigger element to measure.
@@ -61,6 +71,9 @@ impl MountCx {
             drop_asset: false,
             asset_drop_index: None,
             content_width: 0.0,
+            toggle_group: None,
+            empty_size: None,
+            sidebar_open: None,
             component_index: 0,
             assets_icon: 0,
             assets_svg: 0,

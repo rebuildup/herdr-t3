@@ -35,6 +35,16 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/select.tsx` | `ui.select` | `crates/ui-cpui/src/components/select.rs` | `role=combobox` trigger (auto width) + hidden `role=textbox` surrogate + `role=listbox`/`option` content; `selected` is a manifest prop — Web derives it from root `value`, the static CPUI mount cannot |
 | `src/components/ui/autocomplete.tsx` | `ui.autocomplete` | `crates/ui-cpui/src/components/autocomplete.rs` | input delegates to the `input` port with `role=combobox`; popup width approximates `--anchor-width` with `MountCx.content_width` (viewport − root padding); Base UI internal "Dismiss" focus buttons emitted as 1×1 surrogates |
 | `src/components/ui/command.tsx` | `ui.command` | `crates/ui-cpui/src/components/command.rs` | `CommandDialog` centered panel via `Place::Fill`; `CommandInput`/`List`/`Group`/`Item` reuse menu item metrics; `role=dialog/listbox/group/option` |
+| `src/components/ui/switch.tsx` | `ui.switch` | `crates/ui-cpui/src/components/switch.rs` | track/thumb metrics at sm: breakpoint; `role=switch`; Base UI hidden checkbox emitted as a 1×1 `textbox` surrogate parked at the window origin |
+| `src/components/ui/toggle.tsx` + `toggle-group.tsx` | `ui.toggle`, `ui.toggle-group` | `crates/ui-cpui/src/components/toggle.rs` | cva variants × sizes at sm: metrics; `ToggleGroup` supplies variant/size via `MountCx.toggle_group` (React-context stand-in) and emits `role=group` labelled by concatenated item text |
+| `src/components/ui/show-more-button.tsx` | `ui.show-more` | `crates/ui-cpui/src/components/show_more.rs` | disclosure row sized to the `text-sm` 20px line box, chevron glyph, `aria-expanded`; sidebar color tokens approximated by `muted_foreground` |
+| `src/components/ui/refresh-icon.tsx` | `ui.refresh-icon` | `crates/ui-cpui/src/components/refresh_icon.rs` | sizes; spin animation approximated like `spinner.rs` |
+| `src/components/ui/collapsible-section-header.tsx` | `ui.collapsible-header` | `crates/ui-cpui/src/components/collapsible.rs` | tones; hairline rule via 1px div |
+| `src/components/ui/empty.tsx` | `ui.empty` | `crates/ui-cpui/src/components/empty.rs` | `Empty`/`Header`/`Media`/`Title`/`Description`/`Content`; size metrics (padding, title/description font+line box) via `MountCx.empty_size`; icon-variant backplates need a transform CPUI lacks — only the front tile renders (recorded diff) |
+| `src/components/ui/scroll-area.tsx` | `ui.scroll-area` | `crates/ui-cpui/src/components/scroll_area.rs` | `ScrollArea` clipped viewport + `ScrollBar`; scroll/hover chrome is interaction-gated (`opacity-0` at rest) so the static render is the content column — recorded diff |
+| `src/components/ui/middle-truncate.tsx` | `ui.middle-truncate` | `crates/ui-cpui/src/components/middle_truncate.rs` | `splitForMiddleTruncate` ported to Rust (code-point safe, word-snap, segment tail); overflow ellipsis/clip needs DOM Range measurement — unported, recorded diff |
+| `src/components/ui/sidebar.tsx` + `sidebarState.ts` | `ui.sidebar` | `crates/ui-cpui/src/components/sidebar.rs` | static-layout subset: `SidebarProvider`/`Sidebar`/`Header`/`Footer`/`Content`/`Group`/`Menu`/`MenuItem`/`MenuButton`/`MenuSub`/`MenuSubItem`/`MenuSubButton`/`Inset`/`Input`; open state via `MountCx.sidebar_open`; sidebar color tokens added to `tokens.rs` (not `tokens_json` — Web `TOKEN_VARS` doesn't collect them); `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/`surface-grain`/localStorage unported — recorded diffs |
+| `src/components/ui/toast.tsx` + `toast.logic.ts` | — | — | **not ported**: `Toasts`/`Toast.Root` viewport is module-internal (only `toastManager`/`ToastProvider` export) and queue/dismiss/hover-pause semantics need runner-level state fixtures the static manifest cannot express — deferred to a follow-up ticket |
 
 Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app,components/overlay}.rs`
 — `tokens.rs` ports the `src/index.css` token set (light/dark), `mount.rs`
@@ -69,11 +79,16 @@ tree into the same observed-state shape the Web runner produces,
   exist in seed manifests yet.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
-- **Coverage**: the seed stories, the #935 display primitives
-  (`ui.badge`, `ui.kbd`, `ui.separator`, `ui.skeleton`) and the #931
+- **Coverage**: the seed stories, the #935 primitives-B set
+  (`ui.badge`, `ui.kbd`, `ui.separator`, `ui.skeleton`, `ui.switch`,
+  `ui.toggle`, `ui.toggle-group`, `ui.show-more`, `ui.refresh-icon`,
+  `ui.collapsible-header`, `ui.empty`, `ui.scroll-area`,
+  `ui.middle-truncate`, `ui.sidebar`) and the #931
   overlay/form primitives (`ui.input`, `ui.dialog`, `ui.popover`,
   `ui.tooltip`, `ui.sheet`, `ui.menu`, `ui.context-menu`, `ui.select`,
-  `ui.autocomplete`, `ui.command`) have CPUI ports. Every other
+  `ui.autocomplete`, `ui.command`) have CPUI ports. `toast.tsx`
+  remains unported (module-internal viewport + queue semantics need
+  runner state fixtures — follow-up ticket). Every other
   manifest added later must land a CPUI component (or an explicit
   `unsupported` record) before it can run on this leg.
 - **Non-semantic elements** (#935): `Badge`/`Kbd`/`Skeleton` are plain
@@ -120,6 +135,23 @@ tree into the same observed-state shape the Web runner produces,
 - **Menu switch variant**: `MenuCheckboxItem variant="switch"` renders
   the track approximation; the `icon` indicator-column variant shares
   the default 16px column metrics.
+- **Empty icon backplates**: `EmptyMedia variant="icon"` draws two
+  rotated decorative tiles behind the front tile on Web; CPUI has no
+  element transform, so only the front 36px tile renders — a recorded
+  visual diff (pixel axis still passes at story scale).
+- **Context stand-ins**: `ToggleGroup` variant/size and `Empty` size
+  reach descendants through React context/CSS descendant selectors on
+  Web; the static CPUI mount carries them in `MountCx.toggle_group` /
+  `MountCx.empty_size` instead.
+- **Scroll-area chrome**: `ScrollBar`/`ScrollArea` scroll and hover
+  chrome is interaction-gated (`opacity-0` at rest); the static render
+  is the content column — recorded diff.
+- **Middle-truncate ellipsis**: the split logic is ported; the
+  overflow-triggered ellipsis/clip needs DOM Range measurement and is
+  unported — recorded diff.
+- **Sidebar subset**: only the static layout primitives are ported;
+  `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/localStorage/
+  `surface-grain` are unported — recorded diffs.
 
 ## Fault-injection parity
 

@@ -1,0 +1,194 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "ui.toggle-group",
+  "level": "primitive",
+  "case": "segmented",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/ui.toggle-group__segmented__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/ui.toggle-group__segmented__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 7,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "group",
+            "label": "DayWeekMonth",
+            "field": "w",
+            "web": 178.0625,
+            "cpui": 151.0,
+            "delta": 27.06,
+            "tol": 8.9
+          },
+          {
+            "role": "button",
+            "label": "Day",
+            "field": "w",
+            "web": 47.3125,
+            "cpui": 41.0,
+            "delta": 6.31,
+            "tol": 2.37
+          },
+          {
+            "role": "button",
+            "label": "Week",
+            "field": "x",
+            "web": 75.3125,
+            "cpui": 69.0,
+            "delta": 6.31,
+            "tol": 4.0
+          },
+          {
+            "role": "button",
+            "label": "Week",
+            "field": "w",
+            "web": 58.5625,
+            "cpui": 49.0,
+            "delta": 9.56,
+            "tol": 2.93
+          },
+          {
+            "role": "button",
+            "label": "Month",
+            "field": "x",
+            "web": 135.875,
+            "cpui": 120.0,
+            "delta": 15.88,
+            "tol": 6.79
+          },
+          {
+            "role": "button",
+            "label": "Month",
+            "field": "w",
+            "web": 64.1875,
+            "cpui": 53.0,
+            "delta": 11.19,
+            "tol": 3.21
+          },
+          {
+            "role": "group",
+            "label": "ListGrid",
+            "field": "w",
+            "web": 85.828125,
+            "cpui": 76.0,
+            "delta": 9.83,
+            "tol": 4.29
+          },
+          {
+            "role": "button",
+            "label": "List",
+            "field": "w",
+            "web": 39.90625,
+            "cpui": 35.0,
+            "delta": 4.91,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Grid",
+            "field": "x",
+            "web": 65.90625,
+            "cpui": 61.0,
+            "delta": 4.91,
+            "tol": 4.0
+          },
+          {
+            "role": "button",
+            "label": "Grid",
+            "field": "w",
+            "web": 43.921875,
+            "cpui": 39.0,
+            "delta": 4.92,
+            "tol": 2.2
+          }
+        ],
+        "violation_count": 10
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 7,
+        "cpui_nodes": 7,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.15,
+        "changed_fraction": 0.0007,
+        "size": "2880x1800",
+        "heatmap": "ui.toggle-group__segmented__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009666666661699613,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.062542,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 6.47,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

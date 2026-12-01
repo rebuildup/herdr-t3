@@ -1,0 +1,212 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "ui.sidebar",
+  "level": "primitive",
+  "case": "default",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/ui.sidebar__default__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/ui.sidebar__default__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 10,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "list",
+            "label": "SessionsAgentsRunner",
+            "field": "h",
+            "web": 100,
+            "cpui": 68.0,
+            "delta": 32.0,
+            "tol": 5.0
+          },
+          {
+            "role": "listitem",
+            "label": "AgentsRunner",
+            "field": "h",
+            "web": 64,
+            "cpui": 32.0,
+            "delta": 32.0,
+            "tol": 3.2
+          },
+          {
+            "role": "list",
+            "label": "Runner",
+            "field": "x",
+            "web": 39,
+            "cpui": 24.0,
+            "delta": 15.0,
+            "tol": 4.0
+          },
+          {
+            "role": "list",
+            "label": "Runner",
+            "field": "y",
+            "web": 132,
+            "cpui": 97.0,
+            "delta": 35.0,
+            "tol": 6.6
+          },
+          {
+            "role": "list",
+            "label": "Runner",
+            "field": "w",
+            "web": 228,
+            "cpui": 256.0,
+            "delta": 28.0,
+            "tol": 11.4
+          },
+          {
+            "role": "listitem",
+            "label": "Runner",
+            "field": "x",
+            "web": 50,
+            "cpui": 35.0,
+            "delta": 15.0,
+            "tol": 4.0
+          },
+          {
+            "role": "listitem",
+            "label": "Runner",
+            "field": "y",
+            "web": 134,
+            "cpui": 99.0,
+            "delta": 35.0,
+            "tol": 6.7
+          },
+          {
+            "role": "listitem",
+            "label": "Runner",
+            "field": "w",
+            "web": 207,
+            "cpui": 231.0,
+            "delta": 24.0,
+            "tol": 10.35
+          },
+          {
+            "role": "link",
+            "label": "Runner",
+            "field": "x",
+            "web": 49,
+            "cpui": 35.0,
+            "delta": 14.0,
+            "tol": 4.0
+          },
+          {
+            "role": "link",
+            "label": "Runner",
+            "field": "y",
+            "web": 134,
+            "cpui": 99.0,
+            "delta": 35.0,
+            "tol": 6.7
+          },
+          {
+            "role": "link",
+            "label": "Runner",
+            "field": "w",
+            "web": 207,
+            "cpui": 231.0,
+            "delta": 24.0,
+            "tol": 10.35
+          },
+          {
+            "role": "button",
+            "label": "Settings",
+            "field": "y",
+            "web": 169,
+            "cpui": 142.0,
+            "delta": 27.0,
+            "tol": 8.45
+          }
+        ],
+        "violation_count": 12
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 10,
+        "cpui_nodes": 10,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 5.214,
+        "changed_fraction": 0.0018,
+        "size": "2880x1800",
+        "heatmap": "ui.sidebar__default__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 9,
+        "cpui_checks": 9,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.010333333338300388,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.699999999999932
+        },
+        "cpui": {
+          "frame_ms": 0.113125,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 10.948,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

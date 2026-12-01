@@ -33,157 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 8,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 14.236465454101562,
-            "cpui": 12.0,
-            "delta": 2.24,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 14.236465454101562,
-            "cpui": 12.0,
-            "delta": 2.24,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 16.609207153320312,
-            "cpui": 14.0,
-            "delta": 2.61,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 16.609209060668945,
-            "cpui": 14.0,
-            "delta": 2.61,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 18.981956481933594,
-            "cpui": 16.0,
-            "delta": 2.98,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 18.981952667236328,
-            "cpui": 16.0,
-            "delta": 2.98,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 23.727447509765625,
-            "cpui": 20.0,
-            "delta": 3.73,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 23.727445602416992,
-            "cpui": 20.0,
-            "delta": 3.73,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 14.236465454101562,
-            "cpui": 12.0,
-            "delta": 2.24,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 14.236465454101562,
-            "cpui": 12.0,
-            "delta": 2.24,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 16.609207153320312,
-            "cpui": 14.0,
-            "delta": 2.61,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 16.609207153320312,
-            "cpui": 14.0,
-            "delta": 2.61,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 18.981956481933594,
-            "cpui": 16.0,
-            "delta": 2.98,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 18.981948852539062,
-            "cpui": 16.0,
-            "delta": 2.98,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 23.727447509765625,
-            "cpui": 20.0,
-            "delta": 3.73,
-            "tol": 2.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "h",
-            "web": 23.727447509765625,
-            "cpui": 20.0,
-            "delta": 3.73,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 16
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -228,15 +83,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009000000009934107,
+          "frame_ms": 0.009333333323399225,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.193375,
+          "frame_ms": 1.423625,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 132.597,
+        "ratio": 152.531,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -244,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -113,13 +113,13 @@
         "web": {
           "frame_ms": 0.014000000009934108,
           "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.69999999999999
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.13275,
+          "frame_ms": 0.216583,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 9.482,
+        "ratio": 15.47,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
