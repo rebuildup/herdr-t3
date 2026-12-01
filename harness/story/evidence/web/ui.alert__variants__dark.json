@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b6d7097",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {

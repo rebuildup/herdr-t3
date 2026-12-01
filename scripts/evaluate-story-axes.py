@@ -68,7 +68,7 @@ SEMANTIC_ROLES = {
     "tablist", "menu", "menubar", "menuitem", "option", "listbox",
     "progressbar", "tooltip", "form", "row", "cell", "columnheader",
     "rowheader", "tree", "treeitem", "toolbar", "meter", "timer",
-    "log", "note", "term", "group", "scrollbar",
+    "log", "note", "term", "group", "scrollbar", "separator",
 }
 
 

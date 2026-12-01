@@ -22,6 +22,10 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/alert.tsx` | `ui.alert` | `crates/ui-cpui/src/components/alert.rs` | variants `default/error/info/success/warning`; `role=alert`; title/description/action slots |
 | `src/components/ui/spinner.tsx` | `ui.spinner` | `crates/ui-cpui/src/components/spinner.rs` | sizes `xs/sm/md/lg`; tones `current/muted`; `role=status`, `aria-label="Loading"`; rotation approximated by elapsed-time arc, not a CSS keyframe |
 | `src/components/surfaceLayout.tsx` | `surface.loading-rows` | `crates/ui-cpui/src/components/surface.rs` | `SurfaceLoadingRows`/`SurfaceSkeletonRows`/`SurfaceGroup`/`SurfaceRow`; `role=status` + `aria-label` parity; skeleton pulse gated on `theme.motion` |
+| `src/components/ui/badge.tsx` | `ui.badge` | `crates/ui-cpui/src/components/badge.rs` | variants `default/secondary/destructive/outline/error/info/success/warning` (+`label`, see diffs); sizes `sm/default/lg/control` at `sm:` breakpoints; `StatusBadge` maps `status`→variant |
+| `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
+| `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
+| `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
 
 Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app}.rs`
 — `tokens.rs` ports the `src/index.css` token set (light/dark), `mount.rs`
@@ -56,9 +60,31 @@ tree into the same observed-state shape the Web runner produces,
   exist in seed manifests yet.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
-- **Coverage**: only the four seed stories above have CPUI ports.
-  Every other manifest added later must land a CPUI component (or an
-  explicit `unsupported` record) before it can run on this leg.
+- **Coverage**: the seed stories plus the #935 display primitives
+  (`ui.badge`, `ui.kbd`, `ui.separator`, `ui.skeleton`) have CPUI
+  ports. Every other manifest added later must land a CPUI component
+  (or an explicit `unsupported` record) before it can run on this leg.
+- **Non-semantic elements** (#935): `Badge`/`Kbd`/`Skeleton` are plain
+  `span`/`kbd`/`div` on the Web leg — no ARIA role — so Structure and
+  Geometry axes are `UNVERIFIED` for them by design (only
+  `SEMANTIC_ROLES` nodes pair); Pixel and Semantic(text) axes carry
+  the comparison. `Separator` emits ARIA `separator` on both legs
+  (cpui: `Role::Splitter` carrier mapped in `role_name`); it was added
+  to `SEMANTIC_ROLES` in `evaluate-story-axes.py`.
+- **Badge `label` variant**: references `--label`, which is undefined
+  in `src/index.css` — the Web `color-mix` is invalid and the badge
+  renders unstyled; the port mirrors that (no fill, foreground text).
+- **Badge font weight / Kbd outline border**: `font-medium` is a
+  Text-element property in cpui and does not inherit into mixed
+  (non-text) children; `Kbd` `outline`'s `border-b-2` is approximated
+  as a uniform 1px border (cpui borders are uniform).
+- **Skeleton sizing**: only `props.style.width`/`height` (`"160px"`)
+  are honored; arbitrary `className` sizing has no manifest
+  expression and is a known gap.
+- **Separator geometry**: `ui.separator` Geometry FAILs are the same
+  #936 font-metric root cause as `ui.spinner` (Web text line boxes
+  ~20-24px vs cpui 16px shift the separator's y/x/h by ~8px); the
+  rule's own w/h (1392×1, 1×stretch) is exact.
 
 ## Fault-injection parity
 
@@ -66,6 +92,9 @@ tree into the same observed-state shape the Web runner produces,
 manifest component node matching the case's first `role` expectation is
 skipped during mount, and the run must FAIL. Verified:
 `ui.button`, `ui.spinner` cases FAIL as required; `ui.alert` (no role
-expect in its seed case) and `surface.loading-rows` PASS because the
-label-substring matcher still finds sibling `status` nodes — identical
-to Web-runner semantics (`matchNode` uses bidirectional `includes`).
+expect in its seed case), the #935 display primitives and
+`surface.loading-rows` PASS because the label-substring matcher still
+finds sibling nodes or no role expect exists — identical to
+Web-runner semantics (`matchNode` uses bidirectional `includes`).
+`ui.separator` (added in #935, the only new story with a role expect)
+FAILs under the fault on both legs as required.

@@ -57,12 +57,46 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("status"),
             has_icon: false,
         },
+        ("src/components/ui/badge.tsx", "Badge") => ComponentDef {
+            render: badge::render,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/status-badge.tsx", "StatusBadge") => ComponentDef {
+            render: badge::render_status,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/kbd.tsx", "Kbd") => ComponentDef {
+            render: kbd::render,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/kbd.tsx", "KbdGroup") => ComponentDef {
+            render: kbd::render_group,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/separator.tsx", "Separator") => ComponentDef {
+            render: separator::render,
+            a11y_role: Some("separator"),
+            has_icon: false,
+        },
+        ("src/components/ui/skeleton.tsx", "Skeleton") => ComponentDef {
+            render: skeleton::render,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
 }
 
 pub mod alert;
+pub mod badge;
 pub mod button;
+pub mod kbd;
+pub mod separator;
+pub mod skeleton;
 pub mod spinner;
 pub mod surface;
