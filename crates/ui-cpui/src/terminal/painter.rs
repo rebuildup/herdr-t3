@@ -182,3 +182,78 @@ mod tests {
         assert!(serde_json::to_string(&k).unwrap().contains("kitty"));
     }
 }
+
+#[cfg(test)]
+mod render_tests {
+    use super::*;
+    use cpui::{App, Context, CustomOptions, Offscreen, Sizing, Ui};
+    use terminal_render::Rect as SceneRect;
+
+    /// Minimal app that paints a fixed op list through `paint_ops` —
+    /// the Offscreen smoke render for the interpreter (issue #938).
+    struct SmokeApp {
+        ops: Vec<PaintOp>,
+    }
+
+    impl App for SmokeApp {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            ui.custom(0, Sizing::FILL, Sizing::FILL, CustomOptions::new());
+        }
+
+        fn paint(&mut self, _tag: u32, frame: &mut Frame<'_>, _rect: cpui::Rect) {
+            paint_ops(frame, &self.ops, (0.0, 0.0), 16.0, FontKind::Mono, None);
+        }
+    }
+
+    #[test]
+    fn fill_rect_and_text_reach_the_frame() {
+        let ops = vec![
+            PaintOp::FillRect {
+                rect: SceneRect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 200.0,
+                    h: 100.0,
+                },
+                color: "#102030".into(),
+                alpha: 1.0,
+            },
+            PaintOp::FillRect {
+                rect: SceneRect {
+                    x: 10.0,
+                    y: 10.0,
+                    w: 40.0,
+                    h: 16.0,
+                },
+                color: "#ff0000".into(),
+                alpha: 1.0,
+            },
+            PaintOp::FillText {
+                x: 4.0,
+                y: 14.0,
+                text: "hi".into(),
+                font: "12px Menlo".into(),
+                color: "#ffffff".into(),
+                alpha: 1.0,
+            },
+        ];
+        let mut app = SmokeApp { ops };
+        let mut ctx = Context::new(crate::story_app::cpui_theme(true));
+        let mut off = Offscreen::new(200.0, 100.0, 1.0).expect("offscreen");
+        ctx.frame(&mut off, &mut app);
+        let snap = off.snapshot();
+        // The accent rect must paint its exact colour at its centre.
+        let px = |x: u32, y: u32| -> u32 {
+            snap.pixels[(y * snap.width + x) as usize]
+        };
+        // Snapshot pixels are 0xAARRGGBB.
+        let got = px(20, 18);
+        let (r, g, b) = ((got >> 16) & 0xff, (got >> 8) & 0xff, got & 0xff);
+        assert!(r > 200 && g < 60 && b < 60, "accent pixel was {got:#x}");
+        // Background pixel at a corner away from the accent rect.
+        let bg = px(190, 90);
+        // Background #102030: B=0x30 dominant over R=0x10.
+        assert!(bg & 0xff > ((bg >> 16) & 0xff), "bg pixel was {bg:#x}");
+        assert_ne!(bg, got, "background did not paint distinctly");
+    }
+}
