@@ -761,6 +761,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/shell/CommandMenu.tsx", "CommandMenu") => ComponentDef {
+            render: command_menu::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -774,6 +779,7 @@ pub mod breadcrumb;
 pub mod button;
 pub mod collapsible;
 pub mod command;
+pub mod command_menu;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;

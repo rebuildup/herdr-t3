@@ -1,0 +1,421 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surfaces.command-menu",
+  "level": "surface",
+  "case": "open",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "c02d6e8",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Actions",
+        "ok": true
+      },
+      {
+        "want": "New workspace",
+        "ok": true
+      },
+      {
+        "want": "Toggle sidebar",
+        "ok": true
+      },
+      {
+        "want": "⌘B",
+        "ok": true
+      },
+      {
+        "want": "Open settings",
+        "ok": true
+      },
+      {
+        "want": "Go to workspace, tab or pane…",
+        "ok": true
+      },
+      {
+        "want": "Appearance",
+        "ok": true
+      },
+      {
+        "want": "Appearance: Dark",
+        "ok": true
+      },
+      {
+        "want": "Appearance: Light",
+        "ok": true
+      },
+      {
+        "want": "Appearance: System",
+        "ok": true
+      },
+      {
+        "want": "Navigate",
+        "ok": true
+      },
+      {
+        "want": "Select",
+        "ok": true
+      },
+      {
+        "want": "Close",
+        "ok": true
+      },
+      {
+        "want": "Enter",
+        "ok": true
+      },
+      {
+        "want": "Esc",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Type a command or search workspaces…\nType a command or search workspaces…\nActions\nNew workspace\nNew workspace\nToggle sidebar\n⌘B\nToggle sidebar⌘B\nOpen settings\nOpen settings\nGo to workspace, tab or pane…\nGo to workspace, tab or pane…\nActions\nAppearance\nAppearance: Dark\nAppearance: Dark\nAppearance: Light\nAppearance: Light\nAppearance: System\nAppearance: System\nAppearance\nActionsNew workspaceToggle sidebar⌘BOpen settingsGo to workspace, tab or pane…AppearanceAppearance: DarkAppearance: Ligh\nNavigate\nEnter\nSelect\nEsc\nClose\nCommand palette",
+    "text_chars": 555,
+    "node_count": 29,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Type a command or search workspaces…",
+        "bounds": {
+          "x": 468.0,
+          "y": 104.5,
+          "w": 239.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "Type a command or search workspaces…",
+        "bounds": {
+          "x": 444.0,
+          "y": 96.0,
+          "w": 552.0,
+          "h": 34.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Actions",
+        "bounds": {
+          "x": 448.0,
+          "y": 150.5,
+          "w": 40.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "New workspace",
+        "bounds": {
+          "x": 472.0,
+          "y": 179.5,
+          "w": 94.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "New workspace",
+        "bounds": {
+          "x": 440.0,
+          "y": 172.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Toggle sidebar",
+        "bounds": {
+          "x": 472.0,
+          "y": 211.5,
+          "w": 86.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "⌘B",
+        "bounds": {
+          "x": 973.0,
+          "y": 212.5,
+          "w": 19.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "Toggle sidebar⌘B",
+        "bounds": {
+          "x": 440.0,
+          "y": 204.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Open settings",
+        "bounds": {
+          "x": 472.0,
+          "y": 243.5,
+          "w": 82.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "Open settings",
+        "bounds": {
+          "x": 440.0,
+          "y": 236.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Go to workspace, tab or pane…",
+        "bounds": {
+          "x": 472.0,
+          "y": 275.5,
+          "w": 178.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "Go to workspace, tab or pane…",
+        "bounds": {
+          "x": 440.0,
+          "y": 268.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "group",
+        "label": "Actions",
+        "bounds": {
+          "x": 440.0,
+          "y": 144.0,
+          "w": 560.0,
+          "h": 156.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance",
+        "bounds": {
+          "x": 448.0,
+          "y": 312.5,
+          "w": 63.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance: Dark",
+        "bounds": {
+          "x": 472.0,
+          "y": 341.5,
+          "w": 105.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "Appearance: Dark",
+        "bounds": {
+          "x": 440.0,
+          "y": 334.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance: Light",
+        "bounds": {
+          "x": 472.0,
+          "y": 373.5,
+          "w": 107.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "Appearance: Light",
+        "bounds": {
+          "x": 440.0,
+          "y": 366.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance: System",
+        "bounds": {
+          "x": 472.0,
+          "y": 405.5,
+          "w": 122.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "option",
+        "label": "Appearance: System",
+        "bounds": {
+          "x": 440.0,
+          "y": 398.0,
+          "w": 560.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "group",
+        "label": "Appearance",
+        "bounds": {
+          "x": 440.0,
+          "y": 306.0,
+          "w": 560.0,
+          "h": 124.0
+        }
+      },
+      {
+        "role": "listbox",
+        "label": "ActionsNew workspaceToggle sidebar⌘BOpen settingsGo to workspace, tab or pane…AppearanceAppearance: DarkAppearance: Ligh",
+        "bounds": {
+          "x": 432.0,
+          "y": 136.0,
+          "w": 576.0,
+          "h": 302.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Navigate",
+        "bounds": {
+          "x": 504.0,
+          "y": 450.5,
+          "w": 53.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Enter",
+        "bounds": {
+          "x": 571.0,
+          "y": 451.5,
+          "w": 28.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Select",
+        "bounds": {
+          "x": 609.0,
+          "y": 450.5,
+          "w": 37.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Esc",
+        "bounds": {
+          "x": 660.0,
+          "y": 451.5,
+          "w": 19.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Close",
+        "bounds": {
+          "x": 689.0,
+          "y": 450.5,
+          "w": 34.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 432.0,
+          "y": 90.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Command palette",
+        "bounds": {
+          "x": 432.0,
+          "y": 90.0,
+          "w": 576.0,
+          "h": 389.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 11,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.28358399999999995,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surfaces.command-menu__open__light.png"
+  }
+}

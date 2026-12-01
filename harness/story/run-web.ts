@@ -99,6 +99,13 @@ async function startVite(): Promise<{ proc: ReturnType<typeof Bun.spawn>; url: s
     cwd: ROOT,
     stdout: "ignore",
     stderr: "inherit",
+    // Stories mount isolated components only — the vite /api + /ws
+    // proxy must never reach a live bridge, or store-connected
+    // components (CommandMenu's useRouteWorkspace → ensureMachine)
+    // render ambient session data and the evidence stops being
+    // deterministic. HERDR_T3_PORT=1 makes the proxy target refuse
+    // connections, so bridge stores stay empty on every run.
+    env: { ...process.env, HERDR_T3_PORT: "1" },
   });
   const url = `http://127.0.0.1:${VITE_PORT}`;
   await waitFor(
