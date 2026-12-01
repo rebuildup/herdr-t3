@@ -394,7 +394,34 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "mcp.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "McpSurfaceFixture + seedMcpStateForStory seed the module store so manifests render ready/unavailable/capability-error chrome; refreshMcp callback, refreshing spinner state, loading auto-refresh effect, rightPanelStore tab/dock wiring and plugin_call dispatch are unported (#940 application scope). Inline <code>/font-mono styling flattens into surrounding text runs; t3Mapping object iteration order follows serde_json map order (BTreeMap-sorted on the web side may differ).",
+     "evidence": "crates/ui-cpui/src/components/mcp_surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/mcp_surface.rs",
+     "src/components/McpSurface.tsx",
+     "src/shell/mcp.ts"
+    ],
+    "source_sha": "27f4daabcabf733142e63c80c1a79378ef1c8737",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "27f4daabcabf733142e63c80c1a79378ef1c8737",
+     "cpui_sha": "27f4daabcabf733142e63c80c1a79378ef1c8737",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "terminal.scene",
