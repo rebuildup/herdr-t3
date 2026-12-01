@@ -615,14 +615,49 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #937 — shared (non-`ui/`) components.
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumb") => ComponentDef {
+            render: breadcrumb::render,
+            a11y_role: Some("navigation"),
+            has_icon: false,
+        },
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumbItem") => ComponentDef {
+            render: breadcrumb::render_item,
+            a11y_role: Some("listitem"),
+            has_icon: false,
+        },
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumbText") => ComponentDef {
+            render: breadcrumb::render_text,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/WorkspaceBreadcrumb.tsx", "WorkspaceBreadcrumbSeparator") => {
+            ComponentDef {
+                render: breadcrumb::render_separator,
+                a11y_role: None,
+                has_icon: false,
+            }
+        }
+        ("src/components/agentIdentityIcon.tsx", "AgentIdentityIcon") => ComponentDef {
+            render: agent_status::render_identity,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/AgentStatusBadge.tsx", "AgentStatusBadge") => ComponentDef {
+            render: agent_status::render_badge,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
 }
 
+pub mod agent_status;
 pub mod alert;
 pub mod autocomplete;
 pub mod badge;
+pub mod breadcrumb;
 pub mod button;
 pub mod collapsible;
 pub mod command;
