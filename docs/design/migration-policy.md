@@ -321,3 +321,40 @@ ssh-metadata IO; the local session's `session.snapshot` fetch was
 already off-thread. Residual load-dependent costs (cold herdr
 snapshot under host load, plugin exec latency) are measured, not
 assumed away — the marks make them visible per phase.
+
+## 9. CPUI rendering-layer target (ADR-0041, program #908)
+
+ADR-0041 designates CPUI (`DEEIX-AI/cpui`) as the target framework for
+the next native UI generation, replacing the GPUI *rendering/view
+layer* only. The standing rules in §1–§5 apply unchanged; this section
+records the CPUI-specific boundary.
+
+- **Rebuild scope is the view layer.** `crates/herdr-ui`'s GPUI-bound
+  code is the replacement surface. Framework-independent crates
+  (`protocol-codec`, `state-projections`, `terminal-*`,
+  `herdr-bridge`, `ui-kit` semantics, `diff-adapter`, assets,
+  contracts) are reused as-is and must not acquire a UI-framework
+  dependency. `ui-kit`'s token/primitive semantics remain the spec both
+  native targets implement.
+- **Canonical source stays Electron `src/`.** Appearance, structure
+  and behavior truth remains the Electron implementation; a CPUI
+  surface is not "correct" because it matches GPUI — it must match the
+  same canonical spec. `port-ledger.json` extends to a three-way
+  comparison (Electron canonical / GPUI current / CPUI target).
+- **Verification precedes porting.** Product UI migration starts only
+  after the shared story/fixture manifest (#911) runs on the Web
+  runner (#912) and the CPUI native runner (#913), with the multi-axis
+  evaluator (#914) and the ui-conformance cpui adapter (#915)
+  producing comparable evidence. A surface migrates per-capability
+  under §4.1–§4.3 gates; semantic scenarios, visual-diff and manual
+  composition review remain separate judgments (§4.5).
+- **GPUI is not degraded during transition.** `crates/herdr-ui` keeps
+  its shipping role until a CPUI surface passes the same evidence bar;
+  per-surface GPUI removal follows §4.3 with the registry recording
+  which implementation is authoritative. New GPUI-only UI port tickets
+  pause once #908 slices land; framework-neutral spec fixes continue.
+- **Adoption is evidence-gated.** #910's spike must demonstrate IME,
+  terminal cell-grid custom draw, window chrome, accessibility,
+  Windows 11 support and headless capture before product code depends
+  on CPUI. Failure of a required capability triggers a superseding ADR;
+  it is not worked around silently.
