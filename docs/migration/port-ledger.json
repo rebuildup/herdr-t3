@@ -26,7 +26,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "inbox.organize.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "inbox.ts/agentOrganizeStore.ts are bridge-store projections + organize overlay state — the overlay surface mounts through AgentRow context menus (ported rows) but the store wiring and overlay chrome need fixtures (#940).",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "attention.notices",
@@ -47,7 +56,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "attention.notices.toast-deferred",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "NoticeToasts is only a ToastProvider wrapper — all presentation lives in the toast primitive, whose queue/dismiss/hover-pause needs runner state fixtures tracked as #954. attention.ts/notices.ts store semantics port with the application ticket.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "git.surface",
@@ -728,7 +746,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.panegrid.deps",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "WorkspaceCanvas renders the pane grid + terminal surfaces — blocked on #938 (terminal cell-grid port) and store-seeded fixtures (#940). Pure geometry already lives in crates/state-projections (pane_canvas_view, next_pane_in_reading_order, move_insert_index).",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "ui.command-palette",
@@ -892,7 +919,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.shortcuts.interaction-layer",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "shortcuts.ts matchers + useShortcuts hook are DOM KeyboardEvent plumbing — the CPUI keymap equivalent lands with the app shell (#940); CommandMenu (the visible consumer) is already ported for its static action set.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "ui.motion-a11y",
@@ -926,6 +962,14 @@
      "summary": "sidebarListMotion removed-row exit clone-fade has no GPUI equivalent: the FLIP port animates enter (fade + rowTravel slide) and index-delta moves via margin-compensated translate, but a removed row cannot be kept rendered as a fading clone. Removed rows disappear immediately.",
      "resolution": "Accepted: GPUI element trees have no detached-node overlay; the enter/move coverage plus the reduced-motion gate carry the user-facing contract. Revisit if a retained-row overlay primitive lands.",
      "recorded_at": "2026-12-01"
+    },
+    {
+     "id": "ui.motion-a11y.interaction-layer",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "visibleAnimation/sidebarListMotion/accessibility/useMediaQuery are React hooks + matchMedia listeners — no static visual surface; they land with the CPUI app shell interaction layer (#940). Reduced-motion/a11y semantics recorded for that port.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
     }
    ]
   },
@@ -947,7 +991,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "os.window-chrome.platform-scope",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "windowControlsOverlay.ts is Electron/Windows-only (isElectron/WCO API; macOS traffic lights are OS-drawn and need no web chrome). workspaceTitlebar.ts is a 3-line class constant for the collapsed-sidebar inset — lands with the shell layout port (#940).",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "settings.general",
