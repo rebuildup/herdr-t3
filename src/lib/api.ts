@@ -660,11 +660,37 @@ export function pluginList(machine: string): Promise<PluginListResult> {
   return pending;
 }
 
+/**
+ * Story-only seam (issue #939): per-machine `plugin_call` stub consulted
+ * before the bridge. `*Fixture` story components install canned
+ * contract-valid documents through this so plugin surfaces render
+ * static chrome without a live herdr; `null` clears the entry. Product
+ * code never calls this — it exists solely for `harness/story`.
+ */
+export type StoryPluginCall = (
+  machine: string,
+  request: { plugin: string; command: string; args?: string[]; timeout_ms?: number },
+) => PluginCallResult | Promise<PluginCallResult>;
+
+const storyPluginCalls = new Map<string, StoryPluginCall>();
+
+export function seedPluginCallForStory(machine: string, fn: StoryPluginCall | null): void {
+  if (fn === null) {
+    storyPluginCalls.delete(machine);
+  } else {
+    storyPluginCalls.set(machine, fn);
+  }
+}
+
 /** One plugin contract command on one host; result is the plugin's JSON document. */
 export function pluginCall(
   machine: string,
   request: { plugin: string; command: string; args?: string[]; timeout_ms?: number },
 ): Promise<PluginCallResult> {
+  const storyStub = storyPluginCalls.get(machine);
+  if (storyStub !== undefined) {
+    return Promise.resolve(storyStub(machine, request));
+  }
   // plugin_call's server budget is the caller's timeout_ms clamped to
   // [500, 600_000] (server/plugins.ts MAX_TIMEOUT_MS); the client bound
   // adds slack for queue wait on the exec slot.

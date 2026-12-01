@@ -730,6 +730,18 @@ export function useTextgenState(machine: string): TextgenMachineState {
   );
 }
 
+/**
+ * Story-only seeding for `TextGenSurfaceFixture` (issue #939): writes
+ * a prepared state into the module store without bridge traffic. Not
+ * used by the product shell.
+ */
+export function seedTextgenStateForStory(
+  machine: string,
+  next: TextgenMachineState,
+): void {
+  setState(machine, next);
+}
+
 /** Per-machine textgen status snapshot (stable identity per emit). */
 export function useTextgenStates(): ReadonlyMap<string, TextgenMachineState> {
   return useSyncExternalStore(

@@ -52,13 +52,20 @@ import {
   fetchTextgenGitContext,
   refreshTextgen,
   runTextgenGenerate,
+  seedTextgenStateForStory,
   textgenErrorHint,
   textgenSupports,
   textgenSupportsMutation,
   useTextgenState,
+  type TextgenAgentProvider,
+  type TextgenApiProvider,
   type TextgenCapability,
+  type TextgenCliProvider,
   type TextgenGenerateResult,
   type TextgenGitContextReport,
+  type TextgenGitIntegration,
+  type TextgenGuards,
+  type TextgenMachineState,
   type TextgenTask,
   type TextgenUnavailableReason,
 } from "../shell/textgen";
@@ -1094,4 +1101,92 @@ export function TextGenSurface({ machine }: { machine: string }) {
       </DialogPanel>
     </div>
   );
+}
+
+/**
+ * Story fixture (issue #939): seeds the textgen module store through
+ * `seedTextgenStateForStory` so manifests render static chrome without
+ * a bridge. The capability prop carries the PARSED shape (camelCase,
+ * `commands`/`mutationCommands` as arrays — Sets are rebuilt here),
+ * matching what `textgenCapabilityFromDoc` produces. `status:
+ * "unavailable"` renders the classified reason line; `capabilityError`
+ * renders the destructive capability-failure line alongside the last
+ * good document. The effective task is always `tasks[0]`, form fields
+ * start empty (required-input note + disabled Generate), no report or
+ * confirm dialog mounts, and every generate/git-context/refresh
+ * callback is interaction-layer.
+ */
+export interface TextGenSurfaceFixtureProps {
+  machine?: string;
+  /** `ready` renders capability sections; `unavailable` the reason line. */
+  status?: "ready" | "unavailable";
+  unavailableReason?: TextgenUnavailableReason;
+  unavailableDetail?: string;
+  capabilityError?: string | null;
+  capability?: {
+    contract?: string;
+    version?: string;
+    plugin?: string | null;
+    tasks?: TextgenTask[];
+    guards?: TextgenGuards | null;
+    agentProviders?: TextgenAgentProvider[];
+    apiProviders?: TextgenApiProvider[];
+    cliProvider?: TextgenCliProvider | null;
+    agentManifests?: string | null;
+    gitIntegration?: TextgenGitIntegration | null;
+    commands?: string[];
+    mutationCommands?: string[];
+    configWarnings?: string[];
+    generatedAt?: string | null;
+  } | null;
+}
+
+export function TextGenSurfaceFixture(props: TextGenSurfaceFixtureProps) {
+  const machine = props.machine ?? "local";
+  const status = props.status ?? "ready";
+  const raw = props.capability;
+  const capability: TextgenCapability | null =
+    raw === null || raw === undefined
+      ? null
+      : {
+          contractOk: true,
+          contract: raw.contract ?? "herdr-plugins.textgen/v1",
+          version: raw.version ?? "0.9.0",
+          plugin: raw.plugin ?? null,
+          tasks: raw.tasks ?? [],
+          guards: raw.guards ?? null,
+          agentProviders: raw.agentProviders ?? [],
+          apiProviders: raw.apiProviders ?? [],
+          cliProvider: raw.cliProvider ?? null,
+          agentManifests: raw.agentManifests ?? null,
+          gitIntegration: raw.gitIntegration ?? null,
+          commands: new Set(raw.commands ?? []),
+          mutationCommands: new Set(raw.mutationCommands ?? []),
+          configWarnings: raw.configWarnings ?? [],
+          generatedAt: raw.generatedAt ?? null,
+        };
+  const state: TextgenMachineState =
+    status === "ready"
+      ? {
+          status: {
+            kind: "ready",
+            contract: capability?.contract ?? "herdr-plugins.textgen/v1",
+            version: capability?.version ?? "0.9.0",
+          },
+          capability,
+          capabilityError: props.capabilityError ?? null,
+        }
+      : {
+          status: {
+            kind: "unavailable",
+            reason: props.unavailableReason ?? "disabled",
+            ...(props.unavailableDetail !== undefined
+              ? { detail: props.unavailableDetail }
+              : {}),
+          },
+          capability: null,
+          capabilityError: props.capabilityError ?? null,
+        };
+  seedTextgenStateForStory(machine, state);
+  return <TextGenSurface machine={machine} />;
 }

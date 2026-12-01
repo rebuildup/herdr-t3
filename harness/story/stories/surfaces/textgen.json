@@ -1,0 +1,290 @@
+{
+ "format": "herdr-t3/story-manifest",
+ "version": 1,
+ "id": "surfaces.textgen",
+ "title": "Surfaces/TextGenSurface",
+ "level": "surface",
+ "component": "src/components/TextGenSurface.tsx#TextGenSurfaceFixture",
+ "theme": [
+  "dark",
+  "light"
+ ],
+ "description": "CPUI migration story for src/components/TextGenSurface.tsx (issue #939). TextGenSurfaceFixture seeds the textgen module store via seedTextgenStateForStory; the capability prop carries the parsed shape. ready-full exercises Generate form + Task registry + Providers + Guards + Git integration + Git context preview + config warning + contract footer; ready-minimal renders the empty-registry chrome; gated-off drops generate from mutationCommands; unavailable renders the classified reason line.",
+ "cases": [
+  {
+   "id": "ready-full",
+   "root": {
+    "component": "src/components/TextGenSurface.tsx#TextGenSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "capability": {
+      "contract": "herdr-plugins.textgen/v1",
+      "version": "1.4.2",
+      "plugin": "rebuildup.textgen",
+      "tasks": [
+       {
+        "kind": "thread_title",
+        "description": "Short thread title from the first prompt",
+        "paths": [
+         "threads"
+        ],
+        "inputFields": [
+         "title_hint",
+         "candidates"
+        ],
+        "requiredInput": [
+         "title_hint"
+        ],
+        "output": "text",
+        "maxOutputChars": 120,
+        "requiresOptIn": false,
+        "optIn": null
+       },
+       {
+        "kind": "commit_message",
+        "description": "Conventional commit message from a diff",
+        "paths": [
+         "git"
+        ],
+        "inputFields": [
+         "diff",
+         "context",
+         "commits"
+        ],
+        "requiredInput": [
+         "diff"
+        ],
+        "output": "text",
+        "maxOutputChars": 400,
+        "requiresOptIn": true,
+        "optIn": "requires explicit opt-in (guards.expensive_task_opt_in or --allow-expensive)"
+       },
+       {
+        "kind": "branch_name",
+        "description": "Branch name suggestion",
+        "paths": [
+         "git"
+        ],
+        "inputFields": [
+         "context"
+        ],
+        "requiredInput": [],
+        "output": "text",
+        "maxOutputChars": null,
+        "requiresOptIn": false,
+        "optIn": null
+       }
+      ],
+      "guards": {
+       "expensiveTaskOptIn": true,
+       "quotaEnabled": true,
+       "quotaMaxUsedPercent": 80,
+       "quotaProvider": "openai"
+      },
+      "agentProviders": [
+       {
+        "id": "claude",
+        "path": "agent",
+        "kind": "claude-code",
+        "enabled": true,
+        "availability": "manifest",
+        "warning": null,
+        "model": "claude-sonnet-4",
+        "costNote": "agent pane — no API spend"
+       },
+       {
+        "id": "codex",
+        "path": "agent",
+        "kind": "codex",
+        "enabled": false,
+        "availability": "not_in_manifests",
+        "warning": "agent manifest missing",
+        "model": null,
+        "costNote": null
+       }
+      ],
+      "apiProviders": [
+       {
+        "id": "openai",
+        "path": "api",
+        "generator": "openai",
+        "kind": "chat",
+        "endpoint": "https://api.openai.com/v1",
+        "model": "gpt-5",
+        "enabled": true,
+        "credentialConfigured": true,
+        "costNote": "list price"
+       },
+       {
+        "id": "anthropic",
+        "path": "api",
+        "generator": "anthropic",
+        "kind": "chat",
+        "endpoint": "https://api.anthropic.com",
+        "model": null,
+        "enabled": true,
+        "credentialConfigured": false,
+        "costNote": null
+       }
+      ],
+      "cliProvider": {
+       "status": "unsupported",
+       "reason": "cli path disabled by ADR-0017"
+      },
+      "agentManifests": "manifests/v1",
+      "gitIntegration": {
+       "status": "resolved",
+       "pluginId": "rebuildup.git",
+       "pluginRoot": "/plugins/git",
+       "resolvedVia": "PATH",
+       "contract": "herdr-plugins.git/v1",
+       "gitTasks": [
+        "branch_name",
+        "commit_message",
+        "pr_content"
+       ],
+       "error": null
+      },
+      "commands": [
+       "capability",
+       "generate",
+       "git-context"
+      ],
+      "mutationCommands": [
+       "generate"
+      ],
+      "configWarnings": [
+       "api generator 'openai' has no cost table — estimates use fallback pricing"
+      ],
+      "generatedAt": "2026-12-02T09:00:00Z"
+     }
+    }
+   },
+   "expect": {
+    "text": [
+     "Text generation from the rebuildup.textgen plugin",
+     "GENERATE",
+     "mutation",
+     "Task",
+     "title_hint *",
+     "candidates",
+     "required: title_hint",
+     "TASK REGISTRY",
+     "thread_title",
+     "commit_message",
+     "opt-in",
+     "branch_name",
+     "PROVIDERS",
+     "agent",
+     "claude",
+     "manifest",
+     "api",
+     "openai",
+     "credential ok",
+     "no credential",
+     "cli path: unsupported — cli path disabled by ADR-0017",
+     "GUARDS",
+     "expensiveTaskOptIn on",
+     "quota check enabled",
+     "blocks at ≥80% used",
+     "via openai",
+     "GIT / FORGE CONTEXT",
+     "resolved",
+     "tasks: branch_name, commit_message, pr_content",
+     "GIT CONTEXT PREVIEW",
+     "Preview",
+     "CONFIG WARNINGS",
+     "api generator 'openai' has no cost table",
+     "contract herdr-plugins.textgen/v1"
+    ]
+   }
+  },
+  {
+   "id": "ready-minimal",
+   "root": {
+    "component": "src/components/TextGenSurface.tsx#TextGenSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "capability": {
+      "contract": "herdr-plugins.textgen/v1",
+      "version": "0.9.0",
+      "tasks": [],
+      "commands": [
+       "capability"
+      ],
+      "mutationCommands": []
+     }
+    }
+   },
+   "expect": {
+    "text": [
+     "Text generation from the rebuildup.textgen plugin",
+     "TASK REGISTRY",
+     "no tasks advertised by this plugin build",
+     "PROVIDERS",
+     "no providers advertised",
+     "contract herdr-plugins.textgen/v1"
+    ]
+   }
+  },
+  {
+   "id": "gated-off",
+   "root": {
+    "component": "src/components/TextGenSurface.tsx#TextGenSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "capability": {
+      "contract": "herdr-plugins.textgen/v1",
+      "version": "1.4.2",
+      "tasks": [
+       {
+        "kind": "thread_title",
+        "description": null,
+        "paths": [],
+        "inputFields": [],
+        "requiredInput": [],
+        "output": "text",
+        "maxOutputChars": null,
+        "requiresOptIn": false,
+        "optIn": null
+       }
+      ],
+      "commands": [
+       "capability",
+       "generate"
+      ],
+      "mutationCommands": []
+     }
+    }
+   },
+   "expect": {
+    "text": [
+     "GENERATE",
+     "gated off",
+     "generate is not in this host's mutation_commands",
+     "TASK REGISTRY",
+     "thread_title",
+     "no required input"
+    ]
+   }
+  },
+  {
+   "id": "unavailable",
+   "root": {
+    "component": "src/components/TextGenSurface.tsx#TextGenSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "unavailable",
+     "unavailableReason": "disabled",
+     "unavailableDetail": "rebuildup.textgen"
+    }
+   },
+   "expect": {
+    "text": [
+     "Text generation from the rebuildup.textgen plugin",
+     "textgen plugin disabled — rebuildup.textgen"
+    ]
+   }
+  }
+ ]
+}

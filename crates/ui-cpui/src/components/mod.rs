@@ -815,6 +815,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/components/TextGenSurface.tsx", "TextGenSurfaceFixture") => ComponentDef {
+            render: textgen_surface::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -859,6 +864,7 @@ pub mod spinner;
 pub mod surface;
 pub mod switch;
 pub mod tab_strip;
+pub mod textgen_surface;
 pub mod theme_tiles;
 pub mod toast;
 pub mod toggle;

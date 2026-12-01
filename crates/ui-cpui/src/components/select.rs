@@ -30,6 +30,35 @@ pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut 
     }
 }
 
+/// Tailwind width utilities on `SelectTrigger` (`w-44`, `w-40`,
+/// `min-w-40 flex-1`) — story surfaces size triggers explicitly; the
+/// base trigger is auto-width like the Web `inline-flex`.
+/// Returns `(fixed_px, fill, min_w_px)`.
+fn trigger_sizing(props: &Value) -> (Option<f32>, bool, Option<f32>) {
+    let class = props
+        .get("className")
+        .or_else(|| props.get("class_name"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let mut min_w = None;
+    let mut w = None;
+    let mut fill = false;
+    for tok in class.split_whitespace() {
+        if tok == "flex-1" {
+            fill = true;
+        } else if let Some(rest) = tok.strip_prefix("min-w-") {
+            if let Ok(n) = rest.parse::<f32>() {
+                min_w = Some(n * 4.0);
+            }
+        } else if let Some(rest) = tok.strip_prefix("w-") {
+            if let Ok(n) = rest.parse::<f32>() {
+                w = Some(n * 4.0);
+            }
+        }
+    }
+    (w, fill, min_w)
+}
+
 /// `SelectTrigger` — bordered row with value text + chevron glyph;
 /// `role="combobox"` labelled by the value text (auto width like the
 /// Web `inline-flex` trigger).
@@ -37,19 +66,27 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
     let t = cx.tokens;
     let disabled = prop_bool(props, "disabled");
     let label = label_of(children);
+    let (w, fill, min_w) = trigger_sizing(props);
 
-    surface(ui, Role::ComboBox, &label, false, false, |ui| {
+    surface(ui, Role::ComboBox, &label, fill, false, |ui| {
         let mut row = ui
             .row()
-            .min_h(24.0)
+            .h(26.0)
             .px(8.0)
-            .py(4.0)
             .gap(6.0)
             .rounded(6.0)
             .border(1.0, t.input)
             .bg(t.background)
             .items_center()
             .justify_between();
+        if fill {
+            row = row.w_fill();
+        } else if let Some(px) = w {
+            row = row.w(px);
+        }
+        if let Some(mw) = min_w {
+            row = row.min_w(mw);
+        }
         if disabled {
             row = row.opacity(0.5);
         }

@@ -347,3 +347,30 @@ FAILs under the fault on both legs as required.
   column collapses its height in this UI layer — `group` omits it
   (border/bg/rounding kept). Residual geometry FAILs are shrink-wrap
   heading/button widths under `theme-tokens.font-metrics`.
+- **TextGenSurface** (#939): `surfaces.textgen` mounts the real
+  surface via `TextGenSurfaceFixture` + `seedTextgenPluginCallForStory`
+  (the generic `seedPluginCallForStory` seam in `api.ts`, consulted by
+  `pluginCall` before dispatch) so `refreshTextgen`/`textgenCapability`
+  resolve canned capability documents without a plugin host.
+  ready-full/ready-minimal/gated-off/unavailable cases render genuine
+  chrome: segmented header description (32px two-line box, single
+  painted line — recorded approximation), Generate form section
+  (closed-select triggers for thread-title/branch/commit-message task
+  pickers via `select::render_trigger` className width parsing,
+  labeled inputs, required-input notes, disabled Generate button with
+  `role=form` semantic surface matching the web `<form>` accName =
+  selected git task), Task registry / Providers / Guards /
+  Config-warnings `SurfaceRow` groups, Git context preview (Select +
+  pane/root inputs inside the form surface, `git status` output
+  preview), and the contract footer. `refreshTextgen`'s async
+  capability probe resolves before the story mounts (fixture awaits
+  it), so the probe-transient skeleton never mounts statically.
+  Inputs render through `input::render_as` static surrogates (the
+  live widget pushed ready-full render past the 3ms performance
+  budget; semantics and bounds are identical). The Generate button
+  stays disabled statically — `generate` requires both `commands`
+  and `mutationCommands` allowlist entries plus a picked task.
+  Selects are `closed_select` approximations (trigger only; popup
+  interaction is #940). Residual geometry FAILs are shrink-wrap
+  heading widths and pixel changed_fraction on the text-dense
+  ready-full cases — all under `theme-tokens.font-metrics`.
