@@ -442,13 +442,8 @@ fn paint_op(
             let descent: f32 = f32::from(line.descent);
             let cell_h = cell_h.max(1.0) as f32;
             let top = *y as f32 - (cell_h - ascent - descent) / 2.0 - ascent;
-            line.paint(
-                point(base.x + px(*x as f32), base.y + px(top)),
-                px(cell_h),
-                window,
-                cx,
-            )
-            .map_err(|e| format!("fill_text paint: {e}"))?;
+            let origin = point(base.x + px(*x as f32), base.y + px(top));
+            paint_shaped_line(&line, origin, px(cell_h), c, window, cx)?;
             Ok(())
         }
         PaintOp::DrawImage {
@@ -537,6 +532,47 @@ fn paint_op(
             }
         }
     }
+}
+
+/// Paint a single-line [`gpui::ShapedLine`] glyph-by-glyph.
+///
+/// Issue #871: `ShapedLine::paint` wraps its glyphs in `Window::paint_layer`,
+/// and the layer's `BoundsTree` draw order lets the resulting sprites sort
+/// beneath the opaque cell quads painted around them — shaping and rasterizing
+/// succeeded (`Ok`, valid tiles) yet no pixels reached the screen. Emitting
+/// the same `paint_glyph`/`paint_emoji` calls directly keeps every sprite on
+/// the canvas's per-primitive ordering, alongside the quads.
+fn paint_shaped_line(
+    line: &gpui::ShapedLine,
+    origin: Point<Pixels>,
+    line_height: Pixels,
+    color: gpui::Hsla,
+    window: &mut Window,
+    cx: &App,
+) -> Result<(), String> {
+    // Same baseline math `paint_line` applies inside its layer:
+    // (line_height - ascent - descent) / 2 + ascent below the line top.
+    let baseline_y = origin.y + (line_height - line.ascent - line.descent) / 2. + line.ascent;
+    let text_system = cx.text_system();
+    let mask = window.content_mask();
+    for run in line.runs.iter() {
+        let max_glyph_size = text_system.bounding_box(run.font_id, line.font_size).size;
+        for glyph in run.glyphs.iter() {
+            let glyph_x = origin.x + glyph.position.x;
+            // Same off-mask cull `paint_line` applies before rasterizing.
+            if !Bounds::new(point(glyph_x, origin.y), max_glyph_size).intersects(&mask.bounds) {
+                continue;
+            }
+            let glyph_origin = point(glyph_x, baseline_y);
+            let result = if glyph.is_emoji {
+                window.paint_emoji(glyph_origin, run.font_id, glyph.id, line.font_size)
+            } else {
+                window.paint_glyph(glyph_origin, run.font_id, glyph.id, line.font_size, color)
+            };
+            result.map_err(|e| format!("fill_text glyph: {e}"))?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
