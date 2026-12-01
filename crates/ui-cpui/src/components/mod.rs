@@ -606,6 +606,16 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        ("src/components/ui/toast.tsx", "ToastFixture") => ComponentDef {
+            render: toast::render_toast_fixture,
+            a11y_role: None,
+            has_icon: true, // type icon + dismiss glyph
+        },
+        ("src/components/ui/toast.tsx", "ToastProvider") => ComponentDef {
+            render: toast::render_passthrough,
+            a11y_role: None,
+            has_icon: false,
+        },
         ("src/components/ui/sidebar.tsx", "SidebarProvider") => ComponentDef {
             render: sidebar::render_sidebar_provider,
             a11y_role: None,
@@ -709,6 +719,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — shell chrome surfaces (story fixtures).
+        ("src/shell/TabStrip.tsx", "TabStripFixture") => ComponentDef {
+            render: tab_strip::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
@@ -736,11 +752,6 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: false,
         },
         // issue #939 — shell chrome rows (static prop-driven render).
-        ("src/shell/TabStrip.tsx", "TabStrip") => ComponentDef {
-            render: shell_rows::render_tab_strip,
-            a11y_role: None,
-            has_icon: true,
-        },
         ("src/shell/WorkspaceRow.tsx", "WorkspaceRow") => ComponentDef {
             render: shell_rows::render_workspace_row,
             a11y_role: None,
@@ -808,6 +819,8 @@ pub mod skeleton;
 pub mod spinner;
 pub mod surface;
 pub mod switch;
+pub mod tab_strip;
 pub mod theme_tiles;
+pub mod toast;
 pub mod toggle;
 pub mod tooltip;

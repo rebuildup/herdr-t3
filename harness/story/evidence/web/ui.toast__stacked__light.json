@@ -1,0 +1,615 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.toast",
+  "level": "primitive",
+  "case": "stacked",
+  "theme": "light",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "84e4687",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "First notice",
+        "ok": true
+      },
+      {
+        "want": "Newest on top",
+        "ok": true
+      },
+      {
+        "want": "Second notice",
+        "ok": true
+      },
+      {
+        "want": "Collapsed behind",
+        "ok": true
+      },
+      {
+        "want": "Third notice",
+        "ok": true
+      },
+      {
+        "want": "Also collapsed",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "count": 3,
+        "matched": 3,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "First notice\n\nNewest on top\n\nSecond notice\n\nCollapsed behind\n\nThird notice\n\nAlso collapsed",
+    "text_chars": 90,
+    "node_count": 51,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "First noticeNewest on topSecond noticeCollapsed behindThird noticeAlso collapsed",
+        "bounds": {
+          "x": 0,
+          "y": 900,
+          "w": 1440,
+          "h": 0
+        }
+      },
+      {
+        "role": "region",
+        "label": "Notifications",
+        "bounds": {
+          "x": 1048,
+          "y": 84,
+          "w": 360,
+          "h": 0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "First notice",
+        "bounds": {
+          "x": 1089.282958984375,
+          "y": 84,
+          "w": 360,
+          "h": 53
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 1430.282958984375,
+          "y": 79,
+          "w": 24,
+          "h": 24
+        }
+      },
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "bounds": {
+          "x": 1430.282958984375,
+          "y": 79,
+          "w": 24,
+          "h": 24
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1436.282958984375,
+          "y": 85,
+          "w": 12,
+          "h": 12
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1439.282958984375,
+          "y": 88,
+          "w": 6,
+          "h": 6
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1439.282958984375,
+          "y": 88,
+          "w": 6,
+          "h": 6
+        }
+      },
+      {
+        "role": "div",
+        "label": "First noticeNewest on top",
+        "bounds": {
+          "x": 1090.282958984375,
+          "y": 85,
+          "w": 358,
+          "h": 51
+        }
+      },
+      {
+        "role": "div",
+        "label": "First noticeNewest on top",
+        "bounds": {
+          "x": 1102.282958984375,
+          "y": 93,
+          "w": 322,
+          "h": 35
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 1102.282958984375,
+          "y": 98.5,
+          "w": 24,
+          "h": 24
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1102.282958984375,
+          "y": 98.5,
+          "w": 24,
+          "h": 24
+        }
+      },
+      {
+        "role": "circle",
+        "label": "",
+        "bounds": {
+          "x": 1104.282958984375,
+          "y": 100.5,
+          "w": 20,
+          "h": 20
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1111.282958984375,
+          "y": 108.5,
+          "w": 6,
+          "h": 4
+        }
+      },
+      {
+        "role": "div",
+        "label": "First noticeNewest on top",
+        "bounds": {
+          "x": 1136.282958984375,
+          "y": 93,
+          "w": 288,
+          "h": 35
+        }
+      },
+      {
+        "role": "heading",
+        "label": "First notice",
+        "bounds": {
+          "x": 1136.282958984375,
+          "y": 93,
+          "w": 288,
+          "h": 17.5
+        }
+      },
+      {
+        "role": "p",
+        "label": "Newest on top",
+        "bounds": {
+          "x": 1136.282958984375,
+          "y": 110.5,
+          "w": 288,
+          "h": 17.5
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Second notice",
+        "bounds": {
+          "x": 1105.38720703125,
+          "y": 100.74183654785156,
+          "w": 327.7913818359375,
+          "h": 48.25816345214844
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 1415.87841796875,
+          "y": 96.18917846679688,
+          "w": 21.852783203125,
+          "h": 21.852752685546875
+        }
+      },
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "bounds": {
+          "x": 1415.87841796875,
+          "y": 96.18917846679688,
+          "w": 21.852783203125,
+          "h": 21.852752685546875
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1421.3416748046875,
+          "y": 101.6523666381836,
+          "w": 10.9263916015625,
+          "h": 10.926376342773438
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1424.0732421875,
+          "y": 104.38396453857422,
+          "w": 5.463134765625,
+          "h": 5.463188171386719
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1424.0732421875,
+          "y": 104.38396453857422,
+          "w": 5.463134765625,
+          "h": 5.463188171386719
+        }
+      },
+      {
+        "role": "div",
+        "label": "Second noticeCollapsed behind",
+        "bounds": {
+          "x": 1106.2978515625,
+          "y": 101.6523666381836,
+          "w": 325.97021484375,
+          "h": 46.437095642089844
+        }
+      },
+      {
+        "role": "div",
+        "label": "Second noticeCollapsed behind",
+        "bounds": {
+          "x": 1117.22412109375,
+          "y": 108.93661499023438,
+          "w": 293.191162109375,
+          "h": 31.86859130859375
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 1117.22412109375,
+          "y": 113.94454193115234,
+          "w": 21.852783203125,
+          "h": 21.852760314941406
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1117.22412109375,
+          "y": 113.94454193115234,
+          "w": 21.852783203125,
+          "h": 21.852760314941406
+        }
+      },
+      {
+        "role": "circle",
+        "label": "",
+        "bounds": {
+          "x": 1119.0452880859375,
+          "y": 115.7656021118164,
+          "w": 18.2105712890625,
+          "h": 18.21062469482422
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1128.1505126953125,
+          "y": 124.87091827392578,
+          "w": 0,
+          "h": 3.6421279907226562
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1128.1505126953125,
+          "y": 121.22879028320312,
+          "w": 0.0091552734375,
+          "h": 0
+        }
+      },
+      {
+        "role": "div",
+        "label": "Second noticeCollapsed behind",
+        "bounds": {
+          "x": 1148.1822509765625,
+          "y": 108.93661499023438,
+          "w": 262.2330322265625,
+          "h": 31.86859130859375
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Second notice",
+        "bounds": {
+          "x": 1148.1822509765625,
+          "y": 108.93661499023438,
+          "w": 262.2330322265625,
+          "h": 15.934303283691406
+        }
+      },
+      {
+        "role": "p",
+        "label": "Collapsed behind",
+        "bounds": {
+          "x": 1148.1822509765625,
+          "y": 124.87091827392578,
+          "w": 262.2330322265625,
+          "h": 15.934288024902344
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Third notice",
+        "bounds": {
+          "x": 1121.4915771484375,
+          "y": 117.48367309570312,
+          "w": 295.5826416015625,
+          "h": 43.516326904296875
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 1401.4739990234375,
+          "y": 113.37835693359375,
+          "w": 19.7054443359375,
+          "h": 19.70550537109375
+        }
+      },
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "bounds": {
+          "x": 1401.4739990234375,
+          "y": 113.37835693359375,
+          "w": 19.7054443359375,
+          "h": 19.70550537109375
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1406.400390625,
+          "y": 118.30473327636719,
+          "w": 9.852783203125,
+          "h": 9.852752685546875
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1408.863525390625,
+          "y": 120.76792907714844,
+          "w": 4.9263916015625,
+          "h": 4.926368713378906
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1408.863525390625,
+          "y": 120.76792907714844,
+          "w": 4.9263916015625,
+          "h": 4.926368713378906
+        }
+      },
+      {
+        "role": "div",
+        "label": "Third noticeAlso collapsed",
+        "bounds": {
+          "x": 1122.312744140625,
+          "y": 118.30473327636719,
+          "w": 293.9404296875,
+          "h": 41.87419128417969
+        }
+      },
+      {
+        "role": "div",
+        "label": "Third noticeAlso collapsed",
+        "bounds": {
+          "x": 1132.1654052734375,
+          "y": 124.87323760986328,
+          "w": 264.3822021484375,
+          "h": 28.73719024658203
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 1132.1654052734375,
+          "y": 129.3890838623047,
+          "w": 19.70556640625,
+          "h": 19.70550537109375
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1132.1654052734375,
+          "y": 129.3890838623047,
+          "w": 19.70556640625,
+          "h": 19.70550537109375
+        }
+      },
+      {
+        "role": "circle",
+        "label": "",
+        "bounds": {
+          "x": 1133.8076171875,
+          "y": 131.0312042236328,
+          "w": 16.421142578125,
+          "h": 16.421249389648438
+        }
+      },
+      {
+        "role": "line",
+        "label": "",
+        "bounds": {
+          "x": 1142.0181884765625,
+          "y": 135.95758056640625,
+          "w": 0,
+          "h": 3.2842559814453125
+        }
+      },
+      {
+        "role": "line",
+        "label": "",
+        "bounds": {
+          "x": 1142.0181884765625,
+          "y": 142.52609252929688,
+          "w": 0.0081787109375,
+          "h": 0
+        }
+      },
+      {
+        "role": "div",
+        "label": "Third noticeAlso collapsed",
+        "bounds": {
+          "x": 1160.08154296875,
+          "y": 124.87323760986328,
+          "w": 236.466064453125,
+          "h": 28.73719024658203
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Third notice",
+        "bounds": {
+          "x": 1160.08154296875,
+          "y": 124.87323760986328,
+          "w": 236.466064453125,
+          "h": 14.368598937988281
+        }
+      },
+      {
+        "role": "p",
+        "label": "Also collapsed",
+        "bounds": {
+          "x": 1160.08154296875,
+          "y": 139.24183654785156,
+          "w": 236.466064453125,
+          "h": 14.36859130859375
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafa",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafa",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(255, 38, 51, 0.078)",
+    "warning_surface": "rgba(255, 153, 0, 0.078)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "radius": "0.5rem",
+    "skeleton": "rgba(39, 39, 42, 0.15)"
+  },
+  "assets": {
+    "icon": 6,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.009666666661699613,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "ui.toast__stacked__light.png"
+  }
+}

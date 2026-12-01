@@ -26,7 +26,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
-| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | sizes `sm/default/lg`; states `default/disabled`; `role=textbox` surrogate; `render_as` shared with `AutocompleteInput`; text editing/IME not wired yet (see diffs) |
+| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone; editing state lives in `MountCx.inputs` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
 | `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
@@ -44,7 +44,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/scroll-area.tsx` | `ui.scroll-area` | `crates/ui-cpui/src/components/scroll_area.rs` | `ScrollArea` clipped viewport + `ScrollBar`; scroll/hover chrome is interaction-gated (`opacity-0` at rest) so the static render is the content column — recorded diff |
 | `src/components/ui/middle-truncate.tsx` | `ui.middle-truncate` | `crates/ui-cpui/src/components/middle_truncate.rs` | `splitForMiddleTruncate` ported to Rust (code-point safe, word-snap, segment tail); overflow ellipsis/clip needs DOM Range measurement — unported, recorded diff |
 | `src/components/ui/sidebar.tsx` + `sidebarState.ts` | `ui.sidebar` | `crates/ui-cpui/src/components/sidebar.rs` | static-layout subset: `SidebarProvider`/`Sidebar`/`Header`/`Footer`/`Content`/`Group`/`Menu`/`MenuItem`/`MenuButton`/`MenuSub`/`MenuSubItem`/`MenuSubButton`/`Inset`/`Input`; open state via `MountCx.sidebar_open`; sidebar color tokens added to `tokens.rs` (not `tokens_json` — Web `TOKEN_VARS` doesn't collect them); `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/`surface-grain`/localStorage unported — recorded diffs |
-| `src/components/ui/toast.tsx` + `toast.logic.ts` | — | — | **not ported**: `Toasts`/`Toast.Root` viewport is module-internal (only `toastManager`/`ToastProvider` export) and queue/dismiss/hover-pause semantics need runner-level state fixtures the static manifest cannot express — deferred to a follow-up ticket |
+| `src/components/ui/toast.tsx` + `toast.logic.ts` | `ui.toast` | `crates/ui-cpui/src/components/toast.rs` | `toast.logic.ts` ported verbatim (layout, action visibility, collapsed-content rule); fixture-seeded cards via `overlay(Place::At)`; `role=dialog`/`heading`/`button` parity; corner dismiss orb with click→`MountCx.ending_toasts`; collapsed deck approximates `translateY+scale` (origin-top/bottom) by per-metric scaling — no CPUI transform; see diffs |
 | `src/components/WorkspaceBreadcrumb.tsx` | `components.breadcrumb` | `crates/ui-cpui/src/components/breadcrumb.rs` | `nav`/`ol`/`li`/separator roles; `ol` label = concatenated textContent; `current` color via `MountCx.breadcrumb_current`; `MiddleTruncate` prop value read via `content_of`; `text-box:trim` + `py-1.5` approximated by fixed 2.5px pad |
 | `src/components/agentIdentityIcon.tsx` | `components.agent-identity-icon` | `crates/ui-cpui/src/components/agent_status.rs` | status ring grammar (working arc / blocked ring+"!" / done check / idle / dashed "?"); brand families resolve via `shared/agent-icons.json` but every mark renders as a Sparkle approximation (no SVG renderer); `SvgAssetIcon` counted as img+svg like Web; svg-family marks carry `role=img` |
 | `src/components/AgentStatusBadge.tsx` | `components.agent-status-badge` | `crates/ui-cpui/src/components/agent_status.rs` | `text-2xs` inline-flex status label led by the sm identity icon |
@@ -105,11 +105,10 @@ tree into the same observed-state shape the Web runner produces,
   `ui.middle-truncate`, `ui.sidebar`) and the #931
   overlay/form primitives (`ui.input`, `ui.dialog`, `ui.popover`,
   `ui.tooltip`, `ui.sheet`, `ui.menu`, `ui.context-menu`, `ui.select`,
-  `ui.autocomplete`, `ui.command`) have CPUI ports. `toast.tsx`
-  remains unported (module-internal viewport + queue semantics need
-  runner state fixtures — follow-up ticket). Every other
-  manifest added later must land a CPUI component (or an explicit
-  `unsupported` record) before it can run on this leg.
+  `ui.autocomplete`, `ui.command`) and the #956 Toast port
+  (`ui.toast`) have CPUI ports. Every other manifest added later must
+  land a CPUI component (or an explicit `unsupported` record) before
+  it can run on this leg.
 - **Non-semantic elements** (#935): `Badge`/`Kbd`/`Skeleton` are plain
   `span`/`kbd`/`div` on the Web leg — no ARIA role — so Structure and
   Geometry axes are `UNVERIFIED` for them by design (only
@@ -131,11 +130,18 @@ tree into the same observed-state shape the Web runner produces,
   #936 font-metric root cause as `ui.spinner` (Web text line boxes
   ~20-24px vs cpui 16px shift the separator's y/x/h by ~8px); the
   rule's own w/h (1392×1, 1×stretch) is exact.
-- **Input editing**: the `ui.input` port renders the styled control
-  chrome + `role=textbox` surrogate but does not wire real text
-  editing, IME composition, clipboard or the focus-visible ring
-  animation — `ui.text_input` state is not mounted yet. The IME/
-  clipboard contract must align with `terminal.input-ime` when wired.
+- **Input editing** (#952): `ui.input` mounts the framework
+  `ui.text_input` widget — typing, selection, clipboard and IME come
+  from cpui. Evidence verifies delivery parity (`type` action →
+  `delivered` on both legs, `interaction=PASS` on `ui.input__states`),
+  not typed-content agreement: Web `observe().text` is `innerText`
+  (never contains input values) while the cpui observer concatenates
+  AccessKit `value`, so a symmetric post-type `text` expectation is
+  not expressible until the Web leg surfaces input values. The
+  combobox path (`AutocompleteInput`) still renders the static
+  surrogate — `ui.text_input` hardcodes `Role::TextInput`. IME
+  contract alignment with `terminal.input-ime` remains open for the
+  application slice (#940).
 - **Overlay positioning**: Web popups are Base UI portals anchored to a
   trigger with collision avoidance, transforms and `dropdown-glass`
   surfaces. The static mount has no trigger, so dialogs/command render
@@ -171,6 +177,20 @@ tree into the same observed-state shape the Web runner produces,
 - **Sidebar subset**: only the static layout primitives are ported;
   `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/localStorage/
   `surface-grain` are unported — recorded diffs.
+- **Toast stack**: the collapsed deck's `translateY(±(index*peek +
+  shrink*frontHeight)) scale(1-index*0.1)` with `origin-top`/
+  `origin-bottom` is reproduced by scaling every inner metric (padding,
+  gaps, text size, chip metrics, orb size) about the same edge — CPUI
+  has no transform primitive. Heights are estimated
+  (`estimate_height`) because CPUI cannot measure text during layout,
+  so `--toast-frontmost-height` approximates the Web leg's measured
+  value. Entry/exit transitions, swipe-to-dismiss, hover/focus/visibility
+  auto-dismiss pause, `AgentIdentityIcon` attention glyphs and the
+  `ToastManager` queue/timers are runtime scope — the fixture seeds
+  `toasts` directly and `MountCx.ending_toasts` stands in for
+  `transitionStatus="ending"` after a dismiss-orb click. The
+  `ui.toast__default` Geometry FAIL is the #936 font-advance root
+  cause (action chip 36px vs 40.6px; spec padding/border preserved).
 - **Agent brand artwork** (#937): `agentIcons.tsx` T3/official-SVG
   families resolve correctly through `shared/agent-icons.json`, but
   CPUI has no SVG renderer — every brand mark is a Sparkle
@@ -203,3 +223,13 @@ finds sibling nodes or no role expect exists — identical to
 Web-runner semantics (`matchNode` uses bidirectional `includes`).
 `ui.separator` (added in #935, the only new story with a role expect)
 FAILs under the fault on both legs as required.
+- **TabStrip** (#939): `surface.tab-strip` mounts the real
+  `TabStrip` via `TabStripFixture` (stubbed rpc/rename/focus-handoff).
+  CPUI renders pills, `AgentIdentityIcon sm`, label buttons, close and
+  new-tab ghost buttons. The absolute-positioned close becomes an
+  in-flow last child (`pe-7` → `gap(2)+24px+pr(2)`, `py-1`→`py-2`) so
+  pill/close bounds match; `default` case Geometry FAIL is the #936
+  font-advance root cause (label widths ~4-9px narrow, cascading the
+  third "Close tab" x by 0.9px over tolerance). Drag-reorder,
+  ContextMenu, inline rename, overflow mask/scroll, hover-reveal
+  gating and rpc dispatch are recorded behavioral diffs (#940).

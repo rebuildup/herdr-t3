@@ -2,38 +2,35 @@
   "format": "herdr-t3/story-evidence",
   "version": 1,
   "adapter": "web",
-  "story": "surfaces.tab-strip",
+  "story": "surface.tab-strip",
   "level": "surface",
-  "case": "tabs",
-  "theme": "dark",
+  "case": "default",
+  "theme": "light",
   "viewport": {
     "width": 1440,
     "height": 900,
     "scale": 2
   },
-  "git_sha": "601e4d2",
+  "git_sha": "ffeb484",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
-    "text": [
-      {
-        "want": "Editor",
-        "ok": true
-      },
-      {
-        "want": "Build & Test",
-        "ok": true
-      },
-      {
-        "want": "Tab 3",
-        "ok": true
-      }
-    ],
-    "text_ok": true,
     "role": [
       {
         "role": "button",
-        "label": "New tab",
+        "label": "editor",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Refactor auth",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Deploy pipeline",
         "matched": 1,
         "ok": true
       },
@@ -43,19 +40,57 @@
         "count": 3,
         "matched": 3,
         "ok": true
+      },
+      {
+        "role": "button",
+        "label": "New tab",
+        "count": 1,
+        "matched": 1,
+        "ok": true
       }
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "New tab"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "button",
+            "label": "Close tab",
+            "count": 3,
+            "matched": 3,
+            "ok": true
+          },
+          {
+            "role": "button",
+            "label": "New tab",
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surface.tab-strip__default__light__post-0.png"
+    }
+  ],
   "observed": {
-    "text": "Editor\nBuild & Test\n!\nTab 3",
-    "text_chars": 27,
-    "node_count": 67,
+    "text": "editor\nRefactor auth\nDeploy pipeline",
+    "text_chars": 36,
+    "node_count": 69,
     "nodes": [
       {
         "role": "div",
-        "label": "EditorBuild & Test!Tab 3",
+        "label": "editorRefactor authDeploy pipeline",
         "bounds": {
           "x": 0,
           "y": 0,
@@ -65,7 +100,7 @@
       },
       {
         "role": "div",
-        "label": "EditorBuild & Test!Tab 3",
+        "label": "editorRefactor authDeploy pipeline",
         "bounds": {
           "x": 0,
           "y": 0,
@@ -75,7 +110,7 @@
       },
       {
         "role": "div",
-        "label": "EditorBuild & Test!Tab 3",
+        "label": "editorRefactor authDeploy pipeline",
         "bounds": {
           "x": 24,
           "y": 24,
@@ -95,41 +130,41 @@
       },
       {
         "role": "div",
-        "label": "EditorBuild & Test!Tab 3",
+        "label": "editorRefactor authDeploy pipeline",
         "bounds": {
           "x": 29,
           "y": 24,
-          "w": 334.28125,
+          "w": 408.46875,
           "h": 28
         }
       },
       {
         "role": "div",
-        "label": "Editor",
+        "label": "editor",
         "bounds": {
           "x": 29,
           "y": 24,
-          "w": 96.09375,
+          "w": 95.75,
           "h": 28
         }
       },
       {
         "role": "div",
-        "label": "Editor",
+        "label": "editor",
         "bounds": {
           "x": 29,
           "y": 24,
-          "w": 96.09375,
+          "w": 95.75,
           "h": 28
         }
       },
       {
         "role": "button",
-        "label": "Editor",
+        "label": "editor",
         "bounds": {
           "x": 37,
           "y": 28,
-          "w": 60.09375,
+          "w": 59.75,
           "h": 20
         }
       },
@@ -217,29 +252,29 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 37,
-          "y": 30,
-          "w": 16,
-          "h": 16
+          "x": 34.92173767089844,
+          "y": 27.921735763549805,
+          "w": 20.156524658203125,
+          "h": 20.156526565551758
         }
       },
       {
         "role": "circle",
         "label": "",
         "bounds": {
-          "x": 38,
-          "y": 31,
-          "w": 14,
-          "h": 14
+          "x": 36.1815185546875,
+          "y": 29.1815185546875,
+          "w": 17.636962890625,
+          "h": 17.636962890625
         }
       },
       {
         "role": "span",
-        "label": "Editor",
+        "label": "editor",
         "bounds": {
           "x": 59,
           "y": 28,
-          "w": 38.09375,
+          "w": 37.75,
           "h": 20
         }
       },
@@ -247,7 +282,7 @@
         "role": "span",
         "label": "",
         "bounds": {
-          "x": 99.09375,
+          "x": 98.75,
           "y": 26,
           "w": 24,
           "h": 24
@@ -257,7 +292,7 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 99.09375,
+          "x": 98.75,
           "y": 26,
           "w": 24,
           "h": 24
@@ -267,7 +302,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 105.09375,
+          "x": 104.75,
           "y": 32,
           "w": 12,
           "h": 12
@@ -277,7 +312,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 108.09375,
+          "x": 107.75,
           "y": 35,
           "w": 6,
           "h": 6
@@ -287,7 +322,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 108.09375,
+          "x": 107.75,
           "y": 35,
           "w": 6,
           "h": 6
@@ -295,31 +330,31 @@
       },
       {
         "role": "div",
-        "label": "Build & Test",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 129.09375,
+          "x": 128.75,
           "y": 24,
-          "w": 136.453125,
+          "w": 147.453125,
           "h": 28
         }
       },
       {
         "role": "div",
-        "label": "Build & Test",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 129.09375,
+          "x": 128.75,
           "y": 24,
-          "w": 136.453125,
+          "w": 147.453125,
           "h": 28
         }
       },
       {
         "role": "button",
-        "label": "Build & Test",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 137.09375,
+          "x": 136.75,
           "y": 28,
-          "w": 100.453125,
+          "w": 111.453125,
           "h": 20
         }
       },
@@ -327,7 +362,7 @@
         "role": "span",
         "label": "",
         "bounds": {
-          "x": 137.09375,
+          "x": 136.75,
           "y": 30,
           "w": 16,
           "h": 16
@@ -337,7 +372,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 140.09375,
+          "x": 139.75,
           "y": 33,
           "w": 10,
           "h": 10
@@ -347,7 +382,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 143.4270782470703,
+          "x": 143.0833282470703,
           "y": 34.66666793823242,
           "w": 1.6666717529296875,
           "h": 1.6666641235351562
@@ -357,7 +392,7 @@
         "role": "rect",
         "label": "",
         "bounds": {
-          "x": 141.7604217529297,
+          "x": 141.4166717529297,
           "y": 36.33333206176758,
           "w": 6.666656494140625,
           "h": 5
@@ -367,7 +402,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 140.9270782470703,
+          "x": 140.5833282470703,
           "y": 38.83333206176758,
           "w": 0.833343505859375,
           "h": 0
@@ -377,7 +412,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 148.4270782470703,
+          "x": 148.0833282470703,
           "y": 38.83333206176758,
           "w": 0.833343505859375,
           "h": 0
@@ -387,7 +422,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 146.34375,
+          "x": 146,
           "y": 38.41666793823242,
           "w": 0,
           "h": 0.8333320617675781
@@ -397,7 +432,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 143.84375,
+          "x": 143.5,
           "y": 38.41666793823242,
           "w": 0,
           "h": 0.8333320617675781
@@ -407,29 +442,29 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 134.1654815673828,
-          "y": 27.07172966003418,
-          "w": 21.856536865234375,
-          "h": 21.856538772583008
+          "x": 136.75,
+          "y": 30,
+          "w": 16,
+          "h": 16
         }
       },
       {
         "role": "circle",
         "label": "",
         "bounds": {
-          "x": 135.53150939941406,
-          "y": 28.437763214111328,
-          "w": 19.124481201171875,
-          "h": 19.124473571777344
+          "x": 137.75,
+          "y": 31,
+          "w": 14,
+          "h": 14
         }
       },
       {
         "role": "span",
-        "label": "Build & Test",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 159.09375,
+          "x": 158.75,
           "y": 28,
-          "w": 78.453125,
+          "w": 89.453125,
           "h": 20
         }
       },
@@ -437,7 +472,7 @@
         "role": "span",
         "label": "",
         "bounds": {
-          "x": 239.546875,
+          "x": 250.203125,
           "y": 26,
           "w": 24,
           "h": 24
@@ -447,7 +482,7 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 239.546875,
+          "x": 250.203125,
           "y": 26,
           "w": 24,
           "h": 24
@@ -457,7 +492,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 245.546875,
+          "x": 256.203125,
           "y": 32,
           "w": 12,
           "h": 12
@@ -467,7 +502,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 248.546875,
+          "x": 259.203125,
           "y": 35,
           "w": 6,
           "h": 6
@@ -477,7 +512,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 248.546875,
+          "x": 259.203125,
           "y": 35,
           "w": 6,
           "h": 6
@@ -485,39 +520,39 @@
       },
       {
         "role": "div",
-        "label": "!Tab 3",
+        "label": "Deploy pipeline",
         "bounds": {
-          "x": 269.546875,
+          "x": 280.203125,
           "y": 24,
-          "w": 93.734375,
+          "w": 157.265625,
           "h": 28
         }
       },
       {
         "role": "div",
-        "label": "!Tab 3",
+        "label": "Deploy pipeline",
         "bounds": {
-          "x": 269.546875,
+          "x": 280.203125,
           "y": 24,
-          "w": 93.734375,
+          "w": 157.265625,
           "h": 28
         }
       },
       {
         "role": "button",
-        "label": "!Tab 3",
+        "label": "Deploy pipeline",
         "bounds": {
-          "x": 277.546875,
+          "x": 288.203125,
           "y": 28,
-          "w": 57.734375,
+          "w": 121.265625,
           "h": 20
         }
       },
       {
         "role": "span",
-        "label": "!",
+        "label": "",
         "bounds": {
-          "x": 277.546875,
+          "x": 288.203125,
           "y": 30,
           "w": 16,
           "h": 16
@@ -527,7 +562,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 280.546875,
+          "x": 291.203125,
           "y": 33,
           "w": 10,
           "h": 10
@@ -537,7 +572,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 283.8802185058594,
+          "x": 294.5364685058594,
           "y": 34.66666793823242,
           "w": 1.666656494140625,
           "h": 1.6666641235351562
@@ -547,7 +582,7 @@
         "role": "rect",
         "label": "",
         "bounds": {
-          "x": 282.2135314941406,
+          "x": 292.8697814941406,
           "y": 36.33333206176758,
           "w": 6.66668701171875,
           "h": 5
@@ -557,7 +592,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 281.3802185058594,
+          "x": 292.0364685058594,
           "y": 38.83333206176758,
           "w": 0.83331298828125,
           "h": 0
@@ -567,7 +602,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 288.8802185058594,
+          "x": 299.5364685058594,
           "y": 38.83333206176758,
           "w": 0.83331298828125,
           "h": 0
@@ -577,7 +612,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 286.796875,
+          "x": 297.453125,
           "y": 38.41666793823242,
           "w": 0,
           "h": 0.8333320617675781
@@ -587,7 +622,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 284.296875,
+          "x": 294.953125,
           "y": 38.41666793823242,
           "w": 0,
           "h": 0.8333320617675781
@@ -597,7 +632,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 277.546875,
+          "x": 288.203125,
           "y": 30,
           "w": 16,
           "h": 16
@@ -607,7 +642,7 @@
         "role": "circle",
         "label": "",
         "bounds": {
-          "x": 278.546875,
+          "x": 289.203125,
           "y": 31,
           "w": 14,
           "h": 14
@@ -615,21 +650,41 @@
       },
       {
         "role": "span",
-        "label": "!",
+        "label": "",
         "bounds": {
-          "x": 279.6171569824219,
-          "y": 32.070281982421875,
-          "w": 11.85943603515625,
-          "h": 11.85943603515625
+          "x": 296.203125,
+          "y": 38,
+          "w": 10,
+          "h": 10
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 298.203125,
+          "y": 40,
+          "w": 6,
+          "h": 6
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 299.203125,
+          "y": 41.5,
+          "w": 4,
+          "h": 2.75
         }
       },
       {
         "role": "span",
-        "label": "Tab 3",
+        "label": "Deploy pipeline",
         "bounds": {
-          "x": 299.546875,
+          "x": 310.203125,
           "y": 28,
-          "w": 35.734375,
+          "w": 99.265625,
           "h": 20
         }
       },
@@ -637,7 +692,7 @@
         "role": "span",
         "label": "",
         "bounds": {
-          "x": 337.28125,
+          "x": 411.46875,
           "y": 26,
           "w": 24,
           "h": 24
@@ -647,7 +702,7 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 337.28125,
+          "x": 411.46875,
           "y": 26,
           "w": 24,
           "h": 24
@@ -657,7 +712,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 343.28125,
+          "x": 417.46875,
           "y": 32,
           "w": 12,
           "h": 12
@@ -667,7 +722,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 346.28125,
+          "x": 420.46875,
           "y": 35,
           "w": 6,
           "h": 6
@@ -677,7 +732,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 346.28125,
+          "x": 420.46875,
           "y": 35,
           "w": 6,
           "h": 6
@@ -687,7 +742,7 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 367.28125,
+          "x": 441.46875,
           "y": 24,
           "w": 28,
           "h": 28
@@ -697,7 +752,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 373.28125,
+          "x": 447.46875,
           "y": 30,
           "w": 16,
           "h": 16
@@ -707,7 +762,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 376.6145935058594,
+          "x": 450.8020935058594,
           "y": 38,
           "w": 9.33331298828125,
           "h": 0
@@ -717,7 +772,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 381.28125,
+          "x": 455.46875,
           "y": 33.33333206176758,
           "w": 0,
           "h": 9.333335876464844
@@ -726,44 +781,44 @@
     ]
   },
   "tokens": {
-    "background": "#000000",
-    "foreground": "#f5f5f5",
-    "card": "#111111",
-    "popover": "#111111",
-    "primary": "#346bf1",
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
     "primary_foreground": "#ffffff",
-    "secondary": "rgba(255, 255, 255, 0.031)",
-    "secondary_foreground": "#f5f5f5",
-    "muted": "rgba(255, 255, 255, 0.031)",
-    "muted_foreground": "#a1a1a1",
-    "accent": "rgba(255, 255, 255, 0.039)",
-    "accent_foreground": "#f5f5f5",
-    "destructive": "#fb414a",
-    "destructive_foreground": "#ff6467",
-    "destructive_surface": "rgba(249, 62, 75, 0.161)",
-    "warning_surface": "rgba(255, 155, 0, 0.161)",
+    "secondary": "#fafafa",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafa",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(255, 38, 51, 0.078)",
+    "warning_surface": "rgba(255, 153, 0, 0.078)",
     "info": "#2b7fff",
-    "info_foreground": "#50a2ff",
+    "info_foreground": "#1447e6",
     "success": "#00bc7d",
-    "success_foreground": "#00d492",
+    "success_foreground": "#007a55",
     "warning": "#fe9a00",
-    "warning_foreground": "#ffb900",
-    "border": "rgba(255, 255, 255, 0.078)",
-    "input": "rgba(255, 255, 255, 0.11)",
+    "warning_foreground": "#bb4d00",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
     "radius": "0.5rem",
-    "skeleton": "rgba(161, 161, 161, 0.15)"
+    "skeleton": "rgba(39, 39, 42, 0.15)"
   },
   "assets": {
-    "icon": 7,
+    "icon": 8,
     "svg": 3,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.01,
+    "frame_ms": 0.009000000009934107,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {
-    "initial": "surfaces.tab-strip__tabs__dark.png"
+    "initial": "surface.tab-strip__default__light.png"
   }
 }

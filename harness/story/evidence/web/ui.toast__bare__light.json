@@ -2,34 +2,37 @@
   "format": "herdr-t3/story-evidence",
   "version": 1,
   "adapter": "web",
-  "story": "surfaces.tab-strip",
-  "level": "surface",
-  "case": "renaming",
+  "story": "ui.toast",
+  "level": "primitive",
+  "case": "bare",
   "theme": "light",
   "viewport": {
     "width": 1440,
     "height": 900,
     "scale": 2
   },
-  "git_sha": "601e4d2",
+  "git_sha": "84e4687",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
+    "text": [
+      {
+        "want": "Workspace archived",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "absent_text": [
+      {
+        "want": " · ",
+        "ok": true
+      }
+    ],
+    "absent_text_ok": true,
     "role": [
       {
-        "role": "textbox",
-        "matched": 1,
-        "ok": true
-      },
-      {
         "role": "button",
-        "label": "New tab",
-        "matched": 1,
-        "ok": true
-      },
-      {
-        "role": "button",
-        "label": "Close tab",
+        "label": "Dismiss notification",
         "matched": 1,
         "ok": true
       }
@@ -38,9 +41,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "",
-    "text_chars": 0,
-    "node_count": 17,
+    "text": "Workspace archived",
+    "text_chars": 18,
+    "node_count": 14,
     "nodes": [
       {
         "role": "div",
@@ -64,80 +67,50 @@
       },
       {
         "role": "div",
-        "label": "",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 24,
-          "y": 24,
-          "w": 1392,
-          "h": 30
+          "x": 0,
+          "y": 900,
+          "w": 1440,
+          "h": 0
         }
       },
       {
-        "role": "span",
-        "label": "",
+        "role": "region",
+        "label": "Notifications",
         "bounds": {
-          "x": 24,
-          "y": 31,
-          "w": 1,
-          "h": 16
+          "x": 1048,
+          "y": 84,
+          "w": 360,
+          "h": 0
         }
       },
       {
-        "role": "div",
-        "label": "",
+        "role": "dialog",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 29,
-          "y": 24,
-          "w": 132,
-          "h": 30
-        }
-      },
-      {
-        "role": "div",
-        "label": "",
-        "bounds": {
-          "x": 29,
-          "y": 24,
-          "w": 132,
-          "h": 30
+          "x": 1080.437255859375,
+          "y": 84,
+          "w": 360,
+          "h": 35.5
         }
       },
       {
         "role": "div",
         "label": "",
         "bounds": {
-          "x": 29,
-          "y": 24,
-          "w": 132,
-          "h": 30
-        }
-      },
-      {
-        "role": "textbox",
-        "label": "",
-        "bounds": {
-          "x": 37,
-          "y": 28,
-          "w": 96,
-          "h": 22
-        }
-      },
-      {
-        "role": "span",
-        "label": "",
-        "bounds": {
-          "x": 135,
-          "y": 27,
+          "x": 1421.437255859375,
+          "y": 79,
           "w": 24,
           "h": 24
         }
       },
       {
         "role": "button",
-        "label": "Close tab",
+        "label": "Dismiss notification",
         "bounds": {
-          "x": 135,
-          "y": 27,
+          "x": 1421.437255859375,
+          "y": 79,
           "w": 24,
           "h": 24
         }
@@ -146,8 +119,8 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 141,
-          "y": 33,
+          "x": 1427.437255859375,
+          "y": 85,
           "w": 12,
           "h": 12
         }
@@ -156,8 +129,8 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 144,
-          "y": 36,
+          "x": 1430.437255859375,
+          "y": 88,
           "w": 6,
           "h": 6
         }
@@ -166,50 +139,50 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 144,
-          "y": 36,
+          "x": 1430.437255859375,
+          "y": 88,
           "w": 6,
           "h": 6
         }
       },
       {
-        "role": "button",
-        "label": "New tab",
+        "role": "div",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 165,
-          "y": 25,
-          "w": 28,
-          "h": 28
+          "x": 1081.437255859375,
+          "y": 85,
+          "w": 358,
+          "h": 33.5
         }
       },
       {
-        "role": "svg",
-        "label": "",
+        "role": "div",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 171,
-          "y": 31,
-          "w": 16,
-          "h": 16
+          "x": 1093.437255859375,
+          "y": 93,
+          "w": 322,
+          "h": 17.5
         }
       },
       {
-        "role": "path",
-        "label": "",
+        "role": "div",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 174.3333282470703,
-          "y": 39,
-          "w": 9.333343505859375,
-          "h": 0
+          "x": 1093.437255859375,
+          "y": 93,
+          "w": 322,
+          "h": 17.5
         }
       },
       {
-        "role": "path",
-        "label": "",
+        "role": "heading",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 179,
-          "y": 34.33333206176758,
-          "w": 0,
-          "h": 9.333335876464844
+          "x": 1093.437255859375,
+          "y": 93,
+          "w": 322,
+          "h": 17.5
         }
       }
     ]
@@ -243,16 +216,16 @@
     "skeleton": "rgba(39, 39, 42, 0.15)"
   },
   "assets": {
-    "icon": 2,
+    "icon": 1,
     "svg": 0,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333373069764,
+    "frame_ms": 0.009333333323399225,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {
-    "initial": "surfaces.tab-strip__renaming__light.png"
+    "initial": "ui.toast__bare__light.png"
   }
 }

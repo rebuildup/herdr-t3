@@ -752,7 +752,7 @@ impl Drop for ExecGuard {
     fn drop(&mut self) {
         let mut s = self.slot.state.lock().unwrap();
         // Hand the slot straight to the next waiter: `active` unchanged.
-        while let Some(next) = s.queue.pop_front() {
+        if let Some(next) = s.queue.pop_front() {
             s.granted.insert(next);
             self.slot.cv.notify_all();
             return;

@@ -2,34 +2,37 @@
   "format": "herdr-t3/story-evidence",
   "version": 1,
   "adapter": "web",
-  "story": "surfaces.tab-strip",
+  "story": "surface.tab-strip",
   "level": "surface",
-  "case": "renaming",
+  "case": "single-tab",
   "theme": "dark",
   "viewport": {
     "width": 1440,
     "height": 900,
     "scale": 2
   },
-  "git_sha": "601e4d2",
+  "git_sha": "ffeb484",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "role": [
       {
-        "role": "textbox",
-        "matched": 1,
-        "ok": true
-      },
-      {
         "role": "button",
-        "label": "New tab",
+        "label": "Tab 4",
         "matched": 1,
         "ok": true
       },
       {
         "role": "button",
         "label": "Close tab",
+        "count": 1,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "New tab",
+        "count": 1,
         "matched": 1,
         "ok": true
       }
@@ -38,13 +41,13 @@
   },
   "actions": [],
   "observed": {
-    "text": "",
-    "text_chars": 0,
-    "node_count": 17,
+    "text": "Tab 4",
+    "text_chars": 5,
+    "node_count": 28,
     "nodes": [
       {
         "role": "div",
-        "label": "",
+        "label": "Tab 4",
         "bounds": {
           "x": 0,
           "y": 0,
@@ -54,7 +57,7 @@
       },
       {
         "role": "div",
-        "label": "",
+        "label": "Tab 4",
         "bounds": {
           "x": 0,
           "y": 0,
@@ -64,12 +67,12 @@
       },
       {
         "role": "div",
-        "label": "",
+        "label": "Tab 4",
         "bounds": {
           "x": 24,
           "y": 24,
           "w": 1392,
-          "h": 30
+          "h": 28
         }
       },
       {
@@ -77,57 +80,167 @@
         "label": "",
         "bounds": {
           "x": 24,
-          "y": 31,
+          "y": 30,
           "w": 1,
           "h": 16
         }
       },
       {
         "role": "div",
-        "label": "",
+        "label": "Tab 4",
         "bounds": {
           "x": 29,
           "y": 24,
-          "w": 132,
-          "h": 30
+          "w": 94.578125,
+          "h": 28
         }
       },
       {
         "role": "div",
-        "label": "",
+        "label": "Tab 4",
         "bounds": {
           "x": 29,
           "y": 24,
-          "w": 132,
-          "h": 30
+          "w": 94.578125,
+          "h": 28
         }
       },
       {
         "role": "div",
-        "label": "",
+        "label": "Tab 4",
         "bounds": {
           "x": 29,
           "y": 24,
-          "w": 132,
-          "h": 30
+          "w": 94.578125,
+          "h": 28
         }
       },
       {
-        "role": "textbox",
-        "label": "",
+        "role": "button",
+        "label": "Tab 4",
         "bounds": {
           "x": 37,
           "y": 28,
-          "w": 96,
-          "h": 22
+          "w": 58.578125,
+          "h": 20
         }
       },
       {
         "role": "span",
         "label": "",
         "bounds": {
-          "x": 135,
-          "y": 27,
+          "x": 37,
+          "y": 30,
+          "w": 16,
+          "h": 16
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 40,
+          "y": 33,
+          "w": 10,
+          "h": 10
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 43.33333206176758,
+          "y": 34.66666793823242,
+          "w": 1.6666679382324219,
+          "h": 1.6666641235351562
+        }
+      },
+      {
+        "role": "rect",
+        "label": "",
+        "bounds": {
+          "x": 41.66666793823242,
+          "y": 36.33333206176758,
+          "w": 6.666664123535156,
+          "h": 5
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 40.83333206176758,
+          "y": 38.83333206176758,
+          "w": 0.8333358764648438,
+          "h": 0
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 48.33333206176758,
+          "y": 38.83333206176758,
+          "w": 0.8333358764648438,
+          "h": 0
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 46.25,
+          "y": 38.41666793823242,
+          "w": 0,
+          "h": 0.8333320617675781
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 43.75,
+          "y": 38.41666793823242,
+          "w": 0,
+          "h": 0.8333320617675781
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 37,
+          "y": 30,
+          "w": 16,
+          "h": 16
+        }
+      },
+      {
+        "role": "circle",
+        "label": "",
+        "bounds": {
+          "x": 38,
+          "y": 31,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "span",
+        "label": "Tab 4",
+        "bounds": {
+          "x": 59,
+          "y": 28,
+          "w": 36.578125,
+          "h": 20
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 97.578125,
+          "y": 26,
           "w": 24,
           "h": 24
         }
@@ -136,8 +249,8 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 135,
-          "y": 27,
+          "x": 97.578125,
+          "y": 26,
           "w": 24,
           "h": 24
         }
@@ -146,8 +259,8 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 141,
-          "y": 33,
+          "x": 103.578125,
+          "y": 32,
           "w": 12,
           "h": 12
         }
@@ -156,8 +269,8 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 144,
-          "y": 36,
+          "x": 106.578125,
+          "y": 35,
           "w": 6,
           "h": 6
         }
@@ -166,8 +279,8 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 144,
-          "y": 36,
+          "x": 106.578125,
+          "y": 35,
           "w": 6,
           "h": 6
         }
@@ -176,8 +289,8 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 165,
-          "y": 25,
+          "x": 127.578125,
+          "y": 24,
           "w": 28,
           "h": 28
         }
@@ -186,8 +299,8 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 171,
-          "y": 31,
+          "x": 133.578125,
+          "y": 30,
           "w": 16,
           "h": 16
         }
@@ -196,8 +309,8 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 174.3333282470703,
-          "y": 39,
+          "x": 136.9114532470703,
+          "y": 38,
           "w": 9.333343505859375,
           "h": 0
         }
@@ -206,8 +319,8 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 179,
-          "y": 34.33333206176758,
+          "x": 141.578125,
+          "y": 33.33333206176758,
           "w": 0,
           "h": 9.333335876464844
         }
@@ -243,16 +356,16 @@
     "skeleton": "rgba(161, 161, 161, 0.15)"
   },
   "assets": {
-    "icon": 2,
-    "svg": 0,
+    "icon": 3,
+    "svg": 1,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.01,
+    "frame_ms": 0.010666666626930237,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {
-    "initial": "surfaces.tab-strip__renaming__dark.png"
+    "initial": "surface.tab-strip__single-tab__dark.png"
   }
 }

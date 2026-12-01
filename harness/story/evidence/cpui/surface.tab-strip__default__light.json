@@ -3,38 +3,39 @@
   "version": 1,
   "adapter": "cpui",
   "cpui_version": "0.0.0",
-  "story": "surfaces.tab-strip",
+  "story": "surface.tab-strip",
   "level": "surface",
-  "case": "tabs",
+  "case": "default",
   "theme": "light",
   "viewport": {
     "width": 1440.0,
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "ffeb484",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
-    "text": [
-      {
-        "want": "Editor",
-        "ok": true
-      },
-      {
-        "want": "Build & Test",
-        "ok": true
-      },
-      {
-        "want": "Tab 3",
-        "ok": true
-      }
-    ],
-    "text_ok": true,
     "role": [
       {
         "role": "button",
-        "label": "New tab",
+        "label": "editor",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Refactor auth",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Deploy pipeline",
         "text": null,
         "count": null,
         "matched": 1,
@@ -47,33 +48,76 @@
         "count": 3,
         "matched": 3,
         "ok": true
+      },
+      {
+        "role": "button",
+        "label": "New tab",
+        "text": null,
+        "count": 1,
+        "matched": 1,
+        "ok": true
       }
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "New tab",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "button",
+            "label": "Close tab",
+            "text": null,
+            "count": 3,
+            "matched": 3,
+            "ok": true
+          },
+          {
+            "role": "button",
+            "label": "New tab",
+            "text": null,
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surface.tab-strip__default__light__post-0.png"
+    }
+  ],
   "observed": {
-    "text": "Editor\nEditor\nClose tab\nBuild & Test\nBuild & Test\nClose tab\nTab 3\n!Tab 3\nClose tab\nNew tab",
-    "text_chars": 90,
+    "text": "editor\neditor\nClose tab\nRefactor auth\nRefactor auth\nClose tab\nDeploy pipeline\nDeploy pipeline\nClose tab\nNew tab",
+    "text_chars": 111,
     "node_count": 10,
     "nodes": [
       {
         "role": "label",
-        "label": "Editor",
+        "label": "editor",
         "bounds": {
           "x": 59.0,
-          "y": 31.5,
-          "w": 35.0,
+          "y": 29.5,
+          "w": 34.0,
           "h": 17.0
         }
       },
       {
         "role": "button",
-        "label": "Editor",
+        "label": "editor",
         "bounds": {
           "x": 37.0,
-          "y": 30.0,
-          "w": 57.0,
+          "y": 28.0,
+          "w": 56.0,
           "h": 20.0
         }
       },
@@ -81,29 +125,29 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 96.0,
-          "y": 28.0,
+          "x": 95.0,
+          "y": 26.0,
           "w": 24.0,
           "h": 24.0
         }
       },
       {
         "role": "label",
-        "label": "Build & Test",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 156.0,
-          "y": 31.5,
-          "w": 69.0,
+          "x": 155.0,
+          "y": 29.5,
+          "w": 81.0,
           "h": 17.0
         }
       },
       {
         "role": "button",
-        "label": "Build & Test",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 134.0,
-          "y": 30.0,
-          "w": 91.0,
+          "x": 133.0,
+          "y": 28.0,
+          "w": 103.0,
           "h": 20.0
         }
       },
@@ -111,29 +155,29 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 227.0,
-          "y": 28.0,
+          "x": 238.0,
+          "y": 26.0,
           "w": 24.0,
           "h": 24.0
         }
       },
       {
         "role": "label",
-        "label": "Tab 3",
+        "label": "Deploy pipeline",
         "bounds": {
-          "x": 287.0,
-          "y": 31.5,
-          "w": 33.0,
+          "x": 298.0,
+          "y": 29.5,
+          "w": 90.0,
           "h": 17.0
         }
       },
       {
         "role": "button",
-        "label": "!Tab 3",
+        "label": "Deploy pipeline",
         "bounds": {
-          "x": 265.0,
-          "y": 30.0,
-          "w": 55.0,
+          "x": 276.0,
+          "y": 28.0,
+          "w": 112.0,
           "h": 20.0
         }
       },
@@ -141,8 +185,8 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 322.0,
-          "y": 28.0,
+          "x": 390.0,
+          "y": 26.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -151,8 +195,8 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 352.0,
-          "y": 26.0,
+          "x": 420.0,
+          "y": 24.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -188,15 +232,15 @@
     "radius": "8px"
   },
   "assets": {
-    "icon": 7,
+    "icon": 8,
     "svg": 3,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.32137499999999997,
+    "frame_ms": 0.18937500000000002,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
-    "initial": "surfaces.tab-strip__tabs__light.png"
+    "initial": "surface.tab-strip__default__light.png"
   }
 }

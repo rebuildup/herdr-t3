@@ -292,7 +292,9 @@ pub fn rpc(
         match conn.events.recv_timeout(remaining) {
             Ok(ConnEvent::Data(chunk)) => {
                 buf.extend_from_slice(&chunk);
-                for line in reader.feed(&chunk) {
+                // Every match arm returns, so at most the first line is
+                // consumed — one connection carries one request/answer.
+                if let Some(line) = reader.feed(&chunk).into_iter().next() {
                     let parsed: Result<Value, _> = serde_json::from_slice(&line);
                     let frame = match parsed {
                         Ok(v) => v,

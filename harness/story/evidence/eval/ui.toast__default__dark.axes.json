@@ -1,0 +1,148 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "ui.toast",
+  "level": "primitive",
+  "case": "default",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/ui.toast__default__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/ui.toast__default__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 2,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 2,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 4,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "dialog",
+            "label": "Agent needs input",
+            "field": "x",
+            "web": 1113.771728515625,
+            "cpui": 1048.0,
+            "delta": 65.77,
+            "tol": 55.69
+          },
+          {
+            "role": "heading",
+            "label": "Agent needs input",
+            "field": "x",
+            "web": 1160.771728515625,
+            "cpui": 1094.0,
+            "delta": 66.77,
+            "tol": 58.04
+          },
+          {
+            "role": "button",
+            "label": "Open",
+            "field": "w",
+            "web": 40.625,
+            "cpui": 36.0,
+            "delta": 4.62,
+            "tol": 2.03
+          }
+        ],
+        "violation_count": 3
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 4,
+        "cpui_nodes": 4,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.505,
+        "changed_fraction": 0.0024,
+        "size": "2880x1800",
+        "heatmap": "ui.toast__default__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 8,
+        "cpui_checks": 8,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "PASS",
+      "detail": {
+        "web": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.00866666667163372,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.111459,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 12.861,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

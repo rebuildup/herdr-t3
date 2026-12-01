@@ -3,30 +3,34 @@
   "version": 1,
   "adapter": "cpui",
   "cpui_version": "0.0.0",
-  "story": "surfaces.tab-strip",
-  "level": "surface",
-  "case": "tabs",
+  "story": "ui.toast",
+  "level": "primitive",
+  "case": "default",
   "theme": "dark",
   "viewport": {
     "width": 1440.0,
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "84e4687",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
       {
-        "want": "Editor",
+        "want": "Agent needs input",
         "ok": true
       },
       {
-        "want": "Build & Test",
+        "want": "claude · refactor auth flow",
         "ok": true
       },
       {
-        "want": "Tab 3",
+        "want": "my-app · mbp · main · 2m ago",
+        "ok": true
+      },
+      {
+        "want": "Open",
         "ok": true
       }
     ],
@@ -34,7 +38,7 @@
     "role": [
       {
         "role": "button",
-        "label": "New tab",
+        "label": "Dismiss notification",
         "text": null,
         "count": null,
         "matched": 1,
@@ -42,119 +46,114 @@
       },
       {
         "role": "button",
-        "label": "Close tab",
+        "label": "Open",
         "text": null,
-        "count": 3,
-        "matched": 3,
+        "count": null,
+        "matched": 1,
         "ok": true
       }
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss notification",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
-    "text": "Editor\nEditor\nClose tab\nBuild & Test\nBuild & Test\nClose tab\nTab 3\n!Tab 3\nClose tab\nNew tab",
-    "text_chars": 90,
-    "node_count": 10,
+    "text": "Agent needs input\nAgent needs input\nclaude · refactor auth flow\nmy-app · mbp · main · 2m ago\nOpen\nOpen\nAgent needs input\nDismiss notification",
+    "text_chars": 145,
+    "node_count": 8,
     "nodes": [
       {
         "role": "label",
-        "label": "Editor",
+        "label": "Agent needs input",
         "bounds": {
-          "x": 59.0,
-          "y": 31.5,
-          "w": 35.0,
+          "x": 1094.0,
+          "y": 93.25,
+          "w": 290.0,
           "h": 17.0
         }
       },
       {
-        "role": "button",
-        "label": "Editor",
+        "role": "heading",
+        "label": "Agent needs input",
         "bounds": {
-          "x": 37.0,
-          "y": 30.0,
-          "w": 57.0,
-          "h": 20.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Close tab",
-        "bounds": {
-          "x": 96.0,
-          "y": 28.0,
-          "w": 24.0,
-          "h": 24.0
+          "x": 1094.0,
+          "y": 93.0,
+          "w": 290.0,
+          "h": 17.5
         }
       },
       {
         "role": "label",
-        "label": "Build & Test",
+        "label": "claude · refactor auth flow",
         "bounds": {
-          "x": 156.0,
-          "y": 31.5,
-          "w": 69.0,
+          "x": 1094.0,
+          "y": 110.75,
+          "w": 150.0,
           "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Build & Test",
-        "bounds": {
-          "x": 134.0,
-          "y": 30.0,
-          "w": 91.0,
-          "h": 20.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Close tab",
-        "bounds": {
-          "x": 227.0,
-          "y": 28.0,
-          "w": 24.0,
-          "h": 24.0
         }
       },
       {
         "role": "label",
-        "label": "Tab 3",
+        "label": "my-app · mbp · main · 2m ago",
         "bounds": {
-          "x": 287.0,
-          "y": 31.5,
-          "w": 33.0,
-          "h": 17.0
+          "x": 1094.0,
+          "y": 135.5,
+          "w": 246.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Open",
+        "bounds": {
+          "x": 1353.0,
+          "y": 135.5,
+          "w": 26.0,
+          "h": 13.0
         }
       },
       {
         "role": "button",
-        "label": "!Tab 3",
+        "label": "Open",
         "bounds": {
-          "x": 265.0,
-          "y": 30.0,
-          "w": 55.0,
+          "x": 1348.0,
+          "y": 132.0,
+          "w": 36.0,
           "h": 20.0
         }
       },
       {
-        "role": "button",
-        "label": "Close tab",
+        "role": "dialog",
+        "label": "Agent needs input",
         "bounds": {
-          "x": 322.0,
-          "y": 28.0,
-          "w": 24.0,
-          "h": 24.0
+          "x": 1048.0,
+          "y": 84.0,
+          "w": 360.0,
+          "h": 77.0
         }
       },
       {
         "role": "button",
-        "label": "New tab",
+        "label": "Dismiss notification",
         "bounds": {
-          "x": 352.0,
-          "y": 26.0,
-          "w": 28.0,
-          "h": 28.0
+          "x": 1390.0,
+          "y": 78.0,
+          "w": 24.0,
+          "h": 24.0
         }
       }
     ]
@@ -188,15 +187,15 @@
     "radius": "8px"
   },
   "assets": {
-    "icon": 7,
-    "svg": 3,
+    "icon": 2,
+    "svg": 0,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.294833,
+    "frame_ms": 0.111459,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
-    "initial": "surfaces.tab-strip__tabs__dark.png"
+    "initial": "ui.toast__default__dark.png"
   }
 }

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "b924dba",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -30,20 +30,10 @@
   },
   "actions": [],
   "observed": {
-    "text": "compact\ncompact\nsmall\nsmall\ndefault\ndefault\nlarge\nlarge",
-    "text_chars": 55,
-    "node_count": 8,
+    "text": "compact\nsmall\ndefault\nlarge",
+    "text_chars": 27,
+    "node_count": 4,
     "nodes": [
-      {
-        "role": "label",
-        "label": "compact",
-        "bounds": {
-          "x": 33.0,
-          "y": 33.5,
-          "w": 45.0,
-          "h": 15.0
-        }
-      },
       {
         "role": "textbox",
         "label": "compact",
@@ -52,16 +42,6 @@
           "y": 27.0,
           "w": 336.0,
           "h": 28.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "small",
-        "bounds": {
-          "x": 385.0,
-          "y": 32.5,
-          "w": 31.0,
-          "h": 17.0
         }
       },
       {
@@ -75,16 +55,6 @@
         }
       },
       {
-        "role": "label",
-        "label": "default",
-        "bounds": {
-          "x": 739.0,
-          "y": 32.5,
-          "w": 41.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "default",
         "bounds": {
@@ -92,16 +62,6 @@
           "y": 26.0,
           "w": 336.0,
           "h": 30.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "large",
-        "bounds": {
-          "x": 1091.0,
-          "y": 32.5,
-          "w": 29.0,
-          "h": 17.0
         }
       },
       {
@@ -150,7 +110,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.049959,
+    "frame_ms": 0.09737499999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

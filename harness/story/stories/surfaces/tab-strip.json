@@ -1,90 +1,62 @@
 {
   "format": "herdr-t3/story-manifest",
   "version": 1,
-  "id": "surfaces.tab-strip",
+  "id": "surface.tab-strip",
   "title": "Surfaces/TabStrip",
   "level": "surface",
-  "component": "src/shell/TabStrip.tsx#TabStrip",
-  "fixture": "none",
-  "theme": ["dark", "light"],
+  "component": "src/shell/TabStrip.tsx#TabStripFixture",
   "cases": [
     {
-      "id": "tabs",
+      "id": "default",
       "root": {
-        "component": "src/shell/TabStrip.tsx#TabStrip",
+        "component": "src/shell/TabStrip.tsx#TabStripFixture",
         "props": {
-          "machine": "local",
-          "workspaceId": "w1",
-          "activeTabId": "t2",
-          "renamingTabId": null,
-          "renameDraft": "",
+          "activeTabId": "tab-2",
           "tabs": [
-            {
-              "tab_id": "t1",
-              "label": "Editor",
-              "number": 1,
-              "agent_status": "idle",
-              "focused": false,
-              "pane_count": 1,
-              "workspace_id": "w1"
-            },
-            {
-              "tab_id": "t2",
-              "label": "Build & Test",
-              "number": 2,
-              "agent_status": "working",
-              "focused": true,
-              "pane_count": 2,
-              "workspace_id": "w1"
-            },
-            {
-              "tab_id": "t3",
-              "label": "",
-              "number": 3,
-              "agent_status": "blocked",
-              "focused": false,
-              "pane_count": 1,
-              "workspace_id": "w1"
-            }
+            { "tab_id": "tab-1", "label": "editor", "agent_status": "working" },
+            { "tab_id": "tab-2", "label": "Refactor auth", "agent_status": "idle" },
+            { "tab_id": "tab-3", "label": "Deploy pipeline", "agent_status": "done" }
           ]
         }
       },
       "expect": {
-        "text": ["Editor", "Build & Test", "Tab 3"],
         "role": [
-          { "role": "button", "label": "New tab" },
-          { "role": "button", "label": "Close tab", "count": 3 }
+          { "role": "button", "label": "editor" },
+          { "role": "button", "label": "Refactor auth" },
+          { "role": "button", "label": "Deploy pipeline" },
+          { "role": "button", "label": "Close tab", "count": 3 },
+          { "role": "button", "label": "New tab", "count": 1 }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "New tab" },
+          "then": {
+            "role": [
+              { "role": "button", "label": "Close tab", "count": 3 },
+              { "role": "button", "label": "New tab", "count": 1 }
+            ]
+          }
+        }
+      ]
     },
     {
-      "id": "renaming",
+      "id": "single-tab",
       "root": {
-        "component": "src/shell/TabStrip.tsx#TabStrip",
+        "component": "src/shell/TabStrip.tsx#TabStripFixture",
         "props": {
-          "machine": "local",
-          "workspaceId": "w1",
-          "activeTabId": "t1",
-          "renamingTabId": "t1",
-          "renameDraft": "Renamed tab",
+          "activeTabId": "tab-1",
           "tabs": [
-            {
-              "tab_id": "t1",
-              "label": "Editor",
-              "number": 1,
-              "agent_status": "done",
-              "focused": true,
-              "pane_count": 1,
-              "workspace_id": "w1"
-            }
+            { "tab_id": "tab-1", "number": 4, "agent_status": "idle" }
           ]
         }
       },
       "expect": {
         "role": [
-          { "role": "textbox" },
-          { "role": "button", "label": "New tab" },
-          { "role": "button", "label": "Close tab" }
+          { "role": "button", "label": "Tab 4" },
+          { "role": "button", "label": "Close tab", "count": 1 },
+          { "role": "button", "label": "New tab", "count": 1 }
         ]
       }
     }

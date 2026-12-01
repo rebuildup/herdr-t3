@@ -3,39 +3,37 @@
   "version": 1,
   "adapter": "cpui",
   "cpui_version": "0.0.0",
-  "story": "surfaces.tab-strip",
-  "level": "surface",
-  "case": "renaming",
+  "story": "ui.toast",
+  "level": "primitive",
+  "case": "bare",
   "theme": "light",
   "viewport": {
     "width": 1440.0,
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "84e4687",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
+    "text": [
+      {
+        "want": "Workspace archived",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "absent_text": [
+      {
+        "want": " · ",
+        "ok": true
+      }
+    ],
+    "absent_text_ok": true,
     "role": [
       {
-        "role": "textbox",
-        "label": null,
-        "text": null,
-        "count": null,
-        "matched": 1,
-        "ok": true
-      },
-      {
         "role": "button",
-        "label": "New tab",
-        "text": null,
-        "count": null,
-        "matched": 1,
-        "ok": true
-      },
-      {
-        "role": "button",
-        "label": "Close tab",
+        "label": "Dismiss notification",
         "text": null,
         "count": null,
         "matched": 1,
@@ -46,48 +44,48 @@
   },
   "actions": [],
   "observed": {
-    "text": "Renamed tab\nClose tab\nNew tab",
-    "text_chars": 29,
+    "text": "Workspace archived\nWorkspace archived\nWorkspace archived\nDismiss notification",
+    "text_chars": 77,
     "node_count": 4,
     "nodes": [
       {
         "role": "label",
-        "label": "Renamed tab",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 41.0,
-          "y": 31.5,
-          "w": 78.0,
+          "x": 1060.0,
+          "y": 93.25,
+          "w": 324.0,
           "h": 17.0
         }
       },
       {
-        "role": "textbox",
-        "label": "",
+        "role": "heading",
+        "label": "Workspace archived",
         "bounds": {
-          "x": 37.0,
-          "y": 28.0,
-          "w": 96.0,
-          "h": 24.0
+          "x": 1060.0,
+          "y": 93.0,
+          "w": 324.0,
+          "h": 17.5
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Workspace archived",
+        "bounds": {
+          "x": 1048.0,
+          "y": 84.0,
+          "w": 360.0,
+          "h": 35.5
         }
       },
       {
         "role": "button",
-        "label": "Close tab",
+        "label": "Dismiss notification",
         "bounds": {
-          "x": 135.0,
-          "y": 28.0,
+          "x": 1390.0,
+          "y": 78.0,
           "w": 24.0,
           "h": 24.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "New tab",
-        "bounds": {
-          "x": 165.0,
-          "y": 26.0,
-          "w": 28.0,
-          "h": 28.0
         }
       }
     ]
@@ -121,15 +119,15 @@
     "radius": "8px"
   },
   "assets": {
-    "icon": 2,
+    "icon": 1,
     "svg": 0,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.030208,
+    "frame_ms": 0.033708999999999996,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
-    "initial": "surfaces.tab-strip__renaming__light.png"
+    "initial": "ui.toast__bare__light.png"
   }
 }

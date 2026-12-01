@@ -3,31 +3,23 @@
   "version": 1,
   "adapter": "cpui",
   "cpui_version": "0.0.0",
-  "story": "surfaces.tab-strip",
+  "story": "surface.tab-strip",
   "level": "surface",
-  "case": "renaming",
+  "case": "single-tab",
   "theme": "dark",
   "viewport": {
     "width": 1440.0,
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "ffeb484",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "role": [
       {
-        "role": "textbox",
-        "label": null,
-        "text": null,
-        "count": null,
-        "matched": 1,
-        "ok": true
-      },
-      {
         "role": "button",
-        "label": "New tab",
+        "label": "Tab 4",
         "text": null,
         "count": null,
         "matched": 1,
@@ -37,7 +29,15 @@
         "role": "button",
         "label": "Close tab",
         "text": null,
-        "count": null,
+        "count": 1,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "New tab",
+        "text": null,
+        "count": 1,
         "matched": 1,
         "ok": true
       }
@@ -46,36 +46,36 @@
   },
   "actions": [],
   "observed": {
-    "text": "Renamed tab\nClose tab\nNew tab",
+    "text": "Tab 4\nTab 4\nClose tab\nNew tab",
     "text_chars": 29,
     "node_count": 4,
     "nodes": [
       {
         "role": "label",
-        "label": "Renamed tab",
+        "label": "Tab 4",
         "bounds": {
-          "x": 41.0,
-          "y": 31.5,
-          "w": 78.0,
+          "x": 59.0,
+          "y": 29.5,
+          "w": 34.0,
           "h": 17.0
         }
       },
       {
-        "role": "textbox",
-        "label": "",
+        "role": "button",
+        "label": "Tab 4",
         "bounds": {
           "x": 37.0,
           "y": 28.0,
-          "w": 96.0,
-          "h": 24.0
+          "w": 56.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 135.0,
-          "y": 28.0,
+          "x": 95.0,
+          "y": 26.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -84,8 +84,8 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 165.0,
-          "y": 26.0,
+          "x": 125.0,
+          "y": 24.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -121,15 +121,15 @@
     "radius": "8px"
   },
   "assets": {
-    "icon": 2,
-    "svg": 0,
+    "icon": 3,
+    "svg": 1,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.028915999999999997,
+    "frame_ms": 0.0365,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
-    "initial": "surfaces.tab-strip__renaming__dark.png"
+    "initial": "surface.tab-strip__single-tab__dark.png"
   }
 }

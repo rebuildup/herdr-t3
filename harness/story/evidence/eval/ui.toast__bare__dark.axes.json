@@ -1,23 +1,23 @@
 {
   "format": "herdr-t3/story-eval",
   "version": 1,
-  "story": "surfaces.tab-strip",
-  "level": "surface",
-  "case": "renaming",
-  "theme": "light",
-  "web_evidence": "harness/story/evidence/web/surfaces.tab-strip__renaming__light.json",
-  "cpui_evidence": "harness/story/evidence/cpui/surfaces.tab-strip__renaming__light.json",
+  "story": "ui.toast",
+  "level": "primitive",
+  "case": "bare",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/ui.toast__bare__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/ui.toast__bare__dark.json",
   "axes": {
     "asset": {
       "status": "PASS",
       "detail": {
         "web": {
-          "icon": 2,
+          "icon": 1,
           "svg": 0,
           "img": 0
         },
         "cpui": {
-          "icon": 2,
+          "icon": 1,
           "svg": 0,
           "img": 0
         },
@@ -55,10 +55,10 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.078,
-        "changed_fraction": 0.0004,
+        "mean_abs_diff": 0.204,
+        "changed_fraction": 0.0008,
         "size": "2880x1800",
-        "heatmap": "surfaces.tab-strip__renaming__light.diff.png",
+        "heatmap": "ui.toast__bare__dark.diff.png",
         "thresholds": {
           "mean": 8.0,
           "changed_fraction": 0.02,
@@ -69,8 +69,8 @@
     "semantic": {
       "status": "PASS",
       "detail": {
-        "web_checks": 4,
-        "cpui_checks": 4,
+        "web_checks": 6,
+        "cpui_checks": 6,
         "mismatches": [],
         "false_checks": []
       }
@@ -83,15 +83,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009333333373069764,
+          "frame_ms": 0.009666666661699613,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.030208,
+          "frame_ms": 0.033916,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.237,
+        "ratio": 3.509,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

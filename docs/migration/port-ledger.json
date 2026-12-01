@@ -387,7 +387,23 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/painter.rs",
+     "crates/ui-cpui/src/terminal/style.rs",
+     "crates/ui-cpui/src/terminal/metrics.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.input",
@@ -410,7 +426,21 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/input.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.surface",
@@ -430,7 +460,22 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/canvas.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.attach",
@@ -451,7 +496,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.attach.view-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach: subscribe/egress/input/mouse/wheel/scroll/resize/paste/closed feeds, bounded outbox ledger, 10 fixture tests). SessionHub routing, the mounted view consuming feed_*/pump(), link-resolve hover regions and live isolated-pane evidence remain for the application slice (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.render",
@@ -471,7 +540,23 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/painter.rs",
+     "crates/ui-cpui/src/terminal/canvas.rs",
+     "crates/ui-cpui/src/terminal/images.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.input-keys",
@@ -491,7 +576,22 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/input.rs",
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.input-ime",
@@ -511,7 +611,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.input-ime.view-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist; cpui has no OS-IME surface yet — requests surface through AttachPump::requests for the view to act on (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.mouse",
@@ -531,7 +655,23 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/input.rs",
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.focus-report",
@@ -550,7 +690,21 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.clipboard",
@@ -570,7 +724,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.clipboard.host-sink",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SelectionCommit reaches an injected write_clipboard sink and paste_text emits the mode-aware pane.send_input RPC; the platform clipboard binding and OSC52 write path are view/app scope (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.resize-authority",
@@ -590,7 +768,22 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.mirror",
@@ -630,7 +823,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.scheduling.frame-clock",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "tick_frame(now_ms)/paint_frame drive fx+blink+repaint; the cpui view's frame clock hookup and bell-dot drain land with the application slice (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal/canvas.rs"
+    ],
+    "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.sidebar",
@@ -683,13 +901,15 @@
    "capability": "ui.tabstrip",
    "src_paths": [
     "src/shell/WorkspaceCanvas.tsx",
-    "src/shell/WorkspaceHeader.tsx"
+    "src/shell/WorkspaceHeader.tsx",
+    "src/shell/TabStrip.tsx",
+    "src/shell/HeaderIconButton.tsx"
    ],
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
    ],
-   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
-   "ported_at": "2026-11-30",
+   "source_sha": "daf548246b61cd3cc2fcd0168e840f8e454e8e6e",
+   "ported_at": "2026-12-02",
    "comparison": {
     "status": "pending",
     "electron_sha": null,
@@ -697,32 +917,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": [
-    {
-     "id": "ui.tabstrip.absolute-close",
-     "kind": "visual",
-     "status": "open",
-     "summary": "Web tab close button is position:absolute right-0.5 (out of flow over the pe-7 reserve); CPUI 0.1.2 has no absolute positioning, so the pill uses gap-0 + pr-2 + a 2px spacer before the 24px close canvas — identical outer width and close offset. Hover/focus opacity-0 reveals, drag-reorder, context menus and the overflow fade mask are unported; WorkspaceHeader/WorkspaceCanvas composites remain store-bound (#940).",
-     "evidence": "docs/migration/cpui-components.md",
-     "recorded_at": "2026-12-02"
-    }
-   ],
    "cpui": {
     "paths": [
-     "crates/ui-cpui/src/components/shell_rows.rs"
+     "crates/ui-cpui/src/components/tab_strip.rs",
+     "src/shell/TabStrip.tsx"
     ],
-    "source_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
-    "status": "evaluated",
+    "source_sha": "daf548246b61cd3cc2fcd0168e840f8e454e8e6e",
+    "status": "ported",
     "comparison": {
-     "status": "compared",
-     "electron_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
-     "cpui_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
-     "evidence": [
-      "harness/story/evidence/eval/summary.json"
-     ],
-     "compared_at": "2026-12-02"
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
     }
-   }
+   },
+   "diffs": [
+    {
+     "id": "ui.tabstrip.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "TabStripFixture mounts the real TabStrip with stubbed rpc/rename plumbing. CPUI leg renders the static strip (pills, agent icons, close/new-tab buttons, in-flow close approximation of the absolute overlay); drag-reorder, ContextMenu popup, inline rename input, overflow scroll/mask, hover-reveal close gating, focus handoff and rpc dispatch are unported (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/components/tab_strip.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "ui.panegrid",
