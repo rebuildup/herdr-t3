@@ -75,6 +75,10 @@ interface ClientView {
   styledRows(paneId: string): Promise<unknown>;
   /** deliver text through the client's real input path */
   sendText(text: string): Promise<void>;
+  /** deliver text routed by keyboard focus alone (no pane pin) — the
+   *  path a real user's typing takes; used by P6 to prove focus-based
+   *  delivery actually reaches the focused pane */
+  sendTextFocused?(text: string): Promise<void>;
   /** deliver text through the real IME composition path, when the
    *  client has one (bare insertText of CJK is held for composition
    *  and dropped by the input engine — a real user commits via IME) */
@@ -114,6 +118,11 @@ async function tuiView(
         return driver.coloredRows();
       },
       async sendText(text: string) {
+        await driver.sendText(text);
+      },
+      // TUI input is inherently focus-routed — typing goes to the
+      // focused pane with no pin available.
+      async sendTextFocused(text: string) {
         await driver.sendText(text);
       },
       async pressEnter() {
@@ -176,6 +185,17 @@ async function nativeView(
           params: { text, id: paneId },
         });
         if (!r.ok) throw new Error(`input.text failed: ${r.error}`);
+      },
+      async sendTextFocused(text: string) {
+        // No `id` — delivery follows keyboard focus, exactly like a
+        // real user's typing. P6 relies on this to prove focus-based
+        // routing; `sendText`'s pin would mask a focus defect.
+        const r = await host.call("act", {
+          action: "input.text",
+          target: "terminal.pane",
+          params: { text },
+        });
+        if (!r.ok) throw new Error(`input.text(focused) failed: ${r.error}`);
       },
       async sendComposed(text: string) {
         const r = await host.call("act", {
@@ -702,13 +722,13 @@ async function main() {
       // not a pass.
       await sleep(1200);
       await snapFocus("preBBB");
-      await view.sendText("BBB-P6-INPUT");
+      await (view.sendTextFocused ?? view.sendText)("BBB-P6-INPUT");
       await view.pressEnter();
       await sleep(800);
       const focusA = await tryFocus(paneId, "focusA");
       await sleep(1200);
       await snapFocus("preAAA");
-      await view.sendText("AAA-P6-INPUT");
+      await (view.sendTextFocused ?? view.sendText)("AAA-P6-INPUT");
       await view.pressEnter();
       await sleep(1500);
       const readA = run(["pane", "read", paneId, "--source", "recent", "--lines", "30"]);
