@@ -991,7 +991,39 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/dialogs.rs",
+     "crates/ui-cpui/src/components/theme_tiles.rs"
+    ],
+    "source_sha": "36d41dad67d9962e481301e00acd87cf38143797",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   },
+   "diffs": [
+    {
+     "id": "ui.dialogs.geometry-font-cascade",
+     "kind": "visual",
+     "status": "open",
+     "summary": "components.product-dialogs (rename/machine-add/machine-remove/pane-details/pane-message-agent/pane-message-plain/pane-copy) renders on both legs via dialogs.rs; all pairs FAIL geometry on the #936 SF Pro font-fallback cascade (heading line boxes and button label widths run narrow, dialog height accumulates the delta). Root cause and tolerance story ledgered under ui.theme-tokens / theme-tokens.font-metrics.",
+     "evidence": "harness/story/evidence/eval/components.product-dialogs__rename__dark.axes.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "ui.dialogs.surfaces-ownership",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "GitSurface/WorktreesSurface/ThemeModeTiles appear in this capability's src_paths but are owned by git.surface / the plugin-surfaces capabilities / ui.theme-tokens respectively; their CPUI legs land with those slices, not here.",
+     "evidence": "docs/migration/port-ledger.json",
+     "recorded_at": "2026-12-03"
+    }
+   ]
   },
   {
    "capability": "ui.theme-tokens",
