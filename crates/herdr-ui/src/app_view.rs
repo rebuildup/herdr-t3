@@ -2452,6 +2452,32 @@ impl AppView {
         })
     }
 
+    /// Focus truth for the parity corpus (issue #640 F-014): which
+    /// mounted terminal actually holds window focus, which pane the
+    /// canvas model marks focused, and whether the deferred refocus
+    /// pass is still armed. `input.text` routes by `is_focused`, so a
+    /// `select terminal.pane` that reports success while this shows a
+    /// different pane is the misdelivery signature.
+    pub fn parity_focus_state(&self, window: &Window, cx: &App) -> serde_json::Value {
+        let focused_terminals: Vec<String> = self
+            .terminals
+            .iter()
+            .filter(|(_, t)| t.view.read(cx).focus_handle().is_focused(window))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let canvas_focused = self
+            .model
+            .content
+            .as_ref()
+            .and_then(|c| c.canvas.iter().find(|p| p.focused))
+            .map(|p| p.pane_id.clone());
+        serde_json::json!({
+            "focused_terminals": focused_terminals,
+            "canvas_focused_pane": canvas_focused,
+            "pending_refocus": self.pending_refocus,
+        })
+    }
+
     /// One mounted terminal's rendered text by pane id — the parity
     /// host's `terminal.text` observe. `None` when no surface is
     /// mounted for the pane.

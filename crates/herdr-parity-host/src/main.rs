@@ -282,6 +282,9 @@ fn observe(
         }))),
         "state.agents" => Ok(view.read_with(&vcx.cx, |v, _| v.parity_agents())),
         "state.debug" => Ok(view.read_with(&vcx.cx, |v, app| v.parity_debug(app))),
+        "state.focus" => Ok(vcx.update(|window, app| {
+            view.read_with(app, |v, _| v.parity_focus_state(window, app))
+        })),
         "terminal.text" => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             if id.is_empty() {
