@@ -798,6 +798,13 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => {
+            ComponentDef {
+                render: conversations_surface::render,
+                a11y_role: None,
+                has_icon: true,
+            }
+        }
         _ => return None,
     };
     Some(def)
@@ -813,6 +820,7 @@ pub mod button;
 pub mod collapsible;
 pub mod command;
 pub mod command_menu;
+pub mod conversations_surface;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;

@@ -56,10 +56,12 @@ import {
   fetchConversationsShow,
   indexConversations,
   refreshConversations,
+  seedConversationsStateForStory,
   useConversationsState,
   type ConversationsCapability,
   type ConversationsEvent,
   type ConversationsHistoryPage,
+  type ConversationsMachineState,
   type ConversationsSearchPage,
   type ConversationsSearchResult,
   type ConversationsSession,
@@ -796,4 +798,80 @@ export function ConversationsSurface({ machine }: { machine: string }) {
       </DialogPanel>
     </div>
   );
+}
+
+/* --------------------------- story fixture ---------------------------- */
+
+/**
+ * Story-fixture props (issue #939): JSON-safe stand-in for
+ * `ConversationsMachineState`. `ConversationsSession` is already
+ * JSON-safe; `sessionFromFixture` fills contract defaults for fields
+ * the manifest omits. The capability probe (`cap`) cannot be seeded —
+ * it resolves through `plugin_call` — so fixture renders always show
+ * the probe-in-flight chrome (no Index now button, collapsed rows keep
+ * `showEnabled=false`).
+ */
+export interface ConversationsSurfaceFixtureProps {
+  machine?: string;
+  /** `ready` renders contract chrome + sessions; `unavailable` the reason line. */
+  status?: "ready" | "unavailable";
+  unavailableReason?: ConversationsUnavailableReason;
+  unavailableDetail?: string;
+  contract?: string;
+  version?: string;
+  sessions?: Array<Partial<ConversationsSession> & { key: string; session_id: string }>;
+}
+
+function sessionFromFixture(
+  raw: Partial<ConversationsSession> & { key: string; session_id: string },
+): ConversationsSession {
+  return {
+    key: raw.key,
+    provider: raw.provider ?? "claude",
+    provider_status: raw.provider_status ?? null,
+    session_id: raw.session_id,
+    cwd: raw.cwd ?? null,
+    transcript_path: raw.transcript_path ?? null,
+    status: raw.status ?? "ok",
+    error: raw.error ?? null,
+    identity: raw.identity ?? null,
+    live: raw.live ?? null,
+    live_session: raw.live_session ?? null,
+    stale: raw.stale ?? false,
+    stale_reason: raw.stale_reason ?? null,
+    event_count: raw.event_count ?? null,
+    turn_count: raw.turn_count ?? null,
+    first_event_at: raw.first_event_at ?? null,
+    last_event_at: raw.last_event_at ?? null,
+    last_indexed_at: raw.last_indexed_at ?? null,
+    transcript_present: raw.transcript_present ?? null,
+    events_present: raw.events_present ?? null,
+  };
+}
+
+export function ConversationsSurfaceFixture(props: ConversationsSurfaceFixtureProps) {
+  const machine = props.machine ?? "local";
+  const status = props.status ?? "ready";
+  const state: ConversationsMachineState =
+    status === "ready"
+      ? {
+          status: {
+            kind: "ready",
+            contract: props.contract ?? "herdr-plugins.conversations/v1",
+            version: props.version ?? "0.9.0",
+          },
+          sessions: (props.sessions ?? []).map(sessionFromFixture),
+        }
+      : {
+          status: {
+            kind: "unavailable",
+            reason: props.unavailableReason ?? "not_installed",
+            ...(props.unavailableDetail !== undefined
+              ? { detail: props.unavailableDetail }
+              : {}),
+          },
+          sessions: [],
+        };
+  seedConversationsStateForStory(machine, state);
+  return <ConversationsSurface machine={machine} />;
 }

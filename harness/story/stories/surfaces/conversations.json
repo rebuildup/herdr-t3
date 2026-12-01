@@ -1,0 +1,140 @@
+{
+ "format": "herdr-t3/story-manifest",
+ "version": 1,
+ "id": "surfaces.conversations",
+ "title": "Surfaces/ConversationsSurface",
+ "level": "surface",
+ "component": "src/components/ConversationsSurface.tsx#ConversationsSurfaceFixture",
+ "theme": [
+  "dark",
+  "light"
+ ],
+ "cases": [
+  {
+   "id": "ready-sessions",
+   "root": {
+    "component": "src/components/ConversationsSurface.tsx#ConversationsSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "ready",
+     "contract": "herdr-plugins.conversations/v1",
+     "version": "0.9.0",
+     "sessions": [
+      {
+       "key": "claude:abc123",
+       "provider": "claude",
+       "session_id": "abc123",
+       "cwd": "/Users/x/work/hoxay",
+       "event_count": 42,
+       "identity": {
+        "host": null,
+        "herdr_session": null,
+        "workspace_id": null,
+        "tab_id": null,
+        "pane_id": "w1:p3",
+        "agent": null,
+        "agent_session": null,
+        "state_change_seq": null
+       },
+       "transcript_present": true
+      },
+      {
+       "key": "codex:def456",
+       "provider": "codex",
+       "session_id": "def456",
+       "status": "error",
+       "error": "scan failed",
+       "stale": true,
+       "stale_reason": "index older than transcript",
+       "event_count": 7,
+       "transcript_present": false,
+       "live": {
+        "pane_id": "w1:p9",
+        "agent_session_value": null,
+        "state_change_seq": null
+       }
+      },
+      {
+       "key": "opencode:ghi789",
+       "provider": "opencode",
+       "session_id": "ghi789",
+       "cwd": "/tmp/proj",
+       "status": "missing",
+       "event_count": null,
+       "live": {
+        "pane_id": "w2:p1",
+        "agent_session_value": null,
+        "state_change_seq": null
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "text": [
+     "Conversations",
+     "Indexed provider transcripts",
+     "Search",
+     "claude",
+     "abc123",
+     "/Users/x/work/hoxay",
+     "42 events",
+     "last —",
+     "w1:p3",
+     "codex",
+     "def456",
+     "unknown cwd",
+     "7 events",
+     "w1:p9",
+     "stale: index older than transcript",
+     "error: scan failed",
+     "transcript missing",
+     "opencode",
+     "ghi789",
+     "/tmp/proj",
+     "? events",
+     "w2:p1",
+     "missing"
+    ]
+   }
+  },
+  {
+   "id": "ready-empty",
+   "root": {
+    "component": "src/components/ConversationsSurface.tsx#ConversationsSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "ready",
+     "sessions": []
+    }
+   },
+   "expect": {
+    "text": [
+     "Conversations",
+     "Search",
+     "No indexed sessions",
+     "Run Index now to scan provider transcripts."
+    ]
+   }
+  },
+  {
+   "id": "unavailable",
+   "root": {
+    "component": "src/components/ConversationsSurface.tsx#ConversationsSurfaceFixture",
+    "props": {
+     "machine": "local",
+     "status": "unavailable",
+     "unavailableReason": "disabled",
+     "unavailableDetail": "rebuildup.conversations"
+    }
+   },
+   "expect": {
+    "text": [
+     "Conversations",
+     "Search",
+     "conversations plugin disabled — rebuildup.conversations"
+    ]
+   }
+  }
+ ]
+}

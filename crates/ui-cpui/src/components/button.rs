@@ -23,25 +23,25 @@ use crate::mount::{render_node, MountCx};
 use crate::tokens::{Tokens, RADIUS};
 
 #[derive(Clone, Copy)]
-struct ButtonLook {
-    bg: Option<cpui::Color>,
-    border: Option<cpui::Color>,
-    fg: cpui::Color,
-    hover_bg: Option<cpui::Color>,
-    active_bg: Option<cpui::Color>,
+pub(crate) struct ButtonLook {
+    pub(crate) bg: Option<cpui::Color>,
+    pub(crate) border: Option<cpui::Color>,
+    pub(crate) fg: cpui::Color,
+    pub(crate) hover_bg: Option<cpui::Color>,
+    pub(crate) active_bg: Option<cpui::Color>,
 }
 
 #[derive(Clone, Copy)]
-struct SizeSpec {
-    h: f32,
+pub(crate) struct SizeSpec {
+    pub(crate) h: f32,
     /// Fixed square width for `icon-*` sizes (`size-N` both axes);
     /// `None` lets text buttons size to content.
-    w: Option<f32>,
-    px: f32,
-    font: f32,
+    pub(crate) w: Option<f32>,
+    pub(crate) px: f32,
+    pub(crate) font: f32,
 }
 
-fn size_spec(size: &str) -> SizeSpec {
+pub(crate) fn size_spec(size: &str) -> SizeSpec {
     // Icon sizes are `size-N` squares; the story viewport is ≥sm so the
     // `sm:` (desktop) rung applies — same convention as the text rungs.
     let icon = |w: f32| SizeSpec {
@@ -93,7 +93,7 @@ fn size_spec(size: &str) -> SizeSpec {
     }
 }
 
-fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
+pub(crate) fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
     use cpui::Color;
     let transparent = None;
     match variant {

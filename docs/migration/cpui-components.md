@@ -276,3 +276,24 @@ FAILs under the fault on both legs as required.
   SF-rendered description; Helvetica measures ~839px — the recorded
   `theme-tokens.font-metrics` root cause). Expansion/`TaskRuns`,
   mutation dialogs and callbacks are interaction diffs (#940).
+- **ConversationsSurface** (#939): `surfaces.conversations` mounts the
+  real surface via `ConversationsSurfaceFixture`, which seeds the
+  module store through `seedConversationsStateForStory` (new story-only
+  export in `conversations.ts`) — ready-sessions/ready-empty/
+  unavailable cases render the genuine chrome. CPUI reads the same
+  fixture props directly. Covers the same hand-rolled
+  `SurfacePanelHeader` chrome, the always-rendered `SearchPanel`
+  (`role=form` surface labelled by textContent, `ui.input` `size="sm"`
+  search field with `aria-label`, disabled secondary `size="sm"`
+  Search button hand-rolled from `button::size_spec`/`variant_look`
+  because `button::render` cannot host a glyph child — `ButtonLook`/
+  `SizeSpec`/`size_spec`/`variant_look` are now `pub(crate)`), and
+  session disclosure rows identical in shape to the automations task
+  rows (provider + session id, cwd/events/last/pane line, stale /
+  status / transcript-missing badges). The capability probe cannot be
+  seeded — no Index now button, `showEnabled=false`; recorded diff.
+  `formatTime` renders ISO verbatim (manifests keep `last_event_at:
+  null`); `MessagesSquare` approximates to `Terminal`. Residual
+  geometry FAIL: header h2 `w` under `theme-tokens.font-metrics`.
+  Expansion/`SessionHistory`, search submission and callbacks are
+  interaction diffs (#940).

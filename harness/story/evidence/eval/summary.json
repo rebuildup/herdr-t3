@@ -5,39 +5,39 @@
   "web_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 178,
+  "pairs": 184,
   "axis_totals": {
     "asset": {
-      "PASS": 178
+      "PASS": 184
     },
     "token": {
-      "PASS": 178
+      "PASS": 184
     },
     "geometry": {
       "UNVERIFIED": 42,
-      "FAIL": 90,
+      "FAIL": 96,
       "PASS": 46
     },
     "structure": {
       "UNVERIFIED": 42,
-      "PASS": 132,
+      "PASS": 138,
       "FAIL": 4
     },
     "pixel": {
-      "PASS": 168,
+      "PASS": 174,
       "FAIL": 8,
       "UNVERIFIED": 2
     },
     "semantic": {
-      "PASS": 176,
+      "PASS": 182,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 170,
+      "UNVERIFIED": 176,
       "PASS": 8
     },
     "performance": {
-      "PASS": 178
+      "PASS": 184
     }
   },
   "results": [
@@ -1070,6 +1070,90 @@
         "asset": "PASS",
         "token": "PASS",
         "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.conversations__ready-empty__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.conversations__ready-empty__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.conversations__ready-sessions__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.conversations__ready-sessions__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.conversations__unavailable__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.conversations__unavailable__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
