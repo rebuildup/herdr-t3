@@ -1169,7 +1169,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/goto_picker.rs",
+     "src/shell/GotoDialog.tsx"
+    ],
+    "source_sha": "a731d9bb47de09c4297e1160b7899f304bf82e49",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   },
+   "diffs": [
+    {
+     "id": "ui.goto-picker.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "GotoDialogFixture mounts the real goto-picker chrome from prop-driven groups (bridge state, query filtering via goto.ts, jump rpc, Escape/close focus handoff bypassed). CPUI leg renders the static composition through the shared command/menu/kbd/agent_status renders; live filtering, selection/jump dispatch, dialog open state and keyboard navigation are unported (#940 application scope). Recorded approximations: Columns2→Compare glyph, mt-1.5 group gap→6px spacer, footer gap-x-3→8px rung, footer Kbd color overrides→default Kbd metrics, ms-4/ms-8 icon indents→fixed-width cell, text-2xs meta/detail→11px without truncation.",
+     "evidence": "crates/ui-cpui/src/components/goto_picker.rs",
+     "recorded_at": "2026-12-03"
+    }
+   ]
   },
   {
    "capability": "ui.icons",
