@@ -52,6 +52,7 @@ import {
   injectSecretsEnv,
   refreshSecrets,
   runSecretsCommand,
+  seedSecretsStateForStory,
   secretsErrorHint,
   secretsErrorKind,
   secretsSupports,
@@ -61,6 +62,7 @@ import {
   type SecretsCapability,
   type SecretsInjectOptions,
   type SecretsInjectResult,
+  type SecretsMachineState,
   type SecretsReachability,
   type SecretsResolveReport,
   type SecretsUnavailableReason,
@@ -827,4 +829,82 @@ export function SecretsSurface({ machine }: { machine: string }) {
       </div>
     </div>
   );
+}
+
+/* --------------------------- story fixture ---------------------------- */
+
+/**
+ * Story-fixture props (issue #939): JSON-safe stand-in for
+ * `SecretsMachineState`. `SecretsCapability.commands` /
+ * `mutationCommands` Sets are rebuilt inside the fixture (the surface
+ * gates Resolve/Mutations sections on them). `selected` starts empty,
+ * so binding rows render unselected and the Mutations section shows
+ * its "select at least one binding" note — the inject/run forms are
+ * interaction-layer.
+ */
+export interface SecretsSurfaceFixtureProps {
+  machine?: string;
+  /** `ready` renders capability sections; `unavailable` the reason line. */
+  status?: "ready" | "unavailable";
+  unavailableReason?: SecretsUnavailableReason;
+  unavailableDetail?: string;
+  capabilityError?: string | null;
+  capability?: {
+    contract?: string;
+    version?: string;
+    plugin?: string | null;
+    provider?: SecretsCapability["provider"];
+    bindings?: SecretsBinding[];
+    invalidBindings?: SecretsCapability["invalidBindings"];
+    configWarnings?: string[];
+    commands?: string[];
+    mutationCommands?: string[];
+    generatedAt?: string | null;
+  } | null;
+}
+
+export function SecretsSurfaceFixture(props: SecretsSurfaceFixtureProps) {
+  const machine = props.machine ?? "local";
+  const status = props.status ?? "ready";
+  const raw = props.capability;
+  const capability: SecretsCapability | null =
+    raw === null || raw === undefined
+      ? null
+      : {
+          contractOk: true,
+          contract: raw.contract ?? "herdr-plugins.secrets/v1",
+          version: raw.version ?? "0.9.0",
+          plugin: raw.plugin ?? null,
+          provider: raw.provider ?? null,
+          bindings: raw.bindings ?? [],
+          invalidBindings: raw.invalidBindings ?? [],
+          configWarnings: raw.configWarnings ?? [],
+          commands: new Set(raw.commands ?? []),
+          mutationCommands: new Set(raw.mutationCommands ?? []),
+          generatedAt: raw.generatedAt ?? null,
+        };
+  const state: SecretsMachineState =
+    status === "ready"
+      ? {
+          status: {
+            kind: "ready",
+            contract: capability?.contract ?? "herdr-plugins.secrets/v1",
+            version: capability?.version ?? "0.9.0",
+          },
+          capability,
+          capabilityError: props.capabilityError ?? null,
+        }
+      : {
+          status: {
+            kind: "unavailable",
+            reason: props.unavailableReason ?? "not_installed",
+            ...(props.unavailableDetail !== undefined
+              ? { detail: props.unavailableDetail }
+              : {}),
+          },
+          capability,
+          capabilityError: props.capabilityError ?? null,
+        };
+  seedSecretsStateForStory(machine, state);
+  return <SecretsSurface machine={machine} />;
 }

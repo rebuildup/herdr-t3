@@ -297,3 +297,25 @@ FAILs under the fault on both legs as required.
   geometry FAIL: header h2 `w` under `theme-tokens.font-metrics`.
   Expansion/`SessionHistory`, search submission and callbacks are
   interaction diffs (#940).
+- **SecretsSurface** (#939): `surfaces.secrets` mounts the real
+  surface via `SecretsSurfaceFixture`, which seeds the module store
+  through `seedSecretsStateForStory` (new story-only export in
+  `secrets.ts`) — ready-full/ready-minimal/unavailable/
+  capability-error cases render the genuine chrome. Unlike the
+  automations/conversations surfaces the capability document IS
+  store-seeded, so Provider (probe button, cli/reachability rows),
+  Bindings (selectable rows + invalid-binding cards), gated Resolve
+  preview and Mutations note, Config warnings and the contract footer
+  all render. CPUI reads the same fixture props directly
+  (`commands`/`mutationCommands` stay JSON arrays; `secretsSupports`/
+  `secretsSupportsMutation` are ported as `has_command`/
+  `supports_mutation`). `selected` starts empty, so binding rows are
+  unselected and Mutations shows its note — selection, probe/resolve/
+  inject/run callbacks and the resolve report are interaction diffs
+  (#940). `generatedAt` renders the raw ISO (`toLocaleString` is
+  locale-bound, recorded diff); `ShieldCheck`/`Play` lucide glyphs are
+  hand-rolled inside ghost-xs buttons (`button::render` cannot host
+  glyph children). Residual geometry FAILs on ready-full are
+  shrink-wrap heading/button widths under `theme-tokens.font-metrics`;
+  pixel FAILs share the same root cause plus the single-line
+  description approximation (the web `<p>` wraps to two lines).

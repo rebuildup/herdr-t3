@@ -805,6 +805,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
                 has_icon: true,
             }
         }
+        ("src/components/SecretsSurface.tsx", "SecretsSurfaceFixture") => ComponentDef {
+            render: secrets_surface::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -835,6 +840,7 @@ pub mod overlay;
 pub mod popover;
 pub mod refresh_icon;
 pub mod scroll_area;
+pub mod secrets_surface;
 pub mod select;
 pub mod separator;
 pub mod settings_modal;
