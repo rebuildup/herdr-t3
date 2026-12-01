@@ -80,12 +80,25 @@ path drift the same way as the GPUI leg; `--self-test` unchanged.
 
 ## Known limits (recorded, not hidden)
 
-- **Geometry FAILs are real**: CPUI text metrics differ from the Web font
-  stack (≈5–8px per button). Tolerances are first-pass recorded values;
+- **Geometry FAILs are real and root-caused** (#936): CPUI text renders
+  in the platform generic sans-serif (Helvetica on macOS) because the
+  system SF Pro file is a variable font cpui-render 0.1.2 cannot load —
+  recorded as open diff `theme-tokens.font-metrics` in
+  `port-ledger.json`. Tolerances are first-pass recorded values;
   widening them requires a `diffs[]` entry, not silent adjustment.
 - **Pixel is coarse**: whole-image mean/changed-fraction; per-region and
-  font-rasterization-aware diffing is future work. Alert dark currently
-  FAILs it.
+  font-rasterization-aware diffing is future work. `ui.alert__variants__dark`
+  FAILs it (changed_fraction 0.0224 vs 0.02) as a downstream effect of the
+  same font-metric diff — the 60-vs-68px alert height shifts every border
+  pixel while mean_abs_diff stays at 1.25.
+- **Geometry pairing sanity (#936)**: duplicate `(role,label)` keys pair
+  greedily in document order — verified stable because both legs emit
+  nodes in the same order with identical multiplicity (e.g. 8×
+  `status/Loading` in `ui.spinner__sizes-by-tone`). The 120-char label
+  truncation is applied symmetrically on both legs and currently only
+  touches non-semantic `div` nodes; two distinct semantic labels sharing
+  a 120-char prefix would collide — no such case exists in the seed
+  corpus, revisit if longer labels appear.
 - **Interaction** is UNVERIFIED for cases without `actions`; only
   `ui.button__disabled` exercises it today.
 - **Performance** compares per-leg budgets, not a cross-leg ratio: the Web
