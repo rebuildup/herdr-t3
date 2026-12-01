@@ -169,7 +169,35 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "automations.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "AutomationsSurfaceFixture + seedAutomationsStateForStory seed the module store so manifests render ready/unavailable chrome; the capability probe (cap) resolves through plugin_call and cannot be seeded, so fixture renders always show probe-in-flight chrome — no Reconcile header button and no TaskActions row (recorded diff). refreshAutomations/reconcile/mutation callbacks, TaskRuns expansion fetching, confirm dialogs and rightPanelStore wiring are unported (#940 application scope). formatTime's toLocaleString renders ISO verbatim (manifests keep next_run_at null); CalendarClock approximates to Calendar; collapsed chevron -rotate-90 paints ChevronRight; header h2 width delta is the recorded theme-tokens.font-metrics root cause.",
+     "evidence": "crates/ui-cpui/src/components/automations_surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/automations_surface.rs",
+     "crates/ui-cpui/src/components/button.rs",
+     "src/components/AutomationsSurface.tsx",
+     "src/shell/automations.ts"
+    ],
+    "source_sha": "a708ab4c4ee12b29ed0c2ee8944a0c4d4a88652e",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "a708ab4c4ee12b29ed0c2ee8944a0c4d4a88652e",
+     "cpui_sha": "a708ab4c4ee12b29ed0c2ee8944a0c4d4a88652e",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "conversations.surface",
