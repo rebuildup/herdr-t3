@@ -35,9 +35,15 @@ pub use render_passthrough as render_list_virtualized;
 /// like the cmdk dialog (the Web positioner lands ~90px down); no
 /// close button, `max-h-105` cap is a recorded minor diff. Carries
 /// `role="dialog"` + the hidden form-input surrogate.
-pub fn render_dialog_popup(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
+pub fn render_dialog_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let t = cx.tokens;
-    let dialog_label = label_of(children);
+    // `aria-label` wins over content-derived text (ARIA naming).
+    let dialog_label = props
+        .get("ariaLabel")
+        .or_else(|| props.get("aria-label"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| label_of(children));
     ui.overlay(Place::Fill).children(|ui| {
         ui.stack().w_fill().h_fill().children(|ui| {
             let alpha = if cx.dark { 0.64 } else { 0.60 };

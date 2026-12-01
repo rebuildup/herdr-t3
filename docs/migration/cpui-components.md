@@ -226,3 +226,19 @@ FAILs under the fault on both legs as required.
   third "Close tab" x by 0.9px over tolerance). Drag-reorder,
   ContextMenu, inline rename, overflow mask/scroll, hover-reveal
   gating and rpc dispatch are recorded behavioral diffs (#940).
+- **GotoDialog** (#939): `surface.goto-picker` mounts the real
+  goto-picker chrome via `GotoDialogFixture` (prop-driven groups,
+  bridge/query/jump bypassed). CPUI synthesizes the same element tree
+  and delegates to the shared `command`/`menu`/`kbd`/`agent_status`
+  renders; `CommandDialogPopup` now prefers an `ariaLabel` prop over
+  content-derived naming (ARIA `aria-label` semantics). Fixture-
+  internal nodes `GotoRowBody` (icon + two-line label/meta/detail),
+  `GotoGlyph` (lucide-class glyphs) and `GotoFooterHint` carry what
+  manifest nodes cannot express. Recorded approximations:
+  `Columns2`→`Compare` glyph, `mt-1.5` group gap→6px spacer,
+  footer `gap-x-3`→8px rung, footer Kbd color overrides→default Kbd
+  metrics, `ms-4`/`ms-8` icon indents→fixed-width right-aligned cell,
+  `text-2xs` meta/detail→11px without truncation. All 8 axes PASS on
+  both themes for `groups`; `empty` interaction stays UNVERIFIED (no
+  actions declared). Live query filtering, jump rpc and Escape/close
+  wiring are #940 application scope.

@@ -5,39 +5,39 @@
   "web_dir": "/Users/rebui/work/hoxay/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 142,
+  "pairs": 146,
   "axis_totals": {
     "asset": {
-      "PASS": 142
+      "PASS": 146
     },
     "token": {
-      "PASS": 142
+      "PASS": 146
     },
     "geometry": {
       "UNVERIFIED": 38,
       "FAIL": 74,
-      "PASS": 30
+      "PASS": 34
     },
     "structure": {
       "UNVERIFIED": 38,
-      "PASS": 100,
+      "PASS": 104,
       "FAIL": 4
     },
     "pixel": {
       "UNVERIFIED": 90,
-      "PASS": 51,
+      "PASS": 55,
       "FAIL": 1
     },
     "semantic": {
-      "PASS": 140,
+      "PASS": 144,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 134,
-      "PASS": 8
+      "UNVERIFIED": 136,
+      "PASS": 10
     },
     "performance": {
-      "PASS": 142
+      "PASS": 146
     }
   },
   "results": [
@@ -766,6 +766,62 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.goto-picker__empty__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.goto-picker__empty__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.goto-picker__groups__dark",
+      "overall": "PASS",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.goto-picker__groups__light",
+      "overall": "PASS",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
         "performance": "PASS"
       }
     },

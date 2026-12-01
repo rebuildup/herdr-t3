@@ -725,6 +725,32 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — goto picker fixture (ui.goto-picker).
+        ("src/shell/GotoDialog.tsx", "GotoDialogFixture") => ComponentDef {
+            render: goto_picker::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoBody") => ComponentDef {
+            render: goto_picker::render_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoRowBody") => ComponentDef {
+            render: goto_picker::render_row_body,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoGlyph") => ComponentDef {
+            render: goto_picker::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoFooterHint") => ComponentDef {
+            render: goto_picker::render_footer_hint,
+            a11y_role: None,
+            has_icon: false,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
@@ -767,6 +793,7 @@ pub mod command;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;
+pub mod goto_picker;
 pub mod input;
 pub mod kbd;
 pub mod menu;
