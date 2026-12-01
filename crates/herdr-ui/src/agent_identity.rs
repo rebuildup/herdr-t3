@@ -435,7 +435,9 @@ impl AssetSource for AgentIconAssets {
             "agent-ring/unknown.svg" => {
                 Some(include_bytes!("../assets/agent-ring/unknown.svg"))
             }
-            _ => brand_svg(path).or_else(|| mono_svg(path)),
+            _ => brand_svg(path)
+                .or_else(|| mono_svg(path))
+                .or_else(|| crate::icons::ui_icon_svg(path)),
         };
         Ok(bytes.map(Cow::Borrowed))
     }

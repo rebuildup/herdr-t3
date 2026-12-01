@@ -42,7 +42,7 @@ use gpui::AnimationExt;
 use gpui::{
     div, px, App, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, Entity, FocusHandle, Hsla,
     DispatchPhase, KeyDownEvent, MouseButton, MouseDownEvent, Point, Pixels, Render, ScrollHandle,
-    ScrollWheelEvent,
+    ScrollWheelEvent, relative,
     SharedString, Stateful, StatefulInteractiveElement, Subscription, Window, WindowAppearance,
 };
 use herdr_bridge::egress::ScrollInfo;
@@ -188,6 +188,15 @@ pub struct AppView {
     data: DataSource,
     model: ShellModel,
     sidebar_open: bool,
+    /// Mobile sheet state (`openMobile` in `components/ui/sidebar.tsx`,
+    /// issue #864): independent of the persisted desktop `open` flag and
+    /// never written to storage. Only meaningful while the viewport is
+    /// under `SIDEBAR_MOBILE_MAX_WIDTH`.
+    sidebar_open_mobile: bool,
+    /// Last-rendered narrow-viewport flag — lets handlers without a
+    /// `Window` (e.g. `select_workspace`) resolve the mobile/desktop
+    /// sidebar split like `isMobileViewport()` does in the TS store.
+    viewport_mobile: bool,
     selected_machine: String,
     selected_workspace: Option<String>,
     /// The machine last declared to the bridge via `machine_select`
@@ -307,6 +316,9 @@ pub struct AppView {
     /// SidebarInput.
     settings_query: String,
     settings_search_active: bool,
+    /// Notification-position `Select` popup open flag (issue #862) —
+    /// the TS `Select` dropdown under General → Notifications.
+    settings_position_open: bool,
     /// Modal dialog state (`dialogs.rs`) — confirm-close-workspace,
     /// rename and the issue-#667 suite (machine/pane-details/
     /// pane-message/pane-copy/worktrees/git). Renders above every
@@ -1158,6 +1170,8 @@ impl AppView {
             data,
             model: ShellModel::default(),
             sidebar_open: true,
+            sidebar_open_mobile: false,
+            viewport_mobile: false,
             selected_machine: "local".to_string(),
             selected_workspace: None,
             declared_machine: None,
@@ -1197,6 +1211,7 @@ impl AppView {
             settings_draft: String::new(),
             settings_query: String::new(),
             settings_search_active: false,
+            settings_position_open: false,
             dialog: None,
             dialog_focus: cx.focus_handle(),
             dialog_pending: HashMap::new(),
@@ -1584,6 +1599,8 @@ impl AppView {
         Ok(match assert {
             "state.selected_workspace" => serde_json::json!(model.selected_workspace),
             "state.sidebar_open" => serde_json::json!(self.sidebar_open),
+            "state.sidebar_open_mobile" => serde_json::json!(self.sidebar_open_mobile),
+            "state.sidebar_mobile" => serde_json::json!(sidebar_is_mobile(window)),
             "state.appearance_mode" => serde_json::json!(self.appearance.as_storage()),
             "state.settings_open" => serde_json::json!(self.settings_open),
             "state.settings_section" => {
@@ -1675,9 +1692,11 @@ impl AppView {
                 Ok(serde_json::json!({ "appearance": mode.as_storage() }))
             }
             "sidebar.toggle" => {
-                self.sidebar_open = !self.sidebar_open;
-                cx.notify();
-                Ok(serde_json::json!({ "sidebar_open": self.sidebar_open }))
+                self.toggle_sidebar(window, cx);
+                Ok(serde_json::json!({
+                    "sidebar_open": self.sidebar_open,
+                    "sidebar_open_mobile": self.sidebar_open_mobile,
+                }))
             }
             "palette.toggle" => {
                 self.toggle_palette(window, cx);
@@ -1718,7 +1737,7 @@ impl AppView {
                     return Err(format!("unknown split direction {direction}"));
                 }
                 let (machine, pane_id) = self.focused_pane_target()?;
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.split",
                     serde_json::json!({
@@ -1731,7 +1750,7 @@ impl AppView {
             }
             "pane.zoom" => {
                 let (machine, pane_id) = self.focused_pane_target()?;
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.zoom",
                     serde_json::json!({ "pane_id": pane_id }),
@@ -1784,7 +1803,14 @@ impl AppView {
                         self.open_tab_context_menu(id, position, window, cx);
                     }
                     "pane" => {
-                        self.open_pane_context_menu(position, window, cx);
+                        // Optional `params.id` = pane_id; absent resolves
+                        // the focused pane (the protocol has no click
+                        // target to recover it from).
+                        let id = params
+                            .get("id")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                        self.open_pane_context_menu(id, position, window, cx);
                     }
                     _ => unreachable!(),
                 }
@@ -4227,8 +4253,13 @@ impl AppView {
         // The context card's open state is per-scope
         // (`contextCardStore.ts`) — a switch only changes which
         // scope's flag the card reads; nothing is cleared.
-        self.sidebar_open = true;
-        self.persist_save();
+        // Desktop-only reveal: on mobile the sheet state is a separate
+        // `openMobile` flag the TS `selectWorkspace` never touches
+        // (issue #864), so the persisted flag must not flip either.
+        if !self.viewport_mobile {
+            self.sidebar_open = true;
+            self.persist_save();
+        }
         if let DataSource::Live(bridge) = &self.data {
             bridge.select_workspace(&machine, &workspace_id, &prev_machine);
         }
@@ -4732,6 +4763,24 @@ impl AppView {
         }
     }
 
+    /// Test hooks — the desktop `open` flag and the mobile `openMobile`
+    /// sheet flag (issue #864); mobile toggles must never move the
+    /// persisted desktop flag.
+    pub fn sidebar_open_for_test(&self) -> bool {
+        self.sidebar_open
+    }
+
+    pub fn sidebar_open_mobile_for_test(&self) -> bool {
+        self.sidebar_open_mobile
+    }
+
+    /// Test hook — whether the sidebar is docked in the layout right
+    /// now (`open` && !mobile). `debug_bounds` entries linger after
+    /// unmount, so narrow-viewport assertions read this instead.
+    pub fn sidebar_docked_for_test(&self) -> bool {
+        !self.viewport_mobile && self.sidebar_open
+    }
+
     /// Test hook — the current scope's persisted open flag. Rendered
     /// bounds linger in `debug_bounds` after unmount, so close
     /// assertions read state, not selectors.
@@ -5092,6 +5141,11 @@ impl AppView {
                 .right(px(GAP))
                 .w(px(CARD_W))
                 .max_h(px(max_h))
+                // Painted above the pane frames — occlude so presses
+                // on the card never reach the pane body underneath
+                // (its right-click would otherwise open the pane
+                // context menu through the card, issue #863).
+                .occlude()
                 // Right-click opens the items checklist — the TS
                 // `onCardContextMenu` → `DetailsItemsMenuItems` path
                 // (the footer row is upstream dead code: the Actions
@@ -6997,8 +7051,7 @@ impl AppView {
             .unwrap_or_else(|| self.selected_machine.clone());
         match &action.command {
             PaletteCommand::ToggleSidebar => {
-                self.sidebar_open = !self.sidebar_open;
-                self.persist_save();
+                self.toggle_sidebar(window, cx);
             }
             PaletteCommand::OpenGoto => self.open_goto(window, cx),
             PaletteCommand::OpenSettings => self.open_settings(window, cx),
@@ -7420,8 +7473,10 @@ impl AppView {
     }
 
     /// Topbar ⋯ overflow menu (issue #805) — items resolve from the
-    /// *current* model's content, like the other context menus.
-    fn open_pane_context_menu(
+    /// *current* model's content, like the other context menus. The
+    /// item list is `context_menu::pane_menu`, the
+    /// `WorkspaceHeader.tsx` `DropdownMenuContent` port.
+    fn open_pane_overflow_menu(
         &mut self,
         position: Point<Pixels>,
         window: &mut Window,
@@ -7435,6 +7490,31 @@ impl AppView {
             .iter()
             .find(|t| Some(&t.tab_id) == content.active_tab_id.as_ref());
         let items = context_menu::pane_menu(content, active_tab);
+        self.show_context_menu(items, position, window, cx);
+    }
+
+    /// Pane-surface right-click menu (issue #863) — the
+    /// `WorkspaceCanvas.tsx` `ContextMenuContent` port acting on the
+    /// *clicked* pane. `pane_id` falls back to the focused pane for
+    /// the protocol-driven open (no click target to resolve from).
+    fn open_pane_context_menu(
+        &mut self,
+        pane_id: Option<String>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.model.content.as_ref() else {
+            return;
+        };
+        let pane = match pane_id.as_deref() {
+            Some(id) => content.canvas.iter().find(|p| p.pane_id == id),
+            None => content.canvas.iter().find(|p| p.focused),
+        };
+        let Some(pane) = pane.cloned() else {
+            return;
+        };
+        let items = context_menu::pane_context_menu(content, &pane);
         self.show_context_menu(items, position, window, cx);
     }
 
@@ -7681,14 +7761,17 @@ impl AppView {
                 // focus; no deferred refocus arm.
                 self.close_tab(machine, tab_id, cx);
             }
-            // Topbar ⋯ pane actions (issue #805) — the same
-            // `bridge_rpc` payloads the palette rows send.
+            // Topbar ⋯ / pane right-click actions (issues #805/#863) —
+            // the same `bridge_rpc` payloads the palette rows send.
+            // `paneAct`/`focusPaneTerminal` upstream: every pane op
+            // returns window focus to the focused pane's terminal once
+            // the pushed snapshot lands (`arm_refocus` await-snapshot).
             ContextMenuAction::PaneSplit {
                 machine,
                 pane_id,
                 direction,
             } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.split",
                     serde_json::json!({
@@ -7697,34 +7780,53 @@ impl AppView {
                         "focus": true,
                     }),
                 );
+                self.arm_refocus(true);
             }
             ContextMenuAction::PaneSwap { machine, pane_id } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.swap",
                     serde_json::json!({ "pane_id": pane_id, "direction": "right" }),
                 );
+                self.arm_refocus(true);
             }
             ContextMenuAction::PaneFocus { machine, pane_id } => {
-                self.bridge_rpc(
+                // `pane.focus` on the already-focused pane pushes no
+                // snapshot — resolve the handoff against the current
+                // one (issue #435), like the canvas click path.
+                let already = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.focused))
+                    .map(|p| p.pane_id == pane_id)
+                    .unwrap_or(false);
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.focus",
                     serde_json::json!({ "pane_id": pane_id }),
                 );
+                self.arm_refocus(!already);
             }
             ContextMenuAction::PaneClose { machine, pane_id } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.close",
                     serde_json::json!({ "pane_id": pane_id }),
                 );
+                // The ⋯ menu's `paneAct` refocuses; the right-click
+                // menu does not upstream — the shared action takes the
+                // ⋯ behavior (post-close focus lands on the pane herdr
+                // promotes, which is the sane terminal target either way).
+                self.arm_refocus(true);
             }
             ContextMenuAction::PaneZoom { machine, pane_id } => {
-                self.bridge_rpc(
+                self.bridge_rpc_mut(
                     &machine,
                     "pane.zoom",
                     serde_json::json!({ "pane_id": pane_id }),
                 );
+                self.arm_refocus(true);
             }
             ContextMenuAction::RenamePane {
                 machine,
@@ -7758,6 +7860,17 @@ impl AppView {
                     .cloned();
                 if let Some(pane) = pane {
                     self.open_pane_details(&pane, window);
+                }
+            }
+            ContextMenuAction::PaneCopy { pane_id } => {
+                let pane = self
+                    .model
+                    .content
+                    .as_ref()
+                    .and_then(|c| c.canvas.iter().find(|p| p.pane_id == pane_id))
+                    .cloned();
+                if let Some(pane) = pane {
+                    self.open_pane_copy(&pane, window);
                 }
             }
             ContextMenuAction::OpenPanel { surface } => {
@@ -7918,6 +8031,15 @@ impl AppView {
                 }
             }
         }
+        // The mobile sidebar sheet is dialog-like — Escape dismisses it
+        // like the Base UI Sheet's own close path (issue #864). This
+        // sits after the modal guard, so an open dialog/palette owns
+        // Escape first.
+        if ks.key == "escape" && self.sidebar_open_mobile && sidebar_is_mobile(window) {
+            self.sidebar_open_mobile = false;
+            cx.notify();
+            return;
+        }
         if shortcuts::palette_chord(&ks.key, &mods) {
             self.toggle_palette(window, cx);
             return;
@@ -7933,9 +8055,7 @@ impl AppView {
         // macOS in practice; the palette hint is macOS-gated the same
         // way (`isMacPlatform()`).
         if shortcuts::is_mac() && shortcuts::matches(&shortcuts::SHORTCUT_SIDEBAR, &ks.key, &mods) {
-            self.sidebar_open = !self.sidebar_open;
-            self.persist_save();
-            cx.notify();
+            self.toggle_sidebar(window, cx);
             return;
         }
         // Pane find (issue #750): Cmd+F / Ctrl+Shift+F — the TS
@@ -8360,6 +8480,7 @@ impl AppView {
         // (the input's value only persists via onBlur/Enter commit).
         self.settings_open = false;
         self.settings_editing = None;
+        self.settings_position_open = false;
         self.refocus_top(window);
         cx.notify();
     }
@@ -22138,6 +22259,25 @@ fn clamp_sidebar_width(width: f32, window: &Window) -> f32 {
     width.clamp(SIDEBAR_MIN_WIDTH, max)
 }
 
+/// `SIDEBAR_MOBILE_QUERY` (`max-width: 767px`) — under this width the
+/// TS sidebar leaves the dock and lives in the `ui/sheet` overlay
+/// (issue #864).
+const SIDEBAR_MOBILE_MAX_WIDTH: f32 = 767.0;
+/// `SIDEBAR_WIDTH_MOBILE` — `min(288px, 85vw)` sheet width.
+const SIDEBAR_SHEET_MAX_WIDTH: f32 = 288.0;
+const SIDEBAR_SHEET_VW_FRACTION: f32 = 0.85;
+
+/// `useMediaQuery(SIDEBAR_MOBILE_QUERY)` — the TS resolves mobile
+/// from the live viewport on every call site.
+fn sidebar_is_mobile(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) <= SIDEBAR_MOBILE_MAX_WIDTH
+}
+
+fn sidebar_sheet_width(window: &Window) -> f32 {
+    (f32::from(window.viewport_size().width) * SIDEBAR_SHEET_VW_FRACTION)
+        .min(SIDEBAR_SHEET_MAX_WIDTH)
+}
+
 /// Shared `on_drag` ghost constructor (issue #749): the chip renders
 /// in the effective palette (appearance override included). Drag-start
 /// bookkeeping — session anchors, hover resets — already ran in the
@@ -22622,6 +22762,12 @@ impl Render for AppView {
         // Sidebar FLIP diff (issue #807) — runs before `model` is
         // borrowed so the &mut self pass can read `self.model` itself.
         self.sync_sidebar_flip();
+        // `isMobile`/`resolveSidebarState` (issue #864): under
+        // `SIDEBAR_MOBILE_MAX_WIDTH` the sidebar leaves the dock for
+        // the `openMobile` sheet; the persisted `sidebar_open` flag
+        // only drives the desktop layout.
+        self.viewport_mobile = sidebar_is_mobile(window);
+        let mobile = self.viewport_mobile;
         let model = &self.model;
         let multi_machine = model.sidebar.len() > 1;
 
@@ -22639,8 +22785,8 @@ impl Render for AppView {
                 view.handle_shell_key(event, window, cx);
             }));
 
-        if self.sidebar_open {
-            root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx));
+        if !mobile && self.sidebar_open {
+            root = root.child(self.render_sidebar(&p, model, multi_machine, window, cx, false));
             root = root.child(self.render_sidebar_rail(&p, window, cx));
         }
         root = root.child(self.render_main(&p, model, window, cx));
@@ -22661,6 +22807,12 @@ impl Render for AppView {
             if let Some(card) = self.render_hover_card(&p, window) {
                 root = root.child(card);
             }
+        }
+        // Mobile sidebar sheet (`ui/sheet` port, issue #864): z-46 —
+        // above the shell and context card, below toasts (z-100) and
+        // the dialog band (z-50+).
+        if mobile && self.sidebar_open_mobile {
+            root = root.child(self.render_sidebar_sheet(&p, model, multi_machine, window, cx));
         }
         // Notice toasts (issue #752) — above the shell, below the
         // modal overlays (palette/settings/goto/dialog own the top
@@ -22904,6 +23056,10 @@ impl AppView {
         }
     }
 
+    /// `mobile` selects the `ui/sheet` presentation (issue #864): the
+    /// width becomes `SIDEBAR_WIDTH_MOBILE` (`min(288px, 85vw)`) instead
+    /// of the stored dock width, and `SidebarMenuButton` rows grow to
+    /// the ≥44px mobile touch target.
     fn render_sidebar(
         &self,
         p: &Palette,
@@ -22911,12 +23067,18 @@ impl AppView {
         multi_machine: bool,
         window: &Window,
         cx: &mut Context<Self>,
+        mobile: bool,
     ) -> impl IntoElement {
         let mut sidebar = div()
             // `clampSidebarWidth` parity — the stored width is
             // floor-clamped at load and re-clamped here against the
-            // live viewport (`maxWidth = viewport - 40rem`).
-            .w(px(clamp_sidebar_width(self.sidebar_width, window)))
+            // live viewport (`maxWidth = viewport - 40rem`). The sheet
+            // overrides `--sidebar-width` with `SIDEBAR_WIDTH_MOBILE`.
+            .w(px(if mobile {
+                sidebar_sheet_width(window)
+            } else {
+                clamp_sidebar_width(self.sidebar_width, window)
+            }))
             .h_full()
             .flex()
             .flex_col()
@@ -22947,7 +23109,7 @@ impl AppView {
         // workspace icon button, then the hairline separating it from
         // the scrolled list (the issue #204 review separator).
         let searching = !self.sidebar_query.trim().is_empty();
-        sidebar = sidebar.child(self.render_sidebar_search(p, window, cx));
+        sidebar = sidebar.child(self.render_sidebar_search(p, window, cx, mobile));
         sidebar = sidebar.child(div().h(px(1.0)).w_full().bg(p.sidebar_border));
 
         // Agents shelf placement (issues #211/#418 + #805): at `md`
@@ -22970,6 +23132,26 @@ impl AppView {
             .track_scroll(&self.sidebar_scroll)
             .px(px(8.0))
             .pb(px(8.0));
+
+        // `bridge.connection !== "open"` — the TS honest-state line at
+        // the top of the list (issue #859): the old footer badge was
+        // the only connection signal; it now lives where the TS puts
+        // it. `connected` is snapshot-delivery truth, so a hard-down
+        // machine reads as disconnected, not "connecting".
+        if !model.connected {
+            body = body.child(
+                div()
+                    .px(px(8.0))
+                    .py(px(8.0))
+                    .text_size(px(11.0))
+                    .text_color(p.sidebar_muted_foreground)
+                    .child(if model.errors.is_empty() {
+                        "Connecting to herdr…"
+                    } else {
+                        "Bridge disconnected — retrying…"
+                    }),
+            );
+        }
 
         if searching {
             let mut any = false;
@@ -23050,8 +23232,10 @@ impl AppView {
             sidebar = sidebar.child(self.render_agents_dock(p, model, multi_machine, cx));
         }
 
-        // Footer — connection status + last error (honest state, never
-        // a fake "connected").
+        // Footer — `SidebarChromeFooter` port (issue #859): the utility
+        // row (attention aggregate + Settings shortcut) replaces the
+        // old connection badge; degraded/error lines stay as honest
+        // state below it.
         let mut footer = div()
             .flex()
             .flex_col()
@@ -23060,31 +23244,86 @@ impl AppView {
             .gap(px(4.0))
             .border_t_1()
             .border_color(p.sidebar_border);
-        let (status_text, tone) = if model.connected {
-            ("connected".to_string(), StatusTone::Success)
-        } else if !model.errors.is_empty() || model.pending_machines.len() > model.sidebar.len() {
-            ("unavailable".to_string(), StatusTone::Error)
-        } else {
-            ("connecting…".to_string(), StatusTone::Warning)
-        };
-        footer = footer.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(
-                    Badge::new("shell.status", status_text)
-                        .variant(badge_variant(tone))
-                        .size(ui_kit::primitives::BadgeSize::Sm)
-                        .render(p),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(p.sidebar_muted_foreground)
-                        .child(format!("{} machine(s)", model.sidebar.len())),
-                ),
+        let mut util = div().flex().items_center().gap(px(4.0));
+        // Attention aggregate (`AttentionUtilityItem`): workspaces
+        // whose herdr-aggregated agent_status is "blocked", in machine
+        // order; clicking jumps to the first one.
+        let blocked: Vec<(String, String)> = model
+            .sidebar
+            .iter()
+            .flat_map(|g| {
+                g.workspaces.iter().filter_map(move |r| {
+                    (r.agent_status.as_deref() == Some("blocked"))
+                        .then(|| (g.machine.id.clone(), r.workspace_id.clone()))
+                })
+            })
+            .collect();
+        if !blocked.is_empty() {
+            let count = blocked.len();
+            let (bm_click, bw_click) = blocked[0].clone();
+            util = util.child(
+                div()
+                    .id("sidebar.footer.attention")
+                    .debug_selector(|| "sidebar.footer.attention".to_string())
+                    .relative()
+                    // ≥44px touch target inside the mobile sheet
+                    // (`size-11` on `SidebarMenuButton`, issue #864).
+                    .size(px(if mobile { 44.0 } else { 28.0 }))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.sidebar_row_hover))
+                    // CircleXIcon warning glyph + count bubble — text
+                    // approximations until the shared icon set (#804).
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(p.warning)
+                            .child("⚠"),
+                    )
+                    .when(count > 1, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(-4.0))
+                                .right(px(-4.0))
+                                .h(px(14.0))
+                                .min_w(px(14.0))
+                                .px(px(3.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .bg(p.warning)
+                                .text_size(px(9.0))
+                                .text_color(p.background)
+                                .child(count.to_string()),
+                        )
+                    })
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.select_workspace(bm_click.clone(), bw_click.clone(), cx);
+                        view.arm_refocus(true);
+                    })),
+            );
+        }
+        util = util.child(
+            Button::new("sidebar.footer.settings", "⚙")
+                .variant(ButtonVariant::GhostMuted)
+                .size(if mobile {
+                    ButtonSize::IconXl
+                } else {
+                    ButtonSize::IconXs
+                })
+                .selector("nav.settings".to_string())
+                .on_click(cx.listener(|view, _ev, window, cx| {
+                    view.release_sidebar_search(window);
+                    view.open_settings(window, cx);
+                }))
+                .render(p, false, false),
         );
+        footer = footer.child(util);
         // Memory-watchdog degraded status (issue #713): the breach
         // latch surfaces here instead of being computed and discarded.
         if self.memory_degraded {
@@ -23111,6 +23350,104 @@ impl AppView {
             );
         }
         sidebar.child(footer)
+    }
+
+    /// Mobile sidebar sheet — the `ui/sheet.tsx` `SheetPopup side="left"`
+    /// port (issue #864): a full-window scrim (`bg-black/50` → the
+    /// `overlay_scrim` token) that closes on press, and a left-anchored
+    /// panel `min(288px, 85vw)` wide with the sheet close button
+    /// (`SheetPrimitive.Close`, `end-2 top-2`, ghost X).
+    fn render_sidebar_sheet(
+        &self,
+        p: &Palette,
+        model: &ShellModel,
+        multi_machine: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let backdrop = div()
+            .id("sidebar.sheet.backdrop")
+            .debug_selector(|| "sidebar.sheet.backdrop".to_string())
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(p.overlay_scrim)
+            // Modal-equivalent mouse block — the sheet is a dialog, so
+            // the shell beneath is unreachable while it is open.
+            .occlude()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _ev, _win, cx| {
+                    view.sidebar_open_mobile = false;
+                    cx.notify();
+                }),
+            );
+        let panel = div()
+            .id("sidebar.sheet")
+            .debug_selector(|| "sidebar.sheet".to_string())
+            .absolute()
+            .top_0()
+            .left_0()
+            .bottom_0()
+            .w(px(sidebar_sheet_width(window)))
+            // `SheetPopup`'s `shadow-lg/5` — the same treatment the
+            // narrow right panel sheet already takes.
+            .shadow_lg()
+            // The panel's own hitbox keeps presses on its padding from
+            // reaching the backdrop close path.
+            .occlude()
+            .child(
+                div()
+                    .relative()
+                    .size_full()
+                    .child(self.render_sidebar(p, model, multi_machine, window, cx, true))
+                    .child(
+                        div()
+                            .id("sidebar.sheet.close")
+                            .debug_selector(|| "sidebar.sheet.close".to_string())
+                            .absolute()
+                            .top(px(8.0))
+                            .right(px(8.0))
+                            .size(px(36.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(8.0))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(p.accent))
+                            .child(crate::icons::svg_icon(
+                                crate::icons::UiIcon::X,
+                                p.foreground,
+                                16.0,
+                            ))
+                            .on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.sidebar_open_mobile = false;
+                                cx.notify();
+                            })),
+                    ),
+            );
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(backdrop)
+            .child(panel)
+            .into_any_element()
+    }
+
+    /// `createSidebarOpenStore.toggle` — mobile flips the unpersisted
+    /// `openMobile` sheet state; desktop flips the persisted `open`
+    /// flag (issue #864).
+    fn toggle_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if sidebar_is_mobile(window) {
+            self.sidebar_open_mobile = !self.sidebar_open_mobile;
+        } else {
+            self.sidebar_open = !self.sidebar_open;
+            self.persist_save();
+        }
+        cx.notify();
     }
 
     /// The draggable rail between sidebar and content — the
@@ -23384,41 +23721,63 @@ impl AppView {
         p: &Palette,
         window: &Window,
         cx: &mut Context<Self>,
+        mobile: bool,
     ) -> impl IntoElement {
         let searching = !self.sidebar_query.trim().is_empty();
+        let focused = self.sidebar_search_focus.is_focused(window);
         // `machines.find(online) ?? find(LOCAL_MACHINE) ?? machines[0]`
         // — resolved by the caller through the model at click time.
-        let row = div()
+        //
+        // `WorkspaceSidebar.tsx` fixedHeader port (issue #859): a
+        // borderless search row — SearchIcon + native-style input +
+        // clear × — beside the SquarePen New workspace button. The
+        // bordered `Input` primitive is `input.tsx` semantics, not
+        // this row; Lucide glyphs await the shared icon set (#804),
+        // so the magnifier/pencil ride as text glyphs for now.
+        let field_text = if self.sidebar_query.is_empty() {
+            div()
+                .text_color(p.sidebar_muted_foreground)
+                .child("Search")
+                .into_any_element()
+        } else {
+            div().child(self.sidebar_query.clone()).into_any_element()
+        };
+        let mut field = div()
+            .id("sidebar.search.field")
+            .debug_selector(|| "sidebar.search".to_string())
+            .h(px(32.0))
+            .flex_1()
+            .min_w(px(0.0))
             .flex()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(8.0))
             .px(px(8.0))
-            .pt(px(8.0))
-            .pb(px(8.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(if focused {
+                p.ring.opacity(0.7)
+            } else {
+                gpui::transparent_black()
+            })
+            .text_size(px(14.0))
+            .text_color(p.sidebar_muted_foreground)
+            .hover(|s| s.bg(p.sidebar_row_hover).text_color(p.sidebar_foreground))
+            .when(focused, |el| {
+                el.bg(p.sidebar_row_hover).text_color(p.sidebar_foreground)
+            })
             .track_focus(&self.sidebar_search_focus)
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 view.handle_sidebar_search_key(event, window, cx);
             }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(
-                        Input::new("sidebar.search")
-                            .value(self.sidebar_query.clone())
-                            .placeholder("Search")
-                            .focused(self.sidebar_search_focus.is_focused(window))
-                            .render(p)
-                            .debug_selector(|| "sidebar.search".to_string())
-                            .on_click(cx.listener(|view, _ev, window, cx| {
-                                let fh = view.sidebar_search_focus.clone();
-                                window.focus(&fh);
-                                cx.notify();
-                            })),
-                    ),
-            );
-        let row = if searching {
-            row.child(
+            .on_click(cx.listener(|view, _ev, window, cx| {
+                let fh = view.sidebar_search_focus.clone();
+                window.focus(&fh);
+                cx.notify();
+            }))
+            .child(div().flex_none().text_size(px(16.0)).child("⌕"))
+            .child(div().flex_1().min_w(px(0.0)).truncate().child(field_text));
+        if searching {
+            field = field.child(
                 Button::new("sidebar.search.clear", "×")
                     .variant(ButtonVariant::GhostMuted)
                     .size(ButtonSize::Micro)
@@ -23431,26 +23790,39 @@ impl AppView {
                         cx.notify();
                     }))
                     .render(p, false, false),
+            );
+        }
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .pt(px(8.0))
+            .pb(px(8.0))
+            .child(field)
+            // New workspace icon button — `SidebarHeaderIconButton`
+            // parity: icon-xs ghost, targets the first online machine.
+            // Inside the mobile sheet the TS bumps every
+            // `SidebarMenuButton` to the ≥44px touch target (issue
+            // #864) — `IconXl` is the 44px ui-kit size.
+            .child(
+                Button::new("sidebar.new-workspace", "✎")
+                    .variant(ButtonVariant::GhostMuted)
+                    .size(if mobile {
+                        ButtonSize::IconXl
+                    } else {
+                        ButtonSize::IconXs
+                    })
+                    .selector("sidebar.new-workspace".to_string())
+                    .on_click(cx.listener(|view, _ev, window, cx| {
+                        view.release_sidebar_search(window);
+                        if let Some(machine) = view.sidebar_new_workspace_target() {
+                            view.sidebar_new_workspace(machine, window, cx);
+                        }
+                    }))
+                    .render(p, false, false),
             )
-        } else {
-            row
-        };
-        // New workspace icon button — `SidebarHeaderIconButton`
-        // parity: icon-xs ghost, targets the first online machine.
-        row.child(
-            Button::new("sidebar.new-workspace", "+")
-                .variant(ButtonVariant::GhostMuted)
-                .size(ButtonSize::IconXs)
-                .selector("sidebar.new-workspace".to_string())
-                .on_click(cx.listener(|view, _ev, window, cx| {
-                    view.release_sidebar_search(window);
-                    if let Some(machine) = view.sidebar_new_workspace_target() {
-                        view.sidebar_new_workspace(machine, window, cx);
-                    }
-                }))
-                .render(p, false, false),
-        )
-        .into_any_element()
+            .into_any_element()
     }
 
     /// Empty-state block — the TS `!searching && totalWorkspaces ===
@@ -23662,43 +24034,36 @@ impl AppView {
         let ws_id_rc = ws_id.clone();
         let title = row.title.clone();
         let agent_status = row.agent_status.clone();
-        let meta = format!("{} tab(s) · {} pane(s)", row.tab_count, row.pane_count);
+        // `WorkspaceRow.tsx` meta line: the branch renders only when it
+        // adds information (`branch && title !== branch`).
+        let branch = row.branch.clone().filter(|b| *b != title);
         let selected = row.selected;
         let hover_bg = p.sidebar_row_hover;
-        let selected_bg = p.sidebar_row_selected;
-        // Close affordance (issue #745) — the TS row exposes close
-        // only through its right-click context menu, which the GPUI
-        // host does not have yet; a persistent muted × routes to the
-        // same `request_workspace_close` flow (confirm dialog or
-        // `workspace.close`) the context menu item calls.
-        let close_machine = row.machine.clone();
-        let close_ws = row.workspace_id.clone();
-        let close_title = row.title.clone();
-        let close_panes = row.pane_count;
-        let close_button = Button::new(
-            SharedString::from(format!("workspace.close.{}.{}", row.machine, row.workspace_id)),
-            "×",
-        )
-        .variant(ButtonVariant::Ghost)
-        .size(ButtonSize::IconMicro)
-        .selector(SharedString::from(format!(
-            "workspace.close.{}.{}",
-            row.machine, row.workspace_id
-        )))
-        .on_click(cx.listener(move |view, _ev, window, cx| {
-            // The row's own click (select_workspace) sits up the
-            // bubble chain — swallow it so × never also selects.
-            cx.stop_propagation();
-            view.request_workspace_close(
-                close_machine.clone(),
-                close_ws.clone(),
-                close_title.clone(),
-                close_panes,
-                window,
-                cx,
-            );
-        }))
-        .render(p, false, false);
+        // The TS active treatment is `bg-sidebar-row-active` —
+        // `sidebar-row-selected` belongs to SidebarMenuButton's
+        // data-active rows (agent shelves, settings nav), not
+        // workspace rows (issue #859).
+        let selected_bg = p.sidebar_row_active;
+        // Flat vs grouped (issue #859): the TS renders a flat,
+        // machine-labeled list while searching or with a single
+        // machine; otherwise rows sit under machine folders
+        // (`inFolder`), indented `ps-7` with no machine label
+        // (`inFolder ? undefined : machine.label`).
+        let flat =
+            !self.sidebar_query.trim().is_empty() || self.model.sidebar.len() <= 1;
+        let in_folder = !flat;
+        let machine_label = flat
+            .then(|| {
+                self.model
+                    .sidebar
+                    .iter()
+                    .find(|g| g.machine.id == row.machine)
+                    .map(|g| g.machine.label.clone())
+            })
+            .flatten();
+        // Compact `{t}t · {p}p` counts replace the old
+        // "N tab(s) · M pane(s)" wording (issue #859).
+        let counts = format!("{}t · {}p", row.tab_count, row.pane_count);
         let mut el = div()
             .id(SharedString::from(format!(
                 "workspace.{}.{}",
@@ -23709,16 +24074,21 @@ impl AppView {
                 let w = row.workspace_id.clone();
                 move || format!("workspace.item.{m}:{w}")
             })
-            .h(px(44.0))
-            .px(px(8.0))
+            // `WorkspaceRow.tsx` box: `py-1.5` + the 10px row-content
+            // inset; grouped (`inFolder`) rows indent `ps-7`.
+            .px(px(10.0))
+            .when(in_folder, |el| el.pl(px(28.0)))
+            .py(px(6.0))
             .mb(px(2.0))
             .flex()
-            .flex_col()
-            .justify_center()
+            .items_center()
+            .gap(px(10.0))
             .rounded(px(6.0))
             .relative()
             .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
+            // T3 keeps the hover fill off the active row so the
+            // selected surface does not flicker under the pointer.
+            .when(!selected, |el| el.hover(move |s| s.bg(hover_bg)))
             .when(selected, move |el| el.bg(selected_bg))
             // Insertion indicator (issue #749) — the TS `wsDrop`
             // edge bar, top/bottom per the hovered half.
@@ -23739,15 +24109,29 @@ impl AppView {
                     })
                 },
             )
+            // Unified identity/status glyph — `AgentIdentityIcon
+            // agent={null} status size="sm"` (issue #859 replaces the
+            // raw-status Badge, which printed "unknown" verbatim).
+            .child(agent_identity::agent_identity_for_status(
+                p,
+                None,
+                agent_status.as_deref(),
+                agent_identity::AgentIconSize::Sm,
+                SharedString::from(format!("ws.agent.icon.{ws_id}")),
+            ))
+            // Two-line hierarchy (`WorkspaceRow.tsx`): identity on
+            // line 1, branch/counts/machine meta on line 2.
             .child(
                 div()
+                    .flex_1()
+                    .min_w(px(0.0))
                     .flex()
-                    .items_center()
-                    .gap(px(6.0))
+                    .flex_col()
+                    .gap(px(1.0))
                     .child(
                         div()
-                            .flex_1()
-                            .text_size(px(13.0))
+                            .truncate()
+                            .text_size(px(14.0))
                             .font_weight(if selected {
                                 gpui::FontWeight::MEDIUM
                             } else {
@@ -23756,21 +24140,21 @@ impl AppView {
                             .text_color(p.sidebar_foreground)
                             .child(title),
                     )
-                    .when_some(agent_status.clone(), |el, st| {
-                        el.child(
-                            Badge::new(SharedString::from(format!("ws.agent.{ws_id}")), st)
-                                .variant(badge_variant(status_tone(agent_status.as_deref())))
-                                .size(ui_kit::primitives::BadgeSize::Sm)
-                                .render(p),
-                        )
-                    })
-                    .child(close_button),
-            )
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(p.sidebar_muted_foreground)
-                    .child(meta),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(px(11.0))
+                            .text_color(p.sidebar_muted_foreground)
+                            .when_some(branch, |el, b| {
+                                el.child(div().min_w(px(0.0)).truncate().child(b))
+                            })
+                            .child(div().flex_none().child(counts))
+                            .when_some(machine_label, |el, label| {
+                                el.child(div().min_w(px(0.0)).truncate().child(label))
+                            }),
+                    ),
             );
         el = el.on_click(cx.listener(move |view, _ev, _win, cx| {
             // Issue #435: the TS row pairs `selectWorkspace` with
@@ -24138,7 +24522,9 @@ impl AppView {
         let name = row.name.clone();
         let focused = row.focused;
         let hover_bg = p.sidebar_row_hover;
-        let selected_bg = p.sidebar_row_selected;
+        // `AgentRow.tsx` uses `bg-sidebar-row-active` for the
+        // route-focused row — same token as workspace rows (issue #859).
+        let selected_bg = p.sidebar_row_active;
         let icon_id = SharedString::from(format!(
             "agent.identity.{}.{}",
             row.machine,
@@ -24541,18 +24927,23 @@ impl AppView {
             .items_center()
             .gap(px(8.0))
             .px(px(12.0));
+        // `resolveSidebarState` — the glyph tracks the *effective*
+        // visibility: `openMobile` on mobile, `open` on desktop.
+        let sidebar_visible = if sidebar_is_mobile(window) {
+            self.sidebar_open_mobile
+        } else {
+            self.sidebar_open
+        };
         topbar = topbar.child(
             Button::new(
                 "nav.sidebar-toggle",
-                if self.sidebar_open { "«" } else { "»" },
+                if sidebar_visible { "«" } else { "»" },
             )
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::IconSm)
             .selector("nav.sidebar-toggle")
-            .on_click(cx.listener(|view, _ev, _win, cx| {
-                view.sidebar_open = !view.sidebar_open;
-                view.persist_save();
-                cx.notify();
+            .on_click(cx.listener(|view, _ev, window, cx| {
+                view.toggle_sidebar(window, cx);
             }))
             .render(p, false, false),
         );
@@ -24572,35 +24963,68 @@ impl AppView {
                 }))
                 .render(p, false, false),
         );
+        // `WorkspaceBreadcrumb` parity (issue #860): `Machine label /
+        // wsTitle · branch` — machine *label* (not id), "/" separator,
+        // and the workspace crumb appends `· branch` only when the
+        // branch adds information (`wsTitle !== branch`).
         let (crumb_machine, crumb_ws) = model
             .content
             .as_ref()
             .map(|c| (c.machine.clone(), c.title.clone()))
             .unwrap_or_else(|| (model.selected_machine.clone(), String::new()));
+        let machine_label = model
+            .sidebar
+            .iter()
+            .find(|g| g.machine.id == crumb_machine)
+            .map(|g| g.machine.label.clone())
+            .unwrap_or_else(|| crumb_machine.clone());
+        let ws_display = model
+            .content
+            .as_ref()
+            .and_then(|c| c.workspace_id.as_deref())
+            .and_then(|wid| {
+                model
+                    .sidebar
+                    .iter()
+                    .flat_map(|g| g.workspaces.iter())
+                    .find(|r| r.workspace_id == wid)
+            })
+            .map(|row| match row.branch.as_deref() {
+                Some(b) if b != row.title => format!("{} · {}", row.title, b),
+                _ => row.title.clone(),
+            })
+            .filter(|s| !s.is_empty())
+            .or(if crumb_ws.is_empty() {
+                None
+            } else {
+                Some(crumb_ws.clone())
+            });
         topbar = topbar.child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.0))
+                .gap(px(8.0))
                 .min_w(px(0.0))
                 .overflow_hidden()
                 .child(
                     div()
-                        .text_size(px(13.0))
+                        .text_size(px(14.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(p.muted_foreground)
                         .min_w(px(0.0))
                         .overflow_hidden()
-                        .child(MiddleTruncate::new("shell.crumb.machine", crumb_machine).render()),
+                        .child(MiddleTruncate::new("shell.crumb.machine", machine_label).render()),
                 )
-                .when(!crumb_ws.is_empty(), |el| {
-                    el.child(div().text_color(p.muted_foreground).child("›"))
+                .when_some(ws_display, |el, ws| {
+                    el.child(div().text_color(p.muted_foreground).child("/"))
                         .child(
                             div()
-                                .text_size(px(13.0))
+                                .text_size(px(14.0))
                                 .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(p.foreground)
                                 .min_w(px(0.0))
                                 .overflow_hidden()
-                                .child(MiddleTruncate::new("shell.crumb.ws", crumb_ws).render()),
+                                .child(MiddleTruncate::new("shell.crumb.ws", ws).render()),
                         )
                 }),
         );
@@ -24780,7 +25204,7 @@ impl AppView {
             );
 
             // ⋯ overflow — `pane_menu` items resolved from the live
-            // model inside `open_pane_context_menu`.
+            // model inside `open_pane_overflow_menu`.
             topbar = topbar.child(
                 Button::new("topbar.pane-menu", "⋯")
                     .variant(ButtonVariant::Ghost)
@@ -24788,7 +25212,7 @@ impl AppView {
                     .selector("topbar.pane-menu".to_string())
                     .on_click(cx.listener(|view, _ev, window, cx| {
                         let pos = window.mouse_position();
-                        view.open_pane_context_menu(pos, window, cx);
+                        view.open_pane_overflow_menu(pos, window, cx);
                     }))
                     .render(p, false, false),
             );
@@ -25044,7 +25468,9 @@ impl AppView {
         row.child(
             Button::new("tab.new", "+")
                 .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::IconMicro)
+                // `HeaderIconButton` icon-sm → 28px desktop hit area
+                // (issue #860); IconMicro read as a stray glyph.
+                .size(ButtonSize::IconXs)
                 .selector("tab.new".to_string())
                 .on_click(cx.listener(move |view, _ev, _win, cx| {
                     view.new_tab(new_tab_machine.clone(), new_tab_ws.clone(), cx);
@@ -25418,6 +25844,7 @@ impl AppView {
         };
         let pane_for_click = pane_id.clone();
         let pane_already_focused = focused;
+        let pane_rc_id = pane_id.clone();
         let hover_border = p.input;
         // "Take over terminal" (issue #644): the TS banner offers it only
         // when the close reason names another attached client.
@@ -25657,6 +26084,21 @@ impl AppView {
                         // against the current one instead of waiting.
                         view.arm_refocus(!pane_already_focused);
                     }))
+                    // Right-click opens the pane context menu (issue
+                    // #863) — `WorkspaceCanvas.tsx` `ContextMenuTrigger`
+                    // wraps the whole pane frame, so the body (chrome
+                    // strip + terminal + placeholder) is the target.
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |view, ev: &MouseDownEvent, win, cx| {
+                            view.open_pane_context_menu(
+                                Some(pane_rc_id.clone()),
+                                ev.position,
+                                win,
+                                cx,
+                            );
+                        }),
+                    )
                     // Pane drag-swap drop target (issue #749) — the
                     // TS `dnd.dropTarget` ring + `onDrop` →
                     // `pane.swap {source_pane_id, target_pane_id}`.
@@ -25747,27 +26189,42 @@ impl AppView {
             .border_1()
             .border_color(p.border)
             .bg(p.popover)
-            // Query input — ui-kit Input is the visual contract; the
-            // query text itself is edited by `handle_palette_key`.
+            // Borderless query row — `CommandInput` upstream is a
+            // transparent field with a leading SearchIcon (`ps-9`
+            // inset); the query text is edited by `handle_palette_key`.
             .child(
                 div()
                     .h(px(44.0))
                     .flex()
                     .items_center()
-                    .px(px(8.0))
-                    .border_b_1()
-                    .border_color(p.border)
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .debug_selector(|| "palette.input".to_string())
+                    .child(crate::icons::svg_icon(
+                        crate::icons::UiIcon::Search,
+                        p.icon_muted,
+                        16.0,
+                    ))
                     .child(
-                        Input::new("palette.input")
-                            .value(self.palette_query.clone())
-                            .placeholder("Type a command or search workspaces…")
-                            .focused(true)
-                            .render(p)
-                            .debug_selector(|| "palette.input".to_string()),
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_size(px(13.0))
+                            .text_color(if self.palette_query.is_empty() {
+                                p.placeholder
+                            } else {
+                                p.foreground
+                            })
+                            .child(if self.palette_query.is_empty() {
+                                "Type a command or search workspaces…".to_string()
+                            } else {
+                                self.palette_query.clone()
+                            }),
                     ),
             )
             .child(div().h(px(340.0)).flex().flex_col().child(list))
-            .child(self.render_overlay_footer(p, flat_len > 0, "palette.hint", "Jump"));
+            .child(self.render_overlay_footer(p, flat_len > 0, "palette.hint", "Select"));
 
         div()
             .absolute()
@@ -25813,21 +26270,26 @@ impl AppView {
             .cursor_pointer()
             .text_size(px(13.0))
             .when(is_selected, |el| el.bg(p.accent))
-            .hover(move |s| s.bg(p.accent))
-            .child(
-                div()
-                    .flex_1()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(item.label.clone()),
-            );
+            .hover(move |s| s.bg(p.accent));
+        // `item.icon` upstream — the lucide glyph each PaletteAction
+        // carries (issue #861).
+        if let Some(icon) = crate::icons::for_palette_action(&item.id) {
+            row = row.child(icon.render(p, 16.0));
+        }
+        row = row.child(
+            div()
+                .flex_1()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(item.label.clone()),
+        );
         if drill_in {
-            row = row.child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(p.muted_foreground)
-                    .child("›"),
-            );
+            // `ChevronRightIcon size-3.5 text-muted-foreground/60`.
+            row = row.child(crate::icons::svg_icon(
+                crate::icons::UiIcon::ChevronRight,
+                p.muted_foreground,
+                14.0,
+            ));
         }
         if let Some(kbd) = shortcut {
             row = row.child(
@@ -25964,6 +26426,17 @@ impl AppView {
         .destructive(entry.destructive)
         .disabled(entry.disabled)
         .selected(selected);
+        // Leading lucide glyph (issue #863) — `text-muted-foreground`
+        // upstream, `text-current` (the destructive role) on destructive
+        // rows; `size-4` on desktop.
+        if let Some(icon) = entry.icon {
+            let color = if entry.destructive {
+                p.destructive
+            } else {
+                p.muted_foreground
+            };
+            item = item.icon(move || crate::icons::svg_icon(icon, color, 16.0));
+        }
         if let Some(action) = entry.action.clone() {
             item = item.on_click(cx.listener(move |view, _ev, window, cx| {
                 view.run_context_action(action.clone(), window, cx);
@@ -26038,18 +26511,31 @@ impl AppView {
                     .h(px(44.0))
                     .flex()
                     .items_center()
-                    .px(px(8.0))
-                    .border_b_1()
-                    .border_color(p.border)
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .debug_selector(|| "goto.input".to_string())
+                    .child(crate::icons::svg_icon(
+                        crate::icons::UiIcon::Search,
+                        p.icon_muted,
+                        16.0,
+                    ))
                     .child(
-                        Input::new("goto.input")
-                            .value(self.goto_query.clone())
-                            .placeholder(
-                                "Go to workspace, tab or pane — status: blocked/working/idle/done",
-                            )
-                            .focused(true)
-                            .render(p)
-                            .debug_selector(|| "goto.input".to_string()),
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_size(px(13.0))
+                            .text_color(if self.goto_query.is_empty() {
+                                p.placeholder
+                            } else {
+                                p.foreground
+                            })
+                            .child(if self.goto_query.is_empty() {
+                                "Go to workspace, tab or pane — status: blocked/working/idle/done"
+                                    .to_string()
+                            } else {
+                                self.goto_query.clone()
+                            }),
                     ),
             )
             .child(div().h(px(340.0)).flex().flex_col().child(list))
@@ -26099,6 +26585,23 @@ impl AppView {
             })
             .or_else(|| row.current.then(|| "current".to_string()));
 
+        // `rowIcon(row)` upstream — Monitor/Columns2/agent-work glyph
+        // instead of the kind text badge (issue #861).
+        let kind_icon: gpui::AnyElement = match row.kind {
+            state_projections::GotoKind::Workspace => {
+                crate::icons::UiIcon::Monitor.render(p, 16.0)
+            }
+            state_projections::GotoKind::Tab => {
+                crate::icons::UiIcon::Columns2.render(p, 16.0)
+            }
+            state_projections::GotoKind::Pane => agent_identity::agent_identity_for_status(
+                p,
+                row.agent_kind.as_deref(),
+                row.status.as_deref(),
+                agent_identity::AgentIconSize::Sm,
+                SharedString::from(format!("goto.icon.{}", row.id)),
+            ),
+        };
         let mut el = div()
             .id(SharedString::from(format!("goto.row.{}", row.id)))
             .debug_selector({
@@ -26123,15 +26626,7 @@ impl AppView {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(
-                    Badge::new(
-                        SharedString::from(format!("goto.kind.{}", row.id)),
-                        row.kind.as_str(),
-                    )
-                    .variant(BadgeVariant::Secondary)
-                    .size(ui_kit::primitives::BadgeSize::Sm)
-                    .render(p),
-                )
+                .child(kind_icon)
                 .child(
                     div()
                         .flex_1()
@@ -26206,8 +26701,10 @@ impl AppView {
             .or_else(|| surfaces.first().map(|s| s.id()));
 
         // `panelMaxWidth`: min(70% window, row width - 360), floor 360.
+        // The mobile sidebar sheet overlays the canvas (issue #864) —
+        // it never consumes row width.
         let vw = f32::from(window.viewport_size().width);
-        let sidebar_w = if self.sidebar_open {
+        let sidebar_w = if !sidebar_is_mobile(window) && self.sidebar_open {
             clamp_sidebar_width(self.sidebar_width, window)
         } else {
             0.0
@@ -26464,7 +26961,9 @@ impl AppView {
                                 - f32::from(session.start_x);
                             // Panel on the right: dragging left grows.
                             let vw = f32::from(window.viewport_size().width);
-                            let sidebar_w = if view.sidebar_open {
+                            let sidebar_w = if !sidebar_is_mobile(window)
+                                && view.sidebar_open
+                            {
                                 clamp_sidebar_width(view.sidebar_width, window)
                             } else {
                                 0.0
@@ -26541,6 +27040,9 @@ impl AppView {
             .as_ref()
             .and_then(|c| c.canvas.iter().find(|p| p.focused))
             .map(|p| p.pane_id.clone());
+        // Leading glyphs mirror `SURFACE_ICONS` in `RightPanel.tsx`
+        // (issue #863); Plugins is GPUI-only upstream has no surface.
+        use crate::icons::UiIcon as I;
         let mut items = vec![ContextMenuItem {
             id: "panel.add.plugins",
             label: "Plugins".to_string(),
@@ -26550,8 +27052,12 @@ impl AppView {
             action: Some(ContextMenuAction::DockedSurface {
                 surface: DockedSurface::Plugins,
             }),
+            icon: Some(I::Puzzle),
         }];
-        let panel = |id: &'static str, label: &str, surface: context_menu::PanelSurface| {
+        let panel = |id: &'static str,
+                     label: &str,
+                     icon: I,
+                     surface: context_menu::PanelSurface| {
             ContextMenuItem {
                 id,
                 label: label.to_string(),
@@ -26561,6 +27067,7 @@ impl AppView {
                 action: Some(ContextMenuAction::DockedSurface {
                     surface: DockedSurface::Panel(surface),
                 }),
+                icon: Some(icon),
             }
         };
         items.push(ContextMenuItem {
@@ -26574,29 +27081,31 @@ impl AppView {
                     pane_id: Some(pid),
                 }),
             }),
+            icon: Some(I::FolderGit2),
         });
-        for (id, label, surface) in [
-            ("panel.add.projects", "Projects", context_menu::PanelSurface::Projects),
-            ("panel.add.scripts", "Project Scripts", context_menu::PanelSurface::Scripts),
+        for (id, label, icon, surface) in [
+            ("panel.add.projects", "Projects", I::FolderKanban, context_menu::PanelSurface::Projects),
+            ("panel.add.scripts", "Project Scripts", I::SquarePlay, context_menu::PanelSurface::Scripts),
             (
                 "panel.add.checkpoints",
                 "Checkpoints",
+                I::History,
                 context_menu::PanelSurface::Checkpoints {
                     pane_id: git_pane.clone(),
                 },
             ),
-            ("panel.add.worktrees", "Worktrees", context_menu::PanelSurface::Worktrees),
-            ("panel.add.automations", "Automations", context_menu::PanelSurface::Automations),
-            ("panel.add.conversations", "Conversations", context_menu::PanelSurface::Conversations),
-            ("panel.add.usage", "Usage", context_menu::PanelSurface::Usage),
-            ("panel.add.artifacts", "Artifacts", context_menu::PanelSurface::Artifacts),
-            ("panel.add.handoffs", "Handoffs", context_menu::PanelSurface::Handoffs),
-            ("panel.add.controls", "Controls", context_menu::PanelSurface::Controls),
-            ("panel.add.textgen", "Text Generation", context_menu::PanelSurface::Textgen),
-            ("panel.add.secrets", "Secrets", context_menu::PanelSurface::Secrets),
-            ("panel.add.mcp", "MCP", context_menu::PanelSurface::Mcp),
+            ("panel.add.worktrees", "Worktrees", I::GitBranch, context_menu::PanelSurface::Worktrees),
+            ("panel.add.automations", "Automations", I::CalendarClock, context_menu::PanelSurface::Automations),
+            ("panel.add.conversations", "Conversations", I::MessagesSquare, context_menu::PanelSurface::Conversations),
+            ("panel.add.usage", "Usage", I::Gauge, context_menu::PanelSurface::Usage),
+            ("panel.add.artifacts", "Artifacts", I::Package, context_menu::PanelSurface::Artifacts),
+            ("panel.add.handoffs", "Handoffs", I::ArrowLeftRight, context_menu::PanelSurface::Handoffs),
+            ("panel.add.controls", "Controls", I::Bot, context_menu::PanelSurface::Controls),
+            ("panel.add.textgen", "Text Generation", I::Sparkles, context_menu::PanelSurface::Textgen),
+            ("panel.add.secrets", "Secrets", I::KeyRound, context_menu::PanelSurface::Secrets),
+            ("panel.add.mcp", "MCP", I::Plug, context_menu::PanelSurface::Mcp),
         ] {
-            items.push(panel(id, label, surface));
+            items.push(panel(id, label, icon, surface));
         }
         items
     }
@@ -26630,6 +27139,7 @@ impl AppView {
                 continue;
             };
             let disabled = item.disabled;
+            let icon = item.icon;
             list = list.child(
                 div()
                     .id(SharedString::from(format!("panel.empty.{}", item.id)))
@@ -26640,13 +27150,23 @@ impl AppView {
                     .h(px(32.0))
                     .flex()
                     .items_center()
-                    .px(px(8.0))
+                    .gap(px(10.0))
+                    .px(px(10.0))
                     .rounded(px(6.0))
                     .text_size(px(13.0))
                     .cursor_pointer()
                     .text_color(if disabled { p.muted_foreground } else { p.foreground })
                     .when(!disabled, |el| {
                         el.hover(move |s| s.bg(p.sidebar_row_hover))
+                    })
+                    // `PanelEmptyState` launcher row — `size-4
+                    // text-muted-foreground` glyph before the label.
+                    .when_some(icon, |el, icon| {
+                        el.child(crate::icons::svg_icon(
+                            icon,
+                            p.muted_foreground,
+                            16.0,
+                        ))
                     })
                     .child(item.label.clone())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
@@ -27320,6 +27840,9 @@ impl AppView {
             .px(px(2.0))
             .pb(px(6.0))
             .child(
+                crate::icons::svg_icon(crate::icons::UiIcon::Search, p.icon_muted, 14.0),
+            )
+            .child(
                 div()
                     .flex_1()
                     .min_w(px(0.0))
@@ -27379,15 +27902,18 @@ impl AppView {
                     .px(px(10.0))
                     .flex()
                     .items_center()
+                    .gap(px(8.0))
                     .rounded(px(6.0))
                     .cursor_pointer()
                     .text_size(px(13.0))
                     .when(active, |el| el.bg(p.accent))
                     .hover(move |st| st.bg(p.accent))
+                    .child(section.icon().render(p, 16.0))
                     .child(section.label())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         view.settings_section = sec;
                         view.settings_editing = None;
+                        view.settings_position_open = false;
                         cx.notify();
                     })),
             );
@@ -27450,38 +27976,116 @@ impl AppView {
             }
         }
 
-        // Header: section title + restore-defaults (TS `hasChanges`
-        // gate — enabled only while a setting differs from defaults).
+        // Header (`SettingsModal.tsx`): `h-12` bar with the
+        // "Settings / {section}" breadcrumb on the left and
+        // Restore-defaults + Close on the right. Restore keeps the
+        // `hasChanges` gate; Close is the XIcon icon-sm button.
         let can_restore = self
             .settings
             .differs_from_defaults(matches!(self.appearance, AppearanceMode::System));
         let mut header = div()
-            .h(px(52.0))
+            .h(px(48.0))
             .flex()
             .items_center()
             .justify_between()
-            .px(px(16.0))
+            .pl(px(20.0))
+            .pr(px(8.0))
+            .gap(px(12.0))
             .border_b_1()
             .border_color(p.border)
             .child(
                 div()
-                    .text_size(px(16.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(self.settings_section.label()),
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .min_w(px(0.0))
+                    .text_size(px(14.0))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.muted_foreground)
+                            .child("Settings"),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(p.icon_muted)
+                            .child("/"),
+                    )
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(self.settings_section.label()),
+                    ),
             );
         header = header.child(
-            Button::new("settings.restore", "Restore app defaults")
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::Sm)
-                .disabled(!can_restore)
-                .selector("settings.restore".to_string())
-                .on_click(cx.listener(|view, _ev, _win, cx| {
-                    view.settings.restore_defaults();
-                    view.set_appearance(AppearanceMode::System);
-                    view.persist_save();
-                    cx.notify();
-                }))
-                .render(p, false, false),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .flex_shrink_0()
+                .child(
+                    div()
+                        .id("settings.restore")
+                        .debug_selector(|| "settings.restore".to_string())
+                        .h(px(28.0))
+                        .px(px(8.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .rounded(px(6.0))
+                        .text_size(px(13.0))
+                        .when(!can_restore, |el| {
+                            el.text_color(p.muted_foreground)
+                        })
+                        .when(can_restore, |el| {
+                            el.cursor_pointer()
+                                .text_color(p.foreground)
+                                .hover(|s| s.bg(p.accent))
+                        })
+                        .child(crate::icons::svg_icon(
+                            crate::icons::UiIcon::RotateCcw,
+                            if can_restore {
+                                p.foreground
+                            } else {
+                                p.muted_foreground
+                            },
+                            14.0,
+                        ))
+                        .child("Restore app defaults")
+                        .when(can_restore, |el| {
+                            el.on_click(cx.listener(|view, _ev, _win, cx| {
+                                view.settings.restore_defaults();
+                                view.set_appearance(AppearanceMode::System);
+                                view.persist_save();
+                                cx.notify();
+                            }))
+                        }),
+                )
+                .child(
+                    div()
+                        .id("settings.close")
+                        .debug_selector(|| "settings.close".to_string())
+                        .size(px(28.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.accent))
+                        .child(crate::icons::svg_icon(
+                            crate::icons::UiIcon::X,
+                            p.foreground,
+                            16.0,
+                        ))
+                        .on_click(cx.listener(|view, _ev, window, cx| {
+                            view.close_settings(window, cx);
+                        })),
+                ),
         );
 
         let content = div()
@@ -27619,36 +28223,71 @@ impl AppView {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .child("Theme"),
             );
-        let mut tiles = div().flex().gap(px(8.0)).px(px(12.0));
+        // `ThemeModeTiles` (issue #862): 3-col grid of preview cards —
+        // wireframe mini-preview + label; active gets the accent wash
+        // + ring. Order upstream is system/light/dark.
+        let mut tiles = div()
+            .flex()
+            .gap(px(12.0))
+            .px(px(12.0));
         for mode in [
-            AppearanceMode::Dark,
-            AppearanceMode::Light,
             AppearanceMode::System,
+            AppearanceMode::Light,
+            AppearanceMode::Dark,
         ] {
             let active = self.appearance == mode;
             let m = mode;
             tiles = tiles.child(
-                Button::new(
-                    SharedString::from(format!("settings.theme.{}", mode.label().to_lowercase())),
-                    mode.label(),
-                )
-                .variant(if active {
-                    ButtonVariant::Secondary
-                } else {
-                    ButtonVariant::Outline
-                })
-                .size(ButtonSize::Sm)
-                .pressed(active)
-                .selector(SharedString::from(format!(
-                    "settings.theme.{}",
-                    mode.label().to_lowercase()
-                )))
-                .on_click(cx.listener(move |view, _ev, _win, cx| {
-                    view.set_appearance(m);
-                    view.persist_save();
-                    cx.notify();
-                }))
-                .render(p, false, false),
+                div()
+                    .id(SharedString::from(format!(
+                        "settings.theme.{}",
+                        mode.label().to_lowercase()
+                    )))
+                    .debug_selector({
+                        let label = mode.label().to_lowercase();
+                        move || format!("settings.theme.{label}")
+                    })
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .p(px(8.0))
+                    .rounded(px(12.0))
+                    .cursor_pointer()
+                    .when(active, |el| {
+                        // `bg-accent/30 ring-2 ring-ring` upstream.
+                        el.bg(gpui::Hsla {
+                            a: 0.3,
+                            ..p.accent
+                        })
+                        .border_2()
+                        .border_color(p.ring)
+                    })
+                    .when(!active, |el| {
+                        el.border_1().border_color(p.border)
+                    })
+                    .hover(move |s| s.bg(p.accent))
+                    .child(theme_wireframe(mode))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(if active {
+                                p.foreground
+                            } else {
+                                p.muted_foreground
+                            })
+                            .child(mode.label()),
+                    )
+                    .on_click(cx.listener(move |view, _ev, _win, cx| {
+                        view.set_appearance(m);
+                        view.persist_save();
+                        cx.notify();
+                    })),
             );
         }
         theme = theme.child(tiles);
@@ -28472,41 +29111,122 @@ impl AppView {
             )
     }
 
-    /// Six-option picker for `NotificationPosition` — the TS `Select`
-    /// rendered as a wrapped option row (same value vocabulary).
+    /// `Select` for `NotificationPosition` (issue #862) — the TS
+    /// `SelectTrigger` (`w-36`, border-input, ChevronDown) opening a
+    /// `SelectContent` popup with a Check indicator on the current
+    /// value. The popup anchors under the trigger inside the row's
+    /// `relative` wrapper; outside presses close via
+    /// `on_mouse_down_out`.
     fn settings_position_picker(&self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut row = div()
+        let current = self.settings.notifications.position;
+        let open = self.settings_position_open;
+        let mut wrap = div()
             .id("settings.notification-position")
             .debug_selector(|| "settings.notification-position".to_string())
-            .w(px(220.0))
-            .flex()
-            .flex_wrap()
-            .gap(px(4.0))
-            .justify_end();
-        for pos in NotificationPosition::ALL {
-            let active = self.settings.notifications.position == pos;
-            let pid = format!("settings.position.{}", pos.as_str());
-            row = row.child(
-                Button::new(SharedString::from(pid.clone()), pos.label())
-                    .variant(if active {
-                        ButtonVariant::Secondary
-                    } else {
-                        ButtonVariant::GhostMuted
-                    })
-                    .size(ButtonSize::Xs)
-                    .pressed(active)
-                    .selector(pid)
+            .relative()
+            .w(px(144.0))
+            .flex_shrink_0();
+        wrap = wrap.child(
+            div()
+                .id("settings.position.trigger")
+                .debug_selector(|| "settings.position.trigger".to_string())
+                .h(px(28.0))
+                .w_full()
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(6.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(p.input)
+                .bg(p.background)
+                .text_size(px(12.0))
+                .text_color(p.foreground)
+                .cursor_pointer()
+                .hover(|s| s.bg(p.accent))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .child(current.label()),
+                )
+                .child(crate::icons::svg_icon(
+                    crate::icons::UiIcon::ChevronDown,
+                    p.icon_muted,
+                    14.0,
+                ))
+                .on_click(cx.listener(|view, _ev, _win, cx| {
+                    view.settings_position_open = !view.settings_position_open;
+                    cx.notify();
+                })),
+        );
+        if open {
+            let mut menu = MenuSurface::new("settings.position.menu")
+                .render(p)
+                .absolute()
+                .top(px(32.0))
+                .right(px(0.0))
+                .min_w(px(128.0))
+                .occlude()
+                .on_mouse_down_out(cx.listener(|view, _ev, _win, cx| {
+                    view.settings_position_open = false;
+                    cx.notify();
+                }));
+            for pos in NotificationPosition::ALL {
+                let active = current == pos;
+                let pid = format!("settings.position.{}", pos.as_str());
+                let mut item = div()
+                    .id(SharedString::from(pid.clone()))
+                    .debug_selector(move || pid.clone())
+                    .mx(px(4.0))
+                    .h(px(30.0))
+                    .px(px(8.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .text_color(p.foreground)
+                    .when(active, |el| el.bg(p.accent))
+                    .hover(|s| s.bg(p.accent))
+                    // `SelectItemIndicator` reserves the check slot on
+                    // every row; only the current value shows the glyph.
+                    .child(
+                        div()
+                            .w(px(14.0))
+                            .flex_shrink_0()
+                            .flex()
+                            .justify_center()
+                            .when(active, |el| {
+                                el.child(crate::icons::svg_icon(
+                                    crate::icons::UiIcon::Check,
+                                    p.icon_muted,
+                                    14.0,
+                                ))
+                            }),
+                    )
+                    .child(pos.label())
                     .on_click(cx.listener(move |view, _ev, _win, cx| {
                         let mut n = view.settings.notifications.clone();
                         n.position = pos;
                         view.settings.set_notifications(n);
+                        view.settings_position_open = false;
                         view.persist_save();
                         cx.notify();
-                    }))
-                    .render(p, false, false),
-            );
+                    }));
+                item = item.debug_selector({
+                    let pid = format!("settings.position.item.{}", pos.as_str());
+                    move || pid.clone()
+                });
+                menu = menu.child(item);
+            }
+            wrap = wrap.child(menu);
         }
-        row
+        wrap
     }
 
     /* ------------------------- modal dialogs (#657) --------------------- */
@@ -50145,5 +50865,250 @@ fn pane_state_text(pane: &CanvasPane) -> String {
     match &pane.terminal_state {
         PaneTerminalState::AttachPending => "terminal attach pending (#620)".to_string(),
         PaneTerminalState::NoTerminal => "no terminal for this pane".to_string(),
+    }
+}
+
+/* -------------------- theme mode wireframes (#862) -------------------- */
+
+/// `PREVIEW_COLORS` from `src/components/ThemeModeTiles.tsx` — hoxay's
+/// own light/dark token approximations, not a live theme render.
+#[derive(Clone, Copy)]
+struct WireColors {
+    canvas: gpui::Hsla,
+    sidebar: gpui::Hsla,
+    surface: gpui::Hsla,
+    accent_surface: gpui::Hsla,
+    message_surface: gpui::Hsla,
+    message_action: gpui::Hsla,
+}
+
+fn wire_colors(mode: AppearanceMode) -> WireColors {
+    let c = match mode {
+        AppearanceMode::Dark => WireColors {
+            canvas: gpui::rgb(0x000000).into(),
+            sidebar: gpui::rgb(0x0d0d0d).into(),
+            surface: gpui::rgb(0x171717).into(),
+            accent_surface: gpui::rgba(0xffffff06).into(),
+            message_surface: gpui::rgb(0x1c1c1c).into(),
+            message_action: gpui::rgb(0x5b8cff).into(),
+        },
+        _ => WireColors {
+            canvas: gpui::rgb(0xfafafa).into(),
+            sidebar: gpui::rgb(0xf4f4f5).into(),
+            surface: gpui::rgb(0xffffff).into(),
+            accent_surface: gpui::rgb(0xf4f4f5).into(),
+            message_surface: gpui::rgb(0xf4f4f5).into(),
+            message_action: gpui::rgb(0x3b5bdb).into(),
+        },
+    };
+    c
+}
+
+fn wire_line() -> gpui::Hsla {
+    gpui::rgba(0x7f7f7f40).into()
+}
+
+/// `WireframePane` — the mini window wireframe inside a theme tile:
+/// canvas + sidebar rail + message blocks + composer + right panel,
+/// all percentage-positioned like the TS absolute spans.
+fn wireframe_pane(c: WireColors) -> Div {
+    let line = wire_line();
+    let mut pane = div()
+        .size_full()
+        .relative()
+        .child(div().absolute().inset_0().bg(c.canvas));
+    // Sidebar rail (inset -1px right border approximated by a 1px line).
+    pane = pane.child(
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
+            .w(relative(0.22))
+            .bg(c.sidebar)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(px(1.0))
+                    .bg(line),
+            ),
+    );
+    // Sidebar rows.
+    let row = |top: f32, h: f32, color: gpui::Hsla, rounded: bool| {
+        let mut el = div()
+            .absolute()
+            .left(relative(0.03))
+            .top(relative(top))
+            .w(relative(0.16))
+            .h(relative(h))
+            .bg(color);
+        el = if rounded {
+            el.rounded_md()
+        } else {
+            el.rounded_sm()
+        };
+        el
+    };
+    pane = pane.child(row(0.08, 0.08, c.surface, true).border_1().border_color(line));
+    pane = pane.child(row(0.22, 0.07, c.accent_surface, true));
+    pane = pane.child(
+        row(0.32, 0.07, with_opacity(c.message_surface, 0.7), true),
+    );
+    pane = pane.child(
+        row(0.42, 0.07, with_opacity(c.message_surface, 0.5), true),
+    );
+    // Message bubble.
+    pane = pane.child(
+        div()
+            .absolute()
+            .right(relative(0.28))
+            .top(relative(0.11))
+            .w(relative(0.24))
+            .h(relative(0.09))
+            .rounded_lg()
+            .bg(c.message_surface),
+    );
+    // Two text lines.
+    pane = pane.child(
+        div()
+            .absolute()
+            .left(relative(0.27))
+            .top(relative(0.28))
+            .w(relative(0.34))
+            .h(relative(0.05))
+            .rounded_sm()
+            .bg(line),
+    );
+    pane = pane.child(
+        div()
+            .absolute()
+            .left(relative(0.27))
+            .top(relative(0.38))
+            .w(relative(0.26))
+            .h(relative(0.05))
+            .rounded_sm()
+            .bg(line),
+    );
+    // Composer bar.
+    pane = pane.child(
+        div()
+            .absolute()
+            .bottom(relative(0.08))
+            .left(relative(0.26))
+            .right(relative(0.06))
+            .h(relative(0.15))
+            .rounded_md()
+            .border_1()
+            .border_color(line)
+            .bg(c.surface)
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(px(4.0))
+            .child(
+                div()
+                    .h(relative(0.26))
+                    .w(relative(0.34))
+                    .rounded_full()
+                    .bg(with_opacity(line, 0.7)),
+            )
+            .child(
+                div()
+                    .size(px(12.0))
+                    .rounded_full()
+                    .bg(c.message_action),
+            ),
+    );
+    // Right panel card with three status rows.
+    let mut card = div()
+        .absolute()
+        .right(relative(0.05))
+        .top(relative(0.08))
+        .w(relative(0.20))
+        .h(relative(0.46))
+        .rounded_lg()
+        .border_1()
+        .border_color(line)
+        .bg(c.surface);
+    for (i, dot) in [
+        gpui::rgb(0x34d399),
+        gpui::rgb(0x5b8cff),
+        gpui::rgb(0xfbbf24),
+    ]
+    .iter()
+    .enumerate()
+    {
+        card = card.child(
+            div()
+                .absolute()
+                .left(relative(0.11))
+                .right(relative(0.11))
+                .top(relative(0.10 + i as f32 * 0.30))
+                .h(relative(0.20))
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .size(px(4.0))
+                        .rounded_full()
+                        .bg(with_opacity((*dot).into(), 0.55)),
+                )
+                .child(
+                    div()
+                        .h(relative(0.30))
+                        .w(relative(0.52))
+                        .rounded_sm()
+                        .bg(line),
+                ),
+        );
+    }
+    pane.child(card)
+}
+
+fn with_opacity(c: gpui::Hsla, a: f32) -> gpui::Hsla {
+    gpui::Hsla { a, ..c }
+}
+
+/// `ModeWireframe` — the 140px preview: system splits light/dark
+/// halves with a 1px clip gap; light/dark are a single pane.
+fn theme_wireframe(mode: AppearanceMode) -> Div {
+    let frame = div()
+        .h(px(140.0))
+        .w_full()
+        .relative()
+        .rounded_lg()
+        .border_1()
+        .border_color(wire_line())
+        .overflow_hidden();
+    match mode {
+        AppearanceMode::System => {
+            // clip-path halves → two absolutely-positioned panes.
+            let light = wire_colors(AppearanceMode::Light);
+            let dark = wire_colors(AppearanceMode::Dark);
+            frame
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left_0()
+                        .w(relative(0.5))
+                        .child(wireframe_pane(light)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_0()
+                        .w(relative(0.5))
+                        .child(wireframe_pane(dark)),
+                )
+        }
+        _ => frame.child(wireframe_pane(wire_colors(mode))),
     }
 }

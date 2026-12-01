@@ -45,6 +45,7 @@ pub mod forensics;
 pub mod git;
 pub mod ghostty_theme;
 pub mod handoffs;
+pub mod icons;
 pub mod inbox;
 pub mod machines;
 pub mod mcp;

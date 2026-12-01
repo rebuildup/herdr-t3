@@ -19,6 +19,9 @@ use crate::tokens::Palette;
 /// Click handler signature shared by interactive primitives — same shape
 /// as gpui's `on_click` listener payload.
 pub type ClickHandler = Arc<dyn Fn(&ClickEvent, &mut Window, &mut App) + Send + Sync>;
+/// Leading-glyph factory for `MenuItem::icon` (issue #863) — produces
+/// a fresh `AnyElement` per render since elements are not `Clone`.
+pub type IconFactory = Arc<dyn Fn() -> AnyElement + Send + Sync>;
 
 /* -------------------------------- Button ------------------------------- */
 
@@ -470,6 +473,11 @@ pub struct MenuItem {
     /// Arrow-key highlight — same accent fill a hovered row gets.
     pub selected: bool,
     pub on_click: Option<ClickHandler>,
+    /// Optional leading glyph (issue #863) — a factory because
+    /// `AnyElement` is not `Clone`; the host renders its own icon
+    /// element (e.g. `herdr_ui::icons::svg_icon`) tinted to the row's
+    /// text role.
+    pub icon: Option<IconFactory>,
 }
 
 impl MenuItem {
@@ -481,7 +489,15 @@ impl MenuItem {
             disabled: false,
             selected: false,
             on_click: None,
+            icon: None,
         }
+    }
+
+    /// Leading icon element — rendered before the label with the
+    /// upstream `gap-2` row rhythm.
+    pub fn icon(mut self, f: impl Fn() -> AnyElement + Send + Sync + 'static) -> Self {
+        self.icon = Some(Arc::new(f));
+        self
     }
 
     pub fn destructive(mut self, d: bool) -> Self {
@@ -522,6 +538,10 @@ impl MenuItem {
             .text_size(px(13.0))
             .text_color(fg)
             .cursor_pointer()
+            .gap(px(8.0))
+            .when_some(self.icon.as_ref().map(|f| f()), |el, icon| {
+                el.child(icon)
+            })
             .child(self.label.clone())
             .when(self.disabled, |el| el.opacity(0.5))
             .when(!self.disabled, |el| {
