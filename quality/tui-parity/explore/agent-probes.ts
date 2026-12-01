@@ -164,8 +164,15 @@ async function main() {
     /* -- P10: agent state legible beyond colour --------------------- */
     // The server reports states; the question is whether the client
     // surfaces them as text/labels a user can read, not just hue.
+    // Status legibility includes glyph indicators (the TUI marks agent
+    // state with ●/○ shapes, not words) — a non-colour channel either
+    // way, but recorded separately so word-vs-glyph stays honest.
     const statusWords = /working|blocked|idle|done|waiting|ready|unknown/i;
-    const textWithStatus = samples.filter((s) => statusWords.test(s.text));
+    const statusGlyphs = /[●○◐◑⬤◉]/;
+    const textWithStatus = samples.filter(
+      (s) => statusWords.test(s.text) || statusGlyphs.test(s.text),
+    );
+    const textWithStatusWord = samples.filter((s) => statusWords.test(s.text));
     const agentLabelsInText = fixtureAgents.filter((a) =>
       samples.some((s) => s.text.includes(a.label.split("-")[0] ?? a.label)),
     );
@@ -173,7 +180,7 @@ async function main() {
       probe: "P10",
       area: "エージェント管理",
       side,
-      seen: `serverStates=${JSON.stringify([...allStates])} clientAgentRows=${clientSawAgents} statusWordInText=${textWithStatus.length}/${samples.length} agentLabelsVisible=${agentLabelsInText.length}/${fixtureAgents.length}`,
+      seen: `serverStates=${JSON.stringify([...allStates])} clientAgentRows=${clientSawAgents} statusSignalInText=${textWithStatus.length}/${samples.length} statusWordInText=${textWithStatusWord.length}/${samples.length} agentLabelsVisible=${agentLabelsInText.length}/${fixtureAgents.length}`,
       detail: {
         fixtureAgents,
         clientAgentSamples: clientAgentRows.filter((r) => r !== null).slice(0, 4),
@@ -189,7 +196,7 @@ async function main() {
       s.server.some((a) => /block|wait|question|prompt/i.test(a.state)),
     );
     const blockedTextHits = blockedSamples.filter((s) =>
-      /block|waiting|needs|input|❯|\?/i.test(s.text),
+      /block|waiting|needs|input|attention|❯|\?|[●○◐◑⬤◉]/i.test(s.text),
     );
     push({
       probe: "P11",
