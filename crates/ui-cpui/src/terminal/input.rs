@@ -15,7 +15,7 @@
 //!   bypassed keys stay correct.
 
 use cpui::{Input, Key, KeyCode, Shortcut};
-use terminal_surface::KeyInput;
+use terminal_surface::{KeyInput, PointerInput, WheelInput};
 
 /// DOM `event.code` for a named editing key — the `code_for_key` port.
 fn code_for_named(key: Key) -> Option<&'static str> {
@@ -152,6 +152,73 @@ pub fn key_inputs(input: &Input) -> Vec<KeyInput> {
 /// channel only ever carries insertable text.
 pub fn committed_text(input: &Input) -> &str {
     &input.text
+}
+
+// ---- pointer / wheel -------------------------------------------------
+//
+// cpui's `Input` is a per-frame aggregate, not an event stream: only
+// the *primary* button has down/release edges (`pressed`, `released`,
+// `down`), the secondary button only a press edge (`secondary`), and
+// there is no middle button at all. `feed_pointer` on `TerminalSurface`
+// sequences these into `pointer_*`/`wheel` calls; the gaps are:
+//
+// - middle-button presses are dropped entirely;
+// - secondary-button *release* is undetectable (`released` is primary
+//   only), so right-button gestures cannot end cleanly;
+// - drag moves report button 0 whenever the primary is held — a
+//   secondary-button drag is indistinguishable from a hover;
+// - `ctrl`/`alt` are not exposed on `Input`; only `shift` and
+//   `command` (Cmd on macOS, Ctrl elsewhere) exist. `command` maps to
+//   `ctrl_key` only where it *is* Control (non-macOS); on macOS it has
+//   no `PointerInput` slot (the DOM `metaKey` has none either).
+
+/// `command` → `ctrl_key`: true only where cpui's `command` means
+/// Control (Windows/Linux); on macOS it is Command and has no slot.
+fn command_is_ctrl() -> bool {
+    !cfg!(target_os = "macos")
+}
+
+/// Position + button + modifiers → [`PointerInput`]. `button` uses the
+/// DOM numbering (0 left, 2 right, -1 none/hover).
+pub fn pointer_input(
+    button: i64,
+    x: f64,
+    y: f64,
+    shift: bool,
+    command: bool,
+    at: f64,
+) -> PointerInput {
+    PointerInput {
+        button,
+        shift_key: shift,
+        ctrl_key: command_is_ctrl() && command,
+        alt_key: false,
+        client_x: x,
+        client_y: y,
+        at,
+    }
+}
+
+/// Scroll delta → [`WheelInput`]. cpui reports wheel deltas in logical
+/// pixels, positive down/right — the same sign convention as DOM
+/// `deltaY`/`deltaX`, so values pass through unconverted.
+pub fn wheel_input(
+    delta_x: f64,
+    delta_y: f64,
+    shift: bool,
+    command: bool,
+    x: f64,
+    y: f64,
+) -> WheelInput {
+    WheelInput {
+        delta_x,
+        delta_y,
+        shift_key: shift,
+        ctrl_key: command_is_ctrl() && command,
+        alt_key: false,
+        client_x: x,
+        client_y: y,
+    }
 }
 
 #[cfg(test)]
