@@ -453,6 +453,20 @@ function states(ws: string[]): StateDef[] {
       steps: [{ act: "contextmenu.close" }, { observe: "state.context_menu_open" }],
     },
     {
+      // Paired with the Electron leg's workspace-menu → Rename… shot.
+      name: "rename-dialog",
+      file: "30-rename-dialog",
+      steps: [
+        { act: "dialog.rename", params: { id: a } },
+        { observe: "state.dialog_open" },
+      ],
+    },
+    {
+      name: "rename-closed",
+      file: "31-rename-closed",
+      steps: [{ act: "dialog.close" }, { observe: "state.dialog_open" }],
+    },
+    {
       name: "right-panel-plugins",
       file: "22-right-panel-plugins",
       steps: [

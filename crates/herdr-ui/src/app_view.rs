@@ -1619,6 +1619,9 @@ impl AppView {
             ),
             "state.connected" => serde_json::json!(model.connected),
             "state.context_menu_open" => serde_json::json!(self.context_menu.is_some()),
+            "state.dialog_open" => serde_json::json!(
+                self.dialog.as_ref().map(|d| d.kind_id())
+            ),
             "state.panel_open" => serde_json::json!(self
                 .right_panel_scope()
                 .map(|s| self.right_panel.state(&s).is_open)
@@ -1820,6 +1823,34 @@ impl AppView {
             "contextmenu.close" => {
                 self.close_context_menu(window, cx);
                 Ok(serde_json::json!({ "menu": false }))
+            }
+            // Capture/test hook (#809): open the workspace rename
+            // dialog without driving the context menu — resolves the
+            // row exactly like `contextmenu.open kind=workspace`.
+            "dialog.rename" => {
+                let id = param_str("id").ok_or("missing params.id")?;
+                for group in &self.model.sidebar {
+                    for row in &group.workspaces {
+                        if row.workspace_id == id {
+                            let machine = row.machine.clone();
+                            let label = row.title.clone();
+                            self.open_rename(
+                                RenameKind::Workspace,
+                                id.to_string(),
+                                label,
+                                machine,
+                                window,
+                                cx,
+                            );
+                            return Ok(serde_json::json!({ "dialog": "rename" }));
+                        }
+                    }
+                }
+                return Err(format!("unknown workspace {id}"));
+            }
+            "dialog.close" => {
+                self.cancel_dialog(window, cx);
+                Ok(serde_json::json!({ "dialog": false }))
             }
             // Docked right panel (#806 store): `panel.open {surface}`
             // maps the surface vocabulary onto `DockedSurface` and

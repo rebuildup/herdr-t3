@@ -421,6 +421,31 @@ async function main() {
     await key("Escape", "Escape", 27);
     await sleep(400);
 
+    // Rename-dialog pair for GPUI 30-rename-dialog: workspace row
+    // context menu → "Rename…" opens the shared RenameDialog.
+    await contextMenuRow("ui-a");
+    await sleep(600);
+    await assertDom(`document.querySelectorAll('[role="menu"]').length > 0`, "workspace context menu open (rename)");
+    const renameClicked = await evaluate(`(() => {
+      const el = [...document.querySelectorAll('[role="menuitem"]')]
+        .find((e) => e.textContent.includes('Rename'));
+      if (!el) return false;
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    if (renameClicked !== true) throw new Error("Rename menu item not found");
+    await assertDom(
+      `document.querySelector('[data-slot="dialog-popup"]') !== null`,
+      "rename dialog open",
+    );
+    await shot("30-rename-dialog");
+    await key("Escape", "Escape", 27);
+    await waitFor(
+      `document.querySelector('[data-slot="dialog-popup"]') === null`,
+      "rename dialog closed",
+      15_000,
+    );
+
     // Split the focused pane, zoom, and unzoom via the "Pane actions"
     // dropdown (the topbar's dedicated icon buttons were folded into the
     // menu in #113). Assert against /api/session so a missed click cannot
