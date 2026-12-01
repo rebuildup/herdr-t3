@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "2ccb06e",
+  "git_sha": "b6d7097",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -67,7 +67,7 @@
   "observed": {
     "text": "Default notice\nNeutral information for the user.\nInfo\nSomething useful happened.\nSuccess\nThe operation completed.\nWarning\nReview before continuing.\nError\nThe operation failed.\nRetry",
     "text_chars": 181,
-    "node_count": 27,
+    "node_count": 28,
     "nodes": [
       {
         "role": "div",
@@ -76,7 +76,7 @@
           "x": 24,
           "y": 24,
           "w": 1392,
-          "h": 274
+          "h": 404
         }
       },
       {
@@ -85,7 +85,17 @@
         "bounds": {
           "x": 24,
           "y": 24,
-          "w": 46,
+          "w": 235.828125,
+          "h": 68
+        }
+      },
+      {
+        "role": "div",
+        "label": "Default noticeNeutral information for the user.",
+        "bounds": {
+          "x": 39,
+          "y": 37,
+          "w": 205.828125,
           "h": 42
         }
       },
@@ -95,38 +105,28 @@
         "bounds": {
           "x": 39,
           "y": 37,
-          "w": 16,
-          "h": 16
-        }
-      },
-      {
-        "role": "div",
-        "label": "Default noticeNeutral information for the user.",
-        "bounds": {
-          "x": 39,
-          "y": 37,
-          "w": 16,
-          "h": 16
+          "w": 205.828125,
+          "h": 42
         }
       },
       {
         "role": "div",
         "label": "Default notice",
         "bounds": {
-          "x": -13.5625,
-          "y": 25,
-          "w": 47.765625,
-          "h": 40
+          "x": 39,
+          "y": 37,
+          "w": 205.828125,
+          "h": 20
         }
       },
       {
         "role": "div",
         "label": "Neutral information for the user.",
         "bounds": {
-          "x": 34.203125,
-          "y": 5,
-          "w": 73.359375,
-          "h": 80
+          "x": 39,
+          "y": 59,
+          "w": 205.828125,
+          "h": 20
         }
       },
       {
@@ -134,8 +134,18 @@
         "label": "InfoSomething useful happened.",
         "bounds": {
           "x": 24,
-          "y": 82,
-          "w": 46,
+          "y": 108,
+          "w": 215.0625,
+          "h": 68
+        }
+      },
+      {
+        "role": "div",
+        "label": "InfoSomething useful happened.",
+        "bounds": {
+          "x": 39,
+          "y": 121,
+          "w": 185.0625,
           "h": 42
         }
       },
@@ -144,28 +154,18 @@
         "label": "InfoSomething useful happened.",
         "bounds": {
           "x": 39,
-          "y": 95,
-          "w": 16,
-          "h": 16
-        }
-      },
-      {
-        "role": "div",
-        "label": "InfoSomething useful happened.",
-        "bounds": {
-          "x": 39,
-          "y": 95,
-          "w": 16,
-          "h": 16
+          "y": 121,
+          "w": 185.0625,
+          "h": 42
         }
       },
       {
         "role": "div",
         "label": "Info",
         "bounds": {
-          "x": -0.34375,
-          "y": 93,
-          "w": 25.171875,
+          "x": 39,
+          "y": 121,
+          "w": 185.0625,
           "h": 20
         }
       },
@@ -173,10 +173,10 @@
         "role": "div",
         "label": "Something useful happened.",
         "bounds": {
-          "x": 24.828125,
-          "y": 73,
-          "w": 69.515625,
-          "h": 60
+          "x": 39,
+          "y": 143,
+          "w": 185.0625,
+          "h": 20
         }
       },
       {
@@ -184,8 +184,18 @@
         "label": "SuccessThe operation completed.",
         "bounds": {
           "x": 24,
-          "y": 140,
-          "w": 46,
+          "y": 192,
+          "w": 196.34375,
+          "h": 68
+        }
+      },
+      {
+        "role": "div",
+        "label": "SuccessThe operation completed.",
+        "bounds": {
+          "x": 39,
+          "y": 205,
+          "w": 166.34375,
           "h": 42
         }
       },
@@ -194,28 +204,18 @@
         "label": "SuccessThe operation completed.",
         "bounds": {
           "x": 39,
-          "y": 153,
-          "w": 16,
-          "h": 16
-        }
-      },
-      {
-        "role": "div",
-        "label": "SuccessThe operation completed.",
-        "bounds": {
-          "x": 39,
-          "y": 153,
-          "w": 16,
-          "h": 16
+          "y": 205,
+          "w": 166.34375,
+          "h": 42
         }
       },
       {
         "role": "div",
         "label": "Success",
         "bounds": {
-          "x": -17,
-          "y": 151,
-          "w": 55.40625,
+          "x": 39,
+          "y": 205,
+          "w": 166.34375,
           "h": 20
         }
       },
@@ -223,10 +223,10 @@
         "role": "div",
         "label": "The operation completed.",
         "bounds": {
-          "x": 38.40625,
-          "y": 131,
-          "w": 72.609375,
-          "h": 60
+          "x": 39,
+          "y": 227,
+          "w": 166.34375,
+          "h": 20
         }
       },
       {
@@ -234,8 +234,18 @@
         "label": "WarningReview before continuing.",
         "bounds": {
           "x": 24,
-          "y": 198,
-          "w": 46,
+          "y": 276,
+          "w": 197.03125,
+          "h": 68
+        }
+      },
+      {
+        "role": "div",
+        "label": "WarningReview before continuing.",
+        "bounds": {
+          "x": 39,
+          "y": 289,
+          "w": 167.03125,
           "h": 42
         }
       },
@@ -244,28 +254,18 @@
         "label": "WarningReview before continuing.",
         "bounds": {
           "x": 39,
-          "y": 211,
-          "w": 16,
-          "h": 16
-        }
-      },
-      {
-        "role": "div",
-        "label": "WarningReview before continuing.",
-        "bounds": {
-          "x": 39,
-          "y": 211,
-          "w": 16,
-          "h": 16
+          "y": 289,
+          "w": 167.03125,
+          "h": 42
         }
       },
       {
         "role": "div",
         "label": "Warning",
         "bounds": {
-          "x": -16.234375,
-          "y": 209,
-          "w": 54.65625,
+          "x": 39,
+          "y": 289,
+          "w": 167.03125,
           "h": 20
         }
       },
@@ -273,10 +273,10 @@
         "role": "div",
         "label": "Review before continuing.",
         "bounds": {
-          "x": 38.421875,
-          "y": 189,
-          "w": 71.8125,
-          "h": 60
+          "x": 39,
+          "y": 311,
+          "w": 167.03125,
+          "h": 20
         }
       },
       {
@@ -284,38 +284,38 @@
         "label": "ErrorThe operation failed.Retry",
         "bounds": {
           "x": 24,
-          "y": 256,
-          "w": 46,
+          "y": 360,
+          "w": 205.3125,
+          "h": 68
+        }
+      },
+      {
+        "role": "div",
+        "label": "ErrorThe operation failed.Retry",
+        "bounds": {
+          "x": 39,
+          "y": 373,
+          "w": 175.3125,
           "h": 42
         }
       },
       {
         "role": "div",
-        "label": "ErrorThe operation failed.Retry",
+        "label": "ErrorThe operation failed.",
         "bounds": {
           "x": 39,
-          "y": 269,
-          "w": 16,
-          "h": 16
-        }
-      },
-      {
-        "role": "div",
-        "label": "ErrorThe operation failed.Retry",
-        "bounds": {
-          "x": 39,
-          "y": 269,
-          "w": 16,
-          "h": 16
+          "y": 373,
+          "w": 133.03125,
+          "h": 42
         }
       },
       {
         "role": "div",
         "label": "Error",
         "bounds": {
-          "x": -17.28125,
-          "y": 267,
-          "w": 32.796875,
+          "x": 39,
+          "y": 373,
+          "w": 133.03125,
           "h": 20
         }
       },
@@ -323,18 +323,28 @@
         "role": "div",
         "label": "The operation failed.",
         "bounds": {
-          "x": 15.515625,
-          "y": 247,
-          "w": 61.5,
-          "h": 60
+          "x": 39,
+          "y": 395,
+          "w": 133.03125,
+          "h": 20
         }
       },
       {
         "role": "div",
         "label": "Retry",
         "bounds": {
-          "x": 77.015625,
-          "y": 267,
+          "x": 180.03125,
+          "y": 384,
+          "w": 34.28125,
+          "h": 20
+        }
+      },
+      {
+        "role": "div",
+        "label": "Retry",
+        "bounds": {
+          "x": 180.03125,
+          "y": 384,
           "w": 34.28125,
           "h": 20
         }
@@ -373,6 +383,11 @@
     "icon": 0,
     "svg": 0,
     "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.009666666661699613,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "ui.alert__variants__dark.png"

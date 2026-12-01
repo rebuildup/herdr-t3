@@ -259,9 +259,20 @@ fn run_case(
     let mut ctx = Context::new(theme_obj);
     let mut off = Offscreen::new(vp.width, vp.height, vp.scale).expect("offscreen");
 
-    let frame_t0 = std::time::Instant::now();
-    ctx.frame(&mut off, &mut app);
-    let frame_ms = frame_t0.elapsed().as_secs_f64() * 1000.0;
+    // Perf axis (issue #936): steady-state frame cost. Two warmup frames
+    // absorb first-paint/shader costs, then the median of 7 timed
+    // ctx.frame calls.
+    for _ in 0..2 {
+        ctx.frame(&mut off, &mut app);
+    }
+    let mut frame_times: Vec<f64> = Vec::with_capacity(7);
+    for _ in 0..7 {
+        let frame_t0 = std::time::Instant::now();
+        ctx.frame(&mut off, &mut app);
+        frame_times.push(frame_t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    frame_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let frame_ms = frame_times[3];
     let nodes: Vec<(cpui::accesskit::NodeId, AccessNode)> = ctx.accessibility().nodes.clone();
     let obs = observe::observe(&nodes);
     if std::env::var("DEBUG_NODES").is_ok() {
@@ -355,7 +366,7 @@ fn run_case(
             "svg": 0,
             "img": 0,
         },
-        "perf": { "frame_ms": frame_ms },
+        "perf": { "frame_ms": frame_ms, "method": "ctx.frame-median-of-7" },
         "captures": { "initial": format!("{tag}.png") },
     });
     std::fs::write(

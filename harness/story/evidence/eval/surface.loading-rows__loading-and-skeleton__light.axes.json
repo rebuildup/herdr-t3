@@ -18,8 +18,8 @@
         },
         "cpui": {
           "icon": 0,
-          "img": 0,
-          "svg": 0
+          "svg": 0,
+          "img": 0
         },
         "diffs": {}
       }
@@ -40,33 +40,6 @@
         "violations": [
           {
             "role": "status",
-            "label": "Loading git status",
-            "field": "w",
-            "web": 60,
-            "cpui": 1392.0,
-            "delta": 1332.0,
-            "tol": 3.0
-          },
-          {
-            "role": "status",
-            "label": "Loading pull requests",
-            "field": "w",
-            "web": 60,
-            "cpui": 1392.0,
-            "delta": 1332.0,
-            "tol": 3.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 52,
-            "cpui": 1392.0,
-            "delta": 1340.0,
-            "tol": 2.6
-          },
-          {
-            "role": "status",
             "label": "Loading",
             "field": "h",
             "web": 94,
@@ -75,7 +48,7 @@
             "tol": 4.7
           }
         ],
-        "violation_count": 4
+        "violation_count": 1
       }
     },
     "structure": {
@@ -92,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.712,
-        "changed_fraction": 0.0007,
+        "mean_abs_diff": 0.066,
+        "changed_fraction": 0.0,
         "size": "2880x1800",
         "heatmap": "surface.loading-rows__loading-and-skeleton__light.diff.png",
         "thresholds": {
@@ -117,13 +90,22 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "detail": {
-        "web": {},
-        "cpui": {
-          "frame_ms": 4.958541
+        "web": {
+          "frame_ms": 0.010333333338300388,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
         },
-        "reason": "frame_ms not emitted by both legs"
+        "cpui": {
+          "frame_ms": 1.240875,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 120.085,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
       }
     }
   },

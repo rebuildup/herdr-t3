@@ -1,120 +1,121 @@
 {
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "ui.button",
+  "level": "primitive",
+  "case": "disabled",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "b6d7097",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Disabled",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Disabled",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
   "actions": [
     {
       "action": "click",
-      "capture": null,
+      "target": {
+        "role": "button",
+        "label": "Disabled",
+        "text": null,
+        "count": null
+      },
       "delivered": true,
       "matched": 1,
-      "target": {
-        "count": null,
-        "label": "Disabled",
-        "role": "button",
-        "text": null
-      },
       "then": null,
-      "then_ok": null
+      "then_ok": null,
+      "capture": null
     }
   ],
-  "adapter": "cpui",
-  "assets": {
-    "icon": 0,
-    "img": 0,
-    "svg": 0
-  },
-  "captures": {
-    "initial": "ui.button__disabled__light.png"
-  },
-  "case": "disabled",
-  "cpui_version": "0.0.0",
-  "expect": {
-    "role": [
-      {
-        "count": null,
-        "label": "Disabled",
-        "matched": 1,
-        "ok": true,
-        "role": "button",
-        "text": null
-      }
-    ],
-    "role_ok": true,
-    "text": [
-      {
-        "ok": true,
-        "want": "Disabled"
-      }
-    ],
-    "text_ok": true
-  },
-  "format": "herdr-t3/story-evidence",
-  "git_sha": "2ccb06e",
-  "inject_fault": null,
-  "level": "primitive",
   "observed": {
+    "text": "Disabled\nDisabled",
+    "text_chars": 17,
     "node_count": 2,
     "nodes": [
       {
-        "bounds": {
-          "h": 17.0,
-          "w": 53.0,
-          "x": 35.0,
-          "y": 31.5
-        },
+        "role": "label",
         "label": "Disabled",
-        "role": "label"
+        "bounds": {
+          "x": 35.0,
+          "y": 31.5,
+          "w": 53.0,
+          "h": 17.0
+        }
       },
       {
-        "bounds": {
-          "h": 32.0,
-          "w": 75.0,
-          "x": 24.0,
-          "y": 24.0
-        },
+        "role": "button",
         "label": "Disabled",
-        "role": "button"
+        "bounds": {
+          "x": 24.0,
+          "y": 24.0,
+          "w": 75.0,
+          "h": 32.0
+        }
       }
-    ],
-    "text": "Disabled\nDisabled",
-    "text_chars": 17
+    ]
   },
-  "perf": {
-    "frame_ms": 1.784459
-  },
-  "story": "ui.button",
-  "theme": "light",
   "tokens": {
-    "accent": "#f4f4f5",
-    "accent_foreground": "#18181b",
     "background": "#fcfcfc",
-    "border": "#e4e4e7",
-    "card": "#ffffff",
-    "destructive": "#fb2c36",
-    "destructive_foreground": "#c10007",
-    "destructive_surface": "rgba(251, 44, 54, 0.080)",
     "foreground": "#18181b",
-    "info": "#2b7fff",
-    "info_foreground": "#1447e6",
-    "input": "#d4d4d8",
-    "muted": "#fafafb",
-    "muted_foreground": "#27272a",
+    "card": "#ffffff",
     "popover": "#ffffff",
     "primary": "#1b4ed8",
     "primary_foreground": "#ffffff",
-    "radius": "8px",
     "secondary": "#fafafb",
     "secondary_foreground": "#27272a",
-    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
     "success": "#00bc7d",
     "success_foreground": "#007a55",
     "warning": "#fe9a00",
     "warning_foreground": "#bb4d00",
-    "warning_surface": "rgba(254, 154, 0, 0.080)"
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
   },
-  "verdict": "PASS",
-  "version": 1,
-  "viewport": {
-    "height": 900.0,
-    "scale": 2.0,
-    "width": 1440.0
+  "assets": {
+    "icon": 0,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.016625,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "ui.button__disabled__light.png"
   }
 }

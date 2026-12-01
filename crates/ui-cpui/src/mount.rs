@@ -83,13 +83,14 @@ pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: b
                 ui.column()
             };
             let container = container.gap(gap_px(gap.as_deref()));
+            // The Web runner applies `ALIGN[node.align ?? "start"]` —
+            // an omitted align means items-start, not the CSS
+            // align-items default (stretch). Keep the legs identical.
             let container = match align.as_deref() {
-                Some("start") => container.items_start(),
                 Some("center") => container.items_center(),
                 Some("end") => container.items_end(),
                 Some("baseline") => container.items_baseline(),
-                // Web flex default is `align-items: stretch`.
-                _ => container.items_stretch(),
+                _ => container.items_start(),
             };
             let container = if fill_width {
                 container.w_fill()

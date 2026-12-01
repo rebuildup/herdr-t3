@@ -7,7 +7,7 @@
  * text + semantic nodes + bounds; act() delivers semantic actions.
  * This file is harness plumbing only — it never re-implements product UI.
  */
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, createElement, useEffect, useState } from "react";
 import type * as React from "react";
 import { createRoot } from "react-dom/client";
 
@@ -49,21 +49,32 @@ const ALIGN: Record<string, string> = {
   baseline: "items-baseline",
 };
 
-function moduleKey(ref: string): string {
-  const [path] = ref.split("#");
-  return `/${path}`;
+const resolvedModules = new Map<string, Record<string, unknown>>();
+
+async function preloadModule(path: string): Promise<void> {
+  if (resolvedModules.has(path)) return;
+  const loader = componentModules[`/${path}`];
+  if (!loader) throw new Error(`no module for ${path}`);
+  resolvedModules.set(path, (await loader()) as Record<string, unknown>);
 }
 
-async function resolveComponent(ref: string): Promise<React.ComponentType<Record<string, unknown>>> {
+function collectRefs(node: ManifestNode | undefined, out: Set<string>): void {
+  if (!node) return;
+  if (node.component) out.add(node.component);
+  for (const c of node.children ?? []) collectRefs(c, out);
+}
+
+async function preloadComponents(root: ManifestNode | undefined): Promise<void> {
+  const refs = new Set<string>();
+  collectRefs(root, refs);
+  const paths = new Set([...refs].map((r) => r.split("#")[0]!));
+  await Promise.all([...paths].map(preloadModule));
+}
+
+function resolveSync(ref: string): React.ComponentType<Record<string, unknown>> | null {
   const [path, name] = ref.split("#");
-  if (!path || !name) throw new Error(`bad component ref ${ref}`);
-  const loader = componentModules[moduleKey(ref)];
-  if (!loader) throw new Error(`no module for ${path}`);
-  const mod = (await loader()) as Record<string, unknown>;
-  const comp = mod[name];
-  if (typeof comp !== "function" && typeof comp !== "object") {
-    throw new Error(`${path} has no export ${name}`);
-  }
+  const comp = resolvedModules.get(path ?? "")?.[name ?? ""];
+  if (typeof comp !== "function" && typeof comp !== "object") return null;
   return comp as React.ComponentType<Record<string, unknown>>;
 }
 
@@ -80,32 +91,12 @@ function renderNode(node: ManifestNode, key: number): React.ReactNode {
       </div>
     );
   }
-  return <ComponentNode key={key} node={node} kids={kids} />;
-}
-
-function ComponentNode({
-  node,
-  kids,
-}: {
-  node: ManifestNode;
-  kids: React.ReactNode[];
-}) {
-  const [Comp, setComp] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    resolveComponent(node.component!).then(
-      (c) => live && setComp(() => c),
-      (e) => live && setErr(String(e)),
-    );
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- node.component is the only real dep
-  }, [node.component]);
-  if (err) return <div data-story-error={err} />;
-  if (!Comp) return null;
-  return <Comp {...(node.props ?? {})}>{kids}</Comp>;
+  // Render the real component element — NOT a wrapper — so compound
+  // components (Alert's data-slot child classification, Dialog
+  // composition, ...) see true child types exactly like app code.
+  const Comp = resolveSync(node.component!);
+  if (!Comp) return <div key={key} data-story-error={`unresolved ${node.component}`} />;
+  return createElement(Comp, { key, ...(node.props ?? {}) }, ...kids);
 }
 
 function params(): { story: string | undefined; kase: string | undefined; theme: string | undefined } {
@@ -381,6 +372,59 @@ function collectAssets(): { icon: number; svg: number; img: number } {
   };
 }
 
+/**
+ * Frame-cost probe for the #914 performance axis (issue #936). Headless
+ * Chrome paces BeginFrames at the display interval and Chrome ≥132 removed
+ * HeadlessExperimental.beginFrame, so no unthrottled full-frame metric
+ * exists. The deterministic metric is forced style+layout recalc: K
+ * layout-invalidating mutations each followed by a geometry read, timed
+ * as one block and divided by K (a single recalc is far below the
+ * timer's resolution, so K=300 keeps per-iteration granularity ~µs).
+ * The rAF interval is recorded as a diagnostic — it stays ~16.6ms
+ * vsync-locked. CPUI's frame_ms covers the full CPU frame pipeline, so
+ * the evaluator gates each leg on its own measured-baseline budget
+ * rather than a cross-leg ratio.
+ */
+async function measureFrameMs(): Promise<{
+  frame_ms: number;
+  method: string;
+  raf_median_ms: number;
+}> {
+  const root = document.getElementById("story-root");
+  const invalidate = () => {
+    if (!root) return;
+    root.style.paddingRight = root.style.paddingRight ? "" : "1px";
+    void root.offsetWidth;
+    void getComputedStyle(root).color;
+  };
+  for (let i = 0; i < 5; i++) invalidate(); // warmup
+  const K = 300;
+  const t0 = performance.now();
+  for (let i = 0; i < K; i++) invalidate();
+  const reflowMean = (performance.now() - t0) / K;
+
+  const deltas: number[] = [];
+  const r0 = performance.now();
+  await new Promise<void>((resolve) => {
+    let last = 0;
+    const tick = (t: number) => {
+      if (last !== 0) deltas.push(t - last);
+      last = t;
+      if (t - r0 < 200) requestAnimationFrame(tick);
+      else resolve();
+    };
+    requestAnimationFrame(tick);
+  });
+  deltas.sort((a, b) => a - b);
+  const rafMedian = deltas[Math.floor(deltas.length / 2)] ?? 0;
+
+  return {
+    frame_ms: reflowMean,
+    method: "forced-reflow-mean-of-300",
+    raf_median_ms: rafMedian,
+  };
+}
+
 function inflateFirst(match: { role?: string; label?: string; text?: string }): boolean {
   const el = findMatches(match)[0] as HTMLElement | undefined;
   if (!el) return false;
@@ -400,6 +444,11 @@ declare global {
       inflate: (match: { role?: string; label?: string; text?: string }) => boolean;
       tokens: () => Record<string, string>;
       assets: () => { icon: number; svg: number; img: number };
+      perf: () => Promise<{
+        frame_ms: number;
+        method: string;
+        raf_median_ms: number;
+      }>;
     };
   }
 }
@@ -423,7 +472,13 @@ function Runner() {
       setState("error");
       return;
     }
-    setState("ready");
+    preloadComponents(c.root).then(
+      () => setState("ready"),
+      (e) => {
+        setErr(String(e));
+        setState("error");
+      },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- story/kase select the manifest entry once
   }, [story, kase]);
 
@@ -465,6 +520,7 @@ function Runner() {
       inflate: inflateFirst,
       tokens: collectTokens,
       assets: collectAssets,
+      perf: measureFrameMs,
     };
     return () => {
       delete window.__storyRunner;

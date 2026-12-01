@@ -16,7 +16,7 @@ Axes (docs/migration/story-evaluation.md):
   pixel        PNG diff vs the #802 recorded thresholds
   semantic     manifest expect/then *_ok outcomes agreement
   interaction  scripted action result sequences agreement
-  performance  frame-cost comparison (UNVERIFIED until both legs emit)
+  performance  per-leg frame-cost budgets (UNVERIFIED until both legs emit)
 
 Usage:
   python3 scripts/evaluate-story-axes.py --web DIR --cpui DIR [--out DIR]
@@ -44,7 +44,19 @@ GEOM_POS_TOL = 4.0    # px, absolute
 GEOM_POS_FRAC = 0.05  # or 5% of the Web measurement
 GEOM_SIZE_TOL = 2.0
 GEOM_SIZE_FRAC = 0.05
-PERF_RATIO_OK = 2.0   # frame_ms ratio bound once both legs emit it
+# Perf budgets (issue #936): the two legs cannot emit the same metric.
+# Headless Chrome paces BeginFrames at the display interval and Chrome
+# >=132 removed HeadlessExperimental.beginFrame, so the Web leg reports
+# forced style+layout recalc cost (deterministic, DOM-only). The CPUI
+# leg reports full ctx.frame wall time (layout+paint+raster+accessibility).
+# A cross-leg ratio would compare different pipeline stages, so the axis
+# gates each leg against its own budget instead. Budgets are derived
+# from the measured baseline distribution of the 14 seed story runs
+# (2026-12, macOS arm64, debug build): web max 0.010ms -> 0.1ms,
+# cpui max 1.24ms -> 3ms. Widening requires a diff entry in
+# docs/migration/cpui-components.md.
+WEB_PERF_BUDGET_MS = 0.1
+CPUI_PERF_BUDGET_MS = 3.0
 
 # Roles that carry semantic weight. Layout/text primitives (div, span,
 # p, ...) are excluded on both legs so Structure compares meaning, not
@@ -365,12 +377,22 @@ def eval_performance(w, c):
     if wf is None or cf is None:
         return axis("UNVERIFIED",
                     {**detail, "reason": "frame_ms not emitted by both legs"})
+    # Different pipeline stages per leg (see budget comment above): gate
+    # each on its own measured-baseline budget, record the ratio for
+    # information only.
     ratio = max(wf, cf) / max(min(wf, cf), 1e-6)
     detail["ratio"] = round(ratio, 3)
-    detail["bound"] = PERF_RATIO_OK
-    if ratio <= PERF_RATIO_OK:
-        return axis("PASS", detail)
-    return axis("FAIL", detail)
+    detail["budgets"] = {"web_ms": WEB_PERF_BUDGET_MS,
+                        "cpui_ms": CPUI_PERF_BUDGET_MS}
+    over = []
+    if wf > WEB_PERF_BUDGET_MS:
+        over.append(f"web {wf:.3f}ms > {WEB_PERF_BUDGET_MS}ms")
+    if cf > CPUI_PERF_BUDGET_MS:
+        over.append(f"cpui {cf:.3f}ms > {CPUI_PERF_BUDGET_MS}ms")
+    if over:
+        detail["reason"] = "; ".join(over)
+        return axis("FAIL", detail)
+    return axis("PASS", detail)
 
 
 AXES = {
