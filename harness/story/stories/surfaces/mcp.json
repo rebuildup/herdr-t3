@@ -1,0 +1,171 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "surfaces.mcp",
+  "title": "Surfaces/McpSurface",
+  "level": "surface",
+  "component": "src/components/McpSurface.tsx#McpSurfaceFixture",
+  "theme": ["dark", "light"],
+  "cases": [
+    {
+      "id": "ready",
+      "root": {
+        "component": "src/components/McpSurface.tsx#McpSurfaceFixture",
+        "props": {
+          "machine": "local",
+          "status": "ready",
+          "capability": {
+            "contract": "herdr-plugins.mcp/v1",
+            "contractStatus": "stable",
+            "version": "0.9.0",
+            "plugin": "rebuildup.mcp",
+            "socket": "~/.config/herdr/herdr.sock",
+            "sessionResolution": {
+              "resolvedVia": "--session flag",
+              "sessionName": "main",
+              "rule": "explicit flag > HERDR_SESSION > default session"
+            },
+            "session": {
+              "reachable": true,
+              "sessionName": "main",
+              "error": null
+            },
+            "accessLevels": {
+              "levels": ["read-only", "supervised", "full"],
+              "defaultLevel": "read-only",
+              "semantics": "read-only answers queries; supervised adds confirmed mutations; full allows everything the client asks",
+              "t3Mapping": {
+                "read-only": "plan",
+                "supervised": "default",
+                "full": "yolo"
+              }
+            },
+            "negotiatedAccessLevel": "read-only",
+            "tools": [
+              {
+                "name": "herdr_sessions_list",
+                "access": "read-only",
+                "readOnly": true,
+                "status": "implemented",
+                "backsOnto": "api.snapshot"
+              },
+              {
+                "name": "herdr_pane_read",
+                "access": "read-only",
+                "readOnly": true,
+                "status": "implemented",
+                "backsOnto": "pane.read"
+              },
+              {
+                "name": "herdr_agent_prompt",
+                "access": "supervised",
+                "readOnly": false,
+                "status": "not_implemented",
+                "backsOnto": null
+              }
+            ],
+            "plugins": [
+              {
+                "plugin": "rebuildup.machines",
+                "contract": "herdr-plugins.machines/v1",
+                "available": true,
+                "resolvedVia": "plugin_list",
+                "error": null
+              },
+              {
+                "plugin": "rebuildup.usage",
+                "contract": null,
+                "available": false,
+                "resolvedVia": null,
+                "error": "plugin disabled on this host"
+              }
+            ],
+            "errorCodes": ["usage", "machine_not_found", "session_unreachable"],
+            "upstreamGaps": [
+              "herdrdev/herdr#6199 — remote session targeting excluded in v1"
+            ],
+            "remote": {
+              "status": "excluded",
+              "tracking": "herdrdev/herdr#6199",
+              "note": "remote MCP serving lands with the remote attach slice"
+            },
+            "surfaces": {
+              "read": "stable",
+              "mutation": "not_implemented",
+              "events": "stable"
+            },
+            "stateNote": "state file is written only by `mcp serve` clients"
+          }
+        }
+      },
+      "expect": {
+        "text": [
+          "MCP diagnostics from the rebuildup.mcp plugin",
+          "Refresh",
+          "SESSION TARGET",
+          "resolved via",
+          "session main",
+          "reachable",
+          "live session main",
+          "negotiated for this probe",
+          "read-only",
+          "ACCESS LEVELS",
+          "supervised",
+          "full",
+          "(default)",
+          "t3 mapping:",
+          "TOOL TABLE",
+          "3 tools",
+          "herdr_sessions_list",
+          "herdr_agent_prompt",
+          "implemented",
+          "not_implemented",
+          "→ api.snapshot",
+          "SIBLING PLUGIN AVAILABILITY",
+          "rebuildup.machines",
+          "available",
+          "plugin disabled on this host",
+          "DIAGNOSTICS",
+          "surfaces:",
+          "remote: excluded",
+          "upstream gaps:",
+          "error codes:",
+          "state file is written only",
+          "contract herdr-plugins.mcp/v1 (stable)"
+        ]
+      }
+    },
+    {
+      "id": "unavailable",
+      "root": {
+        "component": "src/components/McpSurface.tsx#McpSurfaceFixture",
+        "props": {
+          "machine": "local",
+          "status": "unavailable",
+          "unavailableReason": "not_installed"
+        }
+      },
+      "expect": {
+        "text": ["mcp plugin not installed", "Refresh"]
+      }
+    },
+    {
+      "id": "capability-error",
+      "root": {
+        "component": "src/components/McpSurface.tsx#McpSurfaceFixture",
+        "props": {
+          "machine": "local",
+          "status": "ready",
+          "capability": null,
+          "capabilityError": "plugin_call timed out"
+        }
+      },
+      "expect": {
+        "text": [
+          "capability failed: plugin_call timed out",
+          "capability document unavailable on this host"
+        ]
+      }
+    }
+  ]
+}

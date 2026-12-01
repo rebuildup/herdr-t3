@@ -243,3 +243,15 @@ FAILs under the fault on both legs as required.
   contract footer; `toLocaleString` probe timestamps render verbatim
   ISO, inline `<code>` styling is flattened, and probe/refresh
   callbacks + transient probe state are recorded diffs (#940).
+- **McpSurface** (#939): `surfaces.mcp` mounts the real surface via
+  `McpSurfaceFixture`, which seeds the module store through
+  `seedMcpStateForStory` (new story-only export in `mcp.ts`) —
+  ready/unavailable/capability-error cases render the genuine chrome.
+  CPUI reads the same fixture props directly (no store yet). Covers
+  header + Refresh ghost button, session/access/tool/plugin/diagnostics
+  sections, StatusBadge reuse and the contract footer; section headings
+  paint `uppercase` while keeping the textContent label, and `text-2xs`
+  headings get the 16px CSS line box (geometry PASS). Refresh callback,
+  `refreshing` spinner and the loading auto-refresh effect are
+  interaction diffs; inline `<code>`/`font-mono` styling flattens into
+  surrounding text runs (#940 application scope).

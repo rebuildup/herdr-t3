@@ -788,6 +788,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/components/McpSurface.tsx", "McpSurfaceFixture") => ComponentDef {
+            render: mcp_surface::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -809,6 +814,7 @@ pub mod goto_dialog;
 pub mod input;
 pub mod kbd;
 pub mod machines_surface;
+pub mod mcp_surface;
 pub mod menu;
 pub mod middle_truncate;
 pub mod overlay;
