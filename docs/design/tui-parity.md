@@ -926,3 +926,33 @@ probe は別途実装せず対応付ける:
 | P24 workspace 横断の agent 追跡 | `workflow.workspace-continuity` | 同上 |
 
 残る真の未走査は P25–P36 (操作・性能・UX 系) のみ。
+
+## 20. P25–P36 操作・性能系 probe の corpus 対応 (2026-12-01)
+
+探索 probe の最終ブロック P25–P36 は大部分が scripted corpus
+(`run.ts capability|efficiency|pane-ops|workflow` + `soak-*`) の
+計測対象と重なる。対応表:
+
+| probe | 対応する計測 | 状態 |
+|---|---|---|
+| P25 主要操作への到達性 | `pane-ops.equivalence` (12-step op sequence を両 client で実行) + `capability.tui-only-features` | 済 |
+| P26 キーボードのみでの操作 | `efficiency.actions-per-task` (keybinding から操作回数を導出) + pane-ops の keyboard 経路 | 済 |
+| P27 同一操作の複数入口 | `capability.rpc-surface` / UI surface の棚卸し | 部分 (メニュー/コマンドパレット系入口の網羅は未検証) |
+| P28 破壊的操作の確認 | **未観測** — parity host に pane/workspace close の act が無く、確認 dialog の有無を機械的に試せない | residual gap |
+| P29 次に何をするか分かるか | P10/P15 の agent 状態可視性 + `state.focus`/`state.debug` observes | 済 (§18) |
+| P30 応答しない pane で全体が止まらない | `stability.long-run` / `soak-*` legs (attach 負荷下の生存) | 済 |
+| P31 大量出力・大量 pane の安定性 | 同上 (soak legs) | 済 |
+| P32 client エラー表示の可読性 | **部分** — dead-pane badge (`closed_panes`) の実装は確認したが、エラー表示の視認性は未 probe | residual gap |
+| P33 入力消失 | `terminal.input-delivery` + findings F-012 (TUI paste 損失, hoxay-better) / F-013 (native IME flake, open) | 済 (F-013 は open finding として追跡) |
+| P34 起動→操作可能まで | `startup.packaged-5s` | 済 |
+| P35 切替・focus・入力の待ち時間 | `response.workspace-switch` / `response.scroll` + floor 分離済み | 済 |
+| P36 busy/待ち状態の表示 | agent 状態 (working/blocked) の可視性 = P10/P15 と同一 evidence | 済 |
+
+### 20.1 探索レビューの総括
+
+PROTOCOL の 36 probe のうち、scripted 化が意味を持つものは全て
+実行・記録済み。残る residual gap は P28 (破壊的操作の確認) と
+P32 (エラー表示の可読性) の 2 点で、いずれも parity host の act
+surface 拡張が前提 — 実装上の欠陥ではなく観測手段の欠如として
+記録する。findings ledger は F-001..F-014 (F-009/F-014 は harness
+欠陥として equivalent に解決、F-013 は open)。
