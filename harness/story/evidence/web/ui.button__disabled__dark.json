@@ -1,0 +1,53 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.button",
+  "level": "primitive",
+  "case": "disabled",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "f81f66a",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Disabled",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Disabled",
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Disabled"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
+  "observed": {
+    "text_chars": 8,
+    "node_count": 2
+  },
+  "captures": {
+    "initial": "ui.button__disabled__dark.png"
+  }
+}

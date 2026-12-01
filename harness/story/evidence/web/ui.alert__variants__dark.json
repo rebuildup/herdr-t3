@@ -1,0 +1,74 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.alert",
+  "level": "primitive",
+  "case": "variants",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "f81f66a",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Default notice",
+        "ok": true
+      },
+      {
+        "want": "Neutral information for the user.",
+        "ok": true
+      },
+      {
+        "want": "Info",
+        "ok": true
+      },
+      {
+        "want": "Something useful happened.",
+        "ok": true
+      },
+      {
+        "want": "Success",
+        "ok": true
+      },
+      {
+        "want": "The operation completed.",
+        "ok": true
+      },
+      {
+        "want": "Warning",
+        "ok": true
+      },
+      {
+        "want": "Review before continuing.",
+        "ok": true
+      },
+      {
+        "want": "Error",
+        "ok": true
+      },
+      {
+        "want": "The operation failed.",
+        "ok": true
+      },
+      {
+        "want": "Retry",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text_chars": 181,
+    "node_count": 27
+  },
+  "captures": {
+    "initial": "ui.alert__variants__dark.png"
+  }
+}

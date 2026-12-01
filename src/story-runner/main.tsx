@@ -1,0 +1,345 @@
+/**
+ * Web story runner mount (issue #912, program #908).
+ *
+ * Renders one manifest case of real product components at
+ * story.html?story=<id>&case=<id>&theme=<dark|light> and exposes
+ * window.__storyRunner for the CDP driver: observe() returns rendered
+ * text + semantic nodes + bounds; act() delivers semantic actions.
+ * This file is harness plumbing only — it never re-implements product UI.
+ */
+import { StrictMode, useEffect, useState } from "react";
+import type * as React from "react";
+import { createRoot } from "react-dom/client";
+
+import "~/index.css";
+
+type ManifestNode = {
+  text?: string;
+  layout?: "row" | "column";
+  gap?: string;
+  align?: string;
+  component?: string;
+  props?: Record<string, unknown>;
+  children?: ManifestNode[];
+};
+
+type StoryManifest = {
+  id: string;
+  cases: { id: string; root?: ManifestNode; actions?: unknown[] }[];
+};
+
+const manifests = import.meta.glob("/harness/story/stories/**/*.json", {
+  eager: true,
+  import: "default",
+}) as Record<string, StoryManifest>;
+const componentModules = import.meta.glob("/src/**/*.{ts,tsx}");
+
+const GAP: Record<string, string> = {
+  none: "gap-0",
+  xs: "gap-1",
+  sm: "gap-2",
+  md: "gap-4",
+  lg: "gap-6",
+  xl: "gap-8",
+};
+const ALIGN: Record<string, string> = {
+  start: "items-start",
+  center: "items-center",
+  end: "items-end",
+  baseline: "items-baseline",
+};
+
+function moduleKey(ref: string): string {
+  const [path] = ref.split("#");
+  return `/${path}`;
+}
+
+async function resolveComponent(ref: string): Promise<React.ComponentType<Record<string, unknown>>> {
+  const [path, name] = ref.split("#");
+  if (!path || !name) throw new Error(`bad component ref ${ref}`);
+  const loader = componentModules[moduleKey(ref)];
+  if (!loader) throw new Error(`no module for ${path}`);
+  const mod = (await loader()) as Record<string, unknown>;
+  const comp = mod[name];
+  if (typeof comp !== "function" && typeof comp !== "object") {
+    throw new Error(`${path} has no export ${name}`);
+  }
+  return comp as React.ComponentType<Record<string, unknown>>;
+}
+
+function renderNode(node: ManifestNode, key: number): React.ReactNode {
+  if (node.text !== undefined) return node.text;
+  const kids = (node.children ?? []).map((c, i) => renderNode(c, i));
+  if (node.layout) {
+    return (
+      <div
+        key={key}
+        className={`flex ${node.layout === "row" ? "flex-row" : "flex-col"} ${GAP[node.gap ?? "md"] ?? ""} ${ALIGN[node.align ?? "start"] ?? ""}`}
+      >
+        {kids}
+      </div>
+    );
+  }
+  return <ComponentNode key={key} node={node} kids={kids} />;
+}
+
+function ComponentNode({
+  node,
+  kids,
+}: {
+  node: ManifestNode;
+  kids: React.ReactNode[];
+}) {
+  const [Comp, setComp] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    resolveComponent(node.component!).then(
+      (c) => live && setComp(() => c),
+      (e) => live && setErr(String(e)),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- node.component is the only real dep
+  }, [node.component]);
+  if (err) return <div data-story-error={err} />;
+  if (!Comp) return null;
+  return <Comp {...(node.props ?? {})}>{kids}</Comp>;
+}
+
+function params(): { story: string | undefined; kase: string | undefined; theme: string | undefined } {
+  const q = new URLSearchParams(location.search);
+  return { story: q.get("story") ?? undefined, kase: q.get("case") ?? undefined, theme: q.get("theme") ?? undefined };
+}
+
+const ROLE_MAP: [RegExp, string][] = [
+  [/^button$/i, "button"],
+  [/^a$/i, "link"],
+  [/^(input|textarea)$/i, "textbox"],
+  [/^select$/i, "combobox"],
+  [/^h[1-6]$/i, "heading"],
+  [/^img$/i, "img"],
+  [/^nav$/i, "navigation"],
+  [/^ul|ol$/i, "list"],
+  [/^li$/i, "listitem"],
+  [/^dialog$/i, "dialog"],
+  [/^table$/i, "table"],
+  [/^summary$/i, "button"],
+];
+
+function roleOf(el: Element): string {
+  const explicit = el.getAttribute("role");
+  if (explicit) return explicit;
+  const tag = el.tagName.toLowerCase();
+  for (const [re, role] of ROLE_MAP) if (re.test(tag)) return role;
+  return tag;
+}
+
+function labelOf(el: Element): string {
+  const aria = el.getAttribute("aria-label");
+  if (aria) return aria.trim();
+  const by = el.getAttribute("aria-labelledby");
+  if (by) {
+    const t = by
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+      .trim();
+    if (t) return t;
+  }
+  const text = (el.textContent ?? "").trim();
+  if (text) return text.slice(0, 120);
+  return (
+    el.getAttribute("placeholder") ??
+    el.getAttribute("title") ??
+    el.getAttribute("alt") ??
+    ""
+  );
+}
+
+interface ObservedNode {
+  role: string;
+  label: string;
+  bounds: { x: number; y: number; w: number; h: number };
+}
+
+function collect(root: HTMLElement): { text: string; nodes: ObservedNode[] } {
+  const nodes: ObservedNode[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let el = walker.nextNode() as Element | null;
+  while (el) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) {
+      nodes.push({
+        role: roleOf(el),
+        label: labelOf(el),
+        bounds: { x: r.x, y: r.y, w: r.width, h: r.height },
+      });
+    }
+    el = walker.nextNode() as Element | null;
+  }
+  return { text: root.innerText ?? "", nodes };
+}
+
+function findMatches(match: { role?: string; label?: string; text?: string }): Element[] {
+  const root = document.getElementById("story-root");
+  if (!root) return [];
+  const out: Element[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let el = walker.nextNode() as Element | null;
+  while (el) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) {
+      const role = roleOf(el);
+      const label = labelOf(el);
+      const text = (el.textContent ?? "");
+      const okRole = !match.role || role === match.role;
+      const okLabel =
+        match.label === undefined ||
+        label === match.label ||
+        label.includes(match.label) ||
+        match.label.includes(label);
+      const okText = !match.text || text.includes(match.text);
+      if (okRole && okLabel && okText) out.push(el);
+    }
+    el = walker.nextNode() as Element | null;
+  }
+  return out;
+}
+
+function act(
+  action: string,
+  target: { role?: string; label?: string; text?: string } | undefined,
+  actionParams: Record<string, unknown> | undefined,
+): { ok: boolean; matched: number } {
+  const els = target ? findMatches(target) : [];
+  const el = els[0] as HTMLElement | undefined;
+  switch (action) {
+    case "click":
+      if (!el) return { ok: false, matched: 0 };
+      el.click();
+      return { ok: true, matched: els.length };
+    case "hover":
+      if (!el) return { ok: false, matched: 0 };
+      for (const t of ["pointerover", "mouseover", "mouseenter"]) {
+        el.dispatchEvent(new MouseEvent(t, { bubbles: true }));
+      }
+      return { ok: true, matched: els.length };
+    case "type": {
+      if (!el) return { ok: false, matched: 0 };
+      el.focus();
+      const text = String(actionParams?.text ?? "");
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
+        setter.call(el, text);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        document.execCommand?.("insertText", false, text);
+      }
+      return { ok: true, matched: els.length };
+    }
+    case "key": {
+      const key = String(actionParams?.key ?? "");
+      const ev = new KeyboardEvent("keydown", { key, bubbles: true });
+      (document.activeElement ?? el ?? document.body).dispatchEvent(ev);
+      (document.activeElement ?? el ?? document.body).dispatchEvent(
+        new KeyboardEvent("keyup", { key, bubbles: true }),
+      );
+      return { ok: true, matched: els.length };
+    }
+    case "scroll": {
+      const delta = Number(actionParams?.delta ?? actionParams?.rows ?? 0);
+      if (el) el.scrollTop += delta * 16;
+      else window.scrollBy(0, delta * 16);
+      return { ok: true, matched: els.length };
+    }
+    default:
+      return { ok: false, matched: 0 };
+  }
+}
+
+declare global {
+  interface Window {
+    __storyRunner?: {
+      ready: boolean;
+      observe: () => { text: string; nodes: ObservedNode[] };
+      find: (match: { role?: string; label?: string; text?: string }) => ObservedNode[];
+      act: typeof act;
+      drop: (match: { role?: string; label?: string; text?: string }) => boolean;
+    };
+  }
+}
+
+function Runner() {
+  const { story, kase, theme } = params();
+  const [state, setState] = useState<"loading" | "error" | "ready">("loading");
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", theme !== "light");
+    root.classList.toggle("light", theme === "light");
+  }, [theme]);
+
+  useEffect(() => {
+    const manifest = Object.values(manifests).find((m) => m.id === story);
+    const c = manifest?.cases.find((x) => x.id === kase);
+    if (!manifest || !c) {
+      setErr(`story/case not found: ${story}/${kase}`);
+      setState("error");
+      return;
+    }
+    setState("ready");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- story/kase select the manifest entry once
+  }, [story, kase]);
+
+  useEffect(() => {
+    window.__storyRunner = {
+      ready: state === "ready",
+      observe() {
+        const root = document.getElementById("story-root");
+        return root ? collect(root) : { text: "", nodes: [] };
+      },
+      find(match) {
+        return findMatches(match).map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            role: roleOf(el),
+            label: labelOf(el),
+            bounds: { x: r.x, y: r.y, w: r.width, h: r.height },
+          };
+        });
+      },
+      act,
+      drop(match: { role?: string; label?: string; text?: string }) {
+        const el = findMatches(match)[0];
+        if (el) {
+          el.remove();
+          return true;
+        }
+        return false;
+      },
+    };
+    return () => {
+      delete window.__storyRunner;
+    };
+  }, [state]);
+
+  if (state === "error") return <pre data-story-runner-error>{err}</pre>;
+  const manifest = Object.values(manifests).find((m) => m.id === story);
+  const c = manifest?.cases.find((x) => x.id === kase);
+  return (
+    <div id="story-root" className="min-h-screen bg-background p-6 text-foreground">
+      {c?.root ? renderNode(c.root, 0) : null}
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <Runner />
+  </StrictMode>,
+);
