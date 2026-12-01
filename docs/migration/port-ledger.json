@@ -942,7 +942,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/command_menu.rs",
+     "src/shell/CommandMenu.tsx"
+    ],
+    "source_sha": "36d41dad67d9962e481301e00acd87cf38143797",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   },
+   "diffs": [
+    {
+     "id": "ui.command-palette.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "CommandMenuFixture mounts the real palette chrome from prop-driven groups (bridge state, label/keywords query filtering, action dispatch, GotoDialog drill-in and keyboard navigation bypassed). CPUI leg renders the static composition through the shared command/menu/kbd renders; live filtering, action run/rpc dispatch, refocus-pane and open state are unported (#940 application scope). Recorded approximations: lucide→IconName glyph mapping, footer gap-x-3→8px rung, footer Kbd color/font overrides→default Kbd metrics, label truncation not expressible, ms-auto shortcut→right-aligned cluster.",
+     "evidence": "crates/ui-cpui/src/components/command_menu.rs",
+     "recorded_at": "2026-12-03"
+    }
+   ]
   },
   {
    "capability": "ui.dialogs",
