@@ -7,6 +7,7 @@
 //! this module is only the CPUI consumption half.
 
 pub mod canvas;
+pub mod images;
 pub mod input;
 pub mod metrics;
 pub mod painter;
