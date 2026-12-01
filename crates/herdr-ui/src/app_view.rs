@@ -2452,6 +2452,32 @@ impl AppView {
         })
     }
 
+    /// Focus truth for the parity corpus (issue #640 F-014): which
+    /// mounted terminal actually holds window focus, which pane the
+    /// canvas model marks focused, and whether the deferred refocus
+    /// pass is still armed. `input.text` routes by `is_focused`, so a
+    /// `select terminal.pane` that reports success while this shows a
+    /// different pane is the misdelivery signature.
+    pub fn parity_focus_state(&self, window: &Window, cx: &App) -> serde_json::Value {
+        let focused_terminals: Vec<String> = self
+            .terminals
+            .iter()
+            .filter(|(_, t)| t.view.read(cx).focus_handle().is_focused(window))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let canvas_focused = self
+            .model
+            .content
+            .as_ref()
+            .and_then(|c| c.canvas.iter().find(|p| p.focused))
+            .map(|p| p.pane_id.clone());
+        serde_json::json!({
+            "focused_terminals": focused_terminals,
+            "canvas_focused_pane": canvas_focused,
+            "pending_refocus": self.pending_refocus,
+        })
+    }
+
     /// One mounted terminal's rendered text by pane id — the parity
     /// host's `terminal.text` observe. `None` when no surface is
     /// mounted for the pane.
@@ -22426,6 +22452,17 @@ fn sidebar_sheet_width(window: &Window) -> f32 {
         .min(SIDEBAR_SHEET_MAX_WIDTH)
 }
 
+/// Tailwind `sm:`/`md:` min-width breakpoints for the WorkspaceHeader
+/// responsive clusters (issue #883): the focused-pane summary hides
+/// below `md` (768px), the split icon buttons below `sm` (640px), and
+/// the Zoomed chip's text label below `sm`.
+const HEADER_MD_MIN_WIDTH: f32 = 768.0;
+const HEADER_SM_MIN_WIDTH: f32 = 640.0;
+
+fn header_width_at_least(window: &Window, min: f32) -> bool {
+    f32::from(window.viewport_size().width) >= min
+}
+
 /// Shared `on_drag` ghost constructor (issue #749): the chip renders
 /// in the effective palette (appearance override included). Drag-start
 /// bookkeeping — session anchors, hover resets — already ran in the
@@ -23520,6 +23557,9 @@ impl AppView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // The sheet is portaled outside `[data-app-sidebar]` upstream,
+        // so its `sidebar-*` roles resolve in the global scope.
+        let sheet_p = p.sheet_sidebar();
         let backdrop = div()
             .id("sidebar.sheet.backdrop")
             .debug_selector(|| "sidebar.sheet.backdrop".to_string())
@@ -23556,7 +23596,7 @@ impl AppView {
                 div()
                     .relative()
                     .size_full()
-                    .child(self.render_sidebar(p, model, multi_machine, window, cx, true))
+                    .child(self.render_sidebar(&sheet_p, model, multi_machine, window, cx, true))
                     .child(
                         div()
                             .id("sidebar.sheet.close")
@@ -25283,7 +25323,11 @@ impl AppView {
             let focused_pane_id = focused.map(|pane| pane.pane_id.clone());
             let has_pane = focused_pane_id.is_some();
 
-            if let Some(pane) = focused {
+            // `max-md:hidden` — below 768px the pane summary yields
+            // the width to the breadcrumb (WorkspaceHeader.tsx,
+            // issue #417/#883).
+            if header_width_at_least(window, HEADER_MD_MIN_WIDTH) {
+                if let Some(pane) = focused {
                 let pane_title = if pane.title.is_empty() {
                     "pane".to_string()
                 } else {
@@ -25357,17 +25401,33 @@ impl AppView {
                     );
                 }
                 topbar = topbar.child(summary);
+                }
             }
 
             // Zoomed chip — `layout.zoomed` → the secondary "Zoomed"
-            // button whose click toggles `pane.zoom`.
+            // button whose click toggles `pane.zoom`. Upstream keeps
+            // the Minimize2 icon always visible and drops only the
+            // text label below `sm` (`max-sm:hidden`, issue #883).
             if content.zoomed {
                 if let Some(pane_id) = focused_pane_id.clone() {
                     let zoom_machine = machine.clone();
+                    let zoomed_label = if header_width_at_least(window, HEADER_SM_MIN_WIDTH) {
+                        "Zoomed"
+                    } else {
+                        ""
+                    };
+                    let zoomed_icon_color = p.foreground;
                     topbar = topbar.child(
-                        Button::new("topbar.pane-zoomed", "Zoomed")
+                        Button::new("topbar.pane-zoomed", zoomed_label)
                             .variant(ButtonVariant::Secondary)
                             .size(ButtonSize::Sm)
+                            .icon(move || {
+                                crate::icons::svg_icon(
+                                    crate::icons::UiIcon::Minimize2,
+                                    zoomed_icon_color,
+                                    14.0,
+                                )
+                            })
                             .selector("topbar.pane-zoomed".to_string())
                             .on_click(cx.listener(move |view, _ev, _win, _cx| {
                                 view.bridge_rpc(
@@ -25382,7 +25442,10 @@ impl AppView {
             }
 
             // Split right/down icon buttons — `HeaderIconButton`
-            // parity; disabled without a focused pane.
+            // parity; disabled without a focused pane. Upstream wraps
+            // them in `hidden sm:flex`, so they fold into the ⋯ menu
+            // below 640px (issue #204/#883).
+            if header_width_at_least(window, HEADER_SM_MIN_WIDTH) {
             for (id, icon, direction) in [
                 ("topbar.pane-split-right", crate::icons::UiIcon::Columns2, "right"),
                 ("topbar.pane-split-down", crate::icons::UiIcon::Rows2, "down"),
@@ -25415,6 +25478,7 @@ impl AppView {
                         }))
                         .render(p, false, false),
                 );
+            }
             }
 
             // Context card trigger — `ContextCardTrigger.tsx`: the
@@ -26077,8 +26141,16 @@ impl AppView {
                         );
                     }
                 }
+                // `WorkspaceCanvas.tsx` nests an in-flow
+                // `relative h-full w-full` div inside the `p-2`
+                // canvas: absolute frame fractions resolve against
+                // that inset box, so panes never touch the window
+                // edge. GPUI `relative()` offsets resolve against the
+                // padding box, so the same two-level structure is
+                // required here.
+                let mut frames = div().relative().size_full();
                 for pane in &content.canvas {
-                    canvas = canvas.child(self.render_pane(
+                    frames = frames.child(self.render_pane(
                         p,
                         pane,
                         &content.machine,
@@ -26089,8 +26161,9 @@ impl AppView {
                 // Pinned context card (issue #805) — last child so it
                 // paints above the pane frames.
                 if let Some(card) = self.render_context_card(p, content, window, cx) {
-                    canvas = canvas.child(card);
+                    frames = frames.child(card);
                 }
+                canvas = canvas.child(frames);
             }
         }
         canvas
@@ -26108,22 +26181,29 @@ impl AppView {
         let pane_id = pane.pane_id.clone();
         let focused = pane.focused;
         let closed = pane.closed;
-        let title = pane.title.clone();
         let state_text = pane_state_text(pane);
         // Split-boundary emphasis (issue #432, `PaneFrameEmphasis`
         // from `pane_canvas_view`): single-pane and zoomed layouts
         // draw no frame at all; multi-pane splits get a hairline —
         // focused panes a slightly stronger neutral hairline, never
         // a card frame or full-focus ring (interaction.md §1).
+        // `WorkspaceCanvas.tsx` frame classes: focused panes get
+        // `border-foreground/15 dark:border-foreground/30`, unfocused
+        // `border-border/40` — `p.border` already is the theme
+        // `--border` (white 8% dark / zinc-200 light), so the /40
+        // modifier is an extra 0.4 alpha on top.
         let frame_border = match pane.emphasis {
             PaneFrameEmphasis::None => None,
-            PaneFrameEmphasis::Focused => Some(p.foreground.opacity(0.2)),
-            PaneFrameEmphasis::Unfocused => Some(p.border),
+            PaneFrameEmphasis::Focused => Some(if p.is_dark {
+                p.foreground.opacity(0.3)
+            } else {
+                p.foreground.opacity(0.15)
+            }),
+            PaneFrameEmphasis::Unfocused => Some(p.border.opacity(0.4)),
         };
         let pane_for_click = pane_id.clone();
         let pane_already_focused = focused;
         let pane_rc_id = pane_id.clone();
-        let hover_border = p.input;
         // "Take over terminal" (issue #644): the TS banner offers it only
         // when the close reason names another attached client.
         let can_takeover = closed
@@ -26183,96 +26263,17 @@ impl AppView {
             .top(gpui::relative(y as f32))
             .w(gpui::relative(w as f32))
             .h(gpui::relative(h as f32))
-            .p(px(4.0))
             .child(
                 div()
                     .id(SharedString::from(format!("pane.body.{pane_id}")))
                     .size_full()
                     .flex()
                     .flex_col()
-                    .rounded(px(8.0))
                     .when_some(frame_border, |el, color| {
                         el.border_1().border_color(color)
                     })
-                    .bg(p.card)
                     .overflow_hidden()
                     .cursor_pointer()
-                    .when(frame_border.is_some(), move |el| {
-                        el.hover(move |s| s.border_color(hover_border))
-                    })
-                    .child(
-                        // Pane chrome strip: title + state badge —
-                        // also the drag-swap handle (issue #749).
-                        div()
-                            .id(SharedString::from(format!("pane.chrome.{pane_id}")))
-                            .debug_selector({
-                                let id = pane_id.clone();
-                                move || format!("pane.chrome.{id}")
-                            })
-                            .h(px(28.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .px(px(8.0))
-                            .border_b_1()
-                            .border_color(p.border)
-                            .when(can_drag_panes, move |el| {
-                                let ghost_view = pane_ghost_view.clone();
-                                let payload = PaneDrag {
-                                    pane_id: pane_drag_id.clone(),
-                                };
-                                el.on_drag(
-                                    payload,
-                                    move |_p, _o, window, cx| {
-                                        make_drag_ghost(&ghost_view, window, cx)
-                                    },
-                                )
-                            })
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_size(px(12.0))
-                                    .font_weight(if focused {
-                                        gpui::FontWeight::MEDIUM
-                                    } else {
-                                        gpui::FontWeight::NORMAL
-                                    })
-                                    .text_color(p.card_foreground)
-                                    .child(title),
-                            )
-                            .when(closed, |el| {
-                                el.child(
-                                    Badge::new(
-                                        SharedString::from(format!("pane.closed.{pane_id}")),
-                                        "closed",
-                                    )
-                                    .variant(BadgeVariant::Warning)
-                                    .size(ui_kit::primitives::BadgeSize::Sm)
-                                    .render(p),
-                                )
-                            })
-                            .when(can_takeover, |el| {
-                                el.child(
-                                    Button::new(
-                                        SharedString::from(format!("pane.takeover.{pane_id}")),
-                                        "Take over",
-                                    )
-                                    .variant(ButtonVariant::Outline)
-                                    .size(ButtonSize::Sm)
-                                    .selector(SharedString::from(format!(
-                                        "pane.takeover.{pane_id}"
-                                    )))
-                                    .on_click(cx.listener(move |view, _ev, _win, cx| {
-                                        view.take_over_terminal(
-                                            takeover_machine.clone(),
-                                            takeover_pane.clone(),
-                                            cx,
-                                        );
-                                    }))
-                                    .render(p, false, false),
-                                )
-                            }),
-                    )
                     // Terminal region: the real `TerminalView` surface
                     // when mounted (issue #641); honest placeholder
                     // caption for no-terminal/closed states.
@@ -26318,16 +26319,63 @@ impl AppView {
                                 ),
                         )
                     })
-                    // BEL indicator (issue #752): the TS `onBell` dot —
-                    // `absolute left-2 top-2` over the terminal, 900 ms.
-                    // Anchored to the pane frame (the body's positioned
-                    // ancestor); sits just under the 28px chrome strip.
-                    .when(bell_active, |el| {
+                    // Closed/error banner — `PaneTerminal.tsx`
+                    // `absolute inset-x-3 top-2` overlay: the reason
+                    // badge plus the Take over terminal action
+                    // (`attached client` closes only, issue #644).
+                    .when(closed, |el| {
                         el.child(
                             div()
                                 .absolute()
                                 .left(px(12.0))
-                                .top(px(36.0))
+                                .right(px(12.0))
+                                .top(px(8.0))
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    Badge::new(
+                                        SharedString::from(format!("pane.closed.{pane_id}")),
+                                        "closed",
+                                    )
+                                    .variant(BadgeVariant::Warning)
+                                    .size(ui_kit::primitives::BadgeSize::Sm)
+                                    .render(p),
+                                )
+                                .when(can_takeover, |el| {
+                                    el.child(
+                                        Button::new(
+                                            SharedString::from(format!(
+                                                "pane.takeover.{pane_id}"
+                                            )),
+                                            "Take over terminal",
+                                        )
+                                        .variant(ButtonVariant::Outline)
+                                        .size(ButtonSize::Sm)
+                                        .selector(SharedString::from(format!(
+                                            "pane.takeover.{pane_id}"
+                                        )))
+                                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                            view.take_over_terminal(
+                                                takeover_machine.clone(),
+                                                takeover_pane.clone(),
+                                                cx,
+                                            );
+                                        }))
+                                        .render(p, false, false),
+                                    )
+                                }),
+                        )
+                    })
+                    // BEL indicator (issue #752): the TS `onBell` dot —
+                    // `absolute left-2 top-2` over the terminal, 900 ms.
+                    .when(bell_active, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .left(px(8.0))
+                                .top(px(8.0))
                                 .w(px(8.0))
                                 .h(px(8.0))
                                 .rounded_full()
@@ -26377,16 +26425,32 @@ impl AppView {
                             );
                         }),
                     )
-                    // Pane drag-swap drop target (issue #749) — the
-                    // TS `dnd.dropTarget` ring + `onDrop` →
+                    // Pane drag-swap (issue #749/#887) — upstream puts
+                    // `draggable` on the whole pane frame, so the drag
+                    // source is the body itself now that the chrome
+                    // strip is gone. The frame's hitbox stays hovered
+                    // under the terminal child, so the drag threshold
+                    // resolves over the terminal surface exactly like
+                    // the TS whole-frame HTML5 drag; multi-pane mode
+                    // therefore swaps on drag, matching upstream where
+                    // HTML5 drag likewise wins over ghostty selection.
+                    // Drop target stays the whole pane body — the TS
+                    // `dnd.dropTarget` ring + `onDrop` →
                     // `pane.swap {source_pane_id, target_pane_id}`.
                     // Gated on `can_drag_panes` (!zoomed && >1 pane),
                     // the same condition the TS `dnd` prop uses.
                     .when(can_drag_panes, move |el| {
+                        let ghost_view = pane_ghost_view.clone();
+                        let payload = PaneDrag {
+                            pane_id: pane_drag_id.clone(),
+                        };
                         let drop_view = pane_drop_view.clone();
                         let drop_id = pane_drop_id.clone();
                         let can_id = pane_drop_can_id.clone();
-                        el.on_drop::<PaneDrag>(move |payload, _window, cx| {
+                        el.on_drag(payload, move |_p, _o, window, cx| {
+                            make_drag_ghost(&ghost_view, window, cx)
+                        })
+                        .on_drop::<PaneDrag>(move |payload, _window, cx| {
                             let source = payload.pane_id.clone();
                             let _ = drop_view.update(cx, |view, _cx| {
                                 view.commit_pane_swap(&source, &drop_id);
@@ -28676,7 +28740,7 @@ impl AppView {
                                 })
                             })
                     })
-                    .child(theme_wireframe(mode))
+                    .child(theme_wireframe(mode, p.border.opacity(0.6)))
                     .child(
                         div()
                             .flex()
@@ -51561,19 +51625,22 @@ fn with_opacity(c: gpui::Hsla, a: f32) -> gpui::Hsla {
 }
 
 /// `ModeWireframe` — the 140px preview: system splits light/dark
-/// halves with a 1px clip gap; light/dark are a single pane.
-fn theme_wireframe(mode: AppearanceMode) -> Div {
+/// halves with a 1px clip gap; light/dark are a single pane. The
+/// frame border is `border-border/60` upstream — the theme border
+/// at 60% alpha, not the wireframe's internal `line` gray.
+fn theme_wireframe(mode: AppearanceMode, frame_border: gpui::Hsla) -> Div {
     let frame = div()
         .h(px(140.0))
         .w_full()
         .relative()
         .rounded_lg()
         .border_1()
-        .border_color(wire_line())
+        .border_color(frame_border)
         .overflow_hidden();
     match mode {
         AppearanceMode::System => {
-            // clip-path halves → two absolutely-positioned panes.
+            // Electron clip-path halves leave a 2px transparent gap at
+            // center (`calc(50% ± 1px)`) showing the tile background.
             let light = wire_colors(AppearanceMode::Light);
             let dark = wire_colors(AppearanceMode::Dark);
             frame
@@ -51583,17 +51650,33 @@ fn theme_wireframe(mode: AppearanceMode) -> Div {
                         .top_0()
                         .bottom_0()
                         .left_0()
-                        .w(relative(0.5))
-                        .child(wireframe_pane(light)),
+                        .right(relative(0.5))
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left_0()
+                                .right(px(1.0))
+                                .child(wireframe_pane(light)),
+                        ),
                 )
                 .child(
                     div()
                         .absolute()
                         .top_0()
                         .bottom_0()
+                        .left(relative(0.5))
                         .right_0()
-                        .w(relative(0.5))
-                        .child(wireframe_pane(dark)),
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(px(1.0))
+                                .right_0()
+                                .child(wireframe_pane(dark)),
+                        ),
                 )
         }
         _ => frame.child(wireframe_pane(wire_colors(mode))),

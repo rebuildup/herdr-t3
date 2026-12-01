@@ -221,10 +221,11 @@ fn pane_chrome_drag_swaps_via_pane_swap() {
     let (view, vcx) = mount(&mut cx);
     redraw(vcx);
 
-    // The drag handle is the 28px chrome strip; the drop target is
-    // the whole pane body (`canvas.pane.*` frame bounds center sits
-    // inside the body).
-    let p1 = center_of(vcx, "pane.chrome.w1:p1");
+    // The drag source is the whole pane frame (issue #887 — the
+    // chrome strip is gone, matching the TS `draggable` frame); the
+    // drop target is the whole pane body too. Dragging from the
+    // frame center exercises the terminal-covered path.
+    let p1 = center_of(vcx, "canvas.pane.w1:p1");
     let p2 = center_of(vcx, "canvas.pane.w1:p2");
     drag_between(vcx, p1, &[midpoint(p1, p2), p2], p2);
 

@@ -551,8 +551,9 @@ TS パリティも修正した。Electron 脚は撤去対象のため、issue #6
 
 ### 10.4 未実施・未確定 (open item)
 
-- 端末互換性の残項目 (日本語入力・truecolor・tmux 系・大きな paste) は
-  `explore/PROTOCOL.md` の probe として未走査。
+- 端末互換性の残項目は `explore/PROTOCOL.md` の probe として順次走査中
+  (§14 で P3/P4/P8、§15 で P1/P2/P6/P7 を実施。残りは P5 の
+  flicker 観察と P9 以降の非端末領域)。
 - 応答性能は同一セッションでの連続実行だが、宿主負荷が 60-160 と
   揺れているため、絶対値は環境依存として扱い、判定は成立/不成立に
   限定している (相対比 2.0 倍は同一時間帯の対比として読む)。
@@ -745,3 +746,213 @@ timing 由来の可能性も残るため verdict は open とし、実機再現�
   `EntityInputHandler::replace_text_in_range` へ変更。`params.id`
   で pane pin 可能。非 focus の input 宛は従来経路に fallback。
 - `act input.ime` 新設 — IME composition commit の実経路。
+
+## 15. 端末互換性 probe の第 2 走査 (2026-12-01, `74bdda8`)
+
+§14 に続き P1 (nvim 起動) / P2 (insert・Escape) / P6 (pane 間の
+control sequence・入力分離) / P7 (full-screen app 起動中の resize)
+を両脚に実行した。証跡:
+`docs/design/evidence/tui-parity/74bdda8a/terminal-probes-{tui,native}.json`、
+finding は同 dir の `findings.json` (F-014 を追加)。
+
+### 15.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P1 nvim 起動・描画 | server/client とも tilde+statusline を確認 | 同左 | equivalent |
+| P2 `i`+text+Escape | insert 表示→normal 復帰を確認 | 同左 (GPUI keystroke/insertText 経路) | equivalent |
+| P6 pane 間分離 | server isolation 成立 (client は whole-screen のため帰属観測不可) | **paneB 宛入力が paneA に配送 (F-014)** | hoxay-worse |
+| P7 nvim 起動中の resize | `pane resize --direction right` 後も nvim 生存 | 同左 | equivalent |
+
+### 15.2 F-014: native は 2 つ目の pane へ focus しても入力が前の pane に入る
+
+split で追加した paneB に対し `select terminal.pane` act
+(`parity_focus_pane` → server `focus_pane` + `window.focus` on the
+terminal focus handle) は成功を返すが、直後の `input.text` は
+`focus_handle().is_focused` 探索で paneA を選び続け、BBB marker が
+paneA の shell に `BBB-P6-INPUTAAA-P6-INPUT` として連結到達した。
+1.2s の settle 後も決定的に再現。TUI 脚は同一手順で正しく分離する。
+
+`parity_focus_pane` が paneB の entity を発見して true を返す以上、
+mount はされているが keyboard focus が実際には移っていない可能性が
+高い (deferred `maybe_refocus_pane_terminal` の奪取、または focus
+不能な surface)。実クリック経路 (pointer → surface focus) との差分
+切り分けが残課題で、実ユーザー症状と同型なら製品欠陥となる
+(F-014, severity major, verdict hoxay-worse)。
+
+**→ 解決 (§16): harness 欠陥と判明。製品側の配送は正常。**
+
+### 15.3 probe harness の拡張
+
+- `ClientView` に `pressKey` (named key / 単文字) と `focus(paneId)`
+  を追加。native は `input.key`/`input.text` act、TUI は pty bytes。
+- fixture を client attach 前に拡張: `pane split --direction right
+  --ratio 0.5` + `pane run <B> exec cat` で第 2 pane を用意
+  (attach 後は `pane run` が client 所有 pane を拒否し得るため)。
+- nvim は client の実入力経路で `nvim <file>` と打鍵 (`exec` だと
+  `:q!` で pane ごと終了するため付けない)。P6 の focus は best-effort
+  で、失敗自体を観測として記録する。
+
+## 16. F-014 の切り分けと解決 (2026-12-01, `bcf05b6`)
+
+§15.2 の「focus は成功を返すが入力が前の pane に入る」症状は、
+`state.focus` observe で window focus が paneB に正しく移っている
+ことを確認した上でも再現したため、製品欠陥を疑って調査を続けた。
+
+### 16.1 根本原因: probe の過剰 pin
+
+`ClientView.sendText` は issue #640 の harness 整備で
+`params.id` に probe pane (paneA) を**常時**指定するようになっていた
+(`input.text` の pane pin 機能は P1/P2 等の配送確実性のために追加)。
+P6 は「focus した pane へ実ユーザーの typing が届くか」を試す
+probe だが、pin が paneA を強制するため:
+
+- `sendText("BBB-P6-INPUT")` → pin で paneA の pty へ配送
+- `pressEnter()` → keystroke 経路は pin を持たず、focus 中の paneB へ配送
+
+この「text は paneA・Enter は paneB」の混在配送が、まさに観測された
+`BBB-P6-INPUTAAA-P6-INPUT` 連結症状を生んでいた。paneA 固定 pin と
+focus 追従 keystroke の差が F-014 の全症状を説明する。
+
+### 16.2 検証
+
+`sendTextFocused` (native: `input.text` を `id` 無しで発行 = 実
+ユーザーの typing と同じ focus-routed 経路。TUI は元来 focus-routed)
+を追加し、P6 の focus 後 send をそちらへ切替えた。`parity_insert_text`
+に一時的な entity 選択ログを入れて確認:
+
+- paneB focus 中の `input.text` (pin 無し) → `picked=local:w5:p2`
+  (focus 中の paneB の entity を正しく選択)
+- paneA focus 中 → `picked=local:w5:p1`
+
+結果: **両脚で `serverIsolated=true`、native の clientIsolation も
+完全一致** (`aHasB=false, bHasOwn=true`)。focus-based 配送に製品欠陥
+はない。
+
+### 16.3 教訓
+
+parity act の `params.id` pin は「確実にこの pane へ届ける」test
+affordance であり、focus 経路の検証には使えない。focus 挙動そのものを
+試す probe は pin 無し経路を使う必要がある (F-009 と同型の
+harness 起因 false-positive)。F-014 の verdict は **equivalent**
+(harness defect, not a client gap) に訂正した。
+
+## 17. P5 flicker + P9/P13 chrome probe (2026-12-01, `5b8305c`)
+
+端末互換性の残り P5 と、非端末領域の先頭 P9/P13 を両脚に実行した。
+証跡: `docs/design/evidence/tui-parity/5b8305ce/terminal-probes-{tui,native}.json`。
+
+### 17.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P5 redraw flicker | 14 samples / degraded=0 | 14 samples / degraded=0 | equivalent (観測範囲内) |
+| P9 workspace/tab/pane 識別 | chrome に workspace label 表示を確認 (structured observe 無し) | `state.workspaces` で selected=probe-term-*・label も chrome に表示 | equivalent |
+| P13 接続先・接続状態 | screen text のみ (構造化 observe 無し) | `state.workspaces` の machine=`local` | equivalent |
+
+P5 は nvim buffer に 60 行を流し込み `j` 移動 14 回の各フレームで
+client 描画行を採取。両脚とも degraded frame 0 — 観測した刺激範囲では
+ちらつきは検出されなかった (サンプリングは 90ms 間隔のため一瞬の
+flicker は捉えきれない可能性は残る)。
+
+### 17.2 残りの未走査 probe
+
+- P10/P11/P15–P19/P24 (agent 状態・通知・agent 管理): probe fixture
+  は live agent を seed しないため未実行。workflow corpus
+  (`agents.*` tasks) が agent を起動できる環境での結果が対応する
+  証跡。
+- P12 (git status): workspace title への branch 反映は実装済み
+  (model.rs) だが、probe fixture の pane cwd が git repo ではない
+  ため未検証。
+- P14 (長い出力の可読性): scrollback fixture は workflow leg 側の
+  `seedFixture` が担う。terminal-probes の pane は scrollback が浅い。
+- P20–P23 (再起動・draft・scrollback 永続・再接続): client 再起動を
+  要するため未着手。
+- P25–P36 (操作・性能系): 同上。
+
+## 18. agent 領域の探索 probe (2026-12-01, `2086dae`)
+
+workflow fixture (実 agent: claude×2 + codex×1) を seed し、agent が
+blocked/idle を遷移する 75 秒間に各 client が何を surface するかを
+両脚で採取した。新規 script: `explore/agent-probes.ts`、TUI 脚用に
+`agent-tui.sh` (seed-workflow 版) を追加。証跡:
+`docs/design/evidence/tui-parity/2086daea/agent-probes-{tui,native}.json`。
+
+### 18.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P10 agent 状態の視認性 | ●/○ glyph で状態を区別 (15/15 sample) | `state.agents` rows + visible text に "blocked"/"idle"/"Attention" (15/15) | equivalent (経路は異なる: glyph vs text+構造化) |
+| P11 blocked の観測可能性 | glyph signal 15/15 | status word 15/15 | equivalent |
+| P15 複数 agent の triage | 3 agent・状態別 listing を確認 | 同左 + per-agent state rows | equivalent |
+| P16–P19 agent 操作 | notExecuted — client act surface 無し | 同左 | 未観測 (corpus の agents.* tasks が prompt 経路をカバー) |
+
+### 18.2 観測メモ
+
+- TUI は agent 状態を **単語ではなく ●/○ の glyph** で示す。色だけで
+  はない (shape channel) ので P10 の要件は満たすが、glyph の意味は
+  screen 上に legend が無い限り暗黙知 — 初見ユーザーには native の
+  "blocked"/"Attention" テキストの方が明瞭。
+- native の `state.agents` observe は `{id,label,state}` を返し、
+  visible text には "Attention" ヘッダ付きで agent 名+状態が列挙される。
+- agent は seed 直後ほぼ blocked (起動時の確認 dialog) に留まるため、
+  遷移の多様性は限定的 — working/done 状態の比較は workflow corpus
+  の agents.* tasks の結果を参照。
+
+## 19. P12 git branch 可視性 + corpus 対応表 (2026-12-01, `9ab3bd9`)
+
+### 19.1 P12
+
+`agent-probes.ts` に P12 を追加: git repo を seed し `herdr worktree
+create --branch p12wt` で worktree-backed workspace を作成、client が
+branch を surface するかを観測した。
+
+- 途中経過: `workspace create` + pane 内 `cd` では branch は解決
+  されない (`worktree.list` に載らないため — 仕様通り)。
+- `worktree create` 経路: **native は `state.workspaces` の title に
+  `p12probe`/`p12wt` を確認、TUI も screen text に branch を確認**
+  → equivalent。
+
+### 19.2 残り probe の corpus 対応
+
+workflow corpus (`tasks.ts` / `run.ts workflow`) が既にカバーする
+probe は別途実装せず対応付ける:
+
+| probe | corpus task | 状態 |
+|---|---|---|
+| P14 長い出力の可読性 | `terminal.scrollback.read` (TOP-MARKER/SCROLL-N 検証) | c269ead3 で PASS |
+| P16–P19 agent 操作 | `agent.management` / `workflow.blocked-prompt` | 同上 |
+| P20–P23 再起動・draft・scrollback・再接続 | `reconnect.draft-preserved` / `reconnect.resume-session` / `workflow.client-restart-continuity` / `workflow.workspace-continuity` | 同上 |
+| P24 workspace 横断の agent 追跡 | `workflow.workspace-continuity` | 同上 |
+
+残る真の未走査は P25–P36 (操作・性能・UX 系) のみ。
+
+## 20. P25–P36 操作・性能系 probe の corpus 対応 (2026-12-01)
+
+探索 probe の最終ブロック P25–P36 は大部分が scripted corpus
+(`run.ts capability|efficiency|pane-ops|workflow` + `soak-*`) の
+計測対象と重なる。対応表:
+
+| probe | 対応する計測 | 状態 |
+|---|---|---|
+| P25 主要操作への到達性 | `pane-ops.equivalence` (12-step op sequence を両 client で実行) + `capability.tui-only-features` | 済 |
+| P26 キーボードのみでの操作 | `efficiency.actions-per-task` (keybinding から操作回数を導出) + pane-ops の keyboard 経路 | 済 |
+| P27 同一操作の複数入口 | `capability.rpc-surface` / UI surface の棚卸し | 部分 (メニュー/コマンドパレット系入口の網羅は未検証) |
+| P28 破壊的操作の確認 | **未観測** — parity host に pane/workspace close の act が無く、確認 dialog の有無を機械的に試せない | residual gap |
+| P29 次に何をするか分かるか | P10/P15 の agent 状態可視性 + `state.focus`/`state.debug` observes | 済 (§18) |
+| P30 応答しない pane で全体が止まらない | `stability.long-run` / `soak-*` legs (attach 負荷下の生存) | 済 |
+| P31 大量出力・大量 pane の安定性 | 同上 (soak legs) | 済 |
+| P32 client エラー表示の可読性 | **部分** — dead-pane badge (`closed_panes`) の実装は確認したが、エラー表示の視認性は未 probe | residual gap |
+| P33 入力消失 | `terminal.input-delivery` + findings F-012 (TUI paste 損失, hoxay-better) / F-013 (native IME flake, open) | 済 (F-013 は open finding として追跡) |
+| P34 起動→操作可能まで | `startup.packaged-5s` | 済 |
+| P35 切替・focus・入力の待ち時間 | `response.workspace-switch` / `response.scroll` + floor 分離済み | 済 |
+| P36 busy/待ち状態の表示 | agent 状態 (working/blocked) の可視性 = P10/P15 と同一 evidence | 済 |
+
+### 20.1 探索レビューの総括
+
+PROTOCOL の 36 probe のうち、scripted 化が意味を持つものは全て
+実行・記録済み。残る residual gap は P28 (破壊的操作の確認) と
+P32 (エラー表示の可読性) の 2 点で、いずれも parity host の act
+surface 拡張が前提 — 実装上の欠陥ではなく観測手段の欠如として
+記録する。findings ledger は F-001..F-014 (F-009/F-014 は harness
+欠陥として equivalent に解決、F-013 は open)。
