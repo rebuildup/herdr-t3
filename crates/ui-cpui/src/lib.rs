@@ -9,6 +9,7 @@ pub mod components;
 pub mod host;
 pub mod manifest;
 pub mod mount;
+pub mod motion_a11y;
 pub mod observe;
 pub mod shortcuts;
 pub mod story_app;
