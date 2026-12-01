@@ -28,7 +28,16 @@ jobs:
       # the script was written for; windows-latest ships it.
       - name: Build native libghostty-vt
         shell: bash
-        run: bash scripts/ghostty-vt/build-native.sh
+        # zig's package fetch (translate_c et al.) occasionally dies with
+        # ProtocolError on runner->github connectivity; retry the whole
+        # script — it is idempotent.
+        run: |
+          for i in 1 2 3; do
+            bash scripts/ghostty-vt/build-native.sh && exit 0
+            echo "build-native attempt $i failed; retrying"
+            sleep 15
+          done
+          exit 1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # `check` proves compilation; `build` of the parity-host binary is
