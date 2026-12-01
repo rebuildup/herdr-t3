@@ -31,6 +31,9 @@ jobs:
         run: bash scripts/ghostty-vt/build-native.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: cargo check herdr-ui (GPUI shell)
+      # `check` proves compilation; `build` of the parity-host binary is
+      # the real gate — it links ghostty-vt.lib and the system libraries
+      # the UI shell needs (issue #744 asks for `cargo build`).
+      - name: cargo build herdr-ui + parity host
         shell: bash
-        run: cargo check -p herdr-ui
+        run: cargo build -p herdr-ui -p herdr-parity-host
