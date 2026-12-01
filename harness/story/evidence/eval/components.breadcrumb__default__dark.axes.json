@@ -1,0 +1,121 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.breadcrumb",
+  "level": "component",
+  "case": "default",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/components.breadcrumb__default__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.breadcrumb__default__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 5,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "listitem",
+            "label": "mbp",
+            "field": "w",
+            "web": 29.515625,
+            "cpui": 27.0,
+            "delta": 2.52,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "/",
+            "field": "h",
+            "web": 20,
+            "cpui": 17.0,
+            "delta": 3.0,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "auth-refactor \u00b7 main",
+            "field": "w",
+            "web": 131.953125,
+            "cpui": 115.0,
+            "delta": 16.95,
+            "tol": 6.6
+          }
+        ],
+        "violation_count": 3
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 5,
+        "cpui_nodes": 5,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.breadcrumb__default__dark.png / components.breadcrumb__default__dark.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 8,
+        "cpui_checks": 8,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009666666686534882,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.06754099999999999,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 6.987,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

@@ -36,35 +36,30 @@
       "status": "PASS",
       "detail": {
         "pairs": 4,
-        "unmatched_web": 0,
+        "unmatched_web": 1,
         "violations": [],
         "violation_count": 0
       }
     },
     "structure": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
-        "web_nodes": 4,
+        "web_nodes": 5,
         "cpui_nodes": 4,
-        "only_web": [],
+        "only_web": [
+          {
+            "role": "separator",
+            "label": ""
+          }
+        ],
         "only_cpui": [],
-        "only_web_count": 0,
+        "only_web_count": 1,
         "only_cpui_count": 0
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.193,
-        "changed_fraction": 0.001,
-        "size": "2880x1800",
-        "heatmap": "ui.context-menu__items__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: ui.context-menu__items__dark.png / ui.context-menu__items__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -99,5 +94,5 @@
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

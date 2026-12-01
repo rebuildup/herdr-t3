@@ -1,0 +1,130 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.product-dialogs",
+  "level": "component",
+  "case": "machine-remove",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/components.product-dialogs__machine-remove__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.product-dialogs__machine-remove__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 5,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "dialog",
+            "label": "Remove machine",
+            "field": "h",
+            "web": 222.5,
+            "cpui": 243.0,
+            "delta": 20.5,
+            "tol": 11.12
+          },
+          {
+            "role": "heading",
+            "label": "Remove machine",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Remove",
+            "field": "w",
+            "web": 72.578125,
+            "cpui": 67.0,
+            "delta": 5.58,
+            "tol": 3.63
+          }
+        ],
+        "violation_count": 4
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 5,
+        "cpui_nodes": 5,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.product-dialogs__machine-remove__dark.png / components.product-dialogs__machine-remove__dark.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 10,
+        "cpui_checks": 10,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.00899999996026357,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.1795,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 19.944,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

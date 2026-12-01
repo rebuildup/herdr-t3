@@ -1,0 +1,148 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.surface-layout",
+  "level": "component",
+  "case": "section",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/components.surface-layout__section__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.surface-layout__section__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 3,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Machines",
+            "field": "w",
+            "web": 125.1875,
+            "cpui": 59.0,
+            "delta": 66.19,
+            "tol": 6.26
+          },
+          {
+            "role": "heading",
+            "label": "Machines",
+            "field": "h",
+            "web": 20,
+            "cpui": 17.0,
+            "delta": 3.0,
+            "tol": 2.0
+          },
+          {
+            "role": "heading",
+            "label": "Workstation",
+            "field": "w",
+            "web": 1358,
+            "cpui": 73.0,
+            "delta": 1285.0,
+            "tol": 67.9
+          },
+          {
+            "role": "heading",
+            "label": "Workstation",
+            "field": "h",
+            "web": 20,
+            "cpui": 17.0,
+            "delta": 3.0,
+            "tol": 2.0
+          },
+          {
+            "role": "heading",
+            "label": "Backup",
+            "field": "w",
+            "web": 1358,
+            "cpui": 46.0,
+            "delta": 1312.0,
+            "tol": 67.9
+          },
+          {
+            "role": "heading",
+            "label": "Backup",
+            "field": "h",
+            "web": 20,
+            "cpui": 17.0,
+            "delta": 3.0,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 6
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 3,
+        "cpui_nodes": 3,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.surface-layout__section__light.png / components.surface-layout__section__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 11,
+        "cpui_checks": 11,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.015666666651765505,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.172875,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 11.035,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

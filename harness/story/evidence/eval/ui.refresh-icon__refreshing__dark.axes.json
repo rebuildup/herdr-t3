@@ -45,18 +45,8 @@
       "detail": "no semantic nodes observed on either leg"
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.058,
-        "changed_fraction": 0.0003,
-        "size": "2880x1800",
-        "heatmap": "ui.refresh-icon__refreshing__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: ui.refresh-icon__refreshing__dark.png / ui.refresh-icon__refreshing__dark.png"
     },
     "semantic": {
       "status": "PASS",

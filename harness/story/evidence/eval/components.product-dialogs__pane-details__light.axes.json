@@ -1,0 +1,148 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.product-dialogs",
+  "level": "component",
+  "case": "pane-details",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/components.product-dialogs__pane-details__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.product-dialogs__pane-details__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 4,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "dialog",
+            "label": "Working pane details",
+            "field": "y",
+            "web": 228.75,
+            "cpui": 207.0,
+            "delta": 21.75,
+            "tol": 11.44
+          },
+          {
+            "role": "dialog",
+            "label": "Working pane details",
+            "field": "h",
+            "web": 442.5,
+            "cpui": 486.0,
+            "delta": 43.5,
+            "tol": 22.12
+          },
+          {
+            "role": "heading",
+            "label": "Working pane details",
+            "field": "y",
+            "web": 253.75,
+            "cpui": 231.0,
+            "delta": 22.75,
+            "tol": 12.69
+          },
+          {
+            "role": "heading",
+            "label": "Working pane details",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "w",
+            "web": 57.203125,
+            "cpui": 53.0,
+            "delta": 4.2,
+            "tol": 2.86
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "y",
+            "web": 237.75,
+            "cpui": 215.0,
+            "delta": 22.75,
+            "tol": 11.89
+          }
+        ],
+        "violation_count": 6
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 4,
+        "cpui_nodes": 4,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.product-dialogs__pane-details__light.png / components.product-dialogs__pane-details__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 17,
+        "cpui_checks": 17,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009333333323399225,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.28212499999999996,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 30.228,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}
