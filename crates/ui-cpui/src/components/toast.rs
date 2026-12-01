@@ -1,0 +1,884 @@
+//! CPUI port of `src/components/ui/toast.tsx` + `toast.logic.ts`
+//! (issue #956, program #908).
+//!
+//! Spec source: `toast.logic.ts` is ported verbatim (layout math,
+//! action visibility, collapsed-content rule); `toast.tsx`'s pure
+//! helpers (`toastAgeLabel`, `toastMetaParts`) likewise. The visual
+//! layer ports the `ToastFixture` story path: a `dropdown-glass`
+//! card (approximated to the solid `--popover` surface + border +
+//! shadow, same as the other overlay ports), corner dismiss orb,
+//! type icon, title/description/meta/action rows.
+//!
+//! Recorded approximations vs the Web leg:
+//! - Portal/viewport `position: fixed` becomes `ui.overlay(Place::At)`
+//!   in window coordinates; the stack's collapsed peek/scale transform
+//!   is approximated by equivalent offsets plus per-metric scaling
+//!   (CPUI has no transforms — see below).
+//! - Toast heights are *estimated* from content (`estimate_height`)
+//!   because CPUI has no layout-time text measurement outside paint;
+//!   collapsed-behind card heights therefore approximate the Web
+//!   leg's measured `--toast-frontmost-height`.
+//! - Entry/exit transitions, swipe-to-dismiss, hover/focus/visibility
+//!   auto-dismiss pause and `AgentIdentityIcon` attention glyphs are
+//!   runtime scope — the `ToastManager` queue and the
+//!   `dismiss_after_visible_ms` budget are ported but timers are not
+//!   wired in the static mount.
+//! - The collapsed deck's `transform: scale()` is reproduced by
+//!   scaling every inner metric (padding, gaps, text size, chip
+//!   metrics, orb size) about the `origin-top`/`origin-bottom` edge —
+//!   CPUI has no transform primitive. Residual sub-pixel diffs vs the
+//!   Web leg's fractional transforms are expected.
+//! - Action-chip width carries the program-wide font-advance
+//!   divergence (CPUI system font vs the Web leg's font): the spec
+//!   padding/border are preserved rather than compensating.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use cpui::accesskit::Role;
+use cpui::{Color, IconName, Place, Rect, Sizing, Ui};
+use serde_json::Value;
+
+use super::overlay::{prop_f32, prop_str};
+use crate::manifest::Node;
+use crate::mount::MountCx;
+
+// ---------------------------------------------------------------------------
+// toast.logic.ts port (verbatim semantics)
+// ---------------------------------------------------------------------------
+
+/// `hasVisibleToastAction`: Base UI `actionProps` count as visible only
+/// with defined `children` that is not null/false/"". The CPUI
+/// representation carries the label as `Option<String>`, so `Some("")`
+/// is the only invisible case (`children: 0`-style truthy non-strings
+/// cannot arrive through the manifest).
+pub fn has_visible_toast_action(action_label: Option<&str>) -> bool {
+    action_label.is_some_and(|l| !l.is_empty())
+}
+
+/// `shouldHideCollapsedToastContent`: only stacked-behind toasts hide
+/// their content while the deck is collapsed.
+pub fn should_hide_collapsed_toast_content(visible_index: usize, visible_count: usize) -> bool {
+    if visible_count <= 1 {
+        return false;
+    }
+    visible_index > 0
+}
+
+fn normalize_toast_height(height: Option<f32>) -> f32 {
+    height.filter(|h| h.is_finite() && *h > 0.0).unwrap_or(0.0)
+}
+
+/// One laid-out toast: `visible_index` counts *live* (non-ending)
+/// toasts while `offset_y` stacks every toast's measured height —
+/// mirrors `VisibleToastLayoutItem` in `toast.logic.ts`.
+pub struct VisibleToastLayoutItem<'a, T> {
+    pub toast: &'a T,
+    pub visible_index: usize,
+    pub offset_y: f32,
+}
+
+pub struct VisibleToastLayout<'a, T> {
+    pub frontmost_height: f32,
+    pub items: Vec<VisibleToastLayoutItem<'a, T>>,
+}
+
+/// `buildVisibleToastLayout`: ending toasts keep a full-index slot but
+/// do not advance the live index; every toast advances the full
+/// offset. `height`/`ending` extract the per-toast fields the TS
+/// version reads structurally.
+pub fn build_visible_toast_layout<'a, T>(
+    toasts: &'a [T],
+    height: impl Fn(&T) -> Option<f32>,
+    ending: impl Fn(&T) -> bool,
+) -> VisibleToastLayout<'a, T> {
+    let mut full_index = 0usize;
+    let mut full_offset_y = 0.0f32;
+    let mut live_index = 0usize;
+    let mut live_offset_y = 0.0f32;
+    let mut items = Vec::with_capacity(toasts.len());
+
+    for toast in toasts {
+        let h = normalize_toast_height(height(toast));
+        if ending(toast) {
+            items.push(VisibleToastLayoutItem {
+                toast,
+                visible_index: full_index,
+                offset_y: full_offset_y,
+            });
+            full_offset_y += h;
+            full_index += 1;
+            continue;
+        }
+        items.push(VisibleToastLayoutItem {
+            toast,
+            visible_index: live_index,
+            offset_y: live_offset_y,
+        });
+        full_offset_y += h;
+        full_index += 1;
+        live_offset_y += h;
+        live_index += 1;
+    }
+
+    let frontmost = toasts.iter().find(|t| !ending(t));
+    VisibleToastLayout {
+        frontmost_height: frontmost
+            .map(|t| normalize_toast_height(height(t)))
+            .unwrap_or(0.0),
+        items,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// toast.tsx pure helpers
+// ---------------------------------------------------------------------------
+
+/// `toastAgeLabel`: "just now" / "Nm ago" / "Nh ago" / date fallback.
+/// The Web leg's `toLocaleString` is locale-dependent; the CPUI port
+/// emits a fixed `YYYY-MM-DD HH:MM` UTC rendering (recorded diff —
+/// only reachable for notices older than 24h, which fixtures avoid).
+pub fn toast_age_label(created_at_ms: f64, now_ms: f64) -> String {
+    let seconds = ((now_ms - created_at_ms) / 1000.0).round().max(0.0);
+    if seconds < 45.0 {
+        return "just now".to_string();
+    }
+    let minutes = (seconds / 60.0).round();
+    if minutes < 60.0 {
+        return format!("{minutes}m ago");
+    }
+    let hours = (minutes / 60.0).round();
+    if hours < 24.0 {
+        return format!("{hours}h ago");
+    }
+    format_date_utc(created_at_ms)
+}
+
+/// Days since 1970-01-01 → (year, month, day) — Howard Hinnant's
+/// civil-from-days algorithm.
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64; // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; // [0, 399]
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32; // [1, 31]
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32; // [1, 12]
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn format_date_utc(ms: f64) -> String {
+    let secs = (ms / 1000.0).floor() as i64;
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+        sod / 3600,
+        (sod % 3600) / 60
+    )
+}
+
+/// `toastMetaParts`: `[context, ageLabel]` trimmed, blanks dropped.
+pub fn toast_meta_parts(
+    context: Option<&str>,
+    created_at_ms: Option<f64>,
+    now_ms: f64,
+) -> Vec<String> {
+    let age = created_at_ms.map(|c| toast_age_label(c, now_ms));
+    [context, age.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Toast data + manager (app-facing queue; timers deferred)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind {
+    Error,
+    Info,
+    Success,
+    Warning,
+}
+
+impl ToastKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "error" => Self::Error,
+            "info" => Self::Info,
+            "success" => Self::Success,
+            "warning" => Self::Warning,
+            _ => return None,
+        })
+    }
+
+    /// `TOAST_ICONS` mapping → cpui-icons equivalents of the lucide glyphs.
+    fn icon(self) -> IconName {
+        match self {
+            Self::Error => IconName::Alert,
+            Self::Info => IconName::Info,
+            Self::Success => IconName::Success,
+            Self::Warning => IconName::Warning,
+        }
+    }
+
+    /// `in-data-[type=*]:text-*` icon color.
+    fn color(self, cx: &MountCx) -> cpui::Color {
+        let t = cx.tokens;
+        match self {
+            Self::Error => t.destructive,
+            Self::Info => t.info,
+            Self::Success => t.success,
+            Self::Warning => t.warning,
+        }
+    }
+}
+
+/// One toast card's render-relevant payload — the CPUI analogue of a
+/// Base UI `Toast` object + `ToastNoticeData`.
+#[derive(Debug, Clone)]
+pub struct ToastEntry {
+    pub id: String,
+    pub kind: Option<ToastKind>,
+    pub title: String,
+    pub description: Option<String>,
+    pub action_label: Option<String>,
+    /// `data.context` — leading meta segment.
+    pub context: Option<String>,
+    /// `data.createdAt` (epoch ms) — drives the age segment.
+    pub created_at_ms: Option<f64>,
+    /// `data.dismissAfterVisibleMs` — visible-time auto-dismiss budget.
+    pub dismiss_after_visible_ms: Option<f64>,
+    /// `data.agentStatus`/`data.agent` — attention glyph (unported, see
+    /// module docs); retained so the manager keeps the full payload.
+    pub agent_status: Option<String>,
+    pub agent: Option<String>,
+    /// Measured height (`toast.height`); `None` until layout measures.
+    pub height: Option<f32>,
+    /// `transitionStatus === "ending"`.
+    pub transition_ending: bool,
+}
+
+/// Buffered toast queue — the CPUI analogue of `createBufferedToastManager`.
+/// Base UI drops manager events while no provider subscribes; the CPUI
+/// app polls `toasts()` each frame so nothing is ever dropped — the
+/// buffer is inherent. `limit` trims oldest-first like Base UI; per-toast
+/// `timeout` and the visible-time auto-dismiss clock are runtime scope
+/// (deferred to the application slice, #940).
+#[derive(Debug, Default)]
+pub struct ToastManager {
+    toasts: Vec<ToastEntry>,
+    limit: usize,
+}
+
+impl ToastManager {
+    pub fn new(limit: usize) -> Self {
+        Self {
+            toasts: Vec::new(),
+            limit,
+        }
+    }
+
+    /// `toastManager.add`: an existing id updates in place (Base UI
+    /// semantics), otherwise appends and trims to `limit`.
+    pub fn add(&mut self, entry: ToastEntry) {
+        if let Some(existing) = self.toasts.iter_mut().find(|t| t.id == entry.id) {
+            *existing = entry;
+            return;
+        }
+        self.toasts.push(entry);
+        if self.limit > 0 && self.toasts.len() > self.limit {
+            let excess = self.toasts.len() - self.limit;
+            self.toasts.drain(..excess);
+        }
+    }
+
+    /// `toastManager.close`: removes the toast; unknown ids are no-ops.
+    pub fn close(&mut self, id: &str) {
+        self.toasts.retain(|t| t.id != id);
+    }
+
+    pub fn toasts(&self) -> &[ToastEntry] {
+        &self.toasts
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering — `ToastFixture` story mount
+// ---------------------------------------------------------------------------
+
+/// `--toast-inset` at the sm+ story viewport (`--spacing(8)` = 32px) and
+/// `--workspace-topbar-height` (52px desktop).
+const TOAST_INSET: f32 = 32.0;
+const TOAST_HEADER_OFFSET: f32 = 52.0;
+/// `max-w-90` = 22.5rem = 360px; `w-[calc(100%-2*inset)]` fills below it.
+const TOAST_MAX_W: f32 = 360.0;
+/// `[--toast-gap:--spacing(3)]` / `[--toast-peek:--spacing(3)]` = 12px.
+const TOAST_PEEK: f32 = 12.0;
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+/// Deterministic height estimate for the collapsed-deck math — CPUI
+/// cannot measure text during layout, so `frontmostHeight` and the
+/// collapsed cards' clamped height use this estimate of the front
+/// toast's rendered height (module docs record the diff).
+fn estimate_height(e: &ToastEntry) -> f32 {
+    // py-2 → 16px vertical padding; content row = max(24px icon, text
+    // column). Text column: title/description at text-sm leading-tight
+    // (~17.5px each), meta row = mt-1 (4px) + text-2xs line (~16px).
+    let mut text_h: f32 = 0.0;
+    if !e.title.is_empty() {
+        text_h += 17.5;
+    }
+    if e.description.is_some() {
+        text_h += 17.5;
+    }
+    if e.context.is_some() || e.created_at_ms.is_some() || e.action_label.is_some() {
+        text_h += 20.0;
+    }
+    16.0 + text_h.max(24.0) + 2.0 // +1px border top/bottom
+}
+
+fn parse_fixture_entry(v: &Value, index: usize, now: f64) -> Option<ToastEntry> {
+    let obj = v.as_object()?;
+    let title = obj.get("title")?.as_str()?.to_string();
+    let age_ms = obj.get("ageMs").and_then(Value::as_f64);
+    Some(ToastEntry {
+        id: obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("fixture-{index}")),
+        kind: obj
+            .get("type")
+            .and_then(Value::as_str)
+            .and_then(ToastKind::parse),
+        title,
+        description: obj
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        action_label: obj
+            .get("actionLabel")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        context: obj
+            .get("context")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        created_at_ms: age_ms.map(|a| now - a),
+        dismiss_after_visible_ms: prop_f32(v, "dismissAfterVisibleMs").map(f64::from),
+        agent_status: obj
+            .get("agentStatus")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        agent: obj.get("agent").and_then(Value::as_str).map(str::to_string),
+        height: None,
+        transition_ending: false,
+    })
+}
+
+/// Horizontal anchor for the six `ToastPosition` values.
+fn viewport_x(position: &str, win_w: f32, toast_w: f32) -> f32 {
+    if position.contains("left") {
+        TOAST_INSET
+    } else if position.contains("center") {
+        (win_w - toast_w) / 2.0
+    } else {
+        win_w - TOAST_INSET - toast_w
+    }
+}
+
+/// `ToastFixture` — renders the seeded toasts as positioned cards.
+/// The Web leg portals them to `document.body` at `position: fixed`;
+/// here each card is an `overlay(Place::At)` in window coordinates.
+pub fn render_toast_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let position = prop_str(props, "position")
+        .unwrap_or("top-right")
+        .to_string();
+    let Some(items) = props.get("toasts").and_then(Value::as_array) else {
+        return;
+    };
+    if items.is_empty() {
+        return;
+    }
+    let now = now_ms();
+    let mut entries: Vec<ToastEntry> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| parse_fixture_entry(v, i, now))
+        .collect();
+    if entries.is_empty() {
+        return;
+    }
+    for e in &mut entries {
+        e.height = Some(estimate_height(e));
+    }
+    // Dismissed ids persist across frames via MountCx (the static
+    // mount's stand-in for manager state) — they render in their
+    // `ending` transition state, matching the Web leg's mid-exit
+    // observation window.
+    for e in &mut entries {
+        e.transition_ending = cx.ending_toasts.contains(&e.id);
+    }
+
+    // Base UI's `toasts` are newest-first, so the fixture array's LAST
+    // item is the frontmost card — reverse before layout.
+    entries.reverse();
+    let layout = build_visible_toast_layout(&entries, |e| e.height, |e| e.transition_ending);
+    let front_h = layout.frontmost_height.max(1.0);
+    let count = layout.items.len();
+    let (win_w, win_h) = ui.window_size();
+    let is_top = position.starts_with("top");
+    let toast_w = (win_w - 2.0 * TOAST_INSET).min(TOAST_MAX_W);
+
+    // Paint back-to-front so the frontmost card (index 0) lands on top,
+    // matching `z-index: calc(9999 - index)`. Orbs go in a second pass
+    // in layout order so the AccessKit observation order matches the
+    // Web leg's DOM order (newest first) for the identical
+    // "Dismiss notification" keys; visually the orbs sit at card
+    // corners where overlap is negligible.
+    let mut orb_specs = Vec::with_capacity(count);
+    for item in layout.items.iter().rev() {
+        let idx = item.visible_index;
+        let hide_content = should_hide_collapsed_toast_content(idx, count);
+        // Collapsed transform approximation: the Web leg applies
+        // `translateY(±(index*peek + shrink*frontHeight)) scale(s)` with
+        // `origin-top` (top-*) / `origin-bottom` (bottom-*), so the
+        // near edge stays anchored and the card shrinks toward it —
+        // module docs. `card_h` is the unscaled layout height.
+        let scale = (1.0 - idx as f32 * 0.1).max(0.0);
+        let dy = idx as f32 * TOAST_PEEK + (1.0 - scale) * front_h;
+        let card_h = if hide_content {
+            front_h
+        } else {
+            estimate_height(item.toast)
+        };
+        let w = toast_w * scale;
+        let h = card_h * scale;
+        let base_x = viewport_x(&position, win_w, toast_w);
+        // Horizontal scale is about the card's horizontal center.
+        let x = base_x + (toast_w - w) / 2.0;
+        let y = if is_top {
+            TOAST_INSET + TOAST_HEADER_OFFSET + dy
+        } else {
+            win_h - TOAST_INSET - dy - h
+        };
+
+        // Collapsed-behind cards clamp to the frontmost height; the
+        // front toast sizes to its content (`h-auto` on the Web leg).
+        let fixed_h = if hide_content { Some(h) } else { None };
+        ui.overlay(Place::At(x, y)).children(|ui| {
+            render_card(ui, item.toast, hide_content, w, fixed_h, scale, cx);
+        });
+
+        // Orb geometry under the same transform: the unscaled orb
+        // center sits at (w0-6, 6) relative to the card's top-left, so
+        // it is (w0/2-6, 6) from the top-center origin and (h0-6) above
+        // the bottom-center origin; distances scale by `scale`.
+        let (ox, oy, os) = if hide_content {
+            let os = 24.0 * scale;
+            let ccx = base_x + toast_w / 2.0 + (toast_w / 2.0 - 6.0) * scale;
+            let ccy = if is_top {
+                TOAST_INSET + TOAST_HEADER_OFFSET + dy + 6.0 * scale
+            } else {
+                win_h - TOAST_INSET - dy - (card_h - 6.0) * scale
+            };
+            (ccx - os / 2.0, ccy - os / 2.0, os)
+        } else {
+            (x + w - 18.0, y - 6.0, 24.0)
+        };
+        orb_specs.push((ox, oy, os, item.toast.id.clone()));
+    }
+    // Reverse: specs were collected back-to-front; the Web DOM lists
+    // toasts front-to-back, and identical "Dismiss notification" keys
+    // pair greedily in observation order.
+    for (ox, oy, os, id) in orb_specs.iter().rev() {
+        render_dismiss_orb(ui, cx, *ox, *oy, *os, id);
+    }
+}
+
+/// One `Toast.Root` card: `dropdown-glass` surface (`--popover` +
+/// border + shadow approximation) around `Toast.Content`. `height`
+/// is `Some` only for collapsed-behind cards, whose Web leg clamps
+/// `--toast-calc-height` to the frontmost toast's height.
+fn render_card(
+    ui: &mut Ui<'_>,
+    entry: &ToastEntry,
+    hide_content: bool,
+    width: f32,
+    height: Option<f32>,
+    scale: f32,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    let mut card = ui
+        .column()
+        .w(width)
+        .rounded(8.0)
+        .border(1.0, t.border)
+        .bg(t.popover)
+        .shadow(24.0, 8.0, cpui::Color::hex(0x000000).alpha(0.25));
+    if let Some(h) = height {
+        card = card.h(h);
+    }
+    card.children(|ui| {
+        // `Toast.Root` exposes `role="dialog"` labelled by the title.
+        super::overlay::surface(ui, Role::Dialog, &entry.title, true, false, |ui| {
+            if hide_content {
+                // `not-data-expanded:opacity-0` + `pointer-events-none` —
+                // paint-level only, so the semantic/text observation still
+                // sees the same nodes as the Web leg's opacity-0 DOM.
+                // The column is pinned to the card's visual height so the
+                // dialog node's bounds match the transformed border-box,
+                // and `scale` shrinks every inner metric the way the Web
+                // `transform: scale()` does (CPUI has no transform).
+                ui.column()
+                    .w_fill()
+                    .h(height.unwrap_or(0.0))
+                    .opacity(0.0)
+                    .children(|ui| {
+                        render_card_content(ui, entry, cx, scale);
+                    });
+            } else {
+                render_card_content(ui, entry, cx, scale);
+            }
+        });
+    });
+}
+
+/// `Toast.Content` inner row (icon + title/description/meta/action).
+fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, scale: f32) {
+    let t = cx.tokens;
+    // py-9 (not py-8): the Web leg's `py-2` 16px plus its 1px border on
+    // each side is border-box 18px; CPUI's border insets, so the extra
+    // 2px of padding reproduces the same outer height. Collapsed cards
+    // multiply every metric by `scale` to approximate the Web
+    // `transform: scale()` about the card center.
+    ui.column()
+        .py(9.0 * scale)
+        .pl(12.0 * scale)
+        .pr(24.0 * scale)
+        .w_fill()
+        .children(|ui| {
+            ui.row()
+                .w_fill()
+                .items_center()
+                .gap(10.0 * scale)
+                .children(|ui| {
+                    if let Some(kind) = entry.kind {
+                        let color = kind.color(cx);
+                        cx.assets_icon += 1;
+                        let index = cx.component_index;
+                        let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
+                        let s = 24.0 * scale;
+                        ui.canvas(s, s).paint(move |p| {
+                            if !suppressed {
+                                p.icon(kind.icon(), Rect::new(0.0, 0.0, s, s), color);
+                            }
+                        });
+                    }
+                    ui.column().w_fill().gap(0.0).children(|ui| {
+                        if !entry.title.is_empty() {
+                            // `Toast.Title` renders a heading element (block,
+                            // full text-column width).
+                            let title = entry.title.clone();
+                            let label = title.clone();
+                            let color = t.foreground;
+                            super::overlay::surface(ui, Role::Heading, &label, true, false, |ui| {
+                                // `leading-tight` gives the Web leg a 17.5px line
+                                // box at text-sm; min_h reproduces it (and still
+                                // grows if the title wraps).
+                                ui.row()
+                                    .w_fill()
+                                    .min_h(17.5 * scale)
+                                    .items_center()
+                                    .children(|ui| {
+                                        drop(
+                                            ui.text(title)
+                                                .text_size(14.0 * scale)
+                                                .font_medium()
+                                                .text_color(color)
+                                                .w_fill(),
+                                        );
+                                    });
+                            });
+                        }
+                        if let Some(desc) = &entry.description {
+                            let desc = desc.clone();
+                            ui.row()
+                                .w_fill()
+                                .min_h(17.5 * scale)
+                                .items_center()
+                                .children(|ui| {
+                                    drop(
+                                        ui.text(desc)
+                                            .text_size(14.0 * scale)
+                                            .text_color(t.muted_foreground),
+                                    );
+                                });
+                        }
+                        let now = now_ms();
+                        let meta =
+                            toast_meta_parts(entry.context.as_deref(), entry.created_at_ms, now);
+                        let has_action = has_visible_toast_action(entry.action_label.as_deref());
+                        if !meta.is_empty() || has_action {
+                            ui.row()
+                                .w_fill()
+                                .pt(4.0 * scale)
+                                // Web meta row: mt-1 + a 16px text-2xs line =
+                                // 20px minimum (the action chip already exceeds it).
+                                .min_h(20.0 * scale)
+                                .items_center()
+                                .gap(8.0 * scale)
+                                .children(|ui| {
+                                    if !meta.is_empty() {
+                                        drop(
+                                            ui.text(meta.join(" · "))
+                                                .text_size(11.0 * scale)
+                                                .text_color(t.muted_foreground.alpha(0.8))
+                                                .w_fill()
+                                                .truncate(),
+                                        );
+                                    } else {
+                                        // `ml-auto` on the action: an empty
+                                        // flex-1 spacer keeps it right-aligned.
+                                        ui.row().w_fill();
+                                    }
+                                    if has_action {
+                                        action_chip(
+                                            ui,
+                                            entry.action_label.as_deref().unwrap_or(""),
+                                            cx,
+                                            scale,
+                                        );
+                                    }
+                                });
+                        }
+                    });
+                });
+        });
+}
+
+/// `border-transparent` on the Web leg's `secondary` chip — a real 1px
+/// border that paints nothing but occupies border-box width.
+const TRANSPARENT: Color = Color {
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 0.0,
+};
+
+/// `Toast.Action` chip — `buttonVariants({size:"micro",variant:"secondary"})`:
+/// h-5, px-5(1.5-1 spacing calc ≈ 5px), gap-1, text-[11px], rounded-sm
+/// (4px), `bg-secondary text-secondary-foreground`, `ml-auto`.
+fn action_chip(ui: &mut Ui<'_>, label: &str, _cx: &mut MountCx, scale: f32) {
+    let t = _cx.tokens;
+    ui.stack().children(|ui| {
+        ui.row()
+            .h(20.0 * scale)
+            // Base `buttonVariants` always renders `border` (1px); the
+            // `secondary` variant's `border-transparent` still occupies
+            // border-box width, so the chip carries a transparent border.
+            .border(1.0 * scale, TRANSPARENT)
+            .px(5.0 * scale)
+            .gap(4.0 * scale)
+            .rounded(4.0 * scale)
+            .bg(t.secondary)
+            .items_center()
+            .justify_center()
+            .children(|ui| {
+                drop(
+                    ui.text(label.to_string())
+                        .text_size(11.0 * scale)
+                        .text_color(t.secondary_foreground),
+                );
+            });
+        // Semantic carrier over the chip bounds (same stack+canvas
+        // pattern as `overlay::surface`).
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Button)
+            .aria_label(label.to_string())
+            .paint(|_| {});
+    });
+}
+
+/// Corner dismiss orb (`toastCornerDismissClass` + `toastCornerOrbClass`):
+/// 24px circle at `-top-1.5 -right-1.5`, `bg-popover/92`,
+/// `border-border/60`, X glyph `size-3` (12px) at `muted-foreground`.
+/// Clicking records the dismissal in `MountCx` so the toast unmounts on
+/// the next frame — the static mount's stand-in for `toastManager.close`.
+fn render_dismiss_orb(
+    ui: &mut Ui<'_>,
+    cx: &mut MountCx,
+    x: f32,
+    y: f32,
+    size: f32,
+    toast_id: &str,
+) {
+    let t = cx.tokens;
+    cx.assets_icon += 1; // X glyph counts toward the Asset axis
+    let id = toast_id.to_string();
+    ui.overlay(Place::At(x, y)).children(|ui| {
+        let canvas = ui
+            .canvas(size, size)
+            .rounded(size / 2.0)
+            .aria_role(Role::Button)
+            .aria_label("Dismiss notification".to_string())
+            .paint(move |p| {
+                let r = size / 2.0;
+                let rect = Rect::new(0.0, 0.0, size, size);
+                p.rounded(rect, r, t.popover.alpha(0.92));
+                p.circle((r, r), r - 0.5, 1.0, t.border.alpha(0.6));
+                // X glyph: 12px inside a 24px orb → quarter-inset.
+                let g = size / 4.0;
+                p.icon(
+                    IconName::Close,
+                    Rect::new(g, g, size / 2.0, size / 2.0),
+                    t.muted_foreground,
+                );
+            });
+        if canvas.clicked() {
+            cx.ending_toasts.insert(id.clone());
+            cx.events.push(format!("click:Dismiss notification:{id}"));
+        }
+    });
+}
+
+/// `ToastProvider` in a static manifest renders only its children —
+/// the Web leg's `<Toasts>` viewport stays empty without manager
+/// events, so there is nothing to mirror.
+pub fn render_passthrough(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
+    for child in children {
+        crate::mount::render_node(ui, child, cx, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_visibility() {
+        assert!(!has_visible_toast_action(None));
+        assert!(!has_visible_toast_action(Some("")));
+        // TS checks `children !== ""` — whitespace is truthy.
+        assert!(has_visible_toast_action(Some("   ")));
+        assert!(has_visible_toast_action(Some("Open")));
+    }
+
+    #[test]
+    fn collapsed_content_rule() {
+        assert!(!should_hide_collapsed_toast_content(0, 1));
+        assert!(!should_hide_collapsed_toast_content(0, 3));
+        assert!(should_hide_collapsed_toast_content(1, 3));
+        assert!(should_hide_collapsed_toast_content(2, 3));
+    }
+
+    #[test]
+    fn layout_stacks_heights_and_marks_ending() {
+        // Mirrors toast.test.ts buildVisibleToastLayout case.
+        let toasts = [
+            ("a", Some(40.0), false),
+            ("b", Some(60.0), true),
+            ("c", Some(0.0), false),
+        ];
+        let layout = build_visible_toast_layout(&toasts, |t| t.1, |t| t.2);
+        assert_eq!(layout.frontmost_height, 40.0);
+        let got: Vec<(&str, usize, f32)> = layout
+            .items
+            .iter()
+            .map(|i| (i.toast.0, i.visible_index, i.offset_y))
+            .collect();
+        assert_eq!(got, vec![("a", 0, 0.0), ("b", 1, 40.0), ("c", 1, 40.0)]);
+    }
+
+    #[test]
+    fn age_label_buckets() {
+        let now = 1_800_000_000_000.0;
+        assert_eq!(toast_age_label(now - 1_000.0, now), "just now");
+        assert_eq!(toast_age_label(now - 44_000.0, now), "just now");
+        assert_eq!(toast_age_label(now + 60_000.0, now), "just now");
+        assert_eq!(toast_age_label(now - 90_000.0, now), "2m ago");
+        assert_eq!(toast_age_label(now - 3_600_000.0, now), "1h ago");
+        assert_eq!(toast_age_label(now - 5.0 * 3_600_000.0, now), "5h ago");
+        let old = toast_age_label(now - 3.0 * 86_400_000.0, now);
+        assert!(!old.contains("ago"));
+        assert!(!old.is_empty());
+    }
+
+    #[test]
+    fn meta_parts_join_and_skip_blanks() {
+        let now = 1_800_000_000_000.0;
+        assert_eq!(
+            toast_meta_parts(Some("my-app · mbp"), Some(now - 120_000.0), now),
+            vec!["my-app · mbp".to_string(), "2m ago".to_string()]
+        );
+        assert!(toast_meta_parts(None, None, now).is_empty());
+        assert!(toast_meta_parts(Some("  "), None, now).is_empty());
+    }
+
+    #[test]
+    fn manager_add_close_limit() {
+        let mut m = ToastManager::new(2);
+        m.add(ToastEntry {
+            id: "a".into(),
+            kind: None,
+            title: "A".into(),
+            description: None,
+            action_label: None,
+            context: None,
+            created_at_ms: None,
+            dismiss_after_visible_ms: None,
+            agent_status: None,
+            agent: None,
+            height: None,
+            transition_ending: false,
+        });
+        m.add(ToastEntry {
+            id: "b".into(),
+            kind: None,
+            title: "B".into(),
+            description: None,
+            action_label: None,
+            context: None,
+            created_at_ms: None,
+            dismiss_after_visible_ms: None,
+            agent_status: None,
+            agent: None,
+            height: None,
+            transition_ending: false,
+        });
+        m.add(ToastEntry {
+            id: "c".into(),
+            kind: None,
+            title: "C".into(),
+            description: None,
+            action_label: None,
+            context: None,
+            created_at_ms: None,
+            dismiss_after_visible_ms: None,
+            agent_status: None,
+            agent: None,
+            height: None,
+            transition_ending: false,
+        });
+        assert_eq!(m.toasts().len(), 2);
+        assert_eq!(m.toasts()[0].id, "b");
+        m.close("b");
+        assert_eq!(m.toasts().len(), 1);
+        assert_eq!(m.toasts()[0].id, "c");
+    }
+}

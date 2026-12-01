@@ -11,7 +11,7 @@
  * that pauses while the window is hidden/unfocused or the toast hovered.
  */
 import { Toast } from "@base-ui/react/toast";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -450,6 +450,69 @@ function Toasts({ position }: { position: ToastPosition }) {
         })}
       </Toast.Viewport>
     </Toast.Portal>
+  );
+}
+
+/** One seeded toast for `ToastFixture` (story manifests, issue #956). */
+export interface ToastFixtureItem {
+  id?: string;
+  type?: "error" | "info" | "success" | "warning";
+  title: string;
+  description?: string;
+  actionLabel?: string;
+  context?: string;
+  /** Subtracted from `Date.now()` for `data.createdAt` so the meta age is deterministic. */
+  ageMs?: number;
+  dismissAfterVisibleMs?: number;
+  agentStatus?: AgentStatus;
+  agent?: string;
+}
+
+/**
+ * Story-fixture provider: seeds a private toast manager so manifests
+ * render real `Toast.Root` cards without app notices. Not used by the
+ * product shell — `NoticeToasts` owns the singleton manager.
+ */
+export function ToastFixture({
+  toasts,
+  position = "top-right",
+}: {
+  toasts: ToastFixtureItem[];
+  position?: ToastPosition;
+}) {
+  const [manager] = useState(() => {
+    // Buffered like the app singleton: toasts seeded before the
+    // provider subscribes must not be dropped.
+    const m = createBufferedToastManager();
+    toasts.forEach((t, i) => {
+      m.add({
+        id: t.id ?? `fixture-${i}`,
+        type: t.type,
+        title: t.title,
+        description: t.description,
+        timeout: 0,
+        actionProps: t.actionLabel
+          ? { children: t.actionLabel, onClick: () => {} }
+          : undefined,
+        data: {
+          ...(t.context !== undefined ? { context: t.context } : {}),
+          ...(t.ageMs !== undefined
+            ? { createdAt: Date.now() - t.ageMs }
+            : {}),
+          ...(t.dismissAfterVisibleMs !== undefined
+            ? { dismissAfterVisibleMs: t.dismissAfterVisibleMs }
+            : {}),
+          ...(t.agentStatus !== undefined ? { agentStatus: t.agentStatus } : {}),
+          ...(t.agent !== undefined ? { agent: t.agent } : {}),
+        },
+      });
+    });
+    return m;
+  });
+  return (
+    <Toast.Provider toastManager={manager} timeout={0} limit={toasts.length}>
+      <Toasts position={position} />
+    </Toast.Provider>
   );
 }
 
