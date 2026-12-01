@@ -62,6 +62,10 @@ pub struct MountCx {
     /// node by 40px (Geometry/Pixel axis self-proof).
     pub inflate: bool,
     pub inflated: bool,
+    /// Toast ids in their exit transition — persists across frames
+    /// like React state; the static mount has no transition clock so
+    /// "ending" toasts keep rendering (issue #956).
+    pub ending_toasts: std::collections::HashSet<String>,
 }
 
 impl MountCx {
@@ -86,6 +90,7 @@ impl MountCx {
             assets_img: 0,
             inflate: false,
             inflated: false,
+            ending_toasts: std::collections::HashSet::new(),
         }
     }
 }

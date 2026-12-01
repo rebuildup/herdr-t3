@@ -606,6 +606,16 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        ("src/components/ui/toast.tsx", "ToastFixture") => ComponentDef {
+            render: toast::render_toast_fixture,
+            a11y_role: None,
+            has_icon: true, // type icon + dismiss glyph
+        },
+        ("src/components/ui/toast.tsx", "ToastProvider") => ComponentDef {
+            render: toast::render_passthrough,
+            a11y_role: None,
+            has_icon: false,
+        },
         ("src/components/ui/sidebar.tsx", "SidebarProvider") => ComponentDef {
             render: sidebar::render_sidebar_provider,
             a11y_role: None,
@@ -769,5 +779,6 @@ pub mod spinner;
 pub mod surface;
 pub mod switch;
 pub mod theme_tiles;
+pub mod toast;
 pub mod toggle;
 pub mod tooltip;

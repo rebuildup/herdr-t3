@@ -135,18 +135,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 1.96,
-        "changed_fraction": 0.0057,
-        "size": "2880x1800",
-        "heatmap": "components.product-dialogs__pane-message-plain__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.product-dialogs__pane-message-plain__dark.png / components.product-dialogs__pane-message-plain__dark.png"
     },
     "semantic": {
       "status": "PASS",
