@@ -26138,8 +26138,16 @@ impl AppView {
                         );
                     }
                 }
+                // `WorkspaceCanvas.tsx` nests an in-flow
+                // `relative h-full w-full` div inside the `p-2`
+                // canvas: absolute frame fractions resolve against
+                // that inset box, so panes never touch the window
+                // edge. GPUI `relative()` offsets resolve against the
+                // padding box, so the same two-level structure is
+                // required here.
+                let mut frames = div().relative().size_full();
                 for pane in &content.canvas {
-                    canvas = canvas.child(self.render_pane(
+                    frames = frames.child(self.render_pane(
                         p,
                         pane,
                         &content.machine,
@@ -26150,8 +26158,9 @@ impl AppView {
                 // Pinned context card (issue #805) — last child so it
                 // paints above the pane frames.
                 if let Some(card) = self.render_context_card(p, content, window, cx) {
-                    canvas = canvas.child(card);
+                    frames = frames.child(card);
                 }
+                canvas = canvas.child(frames);
             }
         }
         canvas
@@ -26175,15 +26184,23 @@ impl AppView {
         // draw no frame at all; multi-pane splits get a hairline —
         // focused panes a slightly stronger neutral hairline, never
         // a card frame or full-focus ring (interaction.md §1).
+        // `WorkspaceCanvas.tsx` frame classes: focused panes get
+        // `border-foreground/15 dark:border-foreground/30`, unfocused
+        // `border-border/40` — `p.border` already is the theme
+        // `--border` (white 8% dark / zinc-200 light), so the /40
+        // modifier is an extra 0.4 alpha on top.
         let frame_border = match pane.emphasis {
             PaneFrameEmphasis::None => None,
-            PaneFrameEmphasis::Focused => Some(p.foreground.opacity(0.2)),
-            PaneFrameEmphasis::Unfocused => Some(p.border),
+            PaneFrameEmphasis::Focused => Some(if p.is_dark {
+                p.foreground.opacity(0.3)
+            } else {
+                p.foreground.opacity(0.15)
+            }),
+            PaneFrameEmphasis::Unfocused => Some(p.border.opacity(0.4)),
         };
         let pane_for_click = pane_id.clone();
         let pane_already_focused = focused;
         let pane_rc_id = pane_id.clone();
-        let hover_border = p.input;
         // "Take over terminal" (issue #644): the TS banner offers it only
         // when the close reason names another attached client.
         let can_takeover = closed
@@ -26254,9 +26271,6 @@ impl AppView {
                     })
                     .overflow_hidden()
                     .cursor_pointer()
-                    .when(frame_border.is_some(), move |el| {
-                        el.hover(move |s| s.border_color(hover_border))
-                    })
                     // Terminal region: the real `TerminalView` surface
                     // when mounted (issue #641); honest placeholder
                     // caption for no-terminal/closed states.
