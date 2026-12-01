@@ -701,11 +701,13 @@ async function main() {
       // a focus that only survives until the next render is a defect,
       // not a pass.
       await sleep(1200);
+      await snapFocus("preBBB");
       await view.sendText("BBB-P6-INPUT");
       await view.pressEnter();
       await sleep(800);
       const focusA = await tryFocus(paneId, "focusA");
       await sleep(1200);
+      await snapFocus("preAAA");
       await view.sendText("AAA-P6-INPUT");
       await view.pressEnter();
       await sleep(1500);
