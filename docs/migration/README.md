@@ -14,6 +14,10 @@ ADR-0013, policy: `docs/design/migration-policy.md`). Tickets #235
   observable specifications (operations, ordering, errors, negative
   cases). Where a canonical doc already exists it is referenced, not
   duplicated (`docs/design/terminal-io.md`, ADRs, `docs/upstream.md`).
+- `story-contract.md` — framework-neutral shared story definitions
+  (issue #911, program #908) consumed by `harness/story/stories/*.json`
+  and validated by `scripts/check-story-manifest.ts`; the component-level
+  acceptance contract for the Web and CPUI story runners.
 
 ## Stage axis (migration progress, ordered)
 
