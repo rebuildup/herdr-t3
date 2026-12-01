@@ -17,7 +17,7 @@ use crate::manifest::Node;
 use crate::mount::MountCx;
 
 /// `Switch` — boolean toggle control.
-pub fn render_switch(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+pub fn render_switch(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let t = cx.tokens;
     let checked = prop_bool(props, "checked");
     let mixed = prop_bool(props, "mixed");
@@ -29,7 +29,11 @@ pub fn render_switch(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mu
     } else {
         (30.0, 18.0, 14.0)
     };
-    let label = label_of(&[]);
+    // Web: `aria-label` wins; otherwise the control's text content.
+    let label = prop_str(props, "ariaLabel")
+        .or_else(|| prop_str(props, "aria-label"))
+        .map(str::to_string)
+        .unwrap_or_else(|| label_of(children));
     surface(ui, Role::Switch, &label, false, false, |ui| {
         let mut track = ui
             .row()

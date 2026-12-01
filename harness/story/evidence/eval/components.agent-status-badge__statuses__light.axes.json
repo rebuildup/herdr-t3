@@ -1,0 +1,85 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.agent-status-badge",
+  "level": "component",
+  "case": "statuses",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/components.agent-status-badge__statuses__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.agent-status-badge__statuses__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 7,
+          "svg": 15,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 7,
+          "svg": 15,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "UNVERIFIED",
+      "detail": {
+        "reason": "no pairable semantic nodes",
+        "web_semantic": 0,
+        "cpui_semantic": 0
+      }
+    },
+    "structure": {
+      "status": "UNVERIFIED",
+      "detail": "no semantic nodes observed on either leg"
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.agent-status-badge__statuses__light.png / components.agent-status-badge__statuses__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 11,
+        "cpui_checks": 11,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009666666661699613,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.665958,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 68.892,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "UNVERIFIED"
+}

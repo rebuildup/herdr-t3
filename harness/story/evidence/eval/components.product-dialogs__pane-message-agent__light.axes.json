@@ -1,0 +1,175 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.product-dialogs",
+  "level": "component",
+  "case": "pane-message-agent",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/components.product-dialogs__pane-message-agent__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.product-dialogs__pane-message-agent__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 6,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "dialog",
+            "label": "Prompt agent",
+            "field": "y",
+            "web": 308.75,
+            "cpui": 332.0,
+            "delta": 23.25,
+            "tol": 15.44
+          },
+          {
+            "role": "dialog",
+            "label": "Prompt agent",
+            "field": "h",
+            "web": 282.5,
+            "cpui": 236.0,
+            "delta": 46.5,
+            "tol": 14.12
+          },
+          {
+            "role": "heading",
+            "label": "Prompt agent",
+            "field": "y",
+            "web": 333.75,
+            "cpui": 356.0,
+            "delta": 22.25,
+            "tol": 16.69
+          },
+          {
+            "role": "heading",
+            "label": "Prompt agent",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "textbox",
+            "label": "Prompt for the agent\u2026",
+            "field": "y",
+            "web": 405.25,
+            "cpui": 453.0,
+            "delta": 47.75,
+            "tol": 20.26
+          },
+          {
+            "role": "textbox",
+            "label": "Prompt for the agent\u2026",
+            "field": "h",
+            "web": 94,
+            "cpui": 30.0,
+            "delta": 64.0,
+            "tol": 4.7
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Send prompt",
+            "field": "w",
+            "web": 105.578125,
+            "cpui": 96.0,
+            "delta": 9.58,
+            "tol": 5.28
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "y",
+            "web": 317.75,
+            "cpui": 340.0,
+            "delta": 22.25,
+            "tol": 15.89
+          }
+        ],
+        "violation_count": 9
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 6,
+        "cpui_nodes": 6,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.product-dialogs__pane-message-agent__light.png / components.product-dialogs__pane-message-agent__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 9,
+        "cpui_checks": 9,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009333333323399225,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.13433299999999998,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 14.393,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

@@ -1,0 +1,121 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "components.surface-layout",
+  "level": "component",
+  "case": "loading-row",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/components.surface-layout__loading-row__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/components.surface-layout__loading-row__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 1,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "status",
+            "label": "Loading\u2026",
+            "field": "x",
+            "web": 40,
+            "cpui": 24.0,
+            "delta": 16.0,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Loading\u2026",
+            "field": "y",
+            "web": 34,
+            "cpui": 24.0,
+            "delta": 10.0,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Loading\u2026",
+            "field": "h",
+            "web": 20,
+            "cpui": 37.0,
+            "delta": 17.0,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 3
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 1,
+        "cpui_nodes": 1,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: components.surface-layout__loading-row__light.png / components.surface-layout__loading-row__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 4,
+        "cpui_checks": 4,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.01,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.0145,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 1.45,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

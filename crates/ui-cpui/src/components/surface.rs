@@ -106,3 +106,305 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         status_overlay(ui, "Loading");
     });
 }
+
+// ---------------------------------------------------------------------------
+// issue #937 — the remaining `surfaceLayout.tsx` variants. Manifest
+// nodes carry no style props, so muted/mono colors, tracking, divide-y
+// hairlines and the `first:border-t-0` exception are approximations —
+// recorded diffs. `h2`/`h3` titles emit `Role::Heading` to match the
+// Web semantic multiset.
+
+use super::overlay::{label_of, prop_bool, prop_str, surface};
+use crate::mount::render_node;
+
+fn body_text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color, medium: bool) {
+    let t = ui.text(s.to_string()).text_size(size).text_color(color);
+    drop(if medium { t.font_medium() } else { t });
+}
+
+/// Text carrying a semantic role (h2/h3 → heading) via a surface
+/// overlay, mirroring `dialog.rs`'s title treatment.
+fn headed(ui: &mut Ui<'_>, role: Role, s: &str, size: f32, color: cpui::Color, medium: bool) {
+    surface(ui, role, s, false, false, |ui| {
+        body_text(ui, s, size, color, medium);
+    });
+}
+
+fn title_of(props: &Value) -> String {
+    prop_str(props, "title").unwrap_or("").to_string()
+}
+
+fn render_children(ui: &mut Ui<'_>, children: &[Node], cx: &mut MountCx) {
+    for child in children {
+        render_node(ui, child, cx, false);
+    }
+}
+
+/// `SurfacePanelHeader` — row: title (`text-sm font-medium`, h2) +
+/// optional `text-xs` muted description over a right-aligned action
+/// slot (manifest `children`).
+pub fn render_panel_header(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let title = title_of(props);
+    let desc = prop_str(props, "description").map(str::to_string);
+    ui.row()
+        .w_fill()
+        .items_start()
+        .justify_between()
+        .gap(8.0)
+        .children(|ui| {
+            ui.column().gap(2.0).children(|ui| {
+                headed(ui, Role::Heading, &title, 14.0, cx.tokens.foreground, true);
+                if let Some(d) = &desc {
+                    body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
+                }
+            });
+            if !children.is_empty() {
+                ui.row().items_center().gap(4.0).children(|ui| {
+                    render_children(ui, children, cx);
+                });
+            }
+        });
+}
+
+/// `SurfaceSection` — `flex flex-col gap-2` section: panel header
+/// (title/description props) over the body children. The `action`
+/// prop slot is not modeled (manifest props are scalars).
+pub fn render_section(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let header_props = serde_json::json!({
+        "title": props.get("title").cloned().unwrap_or(Value::Null),
+        "description": props.get("description").cloned().unwrap_or(Value::Null),
+    });
+    ui.column().w_fill().gap(8.0).children(|ui| {
+        render_panel_header(ui, &header_props, &[], cx);
+        render_children(ui, children, cx);
+    });
+}
+
+/// `SurfaceDetailsSection` — muted `text-2xs` h3 heading row
+/// (title + tabular count) over optional description and body;
+/// `border-t border-border/60 pt-3` approximated as an always-on
+/// hairline (`first:border-t-0` is not statically knowable).
+pub fn render_details_section(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let title = title_of(props);
+    let count = props.get("count").and_then(Value::as_u64);
+    let desc = prop_str(props, "description").map(str::to_string);
+    ui.column().w_fill().children(|ui| {
+        ui.row().w_fill().h(1.0).bg(cx.tokens.border.alpha(0.6));
+        ui.column().w_fill().gap(8.0).pt(12.0).children(|ui| {
+            ui.row()
+                .w_fill()
+                .min_h(32.0)
+                .items_center()
+                .justify_between()
+                .gap(8.0)
+                .children(|ui| {
+                    ui.row()
+                        .items_baseline()
+                        .gap(6.0)
+                        .min_w(0.0)
+                        .children(|ui| {
+                            // The Web h3 wraps title AND count — its
+                            // textContent label is the concatenation.
+                            let label = match count {
+                                Some(n) => format!("{title}{n}"),
+                                None => title.clone(),
+                            };
+                            headed(
+                                ui,
+                                Role::Heading,
+                                &label,
+                                10.0,
+                                cx.tokens.muted_foreground,
+                                true,
+                            );
+                            if let Some(n) = count {
+                                body_text(
+                                    ui,
+                                    &n.to_string(),
+                                    10.0,
+                                    cx.tokens.muted_foreground,
+                                    false,
+                                );
+                            }
+                        });
+                });
+            if let Some(d) = &desc {
+                body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
+            }
+            render_children(ui, children, cx);
+        });
+    });
+}
+
+/// `SurfaceGroupHeader` — `h-8 px-1` row: `text-xs` title
+/// (font-medium foreground) + count, children right-aligned.
+pub fn render_group_header(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let title = title_of(props);
+    let count = props.get("count").and_then(Value::as_u64);
+    ui.row()
+        .w_fill()
+        .h(32.0)
+        .items_center()
+        .justify_between()
+        .gap(4.0)
+        .px(4.0)
+        .children(|ui| {
+            ui.row().items_center().gap(4.0).children(|ui| {
+                body_text(ui, &title, 12.0, cx.tokens.foreground, true);
+                if let Some(n) = count {
+                    body_text(ui, &n.to_string(), 12.0, cx.tokens.muted_foreground, false);
+                }
+            });
+            if !children.is_empty() {
+                ui.row().items_center().gap(4.0).children(|ui| {
+                    render_children(ui, children, cx);
+                });
+            }
+        });
+}
+
+/// `SurfaceGroup` — `rounded-xl border border-border/60 bg-card/40`
+/// container; `divided` inserts a `Separator` hairline between
+/// children (the Web `divide-y divide-border/50` analogue).
+pub fn render_group(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let divided = prop_bool(props, "divided");
+    let el = ui
+        .column()
+        .w_fill()
+        .rounded(RADIUS_XL)
+        .border(1.0, cx.tokens.border.alpha(0.6))
+        .bg(cx.tokens.card.alpha(0.4))
+        .overflow_hidden();
+    el.children(|ui| {
+        for (i, child) in children.iter().enumerate() {
+            if divided && i > 0 {
+                // divide-y hairline — a plain 1px row, NOT a Separator
+                // component (Web borders emit no semantic node).
+                ui.row()
+                    .w_fill()
+                    .h(1.0)
+                    .bg(cx.tokens.border.alpha(0.5))
+                    .children(|_| {});
+            }
+            render_node(ui, child, cx, false);
+        }
+    });
+}
+
+/// `SurfaceRow` — `px-4 py-2.5` (sm viewport) row: optional h3 title
+/// (`text-sm font-medium`) + `text-xs` muted description header over
+/// children.
+pub fn render_row(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let title = prop_str(props, "title").map(str::to_string);
+    let desc = prop_str(props, "description").map(str::to_string);
+    ui.column()
+        .w_fill()
+        .px(16.0)
+        .py(10.0)
+        .gap(2.0)
+        .children(|ui| {
+            if title.is_some() || desc.is_some() {
+                ui.column().gap(2.0).children(|ui| {
+                    if let Some(t) = &title {
+                        headed(ui, Role::Heading, t, 14.0, cx.tokens.foreground, true);
+                    }
+                    if let Some(d) = &desc {
+                        body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
+                    }
+                });
+            }
+            render_children(ui, children, cx);
+        });
+}
+
+/// `SurfaceLoadingRow` — a `SurfaceRow` holding a muted `text-sm`
+/// `role="status"` line; text comes from `children` or defaults to
+/// "Loading…".
+pub fn render_loading_row(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
+    let label = {
+        let l = label_of(children);
+        if l.is_empty() {
+            "Loading…".to_string()
+        } else {
+            l
+        }
+    };
+    ui.stack().w_fill().children(|ui| {
+        ui.column().w_fill().px(16.0).py(10.0).children(|ui| {
+            body_text(ui, &label, 14.0, cx.tokens.muted_foreground, false);
+        });
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Status)
+            .aria_label(label.clone())
+            .paint(|_| {});
+    });
+}
+
+/// `SurfaceNote` — `text-xs` status line; `tone` selects the color
+/// (muted / destructive / warning / success).
+pub fn render_note(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let label = label_of(children);
+    if label.is_empty() {
+        return;
+    }
+    let tone = prop_str(props, "tone").unwrap_or("muted");
+    let color = match tone {
+        "error" => cx.tokens.destructive,
+        "warning" => cx.tokens.warning_foreground,
+        "success" => cx.tokens.success,
+        _ => cx.tokens.muted_foreground,
+    };
+    body_text(ui, &label, 12.0, color, false);
+}
+
+/// `SurfaceEmpty` — centered `px-5 py-8` column: `text-sm font-medium`
+/// title + `text-xs` muted description + optional action children.
+pub fn render_surface_empty(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let title = title_of(props);
+    let desc = prop_str(props, "description").map(str::to_string);
+    ui.column()
+        .w_fill()
+        .items_center()
+        .justify_center()
+        .px(20.0)
+        .py(32.0)
+        .children(|ui| {
+            ui.column()
+                .max_w(288.0)
+                .items_center()
+                .gap(4.0)
+                .children(|ui| {
+                    body_text(ui, &title, 14.0, cx.tokens.foreground, true);
+                    if let Some(d) = &desc {
+                        body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
+                    }
+                    if !children.is_empty() {
+                        ui.row().items_center().gap(8.0).children(|ui| {
+                            render_children(ui, children, cx);
+                        });
+                    }
+                });
+        });
+}
+
+/// `MutationFeedback` — classified error in destructive tone,
+/// otherwise the muted one-line notice; renders nothing when both
+/// props are null.
+pub fn render_mutation_feedback(
+    ui: &mut Ui<'_>,
+    props: &Value,
+    _children: &[Node],
+    cx: &mut MountCx,
+) {
+    if let Some(e) = props.get("error").and_then(Value::as_str) {
+        if !e.is_empty() {
+            body_text(ui, e, 12.0, cx.tokens.destructive, false);
+            return;
+        }
+    }
+    if let Some(n) = props.get("notice").and_then(Value::as_str) {
+        if !n.is_empty() {
+            body_text(ui, n, 12.0, cx.tokens.muted_foreground, false);
+        }
+    }
+}

@@ -43,6 +43,8 @@ pub struct MountCx {
     /// Icon/glyph elements painted this pass (Asset axis observation).
     pub assets_icon: usize,
     pub assets_svg: usize,
+    /// `<img>`-bucket assets (bundled raster/SVG `<img>` elements).
+    pub assets_img: usize,
     /// `ToggleGroup` context: (variant, size) inherited by
     /// `ToggleGroupItem` children — the static mount's stand-in for
     /// React context.
@@ -53,6 +55,9 @@ pub struct MountCx {
     /// `SidebarProvider` open state (`defaultOpen` prop) read by
     /// `Sidebar`/`SidebarMenuButton` — React-context stand-in.
     pub sidebar_open: Option<bool>,
+    /// `WorkspaceBreadcrumbItem` `current` flag inherited by descendant
+    /// text — React-context/CSS-inheritance stand-in.
+    pub breadcrumb_current: Option<bool>,
     /// Story content width (`viewport.width - 2 * 24px` root padding).
     /// Anchored popups approximate `--anchor-width` with it — the
     /// static mount has no trigger element to measure.
@@ -83,9 +88,11 @@ impl MountCx {
             toggle_group: None,
             empty_size: None,
             sidebar_open: None,
+            breadcrumb_current: None,
             component_index: 0,
             assets_icon: 0,
             assets_svg: 0,
+            assets_img: 0,
             inflate: false,
             inflated: false,
             inputs: HashMap::new(),
@@ -204,6 +211,7 @@ pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
     cx.assets_icon = 0;
     cx.assets_svg = 0;
     cx.inflated = false;
+    cx.assets_img = 0;
     ui.column()
         .w_fill()
         .h_fill()

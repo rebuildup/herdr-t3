@@ -210,9 +210,13 @@ pub fn render_as(
     } else {
         t.foreground
     };
-    // Web leg exposes placeholder as the accessible name; values are not
-    // part of the input's accessible name.
-    let acc_name = placeholder;
+    // Web leg: `aria-label` wins over placeholder; values are not part
+    // of the input's accessible name.
+    let acc_name = props
+        .get("ariaLabel")
+        .or_else(|| props.get("aria-label"))
+        .and_then(Value::as_str)
+        .unwrap_or(placeholder);
 
     // The web control is `w-full`: in a column it fills the container
     // width; in a row each item shares space equally (flex-grow).
