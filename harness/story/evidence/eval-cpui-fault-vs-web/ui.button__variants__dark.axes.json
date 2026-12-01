@@ -5,21 +5,21 @@
   "level": "primitive",
   "case": "variants",
   "theme": "dark",
-  "web_evidence": "harness/story/evidence/cpui-fault/ui.button__variants__dark.json",
-  "cpui_evidence": "harness/story/evidence/web/ui.button__variants__dark.json",
+  "web_evidence": "harness/story/evidence/web/ui.button__variants__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui-fault-asset/ui.button__variants__dark.json",
   "axes": {
     "asset": {
       "status": "PASS",
       "detail": {
         "web": {
           "icon": 0,
-          "img": 0,
-          "svg": 0
+          "svg": 0,
+          "img": 0
         },
         "cpui": {
           "icon": 0,
-          "svg": 0,
-          "img": 0
+          "img": 0,
+          "svg": 0
         },
         "diffs": {}
       }
@@ -35,142 +35,115 @@
     "geometry": {
       "status": "FAIL",
       "detail": {
-        "pairs": 4,
+        "pairs": 5,
         "unmatched_web": 0,
         "violations": [
           {
             "role": "button",
+            "label": "Default",
+            "field": "w",
+            "web": 71.765625,
+            "cpui": 66.0,
+            "delta": 5.77,
+            "tol": 3.59
+          },
+          {
+            "role": "button",
             "label": "Secondary",
             "field": "x",
-            "web": 24.0,
-            "cpui": 111.765625,
-            "delta": 87.77,
-            "tol": 4.0
+            "web": 111.765625,
+            "cpui": 106.0,
+            "delta": 5.77,
+            "tol": 5.59
           },
           {
             "role": "button",
             "label": "Secondary",
             "field": "w",
-            "web": 88.0,
-            "cpui": 94.84375,
+            "web": 94.84375,
+            "cpui": 88.0,
             "delta": 6.84,
-            "tol": 4.4
+            "tol": 4.74
           },
           {
             "role": "button",
             "label": "Outline",
             "field": "x",
-            "web": 128.0,
-            "cpui": 222.609375,
-            "delta": 94.61,
-            "tol": 6.4
+            "web": 222.609375,
+            "cpui": 210.0,
+            "delta": 12.61,
+            "tol": 11.13
           },
           {
             "role": "button",
             "label": "Outline",
             "field": "w",
-            "web": 66.0,
-            "cpui": 71.40625,
+            "web": 71.40625,
+            "cpui": 66.0,
             "delta": 5.41,
-            "tol": 3.3
+            "tol": 3.57
           },
           {
             "role": "button",
             "label": "Ghost",
             "field": "x",
-            "web": 210.0,
-            "cpui": 310.015625,
-            "delta": 100.02,
-            "tol": 10.5
+            "web": 310.015625,
+            "cpui": 292.0,
+            "delta": 18.02,
+            "tol": 15.5
           },
           {
             "role": "button",
             "label": "Ghost",
             "field": "w",
-            "web": 59.0,
-            "cpui": 63.40625,
+            "web": 63.40625,
+            "cpui": 59.0,
             "delta": 4.41,
-            "tol": 2.95
+            "tol": 3.17
           },
           {
             "role": "button",
             "label": "Destructive",
             "field": "x",
-            "web": 285.0,
-            "cpui": 389.421875,
-            "delta": 104.42,
-            "tol": 14.25
+            "web": 389.421875,
+            "cpui": 367.0,
+            "delta": 22.42,
+            "tol": 19.47
           },
           {
             "role": "button",
             "label": "Destructive",
             "field": "w",
-            "web": 92.0,
-            "cpui": 100.171875,
+            "web": 100.171875,
+            "cpui": 92.0,
             "delta": 8.17,
-            "tol": 4.6
+            "tol": 5.01
           }
         ],
-        "violation_count": 8
+        "violation_count": 9
       }
     },
     "structure": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "web_nodes": 4,
+        "web_nodes": 5,
         "cpui_nodes": 5,
         "only_web": [],
-        "only_cpui": [
-          {
-            "role": "button",
-            "label": "Default"
-          }
-        ],
+        "only_cpui": [],
         "only_web_count": 0,
-        "only_cpui_count": 1
+        "only_cpui_count": 0
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.984,
-        "changed_fraction": 0.0071,
-        "size": "2880x1800",
-        "heatmap": "ui.button__variants__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: ui.button__variants__dark.png / ui.button__variants__dark.png"
     },
     "semantic": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web_checks": 12,
         "cpui_checks": 12,
-        "mismatches": [
-          {
-            "path": "role[0].ok",
-            "web": false,
-            "cpui": true
-          },
-          {
-            "path": "role_ok",
-            "web": false,
-            "cpui": true
-          },
-          {
-            "path": "text[0].ok",
-            "web": false,
-            "cpui": true
-          },
-          {
-            "path": "text_ok",
-            "web": false,
-            "cpui": true
-          }
-        ],
+        "mismatches": [],
         "false_checks": []
       }
     },
@@ -179,13 +152,22 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "UNVERIFIED",
+      "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 6.5007909999999995
+          "frame_ms": 0.010666666676600774,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
         },
-        "cpui": {},
-        "reason": "frame_ms not emitted by both legs"
+        "cpui": {
+          "frame_ms": 7.278125
+        },
+        "ratio": 682.324,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 7.278ms > 3.0ms"
       }
     }
   },

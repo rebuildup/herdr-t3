@@ -98,6 +98,11 @@ fn glyph_metrics(size: &str) -> (f32, f32, f32, f32) {
 /// all painted in one canvas (CPUI canvases take no layout
 /// alignment; coordinates are computed in paint space).
 pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    // `drop-first-asset` fault: the first icon-bearing node drops its
+    // glyph and asset counts entirely (spinner.rs convention).
+    if cx.drop_asset && cx.asset_drop_index == Some(cx.component_index) {
+        return;
+    }
     let agent = prop_str(props, "agent").unwrap_or("").to_string();
     let status = prop_str(props, "status").unwrap_or("idle").to_string();
     let size = prop_str(props, "size").unwrap_or("md").to_string();
@@ -277,6 +282,9 @@ pub fn render_badge(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut
 /// `AgentIdentityIcon`; `className` size variants are not parsed
 /// (fixed 14px = `size-3.5`, recorded diff).
 pub fn render_provider_icon(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    if cx.drop_asset && cx.asset_drop_index == Some(cx.component_index) {
+        return;
+    }
     let agent = prop_str(props, "agent").unwrap_or("");
     let family = icon_family(agent);
     match family {

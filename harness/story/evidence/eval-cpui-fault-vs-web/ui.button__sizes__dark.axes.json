@@ -5,21 +5,21 @@
   "level": "primitive",
   "case": "sizes",
   "theme": "dark",
-  "web_evidence": "harness/story/evidence/cpui-fault/ui.button__sizes__dark.json",
-  "cpui_evidence": "harness/story/evidence/web/ui.button__sizes__dark.json",
+  "web_evidence": "harness/story/evidence/web/ui.button__sizes__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui-fault-asset/ui.button__sizes__dark.json",
   "axes": {
     "asset": {
       "status": "PASS",
       "detail": {
         "web": {
           "icon": 0,
-          "img": 0,
-          "svg": 0
+          "svg": 0,
+          "img": 0
         },
         "cpui": {
           "icon": 0,
-          "svg": 0,
-          "img": 0
+          "img": 0,
+          "svg": 0
         },
         "diffs": {}
       }
@@ -35,133 +35,70 @@
     "geometry": {
       "status": "FAIL",
       "detail": {
-        "pairs": 4,
+        "pairs": 5,
         "unmatched_web": 0,
         "violations": [
           {
             "role": "button",
-            "label": "SM",
-            "field": "x",
-            "web": 24.0,
-            "cpui": 72.078125,
-            "delta": 48.08,
-            "tol": 4.0
-          },
-          {
-            "role": "button",
-            "label": "SM",
+            "label": "XS",
             "field": "w",
-            "web": 39.0,
-            "cpui": 41.1875,
-            "delta": 2.19,
+            "web": 32.078125,
+            "cpui": 30.0,
+            "delta": 2.08,
             "tol": 2.0
           },
           {
             "role": "button",
-            "label": "MD",
-            "field": "x",
-            "web": 79.0,
-            "cpui": 129.265625,
-            "delta": 50.27,
-            "tol": 4.0
+            "label": "SM",
+            "field": "w",
+            "web": 41.1875,
+            "cpui": 39.0,
+            "delta": 2.19,
+            "tol": 2.06
           },
           {
             "role": "button",
             "label": "MD",
             "field": "w",
-            "web": 44.0,
-            "cpui": 46.359375,
+            "web": 46.359375,
+            "cpui": 44.0,
             "delta": 2.36,
-            "tol": 2.2
-          },
-          {
-            "role": "button",
-            "label": "LG",
-            "field": "x",
-            "web": 139.0,
-            "cpui": 191.625,
-            "delta": 52.62,
-            "tol": 6.95
-          },
-          {
-            "role": "button",
-            "label": "XL",
-            "field": "x",
-            "web": 199.0,
-            "cpui": 253.546875,
-            "delta": 54.55,
-            "tol": 9.95
+            "tol": 2.32
           },
           {
             "role": "button",
             "label": "XL",
             "field": "w",
-            "web": 49.0,
-            "cpui": 51.734375,
+            "web": 51.734375,
+            "cpui": 49.0,
             "delta": 2.73,
-            "tol": 2.45
+            "tol": 2.59
           }
         ],
-        "violation_count": 7
+        "violation_count": 4
       }
     },
     "structure": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "web_nodes": 4,
+        "web_nodes": 5,
         "cpui_nodes": 5,
         "only_web": [],
-        "only_cpui": [
-          {
-            "role": "button",
-            "label": "XS"
-          }
-        ],
+        "only_cpui": [],
         "only_web_count": 0,
-        "only_cpui_count": 1
+        "only_cpui_count": 0
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.527,
-        "changed_fraction": 0.0041,
-        "size": "2880x1800",
-        "heatmap": "ui.button__sizes__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: ui.button__sizes__dark.png / ui.button__sizes__dark.png"
     },
     "semantic": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web_checks": 8,
         "cpui_checks": 8,
-        "mismatches": [
-          {
-            "path": "role[0].ok",
-            "web": false,
-            "cpui": true
-          },
-          {
-            "path": "role_ok",
-            "web": false,
-            "cpui": true
-          },
-          {
-            "path": "text[0].ok",
-            "web": false,
-            "cpui": true
-          },
-          {
-            "path": "text_ok",
-            "web": false,
-            "cpui": true
-          }
-        ],
+        "mismatches": [],
         "false_checks": []
       }
     },
@@ -170,13 +107,22 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "UNVERIFIED",
+      "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 3.0173330000000003
+          "frame_ms": 0.011000000014901161,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
         },
-        "cpui": {},
-        "reason": "frame_ms not emitted by both legs"
+        "cpui": {
+          "frame_ms": 3.435041
+        },
+        "ratio": 312.276,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 3.435ms > 3.0ms"
       }
     }
   },
