@@ -37,6 +37,7 @@
 import { appendFileSync, closeSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
 import { CdpClient, clickSelector, visibleBox, withDeadline } from "./lib/cdp.ts";
 import type { Fixture } from "./lib/fixture.ts";
+import { observeState } from "./lib/hoxay.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -165,9 +166,12 @@ async function main(): Promise<number> {
   const readyDeadline = Date.now() + 240_000;
   let ready = false;
   while (Date.now() < readyDeadline) {
-    const s = await cdp.evaluate<string>("window.location.hash").catch(() => null);
+    // observe().route, not window.location.hash: the router treats an
+    // empty hash as "#/" in memory without writing it back, so the raw
+    // hash stays "" on a healthy app and the gate would never open.
+    const s = await observeState(cdp).catch(() => null);
     const box = a ? await visibleBox(cdp, `[data-sidebar-workspace="${a.workspaceId}"]`).catch(() => null) : null;
-    if (s && box) {
+    if (s?.route && box) {
       ready = true;
       break;
     }
