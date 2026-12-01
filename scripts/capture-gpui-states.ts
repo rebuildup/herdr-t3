@@ -553,6 +553,20 @@ spawnSync([
 ]);
 await new Promise((r) => setTimeout(r, 800));
 
+// The Electron leg pins `herdr-t3:appearance=dark` before the 01–15
+// series (capture-evidence.ts) so theme-dependent states are a
+// matched pair — mirror it here. The 16–18 cycle then sets
+// light → dark → system on both legs identically.
+const appearancePin = await rpc({
+  cmd: "act",
+  action: "appearance.set",
+  params: { mode: "dark" },
+});
+if (!appearancePin.ok) {
+  throw new Error(`appearance.set dark pin failed: ${appearancePin.error}`);
+}
+await new Promise((r) => setTimeout(r, 500));
+
 try {
   const defs = states(fixture.workspaces).filter(
     (s) => !only || only.includes(s.name),
