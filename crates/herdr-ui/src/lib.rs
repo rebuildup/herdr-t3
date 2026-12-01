@@ -219,6 +219,13 @@ pub fn run() {
             cx.new(|cx| app_view::AppView::live(window, cx))
         }) {
             Ok(handle) => {
+                // Shell-spawned instances (capture harnesses, `cargo
+                // run`) launch as background processes: without an
+                // explicit activate the window orders behind the
+                // active app, NSWindowOcclusionState stays hidden and
+                // gpui's display link never starts — the window then
+                // serves a stale black frame forever.
+                cx.activate(true);
                 // Conformance transport (issue #809): env-gated
                 // JSON-lines stdin channel for state-matched captures;
                 // no-op unless HOXAY_UI_RPC is set.

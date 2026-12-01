@@ -1583,7 +1583,7 @@ impl AppView {
         match req.get("cmd").and_then(Value::as_str).unwrap_or("") {
             "observe" => {
                 let assert = req.get("assert").and_then(Value::as_str).unwrap_or("");
-                self.ui_rpc_observe(window, assert)
+                self.ui_rpc_observe(window, cx, assert)
             }
             "act" => {
                 let action = req.get("action").and_then(Value::as_str).unwrap_or("");
@@ -1594,7 +1594,7 @@ impl AppView {
         }
     }
 
-    fn ui_rpc_observe(&self, window: &Window, assert: &str) -> Result<Value, String> {
+    fn ui_rpc_observe(&self, window: &Window, cx: &App, assert: &str) -> Result<Value, String> {
         let model = &self.model;
         Ok(match assert {
             "state.selected_workspace" => serde_json::json!(model.selected_workspace),
@@ -1635,6 +1635,19 @@ impl AppView {
                 .iter()
                 .flat_map(|g| g.workspaces.iter().map(|w| w.workspace_id.clone()))
                 .collect::<Vec<_>>()),
+            "state.debug" => self.parity_debug(cx),
+            // Frame-liveness probe for capture harnesses: the window's
+            // display link is occlusion-gated, so an occluded window
+            // keeps its stale backing store forever — captures must
+            // wait for `renders` to advance before screenshotting.
+            "state.render" => {
+                let dump = self.forensics.lock().unwrap().dump_json("observe");
+                serde_json::json!({
+                    "renders": dump["frame"]["renders"],
+                    "last_render_age_ms": dump["frame"]["lastRenderAgeMs"],
+                    "due_age_ms": dump["frame"]["dueAgeMs"],
+                })
+            }
             _ => return Err(format!("unknown assert {assert}")),
         })
     }
@@ -2365,7 +2378,7 @@ impl AppView {
     /// Diagnostic JSON for the parity host's `state.debug` observe —
     /// mounted-terminal count plus per-canvas-pane eligibility, so a
     /// "no mounted terminal" failure shows *why* (issue #705).
-    pub fn parity_debug(&self) -> serde_json::Value {
+    pub fn parity_debug(&self, cx: &App) -> serde_json::Value {
         let (summary, machine_errors) = match &self.data {
             DataSource::Live(b) => {
                 let m = self
@@ -2391,13 +2404,47 @@ impl AppView {
                             "terminal_state": format!("{:?}", p.terminal_state),
                             "terminal_id": p.terminal_id,
                             "closed": p.closed,
+                            "frame": p.frame,
                         })
                     })
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let mounted: Vec<serde_json::Value> = self
+            .terminals
+            .iter()
+            .map(|(key, t)| {
+                let (rows, cols, cell_h, overlay_ops) = {
+                    let surface = t.surface.borrow();
+                    let fc = surface.frame_cache();
+                    (
+                        fc.rows.len(),
+                        fc.cols,
+                        fc.cell_h,
+                        fc.overlay.len(),
+                    )
+                };
+                let text_head = t
+                    .view
+                    .read(cx)
+                    .visible_text()
+                    .chars()
+                    .take(120)
+                    .collect::<String>();
+                serde_json::json!({
+                    "key": key,
+                    "subscribed": t.io.borrow().subscribed,
+                    "rows": rows,
+                    "cols": cols,
+                    "cell_h": cell_h,
+                    "overlay_ops": overlay_ops,
+                    "text_head": text_head,
+                })
+            })
+            .collect();
         serde_json::json!({
             "terminals": self.terminals.len(),
+            "mounted": mounted,
             "summary": summary,
             "machine_errors": machine_errors,
             "canvas": canvas,
