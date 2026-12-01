@@ -291,6 +291,35 @@ pub fn dark() -> Palette {
     }
 }
 
+impl Palette {
+    /// Palette for the mobile sidebar sheet. Electron portals
+    /// `SheetPopup` outside `[data-app-sidebar]`, so the `sidebar-*`
+    /// roles inside it resolve against the global `:root` scope rather
+    /// than the docked sidebar's true-black card. The light scope is
+    /// identical in both places; dark swaps the scoped foreground-mix
+    /// row states for the global `--accent`/`--muted` alpha-white
+    /// tokens and `#000` for the global `--card` `#111111`.
+    pub fn sheet_sidebar(&self) -> Palette {
+        if !self.is_dark {
+            return *self;
+        }
+        let mut p = *self;
+        p.sidebar = self.card;
+        p.sidebar_foreground = self.foreground;
+        p.sidebar_muted_foreground = self.muted_foreground;
+        p.sidebar_row_hover = self.accent;
+        p.sidebar_row_active = self.accent;
+        p.sidebar_row_selected = self.muted;
+        p.sidebar_control_surface = self.muted;
+        p.sidebar_stage_fade = self.card;
+        p.sidebar_secondary_label = self.muted_foreground;
+        // `--sidebar-icon-color`: mix(sidebar-muted-fg 85%, sidebar)
+        // against the global `#111111` sheet surface.
+        p.sidebar_icon_color = hx(0x8d8d8d);
+        p
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,6 +362,32 @@ mod tests {
         assert!((p.sidebar_row_selected.a - 0.07).abs() < f32::EPSILON);
         assert_eq!(p.sidebar_secondary_label, hx(0x8f8f8f));
         assert_eq!(p.sidebar_control_surface, hx(0x0a0a0a));
+    }
+
+    /// The portaled mobile sheet resolves `sidebar-*` in the global
+    /// scope: dark `--sidebar` is `--card` `#111111` (not `#000`), row
+    /// states are the global `--accent`/`--muted` alphas, and the scoped
+    /// `#8f8f8f` secondary label falls back to muted-foreground. Light
+    /// is identical in both scopes (issue #809 `29-narrow-sheet`).
+    #[test]
+    fn sheet_sidebar_uses_global_scope_tokens() {
+        let scoped = dark();
+        let sheet = scoped.sheet_sidebar();
+        assert_eq!(sheet.sidebar, hx(0x111111));
+        assert_eq!(sheet.sidebar_foreground, hx(0xf5f5f5));
+        assert_eq!(sheet.sidebar_row_hover, sheet.accent);
+        assert_eq!(sheet.sidebar_row_active, sheet.accent);
+        assert_eq!(sheet.sidebar_row_selected, sheet.muted);
+        assert_eq!(sheet.sidebar_control_surface, sheet.muted);
+        assert_eq!(sheet.sidebar_stage_fade, sheet.card);
+        assert_eq!(sheet.sidebar_secondary_label, sheet.muted_foreground);
+        assert_eq!(sheet.sidebar_icon_color, hx(0x8d8d8d));
+        // Non-sidebar roles are untouched.
+        assert_eq!(sheet.background, scoped.background);
+        assert_eq!(sheet.foreground, scoped.foreground);
+
+        let light = light();
+        assert_eq!(light.sheet_sidebar().sidebar, light.sidebar);
     }
 
     /// `color-mix(... N%, transparent)` surfaces keep the hue and carry

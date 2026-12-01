@@ -23557,6 +23557,9 @@ impl AppView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // The sheet is portaled outside `[data-app-sidebar]` upstream,
+        // so its `sidebar-*` roles resolve in the global scope.
+        let sheet_p = p.sheet_sidebar();
         let backdrop = div()
             .id("sidebar.sheet.backdrop")
             .debug_selector(|| "sidebar.sheet.backdrop".to_string())
@@ -23593,7 +23596,7 @@ impl AppView {
                 div()
                     .relative()
                     .size_full()
-                    .child(self.render_sidebar(p, model, multi_machine, window, cx, true))
+                    .child(self.render_sidebar(&sheet_p, model, multi_machine, window, cx, true))
                     .child(
                         div()
                             .id("sidebar.sheet.close")
