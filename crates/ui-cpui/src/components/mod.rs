@@ -766,6 +766,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/shell/SettingsModal.tsx", "SettingsModal") => ComponentDef {
+            render: settings_modal::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -794,6 +799,7 @@ pub mod refresh_icon;
 pub mod scroll_area;
 pub mod select;
 pub mod separator;
+pub mod settings_modal;
 pub mod sheet;
 pub mod shell_rows;
 pub mod show_more;

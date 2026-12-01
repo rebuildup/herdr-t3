@@ -5,39 +5,39 @@
   "web_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 150,
+  "pairs": 154,
   "axis_totals": {
     "asset": {
-      "PASS": 150
+      "PASS": 154
     },
     "token": {
-      "PASS": 150
+      "PASS": 154
     },
     "geometry": {
       "UNVERIFIED": 42,
-      "FAIL": 72,
-      "PASS": 36
+      "FAIL": 74,
+      "PASS": 38
     },
     "structure": {
       "UNVERIFIED": 42,
-      "PASS": 104,
+      "PASS": 108,
       "FAIL": 4
     },
     "pixel": {
-      "PASS": 144,
+      "PASS": 148,
       "FAIL": 4,
       "UNVERIFIED": 2
     },
     "semantic": {
-      "PASS": 148,
+      "PASS": 152,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 148,
+      "UNVERIFIED": 152,
       "PASS": 2
     },
     "performance": {
-      "PASS": 150
+      "PASS": 154
     }
   },
   "results": [
@@ -910,6 +910,34 @@
       }
     },
     {
+      "tag": "surfaces.command-menu__open__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.command-menu__open__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
       "tag": "surfaces.goto-dialog__empty__dark",
       "overall": "UNVERIFIED",
       "axes": {
@@ -930,6 +958,34 @@
         "asset": "PASS",
         "token": "PASS",
         "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.settings-modal__general__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.settings-modal__general__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
