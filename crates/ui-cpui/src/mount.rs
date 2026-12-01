@@ -238,6 +238,10 @@ pub fn role_name(role: Role) -> String {
         R::Toolbar => "toolbar",
         R::ScrollBar => "scrollbar",
         R::Meter => "meter",
+        // AccessKit has no separator role; `Separator` components emit
+        // `Role::Splitter` as the carrier and observe as ARIA
+        // "separator" (issue #935).
+        R::Splitter => "separator",
         R::Timer => "timer",
         R::Log => "log",
         R::Marquee => "marquee",
