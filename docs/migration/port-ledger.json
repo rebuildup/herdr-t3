@@ -889,14 +889,16 @@
     "paths": [
      "crates/ui-cpui/src/tokens.rs"
     ],
-    "source_sha": "2ccb06e8cf38751067d7e55b8501ca4bc71006c9",
-    "status": "ported",
+    "source_sha": "3d4837dbd8b60b11df569a547f1c92f01b1a6c8f",
+    "status": "evaluated",
     "comparison": {
-     "status": "pending",
-     "electron_sha": null,
-     "cpui_sha": null,
-     "evidence": [],
-     "compared_at": null
+     "status": "compared",
+     "electron_sha": "3d4837dbd8b60b11df569a547f1c92f01b1a6c8f",
+     "cpui_sha": "3d4837dbd8b60b11df569a547f1c92f01b1a6c8f",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
     }
    }
   },
