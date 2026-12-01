@@ -633,7 +633,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.sidebar.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "WorkspaceSidebar/SidebarChrome composites read bridge/sidebar/route stores the static story mount cannot seed — only the prop-driven leaves (WorkspaceRow, AgentRow, AgentHoverCard plus the #935 ui.sidebar primitive subset) are ported; store wiring lands with the application ticket. useWorkspaceBranch is likewise unseeded so the branch meta line never renders in stories.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/shell_rows.rs",
+     "crates/ui-cpui/src/components/sidebar.rs"
+    ],
+    "source_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+     "cpui_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "ui.tabstrip",
@@ -653,7 +679,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.tabstrip.absolute-close",
+     "kind": "visual",
+     "status": "open",
+     "summary": "Web tab close button is position:absolute right-0.5 (out of flow over the pe-7 reserve); CPUI 0.1.2 has no absolute positioning, so the pill uses gap-0 + pr-2 + a 2px spacer before the 24px close canvas — identical outer width and close offset. Hover/focus opacity-0 reveals, drag-reorder, context menus and the overflow fade mask are unported; WorkspaceHeader/WorkspaceCanvas composites remain store-bound (#940).",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/shell_rows.rs"
+    ],
+    "source_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+     "cpui_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "ui.panegrid",
@@ -995,7 +1046,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.icons.brand-artwork",
+     "kind": "visual",
+     "status": "open",
+     "summary": "T3/official-SVG agent brand families resolve through shared/agent-icons.json but CPUI has no SVG renderer — every brand mark is a Sparkle approximation (asset buckets still match). AgentHoverCard approximates lucide SquareTerminal with the Terminal glyph; AgentProviderIcon honors className size-N.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/agent_status.rs",
+     "crates/ui-cpui/src/components/shell_rows.rs"
+    ],
+    "source_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+     "cpui_sha": "287015b93d4b6b108ba7473c7604c7b96f6596ca",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   }
  ]
 }
