@@ -1184,7 +1184,7 @@
      "src/lib/windowControlsOverlay.ts",
      "src/workspaceTitlebar.ts"
     ],
-    "source_sha": "COMMIT_SHA",
+    "source_sha": "15f672f9ea765d8aaebcb130628994df51ae8b11",
     "status": "ported",
     "comparison": {
      "status": "pending",
