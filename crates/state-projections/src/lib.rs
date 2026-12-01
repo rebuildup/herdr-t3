@@ -1805,3 +1805,5 @@ pub fn canvas_view_model(input: &Map<String, Value>) -> Result<Value, String> {
         })).collect::<Vec<_>>(),
     }))
 }
+
+pub mod settings;

@@ -1020,7 +1020,30 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "settings.general.modal-ui",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "The settings.ts store is ported (state-projections/src/settings.rs) but SettingsModal.tsx — section nav, SettingsSection/SettingsRow chrome, switches/selects wired to the store — is unported; it needs the store-backed mount fixtures planned for #940 (route-driven section selection, persisted settings).",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/state-projections/src/settings.rs"
+    ],
+    "source_sha": "ef29412800c7262e540bbb6a7b81f1e14afd4e31",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.terminal",
@@ -1043,7 +1066,30 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "settings.terminal.modal-ui",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "settings.ts + the terminal-settings consumers (selectionCopy.ts, ghostty surfaceCore, PaneTerminal wiring) are store/terminal-layer concerns; the SettingsModal terminal section UI is unported pending #940 fixtures. The Rust settings store covers parse/clamp/merge semantics.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/state-projections/src/settings.rs"
+    ],
+    "source_sha": "ef29412800c7262e540bbb6a7b81f1e14afd4e31",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.launch-login",
@@ -1062,7 +1108,30 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "settings.launch-login.os-ipc",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "settings.ts parse/merge/store semantics are ported to crates/state-projections/src/settings.rs (launch-at-login itself is OS-owned and only touched via desktop IPC on Web — nothing to port). Persistence (localStorage) and the useSyncExternalStore listener fan-out land with the CPUI app shell (#940).",
+     "evidence": "crates/state-projections/src/settings.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/state-projections/src/settings.rs"
+    ],
+    "source_sha": "ef29412800c7262e540bbb6a7b81f1e14afd4e31",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.goto-picker",
