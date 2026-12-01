@@ -273,3 +273,14 @@ FAILs under the fault on both legs as required.
   vacuous in CPUI (same class as the GPUI port); `useShortcutHandler`
   has no analogue — the mount frame loop is the subscription. Chord
   dispatch and `FocusTarget` production are #940 application scope.
+- **Window chrome** (#939 `os.window-chrome`):
+  `crates/ui-cpui/src/window_chrome.rs` ports the geometry decisions of
+  `windowControlsOverlay.ts`/`workspaceTitlebar.ts`/the `--workspace-*`
+  CSS vars as pure functions over a host-supplied `OverlayGeometry` —
+  topbar height (`max(40px, titlebar-area-height)` under WCO, 52px
+  base), controls top/left/right insets, `titlebar_content_left`
+  (collapsed-sidebar inset), `native_titlebar_height` (macOS Electron
+  52px fixed vs overlay bottom), and the `isMacPlatform`/
+  `isWindowsPlatform` predicates behind the electron platform classes.
+  DOM halves (WCO API, class toggles, `env()` CSS vars, drag-region
+  CSS) have no cpui analogue — host wiring is #940 scope.

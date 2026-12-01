@@ -1168,7 +1168,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "os.window-chrome.host-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "window_chrome.rs ports the geometry decisions (topbar height, controls insets, titlebar-content-left, native titlebar height, platform classes) as pure functions over a host-supplied OverlayGeometry. The DOM halves — navigator.windowControlsOverlay, documentElement class toggles, env(titlebar-area-*)/env(safe-area-inset-*) CSS vars, drag-region CSS — have no cpui analogue; the host must produce OverlayGeometry from the real window and feed WindowChrome into layout (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/window_chrome.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/window_chrome.rs",
+     "src/lib/windowControlsOverlay.ts",
+     "src/workspaceTitlebar.ts"
+    ],
+    "source_sha": "COMMIT_SHA",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.general",
