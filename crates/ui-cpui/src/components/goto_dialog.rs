@@ -22,8 +22,7 @@ use crate::mount::MountCx;
 use super::command;
 use super::overlay::{hidden, surface, text};
 
-const PLACEHOLDER: &str =
-    "Go to workspace, tab or pane — status: blocked/working/idle/done";
+const PLACEHOLDER: &str = "Go to workspace, tab or pane — status: blocked/working/idle/done";
 
 /// `GotoDialog` — renders only when `open`; the empty-store body is the
 /// `No matches.` hint. `onOpenChange` is interaction-only.
