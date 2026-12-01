@@ -801,7 +801,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.dialogs.surface-files",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "RenameDialog/MachineDialog/PaneDetailsDialog/PaneMessageDialog/ThemeModeTiles are ported and evaluated (components.product-dialogs + ui.theme-mode-tiles stories, #937). GitSurface.tsx and WorktreesSurface.tsx are right-panel plugin surfaces tracked under the plugin *.surface capabilities, not this dialog set.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/dialogs.rs",
+     "crates/ui-cpui/src/components/theme_tiles.rs"
+    ],
+    "source_sha": "2805541a3f0ba8dcdee17738e4652fb8e91ccaf1",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "2805541a3f0ba8dcdee17738e4652fb8e91ccaf1",
+     "cpui_sha": "2805541a3f0ba8dcdee17738e4652fb8e91ccaf1",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "ui.theme-tokens",
