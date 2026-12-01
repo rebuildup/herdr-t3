@@ -2343,7 +2343,7 @@ impl<P: SessionProvider> SurfaceCore<P> {
                 return void_result(effects);
             }
         };
-        if history.scrollback <= 0 {
+        if history.scrollback == 0 {
             return void_result(effects);
         }
         let sign = if input.delta_y > 0.0 {

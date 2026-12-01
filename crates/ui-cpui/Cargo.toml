@@ -17,3 +17,4 @@ protocol-codec = { path = "../protocol-codec" }
 state-projections = { path = "../state-projections" }
 terminal-core = { path = "../terminal-core" }
 terminal-render = { path = "../terminal-render" }
+terminal-surface = { path = "../terminal-surface" }

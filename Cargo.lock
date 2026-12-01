@@ -6792,6 +6792,7 @@ dependencies = [
  "state-projections",
  "terminal-core",
  "terminal-render",
+ "terminal-surface",
 ]
 
 [[package]]
