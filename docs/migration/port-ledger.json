@@ -369,7 +369,23 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/painter.rs",
+     "crates/ui-cpui/src/terminal/style.rs",
+     "crates/ui-cpui/src/terminal/metrics.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.input",
@@ -392,7 +408,21 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/input.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.surface",
@@ -412,7 +442,22 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/canvas.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.attach",
@@ -433,7 +478,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.attach.view-wiring",
+     "kind": "capability",
+     "status": "open",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach: subscribe/egress/input/mouse/wheel/scroll/resize/paste/closed feeds, bounded outbox ledger, 10 fixture tests). SessionHub routing, the mounted view consuming feed_*/pump(), link-resolve hover regions and live isolated-pane evidence remain for the application slice (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.render",
@@ -453,7 +522,23 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/painter.rs",
+     "crates/ui-cpui/src/terminal/canvas.rs",
+     "crates/ui-cpui/src/terminal/images.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.input-keys",
@@ -473,7 +558,22 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/input.rs",
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.input-ime",
@@ -493,7 +593,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.input-ime.view-wiring",
+     "kind": "capability",
+     "status": "open",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist; cpui has no OS-IME surface yet — requests surface through AttachPump::requests for the view to act on (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.mouse",
@@ -513,7 +637,23 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/input.rs",
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.focus-report",
@@ -532,7 +672,21 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.clipboard",
@@ -552,7 +706,31 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.clipboard.host-sink",
+     "kind": "capability",
+     "status": "open",
+     "summary": "SelectionCommit reaches an injected write_clipboard sink and paste_text emits the mode-aware pane.send_input RPC; the platform clipboard binding and OSC52 write path are view/app scope (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.resize-authority",
@@ -572,7 +750,22 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal/surface.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.mirror",
@@ -612,7 +805,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.scheduling.frame-clock",
+     "kind": "capability",
+     "status": "open",
+     "summary": "tick_frame(now_ms)/paint_frame drive fx+blink+repaint; the cpui view's frame clock hookup and bell-dot drain land with the application slice (#940).",
+     "evidence": "crates/ui-cpui/src/terminal/surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/terminal/surface.rs",
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal/canvas.rs"
+    ],
+    "source_sha": "432e922b397453ee2b4fffdf319cacdf5d2bc955",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.sidebar",

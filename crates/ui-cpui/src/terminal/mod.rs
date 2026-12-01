@@ -6,6 +6,7 @@
 //! Framework-independent scene/input work stays in `terminal-*` crates;
 //! this module is only the CPUI consumption half.
 
+pub mod attach;
 pub mod canvas;
 pub mod images;
 pub mod input;
