@@ -13,10 +13,16 @@ pub struct StoryApp {
 }
 
 impl StoryApp {
-    pub fn new(root: Option<Node>, dark: bool, drop: Option<crate::manifest::RoleExpect>) -> Self {
+    pub fn new(
+        root: Option<Node>,
+        dark: bool,
+        drop: Option<crate::manifest::RoleExpect>,
+        content_width: f32,
+    ) -> Self {
         let t = tokens(dark);
         let mut cx = MountCx::new(t, dark);
         cx.drop = drop;
+        cx.content_width = content_width;
         StoryApp { root, cx }
     }
 }

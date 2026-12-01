@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b6d7097",
+  "git_sha": "f2591c5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,8 +35,28 @@
   "observed": {
     "text": "Indexing transcripts…",
     "text_chars": 21,
-    "node_count": 3,
+    "node_count": 5,
     "nodes": [
+      {
+        "role": "div",
+        "label": "Indexing transcripts…",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "Indexing transcripts…",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
       {
         "role": "div",
         "label": "Indexing transcripts…",
@@ -51,20 +71,20 @@
         "role": "status",
         "label": "Loading",
         "bounds": {
-          "x": 22.694311141967773,
-          "y": 27.694311141967773,
-          "w": 16.61137580871582,
-          "h": 16.61137580871582
+          "x": 21.75855255126953,
+          "y": 26.75855255126953,
+          "w": 18.482894897460938,
+          "h": 18.482894897460938
         }
       },
       {
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 24.770986557006836,
-          "y": 29.770679473876953,
-          "w": 12.458532333374023,
-          "h": 12.45853042602539
+          "x": 24.069150924682617,
+          "y": 29.068809509277344,
+          "w": 13.86216926574707,
+          "h": 13.862171173095703
         }
       }
     ]
@@ -103,7 +123,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009666666661699613,
+    "frame_ms": 0.00866666667163372,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

@@ -149,7 +149,11 @@ case must FAIL (self-proof, see `evidence/web-fault/`).
   components from `src/` (a thin manifest→React resolver — plumbing,
   not a second component catalog), runs each case per declared
   theme/viewport, captures pixels + DOM/a11y state + interaction
-  results.
+  results. Observation (`observe`, `findMatches`, asset counting)
+  scopes to `document.body`, not `#story-root`: Base UI portals mount
+  on `body`, so popup content would otherwise be invisible to every
+  axis. This also means `expect`/asset counts include portaled nodes —
+  manifests must not double-declare portal content.
 - **CPUI runner** (#913): maps story id → ported CPUI component, same
   cases/themes/viewports, `Offscreen` + `Context` + injected input
   (spike-verified in #910), accesskit tree for `role` assertions.
