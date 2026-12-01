@@ -751,6 +751,32 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — command palette fixture (ui.command-palette).
+        ("src/shell/CommandMenu.tsx", "CommandMenuFixture") => ComponentDef {
+            render: command_menu::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteBody") => ComponentDef {
+            render: command_menu::render_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteItemBody") => ComponentDef {
+            render: command_menu::render_item_body,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteGlyph") => ComponentDef {
+            render: command_menu::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteFooterHint") => ComponentDef {
+            render: command_menu::render_footer_hint,
+            a11y_role: None,
+            has_icon: false,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
@@ -790,6 +816,7 @@ pub mod breadcrumb;
 pub mod button;
 pub mod collapsible;
 pub mod command;
+pub mod command_menu;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;
