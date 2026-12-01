@@ -6789,6 +6789,7 @@ dependencies = [
  "serde",
  "serde_json",
  "state-projections",
+ "terminal-render",
 ]
 
 [[package]]
