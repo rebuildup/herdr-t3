@@ -26,7 +26,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "inbox.organize.host-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "inbox.rs ports the full store + pure projections on herdr-bridge types (same begin/apply step API as the GPUI leg): refresh chain, organize map, throttle/prune sweeps, legacy-migration helpers, organize argv, snooze-until formatting; 8 unit tests mirror the TS/GPUI cases. Host scope stays open: PluginService call issuance driving the steps, plugin_herdr_skew verdict between apply_list and apply_capability, the persisted LEGACY_ORGANIZE_KEY read/write, migrateLegacy/inboxOrganize orchestration with pushNotice on failure, and initInbox lifecycle subscription (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/inbox.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/inbox.rs",
+     "src/shell/inbox.ts",
+     "src/shell/agentOrganizeStore.ts"
+    ],
+    "source_sha": "13bbd02de5a86fba7f346b3c089b65bd5d0cdeae",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "attention.notices",
