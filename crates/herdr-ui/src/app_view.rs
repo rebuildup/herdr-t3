@@ -26134,7 +26134,6 @@ impl AppView {
         let pane_id = pane.pane_id.clone();
         let focused = pane.focused;
         let closed = pane.closed;
-        let title = pane.title.clone();
         let state_text = pane_state_text(pane);
         // Split-boundary emphasis (issue #432, `PaneFrameEmphasis`
         // from `pane_canvas_view`): single-pane and zoomed layouts
@@ -26209,96 +26208,20 @@ impl AppView {
             .top(gpui::relative(y as f32))
             .w(gpui::relative(w as f32))
             .h(gpui::relative(h as f32))
-            .p(px(4.0))
             .child(
                 div()
                     .id(SharedString::from(format!("pane.body.{pane_id}")))
                     .size_full()
                     .flex()
                     .flex_col()
-                    .rounded(px(8.0))
                     .when_some(frame_border, |el, color| {
                         el.border_1().border_color(color)
                     })
-                    .bg(p.card)
                     .overflow_hidden()
                     .cursor_pointer()
                     .when(frame_border.is_some(), move |el| {
                         el.hover(move |s| s.border_color(hover_border))
                     })
-                    .child(
-                        // Pane chrome strip: title + state badge —
-                        // also the drag-swap handle (issue #749).
-                        div()
-                            .id(SharedString::from(format!("pane.chrome.{pane_id}")))
-                            .debug_selector({
-                                let id = pane_id.clone();
-                                move || format!("pane.chrome.{id}")
-                            })
-                            .h(px(28.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .px(px(8.0))
-                            .border_b_1()
-                            .border_color(p.border)
-                            .when(can_drag_panes, move |el| {
-                                let ghost_view = pane_ghost_view.clone();
-                                let payload = PaneDrag {
-                                    pane_id: pane_drag_id.clone(),
-                                };
-                                el.on_drag(
-                                    payload,
-                                    move |_p, _o, window, cx| {
-                                        make_drag_ghost(&ghost_view, window, cx)
-                                    },
-                                )
-                            })
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_size(px(12.0))
-                                    .font_weight(if focused {
-                                        gpui::FontWeight::MEDIUM
-                                    } else {
-                                        gpui::FontWeight::NORMAL
-                                    })
-                                    .text_color(p.card_foreground)
-                                    .child(title),
-                            )
-                            .when(closed, |el| {
-                                el.child(
-                                    Badge::new(
-                                        SharedString::from(format!("pane.closed.{pane_id}")),
-                                        "closed",
-                                    )
-                                    .variant(BadgeVariant::Warning)
-                                    .size(ui_kit::primitives::BadgeSize::Sm)
-                                    .render(p),
-                                )
-                            })
-                            .when(can_takeover, |el| {
-                                el.child(
-                                    Button::new(
-                                        SharedString::from(format!("pane.takeover.{pane_id}")),
-                                        "Take over",
-                                    )
-                                    .variant(ButtonVariant::Outline)
-                                    .size(ButtonSize::Sm)
-                                    .selector(SharedString::from(format!(
-                                        "pane.takeover.{pane_id}"
-                                    )))
-                                    .on_click(cx.listener(move |view, _ev, _win, cx| {
-                                        view.take_over_terminal(
-                                            takeover_machine.clone(),
-                                            takeover_pane.clone(),
-                                            cx,
-                                        );
-                                    }))
-                                    .render(p, false, false),
-                                )
-                            }),
-                    )
                     // Terminal region: the real `TerminalView` surface
                     // when mounted (issue #641); honest placeholder
                     // caption for no-terminal/closed states.
@@ -26344,16 +26267,63 @@ impl AppView {
                                 ),
                         )
                     })
-                    // BEL indicator (issue #752): the TS `onBell` dot —
-                    // `absolute left-2 top-2` over the terminal, 900 ms.
-                    // Anchored to the pane frame (the body's positioned
-                    // ancestor); sits just under the 28px chrome strip.
-                    .when(bell_active, |el| {
+                    // Closed/error banner — `PaneTerminal.tsx`
+                    // `absolute inset-x-3 top-2` overlay: the reason
+                    // badge plus the Take over terminal action
+                    // (`attached client` closes only, issue #644).
+                    .when(closed, |el| {
                         el.child(
                             div()
                                 .absolute()
                                 .left(px(12.0))
-                                .top(px(36.0))
+                                .right(px(12.0))
+                                .top(px(8.0))
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    Badge::new(
+                                        SharedString::from(format!("pane.closed.{pane_id}")),
+                                        "closed",
+                                    )
+                                    .variant(BadgeVariant::Warning)
+                                    .size(ui_kit::primitives::BadgeSize::Sm)
+                                    .render(p),
+                                )
+                                .when(can_takeover, |el| {
+                                    el.child(
+                                        Button::new(
+                                            SharedString::from(format!(
+                                                "pane.takeover.{pane_id}"
+                                            )),
+                                            "Take over terminal",
+                                        )
+                                        .variant(ButtonVariant::Outline)
+                                        .size(ButtonSize::Sm)
+                                        .selector(SharedString::from(format!(
+                                            "pane.takeover.{pane_id}"
+                                        )))
+                                        .on_click(cx.listener(move |view, _ev, _win, cx| {
+                                            view.take_over_terminal(
+                                                takeover_machine.clone(),
+                                                takeover_pane.clone(),
+                                                cx,
+                                            );
+                                        }))
+                                        .render(p, false, false),
+                                    )
+                                }),
+                        )
+                    })
+                    // BEL indicator (issue #752): the TS `onBell` dot —
+                    // `absolute left-2 top-2` over the terminal, 900 ms.
+                    .when(bell_active, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .left(px(8.0))
+                                .top(px(8.0))
                                 .w(px(8.0))
                                 .h(px(8.0))
                                 .rounded_full()
@@ -26403,16 +26373,32 @@ impl AppView {
                             );
                         }),
                     )
-                    // Pane drag-swap drop target (issue #749) — the
-                    // TS `dnd.dropTarget` ring + `onDrop` →
+                    // Pane drag-swap (issue #749/#887) — upstream puts
+                    // `draggable` on the whole pane frame, so the drag
+                    // source is the body itself now that the chrome
+                    // strip is gone. The frame's hitbox stays hovered
+                    // under the terminal child, so the drag threshold
+                    // resolves over the terminal surface exactly like
+                    // the TS whole-frame HTML5 drag; multi-pane mode
+                    // therefore swaps on drag, matching upstream where
+                    // HTML5 drag likewise wins over ghostty selection.
+                    // Drop target stays the whole pane body — the TS
+                    // `dnd.dropTarget` ring + `onDrop` →
                     // `pane.swap {source_pane_id, target_pane_id}`.
                     // Gated on `can_drag_panes` (!zoomed && >1 pane),
                     // the same condition the TS `dnd` prop uses.
                     .when(can_drag_panes, move |el| {
+                        let ghost_view = pane_ghost_view.clone();
+                        let payload = PaneDrag {
+                            pane_id: pane_drag_id.clone(),
+                        };
                         let drop_view = pane_drop_view.clone();
                         let drop_id = pane_drop_id.clone();
                         let can_id = pane_drop_can_id.clone();
-                        el.on_drop::<PaneDrag>(move |payload, _window, cx| {
+                        el.on_drag(payload, move |_p, _o, window, cx| {
+                            make_drag_ghost(&ghost_view, window, cx)
+                        })
+                        .on_drop::<PaneDrag>(move |payload, _window, cx| {
                             let source = payload.pane_id.clone();
                             let _ = drop_view.update(cx, |view, _cx| {
                                 view.commit_pane_swap(&source, &drop_id);
