@@ -343,6 +343,14 @@ impl TerminalSurface {
         self.images = Some(source);
     }
 
+    /// Resolve `DrawImage` ops through the engine's kitty image store,
+    /// fetched via this surface's own session.
+    pub fn attach_kitty_images(&mut self) {
+        self.images = Some(Box::new(super::images::KittyImageSource::for_scene(
+            Rc::clone(&self.scene),
+        )));
+    }
+
     /// The shared scene — read access for tests/diagnostics.
     /// `Rc<RefCell>`: cpui apps are single-threaded and
     /// `CpuiTextMetrics`' `FontSystem` is `!Send`/`!Sync` anyway.

@@ -14,10 +14,19 @@ use super::style::{parse_color, parse_font_spec};
 /// Resolves a `DrawImage` op to raw RGBA pixels. Implementations own
 /// the decode/cache (kitty placement tables, background-image decode);
 /// the painter only blits what it returns. `None` → op skipped.
+///
+/// `src` is the op's crop in *image pixels*; `alpha` its opacity —
+/// implementations bake both into the returned straight-alpha RGBA
+/// (cpui's `pixels_scaled` blends the alpha channel itself, unlike the
+/// GPUI `paint_image` path which needs premultiplied RGB).
 pub trait ImageSource {
-    /// `(width, height, rgba)` in *source* pixels; `src`/`alpha` carry
-    /// the op's crop and opacity, already resolved by the caller.
-    fn rgba(&mut self, image: &ImageRef, alpha: f64) -> Option<(u32, u32, Vec<u8>)>;
+    /// `(width, height, rgba)` of the cropped, alpha-applied image.
+    fn rgba(
+        &mut self,
+        image: &ImageRef,
+        src: Option<&Rect>,
+        alpha: f64,
+    ) -> Option<(u32, u32, Vec<u8>)>;
 }
 
 /// What one `paint_ops` pass skipped — recorded so missing coverage is
@@ -26,6 +35,9 @@ pub trait ImageSource {
 pub struct PaintStats {
     /// `draw_image` ops skipped for lack of an [`ImageSource`].
     pub images_skipped: u32,
+    /// `draw_image` ops skipped because `repeat` tiling is not yet
+    /// implemented (tiled `background-image` only emits it today).
+    pub repeat_skipped: u32,
 }
 
 fn shifted(r: &Rect, base: (f32, f32)) -> CpRect {
@@ -161,17 +173,21 @@ fn paint_op<I: ImageSource + ?Sized>(
         }
         PaintOp::DrawImage {
             image,
-            src: _,
+            src: op_src,
             dst,
             alpha,
-            repeat: _,
+            repeat,
             clip: op_clip,
         } => {
-            let Some(src) = images.as_deref_mut() else {
+            if repeat == &Some(true) {
+                stats.repeat_skipped += 1;
+                return;
+            }
+            let Some(source) = images.as_deref_mut() else {
                 stats.images_skipped += 1;
                 return;
             };
-            let Some((w, h, rgba)) = src.rgba(image, *alpha) else {
+            let Some((w, h, rgba)) = source.rgba(image, op_src.as_ref(), *alpha) else {
                 return;
             };
             let area = shifted(dst, base);
