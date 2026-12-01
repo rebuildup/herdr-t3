@@ -108,6 +108,58 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("button"),
             has_icon: false,
         },
+        ("src/components/ui/scroll-area.tsx", "ScrollArea") => ComponentDef {
+            render: scroll_area::render,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "Empty") => ComponentDef {
+            render: empty::render_empty,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyHeader") => ComponentDef {
+            render: empty::render_header,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyTitle") => ComponentDef {
+            render: empty::render_title,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyDescription") => ComponentDef {
+            render: empty::render_description,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyContent") => ComponentDef {
+            render: empty::render_content,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/empty.tsx", "EmptyMedia") => ComponentDef {
+            render: empty::render_media,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/show-more-button.tsx", "ShowMoreButton") => ComponentDef {
+            render: show_more::render,
+            a11y_role: Some("button"),
+            has_icon: true,
+        },
+        ("src/components/ui/refresh-icon.tsx", "RefreshIcon") => ComponentDef {
+            render: refresh_icon::render,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ui/collapsible-section-header.tsx", "CollapsibleSectionHeader") => {
+            ComponentDef {
+                render: collapsible_header::render,
+                a11y_role: Some("button"),
+                has_icon: true,
+            }
+        }
         _ => return None,
     };
     Some(def)
@@ -117,6 +169,11 @@ pub mod alert;
 pub mod badge;
 pub mod button;
 pub mod kbd;
+pub mod collapsible_header;
+pub mod empty;
+pub mod refresh_icon;
+pub mod scroll_area;
+pub mod show_more;
 pub mod separator;
 pub mod skeleton;
 pub mod spinner;

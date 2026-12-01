@@ -1,0 +1,338 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.scroll-area",
+  "level": "primitive",
+  "case": "overflow",
+  "theme": "light",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "50fb2d3",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Item 1",
+        "ok": true
+      },
+      {
+        "want": "Item 10",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "count": 10,
+        "matched": 10,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Item 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nItem 10",
+    "text_chars": 70,
+    "node_count": 25,
+    "nodes": [
+      {
+        "role": "presentation",
+        "label": "Item 1Item 2Item 3Item 4Item 5Item 6Item 7Item 8Item 9Item 10",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 384,
+          "h": 288
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 1Item 2Item 3Item 4Item 5Item 6Item 7Item 8Item 9Item 10",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 384,
+          "h": 288
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 1Item 2Item 3Item 4Item 5Item 6Item 7Item 8Item 9Item 10",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 384,
+          "h": 316
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 1",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 59.46875,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 1",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 59.46875,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 2",
+        "bounds": {
+          "x": 24,
+          "y": 56,
+          "w": 61.390625,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 2",
+        "bounds": {
+          "x": 24,
+          "y": 56,
+          "w": 61.390625,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 3",
+        "bounds": {
+          "x": 24,
+          "y": 88,
+          "w": 61.734375,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 3",
+        "bounds": {
+          "x": 24,
+          "y": 88,
+          "w": 61.734375,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 4",
+        "bounds": {
+          "x": 24,
+          "y": 120,
+          "w": 61.96875,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 4",
+        "bounds": {
+          "x": 24,
+          "y": 120,
+          "w": 61.96875,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 5",
+        "bounds": {
+          "x": 24,
+          "y": 152,
+          "w": 61.625,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 5",
+        "bounds": {
+          "x": 24,
+          "y": 152,
+          "w": 61.625,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 6",
+        "bounds": {
+          "x": 24,
+          "y": 184,
+          "w": 61.890625,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 6",
+        "bounds": {
+          "x": 24,
+          "y": 184,
+          "w": 61.890625,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 7",
+        "bounds": {
+          "x": 24,
+          "y": 216,
+          "w": 60.890625,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 7",
+        "bounds": {
+          "x": 24,
+          "y": 216,
+          "w": 60.890625,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 8",
+        "bounds": {
+          "x": 24,
+          "y": 248,
+          "w": 61.953125,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 8",
+        "bounds": {
+          "x": 24,
+          "y": 248,
+          "w": 61.953125,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 9",
+        "bounds": {
+          "x": 24,
+          "y": 280,
+          "w": 61.890625,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 9",
+        "bounds": {
+          "x": 24,
+          "y": 280,
+          "w": 61.890625,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Item 10",
+        "bounds": {
+          "x": 24,
+          "y": 312,
+          "w": 68.390625,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Item 10",
+        "bounds": {
+          "x": 24,
+          "y": 312,
+          "w": 68.390625,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 401,
+          "y": 28,
+          "w": 6,
+          "h": 280
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 401,
+          "y": 28,
+          "w": 6,
+          "h": 255.1875
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafa",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafa",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(255, 38, 51, 0.078)",
+    "warning_surface": "rgba(255, 153, 0, 0.078)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "radius": "0.5rem",
+    "skeleton": "rgba(39, 39, 42, 0.15)"
+  },
+  "assets": {
+    "icon": 0,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.012000000004967053,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "ui.scroll-area__overflow__light.png"
+  }
+}

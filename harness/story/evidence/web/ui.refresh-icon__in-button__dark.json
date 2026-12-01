@@ -1,0 +1,204 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.refresh-icon",
+  "level": "primitive",
+  "case": "in-button",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "50fb2d3",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Refresh",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Refresh",
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Refresh",
+    "text_chars": 7,
+    "node_count": 12,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "Refresh",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 28
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 88.984375,
+          "h": 28
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 29.91779899597168,
+          "y": 27.91779899597168,
+          "w": 20.164400100708008,
+          "h": 20.164400100708008
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 38.14410400390625,
+          "y": 30.4383487701416,
+          "w": 9.417549133300781,
+          "h": 13.26740837097168
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 43.36073303222656,
+          "y": 38.679996490478516,
+          "w": 4.200920104980469,
+          "h": 4.200916290283203
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 32.43834686279297,
+          "y": 32.29424285888672,
+          "w": 9.417549133300781,
+          "h": 13.267410278320312
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 32.43834686279297,
+          "y": 33.11908721923828,
+          "w": 4.200920104980469,
+          "h": 4.200916290283203
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 128.984375,
+          "y": 26,
+          "w": 24,
+          "h": 24
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 131.984375,
+          "y": 29,
+          "w": 18,
+          "h": 9
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 144.984375,
+          "y": 29,
+          "w": 5,
+          "h": 5
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 131.984375,
+          "y": 38,
+          "w": 18,
+          "h": 9
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 131.984375,
+          "y": 42,
+          "w": 5,
+          "h": 5
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#000000",
+    "foreground": "#f5f5f5",
+    "card": "#111111",
+    "popover": "#111111",
+    "primary": "#346bf1",
+    "primary_foreground": "#ffffff",
+    "secondary": "rgba(255, 255, 255, 0.031)",
+    "secondary_foreground": "#f5f5f5",
+    "muted": "rgba(255, 255, 255, 0.031)",
+    "muted_foreground": "#a1a1a1",
+    "accent": "rgba(255, 255, 255, 0.039)",
+    "accent_foreground": "#f5f5f5",
+    "destructive": "#fb414a",
+    "destructive_foreground": "#ff6467",
+    "destructive_surface": "rgba(249, 62, 75, 0.161)",
+    "warning_surface": "rgba(255, 155, 0, 0.161)",
+    "info": "#2b7fff",
+    "info_foreground": "#50a2ff",
+    "success": "#00bc7d",
+    "success_foreground": "#00d492",
+    "warning": "#fe9a00",
+    "warning_foreground": "#ffb900",
+    "border": "rgba(255, 255, 255, 0.078)",
+    "input": "rgba(255, 255, 255, 0.11)",
+    "radius": "0.5rem",
+    "skeleton": "rgba(161, 161, 161, 0.15)"
+  },
+  "assets": {
+    "icon": 2,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.009666666661699613,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "ui.refresh-icon__in-button__dark.png"
+  }
+}

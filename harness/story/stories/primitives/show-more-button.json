@@ -1,0 +1,53 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.show-more-button",
+  "title": "UI/ShowMoreButton",
+  "level": "primitive",
+  "component": "src/components/ui/show-more-button.tsx#ShowMoreButton",
+  "cases": [
+    {
+      "id": "collapsed",
+      "root": {
+        "layout": "column",
+        "gap": "xs",
+        "children": [
+          { "component": "src/components/ui/show-more-button.tsx#ShowMoreButton", "props": { "remaining": 3 }, "children": [] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "label": "Show 3 more" }
+        ],
+        "text": ["Show 3 more"]
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Show 3 more" },
+          "then": {
+            "role": [
+              { "role": "button", "label": "Show 3 more" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "expanded",
+      "root": {
+        "layout": "column",
+        "gap": "xs",
+        "children": [
+          { "component": "src/components/ui/show-more-button.tsx#ShowMoreButton", "props": { "remaining": 12, "expanded": true }, "children": [] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "label": "Show less" }
+        ],
+        "text": ["Show less"]
+      }
+    }
+  ]
+}

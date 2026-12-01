@@ -63,6 +63,15 @@ pub struct Tokens {
     pub input: Color,
     /// Skeleton fill: `bg-muted-foreground/15`.
     pub skeleton: Color,
+    /// `--sidebar*` tokens (`src/index.css` `:root`/`@variant dark`).
+    /// Not part of `tokens_json` — the Web runner's `collectTokens`
+    /// does not read them, so the Token axis is unaffected.
+    pub sidebar: Color,
+    pub sidebar_foreground: Color,
+    pub sidebar_muted_foreground: Color,
+    pub sidebar_row_hover: Color,
+    pub sidebar_row_active: Color,
+    pub sidebar_border: Color,
 }
 
 fn hex(v: u32) -> Color {
@@ -118,6 +127,12 @@ pub fn tokens(dark: bool) -> Tokens {
             border: white8,
             input: white11,
             skeleton: hex(0xa1a1a1).alpha(0.15), // muted-foreground/15
+            sidebar: card,
+            sidebar_foreground: fg,
+            sidebar_muted_foreground: hex(0xa1a1a1),
+            sidebar_row_hover: white4, // --sidebar-row-hover: var(--accent)
+            sidebar_row_active: white4, // --sidebar-row-active: var(--accent)
+            sidebar_border: white8,
         }
     } else {
         let bg = hex(0xfcfcfc); // zinc-25
@@ -147,6 +162,12 @@ pub fn tokens(dark: bool) -> Tokens {
             border: hex(0xe4e4e7),               // zinc-200
             input: hex(0xd4d4d8),                // zinc-300
             skeleton: hex(0x27272a).alpha(0.15), // muted-foreground/15
+            sidebar: hex(0xfafafa),              // --sidebar: zinc-50
+            sidebar_foreground: hex(0x18181b),
+            sidebar_muted_foreground: hex(0x27272a),
+            sidebar_row_hover: bg, // --sidebar-row-hover: zinc-25 = --background
+            sidebar_row_active: hex(0xffffff),
+            sidebar_border: hex(0xe4e4e7),
         }
     }
 }

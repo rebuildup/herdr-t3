@@ -1,0 +1,217 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.empty",
+  "level": "primitive",
+  "case": "default",
+  "theme": "light",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "50fb2d3",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "No workspaces",
+        "ok": true
+      },
+      {
+        "want": "Create a workspace to start a session.",
+        "ok": true
+      },
+      {
+        "want": "New workspace",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "status",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "New workspace",
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "No workspaces\nCreate a workspace to start a session.\nNew workspace",
+    "text_chars": 66,
+    "node_count": 12,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "No workspacesCreate a workspace to start a session.New workspace",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 264
+        }
+      },
+      {
+        "role": "div",
+        "label": "No workspacesCreate a workspace to start a session.",
+        "bounds": {
+          "x": 597.03125,
+          "y": 72,
+          "w": 245.9375,
+          "h": 112
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 702,
+          "y": 72,
+          "w": 36,
+          "h": 36
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 694.7489013671875,
+          "y": 71.96829223632812,
+          "w": 35.03167724609375,
+          "h": 35.031707763671875
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 710.2194213867188,
+          "y": 71.96829223632812,
+          "w": 35.03167724609375,
+          "h": 35.031707763671875
+        }
+      },
+      {
+        "role": "div",
+        "label": "",
+        "bounds": {
+          "x": 702,
+          "y": 72,
+          "w": 36,
+          "h": 36
+        }
+      },
+      {
+        "role": "status",
+        "label": "Loading",
+        "bounds": {
+          "x": 711.1790161132812,
+          "y": 81.17903137207031,
+          "w": 17.6419677734375,
+          "h": 17.641937255859375
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 713.384521484375,
+          "y": 83.38419342041016,
+          "w": 13.2314453125,
+          "h": 13.231452941894531
+        }
+      },
+      {
+        "role": "div",
+        "label": "No workspaces",
+        "bounds": {
+          "x": 649.4375,
+          "y": 132,
+          "w": 141.109375,
+          "h": 28
+        }
+      },
+      {
+        "role": "div",
+        "label": "Create a workspace to start a session.",
+        "bounds": {
+          "x": 597.03125,
+          "y": 164,
+          "w": 245.9375,
+          "h": 20
+        }
+      },
+      {
+        "role": "div",
+        "label": "New workspace",
+        "bounds": {
+          "x": 528,
+          "y": 208,
+          "w": 384,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "New workspace",
+        "bounds": {
+          "x": 655.796875,
+          "y": 208,
+          "w": 128.390625,
+          "h": 32
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafa",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafa",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(255, 38, 51, 0.078)",
+    "warning_surface": "rgba(255, 153, 0, 0.078)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "radius": "0.5rem",
+    "skeleton": "rgba(39, 39, 42, 0.15)"
+  },
+  "assets": {
+    "icon": 1,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.009666666661699613,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "ui.empty__default__light.png"
+  }
+}

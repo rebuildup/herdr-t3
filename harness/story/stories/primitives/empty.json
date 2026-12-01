@@ -1,0 +1,61 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.empty",
+  "title": "UI/Empty",
+  "level": "primitive",
+  "component": "src/components/ui/empty.tsx#Empty",
+  "cases": [
+    {
+      "id": "default",
+      "root": {
+        "component": "src/components/ui/empty.tsx#Empty",
+        "props": {},
+        "children": [
+          { "component": "src/components/ui/empty.tsx#EmptyHeader", "props": {}, "children": [
+            { "component": "src/components/ui/empty.tsx#EmptyMedia", "props": { "variant": "icon" }, "children": [
+              { "component": "src/components/ui/spinner.tsx#Spinner", "props": { "size": "sm" }, "children": [] }
+            ]},
+            { "component": "src/components/ui/empty.tsx#EmptyTitle", "props": {}, "children": [{ "text": "No workspaces" }] },
+            { "component": "src/components/ui/empty.tsx#EmptyDescription", "props": {}, "children": [{ "text": "Create a workspace to start a session." }] }
+          ]},
+          { "component": "src/components/ui/empty.tsx#EmptyContent", "props": {}, "children": [
+            { "component": "src/components/ui/button.tsx#Button", "props": {}, "children": [{ "text": "New workspace" }] }
+          ]}
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "status" },
+          { "role": "button", "label": "New workspace" }
+        ],
+        "text": ["No workspaces", "Create a workspace to start a session.", "New workspace"]
+      }
+    },
+    {
+      "id": "sizes",
+      "root": {
+        "layout": "row",
+        "gap": "xl",
+        "align": "start",
+        "children": [
+          { "component": "src/components/ui/empty.tsx#Empty", "props": { "size": "compact" }, "children": [
+            { "component": "src/components/ui/empty.tsx#EmptyHeader", "props": {}, "children": [
+              { "component": "src/components/ui/empty.tsx#EmptyTitle", "props": {}, "children": [{ "text": "Compact" }] },
+              { "component": "src/components/ui/empty.tsx#EmptyDescription", "props": {}, "children": [{ "text": "Compact rung" }] }
+            ]}
+          ]},
+          { "component": "src/components/ui/empty.tsx#Empty", "props": { "size": "hero" }, "children": [
+            { "component": "src/components/ui/empty.tsx#EmptyHeader", "props": {}, "children": [
+              { "component": "src/components/ui/empty.tsx#EmptyTitle", "props": {}, "children": [{ "text": "Hero" }] },
+              { "component": "src/components/ui/empty.tsx#EmptyDescription", "props": {}, "children": [{ "text": "Hero rung" }] }
+            ]}
+          ]}
+        ]
+      },
+      "expect": {
+        "text": ["Compact", "Compact rung", "Hero", "Hero rung"]
+      }
+    }
+  ]
+}

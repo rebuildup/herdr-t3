@@ -1,0 +1,70 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.scroll-area",
+  "title": "UI/ScrollArea",
+  "level": "primitive",
+  "component": "src/components/ui/scroll-area.tsx#ScrollArea",
+  "cases": [
+    {
+      "id": "overflow",
+      "root": {
+        "component": "src/components/ui/scroll-area.tsx#ScrollArea",
+        "props": { "className": "h-72 w-96" },
+        "children": [
+          { "layout": "column", "gap": "xs", "children": [
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 1" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 2" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 3" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 4" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 5" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 6" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 7" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 8" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 9" }] }
+            ]},
+            { "layout": "column", "children": [
+              { "component": "src/components/ui/button.tsx#Button", "props": { "size": "sm", "variant": "outline" }, "children": [{ "text": "Item 10" }] }
+            ]}
+          ]}
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "count": 10 }
+        ],
+        "text": ["Item 1", "Item 10"]
+      }
+    },
+    {
+      "id": "no-overflow",
+      "root": {
+        "component": "src/components/ui/scroll-area.tsx#ScrollArea",
+        "props": { "className": "h-32 w-96" },
+        "children": [
+          { "text": "Short content" }
+        ]
+      },
+      "expect": {
+        "text": ["Short content"]
+      }
+    }
+  ]
+}

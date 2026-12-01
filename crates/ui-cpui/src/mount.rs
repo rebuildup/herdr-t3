@@ -46,6 +46,10 @@ pub struct MountCx {
     /// nodes: (variant, size) resolved by the enclosing group, mirroring
     /// `ToggleGroupContext` in `toggle-group.tsx`.
     pub toggle_group: Option<(&'static str, &'static str)>,
+    /// `Empty` size rung for descendant `EmptyTitle`/`EmptyDescription`
+    /// (`compact`/`default`/`hero`), mirroring the `[&_[data-slot=…]]`
+    /// descendant selectors in `empty.tsx`.
+    pub empty_size: Option<&'static str>,
 }
 
 impl MountCx {
@@ -64,6 +68,7 @@ impl MountCx {
             inflate: false,
             inflated: false,
             toggle_group: None,
+            empty_size: None,
         }
     }
 }

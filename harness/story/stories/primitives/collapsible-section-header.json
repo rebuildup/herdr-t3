@@ -1,0 +1,47 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.collapsible-section-header",
+  "title": "UI/CollapsibleSectionHeader",
+  "level": "primitive",
+  "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader",
+  "cases": [
+    {
+      "id": "tones",
+      "root": {
+        "layout": "column",
+        "gap": "xs",
+        "children": [
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": true, "tone": "muted" }, "children": [{ "text": "Muted section" }] },
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": true, "tone": "emphasized" }, "children": [{ "text": "Emphasized section" }] },
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": true, "tone": "accent" }, "children": [{ "text": "Accent section" }] },
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": true, "tone": "warning" }, "children": [{ "text": "Warning section" }] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "count": 4 }
+        ],
+        "text": ["Muted section", "Emphasized section", "Accent section", "Warning section"]
+      }
+    },
+    {
+      "id": "states",
+      "root": {
+        "layout": "column",
+        "gap": "xs",
+        "children": [
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": false }, "children": [{ "text": "Collapsed" }] },
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": true, "variant": "panel", "accessory": "3" }, "children": [{ "text": "Panel with count" }] },
+          { "component": "src/components/ui/collapsible-section-header.tsx#CollapsibleSectionHeader", "props": { "expanded": true, "chevron": "leading" }, "children": [{ "text": "Leading chevron" }] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "count": 3 }
+        ],
+        "text": ["Collapsed", "Panel with count", "3", "Leading chevron"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "ui.refresh-icon",
+  "title": "UI/RefreshIcon",
+  "level": "primitive",
+  "component": "src/components/ui/refresh-icon.tsx#RefreshIcon",
+  "cases": [
+    {
+      "id": "sizes",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "align": "center",
+        "children": [
+          { "component": "src/components/ui/refresh-icon.tsx#RefreshIcon", "props": { "size": "xs" }, "children": [] },
+          { "component": "src/components/ui/refresh-icon.tsx#RefreshIcon", "props": { "size": "sm" }, "children": [] },
+          { "component": "src/components/ui/refresh-icon.tsx#RefreshIcon", "props": { "size": "md" }, "children": [] },
+          { "component": "src/components/ui/refresh-icon.tsx#RefreshIcon", "props": { "size": "lg" }, "children": [] }
+        ]
+      },
+      "expect": {}
+    },
+    {
+      "id": "in-button",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "align": "center",
+        "children": [
+          { "component": "src/components/ui/button.tsx#Button", "props": { "variant": "outline", "size": "sm" }, "children": [
+            { "component": "src/components/ui/refresh-icon.tsx#RefreshIcon", "props": { "refreshing": true }, "children": [] },
+            { "text": "Refresh" }
+          ]},
+          { "component": "src/components/ui/refresh-icon.tsx#RefreshIcon", "props": {}, "children": [] }
+        ]
+      },
+      "expect": {
+        "role": [
+          { "role": "button", "label": "Refresh" }
+        ],
+        "text": ["Refresh"]
+      }
+    }
+  ]
+}

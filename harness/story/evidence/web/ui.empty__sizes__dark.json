@@ -1,0 +1,177 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.empty",
+  "level": "primitive",
+  "case": "sizes",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "50fb2d3",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Compact",
+        "ok": true
+      },
+      {
+        "want": "Compact rung",
+        "ok": true
+      },
+      {
+        "want": "Hero",
+        "ok": true
+      },
+      {
+        "want": "Hero rung",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Compact\nCompact rung\nHero\nHero rung",
+    "text_chars": 35,
+    "node_count": 9,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "CompactCompact rungHeroHero rung",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 256
+        }
+      },
+      {
+        "role": "div",
+        "label": "CompactCompact rung",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 672,
+          "h": 256
+        }
+      },
+      {
+        "role": "div",
+        "label": "CompactCompact rung",
+        "bounds": {
+          "x": 316.828125,
+          "y": 129,
+          "w": 86.328125,
+          "h": 46
+        }
+      },
+      {
+        "role": "div",
+        "label": "Compact",
+        "bounds": {
+          "x": 323.703125,
+          "y": 129,
+          "w": 72.578125,
+          "h": 24
+        }
+      },
+      {
+        "role": "div",
+        "label": "Compact rung",
+        "bounds": {
+          "x": 316.828125,
+          "y": 157,
+          "w": 86.328125,
+          "h": 18
+        }
+      },
+      {
+        "role": "div",
+        "label": "HeroHero rung",
+        "bounds": {
+          "x": 728,
+          "y": 24,
+          "w": 688,
+          "h": 156
+        }
+      },
+      {
+        "role": "div",
+        "label": "HeroHero rung",
+        "bounds": {
+          "x": 1039.046875,
+          "y": 72,
+          "w": 65.90625,
+          "h": 60
+        }
+      },
+      {
+        "role": "div",
+        "label": "Hero",
+        "bounds": {
+          "x": 1039.046875,
+          "y": 72,
+          "w": 65.90625,
+          "h": 36
+        }
+      },
+      {
+        "role": "div",
+        "label": "Hero rung",
+        "bounds": {
+          "x": 1039.703125,
+          "y": 112,
+          "w": 64.578125,
+          "h": 20
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#000000",
+    "foreground": "#f5f5f5",
+    "card": "#111111",
+    "popover": "#111111",
+    "primary": "#346bf1",
+    "primary_foreground": "#ffffff",
+    "secondary": "rgba(255, 255, 255, 0.031)",
+    "secondary_foreground": "#f5f5f5",
+    "muted": "rgba(255, 255, 255, 0.031)",
+    "muted_foreground": "#a1a1a1",
+    "accent": "rgba(255, 255, 255, 0.039)",
+    "accent_foreground": "#f5f5f5",
+    "destructive": "#fb414a",
+    "destructive_foreground": "#ff6467",
+    "destructive_surface": "rgba(249, 62, 75, 0.161)",
+    "warning_surface": "rgba(255, 155, 0, 0.161)",
+    "info": "#2b7fff",
+    "info_foreground": "#50a2ff",
+    "success": "#00bc7d",
+    "success_foreground": "#00d492",
+    "warning": "#fe9a00",
+    "warning_foreground": "#ffb900",
+    "border": "rgba(255, 255, 255, 0.078)",
+    "input": "rgba(255, 255, 255, 0.11)",
+    "radius": "0.5rem",
+    "skeleton": "rgba(161, 161, 161, 0.15)"
+  },
+  "assets": {
+    "icon": 0,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.010333333338300388,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "ui.empty__sizes__dark.png"
+  }
+}
