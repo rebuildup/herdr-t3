@@ -233,7 +233,7 @@ const assertDom = async (expr: string, label: string) => {
 const RESEED_SESSION = process.env.UI_RESEED === "1" ? "ht3gpui" : null;
 
 function herdrCli(args: string[]): any {
-  const r = spawnSync(["herdr", "--session", RESEED_SESSION!, ...args], {
+  const r = spawnSync("herdr", ["--session", RESEED_SESSION!, ...args], {
     encoding: "utf8",
   });
   if (r.status !== 0) {
@@ -259,7 +259,7 @@ function reseedFixture() {
       const max = herdrCli(["pane", "get", p]).pane.scroll
         .max_offset_from_bottom as number;
       if (max > 300 || Date.now() > deadline) break;
-      spawnSync(["sleep", "0.5"]);
+      spawnSync("sleep", ["0.5"]);
     }
   }
   console.log(
