@@ -239,6 +239,36 @@ export class TuiDriver {
   }
 
   /**
+   * Visible rows with per-run colours — the truecolor probe's read
+   * (issue #640): `fg`/`bg` are "#rrggbb" in the engine's default hex
+   * mode, null for the terminal default.
+   */
+  coloredRows(): {
+    y: number;
+    runs: { x: number; text: string; fg: string | null; bg: string | null; flags: number }[];
+  }[] {
+    const engine = this.engine;
+    if (!engine) return [];
+    const rows: {
+      y: number;
+      runs: { x: number; text: string; fg: string | null; bg: string | null; flags: number }[];
+    }[] = [];
+    engine.frameAll((y, runs) => {
+      rows[y] = {
+        y,
+        runs: runs.map((r) => ({
+          x: r.x,
+          text: r.cells.map((c) => c.text).join(""),
+          fg: r.fg,
+          bg: r.bg,
+          flags: r.flags,
+        })),
+      };
+    });
+    return rows.filter((r): r is NonNullable<typeof r> => r !== undefined);
+  }
+
+  /**
    * Send keys and wait until the visible screen text changes.
    * Returns the measured latency, or throws when the deadline passes —
    * an unchanged screen is never a successful measurement.

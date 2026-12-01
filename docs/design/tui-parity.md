@@ -698,3 +698,50 @@ visible 化、失敗時の TUI 画面記録 (`lib/workflow.ts`)。
   なし)。§11.4 / §12.3 の「TUI 側の未確定」は解消した。
 - 残る未実施は §10.4 の未走査 probe (日本語入力・truecolor・大きな
   paste 等) のみで、本 Issue の受入未チェックはそれに集約される。
+
+## 14. 端末互換性 probe の初回走査 (2026-12-01, `95ff8a7`)
+
+§10.4 の未走査項目のうち P3 (日本語入力) / P4 (truecolor) / P8
+(大きな paste) を `explore/terminal-probes.ts` で両脚に実行した。
+証跡: `docs/design/evidence/tui-parity/95ff8a75/terminal-probes-{tui,native}.json`。
+
+計測上の注意: `pane read` は scrollback を ~999 行で打ち切るため、
+P8 は pane 内で `cat | tee <file>` を走らせ byte-exact capture を正本
+signal とした (client 無しの `herdr pane send-text` 同一 payload が
+1199/1200 行を配送することも確認済み)。
+
+### 14.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P3 日本語・結合文字・全角 | echo+表示とも成立 (deliverMs=387) | echo+表示とも成立 (deliverMs=38)。ただし下記 flake あり | open (F-013) |
+| P4 truecolor / bold | fg/bg/flags を styled grid で確認 | 同左、同一結果 | equivalent |
+| P8 88KB paste | **14/1200 行のみ配送** (byte-exact) | **1200/1200 行を完全配送** | hoxay-better (F-012) |
+
+### 14.2 F-012: TUI は大きな貼り付けをほぼ全て失う
+
+herdr TUI (baseline) は 88KB の一括入力の先頭 ~14 行しか pane に
+届けない。native 脚は `pane.send_input` (bracketed-paste 対応 RPC)
+経由で全行を配送する。損失は TUI の stdin→pane 転送側と推定され、
+hoxay の優位として記録した (F-012, severity major)。
+
+### 14.3 F-013: native の IME commit が断続的に未配送
+
+日本語は bare `insertText` では input engine が仕様上 drop するため
+composition 経路 (`input.ime` act → marked text + commit) でのみ
+投入できる。この経路は成功 run では 38-387ms で echo を確認できたが、
+5 run 中 3 run で byte が pane に届かなかった。AttachEgress の
+observe→writable promotion (issue #584) で buffer された op が
+demotion 等で discard される経路が疑わしいが、harness の act
+timing 由来の可能性も残るため verdict は open とし、実機再現の
+確認を残課題とする (F-013, severity major)。
+
+### 14.4 harness 側の整備 (本 probe のために追加)
+
+- `observe terminal.grid` — pane の styled visible rows
+  (text+fg/bg+flags) を返す observe arm。truecolor 検証用。
+- `act input.text` を `vcx.simulate_input` (1 文字 = 1 keystroke
+  dispatch、88KB で watchdog 15 分超過) から実物の
+  `EntityInputHandler::replace_text_in_range` へ変更。`params.id`
+  で pane pin 可能。非 focus の input 宛は従来経路に fallback。
+- `act input.ime` 新設 — IME composition commit の実経路。

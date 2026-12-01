@@ -223,6 +223,12 @@ impl TerminalView {
         self.surface.borrow_mut().visible_text()
     }
 
+    /// Styled visible rows — parity probes that verify colours and
+    /// attributes, not just glyphs (issue #640).
+    pub fn visible_runs(&self) -> Vec<(u16, Vec<terminal_core::GhosttyRun>)> {
+        self.surface.borrow_mut().visible_runs()
+    }
+
     /// Live copy-on-select gate — `clipboard` config is mount-time;
     /// the settings surface flips it per commit like the TS
     /// `createSelectionCopy({ enabled: () => getTerminalSettings().

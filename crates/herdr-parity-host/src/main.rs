@@ -12,6 +12,7 @@
 //!   {"id":N,"cmd":"act","action":"select","target":"workspace.item","params":{"id":"…","machine":"…"}}
 //!   {"id":N,"cmd":"act","action":"select","target":"terminal.pane","params":{"id":"…"}}
 //!   {"id":N,"cmd":"act","action":"input.text","target":"terminal.pane","params":{"text":"…"}}
+//!   {"id":N,"cmd":"act","action":"input.ime","target":"terminal.pane","params":{"text":"…"}}
 //!   {"id":N,"cmd":"act","action":"input.key","target":"terminal.pane","params":{"key":"Enter"}}
 //!   {"id":N,"cmd":"act","action":"scroll","target":"terminal.pane","params":{"id":"…","rows":10}}
 //!   {"id":N,"cmd":"observe","assert":"state.workspaces"|"state.visible_text"|"state.agents"}
@@ -149,8 +150,51 @@ fn act(
             if text.is_empty() {
                 return Ok(());
             }
+            // Optional pane pin — the corpus knows which pane it
+            // focused; without it delivery targets the focused surface.
+            let pane_id = params.get("id").and_then(Value::as_str);
             pump(vcx, view);
-            vcx.simulate_input(text);
+            // Real insertText path first — one call delivers the whole
+            // string (newline-bearing text takes the mode-aware paste
+            // channel, issue #434). `simulate_input` would dispatch one
+            // keystroke per char and never finish an large paste inside
+            // the watchdog budget.
+            let delivered = vcx.update(|window: &mut Window, app| {
+                view.update(app, |v, cx| {
+                    v.parity_insert_text(pane_id, text, window, cx)
+                })
+            });
+            if !delivered {
+                if let Some(id) = pane_id {
+                    return Err(format!("no mounted terminal surface for pane {id}"));
+                }
+                // No terminal surface has keyboard focus — the text may
+                // target a picker/settings input, so keep the generic
+                // keystroke simulation for that case.
+                vcx.simulate_input(text);
+            }
+            pump(vcx, view);
+            Ok(())
+        }
+        ("input.ime", Some("terminal.pane")) => {
+            let text = params.get("text").and_then(Value::as_str).unwrap_or("");
+            if text.is_empty() {
+                return Ok(());
+            }
+            pump(vcx, view);
+            // IME composition commit — the only path CJK text takes in
+            // the real product (bare insertText of CJK is held for
+            // composition and dropped).
+            let pane_id = params.get("id").and_then(Value::as_str);
+            let delivered = vcx.update(|window: &mut Window, app| {
+                view.update(app, |v, cx| v.parity_ime_text(pane_id, text, window, cx))
+            });
+            if !delivered {
+                return Err(match pane_id {
+                    Some(id) => format!("no mounted terminal surface for pane {id}"),
+                    None => "no mounted terminal surface has keyboard focus".into(),
+                });
+            }
             pump(vcx, view);
             Ok(())
         }
@@ -246,6 +290,14 @@ fn observe(
             let text = view.read_with(&vcx.cx, |v, app| v.parity_terminal_text(id, app));
             text.map(|t| json!(t))
                 .ok_or_else(|| format!("no mounted terminal for pane {id}"))
+        }
+        "terminal.grid" => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+            if id.is_empty() {
+                return Err("terminal.grid needs params.id".into());
+            }
+            let grid = view.read_with(&vcx.cx, |v, app| v.parity_terminal_grid(id, app));
+            grid.ok_or_else(|| format!("no mounted terminal for pane {id}"))
         }
         _ => Err(format!("unknown assert {assert}")),
     }
