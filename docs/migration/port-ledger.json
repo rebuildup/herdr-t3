@@ -219,7 +219,35 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "conversations.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ConversationsSurfaceFixture + seedConversationsStateForStory seed the module store so manifests render ready/unavailable chrome; the capability probe (cap) resolves through plugin_call and cannot be seeded, so fixture renders always show probe-in-flight chrome — no Index now button and showEnabled=false (recorded diff). refreshConversations/index/search/history/show callbacks, SessionHistory expansion fetching, SessionRow expansion and rightPanelStore wiring are unported (#940 application scope). formatTime's toLocaleString renders ISO verbatim (manifests keep last_event_at null); MessagesSquare approximates to Terminal; collapsed chevron -rotate-90 paints ChevronRight; header h2 width delta is the recorded theme-tokens.font-metrics root cause.",
+     "evidence": "crates/ui-cpui/src/components/conversations_surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/conversations_surface.rs",
+     "crates/ui-cpui/src/components/button.rs",
+     "src/components/ConversationsSurface.tsx",
+     "src/shell/conversations.ts"
+    ],
+    "source_sha": "1903425db95f64dd2c981c2483be3ea002d60dce",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "1903425db95f64dd2c981c2483be3ea002d60dce",
+     "cpui_sha": "1903425db95f64dd2c981c2483be3ea002d60dce",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "usage.surface",
