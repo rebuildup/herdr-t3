@@ -11,4 +11,5 @@ pub mod manifest;
 pub mod mount;
 pub mod observe;
 pub mod story_app;
+pub mod terminal;
 pub mod tokens;
