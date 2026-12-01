@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { TuiDriver } from "../lib/tui.ts";
 import { herdrRunner } from "../lib/workflow.ts";
 import { createNativeClient, startNativeHost, type NativeHost } from "../lib/native.ts";
-import type { WorkflowFixture } from "../lib/workflow.ts";
+import type { WorkflowFixture } from "../tasks.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
