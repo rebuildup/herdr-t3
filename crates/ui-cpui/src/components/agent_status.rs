@@ -104,10 +104,15 @@ pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
     let (slot, mark, overlay, badge) = glyph_metrics(&size);
 
     // Asset parity with the Web leg: brand family bucket + ring svg
-    // (+ lucide check for `done`).
-    match icon_family(&agent) {
-        IconFamily::T3 => cx.assets_svg += 1,  // inline <svg> path data
-        IconFamily::Svg => cx.assets_img += 1, // bundled <img> asset
+    // (+ lucide check for `done`). `SvgAssetIcon` renders an <img>
+    // AND an <svg> fallback on the Web side — count both.
+    let family = icon_family(&agent);
+    match family {
+        IconFamily::T3 => cx.assets_svg += 1, // inline <svg> path data
+        IconFamily::Svg => {
+            cx.assets_img += 1; // bundled <img> asset
+            cx.assets_svg += 1; // <svg> fallback wrapper
+        }
         IconFamily::Generic => cx.assets_icon += 1, // lucide Bot
     }
     cx.assets_svg += 1; // StatusRing <svg>
@@ -126,7 +131,19 @@ pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
     }
     let elapsed = ui.elapsed().as_secs_f32();
 
-    ui.canvas(slot, slot).paint(move |p| {
+    // The Web `SvgAssetIcon` mark is an <img> (role img, empty label);
+    // the whole icon is one canvas here, so the canvas carries the
+    // role for svg-family agents only (recorded approximation — the
+    // Web node bounds are the mark, ours the full slot).
+    let canvas = ui.canvas(slot, slot);
+    let canvas = if family == IconFamily::Svg {
+        canvas
+            .aria_role(cpui::accesskit::Role::Image)
+            .aria_label("")
+    } else {
+        canvas
+    };
+    canvas.paint(move |p| {
         let c = slot / 2.0;
         // Brand mark — generic Sparkle approximation for every family.
         let m = mark / 2.0;
@@ -252,5 +269,34 @@ pub fn render_badge(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut
     ui.row().items_center().gap(4.0).children(|ui| {
         render_identity(ui, &icon_props, &[], cx);
         text(ui, &label, 11.0, color);
+    });
+}
+
+/// `AgentProviderIcon` (`agentIcons.tsx`) — the brand mark alone, no
+/// status ring. Same Sparkle approximation and asset bucketing as
+/// `AgentIdentityIcon`; `className` size variants are not parsed
+/// (fixed 14px = `size-3.5`, recorded diff).
+pub fn render_provider_icon(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let agent = prop_str(props, "agent").unwrap_or("");
+    let family = icon_family(agent);
+    match family {
+        IconFamily::T3 => cx.assets_svg += 1,
+        IconFamily::Svg => {
+            cx.assets_img += 1;
+            cx.assets_svg += 1;
+        }
+        IconFamily::Generic => cx.assets_icon += 1,
+    }
+    let muted = cx.tokens.icon_muted;
+    let canvas = ui.canvas(14.0, 14.0);
+    let canvas = if family == IconFamily::Svg {
+        canvas
+            .aria_role(cpui::accesskit::Role::Image)
+            .aria_label("")
+    } else {
+        canvas
+    };
+    canvas.paint(move |p| {
+        p.icon(IconName::Sparkle, Rect::new(1.0, 1.0, 12.0, 12.0), muted);
     });
 }

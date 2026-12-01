@@ -1,0 +1,416 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "components.product-dialogs",
+  "level": "component",
+  "case": "pane-details",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "42a8d74",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Working pane details",
+        "ok": true
+      },
+      {
+        "want": "Internal identifiers",
+        "ok": true
+      },
+      {
+        "want": "w1:t1:p1",
+        "ok": true
+      },
+      {
+        "want": "shell",
+        "ok": true
+      },
+      {
+        "want": "claude",
+        "ok": true
+      },
+      {
+        "want": "/repo",
+        "ok": true
+      },
+      {
+        "want": "3 rows above bottom",
+        "ok": true
+      },
+      {
+        "want": "PROCESS",
+        "ok": true
+      },
+      {
+        "want": "process info unavailable",
+        "ok": true
+      },
+      {
+        "want": "AGENT STATE",
+        "ok": true
+      },
+      {
+        "want": "no explanation available",
+        "ok": true
+      },
+      {
+        "want": "Close",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "dialog",
+        "label": null,
+        "text": null,
+        "count": 1,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "heading",
+        "label": null,
+        "text": null,
+        "count": 1,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": null,
+        "text": null,
+        "count": 2,
+        "matched": 2,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Working pane details\nWorking pane details\nInternal identifiers and diagnostics for w1:t1:p1.\nworkspace\nw1\ntab\nt1\npane\nw1:t1:p1\nterminal\nterm-9\nlabel\nshell\nagent\nclaude\ncwd\n/repo\nscroll\n3 rows above bottom\nPROCESS\nprocess info unavailable: bridge not connected\nAGENT STATE\nno explanation available\nClose\nClose\nClose\nWorking pane details",
+    "text_chars": 335,
+    "node_count": 27,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Working pane details",
+        "bounds": {
+          "x": 488.0,
+          "y": 231.0,
+          "w": 185.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Working pane details",
+        "bounds": {
+          "x": 488.0,
+          "y": 231.0,
+          "w": 464.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Internal identifiers and diagnostics for w1:t1:p1.",
+        "bounds": {
+          "x": 488.0,
+          "y": 263.0,
+          "w": 269.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "workspace",
+        "bounds": {
+          "x": 488.0,
+          "y": 328.0,
+          "w": 60.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "w1",
+        "bounds": {
+          "x": 564.0,
+          "y": 328.0,
+          "w": 16.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "tab",
+        "bounds": {
+          "x": 488.0,
+          "y": 352.0,
+          "w": 18.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "t1",
+        "bounds": {
+          "x": 522.0,
+          "y": 352.0,
+          "w": 10.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "pane",
+        "bounds": {
+          "x": 488.0,
+          "y": 376.0,
+          "w": 28.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "w1:t1:p1",
+        "bounds": {
+          "x": 532.0,
+          "y": 376.0,
+          "w": 44.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "terminal",
+        "bounds": {
+          "x": 488.0,
+          "y": 400.0,
+          "w": 44.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "term-9",
+        "bounds": {
+          "x": 548.0,
+          "y": 400.0,
+          "w": 39.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "label",
+        "bounds": {
+          "x": 488.0,
+          "y": 424.0,
+          "w": 26.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "shell",
+        "bounds": {
+          "x": 530.0,
+          "y": 424.0,
+          "w": 26.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "agent",
+        "bounds": {
+          "x": 488.0,
+          "y": 448.0,
+          "w": 32.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "claude",
+        "bounds": {
+          "x": 536.0,
+          "y": 448.0,
+          "w": 37.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "cwd",
+        "bounds": {
+          "x": 488.0,
+          "y": 472.0,
+          "w": 24.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/repo",
+        "bounds": {
+          "x": 528.0,
+          "y": 472.0,
+          "w": 29.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "scroll",
+        "bounds": {
+          "x": 488.0,
+          "y": 496.0,
+          "w": 29.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "3 rows above bottom",
+        "bounds": {
+          "x": 533.0,
+          "y": 496.0,
+          "w": 114.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "PROCESS",
+        "bounds": {
+          "x": 488.0,
+          "y": 520.0,
+          "w": 57.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "process info unavailable: bridge not connected",
+        "bounds": {
+          "x": 488.0,
+          "y": 544.0,
+          "w": 251.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "AGENT STATE",
+        "bounds": {
+          "x": 488.0,
+          "y": 568.0,
+          "w": 80.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "no explanation available",
+        "bounds": {
+          "x": 488.0,
+          "y": 592.0,
+          "w": 130.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Close",
+        "bounds": {
+          "x": 908.0,
+          "y": 654.5,
+          "w": 35.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close",
+        "bounds": {
+          "x": 899.0,
+          "y": 649.0,
+          "w": 53.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close",
+        "bounds": {
+          "x": 936.0,
+          "y": 215.0,
+          "w": 32.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Working pane details",
+        "bounds": {
+          "x": 464.0,
+          "y": 207.0,
+          "w": 512.0,
+          "h": 486.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#000000",
+    "foreground": "#f5f5f5",
+    "card": "#111111",
+    "popover": "#111111",
+    "primary": "#346bf1",
+    "primary_foreground": "#ffffff",
+    "secondary": "rgba(255, 255, 255, 0.03)",
+    "secondary_foreground": "#f5f5f5",
+    "muted": "rgba(255, 255, 255, 0.03)",
+    "muted_foreground": "#a1a1a1",
+    "accent": "rgba(255, 255, 255, 0.04)",
+    "accent_foreground": "#f5f5f5",
+    "destructive": "#fb414a",
+    "destructive_foreground": "#ff6467",
+    "destructive_surface": "rgba(251, 65, 74, 0.160)",
+    "info": "#2b7fff",
+    "info_foreground": "#51a2ff",
+    "success": "#00bc7d",
+    "success_foreground": "#00d492",
+    "warning": "#fe9a00",
+    "warning_foreground": "#ffb900",
+    "warning_surface": "rgba(254, 154, 0, 0.160)",
+    "border": "rgba(255, 255, 255, 0.08)",
+    "input": "rgba(255, 255, 255, 0.11)",
+    "skeleton": "rgba(161, 161, 161, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 1,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.275667,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "components.product-dialogs__pane-details__dark.png"
+  }
+}

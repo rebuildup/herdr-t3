@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "84e4687",
+  "git_sha": "42a8d74",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -72,7 +72,7 @@
   "observed": {
     "text": "working\nclaude\ncodex\ngemini\ndevin\namp\ngeneric\nblocked\nclaude\ncodex\ngemini\ndevin\namp\ngeneric\ndone\nclaude\ncodex\ngemini\ndevin\namp\ngeneric\nidle\nclaude\ncodex\ngemini\ndevin\namp\ngeneric\nunknown\nclaude\ncodex\ngemini\ndevin\namp\ngeneric\nsleeping\nclaude\ncodex\ngemini\ndevin\namp\ngeneric",
     "text_chars": 270,
-    "node_count": 42,
+    "node_count": 60,
     "nodes": [
       {
         "role": "label",
@@ -105,6 +105,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 171.5,
+          "y": 24.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "gemini",
         "bounds": {
@@ -115,6 +125,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 213.0,
+          "y": 24.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "devin",
         "bounds": {
@@ -122,6 +142,16 @@
           "y": 48.0,
           "w": 30.0,
           "h": 16.0
+        }
+      },
+      {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 248.5,
+          "y": 24.0,
+          "w": 20.0,
+          "h": 20.0
         }
       },
       {
@@ -175,6 +205,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 171.5,
+          "y": 80.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "gemini",
         "bounds": {
@@ -185,6 +225,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 213.0,
+          "y": 80.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "devin",
         "bounds": {
@@ -192,6 +242,16 @@
           "y": 104.0,
           "w": 30.0,
           "h": 16.0
+        }
+      },
+      {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 248.5,
+          "y": 80.0,
+          "w": 20.0,
+          "h": 20.0
         }
       },
       {
@@ -245,6 +305,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 155.5,
+          "y": 136.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "gemini",
         "bounds": {
@@ -255,6 +325,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 197.0,
+          "y": 136.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "devin",
         "bounds": {
@@ -262,6 +342,16 @@
           "y": 160.0,
           "w": 30.0,
           "h": 16.0
+        }
+      },
+      {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 232.5,
+          "y": 136.0,
+          "w": 20.0,
+          "h": 20.0
         }
       },
       {
@@ -315,6 +405,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 147.5,
+          "y": 192.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "gemini",
         "bounds": {
@@ -325,6 +425,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 189.0,
+          "y": 192.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "devin",
         "bounds": {
@@ -332,6 +442,16 @@
           "y": 216.0,
           "w": 30.0,
           "h": 16.0
+        }
+      },
+      {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 224.5,
+          "y": 192.0,
+          "w": 20.0,
+          "h": 20.0
         }
       },
       {
@@ -385,6 +505,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 177.5,
+          "y": 248.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "gemini",
         "bounds": {
@@ -395,6 +525,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 219.0,
+          "y": 248.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "devin",
         "bounds": {
@@ -402,6 +542,16 @@
           "y": 272.0,
           "w": 30.0,
           "h": 16.0
+        }
+      },
+      {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 254.5,
+          "y": 248.0,
+          "w": 20.0,
+          "h": 20.0
         }
       },
       {
@@ -455,6 +605,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 173.5,
+          "y": 304.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "gemini",
         "bounds": {
@@ -465,6 +625,16 @@
         }
       },
       {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 215.0,
+          "y": 304.0,
+          "w": 20.0,
+          "h": 20.0
+        }
+      },
+      {
         "role": "label",
         "label": "devin",
         "bounds": {
@@ -472,6 +642,16 @@
           "y": 328.0,
           "w": 30.0,
           "h": 16.0
+        }
+      },
+      {
+        "role": "img",
+        "label": "",
+        "bounds": {
+          "x": 250.5,
+          "y": 304.0,
+          "w": 20.0,
+          "h": 20.0
         }
       },
       {
@@ -526,11 +706,11 @@
   },
   "assets": {
     "icon": 12,
-    "svg": 48,
-    "img": 180
+    "svg": 66,
+    "img": 18
   },
   "perf": {
-    "frame_ms": 2.181166,
+    "frame_ms": 2.0230420000000002,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

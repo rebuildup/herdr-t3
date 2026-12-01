@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "84e4687",
+  "git_sha": "42a8d74",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -53,8 +53,8 @@
   },
   "actions": [],
   "observed": {
-    "text": "work-laptop-02\nwork-laptop-02\n/\nfeature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification\nfeature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification\nWorkspace path",
-    "text_chars": 230,
+    "text": "work-laptop-02\nwork-laptop-02\n/\n/\nfeature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification\nfeature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification\nwork-laptop-02/feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification\nWorkspace path",
+    "text_chars": 339,
     "node_count": 8,
     "nodes": [
       {
@@ -62,7 +62,7 @@
         "label": "work-laptop-02",
         "bounds": {
           "x": 24.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 94.0,
           "h": 17.0
         }
@@ -74,7 +74,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 94.0,
-          "h": 17.0
+          "h": 22.0
         }
       },
       {
@@ -82,17 +82,17 @@
         "label": "/",
         "bounds": {
           "x": 130.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 4.0,
           "h": 17.0
         }
       },
       {
         "role": "listitem",
-        "label": "",
+        "label": "/",
         "bounds": {
           "x": 130.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 4.0,
           "h": 17.0
         }
@@ -102,7 +102,7 @@
         "label": "feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification",
         "bounds": {
           "x": 146.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 541.0,
           "h": 17.0
         }
@@ -114,17 +114,17 @@
           "x": 146.0,
           "y": 24.0,
           "w": 541.0,
-          "h": 17.0
+          "h": 22.0
         }
       },
       {
         "role": "list",
-        "label": "",
+        "label": "work-laptop-02/feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification",
         "bounds": {
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 17.0
+          "h": 22.0
         }
       },
       {
@@ -134,7 +134,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 17.0
+          "h": 22.0
         }
       }
     ]
@@ -173,7 +173,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.077167,
+    "frame_ms": 0.079833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

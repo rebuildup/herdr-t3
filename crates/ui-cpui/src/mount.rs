@@ -201,6 +201,7 @@ pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
     cx.assets_icon = 0;
     cx.assets_svg = 0;
     cx.inflated = false;
+    cx.assets_img = 0;
     ui.column()
         .w_fill()
         .h_fill()

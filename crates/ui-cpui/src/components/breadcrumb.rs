@@ -52,9 +52,30 @@ fn content_of(children: &[Node]) -> String {
 /// viewport).
 pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let aria = prop_str(props, "ariaLabel").unwrap_or("").to_string();
+    // The Web `ol`'s accessible name is its textContent — items and
+    // "/" separators concatenated with no separator whitespace.
+    let list_label: String = children
+        .iter()
+        .map(|c| match c {
+            Node::Component {
+                component,
+                children,
+                ..
+            } if component.ends_with("#WorkspaceBreadcrumbSeparator") => {
+                if children.is_empty() {
+                    "/".to_string()
+                } else {
+                    content_of(children)
+                }
+            }
+            Node::Component { children, .. } => content_of(children),
+            _ => c.text_content(),
+        })
+        .collect();
     surface(ui, Role::Navigation, &aria, true, false, |ui| {
-        // `<ol>` → `role=list` (no accessible name on either leg).
-        surface(ui, Role::List, "", true, false, |ui| {
+        // `<ol>` → `role=list`; the Web observer labels it with the
+        // list's textContent.
+        surface(ui, Role::List, &list_label, true, false, |ui| {
             ui.row()
                 .w_fill()
                 .min_w(0.0)
@@ -96,22 +117,26 @@ pub fn render_text(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut 
     } else {
         cx.tokens.muted_foreground
     };
-    ui.row().min_w(0.0).children(|ui| {
+    // `supports-[text-box:trim-both_cap_alphabetic]:py-1.5` — Chrome
+    // trims the line box to cap+alphabetic then adds 6px vertical
+    // padding; CPUI has neither trim nor the box, so a small fixed
+    // pad approximates the resulting ~22px row height (recorded diff).
+    ui.row().min_w(0.0).py(2.5).children(|ui| {
         text(ui, &label, 14.0, color);
     });
 }
 
 /// `WorkspaceBreadcrumbSeparator` — `li` rendering "/" in
 /// `text-icon-muted`. Web marks it `aria-hidden` but the observer
-/// still pairs its implicit `listitem` role, so the surface is
-/// emitted with an empty label to keep the node multiset equal.
+/// still pairs its implicit `listitem` role with the "/" text, so
+/// the surface carries that label to keep the node multiset equal.
 pub fn render_separator(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
     let sep = if children.is_empty() {
         "/".to_string()
     } else {
         label_of(children)
     };
-    surface(ui, Role::ListItem, "", false, false, |ui| {
+    surface(ui, Role::ListItem, &sep, false, false, |ui| {
         ui.row().items_center().children(|ui| {
             text(ui, &sep, 14.0, cx.tokens.icon_muted);
         });

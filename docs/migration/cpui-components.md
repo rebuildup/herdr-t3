@@ -45,6 +45,18 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/middle-truncate.tsx` | `ui.middle-truncate` | `crates/ui-cpui/src/components/middle_truncate.rs` | `splitForMiddleTruncate` ported to Rust (code-point safe, word-snap, segment tail); overflow ellipsis/clip needs DOM Range measurement — unported, recorded diff |
 | `src/components/ui/sidebar.tsx` + `sidebarState.ts` | `ui.sidebar` | `crates/ui-cpui/src/components/sidebar.rs` | static-layout subset: `SidebarProvider`/`Sidebar`/`Header`/`Footer`/`Content`/`Group`/`Menu`/`MenuItem`/`MenuButton`/`MenuSub`/`MenuSubItem`/`MenuSubButton`/`Inset`/`Input`; open state via `MountCx.sidebar_open`; sidebar color tokens added to `tokens.rs` (not `tokens_json` — Web `TOKEN_VARS` doesn't collect them); `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/`surface-grain`/localStorage unported — recorded diffs |
 | `src/components/ui/toast.tsx` + `toast.logic.ts` | — | — | **not ported**: `Toasts`/`Toast.Root` viewport is module-internal (only `toastManager`/`ToastProvider` export) and queue/dismiss/hover-pause semantics need runner-level state fixtures the static manifest cannot express — deferred to a follow-up ticket |
+| `src/components/WorkspaceBreadcrumb.tsx` | `components.breadcrumb` | `crates/ui-cpui/src/components/breadcrumb.rs` | `nav`/`ol`/`li`/separator roles; `ol` label = concatenated textContent; `current` color via `MountCx.breadcrumb_current`; `MiddleTruncate` prop value read via `content_of`; `text-box:trim` + `py-1.5` approximated by fixed 2.5px pad |
+| `src/components/agentIdentityIcon.tsx` | `components.agent-identity-icon` | `crates/ui-cpui/src/components/agent_status.rs` | status ring grammar (working arc / blocked ring+"!" / done check / idle / dashed "?"); brand families resolve via `shared/agent-icons.json` but every mark renders as a Sparkle approximation (no SVG renderer); `SvgAssetIcon` counted as img+svg like Web; svg-family marks carry `role=img` |
+| `src/components/AgentStatusBadge.tsx` | `components.agent-status-badge` | `crates/ui-cpui/src/components/agent_status.rs` | `text-2xs` inline-flex status label led by the sm identity icon |
+| `src/components/agentIcons.tsx` | `components.agent-provider-icon` | `crates/ui-cpui/src/components/agent_status.rs` | `AgentProviderIcon` brand mark only (same approximation/asset buckets); `agentIconSpec`/`T3BrandIcon` artwork unported |
+| `src/components/ThemeModeTiles.tsx` | `components.theme-tiles` | `crates/ui-cpui/src/components/theme_tiles.rs` | `role=group` + 3 `role=button` tiles with aria labels; wireframe painted in one canvas from the same `PREVIEW_COLORS` fractions; active ring → 2px primary border; `aria-pressed` unmodeled |
+| `src/components/surfaceLayout.tsx` (rest) | `components.surface-layout` | `crates/ui-cpui/src/components/surface.rs` | `SurfacePanelHeader`/`Section`/`DetailsSection`/`GroupHeader`/`Group`/`Row`/`LoadingRow`/`Note`/`Empty`/`MutationFeedback`; h2/h3 → `role=heading` (details-section label = title+count like Web textContent); `divided` → 1px hairline rows (no Separator nodes — Web borders emit none); action slots are ReactNode props the manifest cannot express — unmodeled |
+| `src/components/RenameDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | static prop-driven render over the `ui/dialog`+`input`+`button` ports; RPC submit/focus unported |
+| `src/components/MachineDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | `state.mode` add/rename/remove variants; input `aria-label`s wired through `Input`'s acc-name prop |
+| `src/components/PaneDetailsDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | field rows from `pane` prop; bridge-fetched sections render the no-bridge fallback strings the Web leg shows ("process info unavailable: bridge not connected", "no explanation available") |
+| `src/components/PaneMessageDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | agent vs plain copy variants; Web `Textarea` mapped to the `Input` port (`rows`/resize recorded diff) |
+| `src/components/PaneCopyDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | static custom-range section (Switch + 2 pattern Inputs with aria-labels); candidate rows/preview need fetched scrollback — Web no-bridge notes mirrored |
+| `src/components/paneContextCardStyles.ts` | — | — | **not ported**: class-constant module only (no component); the context card itself lives in surface tickets (#939) |
 
 Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app,components/overlay}.rs`
 — `tokens.rs` ports the `src/index.css` token set (light/dark), `mount.rs`
@@ -152,6 +164,25 @@ tree into the same observed-state shape the Web runner produces,
 - **Sidebar subset**: only the static layout primitives are ported;
   `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/localStorage/
   `surface-grain` are unported — recorded diffs.
+- **Agent brand artwork** (#937): `agentIcons.tsx` T3/official-SVG
+  families resolve correctly through `shared/agent-icons.json`, but
+  CPUI has no SVG renderer — every brand mark is a Sparkle
+  approximation. Asset buckets still match the Web leg (t3→`svg`,
+  bundled→`img`+`svg` fallback, lucide→`icon`).
+- **Product dialogs** (#937): `RenameDialog`/`MachineDialog`/
+  `PaneDetailsDialog`/`PaneMessageDialog`/`PaneCopyDialog` render
+  their prop-driven static tree over the dialog/input/button/switch
+  ports. RPC actions, focus management, candidate loading, fetched
+  sections and the `Textarea` multi-line control are unported —
+  fetched sections mirror the Web leg's deterministic no-bridge
+  fallback strings.
+- **ThemeModeTiles wireframe** (#937): the preview is painted in one
+  canvas from the same fractional geometry and `PREVIEW_COLORS`;
+  inset shadows/clip-paths are approximated and `aria-pressed` is
+  unmodeled.
+- **SurfaceLayout action slots** (#937): `actions`/`action` props are
+  ReactNode values the JSON manifest cannot express; headers render
+  without them (bodies still match).
 
 ## Fault-injection parity
 

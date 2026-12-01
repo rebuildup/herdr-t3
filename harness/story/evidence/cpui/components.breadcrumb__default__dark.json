@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "84e4687",
+  "git_sha": "42a8d74",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -61,8 +61,8 @@
   },
   "actions": [],
   "observed": {
-    "text": "mbp\nmbp\n/\nauth-refactor · main\nauth-refactor · main\nWorkspace path",
-    "text_chars": 68,
+    "text": "mbp\nmbp\n/\n/\nauth-refactor · main\nauth-refactor · main\nmbp/auth-refactor · main\nWorkspace path",
+    "text_chars": 96,
     "node_count": 8,
     "nodes": [
       {
@@ -70,7 +70,7 @@
         "label": "mbp",
         "bounds": {
           "x": 24.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 27.0,
           "h": 17.0
         }
@@ -82,7 +82,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 27.0,
-          "h": 17.0
+          "h": 22.0
         }
       },
       {
@@ -90,17 +90,17 @@
         "label": "/",
         "bounds": {
           "x": 63.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 4.0,
           "h": 17.0
         }
       },
       {
         "role": "listitem",
-        "label": "",
+        "label": "/",
         "bounds": {
           "x": 63.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 4.0,
           "h": 17.0
         }
@@ -110,7 +110,7 @@
         "label": "auth-refactor · main",
         "bounds": {
           "x": 79.0,
-          "y": 24.0,
+          "y": 26.5,
           "w": 115.0,
           "h": 17.0
         }
@@ -122,17 +122,17 @@
           "x": 79.0,
           "y": 24.0,
           "w": 115.0,
-          "h": 17.0
+          "h": 22.0
         }
       },
       {
         "role": "list",
-        "label": "",
+        "label": "mbp/auth-refactor · main",
         "bounds": {
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 17.0
+          "h": 22.0
         }
       },
       {
@@ -142,7 +142,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 17.0
+          "h": 22.0
         }
       }
     ]
@@ -181,7 +181,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.066291,
+    "frame_ms": 0.06754099999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

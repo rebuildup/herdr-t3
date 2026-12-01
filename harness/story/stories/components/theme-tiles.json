@@ -1,0 +1,88 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "components.theme-tiles",
+  "title": "Components/ThemeModeTiles",
+  "level": "component",
+  "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+  "cases": [
+    {
+      "id": "system-active",
+      "root": {
+        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+        "props": {
+          "mode": "system"
+        }
+      },
+      "expect": {
+        "text": [
+          "System",
+          "Light",
+          "Dark"
+        ],
+        "role": [
+          {
+            "role": "group",
+            "count": 1
+          },
+          {
+            "role": "button",
+            "count": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "dark-active",
+      "root": {
+        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+        "props": {
+          "mode": "dark"
+        }
+      },
+      "expect": {
+        "text": [
+          "System",
+          "Light",
+          "Dark"
+        ],
+        "role": [
+          {
+            "role": "group",
+            "count": 1
+          },
+          {
+            "role": "button",
+            "count": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "ghostty-inactive",
+      "root": {
+        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+        "props": {
+          "mode": "ghostty"
+        }
+      },
+      "expect": {
+        "text": [
+          "System",
+          "Light",
+          "Dark"
+        ],
+        "role": [
+          {
+            "role": "group",
+            "count": 1
+          },
+          {
+            "role": "button",
+            "count": 3
+          }
+        ]
+      }
+    }
+  ]
+}
