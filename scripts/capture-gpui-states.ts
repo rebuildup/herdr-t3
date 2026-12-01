@@ -467,6 +467,27 @@ function states(ws: string[]): StateDef[] {
       steps: [{ act: "dialog.close" }, { observe: "state.dialog_open" }],
     },
     {
+      // Paired with the Electron leg's workspace-menu → Close →
+      // confirm dialog shot; needs confirmCloseWorkspace enabled on
+      // both legs (restored by the next state).
+      name: "confirm-close-dialog",
+      file: "32-confirm-close-dialog",
+      steps: [
+        { act: "settings.set-confirm-close", params: { enabled: true } },
+        { act: "workspace.close-request", params: { id: a } },
+        { observe: "state.dialog_open" },
+      ],
+    },
+    {
+      name: "confirm-close-closed",
+      file: "33-confirm-close-closed",
+      steps: [
+        { act: "dialog.close" },
+        { act: "settings.set-confirm-close", params: { enabled: false } },
+        { observe: "state.dialog_open" },
+      ],
+    },
+    {
       name: "right-panel-plugins",
       file: "22-right-panel-plugins",
       steps: [

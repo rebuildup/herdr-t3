@@ -446,6 +446,42 @@ async function main() {
       15_000,
     );
 
+    // Confirm-close-dialog pair for GPUI 32-confirm-close-dialog:
+    // enable confirmCloseWorkspace through the real settings store
+    // (localStorage-backed), then workspace menu → Close → the
+    // WorkspaceSidebar confirm Dialog. Restored afterwards.
+    await evaluate(`(async () => {
+      const s = await import('/src/lib/settings.ts');
+      s.setGeneralSettings({ confirmCloseWorkspace: true });
+    })()`);
+    await contextMenuRow("ui-a");
+    await sleep(600);
+    await assertDom(`document.querySelectorAll('[role="menu"]').length > 0`, "workspace context menu open (close)");
+    const closeClicked = await evaluate(`(() => {
+      const el = [...document.querySelectorAll('[role="menuitem"]')]
+        .find((e) => e.textContent.trim().endsWith('Close'));
+      if (!el) return false;
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    if (closeClicked !== true) throw new Error("Close menu item not found");
+    await assertDom(
+      `[...document.querySelectorAll('[data-slot="dialog-title"]')].some((e) => e.textContent.includes('Close workspace'))`,
+      "confirm close dialog open",
+      15_000,
+    );
+    await shot("32-confirm-close-dialog");
+    await key("Escape", "Escape", 27);
+    await waitFor(
+      `document.querySelector('[data-slot="dialog-popup"]') === null`,
+      "confirm close dialog closed",
+      15_000,
+    );
+    await evaluate(`(async () => {
+      const s = await import('/src/lib/settings.ts');
+      s.setGeneralSettings({ confirmCloseWorkspace: false });
+    })()`);
+
     // Split the focused pane, zoom, and unzoom via the "Pane actions"
     // dropdown (the topbar's dedicated icon buttons were folded into the
     // menu in #113). Assert against /api/session so a missed click cannot
