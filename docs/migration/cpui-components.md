@@ -37,9 +37,17 @@ tree into the same observed-state shape the Web runner produces,
   asserted by any manifest today.
 - **Skeleton pulse**: Web `animate-pulse` via Tailwind; CPUI approximates
   with `theme.motion`-gated alpha oscillation.
-- **Typography**: CPUI uses the theme font stack, not the exact
-  Tailwind/`index.css` font-family chain; text metrics therefore differ
-  slightly (bounds are evidence, not yet gated).
+- **Typography**: CPUI text renders in the platform generic sans-serif
+  (Helvetica on macOS), not the Web `-apple-system` → SF Pro chain.
+  Verified root cause (#936, `port-ledger.json` →
+  `theme-tokens.font-metrics`): the system SF Pro file
+  (`/System/Library/Fonts/SFNS.ttf`) is a variable font that
+  cpui-render 0.1.2 fails to load and silently falls back — pinning it
+  via `Offscreen::with_fonts`/`FontSpec::Path` produces bounds
+  pixel-identical to the Helvetica default. Text bounds therefore run
+  ~4-8% narrow; this is the recorded cause of the geometry-axis FAILs
+  and the `ui.alert__variants__dark` pixel FAIL (alert height 60 vs
+  68 px shifts every border pixel; mean_abs_diff is only 1.25).
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
 - **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;

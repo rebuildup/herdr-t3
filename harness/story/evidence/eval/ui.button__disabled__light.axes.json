@@ -18,8 +18,8 @@
         },
         "cpui": {
           "icon": 0,
-          "img": 0,
-          "svg": 0
+          "svg": 0,
+          "img": 0
         },
         "diffs": {}
       }
@@ -107,13 +107,22 @@
       }
     },
     "performance": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "detail": {
-        "web": {},
-        "cpui": {
-          "frame_ms": 1.784459
+        "web": {
+          "frame_ms": 0.009000000009934107,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
         },
-        "reason": "frame_ms not emitted by both legs"
+        "cpui": {
+          "frame_ms": 0.016625,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 1.847,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
       }
     }
   },

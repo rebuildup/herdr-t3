@@ -18,8 +18,8 @@
         },
         "cpui": {
           "icon": 1,
-          "img": 0,
-          "svg": 0
+          "svg": 0,
+          "img": 0
         },
         "diffs": {}
       }
@@ -42,18 +42,18 @@
             "role": "status",
             "label": "Loading",
             "field": "w",
-            "web": 19.12392807006836,
+            "web": 16.61137580871582,
             "cpui": 14.0,
-            "delta": 5.12,
+            "delta": 2.61,
             "tol": 2.0
           },
           {
             "role": "status",
             "label": "Loading",
             "field": "h",
-            "web": 19.12392807006836,
+            "web": 16.61137580871582,
             "cpui": 14.0,
-            "delta": 5.12,
+            "delta": 2.61,
             "tol": 2.0
           }
         ],
@@ -74,7 +74,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.137,
+        "mean_abs_diff": 0.136,
         "changed_fraction": 0.0007,
         "size": "2880x1800",
         "heatmap": "ui.spinner__inline-with-text__dark.diff.png",
@@ -99,13 +99,22 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "detail": {
-        "web": {},
-        "cpui": {
-          "frame_ms": 2.1008329999999997
+        "web": {
+          "frame_ms": 0.009666666661699613,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
         },
-        "reason": "frame_ms not emitted by both legs"
+        "cpui": {
+          "frame_ms": 0.209291,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 21.651,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
       }
     }
   },

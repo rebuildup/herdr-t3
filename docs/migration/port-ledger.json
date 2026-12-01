@@ -744,7 +744,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": [],
+   "diffs": [
+    {
+     "id": "theme-tokens.font-metrics",
+     "kind": "visual",
+     "status": "open",
+     "summary": "Web stories render text in -apple-system (SF Pro); the CPUI leg falls back to Helvetica. Root cause verified in #936: the macOS system SF Pro file (/System/Library/Fonts/SFNS.ttf) is a variable font that cpui-render 0.1.2 fails to load and silently falls back (FontSpec::Path bounds are pixel-identical to the Helvetica default while Courier/HelveticaNeue/Arial Bold all shift bounds). Text bounds run ~4-8% narrow, cascading into geometry FAILs on 13/14 story pairs and the ui.alert__variants__dark pixel FAIL (changed_fraction 0.0224 vs 0.02 threshold; mean_abs_diff only 1.25 - border pixels shifted by the 60px-vs-68px alert height delta).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-01"
+    }
+   ],
    "cpui": {
     "paths": [
      "crates/ui-cpui/src/tokens.rs"

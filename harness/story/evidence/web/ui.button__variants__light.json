@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "2ccb06e",
+  "git_sha": "b6d7097",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -172,6 +172,11 @@
     "icon": 0,
     "svg": 0,
     "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.010333333338300388,
+    "method": "forced-reflow-mean-of-300",
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "ui.button__variants__light.png"

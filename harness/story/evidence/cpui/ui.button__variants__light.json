@@ -1,233 +1,234 @@
 {
-  "actions": [],
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
   "adapter": "cpui",
-  "assets": {
-    "icon": 0,
-    "img": 0,
-    "svg": 0
-  },
-  "captures": {
-    "initial": "ui.button__variants__light.png"
-  },
-  "case": "variants",
   "cpui_version": "0.0.0",
+  "story": "ui.button",
+  "level": "primitive",
+  "case": "variants",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "b6d7097",
+  "inject_fault": null,
+  "verdict": "PASS",
   "expect": {
-    "role": [
-      {
-        "count": null,
-        "label": "Default",
-        "matched": 1,
-        "ok": true,
-        "role": "button",
-        "text": null
-      },
-      {
-        "count": null,
-        "label": "Secondary",
-        "matched": 1,
-        "ok": true,
-        "role": "button",
-        "text": null
-      },
-      {
-        "count": null,
-        "label": "Outline",
-        "matched": 1,
-        "ok": true,
-        "role": "button",
-        "text": null
-      },
-      {
-        "count": null,
-        "label": "Ghost",
-        "matched": 1,
-        "ok": true,
-        "role": "button",
-        "text": null
-      },
-      {
-        "count": null,
-        "label": "Destructive",
-        "matched": 1,
-        "ok": true,
-        "role": "button",
-        "text": null
-      }
-    ],
-    "role_ok": true,
     "text": [
       {
-        "ok": true,
-        "want": "Default"
+        "want": "Default",
+        "ok": true
       },
       {
-        "ok": true,
-        "want": "Secondary"
+        "want": "Secondary",
+        "ok": true
       },
       {
-        "ok": true,
-        "want": "Outline"
+        "want": "Outline",
+        "ok": true
       },
       {
-        "ok": true,
-        "want": "Ghost"
+        "want": "Ghost",
+        "ok": true
       },
       {
-        "ok": true,
-        "want": "Destructive"
+        "want": "Destructive",
+        "ok": true
       }
     ],
-    "text_ok": true
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Default",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Secondary",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Outline",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Ghost",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Destructive",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
   },
-  "format": "herdr-t3/story-evidence",
-  "git_sha": "2ccb06e",
-  "inject_fault": null,
-  "level": "primitive",
+  "actions": [],
   "observed": {
+    "text": "Default\nDefault\nSecondary\nSecondary\nOutline\nOutline\nGhost\nGhost\nDestructive\nDestructive",
+    "text_chars": 87,
     "node_count": 10,
     "nodes": [
       {
+        "role": "label",
+        "label": "Default",
         "bounds": {
-          "h": 17.0,
-          "w": 44.0,
           "x": 35.0,
-          "y": 31.5
-        },
-        "label": "Default",
-        "role": "label"
-      },
-      {
-        "bounds": {
-          "h": 32.0,
-          "w": 66.0,
-          "x": 24.0,
-          "y": 24.0
-        },
-        "label": "Default",
-        "role": "button"
-      },
-      {
-        "bounds": {
-          "h": 17.0,
-          "w": 66.0,
-          "x": 117.0,
-          "y": 31.5
-        },
-        "label": "Secondary",
-        "role": "label"
-      },
-      {
-        "bounds": {
-          "h": 32.0,
-          "w": 88.0,
-          "x": 106.0,
-          "y": 24.0
-        },
-        "label": "Secondary",
-        "role": "button"
-      },
-      {
-        "bounds": {
-          "h": 17.0,
+          "y": 31.5,
           "w": 44.0,
-          "x": 221.0,
-          "y": 31.5
-        },
-        "label": "Outline",
-        "role": "label"
+          "h": 17.0
+        }
       },
       {
+        "role": "button",
+        "label": "Default",
         "bounds": {
-          "h": 32.0,
+          "x": 24.0,
+          "y": 24.0,
           "w": 66.0,
-          "x": 210.0,
-          "y": 24.0
-        },
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Secondary",
+        "bounds": {
+          "x": 117.0,
+          "y": 31.5,
+          "w": 66.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Secondary",
+        "bounds": {
+          "x": 106.0,
+          "y": 24.0,
+          "w": 88.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
         "label": "Outline",
-        "role": "button"
+        "bounds": {
+          "x": 221.0,
+          "y": 31.5,
+          "w": 44.0,
+          "h": 17.0
+        }
       },
       {
+        "role": "button",
+        "label": "Outline",
         "bounds": {
-          "h": 17.0,
-          "w": 37.0,
+          "x": 210.0,
+          "y": 24.0,
+          "w": 66.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Ghost",
+        "bounds": {
           "x": 303.0,
-          "y": 31.5
-        },
-        "label": "Ghost",
-        "role": "label"
+          "y": 31.5,
+          "w": 37.0,
+          "h": 17.0
+        }
       },
       {
+        "role": "button",
+        "label": "Ghost",
         "bounds": {
-          "h": 32.0,
-          "w": 59.0,
           "x": 292.0,
-          "y": 24.0
-        },
-        "label": "Ghost",
-        "role": "button"
+          "y": 24.0,
+          "w": 59.0,
+          "h": 32.0
+        }
       },
       {
+        "role": "label",
+        "label": "Destructive",
         "bounds": {
-          "h": 17.0,
-          "w": 70.0,
           "x": 378.0,
-          "y": 31.5
-        },
-        "label": "Destructive",
-        "role": "label"
+          "y": 31.5,
+          "w": 70.0,
+          "h": 17.0
+        }
       },
       {
-        "bounds": {
-          "h": 32.0,
-          "w": 92.0,
-          "x": 367.0,
-          "y": 24.0
-        },
+        "role": "button",
         "label": "Destructive",
-        "role": "button"
+        "bounds": {
+          "x": 367.0,
+          "y": 24.0,
+          "w": 92.0,
+          "h": 32.0
+        }
       }
-    ],
-    "text": "Default\nDefault\nSecondary\nSecondary\nOutline\nOutline\nGhost\nGhost\nDestructive\nDestructive",
-    "text_chars": 87
+    ]
   },
-  "perf": {
-    "frame_ms": 4.626125
-  },
-  "story": "ui.button",
-  "theme": "light",
   "tokens": {
-    "accent": "#f4f4f5",
-    "accent_foreground": "#18181b",
     "background": "#fcfcfc",
-    "border": "#e4e4e7",
-    "card": "#ffffff",
-    "destructive": "#fb2c36",
-    "destructive_foreground": "#c10007",
-    "destructive_surface": "rgba(251, 44, 54, 0.080)",
     "foreground": "#18181b",
-    "info": "#2b7fff",
-    "info_foreground": "#1447e6",
-    "input": "#d4d4d8",
-    "muted": "#fafafb",
-    "muted_foreground": "#27272a",
+    "card": "#ffffff",
     "popover": "#ffffff",
     "primary": "#1b4ed8",
     "primary_foreground": "#ffffff",
-    "radius": "8px",
     "secondary": "#fafafb",
     "secondary_foreground": "#27272a",
-    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
     "success": "#00bc7d",
     "success_foreground": "#007a55",
     "warning": "#fe9a00",
     "warning_foreground": "#bb4d00",
-    "warning_surface": "rgba(254, 154, 0, 0.080)"
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
   },
-  "verdict": "PASS",
-  "version": 1,
-  "viewport": {
-    "height": 900.0,
-    "scale": 2.0,
-    "width": 1440.0
+  "assets": {
+    "icon": 0,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.062791,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "ui.button__variants__light.png"
   }
 }

@@ -95,7 +95,7 @@ function* storyFiles(dir: string): Generator<string> {
 }
 
 async function startVite(): Promise<{ proc: ReturnType<typeof Bun.spawn>; url: string }> {
-  const proc = Bun.spawn(["bun", "--bun", "vite", "--port", String(VITE_PORT), "--strictPort"], {
+  const proc = Bun.spawn(["bun", "--bun", "vite", "--port", String(VITE_PORT), "--strictPort", "--host", "127.0.0.1"], {
     cwd: ROOT,
     stdout: "ignore",
     stderr: "inherit",
@@ -240,6 +240,13 @@ async function run() {
           writeFileSync(pngBase, shot1);
           const obs = (await cdp.evaluate(`window.__storyRunner.observe()`)) as Observed;
           const expectResult = evaluateExpect(c.expect, obs);
+          // Perf probe before actions, matching the CPUI runner which
+          // times ctx.frame on the freshly mounted story.
+          const perf = (await cdp.evaluate(`window.__storyRunner.perf()`)) as {
+            frame_ms: number;
+            method: string;
+            raf_median_ms: number;
+          };
 
           const actionResults: Record<string, unknown>[] = [];
           for (const a of c.actions ?? []) {
@@ -296,6 +303,7 @@ async function run() {
             },
             tokens: (await cdp.evaluate(`window.__storyRunner.tokens()`)) as Record<string, string>,
             assets: (await cdp.evaluate(`window.__storyRunner.assets()`)) as { icon: number; svg: number; img: number },
+            perf,
             captures: { initial: `${tag}.png` },
           };
           writeFileSync(jsonPath, JSON.stringify(record, null, 2) + "\n");
