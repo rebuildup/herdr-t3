@@ -174,8 +174,7 @@ function collect(root: HTMLElement): { text: string; nodes: ObservedNode[] } {
 }
 
 function findMatches(match: { role?: string; label?: string; text?: string }): Element[] {
-  const root = document.getElementById("story-root");
-  if (!root) return [];
+  const root = document.body;
   const out: Element[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
   let el = walker.nextNode() as Element | null;
@@ -363,7 +362,8 @@ function collectTokens(): Record<string, string> {
 }
 
 function collectAssets(): { icon: number; svg: number; img: number } {
-  const root = document.getElementById("story-root");
+  // Portaled popups mount on document.body — count the whole page.
+  const root: ParentNode = document.body;
   if (!root) return { icon: 0, svg: 0, img: 0 };
   return {
     icon: root.querySelectorAll("svg.lucide").length,
@@ -486,8 +486,9 @@ function Runner() {
     window.__storyRunner = {
       ready: state === "ready",
       observe() {
-        const root = document.getElementById("story-root");
-        return root ? collect(root) : { text: "", nodes: [] };
+        // Portaled popups (dialog/sheet/menu/tooltip) mount on document.body,
+        // outside #story-root — observe the whole page.
+        return collect(document.body);
       },
       find(match) {
         return findMatches(match).map((el) => {

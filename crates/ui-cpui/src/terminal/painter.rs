@@ -27,6 +27,13 @@ pub trait ImageSource {
         src: Option<&Rect>,
         alpha: f64,
     ) -> Option<(u32, u32, Vec<u8>)>;
+
+    /// Install host-decoded `background-image` pixels — the GPUI leg's
+    /// `GpuiImageResolver::set_background`. Default: unsupported.
+    fn set_background(&mut self, _width: u32, _height: u32, _rgba: Vec<u8>) {}
+
+    /// Drop installed background pixels — `clear_background`.
+    fn clear_background(&mut self) {}
 }
 
 /// What one `paint_ops` pass skipped — recorded so missing coverage is

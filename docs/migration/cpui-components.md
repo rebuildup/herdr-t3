@@ -26,8 +26,17 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
+| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | sizes `sm/default/lg`; states `default/disabled`; `role=textbox` surrogate; `render_as` shared with `AutocompleteInput`; text editing/IME not wired yet (see diffs) |
+| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
+| `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
+| `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
+| `src/components/ui/sheet.tsx` | `ui.sheet` | `crates/ui-cpui/src/components/sheet.rs` | `side` variants; `variant="inset"` floating panel; `role=dialog` labelled by sheet/dialog title; hairline borders approximated with 1px divs (no per-side border API) |
+| `src/components/ui/menu.tsx` + `context-menu.tsx` | `ui.menu`, `ui.context-menu` | `crates/ui-cpui/src/components/menu.rs` | items/shortcut/detail/group-label/separator/checkbox/radio/sub-trigger; `role=menu/menuitem/menuitemcheckbox/menuitemradio/group`; checkbox indicator is a hand-drawn svg on Web → counted in the `svg` asset bucket (`MountCx.assets_svg`), lucide-equivalent glyphs stay in `icon` |
+| `src/components/ui/select.tsx` | `ui.select` | `crates/ui-cpui/src/components/select.rs` | `role=combobox` trigger (auto width) + hidden `role=textbox` surrogate + `role=listbox`/`option` content; `selected` is a manifest prop — Web derives it from root `value`, the static CPUI mount cannot |
+| `src/components/ui/autocomplete.tsx` | `ui.autocomplete` | `crates/ui-cpui/src/components/autocomplete.rs` | input delegates to the `input` port with `role=combobox`; popup width approximates `--anchor-width` with `MountCx.content_width` (viewport − root padding); Base UI internal "Dismiss" focus buttons emitted as 1×1 surrogates |
+| `src/components/ui/command.tsx` | `ui.command` | `crates/ui-cpui/src/components/command.rs` | `CommandDialog` centered panel via `Place::Fill`; `CommandInput`/`List`/`Group`/`Item` reuse menu item metrics; `role=dialog/listbox/group/option` |
 
-Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app}.rs`
+Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app,components/overlay}.rs`
 — `tokens.rs` ports the `src/index.css` token set (light/dark), `mount.rs`
 renders manifest nodes to CPUI elements, `observe.rs` reads the AccessKit
 tree into the same observed-state shape the Web runner produces,
@@ -60,10 +69,13 @@ tree into the same observed-state shape the Web runner produces,
   exist in seed manifests yet.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
-- **Coverage**: the seed stories plus the #935 display primitives
-  (`ui.badge`, `ui.kbd`, `ui.separator`, `ui.skeleton`) have CPUI
-  ports. Every other manifest added later must land a CPUI component
-  (or an explicit `unsupported` record) before it can run on this leg.
+- **Coverage**: the seed stories, the #935 display primitives
+  (`ui.badge`, `ui.kbd`, `ui.separator`, `ui.skeleton`) and the #931
+  overlay/form primitives (`ui.input`, `ui.dialog`, `ui.popover`,
+  `ui.tooltip`, `ui.sheet`, `ui.menu`, `ui.context-menu`, `ui.select`,
+  `ui.autocomplete`, `ui.command`) have CPUI ports. Every other
+  manifest added later must land a CPUI component (or an explicit
+  `unsupported` record) before it can run on this leg.
 - **Non-semantic elements** (#935): `Badge`/`Kbd`/`Skeleton` are plain
   `span`/`kbd`/`div` on the Web leg — no ARIA role — so Structure and
   Geometry axes are `UNVERIFIED` for them by design (only
@@ -85,6 +97,29 @@ tree into the same observed-state shape the Web runner produces,
   #936 font-metric root cause as `ui.spinner` (Web text line boxes
   ~20-24px vs cpui 16px shift the separator's y/x/h by ~8px); the
   rule's own w/h (1392×1, 1×stretch) is exact.
+- **Input editing**: the `ui.input` port renders the styled control
+  chrome + `role=textbox` surrogate but does not wire real text
+  editing, IME composition, clipboard or the focus-visible ring
+  animation — `ui.text_input` state is not mounted yet. The IME/
+  clipboard contract must align with `terminal.input-ime` when wired.
+- **Overlay positioning**: Web popups are Base UI portals anchored to a
+  trigger with collision avoidance, transforms and `dropdown-glass`
+  surfaces. The static mount has no trigger, so dialogs/command render
+  centered via `ui.overlay(Place::Fill)`, sheets fill an edge, and
+  popover/menu/tooltip/select/autocomplete popups park at the window
+  origin (or the measured story coordinates the unanchored Web
+  fallback lands on). `dropdown-glass` is approximated by the solid
+  `--popover` surface + border; backdrop is a flat `background/80`
+  equivalent — no real backdrop-filter blur.
+- **Anchor-derived sizing**: `min-w-(--anchor-width)` / `w-(--anchor-width)`
+  have no trigger to measure; `MountCx.content_width` (viewport minus
+  the 24px story-root padding) stands in for full-width anchors.
+- **Base UI internals**: visually-hidden form inputs, focus "Dismiss"
+  buttons and `keepMounted` indicators are emitted as 1×1 AccessKit
+  surrogates so Structure/Semantic observe the same node multiset.
+- **Menu switch variant**: `MenuCheckboxItem variant="switch"` renders
+  the track approximation; the `icon` indicator-column variant shares
+  the default 16px column metrics.
 
 ## Fault-injection parity
 

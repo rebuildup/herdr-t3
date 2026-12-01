@@ -8,9 +8,10 @@
 //!   blends the alpha channel itself, so op alpha bakes into the alpha
 //!   byte only (the GPUI resolver premultiplies RGB because
 //!   `paint_image` has no per-draw alpha).
-//! - `ImageRef::Background` is not resolved here — the host supplies
-//!   background pixels through a different source; this resolver only
-//!   answers `Kitty`.
+//! - `ImageRef::Background` resolves against a host-supplied pixel
+//!   buffer ([`KittyImageSource::set_background`]) — the same split as
+//!   the GPUI leg, where the app decodes the image and the resolver
+//!   only crops/alpha-bakes it.
 //!
 //! `repeat` (tiled `background-image`) is a painter concern and is
 //! skipped upstream in [`super::painter`], counted in `PaintStats`.
@@ -65,6 +66,11 @@ pub struct KittyImageSource {
     fetch: PixelFetch,
     kitty: ByteLruCache<(u32, u64), GhosttyPixels>,
     rendered: ByteLruCache<RenderKey, (u32, u32, Vec<u8>)>,
+    /// Host-decoded `background-image` pixels (w, h, straight RGBA) —
+    /// set before the scene spec so the next frame can serve
+    /// `ImageRef::Background`, same ordering as the GPUI leg. `Rc` so
+    /// `rgba` can clone the handle instead of borrowing `self`.
+    background: Option<Rc<(u32, u32, Vec<u8>)>>,
 }
 
 impl KittyImageSource {
@@ -84,7 +90,19 @@ impl KittyImageSource {
             fetch,
             kitty: ByteLruCache::image_cache(),
             rendered: ByteLruCache::image_cache(),
+            background: None,
         }
+    }
+
+    /// Install decoded `background-image` pixels; `None` clears.
+    pub fn set_background(&mut self, width: u32, height: u32, rgba: Vec<u8>) {
+        self.background = Some(Rc::new((width, height, rgba)));
+        self.rendered.clear();
+    }
+
+    pub fn clear_background(&mut self) {
+        self.background = None;
+        self.rendered.clear();
     }
 
     /// Shed both caches under memory pressure.
@@ -165,10 +183,30 @@ impl ImageSource for KittyImageSource {
                 };
                 self.render(key, w, h, &pixels.rgba)
             }
-            // Background pixels are host-supplied; a dedicated source
-            // resolves them (not this one).
-            ImageRef::Background => None,
+            ImageRef::Background => {
+                let bg = self.background.clone()?;
+                let (w, h, rgba) = (bg.0, bg.1, &bg.2);
+                let (sx, sy, sw, sh) = src_rect(src, w, h);
+                let key = RenderKey {
+                    id: u32::MAX, // background has no engine id
+                    generation: 0,
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    alpha_q: alpha_bucket(alpha),
+                };
+                self.render(key, w, h, rgba)
+            }
         }
+    }
+
+    fn set_background(&mut self, width: u32, height: u32, rgba: Vec<u8>) {
+        KittyImageSource::set_background(self, width, height, rgba);
+    }
+
+    fn clear_background(&mut self) {
+        KittyImageSource::clear_background(self);
     }
 }
 
@@ -223,7 +261,16 @@ mod tests {
             generation: 1,
         };
         assert!(src.rgba(&missing, None, 1.0).is_none());
-        // Background is not this source's job.
+        // Background is unset → None.
+        assert!(src.rgba(&ImageRef::Background, None, 1.0).is_none());
+        // Host-installed background pixels resolve like kitty ones.
+        src.set_background(2, 2, vec![0, 0, 255, 255].repeat(4));
+        let (w, h, rgba) = src
+            .rgba(&ImageRef::Background, None, 1.0)
+            .expect("background");
+        assert_eq!((w, h), (2, 2));
+        assert_eq!(&rgba[..4], &[0, 0, 255, 255]);
+        src.clear_background();
         assert!(src.rgba(&ImageRef::Background, None, 1.0).is_none());
     }
 }

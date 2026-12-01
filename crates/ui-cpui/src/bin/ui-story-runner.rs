@@ -248,7 +248,7 @@ fn run_case(
     } else {
         None
     };
-    let mut app = StoryApp::new(kase.root.clone(), dark, drop);
+    let mut app = StoryApp::new(kase.root.clone(), dark, drop, vp.width - 48.0);
     match args.inject_fault.as_deref() {
         Some("drop-first-asset") => app.cx.drop_asset = true,
         Some("inflate-first-node") => app.cx.inflate = true,
@@ -363,7 +363,7 @@ fn run_case(
         "tokens": ui_cpui::tokens::tokens_json(dark),
         "assets": {
             "icon": app.cx.assets_icon,
-            "svg": 0,
+            "svg": app.cx.assets_svg,
             "img": 0,
         },
         "perf": { "frame_ms": frame_ms, "method": "ctx.frame-median-of-7" },
