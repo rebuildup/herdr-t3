@@ -658,6 +658,44 @@ async function main() {
         paneB && nvimAlive() ? undefined : "needs a split pane and a live full-screen app",
     });
 
+    /* -- P5: redraw flicker under cursor motion --------------------- */
+
+    // Sample the client's own rendered rows while nvim scrolls — a
+    // flicker is a transient frame that lost the buffer content. The
+    // metric is a count, not a pass/fail: both legs are compared on
+    // the same stimulus.
+    let flickerSamples = 0;
+    let flickerDegraded = 0;
+    const flickerSeen: string[] = [];
+    if (nvimUp) {
+      // Real scrollable content so j motions force redraws.
+      await view.focus(paneId);
+      await view.sendText(":call setline(1,range(1,60))");
+      await view.pressKey("Enter");
+      await sleep(700);
+      await view.pressKey("Escape");
+      await sleep(400);
+      for (let i = 0; i < 14; i++) {
+        await view.focus(paneId);
+        await view.pressKey("j");
+        await sleep(90);
+        const rows = await view.styledRows(paneId);
+        const txt = gridText(rows);
+        flickerSamples++;
+        flickerSeen.push(txt.replace(/\s+/g, " ").slice(0, 100));
+        const healthy = /\d/.test(txt) || txt.includes("~") || /nvim|NORMAL/.test(txt);
+        if (!healthy) flickerDegraded++;
+      }
+    }
+    push({
+      probe: "P5",
+      area: "端末互換性",
+      side,
+      seen: `flickerSamples=${flickerSamples} degraded=${flickerDegraded}`,
+      detail: { paneId, samples: flickerSeen },
+      notExecuted: nvimUp ? undefined : "depends on P1 (nvim not running)",
+    });
+
     /* -- quit nvim back to the shell ------------------------------- */
 
     if (nvimUp) {
@@ -784,7 +822,7 @@ async function main() {
       });
     }
   } catch (e) {
-    for (const p of ["P1", "P2", "P6", "P7"]) {
+    for (const p of ["P1", "P2", "P5", "P6", "P7"]) {
       if (!obs.some((o) => o.probe === p)) {
         push({
           probe: p,
@@ -795,6 +833,58 @@ async function main() {
           notExecuted: `probe block threw: ${String(e).slice(0, 200)}`,
         });
       }
+    }
+  }
+
+  /* -- P9/P13: chrome-level observability -------------------------- */
+  // What the client chrome exposes about workspace identity and
+  // machine/connection — recorded as observation, both legs compared
+  // on the same session shape. Agent-state probes (P10/P11/P15-P19)
+  // need a live agent fixture this harness does not seed.
+  try {
+    const chromeText = await view.text();
+    let wsRows: unknown = null;
+    if (nativeHost) {
+      const r = await nativeHost.call("observe", {
+        assert: "state.workspaces",
+        params: {},
+      });
+      wsRows = r.ok ? r.value : { error: r.error };
+    }
+    const wsList = (Array.isArray(wsRows) ? wsRows : []) as {
+      machine?: string;
+      workspace_id?: string;
+      title?: string;
+      selected?: boolean;
+    }[];
+    const selectedWs = wsList.find((w) => w.selected);
+    push({
+      probe: "P9",
+      area: "ワークスペース",
+      side,
+      seen: `workspaces=${wsList.length} selected=${selectedWs?.title ?? selectedWs?.workspace_id ?? "none"} chromeHasLabel=${chromeText.includes(label)}`,
+      detail: {
+        workspaces: wsRows,
+        chromeTail: chromeText.slice(-400),
+      },
+    });
+    push({
+      probe: "P13",
+      area: "ワークスペース",
+      side,
+      seen: `machines=${JSON.stringify([...new Set(wsList.map((w) => w.machine))])}`,
+      detail: { workspaces: wsRows },
+    });
+  } catch (e) {
+    for (const p of ["P9", "P13"]) {
+      push({
+        probe: p,
+        area: "ワークスペース",
+        side,
+        seen: "chrome probe failed",
+        detail: { error: String(e).slice(0, 300) },
+        notExecuted: `chrome probe threw: ${String(e).slice(0, 200)}`,
+      });
     }
   }
 
