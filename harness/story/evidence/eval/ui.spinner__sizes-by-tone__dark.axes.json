@@ -33,12 +33,157 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 8,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 16.762575149536133,
+            "cpui": 12.0,
+            "delta": 4.76,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 16.762575149536133,
+            "cpui": 12.0,
+            "delta": 4.76,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 19.55633544921875,
+            "cpui": 14.0,
+            "delta": 5.56,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 19.556337356567383,
+            "cpui": 14.0,
+            "delta": 5.56,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 22.35009765625,
+            "cpui": 16.0,
+            "delta": 6.35,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 22.350099563598633,
+            "cpui": 16.0,
+            "delta": 6.35,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 27.9376220703125,
+            "cpui": 20.0,
+            "delta": 7.94,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 27.937625885009766,
+            "cpui": 20.0,
+            "delta": 7.94,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 16.762575149536133,
+            "cpui": 12.0,
+            "delta": 4.76,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 16.7625732421875,
+            "cpui": 12.0,
+            "delta": 4.76,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 19.55633544921875,
+            "cpui": 14.0,
+            "delta": 5.56,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 19.55633544921875,
+            "cpui": 14.0,
+            "delta": 5.56,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 22.35009765625,
+            "cpui": 16.0,
+            "delta": 6.35,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 22.35009765625,
+            "cpui": 16.0,
+            "delta": 6.35,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 27.9376220703125,
+            "cpui": 20.0,
+            "delta": 7.94,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 27.9376220703125,
+            "cpui": 20.0,
+            "delta": 7.94,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 16
       }
     },
     "structure": {
@@ -55,7 +200,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.06,
+        "mean_abs_diff": 0.061,
         "changed_fraction": 0.0005,
         "size": "2880x1800",
         "heatmap": "ui.spinner__sizes-by-tone__dark.diff.png",
@@ -83,15 +228,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009666666661699613,
+          "frame_ms": 0.009333333323399225,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.559541,
+          "frame_ms": 1.226375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 161.332,
+        "ratio": 131.397,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -99,5 +244,5 @@
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

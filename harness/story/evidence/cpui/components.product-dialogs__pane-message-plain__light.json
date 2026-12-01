@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "4ec043b",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -65,9 +65,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "Send text\nSend text\nTyped into w1:t1:p2 through pane.send_text + enter.\nText to type into the pane…\nText to type into the pane…\nCancel\nCancel\nSend\nSend\nClose\nSend text",
-    "text_chars": 171,
-    "node_count": 11,
+    "text": "Send text\nSend text\nTyped into w1:t1:p2 through pane.send_text + enter.\nText to type into the pane…\nCancel\nCancel\nSend\nSend\nClose\nSend text",
+    "text_chars": 141,
+    "node_count": 10,
     "nodes": [
       {
         "role": "label",
@@ -96,16 +96,6 @@
           "x": 488.0,
           "y": 388.0,
           "w": 300.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Text to type into the pane…",
-        "bounds": {
-          "x": 499.0,
-          "y": 459.5,
-          "w": 154.0,
           "h": 17.0
         }
       },
@@ -215,7 +205,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.134917,
+    "frame_ms": 0.400167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

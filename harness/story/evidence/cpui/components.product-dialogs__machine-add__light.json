@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "601e4d2",
+  "git_sha": "4ec043b",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -65,9 +65,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "Add machine\nAdd machine\nSave an SSH endpoint in herdr's machine registry. herdr machine add may ask for approval in your terminal.\nLabel (e.g. Workstation)\nMachine label\nTarget (user@host or ssh alias)\nSSH target\nRemote session (optional)\nRemote herdr session\nCancel\nCancel\nAdd machine\nAdd machine\nClose\nAdd machine",
-    "text_chars": 315,
-    "node_count": 15,
+    "text": "Add machine\nAdd machine\nSave an SSH endpoint in herdr's machine registry. herdr machine add may ask for approval in your terminal.\nMachine label\nSSH target\nRemote herdr session\nCancel\nCancel\nAdd machine\nAdd machine\nClose\nAdd machine",
+    "text_chars": 232,
+    "node_count": 12,
     "nodes": [
       {
         "role": "label",
@@ -100,33 +100,13 @@
         }
       },
       {
-        "role": "label",
-        "label": "Label (e.g. Workstation)",
-        "bounds": {
-          "x": 499.0,
-          "y": 424.0,
-          "w": 138.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "Machine label",
         "bounds": {
           "x": 488.0,
           "y": 417.5,
-          "w": 201.0,
+          "w": 22.0,
           "h": 30.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Target (user@host or ssh alias)",
-        "bounds": {
-          "x": 499.0,
-          "y": 470.0,
-          "w": 179.0,
-          "h": 17.0
         }
       },
       {
@@ -135,18 +115,8 @@
         "bounds": {
           "x": 488.0,
           "y": 463.5,
-          "w": 201.0,
+          "w": 22.0,
           "h": 30.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Remote session (optional)",
-        "bounds": {
-          "x": 499.0,
-          "y": 516.0,
-          "w": 152.0,
-          "h": 17.0
         }
       },
       {
@@ -155,7 +125,7 @@
         "bounds": {
           "x": 488.0,
           "y": 509.5,
-          "w": 201.0,
+          "w": 22.0,
           "h": 30.0
         }
       },
@@ -255,7 +225,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.2265,
+    "frame_ms": 0.622417,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

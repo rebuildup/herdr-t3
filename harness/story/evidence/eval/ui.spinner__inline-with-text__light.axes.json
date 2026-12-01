@@ -42,18 +42,18 @@
             "role": "status",
             "label": "Loading",
             "field": "w",
-            "web": 16.605690002441406,
+            "web": 18.484588623046875,
             "cpui": 14.0,
-            "delta": 2.61,
+            "delta": 4.48,
             "tol": 2.0
           },
           {
             "role": "status",
             "label": "Loading",
             "field": "h",
-            "web": 16.605690002441406,
+            "web": 18.484588623046875,
             "cpui": 14.0,
-            "delta": 2.61,
+            "delta": 4.48,
             "tol": 2.0
           }
         ],
@@ -107,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.26449999999999996,
+          "frame_ms": 0.213,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 28.339,
+        "ratio": 22.821,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

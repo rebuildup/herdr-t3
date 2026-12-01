@@ -156,12 +156,17 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
             .when(read_only, |el| el.read_only())
             .when(is_password, |el| el.password())
             .when_some(max_length, |el, n| el.max_length(n));
-        // Web leg exposes placeholder as the accessible name; values
-        // are not part of the input's accessible name.
-        let el = if placeholder.is_empty() {
+        // Web leg: `aria-label` wins over placeholder; values are not
+        // part of the input's accessible name.
+        let acc_name = props
+            .get("ariaLabel")
+            .or_else(|| props.get("aria-label"))
+            .and_then(Value::as_str)
+            .unwrap_or(placeholder.as_str());
+        let el = if acc_name.is_empty() {
             el
         } else {
-            el.aria_label(placeholder.as_str())
+            el.aria_label(acc_name)
         };
         // Element mounts (and `Widget::show` reads the scoped theme)
         // on drop.

@@ -42,19 +42,37 @@
             "role": "dialog",
             "label": "Agent needs input",
             "field": "x",
-            "web": 1113.771728515625,
+            "web": 1150.9962158203125,
             "cpui": 1048.0,
-            "delta": 65.77,
-            "tol": 55.69
+            "delta": 103.0,
+            "tol": 57.55
+          },
+          {
+            "role": "button",
+            "label": "Dismiss notification",
+            "field": "x",
+            "web": 1491.9962158203125,
+            "cpui": 1390.0,
+            "delta": 102.0,
+            "tol": 74.6
           },
           {
             "role": "heading",
             "label": "Agent needs input",
             "field": "x",
-            "web": 1160.771728515625,
+            "web": 1197.9962158203125,
             "cpui": 1094.0,
-            "delta": 66.77,
-            "tol": 58.04
+            "delta": 104.0,
+            "tol": 59.9
+          },
+          {
+            "role": "button",
+            "label": "Open",
+            "field": "x",
+            "web": 1445.3712158203125,
+            "cpui": 1348.0,
+            "delta": 97.37,
+            "tol": 72.27
           },
           {
             "role": "button",
@@ -66,7 +84,7 @@
             "tol": 2.03
           }
         ],
-        "violation_count": 3
+        "violation_count": 5
       }
     },
     "structure": {
@@ -83,8 +101,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.505,
-        "changed_fraction": 0.0024,
+        "mean_abs_diff": 0.541,
+        "changed_fraction": 0.0025,
         "size": "2880x1800",
         "heatmap": "ui.toast__default__dark.diff.png",
         "thresholds": {
@@ -128,15 +146,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.00866666667163372,
+          "frame_ms": 0.008666666646798452,
           "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.69999999999999
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.111459,
+          "frame_ms": 0.072375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.861,
+        "ratio": 8.351,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

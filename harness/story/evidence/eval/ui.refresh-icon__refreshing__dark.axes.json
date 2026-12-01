@@ -47,7 +47,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.058,
+        "mean_abs_diff": 0.059,
         "changed_fraction": 0.0003,
         "size": "2880x1800",
         "heatmap": "ui.refresh-icon__refreshing__dark.diff.png",
@@ -75,15 +75,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009000000009934107,
+          "frame_ms": 0.008666666646798452,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.008375,
+          "frame_ms": 0.008124999999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.075,
+        "ratio": 1.067,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

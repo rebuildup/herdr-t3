@@ -65,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.619,
-        "changed_fraction": 0.0036,
+        "mean_abs_diff": 0.621,
+        "changed_fraction": 0.0035,
         "size": "2880x1800",
         "heatmap": "ui.toast__default__light.diff.png",
         "thresholds": {
@@ -110,15 +110,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.00899999998509884,
+          "frame_ms": 0.008333333333333333,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.07125,
+          "frame_ms": 0.074875,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.917,
+        "ratio": 8.985,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
