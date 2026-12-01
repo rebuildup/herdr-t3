@@ -869,3 +869,32 @@ flicker は捉えきれない可能性は残る)。
 - P20–P23 (再起動・draft・scrollback 永続・再接続): client 再起動を
   要するため未着手。
 - P25–P36 (操作・性能系): 同上。
+
+## 18. agent 領域の探索 probe (2026-12-01, `2086dae`)
+
+workflow fixture (実 agent: claude×2 + codex×1) を seed し、agent が
+blocked/idle を遷移する 75 秒間に各 client が何を surface するかを
+両脚で採取した。新規 script: `explore/agent-probes.ts`、TUI 脚用に
+`agent-tui.sh` (seed-workflow 版) を追加。証跡:
+`docs/design/evidence/tui-parity/2086daea/agent-probes-{tui,native}.json`。
+
+### 18.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P10 agent 状態の視認性 | ●/○ glyph で状態を区別 (15/15 sample) | `state.agents` rows + visible text に "blocked"/"idle"/"Attention" (15/15) | equivalent (経路は異なる: glyph vs text+構造化) |
+| P11 blocked の観測可能性 | glyph signal 15/15 | status word 15/15 | equivalent |
+| P15 複数 agent の triage | 3 agent・状態別 listing を確認 | 同左 + per-agent state rows | equivalent |
+| P16–P19 agent 操作 | notExecuted — client act surface 無し | 同左 | 未観測 (corpus の agents.* tasks が prompt 経路をカバー) |
+
+### 18.2 観測メモ
+
+- TUI は agent 状態を **単語ではなく ●/○ の glyph** で示す。色だけで
+  はない (shape channel) ので P10 の要件は満たすが、glyph の意味は
+  screen 上に legend が無い限り暗黙知 — 初見ユーザーには native の
+  "blocked"/"Attention" テキストの方が明瞭。
+- native の `state.agents` observe は `{id,label,state}` を返し、
+  visible text には "Attention" ヘッダ付きで agent 名+状態が列挙される。
+- agent は seed 直後ほぼ blocked (起動時の確認 dialog) に留まるため、
+  遷移の多様性は限定的 — working/done 状態の比較は workflow corpus
+  の agents.* tasks の結果を参照。
