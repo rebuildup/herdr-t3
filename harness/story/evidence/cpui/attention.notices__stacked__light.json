@@ -1,0 +1,340 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "attention.notices",
+  "level": "surface",
+  "case": "stacked",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "6982dd0",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Sync failed",
+        "ok": true
+      },
+      {
+        "want": "Could not reach the host",
+        "ok": true
+      },
+      {
+        "want": "1m ago",
+        "ok": true
+      },
+      {
+        "want": "Workspace archived",
+        "ok": true
+      },
+      {
+        "want": "Old workspace moved to archive",
+        "ok": true
+      },
+      {
+        "want": "just now",
+        "ok": true
+      },
+      {
+        "want": "Agent finished",
+        "ok": true
+      },
+      {
+        "want": "codex · fix flaky test",
+        "ok": true
+      },
+      {
+        "want": "my-app · mbp · main · 2m ago",
+        "ok": true
+      },
+      {
+        "want": "Open",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "text": null,
+        "count": 3,
+        "matched": 3,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Open",
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Agent finished\nAgent finished\ncodex · fix flaky test\nmy-app · mbp · main · 2m ago\nOpen\nOpen\nAgent finished\nWorkspace archived\nWorkspace archived\nOld workspace moved to archive\njust now\nWorkspace archived\nSync failed\nSync failed\nCould not reach the host\n1m ago\nSync failed\nDismiss notification\nDismiss notification\nDismiss notification\nAgent finishedcodex · fix flaky test",
+    "text_chars": 376,
+    "node_count": 21,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Agent finished",
+        "bounds": {
+          "x": 1120.7999267578125,
+          "y": 129.8000030517578,
+          "w": 232.0,
+          "h": 14.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Agent finished",
+        "bounds": {
+          "x": 1120.7999267578125,
+          "y": 129.8000030517578,
+          "w": 232.0,
+          "h": 14.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "codex · fix flaky test",
+        "bounds": {
+          "x": 1120.7999267578125,
+          "y": 143.8000030517578,
+          "w": 92.0,
+          "h": 14.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "my-app · mbp · main · 2m ago",
+        "bounds": {
+          "x": 1120.7999267578125,
+          "y": 163.5,
+          "w": 196.5999755859375,
+          "h": 11.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Open",
+        "bounds": {
+          "x": 1327.7999267578125,
+          "y": 163.5,
+          "w": 21.0,
+          "h": 11.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Open",
+        "bounds": {
+          "x": 1323.7999267578125,
+          "y": 161.0,
+          "w": 29.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "alertdialog",
+        "label": "Agent finished",
+        "bounds": {
+          "x": 1084.0,
+          "y": 122.5999984741211,
+          "w": 288.0,
+          "h": 58.400001525878906
+        }
+      },
+      {
+        "role": "label",
+        "label": "Workspace archived",
+        "bounds": {
+          "x": 1107.4000244140625,
+          "y": 111.7750015258789,
+          "w": 261.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Workspace archived",
+        "bounds": {
+          "x": 1107.4000244140625,
+          "y": 111.4000015258789,
+          "w": 261.0,
+          "h": 15.75
+        }
+      },
+      {
+        "role": "label",
+        "label": "Old workspace moved to archive",
+        "bounds": {
+          "x": 1107.4000244140625,
+          "y": 127.5250015258789,
+          "w": 170.0,
+          "h": 14.999992370605469
+        }
+      },
+      {
+        "role": "label",
+        "label": "just now",
+        "bounds": {
+          "x": 1107.4000244140625,
+          "y": 147.6999969482422,
+          "w": 261.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Workspace archived",
+        "bounds": {
+          "x": 1066.0,
+          "y": 103.30000305175781,
+          "w": 324.0,
+          "h": 65.69999694824219
+        }
+      },
+      {
+        "role": "label",
+        "label": "Sync failed",
+        "bounds": {
+          "x": 1094.0,
+          "y": 93.25,
+          "w": 290.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Sync failed",
+        "bounds": {
+          "x": 1094.0,
+          "y": 93.0,
+          "w": 290.0,
+          "h": 17.5
+        }
+      },
+      {
+        "role": "label",
+        "label": "Could not reach the host",
+        "bounds": {
+          "x": 1094.0,
+          "y": 110.75,
+          "w": 143.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "1m ago",
+        "bounds": {
+          "x": 1094.0,
+          "y": 133.5,
+          "w": 290.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Sync failed",
+        "bounds": {
+          "x": 1048.0,
+          "y": 84.0,
+          "w": 360.0,
+          "h": 73.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "bounds": {
+          "x": 1390.0,
+          "y": 78.0,
+          "w": 24.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "bounds": {
+          "x": 1373.7999267578125,
+          "y": 97.90000915527344,
+          "w": 21.5999755859375,
+          "h": 21.599998474121094
+        }
+      },
+      {
+        "role": "button",
+        "label": "Dismiss notification",
+        "bounds": {
+          "x": 1357.5999755859375,
+          "y": 117.80000305175781,
+          "w": 19.199951171875,
+          "h": 19.199996948242188
+        }
+      },
+      {
+        "role": "alert",
+        "label": "Agent finishedcodex · fix flaky test",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 48.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 6,
+    "svg": 2,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.1995,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "attention.notices__stacked__light.png"
+  }
+}

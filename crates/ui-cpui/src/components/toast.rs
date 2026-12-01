@@ -18,16 +18,29 @@
 //!   because CPUI has no layout-time text measurement outside paint;
 //!   collapsed-behind card heights therefore approximate the Web
 //!   leg's measured `--toast-frontmost-height`.
-//! - Entry/exit transitions, swipe-to-dismiss, hover/focus/visibility
-//!   auto-dismiss pause and `AgentIdentityIcon` attention glyphs are
-//!   runtime scope — the `ToastManager` queue and the
-//!   `dismiss_after_visible_ms` budget are ported but timers are not
-//!   wired in the static mount.
+//! - Entry/exit transitions, swipe-to-dismiss and hover/focus/
+//!   visibility auto-dismiss pause are runtime scope — the
+//!   `ToastManager` queue and the `dismiss_after_visible_ms` budget
+//!   are ported but timers are not wired in the static mount. The
+//!   Web leg's enter animation can leave `translateX` residue in
+//!   story evidence (observed ~66px on `attention.notices`); CPUI
+//!   renders the final position, which the geometry axis records as
+//!   a diff.
+//! - `priority === "high"` toasts render `role="alertdialog"` plus a
+//!   visually-hidden `role="alert"` live region whose label is
+//!   title+description concatenated (Base UI assertive announcement);
+//!   low-priority toasts stay `role="dialog"` with no announcer.
 //! - The collapsed deck's `transform: scale()` is reproduced by
 //!   scaling every inner metric (padding, gaps, text size, chip
 //!   metrics, orb size) about the `origin-top`/`origin-bottom` edge —
 //!   CPUI has no transform primitive. Residual sub-pixel diffs vs the
 //!   Web leg's fractional transforms are expected.
+//! - `data.actionIcon` never renders on the Web leg either:
+//!   `ToastAction` computes `children = actionProps.children ??
+//!   elementProps.children`, and `actionProps.children` (the label) is
+//!   always set — the JSX `<ActionIcon/>` inside `<Toast.Action>` is
+//!   discarded. Verified against `@base-ui/react` ToastAction.js; the
+//!   CPUI chip renders the label only, matching observed DOM.
 //! - Action-chip width carries the program-wide font-advance
 //!   divergence (CPUI system font vs the Web leg's font): the spec
 //!   padding/border are preserved rather than compensating.
@@ -256,14 +269,21 @@ pub struct ToastEntry {
     pub created_at_ms: Option<f64>,
     /// `data.dismissAfterVisibleMs` — visible-time auto-dismiss budget.
     pub dismiss_after_visible_ms: Option<f64>,
-    /// `data.agentStatus`/`data.agent` — attention glyph (unported, see
-    /// module docs); retained so the manager keeps the full payload.
+    /// `data.agentStatus`/`data.agent` — attention glyph rendered via
+    /// [`super::agent_status::render_identity`]; retained so the
+    /// manager keeps the full payload.
     pub agent_status: Option<String>,
     pub agent: Option<String>,
     /// Measured height (`toast.height`); `None` until layout measures.
     pub height: Option<f32>,
     /// `transitionStatus === "ending"`.
     pub transition_ending: bool,
+    /// `priority === "high"` — Base UI renders the card as
+    /// `role="alertdialog"` and appends a visually-hidden
+    /// `role="alert"` live-region announcement (title+description
+    /// concatenated); low-priority toasts stay `role="dialog"` with
+    /// no announcer.
+    pub priority_high: bool,
 }
 
 /// Buffered toast queue — the CPUI analogue of `createBufferedToastManager`.
@@ -323,7 +343,7 @@ const TOAST_MAX_W: f32 = 360.0;
 /// `[--toast-gap:--spacing(3)]` / `[--toast-peek:--spacing(3)]` = 12px.
 const TOAST_PEEK: f32 = 12.0;
 
-fn now_ms() -> f64 {
+pub(crate) fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs_f64() * 1000.0)
@@ -387,6 +407,7 @@ fn parse_fixture_entry(v: &Value, index: usize, now: f64) -> Option<ToastEntry> 
         agent: obj.get("agent").and_then(Value::as_str).map(str::to_string),
         height: None,
         transition_ending: false,
+        priority_high: false,
     })
 }
 
@@ -415,7 +436,7 @@ pub fn render_toast_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         return;
     }
     let now = now_ms();
-    let mut entries: Vec<ToastEntry> = items
+    let entries: Vec<ToastEntry> = items
         .iter()
         .enumerate()
         .filter_map(|(i, v)| parse_fixture_entry(v, i, now))
@@ -423,6 +444,18 @@ pub fn render_toast_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
     if entries.is_empty() {
         return;
     }
+    render_toast_entries(ui, entries, &position, cx);
+}
+
+/// Shared stack renderer: height estimates, ending-state flags, the
+/// collapsed-deck layout and the back-to-front card/orb pass. Used by
+/// `ToastFixture` and the `NoticesFixture` notice→toast mapping.
+pub(crate) fn render_toast_entries(
+    ui: &mut Ui<'_>,
+    mut entries: Vec<ToastEntry>,
+    position: &str,
+    cx: &mut MountCx,
+) {
     for e in &mut entries {
         e.height = Some(estimate_height(e));
     }
@@ -434,8 +467,8 @@ pub fn render_toast_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         e.transition_ending = cx.ending_toasts.contains(&e.id);
     }
 
-    // Base UI's `toasts` are newest-first, so the fixture array's LAST
-    // item is the frontmost card — reverse before layout.
+    // Base UI's `toasts` are newest-first, so caller arrays list the
+    // frontmost card LAST — reverse before layout.
     entries.reverse();
     let layout = build_visible_toast_layout(&entries, |e| e.height, |e| e.transition_ending);
     let front_h = layout.frontmost_height.max(1.0);
@@ -468,7 +501,7 @@ pub fn render_toast_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         };
         let w = toast_w * scale;
         let h = card_h * scale;
-        let base_x = viewport_x(&position, win_w, toast_w);
+        let base_x = viewport_x(position, win_w, toast_w);
         // Horizontal scale is about the card's horizontal center.
         let x = base_x + (toast_w - w) / 2.0;
         let y = if is_top {
@@ -508,6 +541,22 @@ pub fn render_toast_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
     for (ox, oy, os, id) in orb_specs.iter().rev() {
         render_dismiss_orb(ui, cx, *ox, *oy, *os, id);
     }
+
+    // High-priority toasts append a visually-hidden `role="alert"`
+    // live region (Base UI's assertive announcement) whose label is
+    // the title and description textContent concatenated — no
+    // separator, matching the Web leg's observed DOM.
+    for e in &entries {
+        if e.priority_high {
+            let label = format!("{}{}", e.title, e.description.as_deref().unwrap_or(""));
+            ui.overlay(Place::At(0.0, 0.0)).children(|ui| {
+                ui.canvas(1.0, 48.0)
+                    .aria_role(Role::Alert)
+                    .aria_label(label)
+                    .paint(|_| {});
+            });
+        }
+    }
 }
 
 /// One `Toast.Root` card: `dropdown-glass` surface (`--popover` +
@@ -535,8 +584,14 @@ fn render_card(
         card = card.h(h);
     }
     card.children(|ui| {
-        // `Toast.Root` exposes `role="dialog"` labelled by the title.
-        super::overlay::surface(ui, Role::Dialog, &entry.title, true, false, |ui| {
+        // `Toast.Root` exposes `role="dialog"` (`alertdialog` for
+        // high-priority toasts) labelled by the title.
+        let role = if entry.priority_high {
+            Role::AlertDialog
+        } else {
+            Role::Dialog
+        };
+        super::overlay::surface(ui, role, &entry.title, true, false, |ui| {
             if hide_content {
                 // `not-data-expanded:opacity-0` + `pointer-events-none` —
                 // paint-level only, so the semantic/text observation still
@@ -578,7 +633,20 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                 .items_center()
                 .gap(10.0 * scale)
                 .children(|ui| {
-                    if let Some(kind) = entry.kind {
+                    if entry.agent_status.is_some() {
+                        // Attention toasts lead with the unified
+                        // agent-work glyph (`AgentIdentityIcon size="lg"`)
+                        // instead of the bare type icon — issue #550.
+                        // `scale` mirrors the Web card transform for
+                        // collapsed-behind cards.
+                        let props = serde_json::json!({
+                            "agent": entry.agent.clone().unwrap_or_default(),
+                            "status": entry.agent_status.clone().unwrap_or_default(),
+                            "size": "lg",
+                            "scale": scale,
+                        });
+                        super::agent_status::render_identity(ui, &props, &[], cx);
+                    } else if let Some(kind) = entry.kind {
                         let color = kind.color(cx);
                         cx.assets_icon += 1;
                         let index = cx.component_index;
@@ -684,8 +752,8 @@ const TRANSPARENT: Color = Color {
 /// `Toast.Action` chip — `buttonVariants({size:"micro",variant:"secondary"})`:
 /// h-5, px-5(1.5-1 spacing calc ≈ 5px), gap-1, text-[11px], rounded-sm
 /// (4px), `bg-secondary text-secondary-foreground`, `ml-auto`.
-fn action_chip(ui: &mut Ui<'_>, label: &str, _cx: &mut MountCx, scale: f32) {
-    let t = _cx.tokens;
+fn action_chip(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx, scale: f32) {
+    let t = cx.tokens;
     ui.stack().children(|ui| {
         ui.row()
             .h(20.0 * scale)
@@ -846,6 +914,7 @@ mod tests {
             agent: None,
             height: None,
             transition_ending: false,
+            priority_high: false,
         });
         m.add(ToastEntry {
             id: "b".into(),
@@ -860,6 +929,7 @@ mod tests {
             agent: None,
             height: None,
             transition_ending: false,
+            priority_high: false,
         });
         m.add(ToastEntry {
             id: "c".into(),
@@ -874,6 +944,7 @@ mod tests {
             agent: None,
             height: None,
             transition_ending: false,
+            priority_high: false,
         });
         assert_eq!(m.toasts().len(), 2);
         assert_eq!(m.toasts()[0].id, "b");

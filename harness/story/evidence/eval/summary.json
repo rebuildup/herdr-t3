@@ -5,42 +5,126 @@
   "web_dir": "/Users/rebui/work/hoxay/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 150,
+  "pairs": 156,
   "axis_totals": {
     "asset": {
-      "PASS": 150
+      "PASS": 156
     },
     "token": {
-      "PASS": 150
+      "PASS": 156
     },
     "geometry": {
-      "UNVERIFIED": 38,
-      "FAIL": 74,
-      "PASS": 38
+      "FAIL": 78,
+      "PASS": 40,
+      "UNVERIFIED": 38
     },
     "structure": {
+      "PASS": 114,
       "UNVERIFIED": 38,
-      "PASS": 108,
       "FAIL": 4
     },
     "pixel": {
+      "PASS": 65,
       "UNVERIFIED": 90,
-      "PASS": 59,
       "FAIL": 1
     },
     "semantic": {
-      "PASS": 148,
+      "PASS": 154,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 138,
-      "PASS": 12
+      "PASS": 14,
+      "UNVERIFIED": 142
     },
     "performance": {
-      "PASS": 150
+      "PASS": 156
     }
   },
   "results": [
+    {
+      "tag": "attention.notices__attention__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "attention.notices__attention__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "attention.notices__plain__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "attention.notices__plain__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "attention.notices__stacked__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "attention.notices__stacked__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
     {
       "tag": "components.agent-identity-icon__sizes__dark",
       "overall": "UNVERIFIED",
