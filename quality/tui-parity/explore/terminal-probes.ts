@@ -661,28 +661,42 @@ async function main() {
       // Focus is best-effort everywhere below: a client that cannot
       // reach a pane is itself an observation, and the server reads
       // show where the bytes actually landed.
-      const tryFocus = async (id: string) => {
+      const focusStates: Record<string, unknown> = {};
+      const snapFocus = async (tag: string) => {
+        if (!nativeHost) return;
+        try {
+          const r = await nativeHost.call("observe", {
+            assert: "state.focus",
+            params: {},
+          });
+          focusStates[tag] = r.ok ? r.value : r.error;
+        } catch (e) {
+          focusStates[tag] = String(e).slice(0, 120);
+        }
+      };
+      const tryFocus = async (id: string, tag: string) => {
         try {
           await view.focus(id);
+          await snapFocus(tag);
           return true;
         } catch {
           return false;
         }
       };
       if (paneAIsCat) {
-        await tryFocus(paneId);
+        await tryFocus(paneId, "marker-cat");
         await view.sendText("\u001b[31mISO-A-7f3c9e\u001b[0m\n");
       } else {
         // Typed through the client: `pane run` executes the command as
         // the pane's process, so a short-lived printf would close the
         // pane when it exits.
         const marker = `printf '\\033[31mISO-A-7f3c9e\\033[0m\\n'`;
-        await tryFocus(paneId);
+        await tryFocus(paneId, "marker-shell");
         await view.sendText(marker);
         await view.pressEnter();
       }
       await sleep(800);
-      const focusB = await tryFocus(paneB);
+      const focusB = await tryFocus(paneB, "focusB");
       // Let pushed snapshots and the deferred refocus pass settle —
       // a focus that only survives until the next render is a defect,
       // not a pass.
@@ -690,7 +704,7 @@ async function main() {
       await view.sendText("BBB-P6-INPUT");
       await view.pressEnter();
       await sleep(800);
-      const focusA = await tryFocus(paneId);
+      const focusA = await tryFocus(paneId, "focusA");
       await sleep(1200);
       await view.sendText("AAA-P6-INPUT");
       await view.pressEnter();
@@ -732,6 +746,7 @@ async function main() {
         detail: {
           paneA: paneId,
           paneB,
+          focusStates,
           readATail: readA.slice(-300),
           readBTail: readB.slice(-300),
         },
