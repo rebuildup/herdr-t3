@@ -78,7 +78,7 @@ async function main() {
     obs.push(o);
     console.log(`[probe] ${o.probe} ${o.seen}`);
   };
-  const { runJson } = herdrRunner(session);
+  const { run, runJson } = herdrRunner(session);
   const serverAgents = (): AgentRow[] => {
     try {
       const r = runJson<{ result?: { agents?: { name?: string; agent_status?: string; pane_id?: string }[] } }>([
@@ -102,6 +102,8 @@ async function main() {
   let clientText: () => Promise<string>;
   /** Structured agent rows when the client exposes them (native only). */
   let clientAgents: (() => Promise<unknown>) | undefined;
+  /** Structured workspace rows when the client exposes them. */
+  let clientWorkspaces: (() => Promise<unknown>) | undefined;
 
   if (side === "native") {
     const bin = process.env.HERDR_PARITY_HOST_BIN;
@@ -119,6 +121,10 @@ async function main() {
     clientText = () => client.visibleText();
     clientAgents = async () => {
       const r = await host.call("observe", { assert: "state.agents", params: {} });
+      return r.ok ? r.value : { error: r.error };
+    };
+    clientWorkspaces = async () => {
+      const r = await host.call("observe", { assert: "state.workspaces", params: {} });
       return r.ok ? r.value : { error: r.error };
     };
     closeClient = async () => {
@@ -239,6 +245,63 @@ async function main() {
       notExecuted:
         triage.length < 2 ? "fewer than two agents reported by the server" : undefined,
     });
+
+    /* -- P12: git branch/status visibility -------------------------- */
+    // A workspace whose pane lives inside a git repo should surface
+    // its branch (model.rs resolves it into the workspace title).
+    try {
+      const repoDir = join(fixture.tmpDir, `gitrepo-${Date.now().toString(36)}`);
+      mkdirSync(repoDir, { recursive: true });
+      execFileSync("git", ["init", "-b", "p12probe", repoDir]);
+      writeFileSync(join(repoDir, "f.txt"), "x\n");
+      execFileSync("git", ["-C", repoDir, "add", "."]);
+      execFileSync("git", [
+        "-C", repoDir, "-c", "user.email=p@x", "-c", "user.name=p",
+        "commit", "-m", "init",
+      ]);
+      const ws = runJson<{
+        result?: { workspace?: { workspace_id?: string }; root_pane?: { pane_id?: string } };
+      }>(["workspace", "create", "--label", `probe-git-${side}-${Date.now().toString(36).slice(-4)}`]);
+      const gitWsId = ws.result?.workspace?.workspace_id ?? "";
+      const gitPane = ws.result?.root_pane?.pane_id ?? "";
+      if (gitPane) run(["pane", "run", gitPane, `cd ${repoDir}`]);
+      // The worktree branch index resolves asynchronously — poll.
+      let gitRow: { title?: string; branch?: string } | undefined;
+      const gitDeadline = Date.now() + 20_000;
+      while (Date.now() < gitDeadline) {
+        const rowsRaw = clientWorkspaces ? await clientWorkspaces() : null;
+        const rows = (Array.isArray(rowsRaw) ? rowsRaw : []) as {
+          workspace_id?: string;
+          title?: string;
+        }[];
+        gitRow = rows.find((w) => w.workspace_id === gitWsId);
+        if (gitRow?.title?.includes("p12probe")) break;
+        await sleep(1_500);
+      }
+      const chromeNow = await clientText();
+      push({
+        probe: "P12",
+        area: "情報可視性",
+        side,
+        seen: `gitWs=${gitWsId || "none"} title=${gitRow?.title ?? "not-found"} branchInTitle=${Boolean(gitRow?.title?.includes("p12probe"))} branchInChrome=${chromeNow.includes("p12probe")}`,
+        detail: { gitWsId, gitPane, repoDir, row: gitRow },
+        notExecuted:
+          !clientWorkspaces && !chromeNow.includes("p12probe")
+            ? "TUI leg has no structured workspace observe and the new workspace is not on screen"
+            : gitWsId
+              ? undefined
+              : "workspace create returned no ids",
+      });
+    } catch (e) {
+      push({
+        probe: "P12",
+        area: "情報可視性",
+        side,
+        seen: "git probe failed",
+        detail: { error: String(e).slice(0, 300) },
+        notExecuted: `git probe threw: ${String(e).slice(0, 200)}`,
+      });
+    }
 
     /* -- P16-P19: agent management ops ------------------------------ */
     for (const p of ["P16", "P17", "P18", "P19"]) {
