@@ -836,3 +836,36 @@ affordance であり、focus 経路の検証には使えない。focus 挙動そ
 試す probe は pin 無し経路を使う必要がある (F-009 と同型の
 harness 起因 false-positive)。F-014 の verdict は **equivalent**
 (harness defect, not a client gap) に訂正した。
+
+## 17. P5 flicker + P9/P13 chrome probe (2026-12-01, `5b8305c`)
+
+端末互換性の残り P5 と、非端末領域の先頭 P9/P13 を両脚に実行した。
+証跡: `docs/design/evidence/tui-parity/5b8305ce/terminal-probes-{tui,native}.json`。
+
+### 17.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P5 redraw flicker | 14 samples / degraded=0 | 14 samples / degraded=0 | equivalent (観測範囲内) |
+| P9 workspace/tab/pane 識別 | chrome に workspace label 表示を確認 (structured observe 無し) | `state.workspaces` で selected=probe-term-*・label も chrome に表示 | equivalent |
+| P13 接続先・接続状態 | screen text のみ (構造化 observe 無し) | `state.workspaces` の machine=`local` | equivalent |
+
+P5 は nvim buffer に 60 行を流し込み `j` 移動 14 回の各フレームで
+client 描画行を採取。両脚とも degraded frame 0 — 観測した刺激範囲では
+ちらつきは検出されなかった (サンプリングは 90ms 間隔のため一瞬の
+flicker は捉えきれない可能性は残る)。
+
+### 17.2 残りの未走査 probe
+
+- P10/P11/P15–P19/P24 (agent 状態・通知・agent 管理): probe fixture
+  は live agent を seed しないため未実行。workflow corpus
+  (`agents.*` tasks) が agent を起動できる環境での結果が対応する
+  証跡。
+- P12 (git status): workspace title への branch 反映は実装済み
+  (model.rs) だが、probe fixture の pane cwd が git repo ではない
+  ため未検証。
+- P14 (長い出力の可読性): scrollback fixture は workflow leg 側の
+  `seedFixture` が担う。terminal-probes の pane は scrollback が浅い。
+- P20–P23 (再起動・draft・scrollback 永続・再接続): client 再起動を
+  要するため未着手。
+- P25–P36 (操作・性能系): 同上。
