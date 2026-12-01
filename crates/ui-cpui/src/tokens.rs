@@ -63,6 +63,8 @@ pub struct Tokens {
     pub input: Color,
     /// Skeleton fill: `bg-muted-foreground/15`.
     pub skeleton: Color,
+    /// `--placeholder`: dark = muted-foreground, light = zinc-500.
+    pub placeholder: Color,
 }
 
 fn hex(v: u32) -> Color {
@@ -118,6 +120,7 @@ pub fn tokens(dark: bool) -> Tokens {
             border: white8,
             input: white11,
             skeleton: hex(0xa1a1a1).alpha(0.15), // muted-foreground/15
+            placeholder: hex(0xa1a1a1),          // --placeholder = muted-foreground
         }
     } else {
         let bg = hex(0xfcfcfc); // zinc-25
@@ -147,6 +150,7 @@ pub fn tokens(dark: bool) -> Tokens {
             border: hex(0xe4e4e7),               // zinc-200
             input: hex(0xd4d4d8),                // zinc-300
             skeleton: hex(0x27272a).alpha(0.15), // muted-foreground/15
+            placeholder: hex(0x71717a),          // --placeholder = zinc-500
         }
     }
 }

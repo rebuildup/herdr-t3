@@ -13,16 +13,20 @@
 //! - selection fx plays through a ported [`FxPlayer`], but cpui has no
 //!   per-frame clock hookup yet — hosts pass `now_ms` to
 //!   [`TerminalSurface::tick_frame`] once per painted frame.
-//! - pointer/wheel/IME-anchor host requests are queued for the host;
-//!   the cpui view-side wiring (focus, pointer capture, IME overlay)
-//!   lands with the attach slice.
+//! - pointer/wheel input flows through [`TerminalSurface::feed_pointer`]
+//!   (cpui's aggregate `Input`, see `terminal::input` for the fidelity
+//!   gaps); pointer-capture/IME-overlay host requests are still queued
+//!   for the host — the cpui view-side wiring lands with the attach
+//!   slice.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use cpui::{FontKind, FontSet, Frame};
 use terminal_core::{GhosttySession, ScreenPoint, ScreenRange, SessionOptions};
-use terminal_render::{GhosttyScene, GhosttySceneOptions, SceneFrame, SceneMetrics, SelectionFx};
+use terminal_render::{
+    GhosttyScene, GhosttySceneOptions, SceneBackgroundImage, SceneFrame, SceneMetrics, SelectionFx,
+};
 use terminal_surface::{
     CoreResult, MeasureInput, MetricsJson, PointerInput, RangeJson, RectJson, SessionProvider,
     SurfaceColors, SurfaceCore, SurfaceEffect, SurfaceMetrics, SurfaceRect, WheelInput,
@@ -281,6 +285,9 @@ pub struct TerminalSurface {
     pending_requests: Vec<HostRequest>,
     fx_player: FxPlayer,
     now_ms: f64,
+    /// last seen `Input::pointer`, for move synthesis — cpui reports
+    /// position only, not move events
+    last_pointer: Option<(f32, f32)>,
     images: Option<Box<dyn ImageSource>>,
     font_kind: FontKind,
 }
@@ -333,6 +340,7 @@ impl TerminalSurface {
             pending_requests: Vec::new(),
             fx_player: FxPlayer::default(),
             now_ms: 0.0,
+            last_pointer: None,
             images: None,
             font_kind,
         })
@@ -658,6 +666,72 @@ impl TerminalSurface {
         Ok(())
     }
 
+    /// Feed one frame of cpui pointer/wheel state, sequenced into
+    /// `pointer_*`/`wheel` calls: position-delta move, primary/secondary
+    /// press, primary release, cancel, leave, then wheel. `rect` is the
+    /// surface origin in window coordinates — the host caches the last
+    /// `ui.custom` paint rect (the same one-frame lag the GPUI leg's
+    /// `bounds_cell` has). Fidelity gaps are documented on
+    /// `terminal::input` (no middle button, no secondary release,
+    /// no ctrl/alt modifiers).
+    pub fn feed_pointer(&mut self, input: &cpui::Input, rect: SurfaceRect) -> Result<(), String> {
+        let at = self.now_ms;
+        let pos = input.pointer.map(|(x, y)| (f64::from(x), f64::from(y)));
+
+        if let Some((x, y)) = pos {
+            let p = (x as f32, y as f32);
+            if self.last_pointer != Some(p) {
+                // buttonless move = hover; primary held = drag (button 0)
+                let button = if input.down || input.pressed { 0 } else { -1 };
+                let pi = input::pointer_input(button, x, y, input.shift, input.command, at);
+                self.pointer_move(pi, rect)?;
+                self.last_pointer = Some(p);
+            }
+        }
+
+        if let Some((x, y)) = pos {
+            if input.pressed {
+                let pi = input::pointer_input(0, x, y, input.shift, input.command, at);
+                self.pointer_down(pi, rect)?;
+            }
+            if input.secondary {
+                let pi = input::pointer_input(2, x, y, input.shift, input.command, at);
+                self.pointer_down(pi, rect)?;
+            }
+            if input.released {
+                let pi = input::pointer_input(0, x, y, input.shift, input.command, at);
+                self.pointer_up(pi, rect)?;
+            }
+        } else if self.last_pointer.is_some() {
+            self.pointer_leave()?;
+            self.last_pointer = None;
+        }
+
+        if input.cancel {
+            self.pointer_cancel()?;
+        }
+
+        if input.scroll != 0.0 || input.scroll_x != 0.0 {
+            // wheel needs a client point for cell lookup; fall back to
+            // the last known position, skip if the pointer never was
+            // over the surface
+            let at_pos =
+                pos.or_else(|| self.last_pointer.map(|(x, y)| (f64::from(x), f64::from(y))));
+            if let Some((x, y)) = at_pos {
+                let wi = input::wheel_input(
+                    f64::from(input.scroll_x),
+                    f64::from(input.scroll),
+                    input.shift,
+                    input.command,
+                    x,
+                    y,
+                );
+                self.wheel(wi, rect)?;
+            }
+        }
+        Ok(())
+    }
+
     // ---- core op wrappers -------------------------------------------------
 
     pub fn write(&mut self, data: &[u8]) -> Result<(), String> {
@@ -704,6 +778,42 @@ impl TerminalSurface {
     pub fn set_colors(&mut self, colors: SurfaceColors) -> Result<(), String> {
         let r = self.core.set_colors(colors);
         self.apply(r)
+    }
+
+    /// `background-image` placement spec — bypasses the core and hits
+    /// the scene directly (issue #807 semantics); the decoded pixels
+    /// arrive separately through [`Self::set_background_pixels`].
+    /// `None` clears the image.
+    pub fn set_background_image(
+        &mut self,
+        spec: Option<SceneBackgroundImage>,
+    ) -> Result<(), String> {
+        self.scene.borrow_mut().set_background_image(spec);
+        self.pending_actions.push(HostAction::ScheduleFrame);
+        Ok(())
+    }
+
+    /// Install host-decoded `background-image` pixels on the image
+    /// source — call *before* [`Self::set_background_image`] so the
+    /// next painted frame can serve `ImageRef::Background`.
+    pub fn set_background_pixels(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    ) -> Result<(), String> {
+        if let Some(images) = self.images.as_deref_mut() {
+            images.set_background(width, height, rgba);
+        }
+        Ok(())
+    }
+
+    /// Drop installed background pixels.
+    pub fn clear_background_pixels(&mut self) -> Result<(), String> {
+        if let Some(images) = self.images.as_deref_mut() {
+            images.clear_background();
+        }
+        Ok(())
     }
 
     pub fn set_read_only(&mut self, read_only: bool) -> Result<(), String> {
@@ -856,5 +966,56 @@ mod tests {
             .collect();
         // Enter encodes as CR (0x0d) in the default keyboard mode.
         assert_eq!(bytes, b"\r".to_vec());
+    }
+
+    fn measured() -> TerminalSurface {
+        let mut s = surface();
+        s.measure_host(MeasureInput {
+            host_width: 144.0,
+            host_height: 57.6,
+            advance: 7.2,
+            probe_line_height: 14.4,
+            dpr: 1.0,
+        })
+        .expect("measure");
+        s
+    }
+
+    #[test]
+    fn pointer_drag_selects_and_wheel_scrolls() {
+        let mut s = measured();
+        let rect = SurfaceRect {
+            left: 0.0,
+            top: 0.0,
+        };
+        // hover in
+        let mut input = Input::default();
+        input.pointer = Some((10.0, 10.0));
+        s.feed_pointer(&input, rect).expect("hover");
+        // press, drag, release
+        input.pressed = true;
+        s.feed_pointer(&input, rect).expect("press");
+        input.pressed = false;
+        input.down = true;
+        input.pointer = Some((60.0, 30.0));
+        s.feed_pointer(&input, rect).expect("drag");
+        input.down = false;
+        input.released = true;
+        s.feed_pointer(&input, rect).expect("release");
+        // wheel over the last position
+        input.released = false;
+        input.scroll = 40.0;
+        s.feed_pointer(&input, rect).expect("wheel");
+        // pointer leaves
+        input.scroll = 0.0;
+        input.pointer = None;
+        s.feed_pointer(&input, rect).expect("leave");
+        let (actions, _) = s.take_host_output();
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, HostAction::SelectionChange { .. })),
+            "drag produced no selection actions: {actions:?}"
+        );
     }
 }

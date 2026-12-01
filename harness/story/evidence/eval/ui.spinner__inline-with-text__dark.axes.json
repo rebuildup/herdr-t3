@@ -42,18 +42,18 @@
             "role": "status",
             "label": "Loading",
             "field": "w",
-            "web": 19.123380661010742,
+            "web": 18.482894897460938,
             "cpui": 14.0,
-            "delta": 5.12,
+            "delta": 4.48,
             "tol": 2.0
           },
           {
             "role": "status",
             "label": "Loading",
             "field": "h",
-            "web": 19.123380661010742,
+            "web": 18.482894897460938,
             "cpui": 14.0,
-            "delta": 5.12,
+            "delta": 4.48,
             "tol": 2.0
           }
         ],
@@ -102,15 +102,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009333333323399225,
+          "frame_ms": 0.00866666667163372,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.212166,
+          "frame_ms": 0.21620799999999998,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 22.732,
+        "ratio": 24.947,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -6,14 +6,20 @@ import { cn } from "../../lib/utils";
 export function Select({
   value,
   onValueChange,
+  open,
   children,
 }: {
   value: string;
   onValueChange: (value: string) => void;
+  open?: boolean;
   children: ReactNode;
 }) {
   return (
-    <BaseSelect.Root value={value} onValueChange={(v) => onValueChange(String(v))}>
+    <BaseSelect.Root
+      value={value}
+      open={open}
+      onValueChange={(v) => onValueChange(String(v))}
+    >
       {children}
     </BaseSelect.Root>
   );

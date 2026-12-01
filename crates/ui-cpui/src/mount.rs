@@ -38,6 +38,11 @@ pub struct MountCx {
     pub component_index: usize,
     /// Icon/glyph elements painted this pass (Asset axis observation).
     pub assets_icon: usize,
+    pub assets_svg: usize,
+    /// Story content width (`viewport.width - 2 * 24px` root padding).
+    /// Anchored popups approximate `--anchor-width` with it — the
+    /// static mount has no trigger element to measure.
+    pub content_width: f32,
     /// `--inject-fault inflate-first-node`: pad the first component
     /// node by 40px (Geometry/Pixel axis self-proof).
     pub inflate: bool,
@@ -59,8 +64,10 @@ impl MountCx {
             events: Vec::new(),
             drop_asset: false,
             asset_drop_index: None,
+            content_width: 0.0,
             component_index: 0,
             assets_icon: 0,
+            assets_svg: 0,
             inflate: false,
             inflated: false,
             toggle_group: None,
@@ -177,6 +184,7 @@ fn drop_matches(cx: &MountCx, a11y_role: Option<&'static str>, children: &[Node]
 pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
     cx.node_counter = 0;
     cx.assets_icon = 0;
+    cx.assets_svg = 0;
     ui.column()
         .w_fill()
         .h_fill()
