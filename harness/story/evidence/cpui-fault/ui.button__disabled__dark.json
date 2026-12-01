@@ -1,0 +1,61 @@
+{
+  "actions": [
+    {
+      "action": "click",
+      "capture": null,
+      "delivered": false,
+      "matched": 0,
+      "target": {
+        "count": null,
+        "label": "Disabled",
+        "role": "button",
+        "text": null
+      },
+      "then": null,
+      "then_ok": null
+    }
+  ],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "ui.button__disabled__dark.png"
+  },
+  "case": "disabled",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "role": [
+      {
+        "count": null,
+        "label": "Disabled",
+        "matched": 0,
+        "ok": false,
+        "role": "button",
+        "text": null
+      }
+    ],
+    "role_ok": false,
+    "text": [
+      {
+        "ok": false,
+        "want": "Disabled"
+      }
+    ],
+    "text_ok": false
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": "drop-first-role-node",
+  "level": "primitive",
+  "observed": {
+    "node_count": 0,
+    "text_chars": 0
+  },
+  "story": "ui.button",
+  "theme": "dark",
+  "verdict": "FAIL",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}

@@ -1,0 +1,203 @@
+//! Manifest node tree → CPUI element tree (issue #913).
+//!
+//! Mirrors `renderNode` in `src/story-runner/main.tsx`: `{"text"}` →
+//! text leaf, `{"layout"}` → row/column container, `{"component"}` → the
+//! ported CPUI component registered in [`crate::components`]. Product
+//! components are never duplicated for stories — the registry maps the
+//! same `path#Export` refs the Web runner resolves to real `src/`
+//! components.
+
+use cpui::{accesskit::Role, Ui};
+use serde_json::Value;
+
+use crate::components;
+use crate::manifest::Node;
+use crate::tokens::{gap_px, Tokens};
+
+/// Per-run mount state shared through the recursive render.
+pub struct MountCx {
+    pub tokens: Tokens,
+    pub dark: bool,
+    /// First declared `role` expectation used by `--inject-fault
+    /// drop-first-role-node` (self-proof, mirrors the Web runner).
+    pub drop: Option<crate::manifest::RoleExpect>,
+    /// Component-node index dropped by the fault, and the running
+    /// counter reset at each `render_case` (one App::ui pass).
+    pub drop_index: Option<usize>,
+    pub node_counter: usize,
+    /// Interaction events recorded by components (e.g. `click:Default`).
+    pub events: Vec<String>,
+}
+
+impl MountCx {
+    pub fn new(tokens: Tokens, dark: bool) -> Self {
+        MountCx {
+            tokens,
+            dark,
+            drop: None,
+            drop_index: None,
+            node_counter: 0,
+            events: Vec::new(),
+        }
+    }
+}
+
+/// Render one manifest node. `fill_width` is set only for the case root:
+/// the Web mount renders the root as a block-level child of
+/// `#story-root`, while nested nodes are flex items sized to content.
+pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: bool) {
+    match node {
+        Node::Text { text } => {
+            ui.text(text.clone());
+        }
+        Node::Layout {
+            layout,
+            gap,
+            align,
+            children,
+        } => {
+            let container = if layout == "row" {
+                ui.row()
+            } else {
+                ui.column()
+            };
+            let container = container.gap(gap_px(gap.as_deref()));
+            let container = match align.as_deref() {
+                Some("start") => container.items_start(),
+                Some("center") => container.items_center(),
+                Some("end") => container.items_end(),
+                Some("baseline") => container.items_baseline(),
+                // Web flex default is `align-items: stretch`.
+                _ => container.items_stretch(),
+            };
+            let container = if fill_width {
+                container.w_fill()
+            } else {
+                container
+            };
+            container.children(|ui| {
+                for child in children {
+                    render_node(ui, child, cx, false);
+                }
+            });
+        }
+        Node::Component {
+            component,
+            props,
+            children,
+        } => {
+            if let Some(def) = components::lookup(component) {
+                let index = cx.node_counter;
+                cx.node_counter += 1;
+                if cx.drop_index.is_none() && drop_matches(cx, def.a11y_role, children) {
+                    cx.drop_index = Some(index);
+                }
+                if cx.drop_index == Some(index) {
+                    return;
+                }
+                (def.render)(ui, props.as_ref().unwrap_or(&Value::Null), children, cx);
+            } else {
+                ui.text(format_args!("⚠ unmapped component {component}"))
+                    .text_color(cx.tokens.destructive);
+            }
+        }
+    }
+}
+
+/// Whether this component node is the first node matching the injected
+/// drop spec. Role comes from the registry (the a11y role the component
+/// emits); label/text match against the node's text content, mirroring
+/// the Web runner's `findMatches` on rendered output.
+fn drop_matches(cx: &MountCx, a11y_role: Option<&'static str>, children: &[Node]) -> bool {
+    let Some(spec) = &cx.drop else { return false };
+    let Some(role) = a11y_role else { return false };
+    if spec.role != role {
+        return false;
+    }
+    let content = children.iter().map(Node::text_content).collect::<String>();
+    if let Some(label) = &spec.label {
+        let l = label.trim();
+        if !(content.trim() == l || content.contains(l) || l.contains(content.trim())) {
+            return false;
+        }
+    }
+    if let Some(text) = &spec.text {
+        if !content.contains(text.as_str()) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Render the whole case root inside the story canvas: T3
+/// `#story-root` equivalent — `min-h-screen bg-background p-6
+/// text-foreground`.
+pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
+    cx.node_counter = 0;
+    ui.column()
+        .w_fill()
+        .h_fill()
+        .p(24.0)
+        .gap(0.0)
+        .bg(cx.tokens.background)
+        .text_color(cx.tokens.foreground)
+        .children(|ui| {
+            if let Some(root) = root {
+                render_node(ui, root, cx, true);
+            }
+        });
+}
+
+/// AccessKit role → the ARIA-style role string manifests assert.
+/// Mirrors the Web runner's `roleOf` vocabulary; unmapped roles fall
+/// back to their lowercased variant name so diffs stay visible.
+pub fn role_name(role: Role) -> String {
+    use Role as R;
+    let name = match role {
+        R::Button => "button",
+        R::Link => "link",
+        R::TextInput | R::MultilineTextInput | R::PasswordInput => "textbox",
+        R::ComboBox => "combobox",
+        R::Heading => "heading",
+        R::Image => "img",
+        R::Navigation => "navigation",
+        R::List => "list",
+        R::ListItem => "listitem",
+        R::Dialog => "dialog",
+        R::Alert => "alert",
+        R::Status => "status",
+        R::ProgressIndicator => "progressbar",
+        R::Label => "label",
+        R::CheckBox => "checkbox",
+        R::RadioButton => "radio",
+        R::Switch => "switch",
+        R::Slider => "slider",
+        R::Tab => "tab",
+        R::TabList => "tablist",
+        R::Menu => "menu",
+        R::MenuItem => "menuitem",
+        R::MenuBar => "menubar",
+        R::Tooltip => "tooltip",
+        R::Group => "group",
+        R::Form => "form",
+        R::Table => "table",
+        R::Row => "row",
+        R::Cell => "cell",
+        R::ColumnHeader => "columnheader",
+        R::RowHeader => "rowheader",
+        R::ListBox => "listbox",
+        R::ListBoxOption => "option",
+        R::Tree => "tree",
+        R::TreeItem => "treeitem",
+        R::Toolbar => "toolbar",
+        R::ScrollBar => "scrollbar",
+        R::Meter => "meter",
+        R::Timer => "timer",
+        R::Log => "log",
+        R::Marquee => "marquee",
+        R::Note => "note",
+        R::Term => "term",
+        _ => return format!("{role:?}").to_lowercase(),
+    };
+    name.to_string()
+}

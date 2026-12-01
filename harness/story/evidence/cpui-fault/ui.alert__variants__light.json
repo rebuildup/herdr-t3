@@ -1,0 +1,75 @@
+{
+  "actions": [],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "ui.alert__variants__light.png"
+  },
+  "case": "variants",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "text": [
+      {
+        "ok": true,
+        "want": "Default notice"
+      },
+      {
+        "ok": true,
+        "want": "Neutral information for the user."
+      },
+      {
+        "ok": true,
+        "want": "Info"
+      },
+      {
+        "ok": true,
+        "want": "Something useful happened."
+      },
+      {
+        "ok": true,
+        "want": "Success"
+      },
+      {
+        "ok": true,
+        "want": "The operation completed."
+      },
+      {
+        "ok": true,
+        "want": "Warning"
+      },
+      {
+        "ok": true,
+        "want": "Review before continuing."
+      },
+      {
+        "ok": true,
+        "want": "Error"
+      },
+      {
+        "ok": true,
+        "want": "The operation failed."
+      },
+      {
+        "ok": true,
+        "want": "Retry"
+      }
+    ],
+    "text_ok": true
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": "drop-first-role-node",
+  "level": "primitive",
+  "observed": {
+    "node_count": 16,
+    "text_chars": 181
+  },
+  "story": "ui.alert",
+  "theme": "light",
+  "verdict": "PASS",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}

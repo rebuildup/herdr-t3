@@ -1,0 +1,62 @@
+{
+  "actions": [],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "ui.button__sizes__light.png"
+  },
+  "case": "sizes",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "role": [
+      {
+        "count": 5,
+        "label": null,
+        "matched": 5,
+        "ok": true,
+        "role": "button",
+        "text": null
+      }
+    ],
+    "role_ok": true,
+    "text": [
+      {
+        "ok": true,
+        "want": "XS"
+      },
+      {
+        "ok": true,
+        "want": "SM"
+      },
+      {
+        "ok": true,
+        "want": "MD"
+      },
+      {
+        "ok": true,
+        "want": "LG"
+      },
+      {
+        "ok": true,
+        "want": "XL"
+      }
+    ],
+    "text_ok": true
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": null,
+  "level": "primitive",
+  "observed": {
+    "node_count": 10,
+    "text_chars": 29
+  },
+  "story": "ui.button",
+  "theme": "light",
+  "verdict": "PASS",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}

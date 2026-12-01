@@ -1,0 +1,60 @@
+//! CPUI implementations of the product components the shared story
+//! manifests reference (issue #913). Each entry maps the same
+//! `path#Export` ref the Web runner resolves in `src/` to the CPUI port;
+//! `a11y_role` is the primary AccessKit role the component emits, used
+//! by fault injection (`drop-first-role-node`).
+
+use cpui::Ui;
+use serde_json::Value;
+
+use crate::manifest::Node;
+use crate::mount::MountCx;
+
+pub type ComponentFn = fn(&mut Ui<'_>, &Value, &[Node], &mut MountCx);
+
+pub struct ComponentDef {
+    pub render: ComponentFn,
+    pub a11y_role: Option<&'static str>,
+}
+
+/// Look up the CPUI port for a manifest component ref
+/// (`src/path.tsx#Export`). Returns `None` for refs with no port yet —
+/// the mount renders a visible marker so missing ports fail loudly.
+pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
+    let (path, name) = component_ref.split_once('#')?;
+    let def = match (path, name) {
+        ("src/components/ui/button.tsx", "Button") => ComponentDef {
+            render: button::render,
+            a11y_role: Some("button"),
+        },
+        ("src/components/ui/alert.tsx", "Alert") => ComponentDef {
+            render: alert::render_alert,
+            a11y_role: Some("alert"),
+        },
+        ("src/components/ui/alert.tsx", "AlertTitle")
+        | ("src/components/ui/alert.tsx", "AlertDescription")
+        | ("src/components/ui/alert.tsx", "AlertAction") => ComponentDef {
+            render: alert::render_slot,
+            a11y_role: None,
+        },
+        ("src/components/ui/spinner.tsx", "Spinner") => ComponentDef {
+            render: spinner::render,
+            a11y_role: Some("status"),
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceLoadingRows") => ComponentDef {
+            render: surface::render_loading_rows,
+            a11y_role: Some("status"),
+        },
+        ("src/components/surfaceLayout.tsx", "SurfaceSkeletonRows") => ComponentDef {
+            render: surface::render_skeleton_rows,
+            a11y_role: Some("status"),
+        },
+        _ => return None,
+    };
+    Some(def)
+}
+
+pub mod alert;
+pub mod button;
+pub mod spinner;
+pub mod surface;

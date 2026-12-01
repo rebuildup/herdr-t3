@@ -12,6 +12,7 @@ members = [
     "crates/terminal-render",
     "crates/terminal-surface",
     "crates/terminal-view",
+    "crates/ui-cpui",
     "crates/ui-kit",
     "crates/ui-test-host",
 ]

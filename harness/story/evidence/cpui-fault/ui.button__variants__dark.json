@@ -1,0 +1,94 @@
+{
+  "actions": [],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "ui.button__variants__dark.png"
+  },
+  "case": "variants",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "role": [
+      {
+        "count": null,
+        "label": "Default",
+        "matched": 0,
+        "ok": false,
+        "role": "button",
+        "text": null
+      },
+      {
+        "count": null,
+        "label": "Secondary",
+        "matched": 1,
+        "ok": true,
+        "role": "button",
+        "text": null
+      },
+      {
+        "count": null,
+        "label": "Outline",
+        "matched": 1,
+        "ok": true,
+        "role": "button",
+        "text": null
+      },
+      {
+        "count": null,
+        "label": "Ghost",
+        "matched": 1,
+        "ok": true,
+        "role": "button",
+        "text": null
+      },
+      {
+        "count": null,
+        "label": "Destructive",
+        "matched": 1,
+        "ok": true,
+        "role": "button",
+        "text": null
+      }
+    ],
+    "role_ok": false,
+    "text": [
+      {
+        "ok": false,
+        "want": "Default"
+      },
+      {
+        "ok": true,
+        "want": "Secondary"
+      },
+      {
+        "ok": true,
+        "want": "Outline"
+      },
+      {
+        "ok": true,
+        "want": "Ghost"
+      },
+      {
+        "ok": true,
+        "want": "Destructive"
+      }
+    ],
+    "text_ok": false
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": "drop-first-role-node",
+  "level": "primitive",
+  "observed": {
+    "node_count": 8,
+    "text_chars": 71
+  },
+  "story": "ui.button",
+  "theme": "dark",
+  "verdict": "FAIL",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}

@@ -1,0 +1,13 @@
+//! `ui-cpui` — CPUI implementations of hoxay UI components plus the
+//! Native Story Runner host (issue #913, program #908).
+//!
+//! Components here are the product ports the shared story manifests
+//! (`harness/story/stories/*.json`) exercise; the mapping and known
+//! diffs vs `src/` are recorded in `docs/migration/cpui-components.md`.
+
+pub mod components;
+pub mod manifest;
+pub mod mount;
+pub mod observe;
+pub mod story_app;
+pub mod tokens;
