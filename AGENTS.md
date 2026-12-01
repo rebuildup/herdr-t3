@@ -107,6 +107,12 @@ verification, CI and readiness groundwork is in scope; product porting to
 Rust/GPUI requires the readiness gate in `docs/design/migration-policy.md`
 and starts only via a dedicated ticket after it passes.
 
+CPUI migration program (issue #908, ADR-0041): CPUI is the target native
+UI foundation; GPUI (`crates/herdr-ui`) stays the shipping native canonical
+path until CPUI surfaces pass the same equivalence evidence. New GPUI-only
+UI port tickets pause once the #908 slices land; framework-independent
+bridge/terminal/protocol work continues normally.
+
 ## 6. Delivery workflow
 
 Follow `organization/profiles/release-driven-solo.md`:
