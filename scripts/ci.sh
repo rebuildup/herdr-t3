@@ -48,6 +48,9 @@ bun scripts/check-migration-registry.ts --self-test
 printf 'Checking UI conformance scenarios...\n'
 bun scripts/check-ui-scenarios.ts
 
+printf 'Checking story manifests...\n'
+bun scripts/check-story-manifest.ts
+
 printf 'Checking migration readiness...\n'
 bun scripts/check-migration-readiness.ts
 bun scripts/check-migration-readiness.ts --self-test
