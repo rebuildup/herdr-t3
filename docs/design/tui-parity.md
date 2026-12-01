@@ -780,6 +780,8 @@ mount はされているが keyboard focus が実際には移っていない可�
 切り分けが残課題で、実ユーザー症状と同型なら製品欠陥となる
 (F-014, severity major, verdict hoxay-worse)。
 
+**→ 解決 (§16): harness 欠陥と判明。製品側の配送は正常。**
+
 ### 15.3 probe harness の拡張
 
 - `ClientView` に `pressKey` (named key / 単文字) と `focus(paneId)`
@@ -790,3 +792,47 @@ mount はされているが keyboard focus が実際には移っていない可�
 - nvim は client の実入力経路で `nvim <file>` と打鍵 (`exec` だと
   `:q!` で pane ごと終了するため付けない)。P6 の focus は best-effort
   で、失敗自体を観測として記録する。
+
+## 16. F-014 の切り分けと解決 (2026-12-01, `bcf05b6`)
+
+§15.2 の「focus は成功を返すが入力が前の pane に入る」症状は、
+`state.focus` observe で window focus が paneB に正しく移っている
+ことを確認した上でも再現したため、製品欠陥を疑って調査を続けた。
+
+### 16.1 根本原因: probe の過剰 pin
+
+`ClientView.sendText` は issue #640 の harness 整備で
+`params.id` に probe pane (paneA) を**常時**指定するようになっていた
+(`input.text` の pane pin 機能は P1/P2 等の配送確実性のために追加)。
+P6 は「focus した pane へ実ユーザーの typing が届くか」を試す
+probe だが、pin が paneA を強制するため:
+
+- `sendText("BBB-P6-INPUT")` → pin で paneA の pty へ配送
+- `pressEnter()` → keystroke 経路は pin を持たず、focus 中の paneB へ配送
+
+この「text は paneA・Enter は paneB」の混在配送が、まさに観測された
+`BBB-P6-INPUTAAA-P6-INPUT` 連結症状を生んでいた。paneA 固定 pin と
+focus 追従 keystroke の差が F-014 の全症状を説明する。
+
+### 16.2 検証
+
+`sendTextFocused` (native: `input.text` を `id` 無しで発行 = 実
+ユーザーの typing と同じ focus-routed 経路。TUI は元来 focus-routed)
+を追加し、P6 の focus 後 send をそちらへ切替えた。`parity_insert_text`
+に一時的な entity 選択ログを入れて確認:
+
+- paneB focus 中の `input.text` (pin 無し) → `picked=local:w5:p2`
+  (focus 中の paneB の entity を正しく選択)
+- paneA focus 中 → `picked=local:w5:p1`
+
+結果: **両脚で `serverIsolated=true`、native の clientIsolation も
+完全一致** (`aHasB=false, bHasOwn=true`)。focus-based 配送に製品欠陥
+はない。
+
+### 16.3 教訓
+
+parity act の `params.id` pin は「確実にこの pane へ届ける」test
+affordance であり、focus 経路の検証には使えない。focus 挙動そのものを
+試す probe は pin 無し経路を使う必要がある (F-009 と同型の
+harness 起因 false-positive)。F-014 の verdict は **equivalent**
+(harness defect, not a client gap) に訂正した。
