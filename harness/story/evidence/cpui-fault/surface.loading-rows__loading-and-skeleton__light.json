@@ -1,0 +1,47 @@
+{
+  "actions": [],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "surface.loading-rows__loading-and-skeleton__light.png"
+  },
+  "case": "loading-and-skeleton",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "role": [
+      {
+        "count": null,
+        "label": "Loading git status",
+        "matched": 1,
+        "ok": true,
+        "role": "status",
+        "text": null
+      },
+      {
+        "count": null,
+        "label": "Loading pull requests",
+        "matched": 2,
+        "ok": true,
+        "role": "status",
+        "text": null
+      }
+    ],
+    "role_ok": true
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": "drop-first-role-node",
+  "level": "surface",
+  "observed": {
+    "node_count": 2,
+    "text_chars": 29
+  },
+  "story": "surface.loading-rows",
+  "theme": "light",
+  "verdict": "PASS",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}

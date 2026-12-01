@@ -1,0 +1,14 @@
+[package]
+name = "ui-cpui"
+version = "0.0.0"
+edition.workspace = true
+# cpui 0.1.2 requires Rust 1.89; the workspace MSRV claim (1.85)
+# predates this dependency and is updated when CPUI is adopted.
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+cpui = "=0.1.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+png = "0.17"

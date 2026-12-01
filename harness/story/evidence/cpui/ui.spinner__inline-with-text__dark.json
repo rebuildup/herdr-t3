@@ -1,0 +1,46 @@
+{
+  "actions": [],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "ui.spinner__inline-with-text__dark.png"
+  },
+  "case": "inline-with-text",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "role": [
+      {
+        "count": null,
+        "label": null,
+        "matched": 1,
+        "ok": true,
+        "role": "status",
+        "text": null
+      }
+    ],
+    "role_ok": true,
+    "text": [
+      {
+        "ok": true,
+        "want": "Indexing transcripts…"
+      }
+    ],
+    "text_ok": true
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": null,
+  "level": "primitive",
+  "observed": {
+    "node_count": 2,
+    "text_chars": 31
+  },
+  "story": "ui.spinner",
+  "theme": "dark",
+  "verdict": "PASS",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}

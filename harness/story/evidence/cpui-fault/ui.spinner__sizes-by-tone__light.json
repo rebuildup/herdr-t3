@@ -1,0 +1,39 @@
+{
+  "actions": [],
+  "adapter": "cpui",
+  "captures": {
+    "initial": "ui.spinner__sizes-by-tone__light.png"
+  },
+  "case": "sizes-by-tone",
+  "cpui_version": "0.0.0",
+  "expect": {
+    "role": [
+      {
+        "count": 8,
+        "label": null,
+        "matched": 7,
+        "ok": false,
+        "role": "status",
+        "text": null
+      }
+    ],
+    "role_ok": false
+  },
+  "format": "herdr-t3/story-evidence",
+  "git_sha": "687184e",
+  "inject_fault": "drop-first-role-node",
+  "level": "primitive",
+  "observed": {
+    "node_count": 7,
+    "text_chars": 55
+  },
+  "story": "ui.spinner",
+  "theme": "light",
+  "verdict": "FAIL",
+  "version": 1,
+  "viewport": {
+    "height": 900.0,
+    "scale": 2.0,
+    "width": 1440.0
+  }
+}
