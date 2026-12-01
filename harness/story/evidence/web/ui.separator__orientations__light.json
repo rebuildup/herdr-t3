@@ -11,104 +11,54 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
       {
-        "want": "above",
+        "want": "Above",
         "ok": true
       },
       {
-        "want": "below",
-        "ok": true
-      },
-      {
-        "want": "left",
-        "ok": true
-      },
-      {
-        "want": "right",
+        "want": "Below",
         "ok": true
       }
     ],
-    "text_ok": true
+    "text_ok": true,
+    "role": [
+      {
+        "role": "separator",
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
   },
   "actions": [],
   "observed": {
-    "text": "above\nbelow\nleft\nright",
-    "text_chars": 22,
-    "node_count": 7,
+    "text": "Above\nBelow",
+    "text_chars": 11,
+    "node_count": 2,
     "nodes": [
       {
         "role": "div",
-        "label": "abovebelowleftright",
-        "bounds": {
-          "x": 0,
-          "y": 0,
-          "w": 1440,
-          "h": 900
-        }
-      },
-      {
-        "role": "div",
-        "label": "abovebelowleftright",
-        "bounds": {
-          "x": 0,
-          "y": 0,
-          "w": 1440,
-          "h": 900
-        }
-      },
-      {
-        "role": "div",
-        "label": "abovebelowleftright",
+        "label": "AboveBelow",
         "bounds": {
           "x": 24,
           "y": 24,
           "w": 1392,
-          "h": 64
-        }
-      },
-      {
-        "role": "div",
-        "label": "abovebelow",
-        "bounds": {
-          "x": 24,
-          "y": 24,
-          "w": 118.71875,
-          "h": 24
+          "h": 81
         }
       },
       {
         "role": "separator",
         "label": "",
         "bounds": {
-          "x": 83.734375,
-          "y": 24,
-          "w": 118.71875,
+          "x": 24,
+          "y": 64,
+          "w": 1392,
           "h": 1
-        }
-      },
-      {
-        "role": "div",
-        "label": "leftright",
-        "bounds": {
-          "x": 24,
-          "y": 64,
-          "w": 90.015625,
-          "h": 24
-        }
-      },
-      {
-        "role": "separator",
-        "label": "",
-        "bounds": {
-          "x": 63.546875,
-          "y": 64,
-          "w": 1,
-          "h": 24
         }
       }
     ]
@@ -147,9 +97,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.010333333338300388,
+    "frame_ms": 0.009333333323399225,
     "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.600000000000023
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "ui.separator__orientations__light.png"

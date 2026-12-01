@@ -11,57 +11,23 @@
       "root": {
         "layout": "row",
         "gap": "md",
+        "align": "center",
         "children": [
-          {
-            "component": "src/components/ui/kbd.tsx#Kbd",
-            "children": [
-              {
-                "text": "\u2318K"
-              }
-            ]
-          },
-          {
-            "component": "src/components/ui/kbd.tsx#Kbd",
-            "props": {
-              "variant": "outline"
-            },
-            "children": [
-              {
-                "text": "\u2318\u21e7P"
-              }
-            ]
-          },
+          { "component": "src/components/ui/kbd.tsx#Kbd", "children": [{ "text": "⌘" }] },
+          { "component": "src/components/ui/kbd.tsx#Kbd", "children": [{ "text": "K" }] },
+          { "component": "src/components/ui/kbd.tsx#Kbd", "props": { "variant": "outline" }, "children": [{ "text": "⇧" }] },
           {
             "component": "src/components/ui/kbd.tsx#KbdGroup",
             "children": [
-              {
-                "component": "src/components/ui/kbd.tsx#Kbd",
-                "children": [
-                  {
-                    "text": "\u2318"
-                  }
-                ]
-              },
-              {
-                "component": "src/components/ui/kbd.tsx#Kbd",
-                "children": [
-                  {
-                    "text": "K"
-                  }
-                ]
-              }
+              { "component": "src/components/ui/kbd.tsx#Kbd", "children": [{ "text": "⌘" }] },
+              { "component": "src/components/ui/kbd.tsx#Kbd", "children": [{ "text": "⇧" }] },
+              { "component": "src/components/ui/kbd.tsx#Kbd", "children": [{ "text": "P" }] }
             ]
           }
-        ],
-        "align": "center"
+        ]
       },
       "expect": {
-        "text": [
-          "\u2318K",
-          "\u2318\u21e7P",
-          "\u2318",
-          "K"
-        ]
+        "text": ["⌘", "K", "⇧", "P"]
       }
     }
   ]

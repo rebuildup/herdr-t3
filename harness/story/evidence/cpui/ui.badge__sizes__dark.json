@@ -12,25 +12,25 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
       {
-        "want": "Sm",
+        "want": "SM",
         "ok": true
       },
       {
-        "want": "Default",
+        "want": "MD",
         "ok": true
       },
       {
-        "want": "Lg",
+        "want": "LG",
         "ok": true
       },
       {
-        "want": "Control",
+        "want": "CTL",
         "ok": true
       }
     ],
@@ -38,47 +38,47 @@
   },
   "actions": [],
   "observed": {
-    "text": "Sm\nDefault\nLg\nControl",
-    "text_chars": 21,
+    "text": "SM\nMD\nLG\nCTL",
+    "text_chars": 12,
     "node_count": 4,
     "nodes": [
       {
         "role": "label",
-        "label": "Sm",
+        "label": "SM",
         "bounds": {
           "x": 27.0,
-          "y": 30.0,
-          "w": 14.0,
+          "y": 34.0,
+          "w": 15.0,
           "h": 12.0
         }
       },
       {
         "role": "label",
-        "label": "Default",
+        "label": "MD",
         "bounds": {
-          "x": 63.0,
-          "y": 28.5,
-          "w": 36.0,
+          "x": 64.0,
+          "y": 31.5,
+          "w": 19.0,
           "h": 15.0
         }
       },
       {
         "role": "label",
-        "label": "Lg",
+        "label": "LG",
         "bounds": {
-          "x": 123.0,
-          "y": 27.5,
-          "w": 15.0,
+          "x": 107.0,
+          "y": 28.5,
+          "w": 18.0,
           "h": 17.0
         }
       },
       {
         "role": "label",
-        "label": "Control",
+        "label": "CTL",
         "bounds": {
-          "x": 166.0,
+          "x": 153.0,
           "y": 28.5,
-          "w": 37.0,
+          "w": 22.0,
           "h": 15.0
         }
       }
@@ -118,7 +118,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.035457999999999996,
+    "frame_ms": 0.027833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

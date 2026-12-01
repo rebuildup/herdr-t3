@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -22,7 +22,15 @@
         "ok": true
       },
       {
+        "want": "Secondary",
+        "ok": true
+      },
+      {
         "want": "Destructive",
+        "ok": true
+      },
+      {
+        "want": "Outline",
         "ok": true
       },
       {
@@ -34,23 +42,11 @@
         "ok": true
       },
       {
-        "want": "Outline",
-        "ok": true
-      },
-      {
-        "want": "Secondary",
-        "ok": true
-      },
-      {
         "want": "Success",
         "ok": true
       },
       {
         "want": "Warning",
-        "ok": true
-      },
-      {
-        "want": "Label",
         "ok": true
       }
     ],
@@ -58,9 +54,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "Default\nDestructive\nError\nInfo\nOutline\nSecondary\nSuccess\nWarning\nLabel",
-    "text_chars": 70,
-    "node_count": 9,
+    "text": "Default\nSecondary\nDestructive\nOutline\nError\nInfo\nSuccess\nWarning",
+    "text_chars": 64,
+    "node_count": 8,
     "nodes": [
       {
         "role": "label",
@@ -68,47 +64,7 @@
         "bounds": {
           "x": 27.0,
           "y": 25.5,
-          "w": 36.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Destructive",
-        "bounds": {
-          "x": 85.0,
-          "y": 25.5,
-          "w": 58.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Error",
-        "bounds": {
-          "x": 165.0,
-          "y": 25.5,
-          "w": 24.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Info",
-        "bounds": {
-          "x": 211.0,
-          "y": 25.5,
-          "w": 19.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Outline",
-        "bounds": {
-          "x": 252.0,
-          "y": 25.5,
-          "w": 37.0,
+          "w": 38.0,
           "h": 15.0
         }
       },
@@ -116,9 +72,49 @@
         "role": "label",
         "label": "Secondary",
         "bounds": {
-          "x": 311.0,
+          "x": 87.0,
           "y": 25.5,
-          "w": 55.0,
+          "w": 56.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Destructive",
+        "bounds": {
+          "x": 165.0,
+          "y": 25.5,
+          "w": 60.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Outline",
+        "bounds": {
+          "x": 247.0,
+          "y": 25.5,
+          "w": 38.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Error",
+        "bounds": {
+          "x": 307.0,
+          "y": 25.5,
+          "w": 25.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Info",
+        "bounds": {
+          "x": 354.0,
+          "y": 25.5,
+          "w": 20.0,
           "h": 15.0
         }
       },
@@ -126,9 +122,9 @@
         "role": "label",
         "label": "Success",
         "bounds": {
-          "x": 388.0,
+          "x": 396.0,
           "y": 25.5,
-          "w": 43.0,
+          "w": 45.0,
           "h": 15.0
         }
       },
@@ -136,19 +132,9 @@
         "role": "label",
         "label": "Warning",
         "bounds": {
-          "x": 453.0,
+          "x": 463.0,
           "y": 25.5,
-          "w": 42.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Label",
-        "bounds": {
-          "x": 517.0,
-          "y": 25.5,
-          "w": 28.0,
+          "w": 43.0,
           "h": 15.0
         }
       }
@@ -188,7 +174,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.10320800000000001,
+    "frame_ms": 0.069084,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

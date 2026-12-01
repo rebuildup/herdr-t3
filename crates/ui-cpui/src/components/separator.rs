@@ -1,27 +1,41 @@
-//! CPUI port of `src/components/ui/separator.tsx` (issue #935).
+//! CPUI port of `src/components/ui/separator.tsx` `Separator`
+//! (issue #935).
 //!
-//! Spec source: `Separator` = `shrink-0 bg-border`; horizontal
-//! `h-px w-full`, vertical `w-px self-stretch`. `role="separator"` is
-//! outside the evaluator's SEMANTIC_ROLES set, so no AccessKit node is
-//! emitted — the hairline div is the whole port.
+//! Spec source: Base UI `Separator` — `shrink-0 bg-border`; horizontal
+//! `h-px w-full`, vertical `w-px self-stretch`. ARIA `role="separator"`
+//! with `aria-orientation`; cpui has no separator role, so a full-size
+//! canvas overlay carries `Role::Splitter` and `role_name` maps it to
+//! `"separator"` (the observed vocabulary is ARIA-style; a genuine
+//! window splitter does not exist in this product).
+//!
+//! The stack gets explicit sizing because `FILL` children collapse
+//! inside an auto-sized stack: horizontal is `w_fill × 1px`, vertical
+//! `1px × h_fill` (the row's cross-axis stretch, matching `self-stretch`).
+//!
+//! Non-focusable, non-interactive — `aria-hidden` is not set on the Web
+//! leg either (Base UI keeps the role for a11y trees).
 
-use cpui::Ui;
+use cpui::accesskit::Role;
+use cpui::{Sizing, Ui};
 use serde_json::Value;
 
-use super::overlay::prop_str;
+use crate::manifest::Node;
 use crate::mount::MountCx;
 
-/// `Separator` — 1px rule.
-pub fn render_separator(
-    ui: &mut Ui<'_>,
-    props: &Value,
-    _children: &[crate::manifest::Node],
-    cx: &mut MountCx,
-) {
-    let color = cx.tokens.border;
-    if prop_str(props, "orientation").unwrap_or("horizontal") == "vertical" {
-        ui.column().w(1.0).h_fill().bg(color);
+pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let vertical = props.get("orientation").and_then(Value::as_str) == Some("vertical");
+    let mut stack = ui.stack();
+    stack = if vertical {
+        stack.w(1.0).h(Sizing::FILL)
     } else {
-        ui.column().w_fill().h(1.0).bg(color);
-    }
+        stack.w(Sizing::FILL).h(1.0)
+    };
+    stack.children(|ui| {
+        ui.container(cpui::Style::default().w(Sizing::FILL).h(Sizing::FILL))
+            .bg(cx.tokens.border)
+            .children(|_| {});
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Splitter)
+            .paint(|_| {});
+    });
 }

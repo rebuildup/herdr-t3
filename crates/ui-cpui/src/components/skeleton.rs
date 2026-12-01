@@ -1,39 +1,66 @@
-//! CPUI port of `src/components/ui/skeleton.tsx` (issue #935).
+//! CPUI port of `src/components/ui/skeleton.tsx` `Skeleton`
+//! (issue #935).
 //!
-//! Spec source: `bg-muted-foreground/15` + `motion-safe:animate-skeleton`
-//! pulse; shapes `block` (rounded-sm), `card` (rounded-lg),
-//! `pill` (rounded-full). Geometry comes from className on the Web
-//! side — the manifest expresses it via `w`/`h`/`class` hints mapped
-//! in `mount.rs` props (`width`, `height`, `radius`).
+//! Spec source: `skeletonVariants` cva — `bg-muted-foreground/15
+//! motion-safe:animate-skeleton`, shapes `block`(rounded-sm 4px) /
+//! `card`(rounded-lg 8px) / `pill`(rounded-full).
+//!
+//! Sizing: the Web component is a bare `<div>` — stories size it via
+//! `className`/`style`. The manifest cannot express Tailwind classes,
+//! so the port honors `props.style.width`/`height` (`"160px"` → 160.0,
+//! the same values a Web `style={{width:"160px"}}` produces). Other
+//! `className` sizing is a ledgered gap.
+//!
+//! Pulse: same `animate-skeleton` approximation as
+//! `surface.rs` — `ui.elapsed()`-driven alpha oscillation with
+//! `request_repaint`, gated on continuous frames like the Web
+//! `motion-safe` variant (the runner always supplies motion).
+//!
+//! Plain `<div>` on the Web leg — no role overlay.
 
 use cpui::Ui;
 use serde_json::Value;
+use std::f32::consts::TAU;
 
-use super::overlay::{prop_f32, prop_str};
+use crate::manifest::Node;
 use crate::mount::MountCx;
 
-/// `Skeleton` — pulsing placeholder block.
-pub fn render_skeleton(
-    ui: &mut Ui<'_>,
-    props: &Value,
-    _children: &[crate::manifest::Node],
-    cx: &mut MountCx,
-) {
-    let t = cx.tokens;
-    let shape = prop_str(props, "shape").unwrap_or("block");
-    let w = prop_f32(props, "width").unwrap_or(120.0);
-    let h = prop_f32(props, "height").unwrap_or(16.0);
+/// `"160px"`/`"10rem"`-style CSS lengths → px. Only px and unitless
+/// numbers are honored; anything else falls back to `fallback`.
+fn css_px(v: Option<&Value>, fallback: f32) -> f32 {
+    let Some(s) = v.and_then(Value::as_str) else {
+        return fallback;
+    };
+    let s = s.trim();
+    if let Some(num) = s.strip_suffix("px") {
+        num.trim().parse().unwrap_or(fallback)
+    } else {
+        s.parse().unwrap_or(fallback)
+    }
+}
+
+pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let shape = props
+        .get("shape")
+        .and_then(Value::as_str)
+        .unwrap_or("block");
+    let style = props.get("style");
+    let w = css_px(style.and_then(|s| s.get("width")), 0.0);
+    let h = css_px(style.and_then(|s| s.get("height")), 0.0);
+
+    ui.request_repaint();
     let elapsed = ui.elapsed().as_secs_f32();
-    // animate-skeleton: 2.4s opacity pulse (same envelope as
-    // surface.rs skeleton bars).
-    let strength = 0.75 + 0.25 * (elapsed * std::f32::consts::TAU / 2.4).cos();
-    let mut el = ui
-        .container(cpui::Style::default().w(w).h(h))
-        .bg(t.skeleton.alpha(t.skeleton.a * strength));
+    let strength = 0.75 + 0.25 * (elapsed * TAU / 2.4).cos();
+    let mut el = ui.container(
+        cpui::Style::default()
+            .w(if w > 0.0 { w } else { 0.0 })
+            .h(if h > 0.0 { h } else { 0.0 }),
+    );
+    el = el.bg(cx.tokens.skeleton.alpha(cx.tokens.skeleton.a * strength));
     el = match shape {
         "card" => el.rounded(8.0),
         "pill" => el.rounded_full(),
-        _ => el.rounded(2.0),
+        _ => el.rounded(4.0),
     };
-    drop(el);
+    el.children(|_| {});
 }

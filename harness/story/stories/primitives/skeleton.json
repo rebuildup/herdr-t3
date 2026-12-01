@@ -12,40 +12,12 @@
         "layout": "column",
         "gap": "md",
         "children": [
-          {
-            "component": "src/components/ui/skeleton.tsx#Skeleton",
-            "props": {
-              "shape": "block",
-              "width": 240,
-              "height": 16,
-              "className": "h-4 w-60"
-            }
-          },
-          {
-            "component": "src/components/ui/skeleton.tsx#Skeleton",
-            "props": {
-              "shape": "card",
-              "width": 240,
-              "height": 64,
-              "className": "h-16 w-60 rounded-lg"
-            }
-          },
-          {
-            "component": "src/components/ui/skeleton.tsx#Skeleton",
-            "props": {
-              "shape": "pill",
-              "width": 120,
-              "height": 24,
-              "className": "h-6 w-30 rounded-full"
-            }
-          }
+          { "component": "src/components/ui/skeleton.tsx#Skeleton", "props": { "shape": "block", "style": { "width": "240px", "height": "16px" } } },
+          { "component": "src/components/ui/skeleton.tsx#Skeleton", "props": { "shape": "card", "style": { "width": "240px", "height": "64px" } } },
+          { "component": "src/components/ui/skeleton.tsx#Skeleton", "props": { "shape": "pill", "style": { "width": "120px", "height": "24px" } } }
         ]
       },
-      "expect": {
-        "absent_text": [
-          "zzz-no-such-text-zzz"
-        ]
-      }
+      "expect": {}
     }
   ]
 }

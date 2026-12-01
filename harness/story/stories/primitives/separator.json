@@ -12,49 +12,31 @@
         "layout": "column",
         "gap": "md",
         "children": [
-          {
-            "layout": "row",
-            "gap": "md",
-            "children": [
-              {
-                "text": "above"
-              },
-              {
-                "component": "src/components/ui/separator.tsx#Separator"
-              },
-              {
-                "text": "below"
-              }
-            ]
-          },
-          {
-            "layout": "row",
-            "gap": "md",
-            "children": [
-              {
-                "text": "left"
-              },
-              {
-                "component": "src/components/ui/separator.tsx#Separator",
-                "props": {
-                  "orientation": "vertical"
-                }
-              },
-              {
-                "text": "right"
-              }
-            ],
-            "align": "center"
-          }
+          { "text": "Above" },
+          { "component": "src/components/ui/separator.tsx#Separator", "props": { "orientation": "horizontal" } },
+          { "text": "Below" }
         ]
       },
       "expect": {
-        "text": [
-          "above",
-          "below",
-          "left",
-          "right"
+        "role": [{ "role": "separator" }],
+        "text": ["Above", "Below"]
+      }
+    },
+    {
+      "id": "vertical",
+      "root": {
+        "layout": "row",
+        "gap": "md",
+        "align": "center",
+        "children": [
+          { "text": "Left" },
+          { "component": "src/components/ui/separator.tsx#Separator", "props": { "orientation": "vertical" } },
+          { "text": "Right" }
         ]
+      },
+      "expect": {
+        "role": [{ "role": "separator" }],
+        "text": ["Left", "Right"]
       }
     }
   ]

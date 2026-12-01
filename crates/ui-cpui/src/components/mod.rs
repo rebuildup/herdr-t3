@@ -62,6 +62,36 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("status"),
             has_icon: false,
         },
+        ("src/components/ui/badge.tsx", "Badge") => ComponentDef {
+            render: badge::render,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/status-badge.tsx", "StatusBadge") => ComponentDef {
+            render: badge::render_status,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/kbd.tsx", "Kbd") => ComponentDef {
+            render: kbd::render,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/kbd.tsx", "KbdGroup") => ComponentDef {
+            render: kbd::render_group,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ui/separator.tsx", "Separator") => ComponentDef {
+            render: separator::render,
+            a11y_role: Some("separator"),
+            has_icon: false,
+        },
+        ("src/components/ui/skeleton.tsx", "Skeleton") => ComponentDef {
+            render: skeleton::render,
+            a11y_role: None,
+            has_icon: false,
+        },
         // issue #931 — overlay/form primitives.
         ("src/components/ui/dialog.tsx", "Dialog")
         | ("src/components/ui/dialog.tsx", "DialogPortal")
@@ -429,36 +459,6 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
         },
         ("src/components/ui/command.tsx", "CommandFooterAction") => ComponentDef {
             render: command::render_footer_action,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/ui/badge.tsx", "Badge") => ComponentDef {
-            render: badge::render_badge,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/ui/status-badge.tsx", "StatusBadge") => ComponentDef {
-            render: badge::render_status_badge,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/ui/kbd.tsx", "Kbd") => ComponentDef {
-            render: kbd::render_kbd,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/ui/kbd.tsx", "KbdGroup") => ComponentDef {
-            render: kbd::render_kbd_group,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/ui/separator.tsx", "Separator") => ComponentDef {
-            render: separator::render_separator,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/ui/skeleton.tsx", "Skeleton") => ComponentDef {
-            render: skeleton::render_skeleton,
             a11y_role: None,
             has_icon: false,
         },

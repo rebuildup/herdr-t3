@@ -22,7 +22,11 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/alert.tsx` | `ui.alert` | `crates/ui-cpui/src/components/alert.rs` | variants `default/error/info/success/warning`; `role=alert`; title/description/action slots |
 | `src/components/ui/spinner.tsx` | `ui.spinner` | `crates/ui-cpui/src/components/spinner.rs` | sizes `xs/sm/md/lg`; tones `current/muted`; `role=status`, `aria-label="Loading"`; rotation approximated by elapsed-time arc, not a CSS keyframe |
 | `src/components/surfaceLayout.tsx` | `surface.loading-rows` | `crates/ui-cpui/src/components/surface.rs` | `SurfaceLoadingRows`/`SurfaceSkeletonRows`/`SurfaceGroup`/`SurfaceRow`; `role=status` + `aria-label` parity; skeleton pulse gated on `theme.motion` |
-| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | sizes `sm/default/lg`; states `default/disabled`; `role=textbox` surrogate; `render_as` shared with `AutocompleteInput` |
+| `src/components/ui/badge.tsx` | `ui.badge` | `crates/ui-cpui/src/components/badge.rs` | variants `default/secondary/destructive/outline/error/info/success/warning` (+`label`, see diffs); sizes `sm/default/lg/control` at `sm:` breakpoints; `StatusBadge` maps `status`→variant |
+| `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
+| `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
+| `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
+| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | sizes `sm/default/lg`; states `default/disabled`; `role=textbox` surrogate; `render_as` shared with `AutocompleteInput`; text editing/IME not wired yet (see diffs) |
 | `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
@@ -31,10 +35,6 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/select.tsx` | `ui.select` | `crates/ui-cpui/src/components/select.rs` | `role=combobox` trigger (auto width) + hidden `role=textbox` surrogate + `role=listbox`/`option` content; `selected` is a manifest prop — Web derives it from root `value`, the static CPUI mount cannot |
 | `src/components/ui/autocomplete.tsx` | `ui.autocomplete` | `crates/ui-cpui/src/components/autocomplete.rs` | input delegates to the `input` port with `role=combobox`; popup width approximates `--anchor-width` with `MountCx.content_width` (viewport − root padding); Base UI internal "Dismiss" focus buttons emitted as 1×1 surrogates |
 | `src/components/ui/command.tsx` | `ui.command` | `crates/ui-cpui/src/components/command.rs` | `CommandDialog` centered panel via `Place::Fill`; `CommandInput`/`List`/`Group`/`Item` reuse menu item metrics; `role=dialog/listbox/group/option` |
-| `src/components/ui/badge.tsx` + `status-badge.tsx` | `ui.badge` | `crates/ui-cpui/src/components/badge.rs` | variants/sizes/status tones; no ARIA role on either leg (axes UNVERIFIED) |
-| `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd`/`KbdGroup`; no ARIA role |
-| `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `role=separator` is outside the evaluator's SEMANTIC_ROLES — no a11y node on either leg |
-| `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes; pulse shared with `surface.rs` |
 | `src/components/ui/switch.tsx` | `ui.switch` | `crates/ui-cpui/src/components/switch.rs` | track/thumb metrics at sm: breakpoint; `role=switch`; Base UI hidden checkbox emitted as a 1×1 `textbox` surrogate parked at the window origin |
 | `src/components/ui/toggle.tsx` + `toggle-group.tsx` | `ui.toggle`, `ui.toggle-group` | `crates/ui-cpui/src/components/toggle.rs` | cva variants × sizes at sm: metrics; `ToggleGroup` supplies variant/size via `MountCx.toggle_group` (React-context stand-in) and emits `role=group` labelled by concatenated item text |
 | `src/components/ui/show-more-button.tsx` | `ui.show-more` | `crates/ui-cpui/src/components/show_more.rs` | disclosure row sized to the `text-sm` 20px line box, chevron glyph, `aria-expanded`; sidebar color tokens approximated by `muted_foreground` |
@@ -79,6 +79,44 @@ tree into the same observed-state shape the Web runner produces,
   exist in seed manifests yet.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
+- **Coverage**: the seed stories, the #935 primitives-B set
+  (`ui.badge`, `ui.kbd`, `ui.separator`, `ui.skeleton`, `ui.switch`,
+  `ui.toggle`, `ui.toggle-group`, `ui.show-more`, `ui.refresh-icon`,
+  `ui.collapsible-header`, `ui.empty`, `ui.scroll-area`,
+  `ui.middle-truncate`, `ui.sidebar`) and the #931
+  overlay/form primitives (`ui.input`, `ui.dialog`, `ui.popover`,
+  `ui.tooltip`, `ui.sheet`, `ui.menu`, `ui.context-menu`, `ui.select`,
+  `ui.autocomplete`, `ui.command`) have CPUI ports. `toast.tsx`
+  remains unported (module-internal viewport + queue semantics need
+  runner state fixtures — follow-up ticket). Every other
+  manifest added later must land a CPUI component (or an explicit
+  `unsupported` record) before it can run on this leg.
+- **Non-semantic elements** (#935): `Badge`/`Kbd`/`Skeleton` are plain
+  `span`/`kbd`/`div` on the Web leg — no ARIA role — so Structure and
+  Geometry axes are `UNVERIFIED` for them by design (only
+  `SEMANTIC_ROLES` nodes pair); Pixel and Semantic(text) axes carry
+  the comparison. `Separator` emits ARIA `separator` on both legs
+  (cpui: `Role::Splitter` carrier mapped in `role_name`); it was added
+  to `SEMANTIC_ROLES` in `evaluate-story-axes.py`.
+- **Badge `label` variant**: references `--label`, which is undefined
+  in `src/index.css` — the Web `color-mix` is invalid and the badge
+  renders unstyled; the port mirrors that (no fill, foreground text).
+- **Badge font weight / Kbd outline border**: `font-medium` is a
+  Text-element property in cpui and does not inherit into mixed
+  (non-text) children; `Kbd` `outline`'s `border-b-2` is approximated
+  as a uniform 1px border (cpui borders are uniform).
+- **Skeleton sizing**: only `props.style.width`/`height` (`"160px"`)
+  are honored; arbitrary `className` sizing has no manifest
+  expression and is a known gap.
+- **Separator geometry**: `ui.separator` Geometry FAILs are the same
+  #936 font-metric root cause as `ui.spinner` (Web text line boxes
+  ~20-24px vs cpui 16px shift the separator's y/x/h by ~8px); the
+  rule's own w/h (1392×1, 1×stretch) is exact.
+- **Input editing**: the `ui.input` port renders the styled control
+  chrome + `role=textbox` surrogate but does not wire real text
+  editing, IME composition, clipboard or the focus-visible ring
+  animation — `ui.text_input` state is not mounted yet. The IME/
+  clipboard contract must align with `terminal.input-ime` when wired.
 - **Overlay positioning**: Web popups are Base UI portals anchored to a
   trigger with collision avoidance, transforms and `dropdown-glass`
   surfaces. The static mount has no trigger, so dialogs/command render
@@ -105,10 +143,15 @@ tree into the same observed-state shape the Web runner produces,
   reach descendants through React context/CSS descendant selectors on
   Web; the static CPUI mount carries them in `MountCx.toggle_group` /
   `MountCx.empty_size` instead.
-- **Coverage**: the overlay/form primitives (#931) and the
-  input/display primitives (#935) are ported — 28 manifest ids.
-  `toast.tsx` remains (needs interaction/state fixtures); remaining
-  surfaces/application layers are #937+.
+- **Scroll-area chrome**: `ScrollBar`/`ScrollArea` scroll and hover
+  chrome is interaction-gated (`opacity-0` at rest); the static render
+  is the content column — recorded diff.
+- **Middle-truncate ellipsis**: the split logic is ported; the
+  overflow-triggered ellipsis/clip needs DOM Range measurement and is
+  unported — recorded diff.
+- **Sidebar subset**: only the static layout primitives are ported;
+  `SidebarRail`/`SidebarTrigger`/mobile `Sheet` path/localStorage/
+  `surface-grain` are unported — recorded diffs.
 
 ## Fault-injection parity
 
@@ -116,6 +159,9 @@ tree into the same observed-state shape the Web runner produces,
 manifest component node matching the case's first `role` expectation is
 skipped during mount, and the run must FAIL. Verified:
 `ui.button`, `ui.spinner` cases FAIL as required; `ui.alert` (no role
-expect in its seed case) and `surface.loading-rows` PASS because the
-label-substring matcher still finds sibling `status` nodes — identical
-to Web-runner semantics (`matchNode` uses bidirectional `includes`).
+expect in its seed case), the #935 display primitives and
+`surface.loading-rows` PASS because the label-substring matcher still
+finds sibling nodes or no role expect exists — identical to
+Web-runner semantics (`matchNode` uses bidirectional `includes`).
+`ui.separator` (added in #935, the only new story with a role expect)
+FAILs under the fault on both legs as required.

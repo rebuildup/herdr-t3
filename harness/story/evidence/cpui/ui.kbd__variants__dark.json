@@ -12,19 +12,11 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
-      {
-        "want": "⌘K",
-        "ok": true
-      },
-      {
-        "want": "⌘⇧P",
-        "ok": true
-      },
       {
         "want": "⌘",
         "ok": true
@@ -32,41 +24,29 @@
       {
         "want": "K",
         "ok": true
+      },
+      {
+        "want": "⇧",
+        "ok": true
+      },
+      {
+        "want": "P",
+        "ok": true
       }
     ],
     "text_ok": true
   },
   "actions": [],
   "observed": {
-    "text": "⌘K\n⌘⇧P\n⌘\nK",
-    "text_chars": 18,
-    "node_count": 4,
+    "text": "⌘\nK\n⇧\n⌘\n⇧\nP",
+    "text_chars": 19,
+    "node_count": 6,
     "nodes": [
-      {
-        "role": "label",
-        "label": "⌘K",
-        "bounds": {
-          "x": 28.0,
-          "y": 26.5,
-          "w": 19.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "⌘⇧P",
-        "bounds": {
-          "x": 73.0,
-          "y": 26.5,
-          "w": 30.0,
-          "h": 15.0
-        }
-      },
       {
         "role": "label",
         "label": "⌘",
         "bounds": {
-          "x": 129.0,
+          "x": 28.0,
           "y": 26.5,
           "w": 12.0,
           "h": 15.0
@@ -76,7 +56,47 @@
         "role": "label",
         "label": "K",
         "bounds": {
-          "x": 155.0,
+          "x": 66.0,
+          "y": 26.5,
+          "w": 8.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "⇧",
+        "bounds": {
+          "x": 102.0,
+          "y": 26.5,
+          "w": 12.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "⌘",
+        "bounds": {
+          "x": 140.0,
+          "y": 26.5,
+          "w": 12.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "⇧",
+        "bounds": {
+          "x": 164.0,
+          "y": 26.5,
+          "w": 12.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "P",
+        "bounds": {
+          "x": 190.0,
           "y": 26.5,
           "w": 8.0,
           "h": 15.0
@@ -118,7 +138,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.053875,
+    "frame_ms": 0.0505,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

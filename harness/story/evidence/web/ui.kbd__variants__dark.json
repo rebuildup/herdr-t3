@@ -11,19 +11,11 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
-      {
-        "want": "⌘K",
-        "ok": true
-      },
-      {
-        "want": "⌘⇧P",
-        "ok": true
-      },
       {
         "want": "⌘",
         "ok": true
@@ -31,39 +23,27 @@
       {
         "want": "K",
         "ok": true
+      },
+      {
+        "want": "⇧",
+        "ok": true
+      },
+      {
+        "want": "P",
+        "ok": true
       }
     ],
     "text_ok": true
   },
   "actions": [],
   "observed": {
-    "text": "⌘K\n⌘⇧P\n⌘\nK",
-    "text_chars": 10,
+    "text": "⌘\nK\n⇧\n⌘\n⇧\nP",
+    "text_chars": 11,
     "node_count": 8,
     "nodes": [
       {
         "role": "div",
-        "label": "⌘K⌘⇧P⌘K",
-        "bounds": {
-          "x": 0,
-          "y": 0,
-          "w": 1440,
-          "h": 900
-        }
-      },
-      {
-        "role": "div",
-        "label": "⌘K⌘⇧P⌘K",
-        "bounds": {
-          "x": 0,
-          "y": 0,
-          "w": 1440,
-          "h": 900
-        }
-      },
-      {
-        "role": "div",
-        "label": "⌘K⌘⇧P⌘K",
+        "label": "⌘K⇧⌘⇧P",
         "bounds": {
           "x": 24,
           "y": 24,
@@ -73,39 +53,9 @@
       },
       {
         "role": "kbd",
-        "label": "⌘K",
-        "bounds": {
-          "x": 24,
-          "y": 24,
-          "w": 27.21875,
-          "h": 20
-        }
-      },
-      {
-        "role": "kbd",
-        "label": "⌘⇧P",
-        "bounds": {
-          "x": 67.21875,
-          "y": 24,
-          "w": 44.796875,
-          "h": 20
-        }
-      },
-      {
-        "role": "kbd",
-        "label": "⌘K",
-        "bounds": {
-          "x": 128.015625,
-          "y": 24,
-          "w": 44,
-          "h": 20
-        }
-      },
-      {
-        "role": "kbd",
         "label": "⌘",
         "bounds": {
-          "x": 128.015625,
+          "x": 24,
           "y": 24,
           "w": 20,
           "h": 20
@@ -115,7 +65,57 @@
         "role": "kbd",
         "label": "K",
         "bounds": {
-          "x": 152.015625,
+          "x": 60,
+          "y": 24,
+          "w": 20,
+          "h": 20
+        }
+      },
+      {
+        "role": "kbd",
+        "label": "⇧",
+        "bounds": {
+          "x": 96,
+          "y": 24,
+          "w": 25.921875,
+          "h": 20
+        }
+      },
+      {
+        "role": "kbd",
+        "label": "⌘⇧P",
+        "bounds": {
+          "x": 137.921875,
+          "y": 24,
+          "w": 68,
+          "h": 20
+        }
+      },
+      {
+        "role": "kbd",
+        "label": "⌘",
+        "bounds": {
+          "x": 137.921875,
+          "y": 24,
+          "w": 20,
+          "h": 20
+        }
+      },
+      {
+        "role": "kbd",
+        "label": "⇧",
+        "bounds": {
+          "x": 161.921875,
+          "y": 24,
+          "w": 20,
+          "h": 20
+        }
+      },
+      {
+        "role": "kbd",
+        "label": "P",
+        "bounds": {
+          "x": 185.921875,
           "y": 24,
           "w": 20,
           "h": 20
@@ -157,7 +157,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.01,
+    "frame_ms": 0.00866666667163372,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

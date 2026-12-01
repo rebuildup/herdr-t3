@@ -12,73 +12,66 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
       {
-        "want": "above",
+        "want": "Above",
         "ok": true
       },
       {
-        "want": "below",
-        "ok": true
-      },
-      {
-        "want": "left",
-        "ok": true
-      },
-      {
-        "want": "right",
+        "want": "Below",
         "ok": true
       }
     ],
-    "text_ok": true
+    "text_ok": true,
+    "role": [
+      {
+        "role": "separator",
+        "label": null,
+        "text": null,
+        "count": null,
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
   },
   "actions": [],
   "observed": {
-    "text": "above\nbelow\nleft\nright",
-    "text_chars": 22,
-    "node_count": 4,
+    "text": "Above\nBelow",
+    "text_chars": 11,
+    "node_count": 3,
     "nodes": [
       {
         "role": "label",
-        "label": "above",
+        "label": "Above",
         "bounds": {
           "x": 24.0,
           "y": 24.0,
+          "w": 35.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "separator",
+        "label": "",
+        "bounds": {
+          "x": 24.0,
+          "y": 56.0,
+          "w": 1392.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Below",
+        "bounds": {
+          "x": 24.0,
+          "y": 73.0,
           "w": 34.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "below",
-        "bounds": {
-          "x": 90.0,
-          "y": 24.0,
-          "w": 33.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "left",
-        "bounds": {
-          "x": 24.0,
-          "y": 56.0,
-          "w": 18.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "right",
-        "bounds": {
-          "x": 75.0,
-          "y": 56.0,
-          "w": 25.0,
           "h": 16.0
         }
       }
@@ -118,7 +111,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.037375,
+    "frame_ms": 0.027250000000000003,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -11,25 +11,25 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "ecb5486",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
     "text": [
       {
-        "want": "Sm",
+        "want": "SM",
         "ok": true
       },
       {
-        "want": "Default",
+        "want": "MD",
         "ok": true
       },
       {
-        "want": "Lg",
+        "want": "LG",
         "ok": true
       },
       {
-        "want": "Control",
+        "want": "CTL",
         "ok": true
       }
     ],
@@ -37,33 +37,13 @@
   },
   "actions": [],
   "observed": {
-    "text": "Sm\nDefault\nLg\nControl",
-    "text_chars": 21,
-    "node_count": 7,
+    "text": "SM\nMD\nLG\nCTL",
+    "text_chars": 12,
+    "node_count": 5,
     "nodes": [
       {
         "role": "div",
-        "label": "SmDefaultLgControl",
-        "bounds": {
-          "x": 0,
-          "y": 0,
-          "w": 1440,
-          "h": 900
-        }
-      },
-      {
-        "role": "div",
-        "label": "SmDefaultLgControl",
-        "bounds": {
-          "x": 0,
-          "y": 0,
-          "w": 1440,
-          "h": 900
-        }
-      },
-      {
-        "role": "div",
-        "label": "SmDefaultLgControl",
+        "label": "SMMDLGCTL",
         "bounds": {
           "x": 24,
           "y": 24,
@@ -73,41 +53,41 @@
       },
       {
         "role": "span",
-        "label": "Sm",
+        "label": "SM",
         "bounds": {
           "x": 24,
-          "y": 28,
-          "w": 23.640625,
+          "y": 32,
+          "w": 23.59375,
           "h": 16
         }
       },
       {
         "role": "span",
-        "label": "Default",
+        "label": "MD",
         "bounds": {
-          "x": 63.640625,
-          "y": 27,
-          "w": 49.84375,
+          "x": 63.59375,
+          "y": 30,
+          "w": 27.421875,
           "h": 18
         }
       },
       {
         "role": "span",
-        "label": "Lg",
+        "label": "LG",
         "bounds": {
-          "x": 129.484375,
-          "y": 25,
-          "w": 28.140625,
+          "x": 107.015625,
+          "y": 26,
+          "w": 29.921875,
           "h": 22
         }
       },
       {
         "role": "span",
-        "label": "Control",
+        "label": "CTL",
         "bounds": {
-          "x": 173.625,
+          "x": 152.9375,
           "y": 24,
-          "w": 58.671875,
+          "w": 39.078125,
           "h": 24
         }
       }
@@ -147,7 +127,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009666666661699613,
+    "frame_ms": 0.009333333348234494,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
