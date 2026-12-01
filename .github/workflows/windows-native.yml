@@ -37,3 +37,16 @@ jobs:
       - name: cargo build herdr-ui + parity host
         shell: bash
         run: cargo build -p herdr-ui -p herdr-parity-host
+      # End-to-end bundle check: build-native.ts must produce
+      # native-dist/hoxay-windows-x64/hoxay.exe on Windows (issue #744
+      # bundle/install path).
+      - uses: oven-sh/setup-bun@v2
+      - name: Bundle hoxay-windows-x64
+        shell: bash
+        run: bun scripts/build-native.ts
+      - name: Verify bundle layout
+        shell: bash
+        run: |
+          test -f native-dist/hoxay-windows-x64/hoxay.exe
+          test -f native-dist/hoxay-windows-x64/VERSION.txt
+          ls -la native-dist/hoxay-windows-x64/
