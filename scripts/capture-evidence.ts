@@ -532,6 +532,39 @@ async function main() {
     });
     await waitFor(`window.innerWidth === 1440`, "viewport restored", 10_000);
 
+    // Attention-toast pair for GPUI 24-notices-toast: push the same
+    // notice through the real notices store. Vite serves the app
+    // modules, so a dynamic import resolves the same module instance
+    // the bridge diff uses; the lucide dep URL comes from the resource
+    // timing entries (attention.ts's ArrowUpRightIcon).
+    await evaluate(`(async () => {
+      const lucideUrl = performance.getEntriesByType('resource')
+        .map((e) => e.name).find((n) => n.includes('lucide-react'));
+      const lucide = await import(lucideUrl);
+      const n = await import('/src/shell/notices.ts');
+      window.__captureNoticeId = n.pushNotice({
+        kind: 'attention',
+        status: 'blocked',
+        agent: 'claude',
+        title: 'Agent needs input',
+        body: 'hoxay · workspace-a',
+        context: 'workspace-a · local',
+        action: { label: 'Open', icon: lucide.ArrowUpRightIcon, run: () => {} },
+      });
+    })()`);
+    await waitFor(
+      `[...document.querySelectorAll('[data-slot="toast-title"]')].some((e) => e.textContent.includes('Agent needs input'))`,
+      "attention toast visible",
+      15_000,
+    );
+    await shot("24-notices-toast");
+    // Dismiss so the narrow-viewport legs below stay clean.
+    await evaluate(`(async () => {
+      const n = await import('/src/shell/notices.ts');
+      for (const x of n.getNotices()) n.dismissNotice(x.id);
+    })()`);
+    await sleep(800);
+
     // Narrow viewport: mobile sidebar sheet (480px leg kept as
     // unpaired extra evidence — GPUI has no sheet-sidebar port).
     await send("Emulation.setDeviceMetricsOverride", {
