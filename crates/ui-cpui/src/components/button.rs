@@ -143,6 +143,14 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let label: String = children.iter().map(Node::text_content).collect();
+    // Web leg: `aria-label` wins over the text content for the
+    // accessible name; the painted label stays the children text.
+    let acc_name = props
+        .get("ariaLabel")
+        .or_else(|| props.get("aria-label"))
+        .and_then(Value::as_str)
+        .unwrap_or(label.as_str())
+        .to_string();
     let look = variant_look(variant, &cx.tokens, cx.dark);
     let spec = size_spec(size);
 
@@ -193,7 +201,7 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
             .canvas(Sizing::FILL, Sizing::FILL)
             .rounded(RADIUS)
             .aria_role(Role::Button)
-            .aria_label(label.clone())
+            .aria_label(acc_name)
             .keys(&[Key::Space, Key::Enter])
             .paint(|_| {});
         let activated = !disabled

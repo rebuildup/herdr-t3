@@ -24,8 +24,12 @@ import {
   fetchMachinesProbe,
   machinesSupports,
   refreshMachines,
+  seedMachinesStateForStory,
   useMachinesState,
+  type MachinesCapability,
   type MachinesListItem,
+  type MachinesListReport,
+  type MachinesMachineState,
   type MachinesProbe,
   type MachinesUnavailableReason,
 } from "../shell/machines";
@@ -380,4 +384,138 @@ export function MachinesSurface({ machine }: { machine: string }) {
       </div>
     </div>
   );
+}
+
+/* --------------------------- story fixture ---------------------------- */
+
+/** One seeded `last_probe` document (MachinesProbe shape, JSON-safe). */
+export type MachinesFixtureProbe = Omit<MachinesProbe, "machineId"> & {
+  machineId?: string;
+};
+
+/** One `list` row: saved machine + optional last-known probe. */
+export interface MachinesFixtureMachine {
+  id: string;
+  label?: string | null;
+  target?: string | null;
+  session?: string | null;
+  enabled?: boolean;
+  selected?: boolean;
+  probe?: MachinesFixtureProbe | null;
+}
+
+/**
+ * Story-fixture props (issue #939): JSON-safe stand-in for
+ * `MachinesMachineState` — `commands`/`mutationCommands` Sets are
+ * rebuilt inside the fixture (`supportsProbe` toggles the `probe`
+ * capability).
+ */
+export interface MachinesSurfaceFixtureProps {
+  machine?: string;
+  /** `ready` renders list chrome; `unavailable` renders the reason line. */
+  status?: "ready" | "unavailable";
+  unavailableReason?: MachinesUnavailableReason;
+  unavailableDetail?: string;
+  contract?: string;
+  contractStatus?: string | null;
+  version?: string;
+  notes?: string[];
+  /** Whether the capability advertises `probe` (default true). */
+  supportsProbe?: boolean;
+  machines?: MachinesFixtureMachine[] | null;
+  stateFile?: string | null;
+  /** `list.generated_at`; null renders no timestamp. */
+  generatedAt?: string | null;
+  listError?: string | null;
+}
+
+function fixtureProbe(raw: MachinesFixtureProbe): MachinesProbe {
+  return {
+    machineId: raw.machineId ?? "",
+    state: raw.state,
+    probedAt: raw.probedAt ?? null,
+    reachable: raw.reachable ?? null,
+    serverVersion: raw.serverVersion ?? null,
+    protocol: raw.protocol ?? null,
+    pluginSurface: raw.pluginSurface ?? null,
+    plugins: raw.plugins ?? null,
+    pluginSurfaceError: raw.pluginSurfaceError ?? null,
+    errorKind: raw.errorKind ?? null,
+    error: raw.error ?? null,
+  };
+}
+
+/**
+ * Story-fixture provider: seeds the machines store with a prepared
+ * state, then renders the real `MachinesSurface`. Probe/refresh
+ * callbacks stay live but are never exercised by static manifests.
+ * Not used by the product shell.
+ */
+export function MachinesSurfaceFixture(props: MachinesSurfaceFixtureProps) {
+  const machine = props.machine ?? "local";
+  const [seeded] = useState(() => {
+    const status: MachinesMachineState["status"] =
+      props.status === "unavailable"
+        ? {
+            kind: "unavailable",
+            reason: props.unavailableReason ?? "not_installed",
+            ...(props.unavailableDetail !== undefined
+              ? { detail: props.unavailableDetail }
+              : {}),
+          }
+        : {
+            kind: "ready",
+            contract: props.contract ?? "herdr-plugins.machines/v1",
+            version: props.version ?? "0.9.0",
+          };
+    const capability: MachinesCapability | null =
+      status.kind === "ready"
+        ? {
+            contractOk: true,
+            contract: status.contract,
+            contractStatus: props.contractStatus ?? "draft",
+            version: status.version,
+            readOnly: true,
+            commands: new Set(
+              props.supportsProbe === false ? ["list"] : ["list", "probe"],
+            ),
+            mutationCommands: new Set(),
+            probeStates: ["ok", "disabled", "unreachable", "unsupported_remote", "error"],
+            pluginSurfaces: ["supported", "unsupported", "unknown"],
+            transport: "ssh",
+            notes: props.notes ?? [],
+            generatedAt: null,
+          }
+        : null;
+    const list: MachinesListReport | null =
+      props.machines === null
+        ? null
+        : {
+            total: props.machines?.length ?? 0,
+            machines: (props.machines ?? []).map(
+              (m): MachinesListItem => ({
+                machine: {
+                  id: m.id,
+                  label: m.label ?? null,
+                  target: m.target ?? null,
+                  session: m.session ?? null,
+                  enabled: m.enabled ?? true,
+                  selected: m.selected ?? false,
+                },
+                lastProbe: m.probe ? fixtureProbe(m.probe) : null,
+              }),
+            ),
+            stateFile: props.stateFile ?? null,
+            generatedAt: props.generatedAt ?? null,
+          };
+    seedMachinesStateForStory(machine, {
+      status,
+      capability,
+      list,
+      listError: props.listError ?? null,
+    });
+    return true;
+  });
+  void seeded;
+  return <MachinesSurface machine={machine} />;
 }

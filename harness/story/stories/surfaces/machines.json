@@ -1,0 +1,128 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "surfaces.machines",
+  "title": "Surfaces/MachinesSurface",
+  "level": "surface",
+  "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+  "theme": ["dark", "light"],
+  "cases": [
+    {
+      "id": "ready",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "machine": "local",
+          "status": "ready",
+          "version": "0.9.0",
+          "notes": [
+            "read-only inventory — lifecycle stays with `herdr machine …`"
+          ],
+          "stateFile": "~/.config/herdr/machines.json",
+          "generatedAt": "2026-12-02T00:00:00Z",
+          "machines": [
+            {
+              "id": "mbp",
+              "label": "MacBook Pro",
+              "target": "rebui@mbp.tailnet",
+              "session": "main",
+              "enabled": true,
+              "selected": true,
+              "probe": {
+                "state": "ok",
+                "probedAt": "2026-12-02T00:00:00Z",
+                "reachable": true,
+                "serverVersion": "0.9.0",
+                "protocol": 1,
+                "pluginSurface": "supported",
+                "plugins": [
+                  { "id": "rebuildup.machines", "version": "0.9.0" },
+                  { "id": "rebuildup.usage", "version": "0.8.1" }
+                ]
+              }
+            },
+            {
+              "id": "vps",
+              "label": "Hetzner VPS",
+              "target": "deploy@100.64.0.2",
+              "enabled": true,
+              "selected": false
+            },
+            {
+              "id": "old-box",
+              "enabled": false,
+              "selected": false,
+              "probe": {
+                "state": "unreachable",
+                "probedAt": "2026-12-01T12:00:00Z",
+                "reachable": false,
+                "pluginSurface": "unsupported",
+                "plugins": null,
+                "pluginSurfaceError": "remote api snapshot timed out",
+                "errorKind": "ssh",
+                "error": "connection timed out"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "text": [
+          "Saved machines from the rebuildup.machines plugin",
+          "Probe all",
+          "Refresh",
+          "Saved machines",
+          "MacBook Pro",
+          "mbp",
+          "Hetzner VPS",
+          "old-box",
+          "selected",
+          "disabled",
+          "Probe",
+          "ok",
+          "unreachable",
+          "plugin surface",
+          "supported",
+          "unsupported",
+          "rebuildup.machines@0.9.0",
+          "CONTRACT NOTES",
+          "herdr-plugins.machines/v1",
+          "state: ~/.config/herdr/machines.json"
+        ]
+      }
+    },
+    {
+      "id": "unavailable",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "machine": "local",
+          "status": "unavailable",
+          "unavailableReason": "not_installed"
+        }
+      },
+      "expect": {
+        "text": ["machines plugin not installed", "Refresh"]
+      }
+    },
+    {
+      "id": "empty",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "machine": "local",
+          "status": "ready",
+          "machines": []
+        }
+      },
+      "expect": {
+        "text": [
+          "no saved machines",
+          "herdr machine add",
+          "Saved machines",
+          "(0 on this host)"
+        ]
+      }
+    }
+  ]
+}

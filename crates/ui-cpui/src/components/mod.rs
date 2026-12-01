@@ -782,6 +782,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — plugin surfaces (fixture-seeded states).
+        ("src/components/MachinesSurface.tsx", "MachinesSurfaceFixture") => ComponentDef {
+            render: machines_surface::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -802,6 +808,7 @@ pub mod empty;
 pub mod goto_dialog;
 pub mod input;
 pub mod kbd;
+pub mod machines_surface;
 pub mod menu;
 pub mod middle_truncate;
 pub mod overlay;
