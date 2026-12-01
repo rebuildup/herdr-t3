@@ -390,6 +390,35 @@ function states(ws: string[]): StateDef[] {
       steps: [{ act: "settings.close" }, { observe: "state.settings_open" }],
     },
     {
+      name: "settings-terminal",
+      file: "34-settings-terminal",
+      steps: [
+        { act: "settings.open", params: { section: "terminal" } },
+        { observe: "state.settings_section" },
+      ],
+    },
+    {
+      name: "settings-connections",
+      file: "35-settings-connections",
+      steps: [
+        { act: "settings.open", params: { section: "connections" } },
+        { observe: "state.settings_section" },
+      ],
+    },
+    {
+      name: "settings-diagnostics",
+      file: "36-settings-diagnostics",
+      steps: [
+        { act: "settings.open", params: { section: "diagnostics" } },
+        { observe: "state.settings_section" },
+      ],
+    },
+    {
+      name: "settings-sections-closed",
+      file: "37-settings-closed",
+      steps: [{ act: "settings.close" }, { observe: "state.settings_open" }],
+    },
+    {
       name: "pane-split-right",
       file: "13-pane-split-right",
       steps: [{ act: "pane.split", params: { direction: "right" } }, { wait_ms: 800 }],

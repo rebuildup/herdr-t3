@@ -394,6 +394,16 @@ async function main() {
     await evaluate(`location.hash = "#/settings/appearance"`);
     await sleep(600);
     await shot("11-settings-appearance");
+    // Additional section pairs for GPUI 34–36.
+    for (const [section, file] of [
+      ["terminal", "34-settings-terminal"],
+      ["connections", "35-settings-connections"],
+      ["diagnostics", "36-settings-diagnostics"],
+    ] as const) {
+      await evaluate(`location.hash = "#/settings/${section}"`);
+      await sleep(600);
+      await shot(file);
+    }
     const backClicked = await evaluate(
       `document.querySelector('[aria-label="Back to workspaces"]')?.click() ?? false`,
     );
