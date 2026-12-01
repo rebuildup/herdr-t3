@@ -37,6 +37,14 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
         cx.tokens.foreground
     };
 
+    // Asset axis: the arc glyph is this component's icon asset. The
+    // `drop-first-asset` fault suppresses the glyph of the first
+    // icon-bearing component node (index-stable across frame passes).
+    let paint_glyph = !(cx.drop_asset && cx.asset_drop_index == Some(cx.component_index));
+    if paint_glyph {
+        cx.assets_icon += 1;
+    }
+
     ui.request_repaint();
     let elapsed = ui.elapsed().as_secs_f32();
     let rotation = elapsed * TAU / 0.9; // ~1 rev / 0.9s, close to CSS spin
@@ -45,6 +53,9 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
         .aria_role(Role::Status)
         .aria_label("Loading")
         .paint(move |p| {
+            if !paint_glyph {
+                return;
+            }
             let c = size / 2.0;
             let r = size * 0.42;
             let width = (size * 0.09).max(1.5);

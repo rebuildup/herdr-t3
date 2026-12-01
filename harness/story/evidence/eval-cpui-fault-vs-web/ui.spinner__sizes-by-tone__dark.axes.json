@@ -1,0 +1,296 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "ui.spinner",
+  "level": "primitive",
+  "case": "sizes-by-tone",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/cpui-fault/ui.spinner__sizes-by-tone__dark.json",
+  "cpui_evidence": "harness/story/evidence/web/ui.spinner__sizes-by-tone__dark.json",
+  "axes": {
+    "asset": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "icon": 7,
+          "img": 0,
+          "svg": 0
+        },
+        "cpui": {
+          "icon": 8,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {
+          "icon": {
+            "web": 7,
+            "cpui": 8
+          }
+        }
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 7,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 14.0,
+            "cpui": 16.947534561157227,
+            "delta": 2.95,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 14.0,
+            "cpui": 16.947538375854492,
+            "delta": 2.95,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "x",
+            "web": 54.0,
+            "cpui": 49.11393737792969,
+            "delta": 4.89,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 16.0,
+            "cpui": 19.772125244140625,
+            "delta": 3.77,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 16.0,
+            "cpui": 19.772125244140625,
+            "delta": 3.77,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "x",
+            "web": 86.0,
+            "cpui": 78.70164489746094,
+            "delta": 7.3,
+            "tol": 4.3
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 20.0,
+            "cpui": 22.596710205078125,
+            "delta": 2.6,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 20.0,
+            "cpui": 22.596712112426758,
+            "delta": 2.6,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "x",
+            "web": 24.0,
+            "cpui": 109.8770523071289,
+            "delta": 85.88,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "y",
+            "web": 76.0,
+            "cpui": 19.87705421447754,
+            "delta": 56.12,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 12.0,
+            "cpui": 28.24590301513672,
+            "delta": 16.25,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 12.0,
+            "cpui": 28.245893478393555,
+            "delta": 16.25,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "x",
+            "web": 52.0,
+            "cpui": 21.52623176574707,
+            "delta": 30.47,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 14.0,
+            "cpui": 16.947534561157227,
+            "delta": 2.95,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 14.0,
+            "cpui": 16.947540283203125,
+            "delta": 2.95,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "x",
+            "web": 82.0,
+            "cpui": 49.11393737792969,
+            "delta": 32.89,
+            "tol": 4.1
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 16.0,
+            "cpui": 19.772125244140625,
+            "delta": 3.77,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "h",
+            "web": 16.0,
+            "cpui": 19.772125244140625,
+            "delta": 3.77,
+            "tol": 2.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "x",
+            "web": 114.0,
+            "cpui": 78.70164489746094,
+            "delta": 35.3,
+            "tol": 5.7
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 20.0,
+            "cpui": 22.596710205078125,
+            "delta": 2.6,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 21
+      }
+    },
+    "structure": {
+      "status": "FAIL",
+      "detail": {
+        "web_nodes": 7,
+        "cpui_nodes": 8,
+        "only_web": [],
+        "only_cpui": [
+          {
+            "role": "status",
+            "label": "Loading"
+          }
+        ],
+        "only_web_count": 0,
+        "only_cpui_count": 1
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.073,
+        "changed_fraction": 0.0005,
+        "size": "2880x1800",
+        "heatmap": "ui.spinner__sizes-by-tone__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "FAIL",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [
+          {
+            "path": "role[0].ok",
+            "web": false,
+            "cpui": true
+          },
+          {
+            "path": "role_ok",
+            "web": false,
+            "cpui": true
+          }
+        ],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "UNVERIFIED",
+      "detail": {
+        "web": {
+          "frame_ms": 1.894875
+        },
+        "cpui": {},
+        "reason": "frame_ms not emitted by both legs"
+      }
+    }
+  },
+  "overall": "FAIL"
+}

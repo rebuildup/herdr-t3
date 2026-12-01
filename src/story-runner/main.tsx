@@ -261,6 +261,133 @@ function act(
   }
 }
 
+/**
+ * CSS custom properties mirrored by `crates/ui-cpui/src/tokens.rs`
+ * (`tokens_json`). Values are normalized through a canvas 2D
+ * `fillStyle` round-trip so the #914 Token axis compares resolved
+ * sRGB (`#rrggbb` / `rgba(...)`) on both legs. `--alpha()` is a
+ * Tailwind-internal function the canvas parser rejects; it is rewritten
+ * to the equivalent `color-mix()` first.
+ */
+const TOKEN_VARS = [
+  "--background",
+  "--foreground",
+  "--card",
+  "--popover",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--destructive-foreground",
+  "--error-surface",
+  "--warning-surface",
+  "--info",
+  "--info-foreground",
+  "--success",
+  "--success-foreground",
+  "--warning",
+  "--warning-foreground",
+  "--border",
+  "--input",
+  "--radius",
+];
+
+function cssColor(raw: string): string | null {
+  // Normalize any CSS color the canvas parser accepts (oklch, oklab,
+  // color(srgb ...), color-mix, --alpha-rewritten) to sRGB bytes by
+  // painting one pixel and reading it back — the browser does the
+  // color-space conversion, so the #914 Token axis only ever compares
+  // "#rrggbb" / "rgba(r, g, b, a)".
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  const trySet = (v: string): string | null => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = "#010203";
+    ctx.fillStyle = v;
+    if (ctx.fillStyle === "#010203" && v !== "#010203") return null;
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    const r = d[0] ?? 0, g = d[1] ?? 0, b = d[2] ?? 0, a = d[3] ?? 255;
+    if (a === 255) {
+      return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+    }
+    return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3).replace(/0+$/, "").replace(/\.$/, ".0")})`;
+  };
+  const direct = trySet(raw);
+  if (direct) return direct;
+  // --alpha(C / P%) ≡ color-mix(in srgb, C P%, transparent)
+  const rewritten = raw.replace(/--alpha\((.+?)\s*\/\s*([\d.]+)%\)/g, "color-mix(in srgb, $1 $2%, transparent)");
+  if (rewritten !== raw) return trySet(rewritten);
+  return null;
+}
+
+function parseCssColor(v: string): [number, number, number] | null {
+  const m = v.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (m) return [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)];
+  const r = v.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (r) return [Number(r[1]), Number(r[2]), Number(r[3])];
+  return null;
+}
+
+function collectTokens(): Record<string, string> {
+  const cs = getComputedStyle(document.documentElement);
+  const out: Record<string, string> = {};
+  for (const v of TOKEN_VARS) {
+    // Canonical keys mirror crates/ui-cpui tokens_json: the Web
+    // --error-surface var is the CPUI destructive_surface token.
+    const key = v === "--error-surface"
+      ? "destructive_surface"
+      : v.slice(2).replace(/-/g, "_");
+    const raw = cs.getPropertyValue(v).trim();
+    if (!raw) continue;
+    if (v === "--radius") {
+      out[key] = raw; // length, not a color — evaluator parses rem/px
+      continue;
+    }
+    const resolved = cssColor(raw);
+    // destructive_surface / warning_surface / skeleton are derived
+    // composites on the CPUI side; emit the Web source expressions
+    // under the canonical keys the CPUI tokens_json uses.
+    if (resolved) out[key] = resolved;
+    else out[key] = `unresolved:${raw}`;
+  }
+  // Canonical aliases: CPUI emits destructive_surface (Web --error-surface),
+  // warning_surface (--warning-surface), skeleton (muted-foreground/15).
+  const mf = cs.getPropertyValue("--muted-foreground").trim();
+  const mfColor = cssColor(mf);
+  const mc = mfColor ? parseCssColor(mfColor) : null;
+  if (mc) {
+    out["skeleton"] = `rgba(${mc[0]}, ${mc[1]}, ${mc[2]}, 0.15)`;
+  }
+  return out;
+}
+
+function collectAssets(): { icon: number; svg: number; img: number } {
+  const root = document.getElementById("story-root");
+  if (!root) return { icon: 0, svg: 0, img: 0 };
+  return {
+    icon: root.querySelectorAll("svg.lucide").length,
+    svg: root.querySelectorAll("svg:not(.lucide)").length,
+    img: root.querySelectorAll("img").length,
+  };
+}
+
+function inflateFirst(match: { role?: string; label?: string; text?: string }): boolean {
+  const el = findMatches(match)[0] as HTMLElement | undefined;
+  if (!el) return false;
+  el.style.padding = "40px";
+  return true;
+}
+
 declare global {
   interface Window {
     __storyRunner?: {
@@ -269,6 +396,10 @@ declare global {
       find: (match: { role?: string; label?: string; text?: string }) => ObservedNode[];
       act: typeof act;
       drop: (match: { role?: string; label?: string; text?: string }) => boolean;
+      dropAsset: () => number;
+      inflate: (match: { role?: string; label?: string; text?: string }) => boolean;
+      tokens: () => Record<string, string>;
+      assets: () => { icon: number; svg: number; img: number };
     };
   }
 }
@@ -322,6 +453,18 @@ function Runner() {
         }
         return false;
       },
+      dropAsset() {
+        const root = document.getElementById("story-root");
+        const el = root?.querySelector("svg.lucide, svg, img");
+        if (el) {
+          el.remove();
+          return 1;
+        }
+        return 0;
+      },
+      inflate: inflateFirst,
+      tokens: collectTokens,
+      assets: collectAssets,
     };
     return () => {
       delete window.__storyRunner;

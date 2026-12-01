@@ -227,6 +227,13 @@ async function run() {
                 `window.__storyRunner.drop(${JSON.stringify(firstRole)})`,
               );
             }
+          } else if (INJECT_FAULT === "drop-first-asset") {
+            await cdp.evaluate(`window.__storyRunner.dropAsset()`);
+          } else if (INJECT_FAULT === "inflate-first-node") {
+            const firstRole = c.expect?.role?.[0] ?? { role: "button" };
+            await cdp.evaluate(
+              `window.__storyRunner.inflate(${JSON.stringify(firstRole)})`,
+            );
           }
 
           const shot1 = await cdp.screenshot();
@@ -236,9 +243,11 @@ async function run() {
 
           const actionResults: Record<string, unknown>[] = [];
           for (const a of c.actions ?? []) {
-            const r = (await cdp.evaluate(
-              `window.__storyRunner.act(${JSON.stringify(a.action)}, ${JSON.stringify(a.target ?? null)}, ${JSON.stringify(a.params ?? {})})`,
-            )) as { ok: boolean; matched: number };
+            const r = INJECT_FAULT === "drop-first-action"
+              ? { ok: false, matched: 0 }
+              : ((await cdp.evaluate(
+                  `window.__storyRunner.act(${JSON.stringify(a.action)}, ${JSON.stringify(a.target ?? null)}, ${JSON.stringify(a.params ?? {})})`,
+                )) as { ok: boolean; matched: number });
             let post: Record<string, unknown> | undefined;
             let postShot: string | undefined;
             if (a.then) {
@@ -279,7 +288,14 @@ async function run() {
             verdict: final,
             expect: expectResult,
             actions: actionResults,
-            observed: { text_chars: obs.text.length, node_count: obs.nodes.length },
+            observed: {
+              text: obs.text,
+              text_chars: obs.text.length,
+              node_count: obs.nodes.length,
+              nodes: obs.nodes,
+            },
+            tokens: (await cdp.evaluate(`window.__storyRunner.tokens()`)) as Record<string, string>,
+            assets: (await cdp.evaluate(`window.__storyRunner.assets()`)) as { icon: number; svg: number; img: number },
             captures: { initial: `${tag}.png` },
           };
           writeFileSync(jsonPath, JSON.stringify(record, null, 2) + "\n");

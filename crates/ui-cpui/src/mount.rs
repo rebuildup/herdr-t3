@@ -27,6 +27,21 @@ pub struct MountCx {
     pub node_counter: usize,
     /// Interaction events recorded by components (e.g. `click:Default`).
     pub events: Vec<String>,
+    /// `--inject-fault drop-first-asset`: suppress the glyph of the
+    /// first icon-bearing component (Asset axis self-proof).
+    pub drop_asset: bool,
+    /// Component-node index whose glyph is suppressed (stable across
+    /// frame passes, like `drop_index`).
+    pub asset_drop_index: Option<usize>,
+    /// Index of the component node currently rendering (set by the
+    /// mount before each `def.render` call).
+    pub component_index: usize,
+    /// Icon/glyph elements painted this pass (Asset axis observation).
+    pub assets_icon: usize,
+    /// `--inject-fault inflate-first-node`: pad the first component
+    /// node by 40px (Geometry/Pixel axis self-proof).
+    pub inflate: bool,
+    pub inflated: bool,
 }
 
 impl MountCx {
@@ -38,6 +53,12 @@ impl MountCx {
             drop_index: None,
             node_counter: 0,
             events: Vec::new(),
+            drop_asset: false,
+            asset_drop_index: None,
+            component_index: 0,
+            assets_icon: 0,
+            inflate: false,
+            inflated: false,
         }
     }
 }
@@ -95,7 +116,22 @@ pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: b
                 if cx.drop_index == Some(index) {
                     return;
                 }
-                (def.render)(ui, props.as_ref().unwrap_or(&Value::Null), children, cx);
+                if cx.drop_asset && def.has_icon && cx.asset_drop_index.is_none() {
+                    cx.asset_drop_index = Some(index);
+                }
+                cx.component_index = index;
+                let padded = cx.inflate && !cx.inflated;
+                if padded {
+                    cx.inflated = true;
+                    // 40px padding on every side — the Web leg's
+                    // `inflate-first-node` fault applies the same
+                    // padding to its first matched element.
+                    ui.column().p(40.0).children(|ui| {
+                        (def.render)(ui, props.as_ref().unwrap_or(&Value::Null), children, cx);
+                    });
+                } else {
+                    (def.render)(ui, props.as_ref().unwrap_or(&Value::Null), children, cx);
+                }
             } else {
                 ui.text(format_args!("⚠ unmapped component {component}"))
                     .text_color(cx.tokens.destructive);
@@ -134,6 +170,7 @@ fn drop_matches(cx: &MountCx, a11y_role: Option<&'static str>, children: &[Node]
 /// text-foreground`.
 pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
     cx.node_counter = 0;
+    cx.assets_icon = 0;
     ui.column()
         .w_fill()
         .h_fill()
