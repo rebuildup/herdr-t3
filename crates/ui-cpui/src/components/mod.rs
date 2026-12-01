@@ -756,6 +756,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/shell/GotoDialog.tsx", "GotoDialog") => ComponentDef {
+            render: goto_dialog::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -772,6 +777,7 @@ pub mod command;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;
+pub mod goto_dialog;
 pub mod input;
 pub mod kbd;
 pub mod menu;

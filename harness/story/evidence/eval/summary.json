@@ -5,39 +5,39 @@
   "web_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay-939/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 148,
+  "pairs": 150,
   "axis_totals": {
     "asset": {
-      "PASS": 148
+      "PASS": 150
     },
     "token": {
-      "PASS": 148
+      "PASS": 150
     },
     "geometry": {
       "UNVERIFIED": 42,
       "FAIL": 72,
-      "PASS": 34
+      "PASS": 36
     },
     "structure": {
       "UNVERIFIED": 42,
-      "PASS": 102,
+      "PASS": 104,
       "FAIL": 4
     },
     "pixel": {
-      "PASS": 142,
+      "PASS": 144,
       "FAIL": 4,
       "UNVERIFIED": 2
     },
     "semantic": {
-      "PASS": 146,
+      "PASS": 148,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 146,
+      "UNVERIFIED": 148,
       "PASS": 2
     },
     "performance": {
-      "PASS": 148
+      "PASS": 150
     }
   },
   "results": [
@@ -897,6 +897,34 @@
     },
     {
       "tag": "surfaces.agent-row__working__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.goto-dialog__empty__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surfaces.goto-dialog__empty__light",
       "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
