@@ -379,7 +379,34 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "secrets.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SecretsSurfaceFixture + seedSecretsStateForStory seed the module store so manifests render ready-full/ready-minimal/unavailable/capability-error chrome; the capability document IS store-seeded (unlike automations/conversations), so Provider/Bindings/Resolve/Mutations/Warnings sections render statically. selected starts empty — binding rows render unselected, Mutations shows its select-note, and the inject/run forms, resolve report rows, probe result ('(probed now)') and all refresh/probe/resolve/inject/run callbacks are interaction-layer (#940). generatedAt renders raw ISO (toLocaleString is locale-bound); ShieldCheck/Play lucide glyphs are hand-rolled inside ghost-xs buttons; font-mono spans flatten into surrounding runs; residual ready-full geometry/pixel FAILs are the recorded theme-tokens.font-metrics root cause plus the single-line description approximation.",
+     "evidence": "crates/ui-cpui/src/components/secrets_surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/secrets_surface.rs",
+     "src/components/SecretsSurface.tsx",
+     "src/shell/secrets.ts"
+    ],
+    "source_sha": "62d566e92c265c5692a8f85b0dd7ffe11e7f7773",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "62d566e92c265c5692a8f85b0dd7ffe11e7f7773",
+     "cpui_sha": "62d566e92c265c5692a8f85b0dd7ffe11e7f7773",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   }
   },
   {
    "capability": "machines.surface",
