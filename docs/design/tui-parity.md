@@ -551,8 +551,9 @@ TS パリティも修正した。Electron 脚は撤去対象のため、issue #6
 
 ### 10.4 未実施・未確定 (open item)
 
-- 端末互換性の残項目 (日本語入力・truecolor・tmux 系・大きな paste) は
-  `explore/PROTOCOL.md` の probe として未走査。
+- 端末互換性の残項目は `explore/PROTOCOL.md` の probe として順次走査中
+  (§14 で P3/P4/P8、§15 で P1/P2/P6/P7 を実施。残りは P5 の
+  flicker 観察と P9 以降の非端末領域)。
 - 応答性能は同一セッションでの連続実行だが、宿主負荷が 60-160 と
   揺れているため、絶対値は環境依存として扱い、判定は成立/不成立に
   限定している (相対比 2.0 倍は同一時間帯の対比として読む)。
@@ -745,3 +746,47 @@ timing 由来の可能性も残るため verdict は open とし、実機再現�
   `EntityInputHandler::replace_text_in_range` へ変更。`params.id`
   で pane pin 可能。非 focus の input 宛は従来経路に fallback。
 - `act input.ime` 新設 — IME composition commit の実経路。
+
+## 15. 端末互換性 probe の第 2 走査 (2026-12-01, `74bdda8`)
+
+§14 に続き P1 (nvim 起動) / P2 (insert・Escape) / P6 (pane 間の
+control sequence・入力分離) / P7 (full-screen app 起動中の resize)
+を両脚に実行した。証跡:
+`docs/design/evidence/tui-parity/74bdda8a/terminal-probes-{tui,native}.json`、
+finding は同 dir の `findings.json` (F-014 を追加)。
+
+### 15.1 結果
+
+| probe | TUI 脚 | native 脚 | 判定 |
+|---|---|---|---|
+| P1 nvim 起動・描画 | server/client とも tilde+statusline を確認 | 同左 | equivalent |
+| P2 `i`+text+Escape | insert 表示→normal 復帰を確認 | 同左 (GPUI keystroke/insertText 経路) | equivalent |
+| P6 pane 間分離 | server isolation 成立 (client は whole-screen のため帰属観測不可) | **paneB 宛入力が paneA に配送 (F-014)** | hoxay-worse |
+| P7 nvim 起動中の resize | `pane resize --direction right` 後も nvim 生存 | 同左 | equivalent |
+
+### 15.2 F-014: native は 2 つ目の pane へ focus しても入力が前の pane に入る
+
+split で追加した paneB に対し `select terminal.pane` act
+(`parity_focus_pane` → server `focus_pane` + `window.focus` on the
+terminal focus handle) は成功を返すが、直後の `input.text` は
+`focus_handle().is_focused` 探索で paneA を選び続け、BBB marker が
+paneA の shell に `BBB-P6-INPUTAAA-P6-INPUT` として連結到達した。
+1.2s の settle 後も決定的に再現。TUI 脚は同一手順で正しく分離する。
+
+`parity_focus_pane` が paneB の entity を発見して true を返す以上、
+mount はされているが keyboard focus が実際には移っていない可能性が
+高い (deferred `maybe_refocus_pane_terminal` の奪取、または focus
+不能な surface)。実クリック経路 (pointer → surface focus) との差分
+切り分けが残課題で、実ユーザー症状と同型なら製品欠陥となる
+(F-014, severity major, verdict hoxay-worse)。
+
+### 15.3 probe harness の拡張
+
+- `ClientView` に `pressKey` (named key / 単文字) と `focus(paneId)`
+  を追加。native は `input.key`/`input.text` act、TUI は pty bytes。
+- fixture を client attach 前に拡張: `pane split --direction right
+  --ratio 0.5` + `pane run <B> exec cat` で第 2 pane を用意
+  (attach 後は `pane run` が client 所有 pane を拒否し得るため)。
+- nvim は client の実入力経路で `nvim <file>` と打鍵 (`exec` だと
+  `:q!` で pane ごと終了するため付けない)。P6 の focus は best-effort
+  で、失敗自体を観測として記録する。

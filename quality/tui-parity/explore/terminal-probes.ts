@@ -1,11 +1,14 @@
 #!/usr/bin/env bun
 /**
  * Terminal-input probes for issue #640 §10.4 — the items the scripted
- * corpus never scanned: Japanese text (P3), truecolor (P4) and large
- * paste (P8).
+ * corpus never scanned: Japanese text (P3), truecolor (P4), large
+ * paste (P8), a full-screen TUI app (P1 nvim / P2 Escape), pane
+ * isolation (P6) and resize (P7).
  *
  * One scratch pane runs `printf <truecolor seq>; exec cat`, so the same
  * pane carries the colour probe output and accepts typed/pasted input.
+ * A second pane (`pane split` + `exec cat`) is seeded before attach
+ * for the isolation/resize probes.
  * The client under test is driven through its real input path:
  *
  *   tui    — TuiDriver pty bytes (what the herdr TUI forwards to the
@@ -78,15 +81,29 @@ interface ClientView {
   sendComposed?(text: string): Promise<void>;
   /** deliver Enter through the client's real input path */
   pressEnter(): Promise<void>;
-  /** re-assert pane focus before a key delivery — focus can lag a
-   *  terminal remount, and a missed Enter reads as lost input */
-  refocus?(): Promise<void>;
+  /** deliver a named key (Escape/Enter/Tab/Backspace/ctrl-c/ctrl-d)
+   *  or a single character through the client's real key path */
+  pressKey(key: string): Promise<void>;
+  /** focus a specific pane — keys dispatch to the focused element,
+   *  and focus can lag a terminal remount */
+  focus(paneId: string): Promise<void>;
   close(): Promise<void>;
 }
 
-async function tuiView(session: string): Promise<{ view: ClientView; driver: TuiDriver }> {
+async function tuiView(
+  session: string,
+  runJson: <T>(args: string[]) => T,
+): Promise<{ view: ClientView; driver: TuiDriver }> {
   const driver = await TuiDriver.start({ session, rows: 30, cols: 100 });
   await sleep(3000); // first chord after attach is swallowed (F-001)
+  const keyBytes: Record<string, number[]> = {
+    Escape: [0x1b],
+    Enter: [0x0d],
+    Tab: [0x09],
+    Backspace: [0x7f],
+    "ctrl-c": [0x03],
+    "ctrl-d": [0x04],
+  };
   return {
     driver,
     view: {
@@ -101,6 +118,13 @@ async function tuiView(session: string): Promise<{ view: ClientView; driver: Tui
       },
       async pressEnter() {
         await driver.send(new Uint8Array([0x0d]));
+      },
+      async pressKey(key: string) {
+        const bytes = keyBytes[key] ?? [...new TextEncoder().encode(key)];
+        await driver.send(new Uint8Array(bytes));
+      },
+      async focus(paneId: string) {
+        await focusPaneTui(driver, runJson, paneId);
       },
       async close() {
         await driver.quit();
@@ -164,9 +188,19 @@ async function nativeView(
       async pressEnter() {
         await client.pressKey("Enter");
       },
-      async refocus() {
+      async pressKey(key: string) {
+        // Named/control keys go through the keystroke path; anything
+        // longer is text (insertText) — simulate_keystrokes would parse
+        // a multi-char string as one bogus keystroke.
+        if (["Escape", "Enter", "Tab", "Backspace", "ctrl-c", "ctrl-d"].includes(key)) {
+          await client.pressKey(key);
+        } else {
+          await this.sendText(key);
+        }
+      },
+      async focus(paneId: string) {
         // Keys dispatch to the focused element — re-assert the pane
-        // focus right before Enter so a remount can't swallow it.
+        // focus right before delivery so a remount can't swallow it.
         await client.focusPane(paneId, label);
       },
       async close() {
@@ -245,12 +279,37 @@ async function main() {
   ]);
   await sleep(2000);
 
+  // A second pane for the isolation/resize probes — split and seeded
+  // BEFORE any client attaches, while `pane run` is still allowed.
+  let paneB = "";
+  try {
+    // `--direction` is mandatory and the pane id is positional-first;
+    // the split result carries the new pane_id directly.
+    const split = runJson<{ result?: { pane?: { pane_id?: string } } }>([
+      "pane",
+      "split",
+      paneId,
+      "--direction",
+      "right",
+      "--ratio",
+      "0.5",
+    ]);
+    paneB = split.result?.pane?.pane_id ?? "";
+    await sleep(800);
+    if (paneB) {
+      run(["pane", "run", paneB, "exec cat"]);
+      await sleep(800);
+    }
+  } catch {
+    /* split unsupported — P6/P7 record notExecuted */
+  }
+
   /* -- client under test --------------------------------------------- */
 
   let view: ClientView;
   let nativeHost: NativeHost | undefined;
   if (side === "tui") {
-    const tv = await tuiView(session);
+    const tv = await tuiView(session, runJson);
     view = tv.view;
     // The TUI renders one workspace at a time: reach the probe
     // workspace through the picker first (the same path a user takes),
@@ -338,7 +397,7 @@ async function main() {
       }
       await sleep(300);
     }
-    await view.refocus?.();
+    await view.focus(paneId);
     await view.pressEnter();
     await sleep(1200);
     const server = run(["pane", "read", paneId, "--source", "recent", "--lines", "30"]);
@@ -380,7 +439,7 @@ async function main() {
     await view.sendText(payload);
     const sendMs = Date.now() - t0;
     await sleep(1500);
-    await view.refocus?.();
+    await view.focus(paneId);
     await view.pressEnter();
     // Delivery drains asynchronously (pty queue → cat → scrollback);
     // poll until the observed line set stops growing so a slow drain
@@ -431,6 +490,275 @@ async function main() {
         serverTail: server.slice(-300),
       },
     });
+  }
+
+  /* -- P1/P2/P7: nvim launch, insert, Escape, resize, quit --------- */
+
+  const fgProc = (): string => {
+    try {
+      return JSON.stringify(runJson(["pane", "process-info", "--pane", paneId]));
+    } catch {
+      return "";
+    }
+  };
+  const nvimAlive = () => /nvim/.test(fgProc());
+
+  // True while cat|tee still owns pane A — after a successful ctrl-c
+  // (or nvim quit) the pane is a shell again and commands can be typed.
+  let paneAIsCat = true;
+
+  try {
+    // The cat|tee fixture has served its input probes; hand the pane
+    // back to a shell through the client's real ctrl-c path.
+    await view.focus(paneId);
+    await view.pressKey("ctrl-c");
+    await sleep(800);
+    if (/cat|tee/.test(fgProc())) {
+      await view.focus(paneId);
+      await view.pressKey("ctrl-c");
+      await sleep(800);
+    }
+    paneAIsCat = /cat|tee/.test(fgProc());
+
+    /* -- P1: a real full-screen TUI app ---------------------------- */
+
+    const editFile = `/tmp/hoxay-p1-${session}.txt`;
+    if (!paneAIsCat) {
+      // Typed through the client — the same path a user takes — since
+      // `pane run` may refuse panes the client owns. No `exec`: it
+      // would replace the shell, and `:q!` would then close the pane.
+      await view.focus(paneId);
+      await view.sendText(`nvim ${editFile}`);
+      await view.pressEnter();
+    }
+    let nvimUp = false;
+    const nvimDeadline = Date.now() + 12_000;
+    while (Date.now() < nvimDeadline) {
+      await sleep(500);
+      const scr = run(["pane", "read", paneId, "--source", "visible", "--lines", "30"]);
+      if (/No Name|^~\s*$/m.test(scr)) {
+        nvimUp = true;
+        break;
+      }
+    }
+    await sleep(800);
+    const styledNvim = await view.styledRows(paneId);
+    const nvimClientText = side === "tui" ? await view.text() : gridText(styledNvim);
+    // nvim's empty buffer is tilde rows; the TUI pads them inside the
+    // pane border, so a tilde is followed by spaces+border, not EOL.
+    const tildeRows = (nvimClientText.match(/~[ \t]*(?=│|$)/gm) ?? []).length;
+    const clientNvim =
+      nvimAlive() &&
+      (tildeRows >= 4 ||
+        nvimClientText.includes("No Name") ||
+        nvimClientText.includes(`p1-${session}.txt`));
+    push({
+      probe: "P1",
+      area: "端末互換性",
+      side,
+      seen: `nvimUp=${nvimUp} clientShows=${clientNvim} paneB=${paneB || "none"}`,
+      detail: {
+        paneId,
+        paneB,
+        serverSample: run(["pane", "read", paneId, "--source", "visible", "--lines", "30"]).slice(-400),
+        clientSample: nvimClientText.slice(-400),
+        fgProc: fgProc().slice(0, 200),
+      },
+      notExecuted: nvimUp ? undefined : "nvim did not come up in the pane",
+    });
+
+    /* -- P2: insert-mode entry and Escape back to normal ------------ */
+
+    let insertShown = false;
+    let escapeWorked = false;
+    if (nvimUp) {
+      await view.focus(paneId);
+      await view.pressKey("i");
+      await sleep(500);
+      await view.sendText("P2-INSERT-TEXT");
+      await sleep(800);
+      const insertScr = run([
+        "pane",
+        "read",
+        paneId,
+        "--source",
+        "visible",
+        "--lines",
+        "30",
+      ]);
+      insertShown = /INSERT/.test(insertScr) || insertScr.includes("P2-INSERT-TEXT");
+      await view.focus(paneId);
+      await view.pressKey("Escape");
+      await sleep(800);
+      const escScr = run([
+        "pane",
+        "read",
+        paneId,
+        "--source",
+        "visible",
+        "--lines",
+        "30",
+      ]);
+      // Normal mode drops the "-- INSERT --" mode message; the typed
+      // text remains in the buffer either way.
+      escapeWorked = !/-- INSERT --/.test(escScr);
+    }
+    push({
+      probe: "P2",
+      area: "端末互換性",
+      side,
+      seen: `insertShown=${insertShown} escapeToNormal=${escapeWorked}`,
+      detail: { paneId, fgProc: fgProc().slice(0, 200) },
+      notExecuted: nvimUp ? undefined : "depends on P1 (nvim not running)",
+    });
+
+    /* -- P7: resize while a full-screen app is alive ---------------- */
+
+    let resizeDir = "";
+    if (paneB && nvimAlive()) {
+      for (const dir of ["right", "down", "left", "up"] as const) {
+        try {
+          run(["pane", "resize", "--direction", dir, "--amount", "8", "--pane", paneId]);
+          resizeDir = dir;
+          break;
+        } catch {
+          /* wrong axis for this split layout — try the next */
+        }
+      }
+      await sleep(1200);
+    }
+    const aliveAfterResize = resizeDir ? nvimAlive() : false;
+    push({
+      probe: "P7",
+      area: "端末互換性",
+      side,
+      seen: `resizeDir=${resizeDir || "none"} nvimAliveAfter=${aliveAfterResize}`,
+      detail: { paneId, paneB, fgProc: fgProc().slice(0, 200) },
+      notExecuted:
+        paneB && nvimAlive() ? undefined : "needs a split pane and a live full-screen app",
+    });
+
+    /* -- quit nvim back to the shell ------------------------------- */
+
+    if (nvimUp) {
+      await view.focus(paneId);
+      await view.sendText(":q!");
+      await view.pressKey("Enter");
+      await sleep(1500);
+    }
+
+    /* -- P6: control sequences and input stay inside their pane ---- */
+
+    if (paneB) {
+      // paneA gets a clear+coloured marker, paneB (cat) echoes typed
+      // input. Server-side reads prove pty isolation; the client-side
+      // grids prove the renderer did not mix the two terminals.
+      // The marker goes through whichever real path fits pane A's
+      // state: `pane run` when it is a shell (and the server still
+      // accepts it), a typed printf otherwise, or — while cat still
+      // owns the pane — raw escape bytes whose echo the pane's own
+      // terminal interprets.
+      // Focus is best-effort everywhere below: a client that cannot
+      // reach a pane is itself an observation, and the server reads
+      // show where the bytes actually landed.
+      const tryFocus = async (id: string) => {
+        try {
+          await view.focus(id);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (paneAIsCat) {
+        await tryFocus(paneId);
+        await view.sendText("\u001b[31mISO-A-7f3c9e\u001b[0m\n");
+      } else {
+        // Typed through the client: `pane run` executes the command as
+        // the pane's process, so a short-lived printf would close the
+        // pane when it exits.
+        const marker = `printf '\\033[31mISO-A-7f3c9e\\033[0m\\n'`;
+        await tryFocus(paneId);
+        await view.sendText(marker);
+        await view.pressEnter();
+      }
+      await sleep(800);
+      const focusB = await tryFocus(paneB);
+      // Let pushed snapshots and the deferred refocus pass settle —
+      // a focus that only survives until the next render is a defect,
+      // not a pass.
+      await sleep(1200);
+      await view.sendText("BBB-P6-INPUT");
+      await view.pressEnter();
+      await sleep(800);
+      const focusA = await tryFocus(paneId);
+      await sleep(1200);
+      await view.sendText("AAA-P6-INPUT");
+      await view.pressEnter();
+      await sleep(1500);
+      const readA = run(["pane", "read", paneId, "--source", "recent", "--lines", "30"]);
+      const readB = run(["pane", "read", paneB, "--source", "recent", "--lines", "30"]);
+      // Narrow panes hard-wrap echoed input mid-marker; compare with
+      // all whitespace removed so a wrap cannot fake a miss.
+      const flat = (t: string) => t.replace(/\s+/g, "");
+      const fA = flat(readA);
+      const fB = flat(readB);
+      const serverIso =
+        fA.includes("ISO-A-7f3c9e") &&
+        fA.includes("AAA-P6-INPUT") &&
+        !fA.includes("BBB-P6-INPUT") &&
+        fB.includes("BBB-P6-INPUT") &&
+        !fB.includes("ISO-A-7f3c9e") &&
+        !fB.includes("AAA-P6-INPUT");
+      // The TUI composes one screen for the workspace — per-pane
+      // attribution is not observable there; the native host exposes
+      // a grid per pane id.
+      let clientIso = "n/a-whole-screen";
+      if (side !== "tui") {
+        const gA = flat(gridText(await view.styledRows(paneId)));
+        const gB = flat(gridText(await view.styledRows(paneB)));
+        clientIso = JSON.stringify({
+          aHasMarker: gA.includes("ISO-A-7f3c9e"),
+          aHasOwn: gA.includes("AAA-P6-INPUT"),
+          aHasB: gA.includes("BBB-P6-INPUT"),
+          bHasOwn: gB.includes("BBB-P6-INPUT"),
+          bHasA: gB.includes("ISO-A-7f3c9e") || gB.includes("AAA-P6-INPUT"),
+        });
+      }
+      push({
+        probe: "P6",
+        area: "端末互換性",
+        side,
+        seen: `serverIsolated=${serverIso} clientIsolation=${clientIso} focusA=${focusA} focusB=${focusB}`,
+        detail: {
+          paneA: paneId,
+          paneB,
+          readATail: readA.slice(-300),
+          readBTail: readB.slice(-300),
+        },
+      });
+    } else {
+      push({
+        probe: "P6",
+        area: "端末互換性",
+        side,
+        seen: "no second pane",
+        detail: {},
+        notExecuted: "pane split unavailable",
+      });
+    }
+  } catch (e) {
+    for (const p of ["P1", "P2", "P6", "P7"]) {
+      if (!obs.some((o) => o.probe === p)) {
+        push({
+          probe: p,
+          area: "端末互換性",
+          side,
+          seen: "probe block failed",
+          detail: { error: String(e).slice(0, 300) },
+          notExecuted: `probe block threw: ${String(e).slice(0, 200)}`,
+        });
+      }
+    }
   }
 
   await view.close();
