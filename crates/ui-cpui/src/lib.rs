@@ -14,3 +14,4 @@ pub mod shortcuts;
 pub mod story_app;
 pub mod terminal;
 pub mod tokens;
+pub mod window_chrome;
