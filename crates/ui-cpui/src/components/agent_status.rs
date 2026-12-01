@@ -58,7 +58,7 @@ fn agent_icons() -> &'static AgentIcons {
     })
 }
 
-fn normalize_kind(label: &str) -> String {
+pub(crate) fn normalize_kind(label: &str) -> String {
     let key = label.trim().to_lowercase().replace([' ', '_'], "-");
     if key.is_empty() {
         return String::new();
@@ -136,115 +136,121 @@ pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
     }
     let elapsed = ui.elapsed().as_secs_f32();
 
-    // The Web `SvgAssetIcon` mark is an <img> (role img, empty label);
-    // the whole icon is one canvas here, so the canvas carries the
-    // role for svg-family agents only (recorded approximation — the
-    // Web node bounds are the mark, ours the full slot).
-    let canvas = ui.canvas(slot, slot);
-    let canvas = if family == IconFamily::Svg {
-        canvas
-            .aria_role(cpui::accesskit::Role::Image)
-            .aria_label("")
-    } else {
-        canvas
-    };
-    canvas.paint(move |p| {
-        let c = slot / 2.0;
-        // Brand mark — generic Sparkle approximation for every family.
-        let m = mark / 2.0;
-        p.icon(
-            IconName::Sparkle,
-            Rect::new(c - m, c - m, mark, mark),
-            muted,
-        );
-        // Status ring — viewBox 20, r 8.75, stroke 1.5 (2.0 blocked).
-        let r = slot * 0.4375;
-        let unit = slot / 20.0;
-        match status.as_str() {
-            "working" => {
-                // ~30% arc rotating like the CSS spin; visibility
-                // gating / reduced-motion are not modeled (diff).
-                let rot = elapsed * TAU / 0.9;
-                let segs = 10;
-                let arc = TAU * 0.30;
-                for i in 0..segs {
-                    let t0 = rot + i as f32 / segs as f32 * arc;
-                    let t1 = rot + (i + 1) as f32 / segs as f32 * arc;
-                    p.line(
-                        (c + r * t0.cos(), c + r * t0.sin()),
-                        (c + r * t1.cos(), c + r * t1.sin()),
-                        1.5 * unit,
-                        primary,
-                    );
+    // The Web `SvgAssetIcon` mark is an <img> (role img, empty label)
+    // sized to the mark box centered in the slot; the whole icon is one
+    // canvas here, so a second mark-sized canvas carries the role for
+    // svg-family agents only (recorded approximation — T3/generic
+    // families render non-semantic svg on the Web side and get none).
+    ui.stack()
+        .w(slot)
+        .h(slot)
+        .items_center()
+        .justify_center()
+        .children(|ui| {
+            ui.canvas(slot, slot).paint(move |p| {
+                let c = slot / 2.0;
+                // Brand mark — generic Sparkle approximation for every family.
+                let m = mark / 2.0;
+                p.icon(
+                    IconName::Sparkle,
+                    Rect::new(c - m, c - m, mark, mark),
+                    muted,
+                );
+                // Status ring — viewBox 20, r 8.75, stroke 1.5 (2.0 blocked).
+                let r = slot * 0.4375;
+                let unit = slot / 20.0;
+                match status.as_str() {
+                    "working" => {
+                        // ~30% arc rotating like the CSS spin; visibility
+                        // gating / reduced-motion are not modeled (diff).
+                        let rot = elapsed * TAU / 0.9;
+                        let segs = 10;
+                        let arc = TAU * 0.30;
+                        for i in 0..segs {
+                            let t0 = rot + i as f32 / segs as f32 * arc;
+                            let t1 = rot + (i + 1) as f32 / segs as f32 * arc;
+                            p.line(
+                                (c + r * t0.cos(), c + r * t0.sin()),
+                                (c + r * t1.cos(), c + r * t1.sin()),
+                                1.5 * unit,
+                                primary,
+                            );
+                        }
+                    }
+                    "blocked" => {
+                        let pulse = 0.55 + 0.45 * (elapsed * TAU / 1.6).sin().abs();
+                        p.circle((c, c), r, 2.0 * unit, destructive.alpha(pulse));
+                    }
+                    "done" => p.circle((c, c), r, 1.5 * unit, success),
+                    "idle" => p.circle((c, c), r, 1.5 * unit, muted.alpha(0.6)),
+                    _ => {
+                        // dashed muted ring (5-on/5-off over pathLength 100).
+                        for i in 0..20usize {
+                            if i % 2 == 0 {
+                                let a0 = i as f32 / 20.0 * TAU;
+                                let a1 = (i + 1) as f32 / 20.0 * TAU;
+                                p.line(
+                                    (c + r * a0.cos(), c + r * a0.sin()),
+                                    (c + r * a1.cos(), c + r * a1.sin()),
+                                    1.5 * unit,
+                                    muted.alpha(0.6),
+                                );
+                            }
+                        }
+                    }
                 }
-            }
-            "blocked" => {
-                let pulse = 0.55 + 0.45 * (elapsed * TAU / 1.6).sin().abs();
-                p.circle((c, c), r, 2.0 * unit, destructive.alpha(pulse));
-            }
-            "done" => p.circle((c, c), r, 1.5 * unit, success),
-            "idle" => p.circle((c, c), r, 1.5 * unit, muted.alpha(0.6)),
-            _ => {
-                // dashed muted ring (5-on/5-off over pathLength 100).
-                for i in 0..20usize {
-                    if i % 2 == 0 {
-                        let a0 = i as f32 / 20.0 * TAU;
-                        let a1 = (i + 1) as f32 / 20.0 * TAU;
-                        p.line(
-                            (c + r * a0.cos(), c + r * a0.sin()),
-                            (c + r * a1.cos(), c + r * a1.sin()),
-                            1.5 * unit,
-                            muted.alpha(0.6),
+                // Markers.
+                match status.as_str() {
+                    "blocked" => {
+                        // Centered destructive disc with "!" — covers the mark.
+                        let pad = overlay * 0.08;
+                        let d = overlay - pad * 2.0;
+                        let x = c - d / 2.0;
+                        p.rounded(Rect::new(x, x, d, d), d / 2.0, destructive);
+                        p.text(
+                            Font::ui(d * 0.62).bold(),
+                            (x + d * 0.30, x + d * 0.16),
+                            "!",
+                            white,
+                        );
+                    }
+                    "done" => {
+                        // Corner success badge with check — inside-slot
+                        // approximation of the -bottom-1 -right-1 overhang.
+                        let bx = slot - badge * 0.7;
+                        let by = slot - badge * 0.7;
+                        p.rounded(Rect::new(bx, by, badge, badge), badge / 2.0, success);
+                        p.icon(
+                            IconName::Check,
+                            Rect::new(bx + badge * 0.2, by + badge * 0.2, badge * 0.6, badge * 0.6),
+                            white,
+                        );
+                    }
+                    "idle" | "working" => {}
+                    _ => {
+                        let bx = slot - badge * 0.7;
+                        let by = slot - badge * 0.7;
+                        p.rounded(
+                            Rect::new(bx, by, badge, badge),
+                            badge / 2.0,
+                            muted.alpha(0.2),
+                        );
+                        p.text(
+                            Font::ui(badge * 0.62).bold(),
+                            (bx + badge * 0.28, by + badge * 0.14),
+                            "?",
+                            muted,
                         );
                     }
                 }
+            });
+            if family == IconFamily::Svg {
+                ui.canvas(mark, mark)
+                    .aria_role(cpui::accesskit::Role::Image)
+                    .aria_label("")
+                    .paint(|_| {});
             }
-        }
-        // Markers.
-        match status.as_str() {
-            "blocked" => {
-                // Centered destructive disc with "!" — covers the mark.
-                let pad = overlay * 0.08;
-                let d = overlay - pad * 2.0;
-                let x = c - d / 2.0;
-                p.rounded(Rect::new(x, x, d, d), d / 2.0, destructive);
-                p.text(
-                    Font::ui(d * 0.62).bold(),
-                    (x + d * 0.30, x + d * 0.16),
-                    "!",
-                    white,
-                );
-            }
-            "done" => {
-                // Corner success badge with check — inside-slot
-                // approximation of the -bottom-1 -right-1 overhang.
-                let bx = slot - badge * 0.7;
-                let by = slot - badge * 0.7;
-                p.rounded(Rect::new(bx, by, badge, badge), badge / 2.0, success);
-                p.icon(
-                    IconName::Check,
-                    Rect::new(bx + badge * 0.2, by + badge * 0.2, badge * 0.6, badge * 0.6),
-                    white,
-                );
-            }
-            "idle" | "working" => {}
-            _ => {
-                let bx = slot - badge * 0.7;
-                let by = slot - badge * 0.7;
-                p.rounded(
-                    Rect::new(bx, by, badge, badge),
-                    badge / 2.0,
-                    muted.alpha(0.2),
-                );
-                p.text(
-                    Font::ui(badge * 0.62).bold(),
-                    (bx + badge * 0.28, by + badge * 0.14),
-                    "?",
-                    muted,
-                );
-            }
-        }
-    });
+        });
 }
 
 /// `AgentStatusBadge` — `inline-flex items-center gap-1 text-2xs`
@@ -296,7 +302,9 @@ pub fn render_provider_icon(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         IconFamily::Generic => cx.assets_icon += 1,
     }
     let muted = cx.tokens.icon_muted;
-    let canvas = ui.canvas(14.0, 14.0);
+    // `className="size-N"` overrides the size-3.5 (14px) default.
+    let px = class_size_px(prop_str(props, "className"), 14.0);
+    let canvas = ui.canvas(px, px);
     let canvas = if family == IconFamily::Svg {
         canvas
             .aria_role(cpui::accesskit::Role::Image)
@@ -305,6 +313,24 @@ pub fn render_provider_icon(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         canvas
     };
     canvas.paint(move |p| {
-        p.icon(IconName::Sparkle, Rect::new(1.0, 1.0, 12.0, 12.0), muted);
+        let i = px * 0.14;
+        p.icon(
+            IconName::Sparkle,
+            Rect::new(i, i, px - i * 2.0, px - i * 2.0),
+            muted,
+        );
     });
+}
+
+/// Tailwind `size-N` → px (N × 4), falling back when absent/unparsed.
+fn class_size_px(class_name: Option<&str>, default: f32) -> f32 {
+    let Some(cn) = class_name else { return default };
+    for tok in cn.split_whitespace() {
+        if let Some(n) = tok.strip_prefix("size-") {
+            if let Ok(v) = n.parse::<f32>() {
+                return v * 4.0;
+            }
+        }
+    }
+    default
 }

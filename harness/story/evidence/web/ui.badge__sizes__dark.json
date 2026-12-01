@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ecb5486",
+  "git_sha": "601e4d2",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,8 +39,28 @@
   "observed": {
     "text": "SM\nMD\nLG\nCTL",
     "text_chars": 12,
-    "node_count": 5,
+    "node_count": 7,
     "nodes": [
+      {
+        "role": "div",
+        "label": "SMMDLGCTL",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "SMMDLGCTL",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
       {
         "role": "div",
         "label": "SMMDLGCTL",
@@ -127,7 +147,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333348234494,
+    "frame_ms": 0.009333333373069764,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

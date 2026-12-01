@@ -45,8 +45,18 @@
       "detail": "no semantic nodes observed on either leg"
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: ui.badge__status-badge__dark.png / ui.badge__status-badge__dark.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.117,
+        "changed_fraction": 0.0016,
+        "size": "2880x1800",
+        "heatmap": "ui.badge__status-badge__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -65,15 +75,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.010333333338300388,
+          "frame_ms": 0.009333333323399225,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.041041999999999995,
+          "frame_ms": 0.046375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.972,
+        "ratio": 4.969,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

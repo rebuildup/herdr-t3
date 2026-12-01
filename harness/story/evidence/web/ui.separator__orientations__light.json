@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ecb5486",
+  "git_sha": "601e4d2",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,8 +39,28 @@
   "observed": {
     "text": "Above\nBelow",
     "text_chars": 11,
-    "node_count": 2,
+    "node_count": 4,
     "nodes": [
+      {
+        "role": "div",
+        "label": "AboveBelow",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "AboveBelow",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
       {
         "role": "div",
         "label": "AboveBelow",
@@ -97,7 +117,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333323399225,
+    "frame_ms": 0.009000000009934107,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

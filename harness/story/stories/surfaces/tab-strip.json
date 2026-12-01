@@ -1,0 +1,92 @@
+{
+  "format": "herdr-t3/story-manifest",
+  "version": 1,
+  "id": "surfaces.tab-strip",
+  "title": "Surfaces/TabStrip",
+  "level": "surface",
+  "component": "src/shell/TabStrip.tsx#TabStrip",
+  "fixture": "none",
+  "theme": ["dark", "light"],
+  "cases": [
+    {
+      "id": "tabs",
+      "root": {
+        "component": "src/shell/TabStrip.tsx#TabStrip",
+        "props": {
+          "machine": "local",
+          "workspaceId": "w1",
+          "activeTabId": "t2",
+          "renamingTabId": null,
+          "renameDraft": "",
+          "tabs": [
+            {
+              "tab_id": "t1",
+              "label": "Editor",
+              "number": 1,
+              "agent_status": "idle",
+              "focused": false,
+              "pane_count": 1,
+              "workspace_id": "w1"
+            },
+            {
+              "tab_id": "t2",
+              "label": "Build & Test",
+              "number": 2,
+              "agent_status": "working",
+              "focused": true,
+              "pane_count": 2,
+              "workspace_id": "w1"
+            },
+            {
+              "tab_id": "t3",
+              "label": "",
+              "number": 3,
+              "agent_status": "blocked",
+              "focused": false,
+              "pane_count": 1,
+              "workspace_id": "w1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "text": ["Editor", "Build & Test", "Tab 3"],
+        "role": [
+          { "role": "button", "label": "New tab" },
+          { "role": "button", "label": "Close tab", "count": 3 }
+        ]
+      }
+    },
+    {
+      "id": "renaming",
+      "root": {
+        "component": "src/shell/TabStrip.tsx#TabStrip",
+        "props": {
+          "machine": "local",
+          "workspaceId": "w1",
+          "activeTabId": "t1",
+          "renamingTabId": "t1",
+          "renameDraft": "Renamed tab",
+          "tabs": [
+            {
+              "tab_id": "t1",
+              "label": "Editor",
+              "number": 1,
+              "agent_status": "done",
+              "focused": true,
+              "pane_count": 1,
+              "workspace_id": "w1"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "role": [
+          { "role": "textbox" },
+          { "role": "button", "label": "New tab" },
+          { "role": "button", "label": "Close tab" }
+        ]
+      }
+    }
+  ]
+}

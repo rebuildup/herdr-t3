@@ -735,6 +735,27 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — shell chrome rows (static prop-driven render).
+        ("src/shell/TabStrip.tsx", "TabStrip") => ComponentDef {
+            render: shell_rows::render_tab_strip,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/WorkspaceRow.tsx", "WorkspaceRow") => ComponentDef {
+            render: shell_rows::render_workspace_row,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/AgentRow.tsx", "AgentRow") => ComponentDef {
+            render: shell_rows::render_agent_row,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/AgentHoverCard.tsx", "AgentHoverCard") => ComponentDef {
+            render: shell_rows::render_agent_hover_card,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -762,6 +783,7 @@ pub mod scroll_area;
 pub mod select;
 pub mod separator;
 pub mod sheet;
+pub mod shell_rows;
 pub mod show_more;
 pub mod sidebar;
 pub mod skeleton;

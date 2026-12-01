@@ -135,8 +135,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: ui.button__variants__dark.png / ui.button__variants__dark.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.414,
+        "changed_fraction": 0.0029,
+        "size": "2880x1800",
+        "heatmap": "ui.button__variants__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -155,15 +165,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.010666666676600774,
+          "frame_ms": 0.009666666686534882,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.06887499999999999,
+          "frame_ms": 0.06612499999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 6.457,
+        "ratio": 6.841,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
