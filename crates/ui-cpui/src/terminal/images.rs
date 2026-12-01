@@ -18,7 +18,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use terminal_core::{GhosttyPixels, GhosttySession};
+use terminal_core::GhosttyPixels;
 use terminal_render::{memory_host::ByteLruCache, ImageRef, Rect};
 
 use super::metrics::CpuiTextMetrics;
