@@ -102,6 +102,8 @@ async function main() {
   let clientText: () => Promise<string>;
   /** Structured agent rows when the client exposes them (native only). */
   let clientAgents: (() => Promise<unknown>) | undefined;
+  /** Structured workspace rows when the client exposes them. */
+  let clientWorkspaces: (() => Promise<unknown>) | undefined;
 
   if (side === "native") {
     const bin = process.env.HERDR_PARITY_HOST_BIN;
@@ -119,6 +121,10 @@ async function main() {
     clientText = () => client.visibleText();
     clientAgents = async () => {
       const r = await host.call("observe", { assert: "state.agents", params: {} });
+      return r.ok ? r.value : { error: r.error };
+    };
+    clientWorkspaces = async () => {
+      const r = await host.call("observe", { assert: "state.workspaces", params: {} });
       return r.ok ? r.value : { error: r.error };
     };
     closeClient = async () => {
@@ -239,6 +245,66 @@ async function main() {
       notExecuted:
         triage.length < 2 ? "fewer than two agents reported by the server" : undefined,
     });
+
+    /* -- P12: git branch/status visibility -------------------------- */
+    // A workspace whose pane lives inside a git repo should surface
+    // its branch (model.rs resolves it into the workspace title).
+    try {
+      const repoDir = join(fixture.tmpDir, `gitrepo-${Date.now().toString(36)}`);
+      mkdirSync(repoDir, { recursive: true });
+      execFileSync("git", ["init", "-b", "p12probe", repoDir]);
+      writeFileSync(join(repoDir, "f.txt"), "x\n");
+      execFileSync("git", ["-C", repoDir, "add", "."]);
+      execFileSync("git", [
+        "-C", repoDir, "-c", "user.email=p@x", "-c", "user.name=p",
+        "commit", "-m", "init",
+      ]);
+      // The canonical repo-backed workspace is a herdr worktree — a
+      // plain `workspace create` + `cd` never enters `worktree.list`,
+      // so no branch can resolve (verified: title stayed bare).
+      const wt = runJson<Record<string, unknown>>([
+        "worktree", "create",
+        "--cwd", repoDir,
+        "--branch", "p12wt",
+        "--label", `probe-git-${side}-${Date.now().toString(36).slice(-4)}`,
+      ]);
+      const wtText = JSON.stringify(wt);
+      const gitWsId =
+        (wt.result as { workspace?: { workspace_id?: string } } | undefined)?.workspace
+          ?.workspace_id ?? "";
+      // The worktree branch index resolves asynchronously — poll for
+      // the row whose title carries the branch name.
+      let gitRow: { title?: string } | undefined;
+      const gitDeadline = Date.now() + 20_000;
+      while (Date.now() < gitDeadline) {
+        const rowsRaw = clientWorkspaces ? await clientWorkspaces() : null;
+        const rows = (Array.isArray(rowsRaw) ? rowsRaw : []) as { title?: string }[];
+        gitRow = rows.find((w) => w.title?.includes("p12wt") || w.title?.includes("p12probe"));
+        if (gitRow) break;
+        await sleep(1_500);
+      }
+      const chromeNow = await clientText();
+      push({
+        probe: "P12",
+        area: "情報可視性",
+        side,
+        seen: `worktree=${wtText.slice(0, 120)} title=${gitRow?.title ?? "not-found"} branchInTitle=${Boolean(gitRow?.title && /p12wt|p12probe/.test(gitRow.title))} branchInChrome=${/p12wt|p12probe/.test(chromeNow)}`,
+        detail: { gitWsId, repoDir, row: gitRow, worktreeResult: wt },
+        notExecuted:
+          !clientWorkspaces && !/p12wt|p12probe/.test(chromeNow)
+            ? "TUI leg has no structured workspace observe and the new workspace is not on screen"
+            : undefined,
+      });
+    } catch (e) {
+      push({
+        probe: "P12",
+        area: "情報可視性",
+        side,
+        seen: "git probe failed",
+        detail: { error: String(e).slice(0, 300) },
+        notExecuted: `git probe threw: ${String(e).slice(0, 200)}`,
+      });
+    }
 
     /* -- P16-P19: agent management ops ------------------------------ */
     for (const p of ["P16", "P17", "P18", "P19"]) {

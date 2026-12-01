@@ -898,3 +898,31 @@ blocked/idle を遷移する 75 秒間に各 client が何を surface するか�
 - agent は seed 直後ほぼ blocked (起動時の確認 dialog) に留まるため、
   遷移の多様性は限定的 — working/done 状態の比較は workflow corpus
   の agents.* tasks の結果を参照。
+
+## 19. P12 git branch 可視性 + corpus 対応表 (2026-12-01, `9ab3bd9`)
+
+### 19.1 P12
+
+`agent-probes.ts` に P12 を追加: git repo を seed し `herdr worktree
+create --branch p12wt` で worktree-backed workspace を作成、client が
+branch を surface するかを観測した。
+
+- 途中経過: `workspace create` + pane 内 `cd` では branch は解決
+  されない (`worktree.list` に載らないため — 仕様通り)。
+- `worktree create` 経路: **native は `state.workspaces` の title に
+  `p12probe`/`p12wt` を確認、TUI も screen text に branch を確認**
+  → equivalent。
+
+### 19.2 残り probe の corpus 対応
+
+workflow corpus (`tasks.ts` / `run.ts workflow`) が既にカバーする
+probe は別途実装せず対応付ける:
+
+| probe | corpus task | 状態 |
+|---|---|---|
+| P14 長い出力の可読性 | `terminal.scrollback.read` (TOP-MARKER/SCROLL-N 検証) | c269ead3 で PASS |
+| P16–P19 agent 操作 | `agent.management` / `workflow.blocked-prompt` | 同上 |
+| P20–P23 再起動・draft・scrollback・再接続 | `reconnect.draft-preserved` / `reconnect.resume-session` / `workflow.client-restart-continuity` / `workflow.workspace-continuity` | 同上 |
+| P24 workspace 横断の agent 追跡 | `workflow.workspace-continuity` | 同上 |
+
+残る真の未走査は P25–P36 (操作・性能・UX 系) のみ。
