@@ -28737,7 +28737,7 @@ impl AppView {
                                 })
                             })
                     })
-                    .child(theme_wireframe(mode))
+                    .child(theme_wireframe(mode, p.border.opacity(0.6)))
                     .child(
                         div()
                             .flex()
@@ -51622,19 +51622,22 @@ fn with_opacity(c: gpui::Hsla, a: f32) -> gpui::Hsla {
 }
 
 /// `ModeWireframe` — the 140px preview: system splits light/dark
-/// halves with a 1px clip gap; light/dark are a single pane.
-fn theme_wireframe(mode: AppearanceMode) -> Div {
+/// halves with a 1px clip gap; light/dark are a single pane. The
+/// frame border is `border-border/60` upstream — the theme border
+/// at 60% alpha, not the wireframe's internal `line` gray.
+fn theme_wireframe(mode: AppearanceMode, frame_border: gpui::Hsla) -> Div {
     let frame = div()
         .h(px(140.0))
         .w_full()
         .relative()
         .rounded_lg()
         .border_1()
-        .border_color(wire_line())
+        .border_color(frame_border)
         .overflow_hidden();
     match mode {
         AppearanceMode::System => {
-            // clip-path halves → two absolutely-positioned panes.
+            // Electron clip-path halves leave a 2px transparent gap at
+            // center (`calc(50% ± 1px)`) showing the tile background.
             let light = wire_colors(AppearanceMode::Light);
             let dark = wire_colors(AppearanceMode::Dark);
             frame
@@ -51644,17 +51647,33 @@ fn theme_wireframe(mode: AppearanceMode) -> Div {
                         .top_0()
                         .bottom_0()
                         .left_0()
-                        .w(relative(0.5))
-                        .child(wireframe_pane(light)),
+                        .right(relative(0.5))
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left_0()
+                                .right(px(1.0))
+                                .child(wireframe_pane(light)),
+                        ),
                 )
                 .child(
                     div()
                         .absolute()
                         .top_0()
                         .bottom_0()
+                        .left(relative(0.5))
                         .right_0()
-                        .w(relative(0.5))
-                        .child(wireframe_pane(dark)),
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(px(1.0))
+                                .right_0()
+                                .child(wireframe_pane(dark)),
+                        ),
                 )
         }
         _ => frame.child(wireframe_pane(wire_colors(mode))),
