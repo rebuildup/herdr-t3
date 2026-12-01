@@ -63,9 +63,55 @@ function paneTail(ctx: WorkflowCtx, paneId: string, lines = 60): string {
   }
 }
 
-/** Whether the pane is showing a prompt the agent is waiting on. */
+/**
+ * Whether the pane is showing a prompt the agent is waiting on. The
+ * visible screen is the signal: `recent` carries scrollback, where a
+ * dismissed dialog's text would keep answering "yes" forever.
+ */
 function paneAwaitingAnswer(ctx: WorkflowCtx, paneId: string): boolean {
-  return AWAITING_PROMPT.test(paneTail(ctx, paneId));
+  try {
+    return AWAITING_PROMPT.test(
+      ctx.herdr(["pane", "read", paneId, "--source", "visible", "--lines", "80"]),
+    );
+  } catch {
+    return AWAITING_PROMPT.test(paneTail(ctx, paneId));
+  }
+}
+
+/**
+ * Highlighted picker options that must never be confirmed blindly. The
+ * trust gate defaults to "No, exit" and the hooks review to "Review
+ * hooks" / "Continue without trusting" — a swallowed ArrowDown followed
+ * by Enter picks exactly these and kills or derails the agent (F-009).
+ */
+const REJECT_OPTION =
+  /\b(no|exit|cancel|decline|skip|deny|reject|later)\b|without trusting|review hooks/i;
+
+/**
+ * The option a picker has highlighted, or null when the visible screen
+ * carries no selection marker (a plain prompt, a text field, an agent
+ * mid-turn). Only `visible` is read: `recent` keeps dismissed dialogs
+ * in scrollback forever and would report a stale selection.
+ */
+function selectedOption(ctx: WorkflowCtx, paneId: string): string | null {
+  try {
+    const screen = ctx.herdr([
+      "pane",
+      "read",
+      paneId,
+      "--source",
+      "visible",
+      "--lines",
+      "80",
+    ]);
+    const lines = screen.split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (/[❯›]/.test(lines[i])) return lines[i].trim();
+    }
+  } catch {
+    // An unreadable pane has no selection to distrust.
+  }
+  return null;
 }
 
 export interface WorkflowFixture {
@@ -665,9 +711,18 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
       // client-agnostic.
       const client = ctx.client;
       if (!client) throw new Error("no client driver");
-      for (let attempt = 0; attempt < 4; attempt++) {
-        await client.pressKey("ArrowDown");
-        await sleep(400);
+      // Answer the way a careful user does: read the highlighted option
+      // before confirming. The first ArrowDown after a pane switch is
+      // occasionally swallowed whole, and a blind Enter then picks the
+      // default — for the trust gate that default is "No, exit", which
+      // kills the agent while its prompt text stays on screen.
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const selected = selectedOption(ctx, paneId);
+        if (selected !== null && REJECT_OPTION.test(selected)) {
+          await client.pressKey("ArrowDown");
+          await sleep(500);
+          continue;
+        }
         await client.pressKey("Enter");
         await sleep(2500);
         if (!paneAwaitingAnswer(ctx, paneId)) break;
@@ -682,7 +737,31 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
       // the agent is still asking.
       const output = ctx.herdr(["pane", "read", paneId, "--source", "recent", "--lines", "80"]);
       const tail = output.trimEnd().split("\n").slice(-15).join("\n");
-      const stillAsking = AWAITING_PROMPT.test(tail);
+      // `recent` carries scrollback: a dismissed dialog can still match
+      // AWAITING_PROMPT. The visible screen is the authority on whether
+      // the agent is asking NOW — record it so a failure shows which
+      // one disagreed.
+      let visibleTail = "";
+      try {
+        const visible = ctx.herdr([
+          "pane",
+          "read",
+          paneId,
+          "--source",
+          "visible",
+          "--lines",
+          "80",
+        ]);
+        visibleTail = visible.trimEnd().split("\n").slice(-15).join("\n");
+      } catch {
+        // Fall back to the `recent` tail when the visible screen cannot
+        // be read — the old signal beats none.
+        visibleTail = tail;
+      }
+      // The visible screen is the authority: scrollback keeps a
+      // dismissed dialog's text forever, so `recent` alone reports
+      // "still asking" for an agent that already answered.
+      const stillAsking = AWAITING_PROMPT.test(visibleTail);
       const state = ctx.herdr(["agent", "list"]);
       const blocked = state.includes('"agent_status":"blocked"');
       const answered = !stillAsking;
@@ -697,6 +776,7 @@ export function agentPromptTask(deps: TaskDeps): WorkflowTask {
           answered,
           stillBlocked: blocked,
           paneTail: output.slice(-700),
+          visibleTail: visibleTail.slice(-500),
           agentList: state.slice(0, 600),
         },
       };
