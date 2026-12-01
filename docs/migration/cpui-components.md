@@ -26,7 +26,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
-| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | sizes `sm/default/lg`; states `default/disabled`; `role=textbox` surrogate; `render_as` shared with `AutocompleteInput`; text editing/IME not wired yet (see diffs) |
+| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone; editing state lives in `MountCx.inputs` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
 | `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
@@ -112,11 +112,18 @@ tree into the same observed-state shape the Web runner produces,
   #936 font-metric root cause as `ui.spinner` (Web text line boxes
   ~20-24px vs cpui 16px shift the separator's y/x/h by ~8px); the
   rule's own w/h (1392×1, 1×stretch) is exact.
-- **Input editing**: the `ui.input` port renders the styled control
-  chrome + `role=textbox` surrogate but does not wire real text
-  editing, IME composition, clipboard or the focus-visible ring
-  animation — `ui.text_input` state is not mounted yet. The IME/
-  clipboard contract must align with `terminal.input-ime` when wired.
+- **Input editing** (#952): `ui.input` mounts the framework
+  `ui.text_input` widget — typing, selection, clipboard and IME come
+  from cpui. Evidence verifies delivery parity (`type` action →
+  `delivered` on both legs, `interaction=PASS` on `ui.input__states`),
+  not typed-content agreement: Web `observe().text` is `innerText`
+  (never contains input values) while the cpui observer concatenates
+  AccessKit `value`, so a symmetric post-type `text` expectation is
+  not expressible until the Web leg surfaces input values. The
+  combobox path (`AutocompleteInput`) still renders the static
+  surrogate — `ui.text_input` hardcodes `Role::TextInput`. IME
+  contract alignment with `terminal.input-ime` remains open for the
+  application slice (#940).
 - **Overlay positioning**: Web popups are Base UI portals anchored to a
   trigger with collision avoidance, transforms and `dropdown-glass`
   surfaces. The static mount has no trigger, so dialogs/command render

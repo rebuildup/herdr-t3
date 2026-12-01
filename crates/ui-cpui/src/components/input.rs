@@ -1,4 +1,4 @@
-//! CPUI port of `src/components/ui/input.tsx` `Input` (issue #931).
+//! CPUI port of `src/components/ui/input.tsx` `Input` (issues #931, #952).
 //!
 //! Spec source: the control span — `relative inline-flex w-full
 //! rounded-lg border border-input bg-background shadow-xs/5`, inner
@@ -10,10 +10,22 @@
 //! default h-7.5/px-11, lg h-8.5/px-11; `font="mono"` → font-mono
 //! tabular-nums.
 //!
-//! Structure mirrors `button.rs`: styled container + full-size canvas
-//! overlay carrying `Role::TextBox` + accessible name. Text editing,
-//! IME composition and the focus-visible ring animation are not wired
-//! yet — recorded in `docs/migration/cpui-components.md`.
+//! `Input` mounts cpui's real `ui.text_input` widget (#952): editing,
+//! IME composition, selection, clipboard and the focus ring come from
+//! the framework. The four T3 size rungs map onto the widget's three
+//! `Size` slots by pinning all three `control_height_*` theme fields to
+//! the rung height inside a per-instance theme clone — no global theme
+//! change, so other components' evidence is unaffected. Editing state
+//! lives in `MountCx.inputs` (keyed by `component_index`), the static
+//! mount's stand-in for React state.
+//!
+//! `render_as` (the `AutocompleteInput` combobox path) keeps the
+//! static styled-container + `role` surrogate: the combobox role is
+//! not expressible through `ui.text_input`, which hardcodes
+//! `Role::TextInput`.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use cpui::accesskit::Role;
 use cpui::{CursorIcon, Sizing, Ui};
@@ -64,13 +76,105 @@ fn placeholder_color(t: &Tokens) -> cpui::Color {
     t.placeholder
 }
 
-pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
-    render_as(ui, props, children, cx, Role::TextInput, false);
+/// Theme clone scoped to one input: the widget reads control metrics,
+/// colors and radius from `ui.ctx.theme` while its element mounts, so
+/// pinning the T3 rung values here reproduces the spec without
+/// touching the app-wide theme.
+fn scoped_theme(ui: &Ui<'_>, t: &Tokens, spec: SizeSpec) -> cpui::Theme {
+    let mut theme = ui.theme();
+    // All three slots pinned to the rung height — `Size` picks one of
+    // them but every choice yields `spec.h`.
+    theme.control_height_sm = spec.h;
+    theme.control_height = spec.h;
+    theme.control_height_lg = spec.h;
+    theme.font_size_sm = spec.font;
+    theme.font_size = spec.font;
+    // Medium padding = spacing * 1.75 * (10/14) = spacing * 1.25.
+    theme.spacing = spec.px / 1.25;
+    theme.radius = spec.radius;
+    // Control span: `bg-background`, `border-input`.
+    theme.surface = t.background;
+    theme.border = t.input;
+    theme.border_strong = t.input;
+    // `placeholder:text-placeholder`; `has-disabled:opacity-64`.
+    theme.muted_foreground = t.placeholder;
+    theme.disabled_opacity = 0.64;
+    theme
 }
 
-/// Shared control surface with an explicit AccessKit role. `dismiss`
-/// adds the 1×1 "Dismiss" button Base UI's Combobox input emits for
-/// focus management (seen by the Web observer inside open comboboxes).
+pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let size = props
+        .get("size")
+        .and_then(Value::as_str)
+        .unwrap_or("default");
+    let disabled = props
+        .get("disabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let read_only = props
+        .get("readOnly")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let is_password = props.get("type").and_then(Value::as_str) == Some("password");
+    let placeholder = props
+        .get("placeholder")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let max_length = props
+        .get("maxLength")
+        .and_then(Value::as_u64)
+        .map(|v| v as usize);
+
+    let t = cx.tokens;
+    let spec = size_spec(size);
+
+    // Editing state persists across frames via MountCx (React-state
+    // stand-in); seeded once from the `value` prop.
+    let index = cx.component_index;
+    let state = cx
+        .inputs
+        .entry(index)
+        .or_insert_with(|| {
+            Rc::new(RefCell::new(
+                props
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            ))
+        })
+        .clone();
+
+    let saved = ui.theme();
+    ui.set_theme(scoped_theme(ui, &t, spec));
+    let mut value = state.borrow_mut();
+    {
+        let el = ui.text_input(&mut value).placeholder(placeholder.as_str());
+        let el = el
+            .when(disabled, |el| el.disabled(true))
+            .when(read_only, |el| el.read_only())
+            .when(is_password, |el| el.password())
+            .when_some(max_length, |el, n| el.max_length(n));
+        // Web leg exposes placeholder as the accessible name; values
+        // are not part of the input's accessible name.
+        let el = if placeholder.is_empty() {
+            el
+        } else {
+            el.aria_label(placeholder.as_str())
+        };
+        // Element mounts (and `Widget::show` reads the scoped theme)
+        // on drop.
+        drop(el);
+    }
+    drop(value);
+    ui.set_theme(saved);
+}
+
+/// Shared control surface with an explicit AccessKit role — used by
+/// `AutocompleteInput`, whose Web leg renders a combobox-role input
+/// the `ui.text_input` widget cannot express. Static surrogate only:
+/// no editing state (recorded diff, issue #952 scope is `ui.input`).
 pub fn render_as(
     ui: &mut Ui<'_>,
     props: &Value,

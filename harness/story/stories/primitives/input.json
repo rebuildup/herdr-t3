@@ -37,7 +37,15 @@
       },
       "expect": {
         "role": [{ "role": "textbox", "count": 4 }]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": { "role": "textbox", "label": "you@example.com" },
+          "params": { "text": "typed-value" },
+          "then": { "role": [{ "role": "textbox", "count": 4 }] }
+        }
+      ]
     }
   ]
 }

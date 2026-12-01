@@ -56,9 +56,23 @@ pub fn observe(nodes: &[(NodeId, AccessNode)]) -> Observed {
         if !text.is_empty() {
             texts.push(text);
         }
+        // Text-entry widgets expose their contents as `value`, but the
+        // Web leg's accessible name for an input is its label/
+        // placeholder — never the value — so the fallback must not
+        // promote `value` to `label` for textbox roles (issue #952).
+        let text_entry = matches!(
+            n.role(),
+            cpui::accesskit::Role::TextInput
+                | cpui::accesskit::Role::MultilineTextInput
+                | cpui::accesskit::Role::PasswordInput
+        );
         out_nodes.push(ObservedNode {
             role: role_name(n.role()),
-            label: if label.is_empty() { value } else { label },
+            label: if label.is_empty() && !text_entry {
+                value
+            } else {
+                label
+            },
             bounds: Bounds {
                 x,
                 y,

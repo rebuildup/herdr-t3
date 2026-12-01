@@ -7,6 +7,10 @@
 //! same `path#Export` refs the Web runner resolves to real `src/`
 //! components.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use cpui::{accesskit::Role, Ui};
 use serde_json::Value;
 
@@ -57,6 +61,11 @@ pub struct MountCx {
     /// node by 40px (Geometry/Pixel axis self-proof).
     pub inflate: bool,
     pub inflated: bool,
+    /// Editable text state per component-node index — the static
+    /// mount's stand-in for React state on `ui.text_input` widgets
+    /// (issue #952). Keyed by `component_index`, seeded from the
+    /// `value` prop on first mount.
+    pub inputs: HashMap<usize, Rc<RefCell<String>>>,
 }
 
 impl MountCx {
@@ -79,6 +88,7 @@ impl MountCx {
             assets_svg: 0,
             inflate: false,
             inflated: false,
+            inputs: HashMap::new(),
         }
     }
 }

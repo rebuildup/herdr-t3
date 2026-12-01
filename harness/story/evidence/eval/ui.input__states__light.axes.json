@@ -55,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.079,
-        "changed_fraction": 0.0122,
+        "mean_abs_diff": 1.102,
+        "changed_fraction": 0.0069,
         "size": "2880x1800",
         "heatmap": "ui.input__states__light.diff.png",
         "thresholds": {
@@ -76,22 +76,39 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "PASS",
+      "detail": {
+        "web": [
+          {
+            "action": "type",
+            "delivered": true,
+            "matched": 4,
+            "then_ok": "PASS"
+          }
+        ],
+        "cpui": [
+          {
+            "action": "type",
+            "delivered": true,
+            "matched": 4,
+            "then_ok": "PASS"
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.019333333323399225,
+          "frame_ms": 0.018333333333333333,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.066541,
+          "frame_ms": 0.094084,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.442,
+        "ratio": 5.132,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -99,5 +116,5 @@
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "PASS"
 }

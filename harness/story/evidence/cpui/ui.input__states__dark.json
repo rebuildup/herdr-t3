@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b995ebd",
+  "git_sha": "853e57f",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,22 +28,39 @@
     ],
     "role_ok": true
   },
-  "actions": [],
-  "observed": {
-    "text": "you@example.com\nyou@example.com\nhoxay-session-42\ndeadbeef\nlocked",
-    "text_chars": 64,
-    "node_count": 8,
-    "nodes": [
-      {
-        "role": "label",
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
         "label": "you@example.com",
-        "bounds": {
-          "x": 35.0,
-          "y": 30.5,
-          "w": 112.0,
-          "h": 17.0
-        }
+        "text": null,
+        "count": null
       },
+      "delivered": true,
+      "matched": 4,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 4,
+            "matched": 4,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "ui.input__states__dark__post-0.png"
+    }
+  ],
+  "observed": {
+    "text": "you@example.com\nhoxay-session-42\ndeadbeef\nlocked",
+    "text_chars": 48,
+    "node_count": 4,
+    "nodes": [
       {
         "role": "textbox",
         "label": "you@example.com",
@@ -52,16 +69,6 @@
           "y": 24.0,
           "w": 1392.0,
           "h": 30.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "hoxay-session-42",
-        "bounds": {
-          "x": 35.0,
-          "y": 76.5,
-          "w": 108.0,
-          "h": 17.0
         }
       },
       {
@@ -75,16 +82,6 @@
         }
       },
       {
-        "role": "label",
-        "label": "deadbeef",
-        "bounds": {
-          "x": 35.0,
-          "y": 122.5,
-          "w": 70.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "",
         "bounds": {
@@ -92,16 +89,6 @@
           "y": 116.0,
           "w": 1392.0,
           "h": 30.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "locked",
-        "bounds": {
-          "x": 35.0,
-          "y": 168.5,
-          "w": 39.0,
-          "h": 17.0
         }
       },
       {
@@ -150,7 +137,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.060875000000000005,
+    "frame_ms": 0.095083,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
