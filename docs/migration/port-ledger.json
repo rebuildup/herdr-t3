@@ -1088,7 +1088,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.shortcuts.dispatch",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "shortcuts.rs ports the matchShortcut/modKey model and all four Electron chords (palette meta||ctrl+k, sidebar meta+b, pane-focus platform arrows, pane find chord) plus the CommandMenu hint labels, unit-tested against the TS predicates. Chord dispatch is not wired: no window-level key routing calls palette_chord/sidebar_chord/pane_focus_chord/find_chord yet, and FocusTarget has no producer mapping cpui focus to EditableText/Terminal/Other (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/shortcuts.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/shortcuts.rs",
+     "src/lib/shortcuts.ts",
+     "src/hooks/useShortcuts.ts"
+    ],
+    "source_sha": "4f499e6bb58b8c1314115f338b2b26e314821649",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.motion-a11y",

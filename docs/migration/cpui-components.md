@@ -258,3 +258,18 @@ FAILs under the fault on both legs as required.
   case PASSes all 8 axes on both themes; `empty` interaction
   UNVERIFIED (no actions). Live filtering, action dispatch, GotoDialog
   drill-in and keyboard navigation are #940 application scope.
+- **Shortcuts** (#939 `ui.shortcuts`): `crates/ui-cpui/src/shortcuts.rs`
+  ports `src/lib/shortcuts.ts` (`isMacPlatform`/`isEditableTarget`/
+  `modKey`/`matchShortcut`) plus every Electron chord — palette
+  `(meta||ctrl)+k` (`App.tsx`), sidebar `meta+b` capture
+  (`AppShell.tsx`), pane-focus platform arrows with the editable/dialog
+  guards (`WorkspaceCanvas.tsx`), and the pane find chord
+  `(meta+f)|(ctrl+shift+f)` (`PaneTerminal.tsx`) — and the
+  `CommandMenu.tsx` hint labels. Chords are exposed both as raw
+  `(KeyCode, Mods)` predicates (platform-variant rules the DOM checks
+  inline) and as `cpui::Shortcut` candidates for
+  `ui.shortcut_pressed`. Documented residuals: cpui `Mods` has no
+  Super/Meta off-Apple, so DOM `metaKey` conjuncts on Windows/Linux are
+  vacuous in CPUI (same class as the GPUI port); `useShortcutHandler`
+  has no analogue — the mount frame loop is the subscription. Chord
+  dispatch and `FocusTarget` production are #940 application scope.

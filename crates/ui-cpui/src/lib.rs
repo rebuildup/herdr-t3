@@ -10,6 +10,7 @@ pub mod host;
 pub mod manifest;
 pub mod mount;
 pub mod observe;
+pub mod shortcuts;
 pub mod story_app;
 pub mod terminal;
 pub mod tokens;
