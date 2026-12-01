@@ -136,7 +136,7 @@ function uiConformanceVerdict(): "PASS" | "BLOCKED" {
     }
   };
 
-  for (const adapter of ["electron", "gpui"]) {
+  for (const adapter of ["electron", "gpui", "cpui"]) {
     for (const id of scenarioAdapters.keys()) {
       if (!claims(id, adapter)) continue;
       if (readEvidence(adapter, `${id}.json`)?.pass !== true) return "BLOCKED";

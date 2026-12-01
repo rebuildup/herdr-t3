@@ -73,7 +73,7 @@ const KNOWN_CAPABILITIES = /^(ui\.|settings\.|agent\.|workspace\.|terminal\.|pro
 // Adapters the runner can actually drive (harness/ui/run.ts makeAdapter).
 // A typo here would silently drop the scenario from EVERY adapter —
 // coverage loss the readiness gate cannot see (issue #631).
-const ADAPTERS = new Set(["electron", "gpui"]);
+const ADAPTERS = new Set(["electron", "gpui", "cpui"]);
 
 interface Step {
   action?: string;
