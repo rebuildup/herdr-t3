@@ -233,3 +233,13 @@ FAILs under the fault on both legs as required.
   third "Close tab" x by 0.9px over tolerance). Drag-reorder,
   ContextMenu, inline rename, overflow mask/scroll, hover-reveal
   gating and rpc dispatch are recorded behavioral diffs (#940).
+- **MachinesSurface** (#939): `surfaces.machines` mounts the real
+  surface via `MachinesSurfaceFixture`, which seeds the module store
+  through `seedMachinesStateForStory` (new story-only export in
+  `machines.ts`) — ready/unavailable/empty cases render the genuine
+  chrome. CPUI reads the same fixture props directly (no store yet).
+  Covers header + Probe all/Refresh ghost buttons, machine cards,
+  ProbeBlock meta rows, StatusBadge reuse, contract notes and the
+  contract footer; `toLocaleString` probe timestamps render verbatim
+  ISO, inline `<code>` styling is flattened, and probe/refresh
+  callbacks + transient probe state are recorded diffs (#940).

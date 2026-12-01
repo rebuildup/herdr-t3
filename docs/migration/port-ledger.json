@@ -345,7 +345,34 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/machines_surface.rs",
+     "src/components/MachinesSurface.tsx",
+     "src/shell/machines.ts"
+    ],
+    "source_sha": "4b53ddb6a2a265e39763689dee139859f9895654",
+    "status": "evaluated",
+    "comparison": {
+     "status": "compared",
+     "electron_sha": "4b53ddb6a2a265e39763689dee139859f9895654",
+     "cpui_sha": "4b53ddb6a2a265e39763689dee139859f9895654",
+     "evidence": [
+      "harness/story/evidence/eval/summary.json"
+     ],
+     "compared_at": "2026-12-02"
+    }
+   },
+   "diffs": [
+    {
+     "id": "machines.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "MachinesSurfaceFixture + seedMachinesStateForStory seed the module store so manifests render ready/unavailable/empty chrome; probe/refresh callbacks, probing/probingAll/probeError transient state, the loading auto-refresh effect, rightPanelStore tab/dock wiring and plugin_call dispatch are unported (#940 application scope). formatTime's toLocaleString renders the ISO timestamp verbatim; inline <code> styling and StatusBadge sm metrics approximate.",
+     "evidence": "crates/ui-cpui/src/components/machines_surface.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ]
   },
   {
    "capability": "mcp.surface",
