@@ -264,6 +264,18 @@ export async function runWorkflow(opts: WorkflowRunOptions): Promise<WorkflowRep
         outcome = { pass: false, failure: (e as Error).message };
       }
       const ms = Date.now() - t0;
+      // Failure forensics: the TUI screen at verdict time is the one
+      // piece of evidence the task detail cannot see — a swallowed
+      // chord or a modal still open shows up here and nowhere else
+      // (F-009: the pane stayed blocked while the TUI screen state
+      // was never recorded).
+      const detail =
+        !outcome.pass && ctx.tui
+          ? {
+              ...(outcome.detail ?? {}),
+              tuiScreen: ctx.tui.screenText().split("\n").slice(-30).join("\n"),
+            }
+          : outcome.detail;
       results.push({
         id: task.id,
         dimension: task.dimension,
@@ -272,7 +284,7 @@ export async function runWorkflow(opts: WorkflowRunOptions): Promise<WorkflowRep
         pass: outcome.pass,
         failure: outcome.failure,
         ms,
-        detail: outcome.detail,
+        detail,
       });
       ctx.log(`${task.id} ${outcome.pass ? "PASS" : `FAIL (${outcome.failure ?? "unknown"})`} ${ms}ms`);
       // Let the client settle before the next task touches the session.
