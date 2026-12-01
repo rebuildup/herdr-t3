@@ -513,6 +513,17 @@ async function main() {
     });
     await waitFor(`window.innerWidth === 680`, "680px viewport applied", 10_000);
     await shot("26-narrow-viewport");
+    // Matched pair for GPUI 29-narrow-sheet: at 680px (<768) the
+    // sidebar leaves the dock for the offcanvas mobile sheet; the
+    // toggle lives in AppShell's SidebarControl at this width.
+    await click('[data-sidebar-control] button[aria-label="Toggle main sidebar"]');
+    await assertDom(
+      `(() => { const s = document.querySelector('[data-mobile="true"]'); return !!s && !s.hasAttribute('data-closed') && !s.hidden; })()`,
+      "680px mobile sheet open",
+    );
+    await shot("29-narrow-sheet");
+    // Close the sheet so the later 480px leg's toggle opens, not closes.
+    await click('[data-sidebar-control] button[aria-label="Toggle main sidebar"]');
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1440,
       height: 900,
