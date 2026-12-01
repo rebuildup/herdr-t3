@@ -1,0 +1,36 @@
+name: windows-native
+
+# Windows build verification for the GPUI native shell (issue #744,
+# roadmap B7/B8). Separate from ci.yml: until the Windows target is a
+# supported build, a red job here is a tracking signal, not a merge
+# blocker for unrelated work — but it must stay visible on PRs that
+# touch the native crates.
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "scripts/ghostty-vt/**"
+      - ".github/workflows/windows-native.yml"
+  push:
+    branches: ["744"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.17.1
+      # libghostty-vt must exist before any cargo invocation —
+      # terminal-core's build.rs asserts on it. Git Bash is the shell
+      # the script was written for; windows-latest ships it.
+      - name: Build native libghostty-vt
+        shell: bash
+        run: bash scripts/ghostty-vt/build-native.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo check herdr-ui (GPUI shell)
+        shell: bash
+        run: cargo check -p herdr-ui

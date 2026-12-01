@@ -27,10 +27,23 @@ if [ ! -d "$work/ghostty/.git" ]; then
 fi
 (cd "$work/ghostty" && "$zig" build -Demit-lib-vt -Doptimize=ReleaseFast --prefix "$work/out")
 # libghostty-vt lands as libghostty-vt.{a,dylib,so} under bin/ or lib/
-find "$work/out" -name "libghostty-vt*" -exec cp {} "$out/" \;
+# (Windows: ghostty-vt.lib — no lib prefix, COFF archive).
+find "$work/out" -name "*ghostty-vt*" -type f -exec cp {} "$out/" \;
 # crates/terminal-core links the archive alone (see its build.rs)
 mkdir -p "$out/static"
-cp "$out/libghostty-vt.a" "$out/static/libghostty-vt.a"
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    static_src=""
+    for cand in "$out/ghostty-vt.lib" "$out/libghostty-vt.lib" "$out/libghostty-vt.a"; do
+      [ -f "$cand" ] && static_src="$cand" && break
+    done
+    [ -n "$static_src" ] || { echo "error: no ghostty-vt static library under $out" >&2; exit 1; }
+    cp "$static_src" "$out/static/ghostty-vt.lib"
+    ;;
+  *)
+    cp "$out/libghostty-vt.a" "$out/static/libghostty-vt.a"
+    ;;
+esac
 {
   echo "ghostty_commit=$GHOSTTY_COMMIT"
   echo "zig_version=$("$zig" version)"

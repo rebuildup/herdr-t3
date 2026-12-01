@@ -1,6 +1,10 @@
 //! Links the native libghostty-vt built by scripts/ghostty-vt/build-native.sh
 //! into <repo>/native/. The artifact is gitignored; CI builds it before
 //! compiling this crate (see scripts/ci.sh).
+//!
+//! Windows (issue #744): zig emits a COFF archive `ghostty-vt.lib` —
+//! MSVC's linker resolves `static=ghostty-vt` to that name, so only the
+//! searched file differs.
 
 use std::path::PathBuf;
 
@@ -9,6 +13,9 @@ fn main() {
     let native = manifest.join("../../native");
     // Link search dir holds ONLY the static archive: with the dylib beside it
     // ld64 prefers the dylib and the test/binary then needs an rpath.
+    #[cfg(target_os = "windows")]
+    let lib = native.join("static/ghostty-vt.lib");
+    #[cfg(not(target_os = "windows"))]
     let lib = native.join("static/libghostty-vt.a");
     assert!(
         lib.exists(),
