@@ -2612,6 +2612,22 @@ pub fn run_op(
     Ok(result_json(r))
 }
 
+/// Default terminal font when the host does not configure one
+/// (issue #890). Electron resolves the `--font-mono` stack
+/// (`ui-monospace, "SF Mono", Menlo, …`) through the DOM; on macOS the
+/// rendered face matches Menlo — verified by the #809 compare leg,
+/// where pinning Menlo took `26-narrow-viewport` to equivalent while
+/// "SF Mono" regressed every pair. GPUI takes a single family and
+/// does not resolve generic `monospace`, so the bare word fell back
+/// to an unrelated face and skewed every cell metric.
+pub fn default_font_family() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Menlo"
+    } else {
+        "Consolas"
+    }
+}
+
 /// `surface_new` needs the state borrow differently — handled before the
 /// `core` lookup above via this entry point.
 pub fn run_bootstrap(
@@ -2641,7 +2657,8 @@ pub fn run_bootstrap(
     let core = SurfaceCore::<GhosttySession>::with_session(
         options,
         colors,
-        opt_string(input, "font_family").unwrap_or_else(|| "monospace".to_string()),
+        opt_string(input, "font_family")
+            .unwrap_or_else(|| default_font_family().to_string()),
         opt_f64(input, "font_size").unwrap_or(13.0),
         match input.get("line_height") {
             None | Some(Value::Null) => None,

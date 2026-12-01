@@ -85,7 +85,7 @@ impl Default for SurfaceConfig {
                 // `SurfaceConfig::colors` / `set_colors`.
                 ansi: DEFAULT_ANSI.iter().map(|c| c.to_string()).collect(),
             },
-            font_family: "monospace".into(),
+            font_family: terminal_surface::default_font_family().into(),
             font_size: 12.0,
             line_height: None,
             read_only: false,
