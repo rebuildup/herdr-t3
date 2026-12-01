@@ -287,6 +287,18 @@ impl<M: TextMetrics + 'static> TerminalSurface<M> {
         scene.visible_text()
     }
 
+    /// Styled visible rows — the same cache `visible_text` reads, but
+    /// each run keeps resolved colours/flags for parity probes that
+    /// verify truecolor, not just glyphs (issue #640).
+    pub fn visible_runs(&mut self) -> Vec<(u16, Vec<terminal_core::GhosttyRun>)> {
+        let mut scene = match self.scene.lock() {
+            Ok(g) => g,
+            Err(_) => return Vec::new(),
+        };
+        let _ = scene.collect();
+        scene.visible_runs()
+    }
+
     /// One painted frame: advance the selection fx, run the core tick
     /// (hover/drag flush, cursor phase, collect+render effects). Call
     /// once per GPUI frame from the canvas prepaint.

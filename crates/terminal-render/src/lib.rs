@@ -315,6 +315,26 @@ impl<M: TextMetrics> GhosttyScene<M> {
         out
     }
 
+    /// Styled visible rows for parity observation (issue #640 probes):
+    /// the same row set `visible_text` reports, but each run keeps its
+    /// resolved colours and flags so a client can be checked for
+    /// truecolor/attributes, not just glyph presence. `collect` must
+    /// have run for the rows to be fresh — callers go through
+    /// [`TerminalSurface::visible_runs`], which does.
+    pub fn visible_runs(&self) -> Vec<(u16, Vec<GhosttyRun>)> {
+        let rows_count = self.metrics.as_ref().map(|m| m.rows).unwrap_or(u32::MAX);
+        let mut keys: Vec<u16> = self
+            .rows
+            .keys()
+            .copied()
+            .filter(|y| (*y as u32) < rows_count)
+            .collect();
+        keys.sort_unstable();
+        keys.into_iter()
+            .filter_map(|y| self.rows.get(&y).map(|runs| (y, runs.clone())))
+            .collect()
+    }
+
     /// the injected text-metrics provider (a runtime may re-tune it, e.g.
     /// when cell metrics change)
     pub fn text_metrics_mut(&mut self) -> &mut M {

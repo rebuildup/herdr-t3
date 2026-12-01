@@ -2212,6 +2212,84 @@ impl AppView {
         true
     }
 
+    /// Deliver text to the keyboard-focused terminal through the real
+    /// `EntityInputHandler::replace_text_in_range` path — the same call
+    /// GPUI's input handler makes for `insertText` (IME commit) and for
+    /// newline-bearing text, which the view routes to the host's
+    /// mode-aware paste channel (issue #434). The parity host's
+    /// `input.text` act uses this instead of `vcx.simulate_input`, whose
+    /// per-character keystrokes take one full event dispatch per char —
+    /// an 88 KB paste blew the 15-minute watchdog budget without ever
+    /// finishing (issue #640 probes).
+    ///
+    /// `false` when no mounted terminal surface holds keyboard focus —
+    /// the caller then falls back to `simulate_input` so non-terminal
+    /// focused inputs (pickers, settings search) keep working.
+    /// `pane_id` pins the delivery to one pane's surface (the corpus
+    /// knows which pane it focused); `None` keeps the focus-based
+    /// selection.
+    pub fn parity_insert_text(
+        &mut self,
+        pane_id: Option<&str>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let entity = match pane_id {
+            Some(id) => self.parity_terminal_entity(id),
+            None => self
+                .terminals
+                .values()
+                .map(|t| t.view.clone())
+                .find(|e| e.read(cx).focus_handle().is_focused(window)),
+        };
+        let Some(entity) = entity else {
+            return false;
+        };
+        let _ = entity.update(cx, |view, tv_cx| {
+            gpui::EntityInputHandler::replace_text_in_range(
+                view, None, text, window, tv_cx,
+            );
+        });
+        true
+    }
+
+    /// Deliver text through the real IME composition path —
+    /// `replace_and_mark_text_in_range` (compositionupdate) followed by
+    /// `replace_text_in_range` while marked (compositionend commit).
+    /// Bare `insertText` of CJK is deliberately dropped by the input
+    /// engine (`before_input_text` returns `None` — it waits for
+    /// composition), so Japanese input can only be probed this way
+    /// (issue #640 P3).
+    pub fn parity_ime_text(
+        &mut self,
+        pane_id: Option<&str>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let entity = match pane_id {
+            Some(id) => self.parity_terminal_entity(id),
+            None => self
+                .terminals
+                .values()
+                .map(|t| t.view.clone())
+                .find(|e| e.read(cx).focus_handle().is_focused(window)),
+        };
+        let Some(entity) = entity else {
+            return false;
+        };
+        let _ = entity.update(cx, |view, tv_cx| {
+            gpui::EntityInputHandler::replace_and_mark_text_in_range(
+                view, None, text, None, window, tv_cx,
+            );
+            gpui::EntityInputHandler::replace_text_in_range(
+                view, None, text, window, tv_cx,
+            );
+        });
+        true
+    }
+
     /// The text the user can see right now: sidebar workspace rows,
     /// content chrome (title/tabs/pane titles) and every mounted
     /// terminal's rendered viewport — the parity corpus
@@ -2338,6 +2416,57 @@ impl AppView {
             .cloned()?;
         let t = self.terminals.get(&key)?;
         Some(t.view.read(cx).visible_text())
+    }
+
+    /// The mounted [`TerminalView`] entity for a bare pane id — the
+    /// `"{machine}:{pane_id}"` key suffix match the other parity
+    /// accessors use. `None` when no surface is mounted for the pane.
+    fn parity_terminal_entity(&self, pane_id: &str) -> Option<gpui::Entity<TerminalView>> {
+        let suffix = format!(":{pane_id}");
+        let key = self
+            .terminals
+            .keys()
+            .find(|k| k.as_str() == pane_id || k.ends_with(&suffix))
+            .cloned()?;
+        Some(self.terminals.get(&key)?.view.clone())
+    }
+
+    /// One mounted terminal's styled visible rows by pane id — the
+    /// parity host's `terminal.grid` observe (issue #640 probes):
+    /// text plus resolved colours so truecolor/attributes can be
+    /// verified, not just glyph presence. `None` when no surface is
+    /// mounted for the pane.
+    pub fn parity_terminal_grid(&self, pane_id: &str, cx: &App) -> Option<Value> {
+        let suffix = format!(":{pane_id}");
+        let key = self
+            .terminals
+            .keys()
+            .find(|k| k.as_str() == pane_id || k.ends_with(&suffix))
+            .cloned()?;
+        let t = self.terminals.get(&key)?;
+        let rows = t.view.read(cx).visible_runs();
+        Some(Value::Array(
+            rows
+                .into_iter()
+                .map(|(y, runs)| {
+                    serde_json::json!({
+                        "y": y,
+                        "runs": runs
+                            .iter()
+                            .map(|r| {
+                                serde_json::json!({
+                                    "x": r.x,
+                                    "text": r.cells.iter().map(|c| c.text.as_str()).collect::<String>(),
+                                    "fg": parity_run_color(r.fg.as_ref()),
+                                    "bg": parity_run_color(r.bg.as_ref()),
+                                    "flags": r.flags,
+                                })
+                            })
+                            .collect::<Vec<_>>(),
+                    })
+                })
+                .collect(),
+        ))
     }
 
     /// Active settings section.
@@ -51063,5 +51192,23 @@ fn theme_wireframe(mode: AppearanceMode) -> Div {
                 )
         }
         _ => frame.child(wireframe_pane(wire_colors(mode))),
+    }
+}
+
+/// A terminal run colour for the parity `terminal.grid` observe
+/// (issue #640): resolved "#rrggbb" when the scene collected in hex
+/// mode, an explicit marker for palette/written forms, null for the
+/// terminal default — never silently dropped.
+fn parity_run_color(color: Option<&terminal_core::RunColor>) -> Value {
+    use terminal_core::{RunColor, WrittenColor};
+    match color {
+        Some(RunColor::Hex(s)) => Value::String(s.clone()),
+        Some(RunColor::Written(Some(WrittenColor::Rgb(r, g, b)))) => {
+            Value::String(format!("#{r:02x}{g:02x}{b:02x}"))
+        }
+        Some(RunColor::Written(Some(WrittenColor::Palette(i)))) => {
+            Value::String(format!("palette:{i}"))
+        }
+        _ => Value::Null,
     }
 }
