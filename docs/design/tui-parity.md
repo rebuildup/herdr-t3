@@ -608,10 +608,9 @@ TS パリティも修正した。Electron 脚は撤去対象のため、issue #6
 - 残る劣位は **2 点 (scrollback 遡り・応答速度) + 既存の startup/soak
   未解決** に集約され、いずれも既存 Issue (#638, #609, #649) に
   追跡済みで、blast radius が限定されている。
-- 一方、**TUI 側の未確定が 1 件**ある (blocked agent への回答の TUI 脚)。
-  これが baseline 側の能力差なら「daily use の base line として
-  使えるか」に影響するため、切り分けが完了するまで**正式な代替判定は
-  出さない**。
+- ~~一方、**TUI 側の未確定が 1 件**ある (blocked agent への回答の TUI 脚)。~~
+  → **§13 で解消**: 原因は harness 側の操作欠陥であり、client の能力差
+  ではなかった (F-009 verdict: equivalent)。
 
 ## 12. v0.8.0 RC での再測定 (2026-11-29, candidate `4db5ece`)
 
@@ -656,6 +655,46 @@ v0.7.0 upgrade / herdr continuity) は
 - **TUI 側の未確定 (F-009) は再現した**: 7e614847 では PASS だった
   blocked agent への回答が、本 RC では TUI 脚で FAIL した。原因
   (client 挙動か harness 操作か) は未切り分けのまま。
+  → **§13 で解消**: harness 側の操作欠陥 (盲目の Enter が "No, exit"
+  を確定 + scrollback の誤検出) と判明し、修正後 TUI 5/5・native 3/3
+  で再現しない。
 - **pane-ops GUI 脚**は本 RC でも完了せず (§10.2 と同じ形)。
 - 共有 baseline (`quality/tui-parity/baseline.json`) は本 RC の実測で
   更新済み (`gitSha: 4db5ece`)。GPUI 側は同じ基準に対して測れる。
+
+## 13. F-009 の切り分け (2026-12-01, `c269ead`)
+
+blocked agent への回答が TUI 脚で断続的に FAIL していた件 (F-009) の
+原因を切り分け、harness 側の操作欠陥 2 件を修正した。
+
+### 13.1 判明した原因 (harness 側。client の能力差ではない)
+
+- **盲目の Enter が既定選択肢を確定していた**: 回答 loop は
+  ArrowDown → Enter を無条件に送っていた。pane 切替直後の最初の
+  ArrowDown は断続的に呑まれる既知の現象 (F-001 と同じ系) があり、
+  その場合 Enter はハイライト既定値 —— trust gate では
+  **"No, exit"** —— を確定し、agent を終了させていた。過去の失敗
+  証跡 (agent_status が idle 化 + prompt 文が画面に残存) と一致する。
+- **`pane read --source recent` が scrollback を含む**: AWAITING_PROMPT
+  が dismiss 済み dialog の残存テキストに反応し、「まだ尋ねている」
+  を誤判定し得た。prompt 判定は `visible` (画面のみ) を正本 signal
+  とし、`recent` は fallback とした。
+
+修正: `quality/tui-parity/tasks.ts` — picker の選択肢 (`❯`/`›`) を
+読んで reject 系 ("No, exit" / "Review hooks" / "Continue without
+trusting" 等) を確定しない selection-aware な回答 loop、prompt 判定の
+visible 化、失敗時の TUI 画面記録 (`lib/workflow.ts`)。
+
+### 13.2 再検証
+
+| leg | 結果 | 証跡 |
+|---|---|---|
+| TUI (`workflow --side tui`) | 5/5 run、6/6 task PASS | `docs/design/evidence/tui-parity/c269ead3/` |
+| native (`workflow --side native`) | 3/3 run、6/6 task PASS | `docs/design/evidence/tui-parity/75f6c9c0/` |
+
+### 13.3 判定への影響
+
+- F-009 の verdict は **equivalent** (harness 誤判定。client の能力差
+  なし)。§11.4 / §12.3 の「TUI 側の未確定」は解消した。
+- 残る未実施は §10.4 の未走査 probe (日本語入力・truecolor・大きな
+  paste 等) のみで、本 Issue の受入未チェックはそれに集約される。

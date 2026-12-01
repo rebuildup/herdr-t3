@@ -106,7 +106,8 @@ function selectedOption(ctx: WorkflowCtx, paneId: string): string | null {
     ]);
     const lines = screen.split("\n");
     for (let i = lines.length - 1; i >= 0; i--) {
-      if (/[❯›]/.test(lines[i])) return lines[i].trim();
+      const line = lines[i];
+      if (line && /[❯›]/.test(line)) return line.trim();
     }
   } catch {
     // An unreadable pane has no selection to distrust.
