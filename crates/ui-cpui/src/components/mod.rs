@@ -810,6 +810,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        ("src/components/ProjectsSurface.tsx", "ProjectsSurfaceFixture") => ComponentDef {
+            render: projects_surface::render,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -838,6 +843,7 @@ pub mod menu;
 pub mod middle_truncate;
 pub mod overlay;
 pub mod popover;
+pub mod projects_surface;
 pub mod refresh_icon;
 pub mod scroll_area;
 pub mod secrets_surface;

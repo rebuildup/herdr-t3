@@ -45,6 +45,7 @@ import {
   projectsSupportsMutation,
   registerProject,
   removeProjectRepos,
+  seedProjectsPluginCallForStory,
   setProjectFlag,
   setProjectSetting,
   unsetProjectSetting,
@@ -896,4 +897,91 @@ export function ProjectsSurface({
       </DialogPanel>
     </div>
   );
+}
+
+/* --------------------------- story fixture ---------------------------- */
+
+/**
+ * Story-fixture props (issue #939): JSON-safe stand-in for the
+ * `plugin_call` docs `ProjectsSurface` resolves through
+ * `projectsCapability`/`fetchProjectsList`. `capability: null` makes
+ * every call reject (plugin unavailable chrome); `list.error` makes
+ * the `list` call reject with a classified plugin error. `selectedId`
+ * is component-local state, so `DetailSection` never mounts in a
+ * static story — recorded diff. Discover results and every mutation
+ * are interaction-layer (#940).
+ */
+export interface ProjectsSurfaceFixtureProps {
+  machine?: string;
+  capability?: {
+    contract?: string;
+    commands?: string[];
+    mutationCommands?: string[];
+    readOnly?: boolean;
+  } | null;
+  list?: {
+    projects?: Project[];
+    generatedAt?: string | null;
+    /** When set, the `list` call rejects with `plugin_error` + this detail. */
+    error?: string;
+  };
+}
+
+const STORY_PROJECTS_CONTRACT = "herdr-plugins.projects/v1";
+
+export function ProjectsSurfaceFixture(props: ProjectsSurfaceFixtureProps) {
+  const machine = props.machine ?? "local";
+  const capability = props.capability;
+  const list = props.list;
+  seedProjectsPluginCallForStory(machine, async (command) => {
+    if (command === "capability") {
+      if (capability === null) {
+        throw new Error("story: plugin_call unavailable");
+      }
+      const cap = capability ?? {};
+      return {
+        contract: cap.contract ?? STORY_PROJECTS_CONTRACT,
+        command: "capability",
+        commands: cap.commands ?? [
+          "capability",
+          "list",
+          "show",
+          "discover",
+          "repos",
+          "settings",
+        ],
+        mutation_commands: cap.mutationCommands ?? [
+          "update",
+          "register",
+          "pin",
+          "unpin",
+          "archive",
+          "unarchive",
+          "settings set",
+          "settings unset",
+          "repos add",
+          "repos remove",
+        ],
+        read_only: cap.readOnly ?? false,
+      };
+    }
+    if (command === "list") {
+      if (list?.error !== undefined) {
+        throw Object.assign(new Error("story: seeded list failure"), {
+          code: "plugin_error",
+          detail: list.error,
+        });
+      }
+      return {
+        contract: STORY_PROJECTS_CONTRACT,
+        command: "list",
+        projects: list?.projects ?? [],
+        generated_at: list?.generatedAt ?? null,
+      };
+    }
+    throw Object.assign(new Error(`story: unseeded command ${command}`), {
+      code: "plugin_bad_output",
+    });
+  });
+  return <ProjectsSurface machine={machine} />;
 }
