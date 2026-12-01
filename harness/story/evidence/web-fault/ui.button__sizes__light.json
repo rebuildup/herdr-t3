@@ -1,0 +1,59 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.button",
+  "level": "primitive",
+  "case": "sizes",
+  "theme": "light",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "f81f66a",
+  "inject_fault": "drop-first-role-node",
+  "verdict": "FAIL",
+  "expect": {
+    "text": [
+      {
+        "want": "XS",
+        "ok": false
+      },
+      {
+        "want": "SM",
+        "ok": true
+      },
+      {
+        "want": "MD",
+        "ok": true
+      },
+      {
+        "want": "LG",
+        "ok": true
+      },
+      {
+        "want": "XL",
+        "ok": true
+      }
+    ],
+    "text_ok": false,
+    "role": [
+      {
+        "role": "button",
+        "count": 5,
+        "matched": 4,
+        "ok": false
+      }
+    ],
+    "role_ok": false
+  },
+  "actions": [],
+  "observed": {
+    "text_chars": 11,
+    "node_count": 5
+  },
+  "captures": {
+    "initial": "ui.button__sizes__light.png"
+  }
+}

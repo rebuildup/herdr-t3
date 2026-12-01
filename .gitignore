@@ -17,3 +17,4 @@ docs/design/evidence/**/*.png
 native/
 vendor/**/target/
 native-dist/
+harness/story/evidence/**/*.png

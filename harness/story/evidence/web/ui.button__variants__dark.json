@@ -1,0 +1,83 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.button",
+  "level": "primitive",
+  "case": "variants",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "f81f66a",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Default",
+        "ok": true
+      },
+      {
+        "want": "Secondary",
+        "ok": true
+      },
+      {
+        "want": "Outline",
+        "ok": true
+      },
+      {
+        "want": "Ghost",
+        "ok": true
+      },
+      {
+        "want": "Destructive",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "label": "Default",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Secondary",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Outline",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Ghost",
+        "matched": 1,
+        "ok": true
+      },
+      {
+        "role": "button",
+        "label": "Destructive",
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text_chars": 43,
+    "node_count": 6
+  },
+  "captures": {
+    "initial": "ui.button__variants__dark.png"
+  }
+}

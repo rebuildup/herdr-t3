@@ -1,0 +1,36 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.spinner",
+  "level": "primitive",
+  "case": "sizes-by-tone",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "f81f66a",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "role": [
+      {
+        "role": "status",
+        "count": 8,
+        "matched": 8,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text_chars": 0,
+    "node_count": 19
+  },
+  "captures": {
+    "initial": "ui.spinner__sizes-by-tone__dark.png"
+  }
+}

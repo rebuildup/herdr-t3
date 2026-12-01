@@ -126,6 +126,23 @@ Closed vocabulary for v1: `click`, `hover`, `type`, `key`, `scroll`.
 `then: <expect>` for post-action assertions. Actions are semantic — the
 adapter decides how to deliver them (CDP input vs injected `Input`).
 
+## Running the Web leg (issue #912)
+
+```bash
+bun harness/story/run-web.ts [--story ui.button] [--out DIR]
+    [--inject-fault drop-first-role-node]
+```
+
+The runner spawns `vite` (serves `story.html`, dev-only — it is not a
+build input) and headless Chrome over CDP, renders each case per
+declared theme/viewport, captures PNG + semantic state, delivers
+declared actions, evaluates `expect`/`then` blocks and writes
+`herdr-t3/story-evidence` v1 JSON under `harness/story/evidence/web/`.
+PNGs are regenerable artifacts and gitignored; committed JSON is the
+evidence. `--inject-fault drop-first-role-node` removes the first
+element matching the first declared role expectation — every affected
+case must FAIL (self-proof, see `evidence/web-fault/`).
+
 ## Adapter obligations
 
 - **Web runner** (#912): mounts the manifest tree with the real

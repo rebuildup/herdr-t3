@@ -1,0 +1,59 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "ui.button",
+  "level": "primitive",
+  "case": "sizes",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "f81f66a",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "XS",
+        "ok": true
+      },
+      {
+        "want": "SM",
+        "ok": true
+      },
+      {
+        "want": "MD",
+        "ok": true
+      },
+      {
+        "want": "LG",
+        "ok": true
+      },
+      {
+        "want": "XL",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "button",
+        "count": 5,
+        "matched": 5,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text_chars": 14,
+    "node_count": 6
+  },
+  "captures": {
+    "initial": "ui.button__sizes__dark.png"
+  }
+}
