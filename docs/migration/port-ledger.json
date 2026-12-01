@@ -1147,8 +1147,34 @@
      "summary": "sidebarListMotion removed-row exit clone-fade has no GPUI equivalent: the FLIP port animates enter (fade + rowTravel slide) and index-delta moves via margin-compensated translate, but a removed row cannot be kept rendered as a fading clone. Removed rows disappear immediately.",
      "resolution": "Accepted: GPUI element trees have no detached-node overlay; the enter/move coverage plus the reduced-motion gate carry the user-facing contract. Revisit if a retained-row overlay primitive lands.",
      "recorded_at": "2026-12-01"
+    },
+    {
+     "id": "ui.motion-a11y.dom-runtime",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "motion_a11y.rs ports the portable logic: media-query parse/evaluate, os_reduced_motion, the visible-animation running gate, sidebar motion timing constants and the live-announcement state machine (9 unit tests). DOM/host scope stays open: IntersectionObserver observation and --visible-animation-* CSS vars, the WAAPI FLIP engine in sidebarListMotion (enter/move/fade clones), matchMedia change subscription, accesskit live-region emission for SidebarAnnouncer output, and the #420 visibleAnimationDiagnostics snapshot (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/motion_a11y.rs",
+     "recorded_at": "2026-12-02"
     }
-   ]
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/motion_a11y.rs",
+     "src/lib/visibleAnimation.ts",
+     "src/lib/sidebarListMotion.ts",
+     "src/lib/accessibility.ts",
+     "src/hooks/useMediaQuery.ts"
+    ],
+    "source_sha": "7f2d770199d01d39497a8f8a645e681bb7fe4bf6",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "os.window-chrome",
