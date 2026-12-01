@@ -127,7 +127,13 @@ fn paint_op(
             // takes the baseline directly, no line-box inversion
             // needed (the GPUI painter converts because
             // ShapedLine::paint wants a line box top).
-            frame.text(parsed.font, (*x as f32 + base.0, *y as f32 + base.1), text.as_str(), c, clip);
+            frame.text(
+                parsed.font,
+                (*x as f32 + base.0, *y as f32 + base.1),
+                text.as_str(),
+                c,
+                clip,
+            );
         }
         PaintOp::DrawImage {
             image,
@@ -243,9 +249,7 @@ mod render_tests {
         ctx.frame(&mut off, &mut app);
         let snap = off.snapshot();
         // The accent rect must paint its exact colour at its centre.
-        let px = |x: u32, y: u32| -> u32 {
-            snap.pixels[(y * snap.width + x) as usize]
-        };
+        let px = |x: u32, y: u32| -> u32 { snap.pixels[(y * snap.width + x) as usize] };
         // Snapshot pixels are 0xAARRGGBB.
         let got = px(20, 18);
         let (r, g, b) = ((got >> 16) & 0xff, (got >> 8) & 0xff, got & 0xff);

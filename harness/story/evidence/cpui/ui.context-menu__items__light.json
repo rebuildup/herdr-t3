@@ -1,0 +1,164 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "ui.context-menu",
+  "level": "primitive",
+  "case": "items",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "f2591c5",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Copy path",
+        "ok": true
+      },
+      {
+        "want": "Reveal in Finder",
+        "ok": true
+      },
+      {
+        "want": "More",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "menuitem",
+        "label": null,
+        "text": null,
+        "count": 3,
+        "matched": 3,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Copy path\nCopy path\nReveal in Finder\nReveal in Finder\nMore\nMore\nCopy pathReveal in FinderMore",
+    "text_chars": 93,
+    "node_count": 7,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Copy path",
+        "bounds": {
+          "x": 17.0,
+          "y": 15.0,
+          "w": 57.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "menuitem",
+        "label": "Copy path",
+        "bounds": {
+          "x": 9.0,
+          "y": 9.0,
+          "w": 152.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Reveal in Finder",
+        "bounds": {
+          "x": 17.0,
+          "y": 43.0,
+          "w": 86.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "menuitem",
+        "label": "Reveal in Finder",
+        "bounds": {
+          "x": 9.0,
+          "y": 37.0,
+          "w": 152.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "More",
+        "bounds": {
+          "x": 17.0,
+          "y": 80.0,
+          "w": 29.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "menuitem",
+        "label": "More",
+        "bounds": {
+          "x": 9.0,
+          "y": 74.0,
+          "w": 152.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "menu",
+        "label": "Copy pathReveal in FinderMore",
+        "bounds": {
+          "x": 5.0,
+          "y": 5.0,
+          "w": 160.0,
+          "h": 101.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 1,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.052,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "ui.context-menu__items__light.png"
+  }
+}

@@ -133,7 +133,11 @@ impl Host {
     }
 
     fn goto_rows(&self) -> Vec<GotoRow> {
-        let refs: Vec<(&MachineInfo, &SessionSnapshot, &std::collections::HashMap<String, String>)> = self
+        let refs: Vec<(
+            &MachineInfo,
+            &SessionSnapshot,
+            &std::collections::HashMap<String, String>,
+        )> = self
             .state
             .goto_entries
             .iter()
@@ -176,7 +180,10 @@ impl Host {
 
     fn open_context_menu(&mut self, surface: &str, id: &str) -> Result<(), String> {
         let items: Vec<String> = match surface {
-            "workspace" => CONTEXT_MENU_WORKSPACE.iter().map(|s| s.to_string()).collect(),
+            "workspace" => CONTEXT_MENU_WORKSPACE
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             "pane" => {
                 let zoomed = self
                     .state
@@ -218,12 +225,7 @@ impl Host {
         let label = menu.items.get(index).cloned().unwrap_or_default();
         match (menu.surface.as_str(), label.as_str()) {
             ("workspace", "Focus") => {
-                if let Some(pos) = self
-                    .state
-                    .workspaces
-                    .iter()
-                    .position(|w| w.id == menu.id)
-                {
+                if let Some(pos) = self.state.workspaces.iter().position(|w| w.id == menu.id) {
                     self.state.selected = pos;
                 }
                 self.state.settings_open = false;
@@ -506,9 +508,7 @@ impl Host {
                         self.state.goto_query.push_str(text);
                         self.state.goto_selected = 0;
                     }
-                    Focus::Dialog
-                        if self.state.dialog.as_deref() == Some("rename") =>
-                    {
+                    Focus::Dialog if self.state.dialog.as_deref() == Some("rename") => {
                         self.state.rename_draft.push_str(text)
                     }
                     Focus::TabRename if self.state.renaming_tab.is_some() => {
@@ -554,9 +554,7 @@ impl Host {
             }
             ("contextmenu", Some("workspace.item")) => {
                 let id = param_str("id");
-                if !self.state.sidebar_open
-                    || !self.state.workspaces.iter().any(|w| w.id == id)
-                {
+                if !self.state.sidebar_open || !self.state.workspaces.iter().any(|w| w.id == id) {
                     return Err(format!("no bounds for workspace.item.{id}"));
                 }
                 self.open_context_menu("workspace", id)
@@ -722,10 +720,7 @@ impl Host {
                 }
                 "Enter" => {
                     let rows = self.goto_rows();
-                    let idx = self
-                        .state
-                        .goto_selected
-                        .min(rows.len().saturating_sub(1));
+                    let idx = self.state.goto_selected.min(rows.len().saturating_sub(1));
                     if let Some(row) = rows.get(idx) {
                         let row = row.clone();
                         self.goto_jump(&row);
@@ -752,8 +747,7 @@ impl Host {
                         "Enter" => {
                             let draft = self.state.rename_draft.trim().to_string();
                             if self.state.rename_kind == "tab" && !draft.is_empty() {
-                                if let Some(ws) =
-                                    self.state.workspaces.get_mut(self.state.selected)
+                                if let Some(ws) = self.state.workspaces.get_mut(self.state.selected)
                                 {
                                     if let Some(tab) = ws
                                         .tabs
@@ -789,13 +783,9 @@ impl Host {
                     "Enter" => {
                         let draft = self.state.tab_rename_draft.trim().to_string();
                         if !draft.is_empty() {
-                            if let Some(ws) =
-                                self.state.workspaces.get_mut(self.state.selected)
-                            {
+                            if let Some(ws) = self.state.workspaces.get_mut(self.state.selected) {
                                 let tid = self.state.renaming_tab.clone().unwrap_or_default();
-                                if let Some(tab) =
-                                    ws.tabs.iter_mut().find(|t| t.id == tid)
-                                {
+                                if let Some(tab) = ws.tabs.iter_mut().find(|t| t.id == tid) {
                                     tab.label = draft;
                                 }
                             }
@@ -822,10 +812,7 @@ impl Host {
         let fault = self.inject_fault.as_deref();
         match assert {
             "state.selected_workspace" => {
-                let mut v = json!(state
-                    .workspaces
-                    .get(state.selected)
-                    .map(|w| w.id.clone()));
+                let mut v = json!(state.workspaces.get(state.selected).map(|w| w.id.clone()));
                 if fault == Some("selection-lost") {
                     v = Value::Null;
                 }
@@ -918,9 +905,7 @@ impl Host {
                 .unwrap_or(false))),
             "state.primitives_open" => Ok(json!(state.primitives_open)),
             "state.primitives_clicks" => Ok(json!(state.primitives_clicks)),
-            "state.primitives_disabled_clicks" => {
-                Ok(json!(state.primitives_disabled_clicks))
-            }
+            "state.primitives_disabled_clicks" => Ok(json!(state.primitives_disabled_clicks)),
             "state.live.connected" => Ok(json!(false)),
             "state.live.updates" => Ok(json!(0)),
             "state.live.error" => Ok(Value::Null),
@@ -1122,8 +1107,7 @@ fn goto_fixture_entries() -> Vec<GotoEntry> {
             "enabled": true, "status": "online"
         }))
         .expect("fixture machine"),
-        snapshot: protocol_codec::parse_session_snapshot(&snapshot)
-            .expect("fixture snapshot"),
+        snapshot: protocol_codec::parse_session_snapshot(&snapshot).expect("fixture snapshot"),
         branch_index: std::collections::HashMap::new(),
     }]
 }

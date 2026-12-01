@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b6d7097",
+  "git_sha": "f2591c5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -46,8 +46,28 @@
   "observed": {
     "text": "Disabled",
     "text_chars": 8,
-    "node_count": 2,
+    "node_count": 4,
     "nodes": [
+      {
+        "role": "div",
+        "label": "Disabled",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "Disabled",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
       {
         "role": "div",
         "label": "Disabled",
@@ -104,7 +124,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009000000009934107,
+    "frame_ms": 0.008666666646798452,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

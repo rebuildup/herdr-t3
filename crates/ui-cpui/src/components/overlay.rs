@@ -1,0 +1,104 @@
+//! Shared helpers for the overlay primitives ported in issue #931
+//! (dialog/popover/tooltip/sheet/menu/select/context-menu/command/
+//! autocomplete). The Web sources use `dropdown-glass` /
+//! `dialog-glass` utilities built on `backdrop-filter`; CPUI has no
+//! backdrop blur, so panels approximate with the solid `--popover` /
+//! `--background` surface + border — recorded as an open diff in
+//! `docs/migration/cpui-components.md`.
+
+use cpui::accesskit::Role;
+use cpui::{Sizing, Ui};
+use serde_json::Value;
+
+use crate::manifest::Node;
+
+/// Plain text child inside a `children` closure (the element must be
+/// dropped to register, matching `mount.rs` / `alert.rs`).
+pub fn text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
+    drop(ui.text(s.to_string()).text_size(size).text_color(color));
+}
+
+/// Concatenate all descendant text of a node list (labels).
+pub fn label_of(children: &[Node]) -> String {
+    children.iter().map(Node::text_content).collect()
+}
+
+/// `props` string accessor.
+pub fn prop_str<'a>(props: &'a Value, key: &str) -> Option<&'a str> {
+    props.get(key).and_then(Value::as_str)
+}
+
+/// `props` bool accessor.
+pub fn prop_bool(props: &Value, key: &str) -> bool {
+    props.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// `props` number→f32 accessor.
+pub fn prop_f32(props: &Value, key: &str) -> Option<f32> {
+    props.get(key).and_then(Value::as_f64).map(|v| v as f32)
+}
+
+/// Stack wrapper carrying an AccessKit semantic node: `build` renders
+/// the visible content and the canvas overlay supplies `role`/`label`
+/// with the content's bounds — the CPUI analogue of the Web leg's
+/// ARIA role + `textContent` label. `fill_w`/`fill_h` stretch the
+/// stack to the parent's width/height for `w-full`/`h-full` content.
+pub fn surface(
+    ui: &mut Ui<'_>,
+    role: Role,
+    label: &str,
+    fill_w: bool,
+    fill_h: bool,
+    build: impl FnOnce(&mut Ui<'_>),
+) {
+    let stack = ui.stack();
+    let stack = if fill_w { stack.w_fill() } else { stack };
+    let stack = if fill_h { stack.h_fill() } else { stack };
+    stack.children(|ui| {
+        build(ui);
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(role)
+            .aria_label(label.to_string())
+            .paint(|_| {});
+    });
+}
+
+/// 1×1 visually-hidden control surrogate — Base UI renders hidden
+/// inputs and internal dismiss buttons that the Web observer sees as
+/// 1×1 semantic nodes.
+pub fn hidden(ui: &mut Ui<'_>, role: Role, label: &str) {
+    ui.canvas(1.0, 1.0)
+        .aria_role(role)
+        .aria_label(label.to_string())
+        .paint(|_| {});
+}
+
+/// Text content of the first descendant component whose export name
+/// is in `exports` — the ARIA-labelledby target (e.g. `DialogTitle`).
+pub fn child_text(children: &[Node], exports: &[&str]) -> Option<String> {
+    for node in children {
+        match node {
+            Node::Component {
+                component,
+                children,
+                ..
+            } => {
+                if let Some(name) = component.rsplit('#').next() {
+                    if exports.contains(&name) {
+                        return Some(children.iter().map(Node::text_content).collect());
+                    }
+                }
+                if let Some(t) = child_text(children, exports) {
+                    return Some(t);
+                }
+            }
+            Node::Layout { children, .. } => {
+                if let Some(t) = child_text(children, exports) {
+                    return Some(t);
+                }
+            }
+            Node::Text { .. } => {}
+        }
+    }
+    None
+}

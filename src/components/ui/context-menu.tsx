@@ -13,8 +13,8 @@ const itemClass =
   "flex min-h-8 cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1 text-base text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground [&>svg]:pointer-events-none [&>svg]:shrink-0";
 const destructiveClass = "text-destructive [&>svg:not([class*='text-'])]:text-current";
 
-export function ContextMenu({ children }: { children: ReactNode }) {
-  return <BaseContextMenu.Root>{children}</BaseContextMenu.Root>;
+export function ContextMenu({ children, ...props }: BaseContextMenu.Root.Props) {
+  return <BaseContextMenu.Root {...props}>{children}</BaseContextMenu.Root>;
 }
 
 export function ContextMenuTrigger({ children, className }: { children: ReactNode; className?: string }) {
