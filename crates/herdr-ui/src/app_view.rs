@@ -22452,6 +22452,17 @@ fn sidebar_sheet_width(window: &Window) -> f32 {
         .min(SIDEBAR_SHEET_MAX_WIDTH)
 }
 
+/// Tailwind `sm:`/`md:` min-width breakpoints for the WorkspaceHeader
+/// responsive clusters (issue #883): the focused-pane summary hides
+/// below `md` (768px), the split icon buttons below `sm` (640px), and
+/// the Zoomed chip's text label below `sm`.
+const HEADER_MD_MIN_WIDTH: f32 = 768.0;
+const HEADER_SM_MIN_WIDTH: f32 = 640.0;
+
+fn header_width_at_least(window: &Window, min: f32) -> bool {
+    f32::from(window.viewport_size().width) >= min
+}
+
 /// Shared `on_drag` ghost constructor (issue #749): the chip renders
 /// in the effective palette (appearance override included). Drag-start
 /// bookkeeping — session anchors, hover resets — already ran in the
@@ -25309,7 +25320,11 @@ impl AppView {
             let focused_pane_id = focused.map(|pane| pane.pane_id.clone());
             let has_pane = focused_pane_id.is_some();
 
-            if let Some(pane) = focused {
+            // `max-md:hidden` — below 768px the pane summary yields
+            // the width to the breadcrumb (WorkspaceHeader.tsx,
+            // issue #417/#883).
+            if header_width_at_least(window, HEADER_MD_MIN_WIDTH) {
+                if let Some(pane) = focused {
                 let pane_title = if pane.title.is_empty() {
                     "pane".to_string()
                 } else {
@@ -25383,17 +25398,33 @@ impl AppView {
                     );
                 }
                 topbar = topbar.child(summary);
+                }
             }
 
             // Zoomed chip — `layout.zoomed` → the secondary "Zoomed"
-            // button whose click toggles `pane.zoom`.
+            // button whose click toggles `pane.zoom`. Upstream keeps
+            // the Minimize2 icon always visible and drops only the
+            // text label below `sm` (`max-sm:hidden`, issue #883).
             if content.zoomed {
                 if let Some(pane_id) = focused_pane_id.clone() {
                     let zoom_machine = machine.clone();
+                    let zoomed_label = if header_width_at_least(window, HEADER_SM_MIN_WIDTH) {
+                        "Zoomed"
+                    } else {
+                        ""
+                    };
+                    let zoomed_icon_color = p.foreground;
                     topbar = topbar.child(
-                        Button::new("topbar.pane-zoomed", "Zoomed")
+                        Button::new("topbar.pane-zoomed", zoomed_label)
                             .variant(ButtonVariant::Secondary)
                             .size(ButtonSize::Sm)
+                            .icon(move || {
+                                crate::icons::svg_icon(
+                                    crate::icons::UiIcon::Minimize2,
+                                    zoomed_icon_color,
+                                    14.0,
+                                )
+                            })
                             .selector("topbar.pane-zoomed".to_string())
                             .on_click(cx.listener(move |view, _ev, _win, _cx| {
                                 view.bridge_rpc(
@@ -25408,7 +25439,10 @@ impl AppView {
             }
 
             // Split right/down icon buttons — `HeaderIconButton`
-            // parity; disabled without a focused pane.
+            // parity; disabled without a focused pane. Upstream wraps
+            // them in `hidden sm:flex`, so they fold into the ⋯ menu
+            // below 640px (issue #204/#883).
+            if header_width_at_least(window, HEADER_SM_MIN_WIDTH) {
             for (id, icon, direction) in [
                 ("topbar.pane-split-right", crate::icons::UiIcon::Columns2, "right"),
                 ("topbar.pane-split-down", crate::icons::UiIcon::Rows2, "down"),
@@ -25441,6 +25475,7 @@ impl AppView {
                         }))
                         .render(p, false, false),
                 );
+            }
             }
 
             // Context card trigger — `ContextCardTrigger.tsx`: the
