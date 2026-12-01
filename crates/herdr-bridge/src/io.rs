@@ -282,13 +282,15 @@ mod platform {
         }
         // `end()` cancels the blocked ReadFile on the reader thread so
         // `join` can return; the handle stays owned by PipeHandle until
-        // the Connection drops after join.
-        let read_handle = handle;
+        // the Connection drops after join. The cancel closure crosses
+        // threads, so the raw handle travels as a usize (Send) — HANDLE
+        // values remain valid because PipeHandle owns the reference.
+        let read_handle = handle as usize;
         Ok(spawn_reader(
             Box::new(PipeHandle(handle)),
             Box::new(PipeHandle(dup)),
             Box::new(move || unsafe {
-                CancelIoEx(read_handle, std::ptr::null());
+                CancelIoEx(read_handle as HANDLE, std::ptr::null());
             }),
         ))
     }
