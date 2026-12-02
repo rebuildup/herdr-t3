@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ecb5486",
+  "git_sha": "0380dbc",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,8 +39,28 @@
   "observed": {
     "text": "⌘\nK\n⇧\n⌘\n⇧\nP",
     "text_chars": 11,
-    "node_count": 8,
+    "node_count": 10,
     "nodes": [
+      {
+        "role": "div",
+        "label": "⌘K⇧⌘⇧P",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "⌘K⇧⌘⇧P",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
       {
         "role": "div",
         "label": "⌘K⇧⌘⇧P",
@@ -157,7 +177,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.00866666667163372,
+    "frame_ms": 0.010999999990065892,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

@@ -35,9 +35,36 @@
     "geometry": {
       "status": "FAIL",
       "detail": {
-        "pairs": 8,
+        "pairs": 9,
         "unmatched_web": 0,
         "violations": [
+          {
+            "role": "separator",
+            "label": "",
+            "field": "x",
+            "web": 13,
+            "cpui": 8.0,
+            "delta": 5.0,
+            "tol": 4.0
+          },
+          {
+            "role": "separator",
+            "label": "",
+            "field": "w",
+            "web": 134,
+            "cpui": 152.0,
+            "delta": 18.0,
+            "tol": 6.7
+          },
+          {
+            "role": "separator",
+            "label": "",
+            "field": "h",
+            "web": 1,
+            "cpui": 9.0,
+            "delta": 8.0,
+            "tol": 2.0
+          },
           {
             "role": "menu",
             "label": "New tab\u2318TShow timestampsCompactComfortab",
@@ -66,14 +93,14 @@
             "tol": 8.13
           }
         ],
-        "violation_count": 3
+        "violation_count": 6
       }
     },
     "structure": {
       "status": "PASS",
       "detail": {
-        "web_nodes": 8,
-        "cpui_nodes": 8,
+        "web_nodes": 9,
+        "cpui_nodes": 9,
         "only_web": [],
         "only_cpui": [],
         "only_web_count": 0,
@@ -116,10 +143,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.15225,
+          "frame_ms": 0.153084,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 11.14,
+        "ratio": 11.201,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b995ebd",
+  "git_sha": "0380dbc",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -83,7 +83,7 @@
   "observed": {
     "text": "Session\nRename\nRename\nDuplicate\nDuplicate\nSession\nKill session\nKill session\nSessionRenameDuplicateKill session\nNew tab\n⌘T\nNew tab⌘T\nShow timestamps\nShow timestamps\nCompact\nCompact\nComfortable\nComfortable\nCompactComfortable\nNew tab⌘TShow timestampsCompactComfortable",
     "text_chars": 271,
-    "node_count": 20,
+    "node_count": 21,
     "nodes": [
       {
         "role": "label",
@@ -143,6 +143,16 @@
           "y": 8.0,
           "w": 152.0,
           "h": 83.0
+        }
+      },
+      {
+        "role": "separator",
+        "label": "",
+        "bounds": {
+          "x": 8.0,
+          "y": 91.0,
+          "w": 152.0,
+          "h": 9.0
         }
       },
       {
@@ -321,7 +331,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.15225,
+    "frame_ms": 0.153084,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

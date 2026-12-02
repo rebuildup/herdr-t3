@@ -5,36 +5,37 @@
   "web_dir": "/Users/rebui/work/hoxay-935/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay-935/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 76,
+  "pairs": 78,
   "axis_totals": {
     "asset": {
-      "PASS": 76
+      "PASS": 78
     },
     "token": {
-      "PASS": 76
+      "PASS": 78
     },
     "geometry": {
-      "FAIL": 34,
-      "PASS": 18,
-      "UNVERIFIED": 24
+      "FAIL": 40,
+      "PASS": 16,
+      "UNVERIFIED": 22
     },
     "structure": {
-      "PASS": 52,
-      "UNVERIFIED": 24
+      "PASS": 56,
+      "UNVERIFIED": 22
     },
     "pixel": {
-      "PASS": 75,
+      "PASS": 77,
       "FAIL": 1
     },
     "semantic": {
-      "PASS": 76
+      "PASS": 76,
+      "UNVERIFIED": 2
     },
     "interaction": {
-      "UNVERIFIED": 74,
+      "UNVERIFIED": 76,
       "PASS": 2
     },
     "performance": {
-      "PASS": 76
+      "PASS": 78
     }
   },
   "results": [
@@ -151,7 +152,7 @@
       }
     },
     {
-      "tag": "ui.badge__status__dark",
+      "tag": "ui.badge__status-badge__dark",
       "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
@@ -165,7 +166,7 @@
       }
     },
     {
-      "tag": "ui.badge__status__light",
+      "tag": "ui.badge__status-badge__light",
       "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
@@ -348,11 +349,11 @@
     },
     {
       "tag": "ui.context-menu__items__dark",
-      "overall": "UNVERIFIED",
+      "overall": "FAIL",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "PASS",
+        "geometry": "FAIL",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -362,11 +363,11 @@
     },
     {
       "tag": "ui.context-menu__items__light",
-      "overall": "UNVERIFIED",
+      "overall": "FAIL",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "PASS",
+        "geometry": "FAIL",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -740,12 +741,12 @@
     },
     {
       "tag": "ui.separator__orientations__dark",
-      "overall": "UNVERIFIED",
+      "overall": "FAIL",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "UNVERIFIED",
-        "structure": "UNVERIFIED",
+        "geometry": "FAIL",
+        "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
@@ -754,12 +755,40 @@
     },
     {
       "tag": "ui.separator__orientations__light",
-      "overall": "UNVERIFIED",
+      "overall": "FAIL",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "UNVERIFIED",
-        "structure": "UNVERIFIED",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "ui.separator__vertical__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "ui.separator__vertical__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
@@ -859,7 +888,7 @@
         "geometry": "UNVERIFIED",
         "structure": "UNVERIFIED",
         "pixel": "PASS",
-        "semantic": "PASS",
+        "semantic": "UNVERIFIED",
         "interaction": "UNVERIFIED",
         "performance": "PASS"
       }
@@ -873,7 +902,7 @@
         "geometry": "UNVERIFIED",
         "structure": "UNVERIFIED",
         "pixel": "PASS",
-        "semantic": "PASS",
+        "semantic": "UNVERIFIED",
         "interaction": "UNVERIFIED",
         "performance": "PASS"
       }

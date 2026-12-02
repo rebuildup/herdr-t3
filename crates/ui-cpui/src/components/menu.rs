@@ -19,7 +19,7 @@
 //! already-rendered children — recorded diffs.
 
 use cpui::accesskit::Role;
-use cpui::{IconName, Place, Rect, Ui};
+use cpui::{IconName, Place, Rect, Sizing, Ui};
 use serde_json::Value;
 
 use crate::manifest::Node;
@@ -220,8 +220,13 @@ pub fn render_radio_group(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
 /// bg-border` (margins approximated with padding on the wrapper).
 pub fn render_separator(ui: &mut Ui<'_>, _props: &Value, _children: &[Node], cx: &mut MountCx) {
     let color = cx.tokens.border;
-    ui.column().w_fill().px(8.0).py(4.0).children(|ui| {
-        ui.column().w_fill().h(1.0).bg(color);
+    ui.stack().w_fill().children(|ui| {
+        ui.column().w_fill().px(8.0).py(4.0).children(|ui| {
+            ui.column().w_fill().h(1.0).bg(color);
+        });
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Splitter)
+            .paint(|_| {});
     });
 }
 pub use render_separator as render_context_separator;
