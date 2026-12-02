@@ -566,8 +566,8 @@
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
    ],
-   "source_sha": "ec6ad14ce9f73d8695d98e036f0b13a9d1208dbb",
-   "ported_at": "2026-11-30",
+   "source_sha": "4ab0cd14b1fdbc73e36d5902c7e2e52d7b48233d",
+   "ported_at": "2026-12-03",
    "comparison": {
     "status": "pending",
     "electron_sha": null,
@@ -575,7 +575,42 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "textgen.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "TextGenSurfaceFixture splits TextGenSurface into container + TextGenSurfaceView and mounts the real view with prop-driven status/capability/capabilityError/refreshing plus generate/gitContext section slots only; the textgen.ts store, plugin_call capability probe, generate/git-context submissions and RightPanel wiring are bypassed. crates/ui-cpui/src/textgen.rs ports the state layer (herdr-plugins.textgen/v1 capability doc parsers — commands/mutation_commands/tasks/guards/agent+api+cli providers/gitIntegration/configWarnings, textgenSupports/textgenSupportsMutation gating with the generate-only local allowlist, unavailable-reason labels, formatTime, TextgenStore status machine with 30s/10s probe TTLs); components/textgen_surface.rs renders the view via shared surface/input/select/switch/dialog/badge primitives — Generate section with dynamic per-task fields and confirm dialog, transient result card, read-only task/provider/guards/git sections, git-context preview form and contract footer. Live store refresh, plugin_call submissions and RightPanel mount are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/textgen_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "textgen.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.textgen FAILs geometry on 40/50 pairs — the #936 font-metrics cascade: uppercase heading w residuals (tracking-wide has no text-run API), Textarea rows=4 rendering at the single-line input height (h 94 vs 30) and the y-drift it induces through the form, dialog Run generate? h/button-w residuals, and copy-button x residuals from font-advance differences; structure/semantic/asset/token PASS on all 50 pairs. Pixel FAILs on 37 legs are marginal (changed_fraction over the 0.02 threshold from cumulative drift). Recorded approximations: capability absent vs explicit null is a tri-state (absent → DEFAULT_CAPABILITY via serde field default, null → unavailable), generate.provider defaults to auto only when the slot object is present, SelectValue renders the raw value on the Web leg so triggers show task kinds/provider ids verbatim, Input type=number/min/max and Textarea rows are not modeled by the input port, ol decimal markers and max-h-* scroll are unported, formatTime's toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice, ml-auto approximates as a flexible spacer, flex-wrap rows approximate as single rows, and the generate report meta span (min-w-0 truncate without flex-1) approximates as shrink-to-fit. Performance FAILs on 38 legs (frame_ms ~5.3 vs the 3.0ms budget — same residual class as the artifacts/controls heaviest legs).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/textgen.rs",
+     "crates/ui-cpui/src/components/textgen_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "src/components/TextGenSurface.tsx",
+     "harness/story/stories/surfaces/textgen.json"
+    ],
+    "source_sha": "4ab0cd14b1fdbc73e36d5902c7e2e52d7b48233d",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "secrets.surface",
