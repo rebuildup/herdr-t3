@@ -256,7 +256,60 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "usage.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "UsageSurfaceFixture splits UsageSurface into container + UsageSurfaceView and mounts the real view with prop-driven UsageSurfaceState (status/quota/usage/cost/divergence reports, capability, filters, quotaError); the usage.ts store, plugin_call fetches, 60s aggregation timeouts, rpc_result correlation, refresh scheduling and filter dispatch are bypassed. CPUI usage_surface.rs synthesizes the fixture element tree and delegates to the shared surface/alert/select/input/button/badge primitives; src/usage.rs ports the document projections, argv builders, capability gating and per-machine status machine (mirroring herdr-ui/src/usage.rs). Live fetch/refresh/filter select dispatch and store wiring are #940 application scope. Recorded approximations: table hairlines as 1px divs (Web border-collapse emits no separator nodes), lucide->IconName glyph mapping, Select listbox popup unmounted (trigger-only static evidence), hub-id truncate approximated.",
+     "evidence": "crates/ui-cpui/src/components/usage_surface.rs",
+     "recorded_at": "2026-12-05"
+    },
+    {
+     "id": "usage.surface.geometry-pixel-residuals",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.usage FAILs geometry on 10/12 pairs and pixel on 10/12 — all residual violations are heading widths (Quota/Usage/Cache tokens/Estimated cost/Divergence h2-h3 block-fill of the shrink-wrapped header column, whose width is set by the description text metrics) plus font-rasterized text everywhere: the known #936 SF Pro font-fallback cascade (theme-tokens.font-metrics), same root cause as ui.sidebar/ui.panegrid/ui.dialogs. asset/token/structure/semantic PASS 12/12; loading case PASSes geometry+pixel outright. Notable parity fixes this slice: SurfaceRow chrome on the totals grid, SelectValue text-2xs metrics, per-size button gap rungs, aria-label precedence on Button/Input/Select, ScrollArea/SurfaceGroup clip-collapse fix, block-level heading fills, Tailwind line-box wrappers, mount.rs Node::Text truncate (single-line for Web truncate/nowrap runs, skips per-frame wrap::measure).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-05"
+    },
+    {
+     "id": "usage.surface.performance-residuals",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "surface.usage ctx.frame costs 4.6-9.3ms on the data-heavy cases (ready ~9ms, index-unavailable ~4.6ms, unavailable-stale ~5ms) vs the 3.0ms seed-derived budget; empty/loading-light/section-errors PASS. The Web leg's frame_ms is forced-reflow only while ctx.frame additionally builds the element tree, runs wrap::measure on legitimately wrapping texts (alert/section descriptions), emits AccessKit and software-rasterizes ~1200 elements on ready — a pipeline-stage difference story-evaluation.md already declares informational-only for cross-leg ratio. Skeleton cases repaint+raster every frame by design (request_repaint drives the opacity pulse); the same fix that gave them full-width bounds raised surface.loading-rows frame_ms ~2->9ms — the previously-cheap number measured collapsed 50px skeletons.",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-05"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/usage_surface.rs",
+     "crates/ui-cpui/src/usage.rs",
+     "crates/ui-cpui/src/components/surface.rs",
+     "crates/ui-cpui/src/components/overlay.rs",
+     "crates/ui-cpui/src/components/alert.rs",
+     "crates/ui-cpui/src/components/button.rs",
+     "crates/ui-cpui/src/components/select.rs",
+     "crates/ui-cpui/src/components/input.rs",
+     "crates/ui-cpui/src/components/scroll_area.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/mount.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "crates/ui-cpui/src/bin/ui-story-runner.rs",
+     "src/components/UsageSurface.tsx",
+     "harness/story/stories/surfaces/usage.json"
+    ],
+    "source_sha": "3be0f2e82787b98a71c1926977d0abc523c26075",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "artifacts.surface",
@@ -1047,9 +1100,9 @@
      "id": "ui.panegrid.geometry-residuals",
      "kind": "behavioral",
      "status": "open",
-     "summary": "surface.pane-grid stale/no-workspaces/disabled cases FAIL geometry by ~7-13px on status/button text widths and one 18px y offset — the known #936 SF Pro font-advance fallback cascade, same root cause as ui.tabstrip. All other axes PASS on both themes (asset/token/structure/pixel/semantic/performance; stale interaction PASS via click delivery parity).",
+     "summary": "surface.pane-grid stale/no-workspaces/disabled cases FAIL geometry by ~7-13px on status/button text widths and one 18px y offset, and the error case FAILs by 4.36px on the Retry button width (web 73.36 vs cpui 69, tol 3.67) — the known #936 SF Pro font-advance fallback cascade, same root cause as ui.tabstrip; the error-case delta surfaced at the tolerance edge after the sm-button gap-1.5 (6px) correction made the port more faithful. All other axes PASS on both themes (asset/token/structure/pixel/semantic/performance; stale interaction PASS via click delivery parity).",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-04"
+     "recorded_at": "2026-12-05"
     }
    ]
   },
