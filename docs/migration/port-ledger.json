@@ -388,7 +388,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "machines.surface.host-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "machines.rs ports the machines.ts state layer verbatim from herdr-ui/machines.rs on serde_json docs (capability/list/probe parsers with contract guards, classifyMachinesError via the shared pluginBoundaryReason table, argv builders, MachinesStore begin/apply refresh chain with throttle/prune, MachinesSurfaceState row-probe slots; 11 unit tests mirror the TS/GPUI cases). components/machines_surface.rs renders MachinesSurfaceView (split from the MachinesSurface container) — header explainer + Probe all/Refresh ghost-xs buttons, status/error lines, Saved machines/Contract notes headings, machine cards with StatusBadges + per-row Probe, ProbeBlock verbatim, contract footer; surface.machines evidence: 6 cases x 2 themes, all axes PASS except geometry (recorded #936 font-advance cascade). Open host scope (#940): MachinesStore frame issuance against plugin_call, useMachinesState subscription lifecycle, probe/refresh dispatch, RightPanel mounting, formatTime/toLocaleString timestamps (fixtures keep probed_at/generated_at null), header <code> mono run, tracking-wide letter-spacing, flex-wrap probe lines.",
+     "evidence": "crates/ui-cpui/src/machines.rs",
+     "recorded_at": "2026-12-04"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/machines.rs",
+     "crates/ui-cpui/src/components/machines_surface.rs",
+     "src/shell/machines.ts",
+     "src/components/MachinesSurface.tsx"
+    ],
+    "source_sha": "bbea32e1a6a0ed9c58d8cf9db276a3d3d103a064",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "mcp.surface",
