@@ -1,0 +1,159 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.textgen",
+  "level": "surface",
+  "case": "generate-running",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.textgen__generate-running__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.textgen__generate-running__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 27,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Generate",
+            "field": "w",
+            "web": 60.34375,
+            "cpui": 54.0,
+            "delta": 6.34,
+            "tol": 3.02
+          },
+          {
+            "role": "heading",
+            "label": "Git context preview",
+            "field": "w",
+            "web": 133.40625,
+            "cpui": 117.0,
+            "delta": 16.41,
+            "tol": 6.67
+          },
+          {
+            "role": "dialog",
+            "label": "Run generate?",
+            "field": "h",
+            "web": 226.5,
+            "cpui": 200.0,
+            "delta": 26.5,
+            "tol": 11.33
+          },
+          {
+            "role": "heading",
+            "label": "Run generate?",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Generating\u2026",
+            "field": "w",
+            "web": 104.953125,
+            "cpui": 94.0,
+            "delta": 10.95,
+            "tol": 5.25
+          }
+        ],
+        "violation_count": 6
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 27,
+        "cpui_nodes": 27,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 3.987,
+        "changed_fraction": 0.0245,
+        "size": "2880x1800",
+        "heatmap": "surface.textgen__generate-running__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.07733333331843217,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 8.020792,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 103.717,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 8.021ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}
