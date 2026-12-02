@@ -705,3 +705,59 @@ FAILs under the fault on both legs as required.
   submissions, store refresh, `RightPanel` mount) is #940
   application scope.
   `surface.controls`: 22 cases × 2 themes.
+- **TextGenSurface** (#939 `textgen.surface`):
+  `src/components/TextGenSurface.tsx` splits the container
+  (`TextGenSurface`, `useTextgenState` store + capability probe +
+  refresh flag) from a pure `TextGenSurfaceView` taking
+  `status`/`capability`/`capabilityError`/`refreshing` plus
+  `generateSection`/`gitContextSection` ReactNode slots;
+  `TextGenSurfaceFixture` mounts the real view with prop-driven
+  slots and pre-seeded section state. `GenerateSectionView` and
+  `GitContextSectionView` are exported pure views; the container
+  halves own task/field/provider/model/pane/cwd/timeout/opt-in
+  state, the confirm-gated `runTextgenGenerate` submit and the
+  read-only `runTextgenGitContext` preview. `crates/ui-cpui/src/textgen.rs`
+  ports the `textgen.ts` state layer (capability/document parsers
+  for `herdr-plugins.textgen/v1` pinned at
+  hoxay-plugins@d23205af — `commands`/`mutation_commands`/`tasks`/
+  `guards`/agent+api+cli providers/`gitIntegration`/`configWarnings`,
+  `textgenSupports`/`textgenSupportsMutation` gating with the
+  `generate`-only local allowlist, unavailable-reason labels,
+  `formatTime`, and the `TextgenStore` status machine with the
+  30s/10s capability-probe TTLs); `components/textgen_surface.rs`
+  renders the view — header explainer + Refresh, loading/
+  unavailable/capability-error status lines, the Generate section
+  (mutation/gated-off badge, task/provider/model selects, dynamic
+  per-task input fields with `LONG_INPUT_FIELDS` textareas and the
+  `candidates` numeric input, git-pane collection inputs for
+  `branch_name`/`commit_message`/`pr_content`, cwd/timeout/opt-in
+  switch, confirm dialog via the shared `ui.dialog` port), the
+  transient result card (task/provider·model·path meta, elapsed,
+  "not retained" badge, copy button, string/`<ol>`/title+body/JSON
+  result bodies, git-context line, warnings), the read-only
+  Task registry/Providers/Guards/Git-integration sections, the
+  Git-context preview form (`Role::Form` surface, collected-input
+  JSON `<pre>`), config warnings and the contract footer.
+  Recorded diffs: `capability` absent vs explicit `null` is a
+  tri-state (absent → `DEFAULT_CAPABILITY`, null → unavailable)
+  preserved via a serde field default; `generate.provider` defaults
+  to `auto` only when the slot object is present (patched in the
+  view for the absent-slot default); `SelectValue` renders the raw
+  value on the Web leg so triggers show task kinds/provider ids
+  verbatim; `Input type="number"`/`min`/`max` and `Textarea rows`
+  are not modeled by the input port (recorded geometry diffs);
+  `<ol>` decimal markers and `max-h-*` scroll are unported;
+  `formatTime`'s `toLocaleString` approximates as the ISO
+  `YYYY-MM-DD HH:MM` slice used by sibling surfaces; `ml-auto`
+  approximates as a flexible spacer; `flex-wrap` rows approximate
+  as single rows. Axis eval: structure/semantic/asset/token PASS
+  on all 50 pairs; geometry FAIL on 40 is the #936 font-metrics
+  cascade (heading `w` residuals, `Textarea` `h` 94 vs 30 and the
+  y-drift it induces, dialog `h`/button `w` residuals); pixel FAIL
+  on 37 legs is marginal (`changed_fraction` over the 0.02
+  threshold from cumulative drift); performance FAIL on 38 legs
+  (frame_ms ~5.3 vs the 3.0ms budget — same residual class as the
+  artifacts/controls heaviest legs). All host wiring
+  (`plugin_call` capability probe + generate/git-context
+  submissions, store refresh, `RightPanel` mount) is #940
+  application scope. `surface.textgen`: 25 cases × 2 themes.
