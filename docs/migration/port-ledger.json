@@ -707,7 +707,43 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "secrets.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SecretsSurfaceFixture splits SecretsSurface into container + SecretsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (status tri-state, capabilityError, cap fixture with commands/mutationCommands normalized to Sets, selected seeding, provider probe slot, resolve report slot, mutations form/pending/busy/notice/error/injectResult slots); the secrets.ts plugin_call capability probe, capability --probe/resolve/inject/run submissions, store refresh and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/secrets.rs ports the state layer (capability/resolve/inject document parsers under the ADR-0027 value guarantee, classify_secrets_error boundary mapping + error kind/hint composition, secrets_resolve_args/secrets_run_args/secrets_inject_args argv builders, secretsSupports/secretsSupportsMutation fail-closed gating, capability_ok required-commands gate, SecretsStore status machine with 30s/10s probe TTLs; 9 unit tests). components/secrets_surface.rs renders the view directly from the same fixture props. Recorded approximations: binding card accessible name is the Web textContent concatenation with no separator; `ref` is a Rust keyword so the surface serde field uses a rename; formatTime approximates toLocaleString with an ISO YYYY-MM-DD HH:MM slice; SelectTrigger drops aria-label and SelectValue renders the raw value on the Web leg so inject-surface/direction triggers show workspace/right verbatim; Tooltip/title, select popups, flex-wrap rows, truncate and scroll clipping are unported.",
+     "evidence": "crates/ui-cpui/src/components/secrets_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "secrets.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.secrets FAILs geometry on 14/18 pairs — the #936 font-metrics cascade (Provider/Bindings/Resolve/Mutations heading and Probe reachability/Preview resolve button w residuals plus cumulative y drift); structure/semantic/asset/token PASS on all 18 pairs; interaction UNVERIFIED on all pairs (manifest declares no actions). Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.046 vs the 0.02 threshold — cumulative drift + dialog glass/backdrop approximations on the confirm-dialog legs). Performance FAILs on 8 legs (frame_ms 3.06-4.06 vs the 3.0ms budget — inject-confirm/run-confirm/resolve-report/unavailable-with-last-known legs with real ui.text_input widgets and dialog overlays; same residual class as the artifacts/controls heaviest legs).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/secrets.rs",
+     "crates/ui-cpui/src/components/secrets_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "src/components/SecretsSurface.tsx",
+     "harness/story/stories/surfaces/secrets.json"
+    ],
+    "source_sha": "63936abb6e40fa75f1db8c491693f3d586d1ef29",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "machines.surface",
