@@ -389,7 +389,7 @@
      "id": "textgen.surface.store-bound",
      "kind": "behavioral",
      "status": "open",
-     "summary": "TextGenSurfaceFixture + seedTextgenStateForStory install a per-machine seedPluginCallForStory stub (generic seam in src/lib/api.ts consulted by pluginCall) so refreshTextgen/textgenCapability resolve canned capability docs; the fixture awaits the async probe so the skeleton transient never mounts statically. Closed-select triggers approximate popups (interaction #940); the git-context <form> maps to a role=form surface accNamed by the selected task; inputs use input::render_as static surrogates (live widget exceeded the 3ms performance budget); header description paints one line inside the web two-line 32px box; generate stays disabled without allowlisted commands+mutationCommands. Residual geometry/pixel FAILs are shrink-wrap heading widths and text raster under theme-tokens.font-metrics.",
+     "summary": "TextGenSurfaceFixture + seedTextgenStateForStory install a per-machine seedPluginCallForStory stub (generic seam in src/lib/api.ts consulted by pluginCall) so refreshTextgen/textgenCapability resolve canned capability docs; the fixture awaits the async probe so the skeleton transient never mounts statically. Closed-select triggers approximate popups (interaction #940); the git-context <form> maps to a role=form surface accNamed by the selected task; form inputs mount the real ui.text_input/ui.textarea widgets via input::render/render_textarea (LONG_INPUT_FIELDS get rows=4 like the Web Textarea) with per-field editing state in MountCx; per-widget size rungs ride vendored Ui::with_theme (vendor/cpui) so frames stay ~1.7ms inside the 3ms budget; header description paints one line inside the web two-line 32px box; generate stays disabled without allowlisted commands+mutationCommands. Residual geometry/pixel FAILs are shrink-wrap heading widths and text raster under theme-tokens.font-metrics.",
      "evidence": "crates/ui-cpui/src/components/textgen_surface.rs",
      "recorded_at": "2026-12-02"
     }
@@ -397,17 +397,20 @@
    "cpui": {
     "paths": [
      "crates/ui-cpui/src/components/textgen_surface.rs",
+     "crates/ui-cpui/src/components/input.rs",
      "crates/ui-cpui/src/components/select.rs",
+     "crates/ui-cpui/src/mount.rs",
+     "vendor/cpui",
      "src/components/TextGenSurface.tsx",
      "src/shell/textgen.ts",
      "src/lib/api.ts"
     ],
-    "source_sha": "873f4a1f9d7e0553b88eed842824515a45ddfcfa",
+    "source_sha": "8639abcf5bf65623c52834fc5933fd8dc952f364",
     "status": "evaluated",
     "comparison": {
      "status": "compared",
-     "electron_sha": "873f4a1f9d7e0553b88eed842824515a45ddfcfa",
-     "cpui_sha": "873f4a1f9d7e0553b88eed842824515a45ddfcfa",
+     "electron_sha": "8639abcf5bf65623c52834fc5933fd8dc952f364",
+     "cpui_sha": "8639abcf5bf65623c52834fc5933fd8dc952f364",
      "evidence": [
       "harness/story/evidence/eval/summary.json"
      ],
