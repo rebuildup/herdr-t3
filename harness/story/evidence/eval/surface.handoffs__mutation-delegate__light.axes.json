@@ -200,7 +200,7 @@
       "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 0.06966666666790843,
+          "frame_ms": 0.06466666666169961,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
@@ -208,7 +208,7 @@
           "frame_ms": 8.340250000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 119.717,
+        "ratio": 128.973,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

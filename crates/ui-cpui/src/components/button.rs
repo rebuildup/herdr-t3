@@ -43,10 +43,18 @@ struct SizeSpec {
 
 fn size_spec(size: &str) -> SizeSpec {
     match size {
-        // icon-xs → `size-7 sm:size-6` = 24px square at ≥sm.
-        "icon-xs" => SizeSpec {
-            h: 24.0,
-            w: Some(24.0),
+        // icon-micro → `size-5` = 20px square.
+        "icon-micro" => SizeSpec {
+            h: 20.0,
+            w: Some(20.0),
+            px: 0.0,
+            font: 12.0,
+            gap: 0.0,
+        },
+        // icon-tiny → `size-4` = 16px square.
+        "icon-tiny" => SizeSpec {
+            h: 16.0,
+            w: Some(16.0),
             px: 0.0,
             font: 12.0,
             gap: 0.0,
@@ -57,6 +65,14 @@ fn size_spec(size: &str) -> SizeSpec {
             w: Some(28.0),
             px: 0.0,
             font: 14.0,
+            gap: 0.0,
+        },
+        // icon-xs → `size-7 sm:size-6` = 24px square at ≥sm.
+        "icon-xs" => SizeSpec {
+            h: 24.0,
+            w: Some(24.0),
+            px: 0.0,
+            font: 12.0,
             gap: 0.0,
         },
         "xs" => SizeSpec {

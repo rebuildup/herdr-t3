@@ -110,8 +110,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.962,
-        "changed_fraction": 0.0343,
+        "mean_abs_diff": 3.874,
+        "changed_fraction": 0.0295,
         "size": "2880x1800",
         "heatmap": "surface.controls__dialog-interrupt-busy__light.diff.png",
         "thresholds": {

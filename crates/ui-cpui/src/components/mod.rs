@@ -1056,6 +1056,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — settings modal fixture (settings.general /
+        // settings.terminal / settings.launch-login).
+        ("src/shell/SettingsModal.tsx", "SettingsModalFixture") => ComponentDef {
+            render: settings_modal::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/SettingsModal.tsx", "SettingsGlyph") => ComponentDef {
+            render: settings_modal::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -1096,6 +1108,7 @@ pub mod scroll_area;
 pub mod secrets_surface;
 pub mod select;
 pub mod separator;
+pub mod settings_modal;
 pub mod sheet;
 pub mod show_more;
 pub mod sidebar;
