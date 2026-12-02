@@ -39,42 +39,6 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "dialog",
-            "label": "Agent needs input",
-            "field": "x",
-            "web": 1150.9962158203125,
-            "cpui": 1048.0,
-            "delta": 103.0,
-            "tol": 57.55
-          },
-          {
-            "role": "button",
-            "label": "Dismiss notification",
-            "field": "x",
-            "web": 1491.9962158203125,
-            "cpui": 1390.0,
-            "delta": 102.0,
-            "tol": 74.6
-          },
-          {
-            "role": "heading",
-            "label": "Agent needs input",
-            "field": "x",
-            "web": 1197.9962158203125,
-            "cpui": 1094.0,
-            "delta": 104.0,
-            "tol": 59.9
-          },
-          {
-            "role": "button",
-            "label": "Open",
-            "field": "x",
-            "web": 1445.3712158203125,
-            "cpui": 1346.0,
-            "delta": 99.37,
-            "tol": 72.27
-          },
-          {
             "role": "button",
             "label": "Open",
             "field": "w",
@@ -84,7 +48,7 @@
             "tol": 2.03
           }
         ],
-        "violation_count": 5
+        "violation_count": 1
       }
     },
     "structure": {
@@ -101,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.54,
-        "changed_fraction": 0.0025,
+        "mean_abs_diff": 0.254,
+        "changed_fraction": 0.0016,
         "size": "2880x1800",
         "heatmap": "ui.toast__default__dark.diff.png",
         "thresholds": {
@@ -146,7 +110,7 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.008666666646798452,
+          "frame_ms": 0.00899999996026357,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.699999999999932
         },
@@ -154,7 +118,7 @@
           "frame_ms": 0.071916,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.298,
+        "ratio": 7.991,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

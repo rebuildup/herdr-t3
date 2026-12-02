@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Workspace path",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          },
-          {
-            "role": "list",
-            "label": "work-laptop-02/feature/very-long-workspa",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          },
-          {
-            "role": "listitem",
-            "label": "work-laptop-02",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          },
-          {
-            "role": "listitem",
-            "label": "feature/very-long-workspace-name-that-ov",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.51,
-        "changed_fraction": 0.0029,
+        "mean_abs_diff": 0.3,
+        "changed_fraction": 0.0018,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__long-title__dark.diff.png",
         "thresholds": {
@@ -120,15 +83,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009666666636864345,
+          "frame_ms": 0.008333333333333333,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.080292,
+          "frame_ms": 0.078,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.306,
+        "ratio": 9.36,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -136,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ac647af",
+  "git_sha": "8531e51",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -119,9 +119,9 @@
         "label": "Compact",
         "bounds": {
           "x": 245.0,
-          "y": 34.0,
-          "w": 52.0,
-          "h": 16.0
+          "y": 32.0,
+          "w": 60.0,
+          "h": 20.0
         }
       },
       {
@@ -130,7 +130,7 @@
         "bounds": {
           "x": 242.0,
           "y": 28.0,
-          "w": 58.0,
+          "w": 66.0,
           "h": 28.0
         }
       },
@@ -138,19 +138,19 @@
         "role": "label",
         "label": "Segmented",
         "bounds": {
-          "x": 326.0,
-          "y": 34.0,
-          "w": 65.0,
-          "h": 16.0
+          "x": 334.0,
+          "y": 32.0,
+          "w": 76.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Segmented",
         "bounds": {
-          "x": 316.0,
+          "x": 324.0,
           "y": 30.0,
-          "w": 85.0,
+          "w": 96.0,
           "h": 24.0
         }
       }
@@ -190,7 +190,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.067,
+    "frame_ms": 0.067542,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "4ec043b",
+  "git_sha": "8531e51",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -89,7 +89,7 @@
         "role": "dialog",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1063.153076171875,
+          "x": 1048,
           "y": 84,
           "w": 360,
           "h": 35.5
@@ -99,7 +99,7 @@
         "role": "div",
         "label": "",
         "bounds": {
-          "x": 1404.153076171875,
+          "x": 1389,
           "y": 79,
           "w": 24,
           "h": 24
@@ -109,7 +109,7 @@
         "role": "button",
         "label": "Dismiss notification",
         "bounds": {
-          "x": 1404.153076171875,
+          "x": 1389,
           "y": 79,
           "w": 24,
           "h": 24
@@ -119,7 +119,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 1410.153076171875,
+          "x": 1395,
           "y": 85,
           "w": 12,
           "h": 12
@@ -129,7 +129,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1413.153076171875,
+          "x": 1398,
           "y": 88,
           "w": 6,
           "h": 6
@@ -139,7 +139,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1413.153076171875,
+          "x": 1398,
           "y": 88,
           "w": 6,
           "h": 6
@@ -149,7 +149,7 @@
         "role": "div",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1064.153076171875,
+          "x": 1049,
           "y": 85,
           "w": 358,
           "h": 33.5
@@ -159,7 +159,7 @@
         "role": "div",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1076.153076171875,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 17.5
@@ -169,7 +169,7 @@
         "role": "div",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1076.153076171875,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 17.5
@@ -179,7 +179,7 @@
         "role": "heading",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1076.153076171875,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 17.5
@@ -221,9 +221,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.008666666696468988,
+    "frame_ms": 0.009333333373069764,
     "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "ui.toast__bare__dark.png"

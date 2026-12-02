@@ -155,6 +155,45 @@ interface ObservedNode {
   bounds: { x: number; y: number; w: number; h: number };
 }
 
+/**
+ * Pause infinite animations (spinners, shimmer, pulse) at t=0 before
+ * measuring. `getBoundingClientRect` on a rotated element returns the
+ * axis-aligned bbox of the *transformed* box, so a spinning icon reports
+ * ~1.4× its layout size at a random phase — geometry evidence must
+ * compare layout boxes. Finite transitions are left alone so
+ * enter/exit end states still render.
+ */
+function freezeInfiniteAnimations() {
+  for (const a of document.getAnimations?.() ?? []) {
+    const timing = a.effect?.getComputedTiming?.() ?? a.effect?.getTiming?.();
+    if (timing?.iterations === Infinity) {
+      a.pause();
+      a.currentTime = 0;
+    }
+  }
+}
+
+/**
+ * Freeze infinite animations, then let finite ones (enter/exit
+ * transitions, e.g. the 500ms toast slide) run to completion so bounds
+ * and pixels capture the settled state instead of a random mid-flight
+ * phase. Bounded wait keeps stalled animations from hanging observe().
+ */
+async function settleAnimations() {
+  freezeInfiniteAnimations();
+  const pending = (document.getAnimations?.() ?? []).filter(
+    (a) =>
+      a.playState === "running" &&
+      (a.effect?.getComputedTiming?.() ?? a.effect?.getTiming?.())?.iterations !==
+        Infinity,
+  );
+  if (pending.length === 0) return;
+  await Promise.race([
+    Promise.allSettled(pending.map((a) => a.finished)),
+    new Promise((r) => setTimeout(r, 900)),
+  ]);
+}
+
 function collect(root: HTMLElement): { text: string; nodes: ObservedNode[] } {
   const nodes: ObservedNode[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
@@ -436,8 +475,10 @@ declare global {
   interface Window {
     __storyRunner?: {
       ready: boolean;
-      observe: () => { text: string; nodes: ObservedNode[] };
-      find: (match: { role?: string; label?: string; text?: string }) => ObservedNode[];
+      freeze: () => void;
+      settle: () => Promise<void>;
+      observe: () => Promise<{ text: string; nodes: ObservedNode[] }>;
+      find: (match: { role?: string; label?: string; text?: string }) => Promise<ObservedNode[]>;
       act: typeof act;
       drop: (match: { role?: string; label?: string; text?: string }) => boolean;
       dropAsset: () => number;
@@ -485,12 +526,16 @@ function Runner() {
   useEffect(() => {
     window.__storyRunner = {
       ready: state === "ready",
-      observe() {
+      freeze: freezeInfiniteAnimations,
+      settle: settleAnimations,
+      observe: async () => {
         // Portaled popups (dialog/sheet/menu/tooltip) mount on document.body,
         // outside #story-root — observe the whole page.
+        await settleAnimations();
         return collect(document.body);
       },
-      find(match) {
+      find: async (match) => {
+        await settleAnimations();
         return findMatches(match).map((el) => {
           const r = el.getBoundingClientRect();
           return {

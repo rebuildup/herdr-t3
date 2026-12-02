@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ac647af",
+  "git_sha": "8531e51",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,9 +39,9 @@
         "label": "Day",
         "bounds": {
           "x": 36.0,
-          "y": 30.0,
-          "w": 22.0,
-          "h": 16.0
+          "y": 28.0,
+          "w": 26.0,
+          "h": 20.0
         }
       },
       {
@@ -50,47 +50,47 @@
         "bounds": {
           "x": 26.0,
           "y": 26.0,
+          "w": 46.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Week",
+        "bounds": {
+          "x": 84.0,
+          "y": 28.0,
+          "w": 37.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Week",
+        "bounds": {
+          "x": 74.0,
+          "y": 26.0,
+          "w": 57.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Month",
+        "bounds": {
+          "x": 143.0,
+          "y": 28.0,
           "w": 42.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Week",
-        "bounds": {
-          "x": 80.0,
-          "y": 30.0,
-          "w": 32.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Week",
-        "bounds": {
-          "x": 70.0,
-          "y": 26.0,
-          "w": 52.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Month",
-        "bounds": {
-          "x": 134.0,
-          "y": 30.0,
-          "w": 36.0,
-          "h": 16.0
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Month",
         "bounds": {
-          "x": 124.0,
+          "x": 133.0,
           "y": 26.0,
-          "w": 56.0,
+          "w": 62.0,
           "h": 24.0
         }
       },
@@ -100,7 +100,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 158.0,
+          "w": 173.0,
           "h": 28.0
         }
       },
@@ -190,7 +190,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.063583,
+    "frame_ms": 0.089792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -243,6 +243,10 @@ async function run() {
             );
           }
 
+          // Freeze infinite animations and let finite enter transitions
+          // finish before capture so PNGs and bounds reflect the settled
+          // layout, not a random animation phase.
+          await cdp.evaluate(`window.__storyRunner.settle?.()`);
           const shot1 = await cdp.screenshot();
           writeFileSync(pngBase, shot1);
           const obs = (await cdp.evaluate(`window.__storyRunner.observe()`)) as Observed;

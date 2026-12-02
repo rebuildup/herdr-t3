@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Workspace path",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          },
-          {
-            "role": "list",
-            "label": "mbp/auth-refactor \u00b7 main",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          },
-          {
-            "role": "listitem",
-            "label": "mbp",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          },
-          {
-            "role": "listitem",
-            "label": "auth-refactor \u00b7 main",
-            "field": "h",
-            "web": 21.859375,
-            "cpui": 25.0,
-            "delta": 3.14,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.107,
-        "changed_fraction": 0.0006,
+        "mean_abs_diff": 0.064,
+        "changed_fraction": 0.0004,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__default__dark.diff.png",
         "thresholds": {
@@ -125,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.046375,
+          "frame_ms": 0.05025,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 5.565,
+        "ratio": 6.03,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -136,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

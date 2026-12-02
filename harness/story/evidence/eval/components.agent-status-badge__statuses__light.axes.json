@@ -77,7 +77,7 @@
         "web": {
           "frame_ms": 0.009666666686534882,
           "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.69999999999999
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
           "frame_ms": 0.638375,

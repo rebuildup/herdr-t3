@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "group",
-            "label": "DayWeekMonth",
-            "field": "w",
-            "web": 178.0625,
-            "cpui": 158.0,
-            "delta": 20.06,
-            "tol": 8.9
-          },
-          {
-            "role": "button",
-            "label": "Day",
-            "field": "w",
-            "web": 47.3125,
-            "cpui": 42.0,
-            "delta": 5.31,
-            "tol": 2.37
-          },
-          {
-            "role": "button",
-            "label": "Week",
-            "field": "x",
-            "web": 75.3125,
-            "cpui": 70.0,
-            "delta": 5.31,
-            "tol": 4.0
-          },
-          {
-            "role": "button",
-            "label": "Week",
-            "field": "w",
-            "web": 58.5625,
-            "cpui": 52.0,
-            "delta": 6.56,
-            "tol": 2.93
-          },
-          {
-            "role": "button",
-            "label": "Month",
-            "field": "x",
-            "web": 135.875,
-            "cpui": 124.0,
-            "delta": 11.88,
-            "tol": 6.79
-          },
-          {
-            "role": "button",
-            "label": "Month",
-            "field": "w",
-            "web": 64.1875,
-            "cpui": 56.0,
-            "delta": 8.19,
-            "tol": 3.21
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -110,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.152,
+        "mean_abs_diff": 0.144,
         "changed_fraction": 0.0007,
         "size": "2880x1800",
         "heatmap": "ui.toggle-group__segmented__light.diff.png",
@@ -138,15 +83,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.008666666646798452,
+          "frame_ms": 0.008000000019868215,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.063541,
+          "frame_ms": 0.0635,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.332,
+        "ratio": 7.937,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -154,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

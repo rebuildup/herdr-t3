@@ -33,31 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 6,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Compact",
-            "field": "w",
-            "web": 67.984375,
-            "cpui": 58.0,
-            "delta": 9.98,
-            "tol": 3.4
-          },
-          {
-            "role": "button",
-            "label": "Segmented",
-            "field": "w",
-            "web": 97.703125,
-            "cpui": 85.0,
-            "delta": 12.7,
-            "tol": 4.89
-          }
-        ],
-        "violation_count": 2
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -74,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.235,
+        "mean_abs_diff": 0.216,
         "changed_fraction": 0.0015,
         "size": "2880x1800",
         "heatmap": "ui.toggle__sizes__dark.diff.png",
@@ -102,15 +83,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.008666666696468988,
+          "frame_ms": 0.009333333323399225,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.067,
+          "frame_ms": 0.067542,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.731,
+        "ratio": 7.237,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -118,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

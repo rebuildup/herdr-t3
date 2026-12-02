@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 6,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "combobox",
-            "label": "Dark",
-            "field": "w",
-            "web": 62.484375,
-            "cpui": 1392.0,
-            "delta": 1329.52,
-            "tol": 3.12
-          },
-          {
-            "role": "listbox",
-            "label": "DarkLightSystem",
-            "field": "h",
-            "web": 106,
-            "cpui": 116.0,
-            "delta": 10.0,
-            "tol": 5.3
-          },
-          {
-            "role": "option",
-            "label": "Dark",
-            "field": "h",
-            "web": 32,
-            "cpui": 36.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "option",
-            "label": "Light",
-            "field": "h",
-            "web": 32,
-            "cpui": 36.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "option",
-            "label": "System",
-            "field": "y",
-            "web": 84,
-            "cpui": 91.0,
-            "delta": 7.0,
-            "tol": 4.2
-          },
-          {
-            "role": "option",
-            "label": "System",
-            "field": "h",
-            "web": 32,
-            "cpui": 36.0,
-            "delta": 4.0,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -110,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.168,
-        "changed_fraction": 0.0007,
+        "mean_abs_diff": 0.118,
+        "changed_fraction": 0.0006,
         "size": "2880x1800",
         "heatmap": "ui.select__open__dark.diff.png",
         "thresholds": {
@@ -138,15 +83,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.011333333353201549,
+          "frame_ms": 0.01,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.058917,
+          "frame_ms": 0.2945,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 5.199,
+        "ratio": 29.45,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -154,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

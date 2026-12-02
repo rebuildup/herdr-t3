@@ -68,37 +68,45 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
     let label = label_of(children);
     let (w, fill, min_w) = trigger_sizing(props);
 
-    surface(ui, Role::ComboBox, &label, fill, false, |ui| {
-        let mut row = ui
-            .row()
-            .h(26.0)
-            .px(8.0)
-            .gap(6.0)
-            .rounded(6.0)
-            .border(1.0, t.input)
-            .bg(t.background)
-            .items_center()
-            .justify_between();
-        if fill {
-            row = row.w_fill();
-        } else if let Some(px) = w {
-            row = row.w(px);
-        }
-        if let Some(mw) = min_w {
-            row = row.min_w(mw);
-        }
-        if disabled {
-            row = row.opacity(0.5);
-        }
-        row.children(|ui| {
-            ui.row().gap(6.0).items_center().children(|ui| {
-                for child in children {
-                    if !matches!(child, Node::Text { .. }) {
-                        render_node(ui, child, cx, false);
+    // The Web trigger is `inline-flex` — shrink-to-fit even inside the
+    // block story root. A plain row wrapper keeps the aria surface at
+    // content width; the stretched row itself carries no node.
+    ui.row().items_center().children(|ui| {
+        surface(ui, Role::ComboBox, &label, fill, false, |ui| {
+            let mut row = ui
+                .row()
+                .h(26.0)
+                .px(8.0)
+                .gap(6.0)
+                .rounded(6.0)
+                .border(1.0, t.input)
+                .bg(t.background)
+                // `text-2xs` = 11px — bare value text must not inherit
+                // the 16px story-root base.
+                .text_size(11.0)
+                .items_center()
+                .justify_between();
+            if fill {
+                row = row.w_fill();
+            } else if let Some(px) = w {
+                row = row.w(px);
+            }
+            if let Some(mw) = min_w {
+                row = row.min_w(mw);
+            }
+            if disabled {
+                row = row.opacity(0.5);
+            }
+            row.children(|ui| {
+                ui.row().gap(6.0).items_center().children(|ui| {
+                    for child in children {
+                        if !matches!(child, Node::Text { .. }) {
+                            render_node(ui, child, cx, false);
+                        }
                     }
-                }
+                });
+                chevron_down(ui, cx);
             });
-            chevron_down(ui, cx);
         });
     });
 }
@@ -166,6 +174,7 @@ pub fn render_item(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut M
             .py(6.0)
             .gap(6.0)
             .rounded(4.0)
+            .text_size(14.0)
             .items_center();
         if disabled {
             row = row.opacity(0.64);
