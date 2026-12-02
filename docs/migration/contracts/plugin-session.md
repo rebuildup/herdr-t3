@@ -38,17 +38,31 @@ JSON document on stdout:
 
 The store requires `capability`, `list`, and `show` in `commands`.
 
+## Mutations consumed (hoxay#990)
+
+`SESSIONS_MUTATION_COMMANDS` allows exactly `close` and `fork` —
+the safe human subset. `sessionsSupportsMutation` still fails closed
+unless the local allowlist, the plugin's `mutation_commands`, and
+`commands` all agree, so older plugin builds render read-only.
+
+- `close <id> --expected-revision N [--note]` — terminal status via a
+  confirm dialog. The revision comes from the expanded `show` record;
+  a `stale_revision`/`session_closed` rejection reloads the detail and
+  list instead of retrying blind.
+- `fork <id> [--relationship fork|branch|continue] [--note]` — mints a
+  child session; the parent record is not mutated and the child
+  inherits no bindings.
+
 ## Operations NOT consumed
 
-- Mutations: `create`, `adopt`, `bind`, `observe`, `continue-plan`,
-  `fork`, `transfer`, `close`. `SESSIONS_MUTATION_COMMANDS` is an
-  empty allowlist and `sessionsSupportsMutation` fails closed for
-  every command — this surface is consumption-only (read surface
-  first; a mutation UI is a separate ticket).
+- Mutations: `create`, `adopt`, `bind`, `observe`, `transfer`.
+  The GUI has no honest runtime/surface context to record an
+  execution or native binding, and adoption flows belong to the Agent
+  Router — these stay CLI/agent-side.
 - `history` — the derived chronological view; `show` already carries
   the bindings/executions the surface renders.
-- `continue-plan` — resume instructions are a mutation-adjacent read
-  for a future "continue" action, not rendered today.
+- `continue-plan` — resume instructions are consumed by the Agent
+  Router, not rendered today.
 
 ## Navigation semantics
 

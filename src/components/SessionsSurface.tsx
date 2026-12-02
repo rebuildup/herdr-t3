@@ -3,9 +3,10 @@
  * ADR-0011 boundary): the host's `rebuildup.sessions` plugin
  * (`herdr-plugins.session/v1`) owns the harness/provider/execution-
  * independent logical session ledger. This surface consumes
- * `capability`/`list`/`show` read-only through the plugin boundary —
- * plugin state files are never read directly and no mutation command
- * is offered.
+ * `capability`/`list`/`show` reads plus the allowlisted `close`/`fork`
+ * mutations (hoxay#990) through the plugin boundary — plugin state
+ * files are never read directly; every mutation is capability-gated
+ * and CAS-guarded where the contract requires a revision.
  *
  * `list` rows are compact summaries; expanding a row lazily fetches
  * `show` for bindings/executions/external_refs. Bindings in the
@@ -19,12 +20,32 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { StatusBadge, type StatusBadgeStatus } from "./ui/status-badge";
 import { Button } from "./ui/button";
+import { Input, Label } from "./ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 import { RefreshIcon } from "./ui/refresh-icon";
 import {
+  closeSession,
   fetchSessionDetail,
+  forkSession,
   herdrAgentSessionFromBinding,
+  invalidateSessionDetail,
   refreshSessions,
   resolveSessionBindingTarget,
+  sessionsSupportsMutation,
   useSessionDetail,
   useSessionsState,
   type SessionBindingTarget,
@@ -34,6 +55,7 @@ import {
   type SessionsUnavailableReason,
   type SessionSummary,
 } from "../shell/sessions";
+import { pluginErrorCode } from "../shell/pluginErrors";
 import {
   callRpc,
   ensureMachine,
@@ -154,6 +176,224 @@ function DetailSection({
   return <SessionDetailView machine={machine} detail={detail.session} snapshot={snapshot} />;
 }
 
+/* ---------------------------- mutations (#990) ------------------------ */
+
+/** Plugin contract kinds that mean "the record moved under us". */
+const CONFLICT_KINDS = new Set(["stale_revision", "session_closed"]);
+
+/**
+ * Shared mutation-run plumbing for session dialogs: busy flag, verbatim
+ * error text, and CAS-conflict reload. A `stale_revision`/`session_closed`
+ * rejection drops the cached detail and refreshes list+show so the
+ * operator sees the fresh revision instead of a dead retry loop — the
+ * mutation itself is never retried automatically.
+ */
+function useSessionMutation(
+  machine: string,
+  sessionId: string,
+  onDone: () => void,
+) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const run = useCallback(
+    async (action: () => Promise<void>) => {
+      setBusy(true);
+      setError(null);
+      setConflict(false);
+      try {
+        await action();
+        onDone();
+      } catch (e: unknown) {
+        const text = e instanceof Error ? e.message : String(e);
+        setError(text);
+        if (CONFLICT_KINDS.has(pluginErrorCode(e))) {
+          setConflict(true);
+          invalidateSessionDetail(machine, sessionId);
+          void refreshSessions(machine);
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [machine, sessionId, onDone],
+  );
+  return { busy, error, conflict, run };
+}
+
+const FORK_RELATIONSHIPS = ["fork", "branch", "continue"] as const;
+
+function ForkSessionDialog({
+  machine,
+  detail,
+  open,
+  onClose,
+}: {
+  machine: string;
+  detail: SessionDetail;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [relationship, setRelationship] = useState<string>("fork");
+  const [note, setNote] = useState("");
+  const { busy, error, conflict, run } = useSessionMutation(machine, detail.id, onClose);
+
+  useEffect(() => {
+    if (open) {
+      setRelationship("fork");
+      setNote("");
+    }
+  }, [open]);
+
+  const submit = () => {
+    void run(() =>
+      forkSession(machine, detail.id, {
+        relationship,
+        ...(note.trim() !== "" ? { note: note.trim() } : {}),
+      }),
+    );
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Fork session</DialogTitle>
+          <DialogDescription>
+            Mint a child logical session linked to {shortId(detail.id)}. The
+            parent is not mutated and the child inherits no bindings —
+            native sessions are bound separately.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
+            <Label>Relationship</Label>
+            <Select value={relationship} onValueChange={setRelationship}>
+              <SelectTrigger aria-label="Fork relationship" className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FORK_RELATIONSHIPS.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label>Note (optional)</Label>
+            <Input
+              size="sm"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="why this fork exists"
+              aria-label="Fork note"
+            />
+          </div>
+          {conflict ? (
+            <p className="text-2xs text-muted-foreground">
+              session changed — reloaded; review and retry
+            </p>
+          ) : null}
+          {error !== null ? (
+            <p className="text-2xs text-destructive">fork failed: {error}</p>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" disabled={busy} onClick={submit}>
+            {busy ? "Forking…" : "Fork session"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CloseSessionDialog({
+  machine,
+  detail,
+  open,
+  onClose,
+}: {
+  machine: string;
+  detail: SessionDetail;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const { busy, error, conflict, run } = useSessionMutation(machine, detail.id, onClose);
+
+  useEffect(() => {
+    if (open) setNote("");
+  }, [open]);
+
+  const submit = () => {
+    void run(() =>
+      closeSession(machine, detail.id, {
+        expectedRevision: detail.revision,
+        ...(note.trim() !== "" ? { note: note.trim() } : {}),
+      }),
+    );
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Close session</DialogTitle>
+          <DialogDescription>
+            Mark {shortId(detail.id)} closed (rev {detail.revision}). Closed
+            sessions accept no new bindings, observations, or transfers —
+            reads keep working and the record archives under retention.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
+            <Label>Note (optional)</Label>
+            <Input
+              size="sm"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="why it is closing"
+              aria-label="Close note"
+            />
+          </div>
+          {conflict ? (
+            <p className="text-2xs text-muted-foreground">
+              session changed — reloaded; review and retry
+            </p>
+          ) : null}
+          {error !== null ? (
+            <p className="text-2xs text-destructive">close failed: {error}</p>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={submit}>
+            {busy ? "Closing…" : "Close session"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function SessionDetailView({
   machine,
   detail,
@@ -163,6 +403,13 @@ function SessionDetailView({
   detail: SessionDetail;
   snapshot: SessionSnapshot | null;
 }) {
+  const machineState = useSessionsState(machine);
+  const [dialog, setDialog] = useState<"fork" | "close" | null>(null);
+  const closed = detail.status === "closed";
+  const canFork =
+    !closed && sessionsSupportsMutation(machineState.capability, "fork") === true;
+  const canClose =
+    !closed && sessionsSupportsMutation(machineState.capability, "close") === true;
   return (
     <div className="flex min-w-0 flex-col gap-2 border-t border-border/50 px-2 py-2">
       {detail.objective.note !== null || detail.objective.refs.length > 0 ? (
@@ -232,9 +479,35 @@ function SessionDetailView({
           ))}
         </div>
       ) : null}
+      {canFork || canClose ? (
+        <div className="flex items-center gap-1.5">
+          {canFork ? (
+            <Button size="xs" variant="ghost" onClick={() => setDialog("fork")}>
+              Fork
+            </Button>
+          ) : null}
+          {canClose ? (
+            <Button size="xs" variant="ghost" onClick={() => setDialog("close")}>
+              Close
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <p className="text-2xs text-muted-foreground/60">
         rev {detail.revision} · origin {detail.origin} · updated {formatTime(detail.updatedAt)}
       </p>
+      <ForkSessionDialog
+        machine={machine}
+        detail={detail}
+        open={dialog === "fork"}
+        onClose={() => setDialog(null)}
+      />
+      <CloseSessionDialog
+        machine={machine}
+        detail={detail}
+        open={dialog === "close"}
+        onClose={() => setDialog(null)}
+      />
     </div>
   );
 }
@@ -308,9 +581,9 @@ export function SessionsSurfaceView({
         <div className="flex items-start justify-between gap-2">
           <p className="text-2xs text-muted-foreground">
             Logical sessions from the rebuildup.sessions plugin — a
-            harness/provider/execution-independent ledger. Read-only:
-            bindings link native sessions; executions record where the
-            logical session ran.
+            harness/provider/execution-independent ledger. Reads plus
+            allowlisted close/fork mutations; bindings link native
+            sessions, executions record where the logical session ran.
           </p>
           <Button
             size="xs"
