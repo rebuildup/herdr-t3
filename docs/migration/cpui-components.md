@@ -310,6 +310,30 @@ FAILs under the fault on both legs as required.
   span collapses into the text run, `tracking-wide` letter-spacing
   unported, `flex-wrap` probe lines render unwrapped, and all
   plugin_call/store/RightPanel wiring is #940 application scope.
+- **SidebarFixture** (#939 `ui.sidebar`): `surface.sidebar` mounts the
+  real sidebar tree — `SidebarProvider`→`Sidebar` (the `position:
+  fixed` aside, so the mount skips the story-root padding via
+  `VIEWPORT_FIXED_COMPONENTS`)→`SidebarChromeHeader` (brand, Electron
+  history buttons)→`SidebarContent` (search field + `SidebarInput` +
+  "New workspace" `SquarePenIcon` button, hairline, workspace `ul` with
+  `WorkspaceRow`/`MachineFolderHeader`)→agent dock (`AgentRow` shelves
+  via `fixtureShelfDock`/`shelfRows`)→`SidebarChromeFooter`. CPUI
+  `components/workspace_sidebar.rs` reuses the shared
+  state-projections shelf helpers (`agent_shelf_entry_key`,
+  `shelf_rows`, `AGENT_SECTIONS`, `agent_shelf_*` limits — moved from
+  `herdr-ui/model.rs`-adjacent TS logic), `agent_status::render_identity`
+  for row glyphs and `show_more.rs` (which gained `h-9`→36px
+  className override support). Notable parity details: the Web
+  `SidebarContent` `:first-child]:pt-0` override, the display:none
+  `SidebarTrigger` lucide still counted by `svg.lucide`, and
+  `SvgAssetIcon`'s mark-sized `<img>` split from the identity slot
+  canvas. Recorded diffs: no bridge/router/real input editing, no
+  context menus/hover cards/drag-reorder, attention pill absent
+  (reads the real empty bridge on both legs), static hover "+",
+  truncation/max-widths omitted, 1px right border folded into 244px
+  content width. `empty` case geometry FAILs by 6.4px on the CTA
+  label width (#936 font cascade); flat case PASSes all 8 axes
+  including interaction.
 - **Shortcuts** (#939 `ui.shortcuts`): `crates/ui-cpui/src/shortcuts.rs`
   ports `src/lib/shortcuts.ts` (`isMacPlatform`/`isEditableTarget`/
   `modKey`/`matchShortcut`) plus every Electron chord — palette
