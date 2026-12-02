@@ -1018,6 +1018,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — projects scripts surface fixture
+        // (projects.scripts).
+        ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsSurfaceFixture") => ComponentDef {
+            render: project_scripts_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsGlyph") => ComponentDef {
+            render: project_scripts_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -1051,6 +1063,7 @@ pub mod notice_toasts;
 pub mod overlay;
 pub mod pane_grid;
 pub mod popover;
+pub mod project_scripts_surface;
 pub mod refresh_icon;
 pub mod scroll_area;
 pub mod select;

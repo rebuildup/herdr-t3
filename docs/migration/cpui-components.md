@@ -761,3 +761,53 @@ FAILs under the fault on both legs as required.
   (`plugin_call` capability probe + generate/git-context
   submissions, store refresh, `RightPanel` mount) is #940
   application scope. `surface.textgen`: 25 cases × 2 themes.
+- **ProjectScriptsSurface** (#939 `projects.scripts`):
+  `src/components/ProjectScriptsSurface.tsx` splits the container
+  (`ProjectScriptsSurface` — capability probe, projects/scripts/
+  runs/logs fetches, `scripts run`/`scripts stop` mutations,
+  selection/repo/shell state) from a pure
+  `ProjectScriptsSurfaceView`; `ProjectScriptsSurfaceFixture` mounts
+  the real view with prop-driven `cap`/`projects`/`selectedProjectId`/
+  `repoRoot`/`shell`/`scripts`(+`busyName`)/`runs`/`selectedRunId`/
+  `runLogs`/`stopBusy` slots.
+  `crates/ui-cpui/src/project_scripts.rs` ports the `projectScripts.ts`
+  state layer (the `herdr-plugins.projects/v1` capability document —
+  top-level `commands` vs command+subcommand `mutation_commands`
+  pairs, argv builders for `list`/`scripts list|run|stop|results|logs`
+  including the explicit-only `--shell` emission, schema-v2 run-record
+  parsing with `stopping`/`stop_unconfirmed`/`stale_pane` outcomes,
+  `repo_ambiguous` candidate extraction, and the honest-state rules —
+  `running` is not liveness, auto-trigger flags are inert metadata);
+  `components/project_scripts_surface.rs` renders the view — intro
+  paragraph, the `cap` tri-state gate (probing row / unavailable
+  group), the Projects picker section with refresh action, the
+  ScriptsPane (project header, multi-repo `Select` or single-repo
+  mono root, gated Shell `Select`, script rows with source labels,
+  inert `Auto:` flag metadata and busy-aware Run buttons), and the
+  RunsPane (run picker rows, RunDetail with stop gating, `dl`
+  fields, command_line/log `<pre>` blocks). Recorded diffs:
+  `cap` and `selectedProjectId` keep their absent-vs-null tri-state
+  by reading the raw manifest value (serde cannot distinguish);
+  `SurfaceSection`'s `action` slot is not modeled — sections with a
+  refresh action emit `SurfacePanelHeader` nodes whose children are
+  the action buttons; `SurfaceGroup`/`SurfaceRow` composites with
+  custom classNames (script rows, the RunDetail `p-3 gap-3` group,
+  the `sm:grid-cols-2`/`sm:border-l` wrappers) are hand-rendered —
+  the border-l is a 1px line sibling + `pl-4` and both grid columns
+  need explicit `items_start` to match Web top alignment; `Tooltip`
+  popups, select popups, `tabular-nums`, `toLocaleString` (ISO
+  `YYYY-MM-DD HH:MM` slice) and `max-h-*` scroll clips are unported,
+  same classes as the artifacts/controls ports; closed `Select`
+  triggers render the raw `value` like the Web `<SelectValue />`
+  (`auto`, not the `Auto (detect)` item label — item labels only
+  exist inside the unported popup). geometry FAILs on 20/24 pairs are
+  width-only #936 font-metrics residuals (`Projects`/`Runs` headings,
+  `Run`/`Stop` xs buttons); structure, semantic, asset, token and
+  pixel PASS on all pairs; performance FAILs on the 2 loading legs
+  (skeleton repaint — same residual class as automations/usage
+  loading legs); probing/unavailable legs are UNVERIFIED overall
+  because the manifest declares no actions there. All host wiring
+  (`plugin_call` capability probe + list/scripts/results/logs
+  fetches, run/stop mutations, selection state, `RightPanel` mount)
+  is #940 application scope. `surfaces.project-scripts`: 12 cases ×
+  2 themes.

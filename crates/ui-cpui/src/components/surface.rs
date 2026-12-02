@@ -366,14 +366,13 @@ pub fn render_loading_row(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
             l
         }
     };
-    ui.stack().w_fill().children(|ui| {
-        ui.column().w_fill().px(16.0).py(10.0).children(|ui| {
-            body_text(ui, &label, 14.0, cx.tokens.muted_foreground, false);
+    let color = cx.tokens.muted_foreground;
+    ui.column().w_fill().px(16.0).py(10.0).children(|ui| {
+        // Web puts `role="status"` on the `<p>` itself, so the semantic
+        // bounds are the text line box — not the padded SurfaceRow.
+        surface(ui, Role::Status, &label, true, false, |ui| {
+            body_text(ui, &label, 14.0, color, false);
         });
-        ui.canvas(Sizing::FILL, Sizing::FILL)
-            .aria_role(Role::Status)
-            .aria_label(label.clone())
-            .paint(|_| {});
     });
 }
 
