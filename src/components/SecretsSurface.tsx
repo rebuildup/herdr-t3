@@ -23,7 +23,7 @@
  * surfaces as a bridge-level error, never a fabricated success — the
  * surface says so verbatim.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PlayIcon, PlusIcon, ShieldCheckIcon } from "lucide-react";
 
 import { StatusBadge, type StatusBadgeStatus } from "./ui/status-badge";
@@ -61,6 +61,9 @@ import {
   type SecretsCapability,
   type SecretsInjectOptions,
   type SecretsInjectResult,
+  type SecretsInvalidBinding,
+  type SecretsMachineStatus,
+  type SecretsProvider,
   type SecretsReachability,
   type SecretsResolveReport,
   type SecretsUnavailableReason,
@@ -112,28 +115,24 @@ function resolveStatus(
 
 /* ---------------------------- provider section ------------------------ */
 
-function ProviderSection({
-  machine,
-  capability,
-}: {
-  machine: string;
+export interface SecretsProviderViewProps {
   capability: SecretsCapability;
-}) {
+  probing: boolean;
+  /** Fresh `capability --probe` reachability; null = showing the
+   * capability document's last report. */
+  probe: SecretsReachability | null;
+  probeError: string | null;
+  onProbe: () => void;
+}
+
+export function SecretsProviderView({
+  capability,
+  probing,
+  probe,
+  probeError,
+  onProbe,
+}: SecretsProviderViewProps) {
   const provider = capability.provider;
-  const [probing, setProbing] = useState(false);
-  const [probe, setProbe] = useState<SecretsReachability | null>(null);
-  const [probeError, setProbeError] = useState<string | null>(null);
-
-  const runProbe = useCallback(() => {
-    if (probing) return;
-    setProbing(true);
-    setProbeError(null);
-    fetchSecretsProbe(machine)
-      .then((cap) => setProbe(cap.provider?.reachability ?? null))
-      .catch((e: unknown) => setProbeError(errorText(e)))
-      .finally(() => setProbing(false));
-  }, [machine, probing]);
-
   if (provider === null) return null;
   const reachability = probe ?? provider.reachability;
   return (
@@ -145,7 +144,7 @@ function ProviderSection({
         <Button
           size="xs"
           variant="ghost"
-          onClick={runProbe}
+          onClick={onProbe}
           disabled={probing}
           title="capability --probe: classify provider reachability/auth via a guaranteed-absent sentinel — never touches a real secret"
         >
@@ -213,9 +212,41 @@ function ProviderSection({
   );
 }
 
+function ProviderSection({
+  machine,
+  capability,
+}: {
+  machine: string;
+  capability: SecretsCapability;
+}) {
+  const [probing, setProbing] = useState(false);
+  const [probe, setProbe] = useState<SecretsReachability | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
+
+  const runProbe = useCallback(() => {
+    if (probing) return;
+    setProbing(true);
+    setProbeError(null);
+    fetchSecretsProbe(machine)
+      .then((cap) => setProbe(cap.provider?.reachability ?? null))
+      .catch((e: unknown) => setProbeError(errorText(e)))
+      .finally(() => setProbing(false));
+  }, [machine, probing]);
+
+  return (
+    <SecretsProviderView
+      capability={capability}
+      probing={probing}
+      probe={probe}
+      probeError={probeError}
+      onProbe={runProbe}
+    />
+  );
+}
+
 /* ---------------------------- bindings section ------------------------ */
 
-function BindingsSection({
+export function SecretsBindingsView({
   capability,
   selected,
   onToggle,
@@ -294,35 +325,24 @@ function BindingsSection({
 
 /* ---------------------------- resolve preview ------------------------- */
 
-function ResolveSection({
-  machine,
-  capability,
-  selectedNames,
-}: {
-  machine: string;
+export interface SecretsResolveViewProps {
   capability: SecretsCapability;
   selectedNames: string[];
-}) {
+  report: SecretsResolveReport | null;
+  loading: boolean;
+  error: string | null;
+  onResolve: () => void;
+}
+
+export function SecretsResolveView({
+  capability,
+  selectedNames,
+  report,
+  loading,
+  error,
+  onResolve,
+}: SecretsResolveViewProps) {
   const supported = secretsSupports(capability, "resolve");
-  const [report, setReport] = useState<SecretsResolveReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const runResolve = useCallback(() => {
-    if (selectedNames.length === 0 || loading || supported !== true) return;
-    setLoading(true);
-    setError(null);
-    fetchSecretsResolve(machine, selectedNames)
-      .then(setReport)
-      // ok:false is a REPORT (per-binding statuses), not a thrown error —
-      // but a boundary failure still lands here.
-      .catch((e: unknown) => {
-        setReport(null);
-        setError(errorText(e));
-      })
-      .finally(() => setLoading(false));
-  }, [machine, selectedNames, loading, supported]);
-
   if (supported !== true) return null;
   return (
     <section className="flex flex-col gap-1.5">
@@ -333,7 +353,7 @@ function ResolveSection({
         <Button
           size="xs"
           variant="ghost"
-          onClick={runResolve}
+          onClick={onResolve}
           disabled={loading || selectedNames.length === 0}
           title="Metadata-only: resolves each selected binding against the provider, discards the values, reports statuses. Secret values are never returned."
         >
@@ -392,77 +412,117 @@ function ResolveSection({
   );
 }
 
-/* ------------------------------ mutations ----------------------------- */
-
-type PendingMutation =
-  | { kind: "inject"; options: SecretsInjectOptions }
-  | { kind: "run"; command: string; args: string };
-
-function MutationsSection({
+function ResolveSection({
   machine,
   capability,
-  selected,
+  selectedNames,
 }: {
   machine: string;
   capability: SecretsCapability;
-  selected: SecretsBinding[];
+  selectedNames: string[];
 }) {
+  const supported = secretsSupports(capability, "resolve");
+  const [report, setReport] = useState<SecretsResolveReport | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const runResolve = useCallback(() => {
+    if (selectedNames.length === 0 || loading || supported !== true) return;
+    setLoading(true);
+    setError(null);
+    fetchSecretsResolve(machine, selectedNames)
+      .then(setReport)
+      // ok:false is a REPORT (per-binding statuses), not a thrown error —
+      // but a boundary failure still lands here.
+      .catch((e: unknown) => {
+        setReport(null);
+        setError(errorText(e));
+      })
+      .finally(() => setLoading(false));
+  }, [machine, selectedNames, loading, supported]);
+
+  if (supported !== true) return null;
+  return (
+    <SecretsResolveView
+      capability={capability}
+      selectedNames={selectedNames}
+      report={report}
+      loading={loading}
+      error={error}
+      onResolve={runResolve}
+    />
+  );
+}
+
+/* ------------------------------ mutations ----------------------------- */
+
+export type PendingMutation =
+  | { kind: "inject"; options: SecretsInjectOptions }
+  | { kind: "run"; command: string; args: string };
+
+export interface SecretsMutationsViewProps {
+  capability: SecretsCapability;
+  selected: SecretsBinding[];
+  injectSurface: "workspace" | "tab" | "pane";
+  injectWorkspace: string;
+  injectTargetPane: string;
+  injectDirection: "right" | "down";
+  injectCwd: string;
+  injectLabel: string;
+  runCommand: string;
+  runArgs: string;
+  pending: PendingMutation | null;
+  busy: boolean;
+  notice: string | null;
+  error: string | null;
+  injectResult: SecretsInjectResult | null;
+  onInjectSurfaceChange: (value: "workspace" | "tab" | "pane") => void;
+  onInjectWorkspaceChange: (value: string) => void;
+  onInjectTargetPaneChange: (value: string) => void;
+  onInjectDirectionChange: (value: "right" | "down") => void;
+  onInjectCwdChange: (value: string) => void;
+  onInjectLabelChange: (value: string) => void;
+  onRunCommandChange: (value: string) => void;
+  onRunArgsChange: (value: string) => void;
+  onRequestInject: (options: SecretsInjectOptions) => void;
+  onRequestRun: (command: string, args: string) => void;
+  onConfirmPending: () => void;
+  onCancelPending: () => void;
+}
+
+export function SecretsMutationsView({
+  capability,
+  selected,
+  injectSurface,
+  injectWorkspace,
+  injectTargetPane,
+  injectDirection,
+  injectCwd,
+  injectLabel,
+  runCommand,
+  runArgs,
+  pending,
+  busy,
+  notice,
+  error,
+  injectResult,
+  onInjectSurfaceChange,
+  onInjectWorkspaceChange,
+  onInjectTargetPaneChange,
+  onInjectDirectionChange,
+  onInjectCwdChange,
+  onInjectLabelChange,
+  onRunCommandChange,
+  onRunArgsChange,
+  onRequestInject,
+  onRequestRun,
+  onConfirmPending,
+  onCancelPending,
+}: SecretsMutationsViewProps) {
   const canRun = secretsSupportsMutation(capability, "run") === true;
   const canInject = secretsSupportsMutation(capability, "inject") === true;
-  const [pending, setPending] = useState<PendingMutation | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [runCommand, setRunCommand] = useState("");
-  const [runArgs, setRunArgs] = useState("");
-  const [injectSurface, setInjectSurface] = useState<"workspace" | "tab" | "pane">("workspace");
-  const [injectWorkspace, setInjectWorkspace] = useState("");
-  const [injectTargetPane, setInjectTargetPane] = useState("");
-  const [injectDirection, setInjectDirection] = useState<"right" | "down">("right");
-  const [injectCwd, setInjectCwd] = useState("");
-  const [injectLabel, setInjectLabel] = useState("");
-  const [injectResult, setInjectResult] = useState<SecretsInjectResult | null>(null);
-
   const names = useMemo(() => selected.map((b) => b.name), [selected]);
   const envNames = useMemo(() => selected.map((b) => b.env).filter((v): v is string => v !== null), [selected]);
-
-  const confirmPending = useCallback(() => {
-    if (pending === null || busy || names.length === 0) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    const done = () => {
-      setBusy(false);
-      setPending(null);
-    };
-    if (pending.kind === "inject") {
-      injectSecretsEnv(machine, names, pending.options)
-        .then((result) => {
-          setInjectResult(result);
-          setNotice(
-            `surface created — env: ${result.envNames.join(", ") || "(none)"}`,
-          );
-        })
-        .catch((e: unknown) => setError(errorText(e)))
-        .finally(done);
-    } else {
-      const cmdArgs = pending.args.trim() === "" ? [] : pending.args.trim().split(/\s+/);
-      runSecretsCommand(machine, names, pending.command, cmdArgs, 120_000)
-        .then(() => {
-          // Unreachable in practice: a silent successful child yields a
-          // bridge-level error, not a document. Kept honest — never a
-          // fabricated success.
-          setNotice("run completed (child output is not streamed through this surface)");
-        })
-        .catch((e: unknown) => {
-          // `resolution_failed`/`spawn_failed` arrive as contract errors;
-          // a silent successful child arrives as plugin_bad_output /
-          // plugin_error — both rendered verbatim, never relabelled.
-          setError(errorText(e));
-        })
-        .finally(done);
-    }
-  }, [pending, busy, names, machine]);
 
   if (!canRun && !canInject) return null;
   if (names.length === 0) {
@@ -508,7 +568,7 @@ function MutationsSection({
             <Select
               value={injectSurface}
               onValueChange={(value) =>
-                setInjectSurface(value as "workspace" | "tab" | "pane")
+                onInjectSurfaceChange(value as "workspace" | "tab" | "pane")
               }
             >
               <SelectTrigger aria-label="Inject surface" className="w-32">
@@ -524,7 +584,7 @@ function MutationsSection({
               <Input
                 size="sm"
                 value={injectWorkspace}
-                onChange={(e) => setInjectWorkspace(e.target.value)}
+                onChange={(e) => onInjectWorkspaceChange(e.target.value)}
                 placeholder="workspace id"
                 aria-label="Target workspace"
                 className="w-32"
@@ -535,7 +595,7 @@ function MutationsSection({
                 <Input
                   size="sm"
                   value={injectTargetPane}
-                  onChange={(e) => setInjectTargetPane(e.target.value)}
+                  onChange={(e) => onInjectTargetPaneChange(e.target.value)}
                   placeholder="target pane id"
                   aria-label="Target pane"
                   className="w-32"
@@ -543,7 +603,7 @@ function MutationsSection({
                 <Select
                   value={injectDirection}
                   onValueChange={(value) =>
-                    setInjectDirection(value as "right" | "down")
+                    onInjectDirectionChange(value as "right" | "down")
                   }
                 >
                   <SelectTrigger aria-label="Split direction" className="w-24">
@@ -559,7 +619,7 @@ function MutationsSection({
             <Input
               size="sm"
               value={injectCwd}
-              onChange={(e) => setInjectCwd(e.target.value)}
+              onChange={(e) => onInjectCwdChange(e.target.value)}
               placeholder="cwd (optional)"
               aria-label="Working directory"
               className="min-w-32 flex-1"
@@ -567,7 +627,7 @@ function MutationsSection({
             <Input
               size="sm"
               value={injectLabel}
-              onChange={(e) => setInjectLabel(e.target.value)}
+              onChange={(e) => onInjectLabelChange(e.target.value)}
               placeholder="label (optional)"
               aria-label="Surface label"
               className="min-w-32 flex-1"
@@ -577,22 +637,19 @@ function MutationsSection({
               variant="default"
               disabled={busy}
               onClick={() =>
-                setPending({
-                  kind: "inject",
-                  options: {
-                    surface: injectSurface,
-                    ...(injectWorkspace.trim() !== ""
-                      ? { workspaceId: injectWorkspace.trim() }
-                      : {}),
-                    ...(injectTargetPane.trim() !== ""
-                      ? { targetPaneId: injectTargetPane.trim() }
-                      : {}),
-                    ...(injectSurface === "pane"
-                      ? { direction: injectDirection }
-                      : {}),
-                    ...(injectCwd.trim() !== "" ? { cwd: injectCwd.trim() } : {}),
-                    ...(injectLabel.trim() !== "" ? { label: injectLabel.trim() } : {}),
-                  },
+                onRequestInject({
+                  surface: injectSurface,
+                  ...(injectWorkspace.trim() !== ""
+                    ? { workspaceId: injectWorkspace.trim() }
+                    : {}),
+                  ...(injectTargetPane.trim() !== ""
+                    ? { targetPaneId: injectTargetPane.trim() }
+                    : {}),
+                  ...(injectSurface === "pane"
+                    ? { direction: injectDirection }
+                    : {}),
+                  ...(injectCwd.trim() !== "" ? { cwd: injectCwd.trim() } : {}),
+                  ...(injectLabel.trim() !== "" ? { label: injectLabel.trim() } : {}),
                 })
               }
             >
@@ -607,7 +664,7 @@ function MutationsSection({
             <Input
               size="sm"
               value={runCommand}
-              onChange={(e) => setRunCommand(e.target.value)}
+              onChange={(e) => onRunCommandChange(e.target.value)}
               placeholder="command (e.g. infisical run -- printenv)"
               aria-label="Command to run"
               className="min-w-48 flex-1"
@@ -615,7 +672,7 @@ function MutationsSection({
             <Input
               size="sm"
               value={runArgs}
-              onChange={(e) => setRunArgs(e.target.value)}
+              onChange={(e) => onRunArgsChange(e.target.value)}
               placeholder="args (space-separated)"
               aria-label="Command arguments"
               className="min-w-32 flex-1"
@@ -624,13 +681,7 @@ function MutationsSection({
               size="xs"
               variant="default"
               disabled={busy || runCommand.trim() === ""}
-              onClick={() =>
-                setPending({
-                  kind: "run",
-                  command: runCommand.trim(),
-                  args: runArgs,
-                })
-              }
+              onClick={() => onRequestRun(runCommand.trim(), runArgs)}
             >
               <PlayIcon />
               Run…
@@ -664,7 +715,7 @@ function MutationsSection({
       <Dialog
         open={pending !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) setPending(null);
+          if (!open && !busy) onCancelPending();
         }}
       >
         <DialogContent className="max-w-md">
@@ -677,7 +728,7 @@ function MutationsSection({
               size="sm"
               variant="ghost"
               disabled={busy}
-              onClick={() => setPending(null)}
+              onClick={onCancelPending}
             >
               Cancel
             </Button>
@@ -685,7 +736,7 @@ function MutationsSection({
               size="sm"
               variant={pending?.kind === "run" ? "destructive" : "default"}
               disabled={busy || pending === null}
-              onClick={confirmPending}
+              onClick={onConfirmPending}
             >
               {busy ? "Working…" : pendingCopy?.confirm}
             </Button>
@@ -696,9 +747,107 @@ function MutationsSection({
   );
 }
 
+function MutationsSection({
+  machine,
+  capability,
+  selected,
+}: {
+  machine: string;
+  capability: SecretsCapability;
+  selected: SecretsBinding[];
+}) {
+  const [pending, setPending] = useState<PendingMutation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [runCommand, setRunCommand] = useState("");
+  const [runArgs, setRunArgs] = useState("");
+  const [injectSurface, setInjectSurface] = useState<"workspace" | "tab" | "pane">("workspace");
+  const [injectWorkspace, setInjectWorkspace] = useState("");
+  const [injectTargetPane, setInjectTargetPane] = useState("");
+  const [injectDirection, setInjectDirection] = useState<"right" | "down">("right");
+  const [injectCwd, setInjectCwd] = useState("");
+  const [injectLabel, setInjectLabel] = useState("");
+  const [injectResult, setInjectResult] = useState<SecretsInjectResult | null>(null);
+
+  const names = useMemo(() => selected.map((b) => b.name), [selected]);
+
+  const confirmPending = useCallback(() => {
+    if (pending === null || busy || names.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const done = () => {
+      setBusy(false);
+      setPending(null);
+    };
+    if (pending.kind === "inject") {
+      injectSecretsEnv(machine, names, pending.options)
+        .then((result) => {
+          setInjectResult(result);
+          setNotice(
+            `surface created — env: ${result.envNames.join(", ") || "(none)"}`,
+          );
+        })
+        .catch((e: unknown) => setError(errorText(e)))
+        .finally(done);
+    } else {
+      const cmdArgs = pending.args.trim() === "" ? [] : pending.args.trim().split(/\s+/);
+      runSecretsCommand(machine, names, pending.command, cmdArgs, 120_000)
+        .then(() => {
+          // Unreachable in practice: a silent successful child yields a
+          // bridge-level error, not a document. Kept honest — never a
+          // fabricated success.
+          setNotice("run completed (child output is not streamed through this surface)");
+        })
+        .catch((e: unknown) => {
+          // `resolution_failed`/`spawn_failed` arrive as contract errors;
+          // a silent successful child arrives as plugin_bad_output /
+          // plugin_error — both rendered verbatim, never relabelled.
+          setError(errorText(e));
+        })
+        .finally(done);
+    }
+  }, [pending, busy, names, machine]);
+
+  return (
+    <SecretsMutationsView
+      capability={capability}
+      selected={selected}
+      injectSurface={injectSurface}
+      injectWorkspace={injectWorkspace}
+      injectTargetPane={injectTargetPane}
+      injectDirection={injectDirection}
+      injectCwd={injectCwd}
+      injectLabel={injectLabel}
+      runCommand={runCommand}
+      runArgs={runArgs}
+      pending={pending}
+      busy={busy}
+      notice={notice}
+      error={error}
+      injectResult={injectResult}
+      onInjectSurfaceChange={setInjectSurface}
+      onInjectWorkspaceChange={setInjectWorkspace}
+      onInjectTargetPaneChange={setInjectTargetPane}
+      onInjectDirectionChange={setInjectDirection}
+      onInjectCwdChange={setInjectCwd}
+      onInjectLabelChange={setInjectLabel}
+      onRunCommandChange={setRunCommand}
+      onRunArgsChange={setRunArgs}
+      onRequestInject={(options) => setPending({ kind: "inject", options })}
+      onRequestRun={(command, args) => setPending({ kind: "run", command, args })}
+      onConfirmPending={confirmPending}
+      onCancelPending={() => {
+        if (!busy) setPending(null);
+      }}
+    />
+  );
+}
+
 /* ---------------------------- config warnings ------------------------- */
 
-function WarningsSection({ capability }: { capability: SecretsCapability }) {
+export function SecretsWarningsView({ capability }: { capability: SecretsCapability }) {
   if (capability.configWarnings.length === 0) return null;
   return (
     <section className="flex flex-col gap-1">
@@ -715,6 +864,106 @@ function WarningsSection({ capability }: { capability: SecretsCapability }) {
 }
 
 /* -------------------------------- surface ------------------------------ */
+
+export interface SecretsSurfaceViewProps {
+  status: SecretsMachineStatus;
+  capabilityError: string | null;
+  capability: SecretsCapability | null;
+  refreshing: boolean;
+  selected: ReadonlySet<string>;
+  onRefresh: () => void;
+  onToggleBinding: (name: string) => void;
+  providerSection: ReactNode;
+  resolveSection: ReactNode;
+  mutationsSection: ReactNode;
+}
+
+export function SecretsSurfaceView({
+  status,
+  capabilityError,
+  capability,
+  refreshing,
+  selected,
+  onRefresh,
+  onToggleBinding,
+  providerSection,
+  resolveSection,
+  mutationsSection,
+}: SecretsSurfaceViewProps) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-2xs text-muted-foreground">
+            Secret bindings from the rebuildup.secrets plugin — declared
+            env names resolved against Infisical and injected into child
+            processes or new herdr surfaces.{" "}
+            <span className="text-muted-foreground/80">
+              Secret values are never displayed, logged, or placed in
+              argv (ADR-0027); resolve reports statuses only.
+            </span>
+          </p>
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh secrets"
+          >
+            <RefreshIcon refreshing={refreshing} />
+            Refresh
+          </Button>
+        </div>
+
+        {status.kind === "loading" ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            loading secrets…
+          </p>
+        ) : status.kind === "unavailable" ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            {UNAVAILABLE_LABELS[status.reason]}
+            {status.detail ? ` — ${status.detail}` : ""}
+            {capability !== null ? " (showing last known capability)" : ""}
+          </p>
+        ) : null}
+
+        {capabilityError !== null ? (
+          <p className="text-2xs text-destructive">
+            capability failed: {capabilityError}
+          </p>
+        ) : null}
+
+        {status.kind === "ready" || capability !== null ? (
+          capability !== null ? (
+            <div className="mt-3 flex flex-col gap-4">
+              {providerSection}
+              <SecretsBindingsView
+                capability={capability}
+                selected={selected}
+                onToggle={onToggleBinding}
+              />
+              {resolveSection}
+              {mutationsSection}
+              <SecretsWarningsView capability={capability} />
+              <p className="text-2xs text-muted-foreground/70">
+                contract {capability.contract} · plugin{" "}
+                {capability.plugin ?? "rebuildup.secrets"} v
+                {capability.version || "?"}
+                {capability.generatedAt !== null
+                  ? ` · reported ${formatTime(capability.generatedAt)}`
+                  : ""}
+              </p>
+            </div>
+          ) : (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              capability document unavailable on this host
+            </p>
+          )
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 export function SecretsSurface({ machine }: { machine: string }) {
   const state = useSecretsState(machine);
@@ -737,6 +986,10 @@ export function SecretsSurface({ machine }: { machine: string }) {
     () => (capability?.bindings ?? []).filter((b) => selected.has(b.name)),
     [capability, selected],
   );
+  const selectedNames = useMemo(
+    () => selectedBindings.map((b) => b.name),
+    [selectedBindings],
+  );
   const toggleBinding = useCallback((name: string) => {
     setSelected((current) => {
       const next = new Set(current);
@@ -747,84 +1000,253 @@ export function SecretsSurface({ machine }: { machine: string }) {
   }, []);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-2xs text-muted-foreground">
-            Secret bindings from the rebuildup.secrets plugin — declared
-            env names resolved against Infisical and injected into child
-            processes or new herdr surfaces.{" "}
-            <span className="text-muted-foreground/80">
-              Secret values are never displayed, logged, or placed in
-              argv (ADR-0027); resolve reports statuses only.
-            </span>
-          </p>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={refresh}
-            disabled={refreshing}
-            aria-label="Refresh secrets"
-          >
-            <RefreshIcon refreshing={refreshing} />
-            Refresh
-          </Button>
-        </div>
+    <SecretsSurfaceView
+      status={state.status}
+      capabilityError={state.capabilityError}
+      capability={capability}
+      refreshing={refreshing}
+      selected={selected}
+      onRefresh={refresh}
+      onToggleBinding={toggleBinding}
+      providerSection={
+        capability !== null ? (
+          <ProviderSection machine={machine} capability={capability} />
+        ) : null
+      }
+      resolveSection={
+        capability !== null ? (
+          <ResolveSection
+            machine={machine}
+            capability={capability}
+            selectedNames={selectedNames}
+          />
+        ) : null
+      }
+      mutationsSection={
+        capability !== null ? (
+          <MutationsSection
+            machine={machine}
+            capability={capability}
+            selected={selectedBindings}
+          />
+        ) : null
+      }
+    />
+  );
+}
 
-        {state.status.kind === "loading" ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            loading secrets…
-          </p>
-        ) : state.status.kind === "unavailable" ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            {UNAVAILABLE_LABELS[state.status.reason]}
-            {state.status.detail ? ` — ${state.status.detail}` : ""}
-            {state.capability !== null ? " (showing last known capability)" : ""}
-          </p>
-        ) : null}
+/* ------------------------------ fixture -------------------------------- */
 
-        {state.capabilityError !== null ? (
-          <p className="text-2xs text-destructive">
-            capability failed: {state.capabilityError}
-          </p>
-        ) : null}
+/** Serializable capability fixture — `commands`/`mutationCommands` are
+ * Sets in the domain model; the fixture accepts arrays and normalizes. */
+export interface SecretsCapabilityFixture {
+  contractOk?: boolean;
+  contract?: string;
+  version?: string;
+  plugin?: string | null;
+  provider?: SecretsProvider | null;
+  bindings?: SecretsBinding[];
+  invalidBindings?: SecretsInvalidBinding[];
+  configWarnings?: string[];
+  commands?: string[];
+  mutationCommands?: string[];
+  generatedAt?: string | null;
+}
 
-        {state.status.kind === "ready" || capability !== null ? (
-          capability !== null ? (
-            <div className="mt-3 flex flex-col gap-4">
-              <ProviderSection machine={machine} capability={capability} />
-              <BindingsSection
-                capability={capability}
-                selected={selected}
-                onToggle={toggleBinding}
-              />
-              <ResolveSection
-                machine={machine}
-                capability={capability}
-                selectedNames={selectedBindings.map((b) => b.name)}
-              />
-              <MutationsSection
-                machine={machine}
-                capability={capability}
-                selected={selectedBindings}
-              />
-              <WarningsSection capability={capability} />
-              <p className="text-2xs text-muted-foreground/70">
-                contract {capability.contract} · plugin{" "}
-                {capability.plugin ?? "rebuildup.secrets"} v
-                {capability.version || "?"}
-                {capability.generatedAt !== null
-                  ? ` · reported ${formatTime(capability.generatedAt)}`
-                  : ""}
-              </p>
-            </div>
-          ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">
-              capability document unavailable on this host
-            </p>
-          )
-        ) : null}
-      </div>
-    </div>
+export interface SecretsProviderFixtureProps {
+  probing?: boolean;
+  probe?: SecretsReachability | null;
+  error?: string | null;
+}
+
+export interface SecretsResolveFixtureProps {
+  report?: SecretsResolveReport | null;
+  loading?: boolean;
+  error?: string | null;
+}
+
+export interface SecretsMutationsFixtureProps {
+  injectSurface?: "workspace" | "tab" | "pane";
+  injectWorkspace?: string;
+  injectTargetPane?: string;
+  injectDirection?: "right" | "down";
+  injectCwd?: string;
+  injectLabel?: string;
+  runCommand?: string;
+  runArgs?: string;
+  pending?: PendingMutation | null;
+  busy?: boolean;
+  notice?: string | null;
+  error?: string | null;
+  injectResult?: SecretsInjectResult | null;
+}
+
+export interface SecretsSurfaceFixtureProps {
+  status?: SecretsMachineStatus;
+  capabilityError?: string | null;
+  cap?: SecretsCapabilityFixture | null;
+  refreshing?: boolean;
+  selected?: string[];
+  provider?: SecretsProviderFixtureProps | null;
+  resolve?: SecretsResolveFixtureProps | null;
+  mutations?: SecretsMutationsFixtureProps | null;
+}
+
+function capFromFixture(fix: SecretsCapabilityFixture): SecretsCapability {
+  return {
+    contractOk: fix.contractOk ?? true,
+    contract: fix.contract ?? "herdr-plugins.secrets/v1",
+    version: fix.version ?? "0.9.0",
+    plugin: fix.plugin ?? null,
+    provider: fix.provider ?? null,
+    bindings: fix.bindings ?? [],
+    invalidBindings: fix.invalidBindings ?? [],
+    configWarnings: fix.configWarnings ?? [],
+    commands: new Set(fix.commands ?? []),
+    mutationCommands: new Set(fix.mutationCommands ?? []),
+    generatedAt: fix.generatedAt ?? null,
+  };
+}
+
+/**
+ * Fixture wrapper — mounts `SecretsSurfaceView` with prop-driven
+ * section state and local selection/form state so every view branch
+ * (loading, unavailable + last-known capability, provider probe,
+ * bindings select, resolve report, inject/run mutations + confirm
+ * dialog, warnings, contract footer) renders without `plugin_call`.
+ * Secret values never appear: the fixture only carries the same
+ * metadata the contract allows.
+ */
+export function SecretsSurfaceFixture({
+  status = { kind: "ready", contract: "herdr-plugins.secrets/v1", version: "0.9.0" },
+  capabilityError = null,
+  cap,
+  refreshing = false,
+  selected: selectedProp,
+  provider,
+  resolve: resolveProp,
+  mutations: mutationsProp,
+}: SecretsSurfaceFixtureProps) {
+  const capability =
+    cap === undefined ? undefined : cap === null ? null : capFromFixture(cap);
+
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(selectedProp ?? []),
+  );
+  const toggleBinding = useCallback((name: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }, []);
+
+  const [probing, setProbing] = useState(provider?.probing ?? false);
+  const probe = provider?.probe ?? null;
+  const probeError = provider?.error ?? null;
+
+  const report = resolveProp?.report ?? null;
+  const [resolveLoading, setResolveLoading] = useState(resolveProp?.loading ?? false);
+  const resolveError = resolveProp?.error ?? null;
+
+  const mut = mutationsProp ?? {};
+  const [injectSurface, setInjectSurface] = useState<"workspace" | "tab" | "pane">(
+    mut.injectSurface ?? "workspace",
+  );
+  const [injectWorkspace, setInjectWorkspace] = useState(mut.injectWorkspace ?? "");
+  const [injectTargetPane, setInjectTargetPane] = useState(mut.injectTargetPane ?? "");
+  const [injectDirection, setInjectDirection] = useState<"right" | "down">(
+    mut.injectDirection ?? "right",
+  );
+  const [injectCwd, setInjectCwd] = useState(mut.injectCwd ?? "");
+  const [injectLabel, setInjectLabel] = useState(mut.injectLabel ?? "");
+  const [runCommand, setRunCommand] = useState(mut.runCommand ?? "");
+  const [runArgs, setRunArgs] = useState(mut.runArgs ?? "");
+  const [pending, setPending] = useState<PendingMutation | null>(mut.pending ?? null);
+  const busy = mut.busy ?? false;
+  const notice = mut.notice ?? null;
+  const mutationError = mut.error ?? null;
+  const injectResult = mut.injectResult ?? null;
+
+  const selectedBindings = useMemo(
+    () => (capability?.bindings ?? []).filter((b) => selected.has(b.name)),
+    [capability, selected],
+  );
+  const selectedNames = useMemo(
+    () => selectedBindings.map((b) => b.name),
+    [selectedBindings],
+  );
+
+  const capReady = capability !== null && capability !== undefined;
+
+  return (
+    <SecretsSurfaceView
+      status={status}
+      capabilityError={capabilityError}
+      capability={capability ?? null}
+      refreshing={refreshing}
+      selected={selected}
+      onRefresh={() => {}}
+      onToggleBinding={toggleBinding}
+      providerSection={
+        capReady ? (
+          <SecretsProviderView
+            capability={capability}
+            probing={probing}
+            probe={probe}
+            probeError={probeError}
+            onProbe={() => setProbing((v) => !v)}
+          />
+        ) : null
+      }
+      resolveSection={
+        capReady ? (
+          <SecretsResolveView
+            capability={capability}
+            selectedNames={selectedNames}
+            report={report}
+            loading={resolveLoading}
+            error={resolveError}
+            onResolve={() => setResolveLoading((v) => !v)}
+          />
+        ) : null
+      }
+      mutationsSection={
+        capReady ? (
+          <SecretsMutationsView
+            capability={capability}
+            selected={selectedBindings}
+            injectSurface={injectSurface}
+            injectWorkspace={injectWorkspace}
+            injectTargetPane={injectTargetPane}
+            injectDirection={injectDirection}
+            injectCwd={injectCwd}
+            injectLabel={injectLabel}
+            runCommand={runCommand}
+            runArgs={runArgs}
+            pending={pending}
+            busy={busy}
+            notice={notice}
+            error={mutationError}
+            injectResult={injectResult}
+            onInjectSurfaceChange={setInjectSurface}
+            onInjectWorkspaceChange={setInjectWorkspace}
+            onInjectTargetPaneChange={setInjectTargetPane}
+            onInjectDirectionChange={setInjectDirection}
+            onInjectCwdChange={setInjectCwd}
+            onInjectLabelChange={setInjectLabel}
+            onRunCommandChange={setRunCommand}
+            onRunArgsChange={setRunArgs}
+            onRequestInject={(options) => setPending({ kind: "inject", options })}
+            onRequestRun={(command, args) => setPending({ kind: "run", command, args })}
+            onConfirmPending={() => setPending(null)}
+            onCancelPending={() => {
+              if (!busy) setPending(null);
+            }}
+          />
+        ) : null
+      }
+    />
   );
 }

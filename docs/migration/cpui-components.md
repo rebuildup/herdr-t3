@@ -761,6 +761,65 @@ FAILs under the fault on both legs as required.
   (`plugin_call` capability probe + generate/git-context
   submissions, store refresh, `RightPanel` mount) is #940
   application scope. `surface.textgen`: 25 cases × 2 themes.
+- **SecretsSurface** (#939 `secrets.surface`):
+  `src/components/SecretsSurface.tsx` splits the container
+  (`SecretsSurface`, `useSecretsState` store + `refreshSecrets`
+  dispatch) from a pure `SecretsSurfaceView` taking
+  `status`/`capabilityError`/`capability`/`refreshing`/`selected`
+  plus `providerSection`/`resolveSection`/`mutationsSection`
+  ReactNode slots; `SecretsSurfaceFixture` mounts the real view
+  with prop-driven status/capability/`cap` fixture
+  (`contractOk`/`contract`/`version`/`plugin`/`provider`/`bindings`/
+  `invalidBindings`/`configWarnings`/`commands`/`mutationCommands`/
+  `generatedAt`), `selected` seeding, provider probe,
+  resolve-report and mutations (`injectSurface`/`injectWorkspace`/
+  `injectTargetPane`/`injectDirection`/`injectCwd`/`injectLabel`/
+  `runCommand`/`runArgs`/`pending`/`busy`/`notice`/`error`/
+  `injectResult`) slots and local selection/form/pending state
+  only. `SecretsProviderView`, `SecretsBindingsView`,
+  `SecretsResolveView`, `SecretsMutationsView`,
+  `SecretsWarningsView` and the `SecretsGlyph` lucide-class icon
+  set (`ShieldCheck`/`Play`/`Plus`) are exported pure views.
+  `crates/ui-cpui/src/secrets.rs` ports the `secrets.ts` state
+  layer (`SECRETS_PLUGIN_ID`/`SECRETS_CONTRACT_PREFIX`,
+  `REQUIRED_COMMANDS` = capability/resolve/run/inject/config,
+  `SECRETS_MUTATION_COMMANDS` = run/inject only — `config` is
+  never a mutation, `secretsSupports`/`secretsSupportsMutation`
+  gating where an empty `mutation_commands` set means
+  unadvertised→supported, `SecretsUnavailableReason` labels,
+  `error_text` classification+hint composition, the 30s/10s
+  capability-probe TTLs and the `SecretsStore` status machine;
+  parsers drop every value-shaped field per the ADR-0027 VALUE
+  GUARANTEE). `components/secrets_surface.rs` renders the view —
+  header explainer + Refresh, loading/unavailable(+last-known
+  capability)/capability-error lines, Provider section
+  (`ShieldCheck` probe button, cli/reachability StatusBadges,
+  `(probed now)`/`(last capability report)` markers), Bindings
+  section (selectable cards with `aria-pressed`, invalid-binding
+  error rows), Resolve preview (metadata-only note, per-binding
+  status badges + ref/detail lines), Mutations section
+  (inject surface `Select` + conditional workspace/pane/direction
+  inputs, run command/args inputs, `working…`/notice/error/
+  inject-result env-name chips — env NAMES only, never values)
+  gated on `supports_mutation`, the pending-mutation confirm
+  `Dialog` via the shared `ui.dialog` port, Config warnings and
+  the contract footer. Recorded diffs: `ref` is a Rust keyword so
+  the serde field is `refr` with `rename = "ref"`; the binding
+  card's accessible name is the Web `textContent` concatenation
+  with no separator (fixed after the first structure FAIL);
+  geometry FAILs on 14/18 pairs are the #936 font-metrics cascade
+  (heading/button `w`, `y` drift) — structure/semantic/asset/token
+  PASS on all pairs; pixel FAILs on 12 legs are marginal
+  (`changed_fraction` 0.023–0.046 vs the 0.02 threshold);
+  performance FAILs on 8 legs (frame_ms 3.06–4.06 vs the 3.0ms
+  budget — dialog legs with real `ui.text_input` widgets; same
+  residual class as the artifacts/controls heaviest legs);
+  `formatTime` approximates `toLocaleString` with an ISO slice;
+  Select triggers show the raw value like the Web leg;
+  `flex-wrap` rows approximate as single rows; all host wiring
+  (`plugin_call` capability/probe/resolve/inject/run fetches,
+  store refresh, `RightPanel` mount) is #940 application scope.
+  `surface.secrets`: 9 cases × 2 themes.
 - **ProjectScriptsSurface** (#939 `projects.scripts`):
   `src/components/ProjectScriptsSurface.tsx` splits the container
   (`ProjectScriptsSurface` — capability probe, projects/scripts/
