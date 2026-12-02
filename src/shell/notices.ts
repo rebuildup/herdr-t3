@@ -75,10 +75,10 @@ function toastTypeFor(notice: Notice): string {
 
 export function pushNotice(
   notice: Omit<Notice, "id" | "createdAt">,
+  createdAt: number = Date.now(),
 ): string {
   seq += 1;
   const id = `notice-${seq}`;
-  const createdAt = Date.now();
   const full: Notice = { ...notice, id, createdAt };
   notices = [...notices, full].slice(-MAX_NOTICES);
   emit();

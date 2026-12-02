@@ -19,3 +19,9 @@ state-projections = { path = "../state-projections" }
 terminal-core = { path = "../terminal-core" }
 terminal-render = { path = "../terminal-render" }
 terminal-surface = { path = "../terminal-surface" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_UI_WindowsAndMessaging"] }

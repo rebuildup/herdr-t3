@@ -777,6 +777,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — notice toasts fixture (attention.notices).
+        ("src/shell/NoticeToasts.tsx", "NoticesFixture") => ComponentDef {
+            render: notice_toasts::render_notices_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #939 — workspace canvas fixture (ui.panegrid).
         ("src/shell/WorkspaceCanvas.tsx", "PaneGridFixture") => ComponentDef {
             render: pane_grid::render_fixture,
@@ -836,6 +842,7 @@ pub mod input;
 pub mod kbd;
 pub mod menu;
 pub mod middle_truncate;
+pub mod notice_toasts;
 pub mod overlay;
 pub mod pane_grid;
 pub mod popover;

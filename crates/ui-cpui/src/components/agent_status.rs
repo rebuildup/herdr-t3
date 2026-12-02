@@ -27,7 +27,7 @@ use std::sync::OnceLock;
 use crate::manifest::Node;
 use crate::mount::MountCx;
 
-use super::overlay::{prop_str, text};
+use super::overlay::{prop_f32, prop_str, text};
 
 const TAU: f32 = std::f32::consts::TAU;
 
@@ -106,7 +106,12 @@ pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
     let agent = prop_str(props, "agent").unwrap_or("").to_string();
     let status = prop_str(props, "status").unwrap_or("idle").to_string();
     let size = prop_str(props, "size").unwrap_or("md").to_string();
+    // `scale` (toast collapsed-deck transforms): multiplies every metric
+    // the way the Web leg's `transform: scale()` does — CPUI has no
+    // transform primitive.
+    let scale = prop_f32(props, "scale").unwrap_or(1.0);
     let (slot, mark, overlay, badge) = glyph_metrics(&size);
+    let (slot, mark, overlay, badge) = (slot * scale, mark * scale, overlay * scale, badge * scale);
 
     // Asset parity with the Web leg: brand family bucket + ring svg
     // (+ lucide check for `done`). `SvgAssetIcon` renders an <img>

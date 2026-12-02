@@ -26,7 +26,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "inbox.organize.host-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "inbox.rs ports the full store + pure projections on herdr-bridge types (same begin/apply step API as the GPUI leg): refresh chain, organize map, throttle/prune sweeps, legacy-migration helpers, organize argv, snooze-until formatting; 8 unit tests mirror the TS/GPUI cases. Host scope stays open: PluginService call issuance driving the steps, plugin_herdr_skew verdict between apply_list and apply_capability, the persisted LEGACY_ORGANIZE_KEY read/write, migrateLegacy/inboxOrganize orchestration with pushNotice on failure, and initInbox lifecycle subscription (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/inbox.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/inbox.rs",
+     "src/shell/inbox.ts",
+     "src/shell/agentOrganizeStore.ts"
+    ],
+    "source_sha": "13bbd02de5a86fba7f346b3c089b65bd5d0cdeae",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "attention.notices",
@@ -36,7 +61,7 @@
     "src/shell/NoticeToasts.tsx"
    ],
    "gpui_paths": [
-    "crates/herdr-ui/src/notices.rs"
+    "crates/state-projections/src/notices.rs"
    ],
    "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
    "ported_at": "2026-11-30",
@@ -47,7 +72,43 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "attention.notices.runtime",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "notice_toasts.rs ports the pushNotice -> toastManager.add mapping (toastTypeFor, priority, createdAt back-dating, agentStatus/agent/action payload) and renders through the shared toast stack; state-projections::notices carries the NoticeStore/AttentionTracker diff port shared with herdr-ui. Runtime scope stays open: visible-time auto-dismiss clock with hover/focus/visibility pause, action run() dispatch + focus jump, toast position from Settings, and live snapshot-diff feeding (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/components/notice_toasts.rs",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "attention.notices.geometry-enter-animation",
+     "kind": "visual",
+     "status": "open",
+     "summary": "attention+stacked geometry FAIL is Web-leg enter-animation translateX residue (~66px observed on the heading x) plus the program-wide #936 font-advance divergence on the Open action chip; CPUI renders the final layout position. plain case PASSes all axes.",
+     "evidence": "harness/story/evidence/eval/attention.notices__attention__dark.axes.json",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/notice_toasts.rs",
+     "crates/ui-cpui/src/components/toast.rs",
+     "crates/state-projections/src/notices.rs",
+     "src/shell/NoticeToasts.tsx",
+     "src/shell/notices.ts",
+     "src/shell/attention.ts"
+    ],
+    "source_sha": "8cca5c87354e56be923c404132ea7a8b8c06b910",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "git.surface",
@@ -1180,8 +1241,34 @@
      "summary": "sidebarListMotion removed-row exit clone-fade has no GPUI equivalent: the FLIP port animates enter (fade + rowTravel slide) and index-delta moves via margin-compensated translate, but a removed row cannot be kept rendered as a fading clone. Removed rows disappear immediately.",
      "resolution": "Accepted: GPUI element trees have no detached-node overlay; the enter/move coverage plus the reduced-motion gate carry the user-facing contract. Revisit if a retained-row overlay primitive lands.",
      "recorded_at": "2026-12-01"
+    },
+    {
+     "id": "ui.motion-a11y.dom-runtime",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "motion_a11y.rs ports the portable logic: media-query parse/evaluate, os_reduced_motion, the visible-animation running gate, sidebar motion timing constants and the live-announcement state machine (10 unit tests). DOM/host scope stays open: IntersectionObserver observation and --visible-animation-* CSS vars, the WAAPI FLIP engine in sidebarListMotion (enter/move/fade clones), matchMedia change subscription, accesskit live-region emission for SidebarAnnouncer output, and the #420 visibleAnimationDiagnostics snapshot (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/motion_a11y.rs",
+     "recorded_at": "2026-12-02"
     }
-   ]
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/motion_a11y.rs",
+     "src/lib/visibleAnimation.ts",
+     "src/lib/sidebarListMotion.ts",
+     "src/lib/accessibility.ts",
+     "src/hooks/useMediaQuery.ts"
+    ],
+    "source_sha": "446d35a82e29375551f7873bd542ccd001a0b429",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "os.window-chrome",

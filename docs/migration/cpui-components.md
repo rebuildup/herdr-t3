@@ -308,3 +308,21 @@ FAILs under the fault on both legs as required.
   `isWindowsPlatform` predicates behind the electron platform classes.
   DOM halves (WCO API, class toggles, `env()` CSS vars, drag-region
   CSS) have no cpui analogue — host wiring is #940 scope.
+- **Motion & a11y queries** (#939 `ui.motion-a11y`):
+  `crates/ui-cpui/src/motion_a11y.rs` ports the portable halves of
+  `useMediaQuery.ts` (`parse_query`/`parse_input`/`evaluate` — named
+  breakpoints, `max-*` `bp-1` resolution, `(...)` longhands incl.
+  `and`-chains, `pointer:` and `prefers-reduced-motion:` qualifiers,
+  object `{min,max,pointer}` input with named bounds), the OS
+  `os_reduced_motion` query (same NSWorkspace /
+  `SPI_GETCLIENTAREAANIMATION` arms as the GPUI leg), the
+  `visibleAnimation.ts` `animation_running` gate, the
+  `sidebarListMotion.ts` timing constants (`--motion-*` token
+  resolution, 150ms/ease-out fallback, `row_travel`, 40-row fade cap)
+  and the `accessibility.ts` `SidebarAnnouncer` alternating-live-region
+  state machine (latest-state coalescing + deferred first write).
+  DOM/host scope stays open as ledger diff
+  `ui.motion-a11y.dom-runtime`: IntersectionObserver +
+  `--visible-animation-*` vars, the WAAPI FLIP engine, `matchMedia`
+  subscription, accesskit live-region emission and the #420
+  diagnostics snapshot (#940 application scope).
