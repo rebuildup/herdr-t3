@@ -1006,6 +1006,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — textgen plugin surface fixture
+        // (textgen.surface).
+        ("src/components/TextGenSurface.tsx", "TextGenSurfaceFixture") => ComponentDef {
+            render: textgen_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/TextGenSurface.tsx", "TextGenGlyph") => ComponentDef {
+            render: textgen_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #939 — projects scripts surface fixture
         // (projects.scripts).
         ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsSurfaceFixture") => ComponentDef {
@@ -1064,6 +1076,7 @@ pub mod spinner;
 pub mod surface;
 pub mod switch;
 pub mod tab_strip;
+pub mod textgen_surface;
 pub mod theme_tiles;
 pub mod toast;
 pub mod toggle;
