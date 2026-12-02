@@ -92,6 +92,10 @@ pub fn cpui_theme(dark: bool) -> cpui::Theme {
         warning: tok.warning,
         warning_foreground: tok.warning_foreground,
         ring: tok.primary,
+        // The web story root inherits Tailwind's base `font-size: 16px`
+        // (body default) — bare manifest text and widget defaults must
+        // match it, not cpui's macOS-native 13px type scale.
+        font_size: 16.0,
         text_leading: Some(tailwind_leading),
         ..base
     }

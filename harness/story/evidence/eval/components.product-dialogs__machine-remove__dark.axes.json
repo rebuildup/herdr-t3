@@ -41,14 +41,32 @@
           {
             "role": "dialog",
             "label": "Remove machine",
+            "field": "y",
+            "web": 338.75,
+            "cpui": 321.75,
+            "delta": 17.0,
+            "tol": 16.94
+          },
+          {
+            "role": "dialog",
+            "label": "Remove machine",
             "field": "h",
             "web": 222.5,
-            "cpui": 248.5,
-            "delta": 26.0,
+            "cpui": 256.5,
+            "delta": 34.0,
             "tol": 11.12
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "y",
+            "web": 347.75,
+            "cpui": 329.75,
+            "delta": 18.0,
+            "tol": 17.39
           }
         ],
-        "violation_count": 1
+        "violation_count": 3
       }
     },
     "structure": {
@@ -65,8 +83,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.501,
-        "changed_fraction": 0.0086,
+        "mean_abs_diff": 2.619,
+        "changed_fraction": 0.0088,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-remove__dark.diff.png",
         "thresholds": {
@@ -98,10 +116,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.179916,
+          "frame_ms": 0.179208,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 19.991,
+        "ratio": 19.912,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

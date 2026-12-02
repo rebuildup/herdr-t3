@@ -52,8 +52,8 @@
             "label": "Copy pane output",
             "field": "y",
             "web": 297.75,
-            "cpui": 264.75,
-            "delta": 33.0,
+            "cpui": 250.75,
+            "delta": 47.0,
             "tol": 14.89
           },
           {
@@ -70,8 +70,8 @@
             "label": "Copy pane output",
             "field": "h",
             "web": 304.5,
-            "cpui": 370.5,
-            "delta": 66.0,
+            "cpui": 398.5,
+            "delta": 94.0,
             "tol": 15.23
           },
           {
@@ -88,8 +88,8 @@
             "label": "Copy pane output",
             "field": "y",
             "web": 322.75,
-            "cpui": 288.75,
-            "delta": 34.0,
+            "cpui": 274.75,
+            "delta": 48.0,
             "tol": 16.14
           },
           {
@@ -142,8 +142,8 @@
             "label": "Copy range start pattern",
             "field": "y",
             "web": 489.25,
-            "cpui": 520.25,
-            "delta": 31.0,
+            "cpui": 534.25,
+            "delta": 45.0,
             "tol": 24.46
           },
           {
@@ -178,8 +178,8 @@
             "label": "Copy range end pattern",
             "field": "y",
             "web": 489.25,
-            "cpui": 520.25,
-            "delta": 31.0,
+            "cpui": 534.25,
+            "delta": 45.0,
             "tol": 24.46
           },
           {
@@ -214,8 +214,8 @@
             "label": "Close",
             "field": "y",
             "web": 557.25,
-            "cpui": 591.25,
-            "delta": 34.0,
+            "cpui": 605.25,
+            "delta": 48.0,
             "tol": 27.86
           }
         ],
@@ -236,8 +236,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.785,
-        "changed_fraction": 0.0271,
+        "mean_abs_diff": 3.989,
+        "changed_fraction": 0.0277,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-copy__light.diff.png",
         "thresholds": {
@@ -269,10 +269,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.303042,
+          "frame_ms": 0.292709,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 31.349,
+        "ratio": 30.28,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

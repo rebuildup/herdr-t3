@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9dbb559",
+  "git_sha": "ac647af",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -52,18 +52,18 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 363.0,
-          "h": 16.0
+          "w": 447.0,
+          "h": 24.0
         }
       },
       {
         "role": "label",
         "label": "toggle.rs",
         "bounds": {
-          "x": 387.0,
+          "x": 471.0,
           "y": 24.0,
-          "w": 55.0,
-          "h": 16.0
+          "w": 67.0,
+          "h": 24.0
         }
       },
       {
@@ -71,19 +71,19 @@
         "label": "a-very-long-unbroken-identifier-without-any-separator-ch",
         "bounds": {
           "x": 24.0,
-          "y": 56.0,
-          "w": 360.0,
-          "h": 16.0
+          "y": 64.0,
+          "w": 443.0,
+          "h": 24.0
         }
       },
       {
         "role": "label",
         "label": "aracters",
         "bounds": {
-          "x": 384.0,
-          "y": 56.0,
-          "w": 51.0,
-          "h": 16.0
+          "x": 467.0,
+          "y": 64.0,
+          "w": 63.0,
+          "h": 24.0
         }
       },
       {
@@ -91,9 +91,9 @@
         "label": "short",
         "bounds": {
           "x": 24.0,
-          "y": 88.0,
-          "w": 32.0,
-          "h": 16.0
+          "y": 104.0,
+          "w": 40.0,
+          "h": 24.0
         }
       }
     ]
@@ -132,7 +132,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.078708,
+    "frame_ms": 0.081167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

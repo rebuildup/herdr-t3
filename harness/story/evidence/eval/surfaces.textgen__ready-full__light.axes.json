@@ -43,8 +43,8 @@
             "label": "Refresh textgen",
             "field": "w",
             "web": 74.609375,
-            "cpui": 84.0,
-            "delta": 9.39,
+            "cpui": 94.0,
+            "delta": 19.39,
             "tol": 3.73
           },
           {
@@ -83,8 +83,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.863,
-        "changed_fraction": 0.0438,
+        "mean_abs_diff": 5.875,
+        "changed_fraction": 0.0439,
         "size": "2880x1800",
         "heatmap": "surfaces.textgen__ready-full__light.diff.png",
         "thresholds": {
@@ -116,10 +116,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.665209,
+          "frame_ms": 1.6095840000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 21.626,
+        "ratio": 20.904,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

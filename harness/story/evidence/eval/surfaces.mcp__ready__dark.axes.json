@@ -43,8 +43,8 @@
             "label": "Refresh mcp",
             "field": "w",
             "web": 74.609375,
-            "cpui": 84.0,
-            "delta": 9.39,
+            "cpui": 94.0,
+            "delta": 19.39,
             "tol": 3.73
           }
         ],
@@ -65,7 +65,7 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 4.798,
+        "mean_abs_diff": 4.81,
         "changed_fraction": 0.0405,
         "size": "2880x1800",
         "heatmap": "surfaces.mcp__ready__dark.diff.png",
@@ -98,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.143542,
+          "frame_ms": 1.130583,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 22.422,
+        "ratio": 22.168,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -43,8 +43,8 @@
             "label": "Refresh machines",
             "field": "w",
             "web": 74.609375,
-            "cpui": 84.0,
-            "delta": 9.39,
+            "cpui": 94.0,
+            "delta": 19.39,
             "tol": 3.73
           }
         ],
@@ -65,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.807,
-        "changed_fraction": 0.0069,
+        "mean_abs_diff": 0.82,
+        "changed_fraction": 0.007,
         "size": "2880x1800",
         "heatmap": "surfaces.machines__empty__dark.diff.png",
         "thresholds": {
@@ -98,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.265,
+          "frame_ms": 0.270375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 18.068,
+        "ratio": 18.435,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

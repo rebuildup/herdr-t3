@@ -35,33 +35,28 @@
     "geometry": {
       "status": "PASS",
       "detail": {
-        "pairs": 8,
-        "unmatched_web": 1,
+        "pairs": 9,
+        "unmatched_web": 0,
         "violations": [],
         "violation_count": 0
       }
     },
     "structure": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web_nodes": 9,
-        "cpui_nodes": 8,
-        "only_web": [
-          {
-            "role": "separator",
-            "label": ""
-          }
-        ],
+        "cpui_nodes": 9,
+        "only_web": [],
         "only_cpui": [],
-        "only_web_count": 1,
+        "only_web_count": 0,
         "only_cpui_count": 0
       }
     },
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.239,
-        "changed_fraction": 0.0008,
+        "mean_abs_diff": 0.264,
+        "changed_fraction": 0.0009,
         "size": "2880x1800",
         "heatmap": "ui.menu__items__light.diff.png",
         "thresholds": {
@@ -93,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.135417,
+          "frame_ms": 0.13333299999999998,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.691,
+        "ratio": 10.526,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -104,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

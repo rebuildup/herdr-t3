@@ -19,7 +19,7 @@
 //! already-rendered children — recorded diffs.
 
 use cpui::accesskit::Role;
-use cpui::{IconName, Place, Rect, Ui};
+use cpui::{IconName, Place, Rect, Sizing, Ui};
 use serde_json::Value;
 
 use crate::manifest::Node;
@@ -111,6 +111,9 @@ fn item(
             .py(py)
             .gap(8.0)
             .rounded(4.0)
+            // Web items are `text-base sm:text-sm` → 14px at the story
+            // viewport; bare children must not inherit the 16px root.
+            .text_size(14.0)
             .items_center();
         if inset {
             row = row.pl(32.0);
@@ -221,7 +224,17 @@ pub fn render_radio_group(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
 pub fn render_separator(ui: &mut Ui<'_>, _props: &Value, _children: &[Node], cx: &mut MountCx) {
     let color = cx.tokens.border;
     ui.column().w_fill().px(8.0).py(4.0).children(|ui| {
-        ui.column().w_fill().h(1.0).bg(color);
+        // Same carrier as `separator.rs`: AccessKit has no separator
+        // role, so a full-size canvas over the line emits
+        // `Role::Splitter` → observed "separator".
+        ui.stack().w_fill().h(1.0).children(|ui| {
+            ui.container(cpui::Style::default().w(Sizing::FILL).h(Sizing::FILL))
+                .bg(color)
+                .children(|_| {});
+            ui.canvas(Sizing::FILL, Sizing::FILL)
+                .aria_role(Role::Splitter)
+                .paint(|_| {});
+        });
     });
 }
 pub use render_separator as render_context_separator;
@@ -261,6 +274,7 @@ pub fn render_checkbox_item(ui: &mut Ui<'_>, props: &Value, children: &[Node], c
             .pl(8.0)
             .gap(8.0)
             .rounded(4.0)
+            .text_size(14.0)
             .items_center();
         row = if is_switch { row.pr(6.0) } else { row.pr(16.0) };
         if disabled {
@@ -346,6 +360,7 @@ pub fn render_radio_item(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: 
             .py(4.0)
             .gap(8.0)
             .rounded(4.0)
+            .text_size(14.0)
             .items_center();
         if selected {
             row = row.bg(t.foreground.alpha(0.08));

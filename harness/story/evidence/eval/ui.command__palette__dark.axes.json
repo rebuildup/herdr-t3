@@ -39,20 +39,11 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "dialog",
-            "label": "ActionsNew workspace\u2318NToggle theme3 resu",
-            "field": "h",
-            "web": 203,
-            "cpui": 191.0,
-            "delta": 12.0,
-            "tol": 10.15
-          },
-          {
             "role": "listbox",
             "label": "ActionsNew workspace\u2318NToggle theme",
             "field": "h",
             "web": 108,
-            "cpui": 100.0,
+            "cpui": 116.0,
             "delta": 8.0,
             "tol": 5.4
           },
@@ -61,7 +52,7 @@
             "label": "Actions",
             "field": "h",
             "web": 92,
-            "cpui": 84.0,
+            "cpui": 100.0,
             "delta": 8.0,
             "tol": 4.6
           },
@@ -70,7 +61,7 @@
             "label": "New workspace\u2318N",
             "field": "h",
             "web": 32,
-            "cpui": 28.0,
+            "cpui": 36.0,
             "delta": 4.0,
             "tol": 2.0
           },
@@ -79,12 +70,12 @@
             "label": "Toggle theme",
             "field": "h",
             "web": 32,
-            "cpui": 28.0,
+            "cpui": 36.0,
             "delta": 4.0,
             "tol": 2.0
           }
         ],
-        "violation_count": 5
+        "violation_count": 4
       }
     },
     "structure": {
@@ -101,8 +92,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.577,
-        "changed_fraction": 0.002,
+        "mean_abs_diff": 1.607,
+        "changed_fraction": 0.0019,
         "size": "2880x1800",
         "heatmap": "ui.command__palette__dark.diff.png",
         "thresholds": {
@@ -134,10 +125,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.11866600000000001,
+          "frame_ms": 0.110791,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 13.692,
+        "ratio": 12.784,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

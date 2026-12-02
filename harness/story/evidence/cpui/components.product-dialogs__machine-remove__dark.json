@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9dbb559",
+  "git_sha": "ac647af",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -78,7 +78,7 @@
         "label": "Remove machine",
         "bounds": {
           "x": 488.0,
-          "y": 349.75,
+          "y": 345.75,
           "w": 464.0,
           "h": 27.5
         }
@@ -88,7 +88,7 @@
         "label": "Remove machine",
         "bounds": {
           "x": 488.0,
-          "y": 349.75,
+          "y": 345.75,
           "w": 464.0,
           "h": 27.5
         }
@@ -98,7 +98,7 @@
         "label": "Removes the saved SSH endpoint from herdr's registry. Running sessions are disconnected; panes on that machine are not killed.",
         "bounds": {
           "x": 488.0,
-          "y": 385.25,
+          "y": 381.25,
           "w": 464.0,
           "h": 40.0
         }
@@ -108,9 +108,9 @@
         "label": "Remove Workstation (me@host)?",
         "bounds": {
           "x": 488.0,
-          "y": 473.25,
-          "w": 204.0,
-          "h": 16.0
+          "y": 469.25,
+          "w": 251.0,
+          "h": 24.0
         }
       },
       {
@@ -118,7 +118,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 816.0,
-          "y": 534.25,
+          "y": 538.25,
           "w": 47.0,
           "h": 20.0
         }
@@ -128,7 +128,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 807.0,
-          "y": 530.25,
+          "y": 534.25,
           "w": 65.0,
           "h": 28.0
         }
@@ -138,7 +138,7 @@
         "label": "Remove",
         "bounds": {
           "x": 889.0,
-          "y": 534.25,
+          "y": 538.25,
           "w": 54.0,
           "h": 20.0
         }
@@ -148,7 +148,7 @@
         "label": "Remove",
         "bounds": {
           "x": 880.0,
-          "y": 530.25,
+          "y": 534.25,
           "w": 72.0,
           "h": 28.0
         }
@@ -158,7 +158,7 @@
         "label": "Close",
         "bounds": {
           "x": 936.0,
-          "y": 333.75,
+          "y": 329.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -168,9 +168,9 @@
         "label": "Remove machine",
         "bounds": {
           "x": 464.0,
-          "y": 325.75,
+          "y": 321.75,
           "w": 512.0,
-          "h": 248.5
+          "h": 256.5
         }
       }
     ]
@@ -209,7 +209,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.179916,
+    "frame_ms": 0.179208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

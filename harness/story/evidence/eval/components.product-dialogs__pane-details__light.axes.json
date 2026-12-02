@@ -43,8 +43,8 @@
             "label": "Working pane details",
             "field": "y",
             "web": 228.75,
-            "cpui": 203.75,
-            "delta": 25.0,
+            "cpui": 155.75,
+            "delta": 73.0,
             "tol": 11.44
           },
           {
@@ -52,8 +52,8 @@
             "label": "Working pane details",
             "field": "h",
             "web": 442.5,
-            "cpui": 492.5,
-            "delta": 50.0,
+            "cpui": 588.5,
+            "delta": 146.0,
             "tol": 22.12
           },
           {
@@ -61,21 +61,30 @@
             "label": "Working pane details",
             "field": "y",
             "web": 253.75,
-            "cpui": 227.75,
-            "delta": 26.0,
+            "cpui": 179.75,
+            "delta": 74.0,
             "tol": 12.69
           },
           {
             "role": "button",
             "label": "Close",
             "field": "y",
+            "web": 626.25,
+            "cpui": 700.25,
+            "delta": 74.0,
+            "tol": 31.31
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "y",
             "web": 237.75,
-            "cpui": 211.75,
-            "delta": 26.0,
+            "cpui": 163.75,
+            "delta": 74.0,
             "tol": 11.89
           }
         ],
-        "violation_count": 4
+        "violation_count": 5
       }
     },
     "structure": {
@@ -90,10 +99,10 @@
       }
     },
     "pixel": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.343,
-        "changed_fraction": 0.0198,
+        "mean_abs_diff": 3.758,
+        "changed_fraction": 0.0217,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-details__light.diff.png",
         "thresholds": {
@@ -125,10 +134,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.27987500000000004,
+          "frame_ms": 0.275833,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 31.097,
+        "ratio": 30.648,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
