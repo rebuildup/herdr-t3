@@ -135,8 +135,10 @@ fn title_of(props: &Value) -> String {
 }
 
 fn render_children(ui: &mut Ui<'_>, children: &[Node], cx: &mut MountCx) {
-    for child in children {
+    for (i, child) in children.iter().enumerate() {
+        cx.first_element_child = crate::mount::first_element_child(children, i);
         render_node(ui, child, cx, false);
+        cx.first_element_child = false;
     }
 }
 
@@ -182,57 +184,76 @@ pub fn render_section(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
 
 /// `SurfaceDetailsSection` — muted `text-2xs` h3 heading row
 /// (title + tabular count) over optional description and body;
-/// `border-t border-border/60 pt-3` approximated as an always-on
-/// hairline (`first:border-t-0` is not statically knowable).
+/// `border-t border-border/60 pt-3` with `first:` variants resolved
+/// through `MountCx.first_element_child`.
 pub fn render_details_section(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let title = title_of(props);
     let count = props.get("count").and_then(Value::as_u64);
     let desc = prop_str(props, "description").map(str::to_string);
+    // `first:border-t-0 first:pt-0` — the first element sibling gets no
+    // hairline and no top padding (MountCx sibling tracking).
+    let first = cx.first_element_child;
     ui.column().w_fill().children(|ui| {
-        ui.row().w_fill().h(1.0).bg(cx.tokens.border.alpha(0.6));
-        ui.column().w_fill().gap(8.0).pt(12.0).children(|ui| {
-            ui.row()
-                .w_fill()
-                .min_h(32.0)
-                .items_center()
-                .justify_between()
-                .gap(8.0)
-                .children(|ui| {
-                    ui.row()
-                        .items_baseline()
-                        .gap(6.0)
-                        .min_w(0.0)
-                        .children(|ui| {
-                            // The Web h3 wraps title AND count — its
-                            // textContent label is the concatenation.
-                            let label = match count {
-                                Some(n) => format!("{title}{n}"),
-                                None => title.clone(),
-                            };
-                            headed(
-                                ui,
-                                Role::Heading,
-                                &label,
-                                10.0,
-                                cx.tokens.muted_foreground,
-                                true,
-                            );
-                            if let Some(n) = count {
-                                body_text(
-                                    ui,
-                                    &n.to_string(),
-                                    10.0,
-                                    cx.tokens.muted_foreground,
-                                    false,
-                                );
-                            }
-                        });
-                });
-            if let Some(d) = &desc {
-                body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
-            }
-            render_children(ui, children, cx);
-        });
+        if !first {
+            ui.row().w_fill().h(1.0).bg(cx.tokens.border.alpha(0.6));
+        }
+        ui.column()
+            .w_fill()
+            .gap(8.0)
+            .pt(if first { 0.0 } else { 12.0 })
+            .children(|ui| {
+                ui.row()
+                    .w_fill()
+                    .min_h(32.0)
+                    .items_center()
+                    .justify_between()
+                    .gap(8.0)
+                    .children(|ui| {
+                        ui.row()
+                            .items_baseline()
+                            .gap(6.0)
+                            .min_w(0.0)
+                            .children(|ui| {
+                                // The Web h3 wraps title AND count as
+                                // separate baseline-aligned spans
+                                // (`gap-1.5`); its textContent label is
+                                // the concatenation. `text-2xs` =
+                                // 11px/16px.
+                                let label = match count {
+                                    Some(n) => format!("{title}{n}"),
+                                    None => title.clone(),
+                                };
+                                surface(ui, Role::Heading, &label, false, false, |ui| {
+                                    ui.row()
+                                        .items_baseline()
+                                        .gap(6.0)
+                                        .min_w(0.0)
+                                        .children(|ui| {
+                                            body_text(
+                                                ui,
+                                                &title,
+                                                11.0,
+                                                cx.tokens.muted_foreground,
+                                                true,
+                                            );
+                                            if let Some(n) = count {
+                                                body_text(
+                                                    ui,
+                                                    &n.to_string(),
+                                                    11.0,
+                                                    cx.tokens.muted_foreground,
+                                                    false,
+                                                );
+                                            }
+                                        });
+                                });
+                            });
+                    });
+                if let Some(d) = &desc {
+                    body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
+                }
+                render_children(ui, children, cx);
+            });
     });
 }
 
@@ -329,14 +350,17 @@ pub fn render_loading_row(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
             l
         }
     };
-    ui.stack().w_fill().children(|ui| {
-        ui.column().w_fill().px(16.0).py(10.0).children(|ui| {
+    // The Web `role="status"` node is the `<p>` *inside* the SurfaceRow
+    // padding — keep the aria stack inside the padded column so its
+    // bounds are the text block (x+16, line-height tall), not the row.
+    ui.column().w_fill().px(16.0).py(10.0).children(|ui| {
+        ui.stack().w_fill().children(|ui| {
             body_text(ui, &label, 14.0, cx.tokens.muted_foreground, false);
+            ui.canvas(Sizing::FILL, Sizing::FILL)
+                .aria_role(Role::Status)
+                .aria_label(label.clone())
+                .paint(|_| {});
         });
-        ui.canvas(Sizing::FILL, Sizing::FILL)
-            .aria_role(Role::Status)
-            .aria_label(label.clone())
-            .paint(|_| {});
     });
 }
 
@@ -379,7 +403,10 @@ pub fn render_surface_empty(ui: &mut Ui<'_>, props: &Value, children: &[Node], c
                         body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
                     }
                     if !children.is_empty() {
-                        ui.row().items_center().gap(8.0).children(|ui| {
+                        // Web children wrapper carries `mt-2` (8px) on
+                        // top of the column's `gap-1`; padding on the
+                        // row reproduces the offset.
+                        ui.row().items_center().gap(8.0).pt(8.0).children(|ui| {
                             render_children(ui, children, cx);
                         });
                     }

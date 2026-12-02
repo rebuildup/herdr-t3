@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ac647af",
+  "git_sha": "4fd71f2",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -74,7 +74,7 @@
         "label": "Add machine",
         "bounds": {
           "x": 676.0,
-          "y": 104.0,
+          "y": 112.0,
           "w": 88.0,
           "h": 20.0
         }
@@ -84,7 +84,7 @@
         "label": "Add machine",
         "bounds": {
           "x": 667.0,
-          "y": 100.0,
+          "y": 108.0,
           "w": 106.0,
           "h": 28.0
         }
@@ -125,7 +125,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.069959,
+    "frame_ms": 0.059292,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

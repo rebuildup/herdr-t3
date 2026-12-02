@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 1,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "y",
-            "web": 108,
-            "cpui": 100.0,
-            "delta": 8.0,
-            "tol": 5.4
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -65,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.203,
-        "changed_fraction": 0.0013,
+        "mean_abs_diff": 0.142,
+        "changed_fraction": 0.001,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__surface-empty__light.diff.png",
         "thresholds": {
@@ -98,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.069959,
+          "frame_ms": 0.059292,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.395,
+        "ratio": 7.115,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -109,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

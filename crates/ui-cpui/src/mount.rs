@@ -76,6 +76,11 @@ pub struct MountCx {
     /// Ordinal of the next `ui.text_input`/`ui.textarea` inside the
     /// current component; resets when `component_index` changes.
     pub input_ordinal: usize,
+    /// `:first-child` approximation for the component node currently
+    /// rendering — set by the parent loop before each child render.
+    /// Manifest text leaves are text nodes, not elements, so only
+    /// Layout/Component siblings count.
+    pub first_element_child: bool,
     /// `component_index` the ordinal belongs to (`usize::MAX` before
     /// the first component renders).
     pub input_component: usize,
@@ -102,6 +107,7 @@ impl MountCx {
             sidebar_open: None,
             breadcrumb_current: None,
             component_index: 0,
+            first_element_child: false,
             assets_icon: 0,
             assets_svg: 0,
             assets_img: 0,
@@ -113,6 +119,15 @@ impl MountCx {
             ending_toasts: std::collections::HashSet::new(),
         }
     }
+}
+
+/// Whether `children[index]` is the first *element* sibling — the CSS
+/// `:first-child` approximation. `Node::Text` leaves render text nodes,
+/// which do not count.
+pub fn first_element_child(children: &[Node], index: usize) -> bool {
+    !children[..index]
+        .iter()
+        .any(|c| !matches!(c, Node::Text { .. }))
 }
 
 /// Render one manifest node. `fill_width` is set only for the case root:
@@ -150,8 +165,10 @@ pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: b
                 container
             };
             container.children(|ui| {
-                for child in children {
+                for (i, child) in children.iter().enumerate() {
+                    cx.first_element_child = first_element_child(children, i);
                     render_node(ui, child, cx, false);
+                    cx.first_element_child = false;
                 }
             });
         }
@@ -236,7 +253,10 @@ pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
         .text_color(cx.tokens.foreground)
         .children(|ui| {
             if let Some(root) = root {
+                // `#story-root`'s only child is always `:first-child`.
+                cx.first_element_child = true;
                 render_node(ui, root, cx, true);
+                cx.first_element_child = false;
             }
         });
 }
