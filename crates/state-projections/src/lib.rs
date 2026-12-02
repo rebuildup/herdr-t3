@@ -607,6 +607,90 @@ pub fn agent_organize_key(machine_id: &str, pane_id: &str) -> String {
     format!("{machine_id}\n{pane_id}")
 }
 
+/// `agentShelfEntryKey` — `machine:pane` shelf-row identity used for
+/// route pinning (`shelfRows`) and React keys.
+pub fn agent_shelf_entry_key(entry: &AgentListEntry<'_>) -> String {
+    format!(
+        "{}:{}",
+        templ_id(&entry.machine.id),
+        templ_id(&entry.agent.pane_id)
+    )
+}
+
+/// Progressive-disclosure sizes — the `AGENT_SHELF_*` constants of
+/// `src/shell/agents.ts`: Working opens at 4 rows and reveals 4 per
+/// "Show N more" (issue #418); the other capped shelves keep the T3
+/// settled-tail 10/25. Attention is exempt — blocked agents must
+/// never sit behind a disclosure.
+pub const AGENT_SHELF_INITIAL_VISIBLE: usize = 10;
+pub const AGENT_SHELF_PAGE: usize = 25;
+pub const AGENT_SHELF_WORKING_INITIAL_VISIBLE: usize = 4;
+pub const AGENT_SHELF_WORKING_PAGE: usize = 4;
+
+/// `UNCAPPED_AGENT_SECTIONS` — Attention renders every row.
+pub fn agent_shelf_uncapped(section: AgentSection) -> bool {
+    matches!(section, AgentSection::Attention)
+}
+
+/// `agentShelfInitialLimit` — the row window an expanded capped shelf
+/// starts with.
+pub fn agent_shelf_initial_limit(section: AgentSection) -> usize {
+    if section == AgentSection::Working {
+        AGENT_SHELF_WORKING_INITIAL_VISIBLE
+    } else {
+        AGENT_SHELF_INITIAL_VISIBLE
+    }
+}
+
+/// `agentShelfPage` — rows revealed per "Show N more".
+pub fn agent_shelf_page(section: AgentSection) -> usize {
+    if section == AgentSection::Working {
+        AGENT_SHELF_WORKING_PAGE
+    } else {
+        AGENT_SHELF_PAGE
+    }
+}
+
+/// Shelf expansion default — the TS `agentShelves` initializer:
+/// Attention defaults expanded so blocked agents are never hidden;
+/// the other five default collapsed (T3 `useLocalStorage(..., false)`).
+pub fn agent_shelf_default_expanded(section: AgentSection) -> bool {
+    matches!(section, AgentSection::Attention)
+}
+
+/// `shelfRows` in agents.ts — which rows an expanded/collapsed shelf
+/// renders, with `hidden` counting rows still behind the disclosure:
+/// - collapsed: only the route-selected row survives — the shelf
+///   header count still reports full membership;
+/// - expanded + uncapped (`limit == None`): everything;
+/// - expanded + capped: first `limit` rows, with the route row kept
+///   even when it falls beyond the cap (T3 appends the route row the
+///   same way).
+pub fn shelf_rows<'a>(
+    list: &'a [AgentListEntry<'a>],
+    expanded: bool,
+    limit: Option<usize>,
+    route_key: Option<&str>,
+) -> (Vec<&'a AgentListEntry<'a>>, usize) {
+    let is_route = |entry: &&AgentListEntry<'a>| {
+        route_key.is_some_and(|key| agent_shelf_entry_key(entry) == key)
+    };
+    if !expanded {
+        return (list.iter().filter(is_route).collect(), 0);
+    }
+    let Some(limit) = limit else {
+        return (list.iter().collect(), 0);
+    };
+    let mut visible: Vec<&AgentListEntry<'a>> = list.iter().take(limit).collect();
+    if let Some(route) = list.iter().find(|e| is_route(e)) {
+        if !visible.iter().any(|v| std::ptr::eq(*v, route)) {
+            visible.push(route);
+        }
+    }
+    let hidden = list.len().saturating_sub(visible.len());
+    (visible, hidden)
+}
+
 /// `collectAgentEntries` — every agent across live machines.
 /// `stale` holds machine ids whose snapshot is last-known (skipped).
 /// `branch_index` maps `"{machine}\n{workspace}"` -> branch name.

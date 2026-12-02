@@ -35,8 +35,8 @@
     "geometry": {
       "status": "FAIL",
       "detail": {
-        "pairs": 8,
-        "unmatched_web": 0,
+        "pairs": 5,
+        "unmatched_web": 3,
         "violations": [
           {
             "role": "dialog",
@@ -57,33 +57,6 @@
             "tol": 2.0
           },
           {
-            "role": "textbox",
-            "label": "Machine label",
-            "field": "w",
-            "web": 460,
-            "cpui": 201.0,
-            "delta": 259.0,
-            "tol": 23.0
-          },
-          {
-            "role": "textbox",
-            "label": "SSH target",
-            "field": "w",
-            "web": 460,
-            "cpui": 201.0,
-            "delta": 259.0,
-            "tol": 23.0
-          },
-          {
-            "role": "textbox",
-            "label": "Remote herdr session",
-            "field": "w",
-            "web": 460,
-            "cpui": 201.0,
-            "delta": 259.0,
-            "tol": 23.0
-          },
-          {
             "role": "button",
             "label": "Cancel",
             "field": "w",
@@ -102,18 +75,44 @@
             "tol": 5.3
           }
         ],
-        "violation_count": 7
+        "violation_count": 4
       }
     },
     "structure": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web_nodes": 8,
         "cpui_nodes": 8,
-        "only_web": [],
-        "only_cpui": [],
-        "only_web_count": 0,
-        "only_cpui_count": 0
+        "only_web": [
+          {
+            "role": "textbox",
+            "label": "Machine label"
+          },
+          {
+            "role": "textbox",
+            "label": "SSH target"
+          },
+          {
+            "role": "textbox",
+            "label": "Remote herdr session"
+          }
+        ],
+        "only_cpui": [
+          {
+            "role": "textbox",
+            "label": "Label (e.g. Workstation)"
+          },
+          {
+            "role": "textbox",
+            "label": "Target (user@host or ssh alias)"
+          },
+          {
+            "role": "textbox",
+            "label": "Remote session (optional)"
+          }
+        ],
+        "only_web_count": 3,
+        "only_cpui_count": 3
       }
     },
     "pixel": {
@@ -142,10 +141,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.236375,
+          "frame_ms": 0.754458,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 25.326,
+        "ratio": 80.835,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

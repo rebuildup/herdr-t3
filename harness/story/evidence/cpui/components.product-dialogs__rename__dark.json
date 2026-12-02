@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "42a8d74",
+  "git_sha": "64ca416",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -67,7 +67,7 @@
   "observed": {
     "text": "Rename workspace\nRename workspace\nShown in the workspace list and tab strip.\nauth-refactor\nCancel\nCancel\nRename\nRename\nClose\nRename workspace",
     "text_chars": 141,
-    "node_count": 11,
+    "node_count": 10,
     "nodes": [
       {
         "role": "label",
@@ -96,16 +96,6 @@
           "x": 488.0,
           "y": 388.0,
           "w": 240.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "auth-refactor",
-        "bounds": {
-          "x": 499.0,
-          "y": 459.5,
-          "w": 77.0,
           "h": 17.0
         }
       },
@@ -215,7 +205,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.13920800000000003,
+    "frame_ms": 0.396125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

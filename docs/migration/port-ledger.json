@@ -912,7 +912,43 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.sidebar.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SidebarFixture mounts the real Sidebar/SidebarChromeHeader/SidebarContent/WorkspaceRow/MachineFolderHeader/AgentRow/shelf-dock component tree with prop-driven machines, SessionSnapshots, connection state, query, collapsedMachines, active selection, routePaneId, shelf expansion and organize data (bridge/router, real SidebarInput editing, context menus, AgentHoverCard tooltips, drag-reorder, machine pill, attention utility item and hover-reveal styling bypassed — the attention aggregate reads the real bridge which is empty in the harness, matching the Web leg). CPUI workspace_sidebar.rs renders chrome header, search row, workspace list (flat + machine-folder grouped), agent shelves via shared state-projections shelfRows and the footer; recorded approximations: no scroll clipping, static hover '+' affordance, 1px right border folded into the 244px content width, lucide->IconName glyph mapping. Live selection/rename/close/new-workspace dispatch, search editing, shelf show-more paging state and all rpc are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/workspace_sidebar.rs",
+     "recorded_at": "2026-12-04"
+    },
+    {
+     "id": "ui.sidebar.geometry-residuals",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "surface.sidebar empty case FAILs geometry by 6.4px on the empty-state 'New workspace' CTA width (web 120.39 vs cpui 114, tol 6.02) — the known #936 SF Pro font-advance fallback cascade on the text-2xs label. All other cases PASS all 8 axes on both themes (asset/token/geometry/structure/pixel/semantic/performance; flat interaction PASS via workspace-row click delivery parity). Notable parity fixes this slice: position:fixed sidebar escapes the #story-root p-6 padding on both legs (VIEWPORT_FIXED_COMPONENTS in mount.rs), SidebarContent first-group pt-0 override, display:none SidebarTrigger lucide still counted by the Web svg.lucide asset query, and SvgAssetIcon mark bounds split from the identity slot canvas.",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-04"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/workspace_sidebar.rs",
+     "crates/ui-cpui/src/components/agent_status.rs",
+     "crates/ui-cpui/src/components/show_more.rs",
+     "crates/ui-cpui/src/mount.rs",
+     "crates/state-projections/src/lib.rs",
+     "src/shell/WorkspaceSidebar.tsx"
+    ],
+    "source_sha": "74210ca742d640562c1cd878a4d2c25c9cd0c5fb",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.tabstrip",
