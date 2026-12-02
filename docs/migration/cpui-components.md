@@ -116,10 +116,13 @@ tree into the same observed-state shape the Web runner produces,
   the border on both legs). Every 1px-bordered auto row/column in
   ui-cpui is ~2px short per axis; `GEOM_SIZE_TOL = 2.0` absorbs it in
   Geometry, but it shows up as residual pixel diffs on bordered-row-
-  dense surfaces (e.g. `surfaces.secrets` binding cards). Fixing it
-  properly means teaching the vendored layout engine CSS border-box
-  auto-sizing — deferred as a foundation ticket, not patched per
-  component.
+  dense surfaces (e.g. `surfaces.secrets` binding cards). A trial
+  patch adding border to auto-size and child insets in `layout.rs`
+  cut pixel FAILs 8→4 but introduced 6 geometry FAILs (mcp heading
+  y-drift, settings-modal combobox h, alert w) from re-flowed
+  bordered rows — it was reverted. The real fix needs the same
+  change plus a per-surface reflow audit; tracked as a foundation
+  ticket, not patched per component.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
 - **Coverage**: the seed stories, the #935 primitives-B set
