@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 4,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Notifications",
-            "field": "h",
-            "web": 96,
-            "cpui": 72.0,
-            "delta": 24.0,
-            "tol": 4.8
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -65,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.415,
-        "changed_fraction": 0.0007,
+        "mean_abs_diff": 0.513,
+        "changed_fraction": 0.0008,
         "size": "2880x1800",
         "heatmap": "ui.popover__default__dark.diff.png",
         "thresholds": {
@@ -98,10 +88,10 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.07200000000000001,
+          "frame_ms": 0.089875,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 5.538,
+        "ratio": 6.913,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0
@@ -109,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

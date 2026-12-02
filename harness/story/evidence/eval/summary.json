@@ -15,9 +15,9 @@
       "PASS": 398
     },
     "geometry": {
-      "PASS": 336,
+      "PASS": 338,
       "UNVERIFIED": 50,
-      "FAIL": 12
+      "FAIL": 10
     },
     "structure": {
       "PASS": 348,
@@ -5003,11 +5003,11 @@
     },
     {
       "tag": "ui.popover__default__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -5017,11 +5017,11 @@
     },
     {
       "tag": "ui.popover__default__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",

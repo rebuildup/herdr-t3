@@ -164,7 +164,11 @@ pub fn first_element_child(children: &[Node], index: usize) -> bool {
 pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: bool) {
     match node {
         Node::Text { text } => {
-            ui.text(text.clone()).truncate();
+            // Web bare text is anonymous inline content: it wraps at the
+            // container width (`white-space: normal`), it does not
+            // truncate. `truncate()` would ellipsize overflowing text the
+            // Web leg wraps onto a second line.
+            ui.text(text.clone());
         }
         Node::Layout {
             layout,
