@@ -347,8 +347,8 @@ FAILs under the fault on both legs as required.
   hand-rolled inside ghost-xs buttons (`button::render` cannot host
   glyph children). Residual geometry FAILs on ready-full are
   shrink-wrap heading/button widths under `theme-tokens.font-metrics`;
-  the single-line description approximation (the web `<p>` wraps to
-  two lines) is recorded but stays within the pixel threshold.
+  the description `<p>` now wraps to the web's two lines like the web
+  leg.
 - **ProjectsSurface** (#939): `surfaces.projects` mounts the real
   surface via `ProjectsSurfaceFixture`, which installs a story-only
   `seedProjectsPluginCallForStory` stub in `projects.ts` — every
@@ -383,8 +383,9 @@ FAILs under the fault on both legs as required.
   `pluginCall` before dispatch) so `refreshTextgen`/`textgenCapability`
   resolve canned capability documents without a plugin host.
   ready-full/ready-minimal/gated-off/unavailable cases render genuine
-  chrome: segmented header description (32px two-line box, single
-  painted line — recorded approximation), Generate form section
+  chrome: header description wraps to the web's two lines now that
+  advances are CTLine-accurate (the single-line pin is removed),
+  Generate form section
   (closed-select triggers for thread-title/branch/commit-message task
   pickers via `select::render_trigger` className width parsing,
   labeled inputs, required-input notes, disabled Generate button with

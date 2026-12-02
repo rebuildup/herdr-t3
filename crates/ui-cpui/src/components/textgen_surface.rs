@@ -958,17 +958,15 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
     ui.column().w_fill().gap(16.0).p(24.0).children(|ui| {
         // Header row: description (text-2xs) + Refresh ghost-xs button.
         ui.row().w_fill().items_start().justify_between().gap(8.0).children(|ui| {
-            ui.column().min_w(0.0).w_fill().h(32.0).children(|ui| {
+            ui.column().min_w(0.0).w_fill().children(|ui| {
                 // Web `<p class="text-2xs">` wraps to two lines at the
-                // panel width; the port keeps one painted line inside
-                // the 32px box (recorded approximation).
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    t2xs(
-                        ui,
-                        "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.",
-                        cx.tokens.muted_foreground,
-                    );
-                });
+                // panel width; with CTLine-parity advances and
+                // exact-width wrapping the text does the same here.
+                t2xs(
+                    ui,
+                    "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.",
+                    cx.tokens.muted_foreground,
+                );
             });
             refresh_button(ui, cx);
         });

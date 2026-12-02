@@ -665,7 +665,9 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
                 ui.column()
                     .min_w(0.0)
                     .w(Sizing::FILL)
-                    .h(32.0)
+                    // Web `<p class="text-2xs">` wraps to two lines at
+                    // the panel width; with CTLine-parity advances and
+                    // exact-width wrapping the text does the same here.
                     .children(|ui| {
                         muted_text(
                             ui,
