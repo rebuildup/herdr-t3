@@ -187,8 +187,8 @@
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
    ],
-   "source_sha": "075fca0e4ec41af6a804057db726cf06aae7c6a2",
-   "ported_at": "2026-11-30",
+   "source_sha": "06ffc610c81416974c7dfd3e23f0e265a972c5f3",
+   "ported_at": "2026-12-03",
    "comparison": {
     "status": "pending",
     "electron_sha": null,
@@ -196,7 +196,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "projects.scripts.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ProjectScriptsSurfaceFixture splits ProjectScriptsSurface into container + ProjectScriptsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (cap tri-state with commands/mutationCommands normalized to Sets, projects/scripts/runs/runLogs slots, selectedProjectId/repoRoot/shell/selectedRunId, busyName/stopBusy); the projectScripts.ts plugin_call capability probe, list/scripts/results/logs fetches, scripts run/stop submissions and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/components/project_scripts_surface.rs renders the view directly from the same fixture props (no projectScripts.rs store port). Recorded approximations: DialogPanel = p-6 space-y-4 padded column; grid sm:grid-cols-2 = two Sizing::FILL columns with the right column's border-l/pl-4 as a 1px hairline + 16px inset; Select/Tooltip popups stay closed (SelectTrigger drops aria-label on the Web leg so the combobox name is the SelectValue text); formatTime keeps an ISO-slice fallback (toLocaleString is locale-bound); tabular-nums flattens; pre log/command blocks wrap via normal text layout (max-h scroll clamps unexercised); null-result non-loading slots render the empty SurfaceGroup chrome like the Web ?.map fallback; run/script timestamps are null across all fixtures so formatTime always yields the em-dash.",
+     "evidence": "crates/ui-cpui/src/components/project_scripts_surface.rs",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/project_scripts_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "src/components/ProjectScriptsSurface.tsx",
+     "harness/story/stories/surfaces/project-scripts.json"
+    ],
+    "source_sha": "06ffc610c81416974c7dfd3e23f0e265a972c5f3",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "checkpoints.surface",
