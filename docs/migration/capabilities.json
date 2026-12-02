@@ -3912,7 +3912,8 @@
     ],
     "os_gaps": [],
     "upstream_deps": [
-     "herdr-plugins.session/v1 @54a3e29 (rebuildup.sessions plugin installed+enabled on the host)",
+     "herdr-plugins.session/v1 @54a3e29 (release-0-13-0, unreleased post-v0.9.0)",
+     "rebuildup.sessions v0.1.0",
      "bun on the plugin host"
     ],
     "excluded": false
