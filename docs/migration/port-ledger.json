@@ -389,7 +389,7 @@
      "id": "textgen.surface.store-bound",
      "kind": "behavioral",
      "status": "open",
-     "summary": "TextGenSurfaceFixture + seedTextgenStateForStory install a per-machine seedPluginCallForStory stub (generic seam in src/lib/api.ts consulted by pluginCall) so refreshTextgen/textgenCapability resolve canned capability docs; the fixture awaits the async probe so the skeleton transient never mounts statically. Closed-select triggers approximate popups (interaction #940); the git-context <form> maps to a role=form surface accNamed by the selected task; form inputs mount the real ui.text_input/ui.textarea widgets via input::render/render_textarea (LONG_INPUT_FIELDS get rows=4 like the Web Textarea) with per-field editing state in MountCx; per-widget size rungs ride vendored Ui::with_theme (vendor/cpui) so frames stay ~1.7ms inside the 3ms budget; header description paints one line inside the web two-line 32px box; generate stays disabled without allowlisted commands+mutationCommands. Residual geometry/pixel FAILs are shrink-wrap heading widths and text raster under theme-tokens.font-metrics.",
+     "summary": "TextGenSurfaceFixture + seedTextgenStateForStory install a per-machine seedPluginCallForStory stub (generic seam in src/lib/api.ts consulted by pluginCall) so refreshTextgen/textgenCapability resolve canned capability docs; the fixture awaits the async probe so the skeleton transient never mounts statically. Closed-select triggers approximate popups (interaction #940); the git-context <form> maps to a role=form surface accNamed by the selected task; form inputs mount the real ui.text_input/ui.textarea widgets via input::render/render_textarea (LONG_INPUT_FIELDS get rows=4 like the Web Textarea) with per-field editing state in MountCx; per-widget size rungs ride vendored Ui::with_theme (vendor/cpui) and text gets per-size opsz tracking via vendored cpui-render (vendor/cpui-render), keeping ready-full at ~2.1ms inside the 3ms budget; header description paints one line inside the web two-line 32px box; generate stays disabled without allowlisted commands+mutationCommands. Residual geometry/pixel FAILs are shrink-wrap heading widths and text raster — opsz closed the main font-metric delta; what remains is trak tracking (~1-2%) plus non-font layout diffs under theme-tokens.font-metrics.",
      "evidence": "crates/ui-cpui/src/components/textgen_surface.rs",
      "recorded_at": "2026-12-02"
     }
@@ -401,16 +401,17 @@
      "crates/ui-cpui/src/components/select.rs",
      "crates/ui-cpui/src/mount.rs",
      "vendor/cpui",
+     "vendor/cpui-render",
      "src/components/TextGenSurface.tsx",
      "src/shell/textgen.ts",
      "src/lib/api.ts"
     ],
-    "source_sha": "8639abcf5bf65623c52834fc5933fd8dc952f364",
+    "source_sha": "776a5f0c90706fbc718d9a1020e436d571d8b7cf",
     "status": "evaluated",
     "comparison": {
      "status": "compared",
      "electron_sha": "8639abcf5bf65623c52834fc5933fd8dc952f364",
-     "cpui_sha": "8639abcf5bf65623c52834fc5933fd8dc952f364",
+     "cpui_sha": "776a5f0c90706fbc718d9a1020e436d571d8b7cf",
      "evidence": [
       "harness/story/evidence/eval/summary.json"
      ],
@@ -1295,7 +1296,7 @@
      "id": "theme-tokens.font-metrics",
      "kind": "visual",
      "status": "open",
-     "summary": "Web stories render text in -apple-system (SF Pro); the CPUI leg falls back to Helvetica. Root cause verified in #936: the macOS system SF Pro file (/System/Library/Fonts/SFNS.ttf) is a variable font that cpui-render 0.1.2 fails to load and silently falls back (FontSpec::Path bounds are pixel-identical to the Helvetica default while Courier/HelveticaNeue/Arial Bold all shift bounds). Text bounds run ~4-8% narrow, cascading into geometry FAILs on 13/14 story pairs and the ui.alert__variants__dark pixel FAIL (changed_fraction 0.0224 vs 0.02 threshold; mean_abs_diff only 1.25 - border pixels shifted by the 60px-vs-68px alert height delta).",
+     "summary": "Root cause corrected in #939 (776a5f0): SFNS.ttf DOES load — the earlier #936 note misread FontSpec::Path bounds. The real gap was swash leaving the opsz variation axis at the font default (28) while CoreText pins it to the render size; vendored cpui-render now applies opsz per render size across shaping/advances/metrics/rasterization (vendor/cpui-render/PATCH.md). Advances match CTLine on SFNS.ttf within ~1-2%; the residual is the unapplied trak tracking table plus non-font geometry causes (line-height, block-vs-shrink-wrap layout, control sizing) that dominate the remaining geometry FAILs.",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-01"
     }
