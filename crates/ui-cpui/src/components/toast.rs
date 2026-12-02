@@ -549,7 +549,7 @@ pub(crate) fn render_toast_entries(
     for e in &entries {
         if e.priority_high {
             let label = format!("{}{}", e.title, e.description.as_deref().unwrap_or(""));
-            ui.overlay(Place::At(0.0, 0.0)).children(|ui| {
+            ui.overlay(Place::Exact(0.0, 0.0)).children(|ui| {
                 ui.canvas(1.0, 48.0)
                     .aria_role(Role::Alert)
                     .aria_label(label)

@@ -26,7 +26,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cpui::accesskit::Role;
-use cpui::{IconName, Rect, Ui};
+use cpui::{IconName, Rect, Sizing, Ui};
 use protocol_codec::{MachineInfo, SessionSnapshot, WorkspaceInfo};
 use serde_json::{json, Map, Value};
 use state_projections::{
@@ -1371,20 +1371,29 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
     let border = cx.tokens.sidebar_border;
     // `position: fixed inset-y-0 w-(--sidebar-width)` — the aside is
     // viewport-anchored, so the nav node bounds are 260×viewport, not
-    // the padded story-root box.
-    surface(ui, Role::Navigation, "Workspaces", false, false, |ui| {
-        ui.column()
-            .w(width)
-            .h(sidebar_h)
-            .bg(bg)
-            .text_color(fg)
-            .children(|ui| {
-                chrome_header(ui, cx, &f);
-                search_block(ui, cx, &f);
-                content_group(ui, cx, &f, &model);
-                agent_dock(ui, cx, &f, &model, sidebar_h);
-                chrome_footer(ui, cx);
-            });
-    });
+    // the padded story-root box. The stack is sized explicitly because
+    // a FILL canvas inside an auto-sized `surface()` stack stretches to
+    // the story root's full width.
+    ui.stack()
+        .w(width)
+        .h(sidebar_h)
+        .children(|ui| {
+            ui.column()
+                .w(width)
+                .h(sidebar_h)
+                .bg(bg)
+                .text_color(fg)
+                .children(|ui| {
+                    chrome_header(ui, cx, &f);
+                    search_block(ui, cx, &f);
+                    content_group(ui, cx, &f, &model);
+                    agent_dock(ui, cx, &f, &model, sidebar_h);
+                    chrome_footer(ui, cx);
+                });
+            ui.canvas(Sizing::FILL, Sizing::FILL)
+                .aria_role(Role::Navigation)
+                .aria_label("Workspaces".to_string())
+                .paint(|_| {});
+        });
     let _ = border;
 }

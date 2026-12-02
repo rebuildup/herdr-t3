@@ -17,13 +17,13 @@ use crate::manifest::Node;
 use crate::mount::{render_node, MountCx};
 
 pub use super::dialog::render_passthrough;
-use super::overlay::{hidden, label_of, prop_bool, surface};
+use super::overlay::{hidden, label_of, prop_bool, surface, surface_fit};
 
 /// `Select` root — Base UI renders a visually-hidden form input;
 /// the static mount emits the same 1×1 surrogate at the window origin
 /// where the unanchored Web fallback lands.
 pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
-    ui.overlay(Place::At(0.0, 0.0))
+    ui.overlay(Place::Exact(0.0, 0.0))
         .children(|ui| hidden(ui, Role::TextInput, ""));
     for child in children {
         render_node(ui, child, cx, false);
@@ -87,8 +87,10 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
 
     // `fill` mirrors `className="w-full"` triggers — the stack must
     // stretch or the inner `w_fill` row collapses to content width.
+    // Otherwise the trigger shrink-wraps like the Web `inline-flex`
+    // button even inside stretch-aligned columns (`surface_fit`).
     let fill = prop_bool(props, "fill") || cfill;
-    surface(ui, Role::ComboBox, &label, fill, false, |ui| {
+    surface_fit(ui, Role::ComboBox, &label, fill, false, |ui| {
         let mut row = ui
             .row()
             .min_h(24.0)
@@ -206,6 +208,9 @@ pub fn render_item(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut M
             .py(6.0)
             .gap(6.0)
             .rounded(4.0)
+            // Web item text is `text-sm` (14px) — bare children must
+            // not inherit the 16px root line box.
+            .text_size(14.0)
             .items_center();
         if disabled {
             row = row.opacity(0.64);

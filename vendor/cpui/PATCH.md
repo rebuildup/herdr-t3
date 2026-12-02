@@ -124,3 +124,14 @@ here whenever its measure landed in `(width, width + 0.5]` — e.g.
 `ui.popover` "Two agents finished their runs." (222.148px in a 222px
 box). The slack is removed; wrapping and truncation now break at the
 laid-out width exactly, matching CSS line breaking.
+
+Seventh addition — unclamped float placement:
+
+`Place::At` routes through `float_origin`, which clamps every float
+`FLOAT_GAP` (4px) inside the window edges. That is correct for real
+popovers, but hoxay's hidden form surrogates (Base UI visually-hidden
+inputs/icons that the Web leg observes as 1×1 nodes at the literal
+document origin) were landing at (4,4) instead of (0,0) — a geometry
+diff on every story containing one. `Place::Exact(x, y)` places a float
+at exact window coordinates with no edge clamp; only the degenerate
+surrogate emitters use it.

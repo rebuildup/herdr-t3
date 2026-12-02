@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 3,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "status",
-            "label": "Loading git status",
-            "field": "w",
-            "web": 60,
-            "cpui": 1392.0,
-            "delta": 1332.0,
-            "tol": 3.0
-          },
-          {
-            "role": "status",
-            "label": "Loading pull requests",
-            "field": "w",
-            "web": 60,
-            "cpui": 1392.0,
-            "delta": 1332.0,
-            "tol": 3.0
-          },
-          {
-            "role": "status",
-            "label": "Loading",
-            "field": "w",
-            "web": 52,
-            "cpui": 1392.0,
-            "delta": 1340.0,
-            "tol": 2.6
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -83,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.312,
+        "mean_abs_diff": 0.06,
         "changed_fraction": 0.0,
         "size": "2880x1800",
         "heatmap": "surface.loading-rows__loading-and-skeleton__light.diff.png",
@@ -108,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.01,
@@ -116,17 +88,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 8.308792,
+          "frame_ms": 1.5802500000000002,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 830.879,
+        "ratio": 158.025,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0
-        },
-        "reason": "cpui 8.309ms > 3.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

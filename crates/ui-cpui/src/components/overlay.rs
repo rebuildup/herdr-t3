@@ -121,6 +121,31 @@ pub fn surface(
     });
 }
 
+/// `surface` variant for components whose Web root shrink-wraps even
+/// inside stretch-aligned columns (inline-level / `fit-content` roots
+/// like `inline-flex` triggers). `align_self: start` opts out of the
+/// column cross-Stretch default; explicit `w_fill`/`h_fill` children
+/// still fill via the Grow arms.
+pub fn surface_fit(
+    ui: &mut Ui<'_>,
+    role: Role,
+    label: &str,
+    fill_w: bool,
+    fill_h: bool,
+    build: impl FnOnce(&mut Ui<'_>),
+) {
+    let stack = ui.stack().self_start();
+    let stack = if fill_w { stack.w_fill() } else { stack };
+    let stack = if fill_h { stack.h_fill() } else { stack };
+    stack.children(|ui| {
+        build(ui);
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(role)
+            .aria_label(label.to_string())
+            .paint(|_| {});
+    });
+}
+
 /// 1×1 visually-hidden control surrogate — Base UI renders hidden
 /// inputs and internal dismiss buttons that the Web observer sees as
 /// 1×1 semantic nodes.

@@ -403,7 +403,7 @@ fn ghost_xs_button(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, label: &st
 /// Closed `Select` — hidden input surrogate + trigger only (the Web
 /// `SelectContent` stays unmounted when closed).
 fn closed_select(ui: &mut Ui<'_>, value: &str, class_name: &str, cx: &mut MountCx) {
-    ui.overlay(Place::At(0.0, 0.0)).children(|ui| {
+    ui.overlay(Place::Exact(0.0, 0.0)).children(|ui| {
         hidden(ui, Role::TextInput, "");
     });
     select::render_trigger(

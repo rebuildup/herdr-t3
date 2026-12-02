@@ -32,7 +32,7 @@ pub use render_passthrough as render_list_virtualized;
 /// same 1×1 surrogates at the positions the unanchored Web fallback
 /// lands.
 pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
-    ui.overlay(Place::At(0.0, 0.0))
+    ui.overlay(Place::Exact(0.0, 0.0))
         .children(|ui| hidden(ui, Role::TextInput, ""));
     for child in children {
         // The Web root renders no wrapper element — block-level

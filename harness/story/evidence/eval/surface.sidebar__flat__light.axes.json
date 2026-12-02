@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 16,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Workspaces",
-            "field": "w",
-            "web": 260,
-            "cpui": 1440.0,
-            "delta": 1180.0,
-            "tol": 13.0
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -65,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.529,
+        "mean_abs_diff": 0.53,
         "changed_fraction": 0.0023,
         "size": "2880x1800",
         "heatmap": "surface.sidebar__flat__light.diff.png",
@@ -115,10 +105,10 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.664667,
+          "frame_ms": 0.503667,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 79.76,
+        "ratio": 60.44,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0
@@ -126,5 +116,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "PASS"
 }

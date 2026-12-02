@@ -33,58 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "alert",
-            "label": "Default noticeNeutral information for th",
-            "field": "w",
-            "web": 235.828125,
-            "cpui": 1392.0,
-            "delta": 1156.17,
-            "tol": 11.79
-          },
-          {
-            "role": "alert",
-            "label": "InfoSomething useful happened.",
-            "field": "w",
-            "web": 215.0625,
-            "cpui": 1392.0,
-            "delta": 1176.94,
-            "tol": 10.75
-          },
-          {
-            "role": "alert",
-            "label": "SuccessThe operation completed.",
-            "field": "w",
-            "web": 196.34375,
-            "cpui": 1392.0,
-            "delta": 1195.66,
-            "tol": 9.82
-          },
-          {
-            "role": "alert",
-            "label": "WarningReview before continuing.",
-            "field": "w",
-            "web": 197.03125,
-            "cpui": 1392.0,
-            "delta": 1194.97,
-            "tol": 9.85
-          },
-          {
-            "role": "alert",
-            "label": "ErrorThe operation failed.Retry",
-            "field": "w",
-            "web": 205.3125,
-            "cpui": 1392.0,
-            "delta": 1186.69,
-            "tol": 10.27
-          }
-        ],
-        "violation_count": 5
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -101,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.522,
-        "changed_fraction": 0.0101,
+        "mean_abs_diff": 0.289,
+        "changed_fraction": 0.0027,
         "size": "2880x1800",
         "heatmap": "ui.alert__variants__light.diff.png",
         "thresholds": {
@@ -134,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.17141699999999999,
+          "frame_ms": 0.185625,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 18.366,
+        "ratio": 19.888,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0
@@ -145,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

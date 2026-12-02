@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "131b1a4e",
+  "git_sha": "62c19767",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -317,8 +317,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -328,7 +328,7 @@
         "label": "thread_title",
         "bounds": {
           "x": 57.0,
-          "y": 152.0,
+          "y": 150.0,
           "w": 176.0,
           "h": 24.0
         }
@@ -337,8 +337,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -348,7 +348,7 @@
         "label": "auto",
         "bounds": {
           "x": 239.0,
-          "y": 152.0,
+          "y": 150.0,
           "w": 994.0,
           "h": 24.0
         }
@@ -1127,8 +1127,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -1138,7 +1138,7 @@
         "label": "branch_name",
         "bounds": {
           "x": 48.0,
-          "y": 1051.0,
+          "y": 1049.0,
           "w": 160.0,
           "h": 24.0
         }
@@ -1249,7 +1249,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.815625,
+    "frame_ms": 2.027708,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

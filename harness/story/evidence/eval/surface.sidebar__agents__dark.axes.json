@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 34,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Workspaces",
-            "field": "w",
-            "web": 260,
-            "cpui": 1440.0,
-            "delta": 1180.0,
-            "tol": 13.0
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -98,10 +88,10 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 1.541292,
+          "frame_ms": 1.627375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 184.955,
+        "ratio": 195.285,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0
@@ -109,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

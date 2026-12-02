@@ -60,9 +60,11 @@ pub fn render_loading_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], c
     const FRACTIONS: [f32; 3] = [0.6, 0.4, 0.5];
 
     ui.request_repaint();
-    // `w_fill` is required: the status canvas is Sizing::FILL and cpui
-    // `clip`-less auto-width stacks shrink-wrap to ~icon width.
-    ui.stack().w_fill().children(|ui| {
+    // No `w_fill`: the Web `flex flex-col` status div shrink-wraps under
+    // `items-start` parents and stretches under `align-items: stretch`
+    // ones — `Sizing::Fit` + the column cross-Stretch default reproduces
+    // both. The FILL status canvas then covers exactly the content box.
+    ui.stack().children(|ui| {
         ui.column().w_fill().gap(6.0).children(|ui| {
             for i in 0..rows {
                 ui.row()
@@ -87,7 +89,7 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
     const FRACTIONS: [f32; 4] = [2.0 / 3.0, 0.5, 0.6, 0.4];
 
     ui.request_repaint();
-    ui.stack().w_fill().children(|ui| {
+    ui.stack().children(|ui| {
         let group = ui
             .column()
             .w_fill()

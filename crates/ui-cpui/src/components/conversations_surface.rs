@@ -1279,25 +1279,31 @@ fn search_panel(ui: &mut Ui<'_>, search: &SearchProps, cx: &mut MountCx) {
                             search_result_row(ui, result, cx);
                         }
                         if search.has_more && search.next_cursor.is_some() {
-                            render_node(
-                                ui,
-                                &component(
-                                    UI_BUTTON,
-                                    "Button",
-                                    json!({
-                                        "size": "xs",
-                                        "variant": "ghost",
-                                        "disabled": search.loading_more,
-                                    }),
-                                    vec![text_node(if search.loading_more {
-                                        "Loading…"
-                                    } else {
-                                        "Load more"
-                                    })],
-                                ),
-                                cx,
-                                false,
-                            );
+                            // Web wraps the Button in a plain `<div>` —
+                            // block-level, so the `inline-flex` button
+                            // shrink-wraps instead of stretching across
+                            // the `flex-col` parent's cross axis.
+                            ui.column().items_start().children(|ui| {
+                                render_node(
+                                    ui,
+                                    &component(
+                                        UI_BUTTON,
+                                        "Button",
+                                        json!({
+                                            "size": "xs",
+                                            "variant": "ghost",
+                                            "disabled": search.loading_more,
+                                        }),
+                                        vec![text_node(if search.loading_more {
+                                            "Loading…"
+                                        } else {
+                                            "Load more"
+                                        })],
+                                    ),
+                                    cx,
+                                    false,
+                                );
+                            });
                         }
                         if !search.restarted_sessions.is_empty() {
                             render_node(

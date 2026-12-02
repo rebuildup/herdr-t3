@@ -365,7 +365,7 @@ fn header_actions(ui: &mut Ui<'_>, cx: &mut MountCx) {
         // `sm:hidden` mobile back button — DOM-present, never painted.
         cx.assets_icon += 1;
         let suppressed = cx.drop_asset && cx.asset_drop_index == Some(cx.component_index);
-        ui.overlay(Place::At(0.0, 0.0)).children(|ui| {
+        ui.overlay(Place::Exact(0.0, 0.0)).children(|ui| {
             ui.canvas(1.0, 1.0).paint(move |p| {
                 if !suppressed {
                     p.icon(
@@ -490,7 +490,7 @@ fn position_select(ui: &mut Ui<'_>, cx: &mut MountCx) {
             });
     });
     // Base UI renders a visually-hidden input for the closed select.
-    ui.overlay(Place::At(0.0, 0.0))
+    ui.overlay(Place::Exact(0.0, 0.0))
         .children(|ui| hidden(ui, Role::TextInput, ""));
 }
 

@@ -76,7 +76,7 @@ pub fn render_switch(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut
     if cx.in_dialog_popup {
         cx.popup_hidden_count += 1;
     } else {
-        ui.overlay(Place::At(0.0, 0.0))
+        ui.overlay(Place::Exact(0.0, 0.0))
             .children(|ui| hidden(ui, Role::TextInput, ""));
     }
 }

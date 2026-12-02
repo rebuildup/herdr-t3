@@ -36,8 +36,13 @@ pub enum Place {
         /// Where along that side.
         align: Align,
     },
-    /// Top left at `(x, y)`, in window logical pixels.
+    /// Top left at `(x, y)`, in window logical pixels, kept [`FLOAT_GAP`]
+    /// inside the window edges.
     At(f32, f32),
+    /// Top left at `(x, y)`, in window logical pixels, with no edge
+    /// clamp — for degenerate overlays (hidden form surrogates) whose
+    /// Web counterpart sits at the literal document origin.
+    Exact(f32, f32),
     /// In the middle of the window.
     Center,
     /// Filling the window.
@@ -911,6 +916,7 @@ fn float_origin(place: Place, rect: Rect, (dx, dy): (f32, f32), window: Rect) ->
             return (x + dx, y + dy);
         }
         Place::At(x, y) => (x, y),
+        Place::Exact(x, y) => return (x + dx, y + dy),
         Place::Center => (
             window.x + (window.w - w) / 2.0,
             window.y + (window.h - h) / 2.0,
