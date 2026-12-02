@@ -279,14 +279,21 @@ pub fn render_workspace_row(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
                         ui.row()
                             .min_w(0.0)
                             .overflow_hidden()
-                            .children(|ui| text(ui, b, 11.0, meta));
+                            .children(|ui| text_lh(ui, b, 11.0, meta, 13.75));
                     }
-                    text(ui, &format!("{tab_count}t · {pane_count}p"), 11.0, meta);
+                    // `leading-tight` → 13.75px line box at text-2xs.
+                    text_lh(
+                        ui,
+                        &format!("{tab_count}t · {pane_count}p"),
+                        11.0,
+                        meta,
+                        13.75,
+                    );
                     if let Some(ml) = machine_label {
                         ui.row()
                             .min_w(0.0)
                             .overflow_hidden()
-                            .children(|ui| text(ui, ml, 11.0, meta));
+                            .children(|ui| text_lh(ui, ml, 11.0, meta, 13.75));
                     }
                 });
             });

@@ -39,6 +39,9 @@ pub(crate) struct SizeSpec {
     pub(crate) w: Option<f32>,
     pub(crate) px: f32,
     pub(crate) font: f32,
+    /// `gap-*` between children: base `gap-2`, `xs`/`compact` `gap-1`,
+    /// `sm` rung `gap-1.5`.
+    pub(crate) gap: f32,
 }
 
 pub(crate) fn size_spec(size: &str) -> SizeSpec {
@@ -49,6 +52,7 @@ pub(crate) fn size_spec(size: &str) -> SizeSpec {
         w: Some(w),
         px: 0.0,
         font: 14.0,
+        gap: 8.0,
     };
     match size {
         "icon-xs" => icon(24.0),
@@ -63,24 +67,28 @@ pub(crate) fn size_spec(size: &str) -> SizeSpec {
             w: None,
             px: 7.0,
             font: 12.0,
+            gap: 4.0,
         },
         "sm" => SizeSpec {
             h: 28.0,
             w: None,
             px: 9.0,
             font: 14.0,
+            gap: 6.0,
         },
         "lg" => SizeSpec {
             h: 36.0,
             w: None,
             px: 13.0,
             font: 14.0,
+            gap: 8.0,
         },
         "xl" => SizeSpec {
             h: 40.0,
             w: None,
             px: 15.0,
             font: 16.0,
+            gap: 8.0,
         },
         // "default" and unmapped sizes (*-pill, multiline, micro,
         // compact) fall back to the default rung; diffs are ledgered.
@@ -89,6 +97,7 @@ pub(crate) fn size_spec(size: &str) -> SizeSpec {
             w: None,
             px: 11.0,
             font: 14.0,
+            gap: 8.0,
         },
     }
 }
@@ -182,7 +191,10 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
             .row()
             .h(spec.h)
             .px(spec.px)
-            .gap(8.0)
+            .gap(spec.gap)
+            // Bare text/icon children inherit the rung's font size;
+            // the all-text branch overrides per element anyway.
+            .text_size(spec.font)
             .rounded(RADIUS)
             .items_center()
             .justify_center();
@@ -214,7 +226,19 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
                     .font_medium();
             } else {
                 for child in children {
-                    render_node(ui, child, cx, false);
+                    match child {
+                        // `font-medium` is on the button element, so
+                        // mixed icon+label content keeps it too.
+                        Node::Text { text } => {
+                            drop(
+                                ui.text(text.clone())
+                                    .text_size(spec.font)
+                                    .text_color(look.fg)
+                                    .font_medium(),
+                            );
+                        }
+                        _ => render_node(ui, child, cx, false),
+                    }
                 }
             }
         });

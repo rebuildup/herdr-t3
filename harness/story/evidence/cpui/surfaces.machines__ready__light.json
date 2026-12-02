@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ac647af",
+  "git_sha": "dcf9c04",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -112,7 +112,7 @@
         "bounds": {
           "x": 36.0,
           "y": 36.0,
-          "w": 1197.0,
+          "w": 1214.0,
           "h": 32.0
         }
       },
@@ -120,7 +120,7 @@
         "role": "label",
         "label": "Probe all",
         "bounds": {
-          "x": 1248.0,
+          "x": 1265.0,
           "y": 40.0,
           "w": 51.0,
           "h": 16.0
@@ -130,7 +130,7 @@
         "role": "button",
         "label": "Probe all",
         "bounds": {
-          "x": 1241.0,
+          "x": 1258.0,
           "y": 36.0,
           "w": 65.0,
           "h": 24.0
@@ -140,19 +140,19 @@
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1339.0,
-          "y": 36.0,
-          "w": 58.0,
-          "h": 24.0
+          "x": 1352.0,
+          "y": 40.0,
+          "w": 45.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Refresh machines",
         "bounds": {
-          "x": 1310.0,
+          "x": 1327.0,
           "y": 36.0,
-          "w": 94.0,
+          "w": 77.0,
           "h": 24.0
         }
       },
@@ -602,7 +602,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.757417,
+    "frame_ms": 0.743583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

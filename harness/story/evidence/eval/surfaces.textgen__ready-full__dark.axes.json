@@ -57,6 +57,24 @@
             "tol": 3.02
           },
           {
+            "role": "combobox",
+            "label": "auto",
+            "field": "w",
+            "web": 994,
+            "cpui": 160.0,
+            "delta": 834.0,
+            "tol": 49.7
+          },
+          {
+            "role": "textbox",
+            "label": "Model override",
+            "field": "x",
+            "web": 1240,
+            "cpui": 404.0,
+            "delta": 836.0,
+            "tol": 62.0
+          },
+          {
             "role": "heading",
             "label": "Git context preview",
             "field": "w",
@@ -66,7 +84,7 @@
             "tol": 6.67
           }
         ],
-        "violation_count": 3
+        "violation_count": 5
       }
     },
     "structure": {
@@ -83,7 +101,7 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.326,
+        "mean_abs_diff": 5.311,
         "changed_fraction": 0.0444,
         "size": "2880x1800",
         "heatmap": "surfaces.textgen__ready-full__dark.diff.png",
@@ -116,10 +134,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.617875,
+          "frame_ms": 1.6183750000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 23.561,
+        "ratio": 23.569,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

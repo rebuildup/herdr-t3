@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 8,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "listbox",
-            "label": "Paneseditor \u2014 zedshell \u2014 zsh",
-            "field": "h",
-            "web": 92,
-            "cpui": 100.0,
-            "delta": 8.0,
-            "tol": 4.6
-          },
-          {
-            "role": "group",
-            "label": "Panes",
-            "field": "h",
-            "web": 84,
-            "cpui": 92.0,
-            "delta": 8.0,
-            "tol": 4.2
-          },
-          {
-            "role": "option",
-            "label": "editor \u2014 zed",
-            "field": "h",
-            "web": 28,
-            "cpui": 32.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "option",
-            "label": "shell \u2014 zsh",
-            "field": "h",
-            "web": 28,
-            "cpui": 32.0,
-            "delta": 4.0,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.478,
-        "changed_fraction": 0.0043,
+        "mean_abs_diff": 0.439,
+        "changed_fraction": 0.0041,
         "size": "2880x1800",
         "heatmap": "ui.autocomplete__list__light.diff.png",
         "thresholds": {
@@ -125,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.07162500000000001,
+          "frame_ms": 0.071416,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 5.51,
+        "ratio": 5.494,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -136,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

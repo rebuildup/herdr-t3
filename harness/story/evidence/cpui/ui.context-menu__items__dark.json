@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ac647af",
+  "git_sha": "dcf9c04",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -47,7 +47,7 @@
   "observed": {
     "text": "Copy path\nCopy path\nReveal in Finder\nReveal in Finder\nMore\nMore\nCopy pathReveal in FinderMore",
     "text_chars": 93,
-    "node_count": 7,
+    "node_count": 8,
     "nodes": [
       {
         "role": "label",
@@ -55,8 +55,8 @@
         "bounds": {
           "x": 17.0,
           "y": 13.0,
-          "w": 78.0,
-          "h": 24.0
+          "w": 68.0,
+          "h": 20.0
         }
       },
       {
@@ -66,7 +66,7 @@
           "x": 9.0,
           "y": 9.0,
           "w": 152.0,
-          "h": 32.0
+          "h": 28.0
         }
       },
       {
@@ -74,19 +74,29 @@
         "label": "Reveal in Finder",
         "bounds": {
           "x": 17.0,
-          "y": 45.0,
-          "w": 120.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "menuitem",
-        "label": "Reveal in Finder",
-        "bounds": {
-          "x": 9.0,
           "y": 41.0,
+          "w": 105.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "menuitem",
+        "label": "Reveal in Finder",
+        "bounds": {
+          "x": 9.0,
+          "y": 37.0,
           "w": 152.0,
-          "h": 32.0
+          "h": 28.0
+        }
+      },
+      {
+        "role": "separator",
+        "label": "",
+        "bounds": {
+          "x": 17.0,
+          "y": 69.0,
+          "w": 136.0,
+          "h": 1.0
         }
       },
       {
@@ -94,9 +104,9 @@
         "label": "More",
         "bounds": {
           "x": 17.0,
-          "y": 86.0,
-          "w": 39.0,
-          "h": 24.0
+          "y": 78.0,
+          "w": 34.0,
+          "h": 20.0
         }
       },
       {
@@ -104,9 +114,9 @@
         "label": "More",
         "bounds": {
           "x": 9.0,
-          "y": 82.0,
+          "y": 74.0,
           "w": 152.0,
-          "h": 32.0
+          "h": 28.0
         }
       },
       {
@@ -116,7 +126,7 @@
           "x": 5.0,
           "y": 5.0,
           "w": 160.0,
-          "h": 113.0
+          "h": 101.0
         }
       }
     ]
@@ -155,7 +165,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.052250000000000005,
+    "frame_ms": 0.055,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

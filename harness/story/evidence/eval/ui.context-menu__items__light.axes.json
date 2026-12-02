@@ -33,81 +33,30 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "pairs": 4,
-        "unmatched_web": 1,
-        "violations": [
-          {
-            "role": "menu",
-            "label": "Copy pathReveal in FinderMore",
-            "field": "h",
-            "web": 103,
-            "cpui": 113.0,
-            "delta": 10.0,
-            "tol": 5.15
-          },
-          {
-            "role": "menuitem",
-            "label": "Copy path",
-            "field": "h",
-            "web": 28,
-            "cpui": 32.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "menuitem",
-            "label": "Reveal in Finder",
-            "field": "h",
-            "web": 28,
-            "cpui": 32.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "menuitem",
-            "label": "More",
-            "field": "y",
-            "web": 75,
-            "cpui": 82.0,
-            "delta": 7.0,
-            "tol": 4.0
-          },
-          {
-            "role": "menuitem",
-            "label": "More",
-            "field": "h",
-            "web": 28,
-            "cpui": 32.0,
-            "delta": 4.0,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 5
+        "pairs": 5,
+        "unmatched_web": 0,
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web_nodes": 5,
-        "cpui_nodes": 4,
-        "only_web": [
-          {
-            "role": "separator",
-            "label": ""
-          }
-        ],
+        "cpui_nodes": 5,
+        "only_web": [],
         "only_cpui": [],
-        "only_web_count": 1,
+        "only_web_count": 0,
         "only_cpui_count": 0
       }
     },
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.33,
-        "changed_fraction": 0.0021,
+        "mean_abs_diff": 0.253,
+        "changed_fraction": 0.0018,
         "size": "2880x1800",
         "heatmap": "ui.context-menu__items__light.diff.png",
         "thresholds": {
@@ -139,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.052500000000000005,
+          "frame_ms": 0.055542,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 6.3,
+        "ratio": 6.665,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -150,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

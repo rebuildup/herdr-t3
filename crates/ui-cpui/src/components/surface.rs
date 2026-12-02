@@ -86,7 +86,7 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
 
     ui.request_repaint();
     ui.stack().children(|ui| {
-        let mut group = ui
+        let group = ui
             .column()
             .w_fill()
             .p(12.0)
@@ -94,7 +94,6 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
             .rounded(RADIUS_XL)
             .border(1.0, cx.tokens.border.alpha(0.6))
             .bg(cx.tokens.card.alpha(0.4));
-        group = group.overflow_hidden();
         group.children(|ui| {
             for &frac in FRACTIONS.iter().take(rows.min(4)) {
                 ui.row().w_fill().items_center().gap(10.0).children(|ui| {
