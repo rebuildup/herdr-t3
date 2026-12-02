@@ -32,6 +32,7 @@ import { initConversations } from "./shell/conversations";
 import { initUsage } from "./shell/usage";
 import { initArtifacts } from "./shell/artifacts";
 import { initHandoffs } from "./shell/handoffs";
+import { initSessions } from "./shell/sessions";
 import { initControls } from "./shell/controls";
 import { initTextgen } from "./shell/textgen";
 import { initSecrets } from "./shell/secrets";
@@ -60,6 +61,7 @@ export default function App() {
     initUsage();
     initArtifacts();
     initHandoffs();
+    initSessions();
     initControls();
     initTextgen();
     initSecrets();

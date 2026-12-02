@@ -15,6 +15,7 @@ import {
   GitBranchIcon,
   HistoryIcon,
   KeyRoundIcon,
+  LayersIcon,
   Maximize2Icon,
   MessagesSquareIcon,
   MonitorIcon,
@@ -278,6 +279,14 @@ export function CommandMenu({
           icon: <ArrowLeftRightIcon className="size-4" />,
           keywords: "handoffs delegation transfer records resume lineage plugin",
           run: panelSurface({ id: "handoffs", kind: "handoffs" }),
+        },
+        {
+          id: "panel-sessions",
+          label: "Sessions",
+          group: "Actions",
+          icon: <LayersIcon className="size-4" />,
+          keywords: "sessions logical ledger bindings executions adopt fork transfer plugin",
+          run: panelSurface({ id: "sessions", kind: "sessions" }),
         },
         {
           id: "panel-controls",

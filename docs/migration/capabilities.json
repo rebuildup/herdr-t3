@@ -243,6 +243,14 @@
    "spec": "docs/migration/contracts/plugin-mcp.md",
    "oracle": "conformance",
    "summary": "Diagnostics-only mcp surface via plugin_call: capability is the sole consumed command (stable contract — read/mutation/events surfaces) rendering session resolution, access levels + t3_mapping, tool table (access/read_only/status/backs_onto), sibling-plugin availability, error_codes, upstream_gaps and remote excluded_v1 tracking herdrdev/herdr#6199; serve/tools never spawned or invoked, empty mutation allowlist fails closed."
+  },
+  {
+   "id": "plugin-session",
+   "version": 1,
+   "title": "herdr-plugins.session/v1 logical session ledger",
+   "spec": "docs/migration/contracts/plugin-session.md",
+   "oracle": "conformance",
+   "summary": "Read-only logical-session surface via plugin_call @54a3e29 (release-0-13-0, post-v0.9.0): capability/list eager per machine (compact summaries + total), show lazy per expanded row (objective/parent/bindings/executions/external_refs + unchecked-liveness resolution); herdr.agent_session bindings resolve to live snapshot panes for Open-pane navigation, everything else renders read-only; empty mutation allowlist fails closed (create/adopt/bind/observe/continue-plan/fork/transfer/close never offered); list errors keep last-good rows with verbatim listError."
   }
  ],
  "capabilities": [
@@ -3842,6 +3850,71 @@
      "windows-11"
     ],
     "upstream_deps": [],
+    "excluded": false
+   },
+   "parity": "docs/design/t3-parity.md"
+  },
+  {
+   "id": "sessions.surface",
+   "title": "Logical sessions surface via herdr-plugins.session/v1",
+   "area": "plugins",
+   "owner": "plugin:rebuildup.sessions",
+   "boundary": "B3",
+   "contracts": [
+    "plugins-boundary@1",
+    "plugin-session@1",
+    "workspace-pane-ops@1"
+   ],
+   "os": [
+    "macos",
+    "windows-11"
+   ],
+   "operations": [
+    "capability fetched eagerly per host — contract/version/commands gating (requires capability+list+show)",
+    "list --limit 500 eager per machine: summary rows (id/status/revision/origin/parent/timestamps/bindings+executions counts/last_runtime) + total, sorted by updated_at desc upstream",
+    "show <id> lazy per expanded row: objective note/refs, parent link, bindings (kind/namespace/ref/run_ref/cwd/status/source), executions (seq/runtime/host/surface/route/generation/external/intent), external_refs — resolution block rendered as unchecked-liveness data, never as verified live/dead",
+    "herdr.agent_session: namespace bindings parse the adopt composite agent:kind:value and resolve against the live snapshot (agents then panes) for Open-pane navigation via selectWorkspace + pane.focus; unresolvable bindings render 'native session not found' read-only",
+    "non-herdr namespaces (conversations:*, agent_router external refs, provider stores) render as data only",
+    "snapshot/status/machines-triggered refresh with 15s per-machine floor (inbox/usage pattern); show detail cache dropped on machine departure"
+   ],
+   "errors": [
+    "capability-gated per host",
+    "plugin_not_installed/disabled/incompatible/unreachable taxonomy via shared pluginErrors",
+    "plugin-side kinds stay error with verbatim detail",
+    "foreign contract and malformed documents rejected",
+    "list failure keeps machine ready with last-good rows + listError banner; malformed list is request-failed, never empty success",
+    "show failure is a per-row error state, not a surface failure",
+    "total > rendered rows shown verbatim when the page bound truncates"
+   ],
+   "side_effects": [
+    "plugin_call reads only (capability/list/show) — SESSIONS_MUTATION_COMMANDS empty, sessionsSupportsMutation fails closed for every command; no session is created/adopted/closed from this surface",
+    "Open-pane navigation is a local UI jump (selectWorkspace + pane.focus RPC), not a plugin mutation"
+   ],
+   "scenarios": [
+    "src/shell/sessions.test.ts",
+    "src/shell/rightPanelStore.test.ts"
+   ],
+   "evidence": [
+    "src/shell/sessions.ts",
+    "src/components/SessionsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts",
+    "docs/migration/contracts/plugin-session.md"
+   ],
+   "stage": "current-verified",
+   "status": {
+    "implemented": true,
+    "known_issues": [
+     "read-only consumption — create/adopt/bind/observe/fork/transfer/close mutations are deliberately not offered (empty allowlist); a mutation UI is a separate ticket",
+     "history and continue-plan commands are not consumed; show carries the rendered detail",
+     "plugin pinned at release-0-13-0 @54a3e29 — session-v1 is unreleased (post-v0.9.0); older hosts report plugin_not_installed/incompatible honestly",
+     "reverse-lookup filters (--external/--binding) exist upstream for Agent Router/plugin consumers but are unused by this surface"
+    ],
+    "os_gaps": [],
+    "upstream_deps": [
+     "herdr-plugins.session/v1 @54a3e29 (rebuildup.sessions plugin installed+enabled on the host)",
+     "bun on the plugin host"
+    ],
     "excluded": false
    },
    "parity": "docs/design/t3-parity.md"
