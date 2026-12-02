@@ -23,6 +23,7 @@ import {
   refreshMcp,
   useMcpState,
   type McpCapability,
+  type McpMachineState,
   type McpTool,
   type McpUnavailableReason,
 } from "../shell/mcp";
@@ -318,21 +319,16 @@ function DiagnosticsSection({ capability }: { capability: McpCapability }) {
 
 /* -------------------------------- surface ------------------------------ */
 
-export function McpSurface({ machine }: { machine: string }) {
-  const state = useMcpState(machine);
-  const [refreshing, setRefreshing] = useState(false);
+/** Props the pure view needs — the container resolves them from the
+ * store + local state; `McpSurfaceFixture` injects them directly for
+ * story evidence (issue #939). */
+export interface McpSurfaceViewProps {
+  state: McpMachineState;
+  refreshing: boolean;
+  onRefresh: () => void;
+}
 
-  // The store refreshes on bridge traffic; a manual refresh covers the
-  // case where the surface opened before the first resolution.
-  useEffect(() => {
-    if (state.status.kind === "loading") void refreshMcp(machine);
-  }, [machine, state.status.kind]);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    void refreshMcp(machine).finally(() => setRefreshing(false));
-  }, [machine]);
-
+export function McpSurfaceView({ state, refreshing, onRefresh }: McpSurfaceViewProps) {
   const capability = state.capability;
 
   return (
@@ -350,7 +346,7 @@ export function McpSurface({ machine }: { machine: string }) {
           <Button
             size="xs"
             variant="ghost"
-            onClick={refresh}
+            onClick={onRefresh}
             disabled={refreshing}
             aria-label="Refresh mcp"
           >
@@ -403,4 +399,45 @@ export function McpSurface({ machine }: { machine: string }) {
       </div>
     </div>
   );
+}
+
+export function McpSurface({ machine }: { machine: string }) {
+  const state = useMcpState(machine);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // The store refreshes on bridge traffic; a manual refresh covers the
+  // case where the surface opened before the first resolution.
+  useEffect(() => {
+    if (state.status.kind === "loading") void refreshMcp(machine);
+  }, [machine, state.status.kind]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshMcp(machine).finally(() => setRefreshing(false));
+  }, [machine]);
+
+  return <McpSurfaceView state={state} refreshing={refreshing} onRefresh={refresh} />;
+}
+
+/** Story fixture (issue #939): mounts the real `McpSurfaceView` with
+ * prop-driven store state — bridge/plugin_call and store refresh
+ * bypassed. `commands` is a Set in the model but arrives as a JSON
+ * array; normalize for `mcpSupports` parity. */
+export function McpSurfaceFixture(props: McpSurfaceViewProps) {
+  const capability = props.state.capability;
+  const state =
+    capability === null
+      ? props.state
+      : {
+          ...props.state,
+          capability: {
+            ...capability,
+            commands: new Set(
+              Array.isArray(capability.commands)
+                ? (capability.commands as unknown as string[])
+                : [],
+            ),
+          },
+        };
+  return <McpSurfaceView {...props} state={state} />;
 }
