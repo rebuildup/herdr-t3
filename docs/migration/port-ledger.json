@@ -1724,7 +1724,24 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "src/lib/settings.ts",
+     "src/shell/SettingsModal.tsx"
+    ],
+    "source_sha": "389e99262f68c9b2a2f07b8adbff282b3954b6bc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.terminal",
@@ -1747,7 +1764,24 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "src/lib/settings.ts",
+     "src/shell/SettingsModal.tsx"
+    ],
+    "source_sha": "389e99262f68c9b2a2f07b8adbff282b3954b6bc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.launch-login",
@@ -1766,7 +1800,24 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "src/lib/settings.ts",
+     "src/shell/SettingsModal.tsx"
+    ],
+    "source_sha": "389e99262f68c9b2a2f07b8adbff282b3954b6bc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.goto-picker",
