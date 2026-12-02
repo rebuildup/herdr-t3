@@ -20,7 +20,7 @@
 //! `AgentStatusBadge` = `inline-flex items-center gap-1 text-2xs`
 //! with the `sm` icon and a status-colored label.
 
-use cpui::{Font, IconName, Rect, Ui};
+use cpui::{Font, IconName, Painter, Rect, Ui};
 use serde_json::Value;
 use std::sync::OnceLock;
 
@@ -69,6 +69,45 @@ fn normalize_kind(label: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or(&key)
         .to_string()
+}
+
+/// `normalizeAgentKind` (`src/components/agentKind.ts`) — the
+/// `isAgentKindName` normalization: `label.trim().toLowerCase()` then
+/// `[\s_]+` runs collapse to a single `-`, alias-resolved through
+/// `shared/agent-icons.json`. `""` for empty input.
+fn normalize_kind_ts(label: &str) -> String {
+    let mut out = String::new();
+    let mut in_sep = false;
+    for c in label.trim().chars().flat_map(char::to_lowercase) {
+        if c.is_whitespace() || c == '_' {
+            if !in_sep {
+                out.push('-');
+                in_sep = true;
+            }
+        } else {
+            out.push(c);
+            in_sep = false;
+        }
+    }
+    if out.is_empty() {
+        return out;
+    }
+    agent_icons()
+        .aliases
+        .get(&out)
+        .and_then(Value::as_str)
+        .unwrap_or(&out)
+        .to_string()
+}
+
+/// `isAgentKindName` — whether `name` is just another spelling of the
+/// agent kind (the kind label, not a work title or user name). Case
+/// and manifest alias variants count; sidebar rows use it to keep the
+/// kind icon-only instead of repeating the label as meta (issue #335).
+pub fn is_agent_kind_name(name: &str, kind: Option<&str>) -> bool {
+    let Some(kind) = kind else { return false };
+    let normalized_kind = normalize_kind_ts(kind);
+    !normalized_kind.is_empty() && normalize_kind_ts(name) == normalized_kind
 }
 
 /// `agentIconSource` — `t3` | `svg` | `generic`.
@@ -141,19 +180,9 @@ pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
     }
     let elapsed = ui.elapsed().as_secs_f32();
 
-    // The Web `SvgAssetIcon` mark is an <img> (role img, empty label);
-    // the whole icon is one canvas here, so the canvas carries the
-    // role for svg-family agents only (recorded approximation — the
-    // Web node bounds are the mark, ours the full slot).
-    let canvas = ui.canvas(slot, slot);
-    let canvas = if family == IconFamily::Svg {
-        canvas
-            .aria_role(cpui::accesskit::Role::Image)
-            .aria_label("")
-    } else {
-        canvas
-    };
-    canvas.paint(move |p| {
+    // The Web `SvgAssetIcon` mark is a mark-sized <img> centered in
+    // the slot — it gets its own node so bounds match the Web leg.
+    let paint_icon = move |p: &mut Painter<'_>| {
         let c = slot / 2.0;
         // Brand mark — generic Sparkle approximation for every family.
         let m = mark / 2.0;
@@ -249,7 +278,25 @@ pub fn render_identity(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
                 );
             }
         }
-    });
+    };
+    if family == IconFamily::Svg {
+        // Stack centers the mark-sized <img> node in the slot — the
+        // Web `SvgAssetIcon` bounds.
+        ui.stack()
+            .w(slot)
+            .h(slot)
+            .justify_center()
+            .items_center()
+            .children(|ui| {
+                ui.canvas(slot, slot).paint(paint_icon);
+                ui.canvas(mark, mark)
+                    .aria_role(cpui::accesskit::Role::Image)
+                    .aria_label("")
+                    .paint(|_| {});
+            });
+    } else {
+        ui.canvas(slot, slot).paint(paint_icon);
+    }
 }
 
 /// `AgentStatusBadge` — `inline-flex items-center gap-1 text-2xs`

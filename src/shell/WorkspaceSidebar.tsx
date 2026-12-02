@@ -8,6 +8,7 @@
 import {
   Fragment,
   useCallback,
+  type CSSProperties,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -30,10 +31,12 @@ import {
 
 import { cn } from "~/lib/utils";
 import {
+  Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarInput,
   SidebarMenuButton,
+  SidebarProvider,
 } from "~/components/ui/sidebar";
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -59,7 +62,7 @@ import { getGeneralSettings } from "~/lib/settings";
 import { getLocalStorageBoolean, setLocalStorageBoolean } from "~/lib/localStorage";
 import { createSidebarListMotion } from "~/lib/sidebarListMotion";
 import { machineConnect, machineDisconnect } from "~/lib/api";
-import type { MachineInfo, PaneInfo, WorkspaceInfo } from "../../shared/protocol";
+import type { MachineInfo, PaneInfo, SessionSnapshot, WorkspaceInfo } from "../../shared/protocol";
 import { PaneDetailsDialog } from "~/components/PaneDetailsDialog";
 import {
   AGENT_SECTIONS,
@@ -75,6 +78,7 @@ import {
   partitionAgents,
   shelfRows,
   type AgentListEntry,
+  type AgentOrganizeMap,
   type AgentSection,
 } from "./agents";
 import {
@@ -92,6 +96,7 @@ import {
   useBridgeState,
 } from "./bridge";
 import { RenameDialog, type RenameTarget } from "~/components/RenameDialog";
+import { SidebarChromeFooter, SidebarChromeHeader } from "./SidebarChrome";
 import { useWorkspaceBranchIndex } from "./worktrees";
 import { LOCAL_MACHINE } from "~/lib/api";
 
@@ -994,5 +999,337 @@ export function WorkspaceSidebarBody({ settingsOpen }: { settingsOpen: boolean }
         </div>
       ) : null}
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Story-harness fixture (issue #939, ui.sidebar capability)          */
+/*                                                                    */
+/* Mounts the real sidebar chrome and row components — WorkspaceRow, */
+/* AgentRow, MachineFolderHeader, CollapsibleSectionHeader,           */
+/* ShowMoreButton, SidebarChromeHeader/Footer — over prop-driven     */
+/* machines/snapshots run through the same collectAgentEntries /      */
+/* partitionAgents / shelfRows projections the live body uses. The   */
+/* real WorkspaceSidebarBody is bridge-coupled (useBridgeState, rpc,  */
+/* drag-reorder, rename/close/settings dialogs, FLIP motion, mobile  */
+/* inline shelves, context menus, branch index, localStorage shelf   */
+/* persistence), so the fixture reproduces its *rendered composition */
+/* with those concerns stubbed — same pattern as PaneGridFixture.    */
+/* ------------------------------------------------------------------ */
+
+export interface SidebarFixtureProps {
+  /** Machine list (sorted by machineListOf order is NOT applied — pass
+      display order directly; local-first ordering is bridge concern). */
+  machines?: MachineInfo[];
+  /** machine id -> SessionSnapshot (the bridge.snapshots shape). */
+  snapshots?: Record<string, SessionSnapshot>;
+  /** Bridge connection state for the disconnected/search-empty notes. */
+  connection?: "open" | "connecting" | "closed";
+  /** Search field value (static — filtering still applies). */
+  query?: string;
+  /** Collapsed machine-folder ids. */
+  collapsedMachines?: string[];
+  /** Route-selected workspace (row active state). */
+  activeWorkspaceId?: string | null;
+  activeMachineId?: string | null;
+  /** Route-selected agent pane id (collapsed/capped shelf pinning). */
+  routePaneId?: string | null;
+  /** Agent-shelf expanded overrides; defaults match the app's
+      localStorage defaults (attention expanded, the rest collapsed). */
+  shelves?: Partial<Record<AgentSection, boolean>>;
+  /** Inbox plugin readiness for organize menu gating. */
+  inboxReady?: boolean;
+  /** User-organize map feeding partitionAgents + snoozed-until meta. */
+  organize?: AgentOrganizeMap;
+  /** Sidebar pixel width (--sidebar-width). */
+  width?: number;
+  isElectron?: boolean;
+}
+
+export function SidebarFixture({
+  machines = [],
+  snapshots = {},
+  connection = "open",
+  query = "",
+  collapsedMachines = [],
+  activeWorkspaceId = null,
+  activeMachineId = null,
+  routePaneId = null,
+  shelves = {},
+  inboxReady = true,
+  organize = {},
+  width = 260,
+  isElectron = true,
+}: SidebarFixtureProps) {
+  const noop = () => {};
+  const searching = query.trim().length > 0;
+
+  // Same derivations as WorkspaceSidebarBody, minus bridge/live-only
+  // inputs (branch index, inbox states, route workspace).
+  const workspacesByMachine = new Map<string, WorkspaceInfo[]>();
+  for (const m of machines) {
+    workspacesByMachine.set(
+      m.id,
+      machineStale(m) ? [] : (snapshots[m.id]?.workspaces ?? []),
+    );
+  }
+  const filtered = (() => {
+    const q = query.trim().toLowerCase();
+    const all: { machine: MachineInfo; workspace: WorkspaceInfo }[] = [];
+    for (const m of machines) {
+      for (const ws of workspacesByMachine.get(m.id) ?? []) {
+        if (
+          !q ||
+          workspaceTitle(ws).toLowerCase().includes(q) ||
+          ws.workspace_id.toLowerCase().includes(q)
+        ) {
+          all.push({ machine: m, workspace: ws });
+        }
+      }
+    }
+    return all;
+  })();
+  const grouped = !searching && machines.length > 1;
+  const totalWorkspaces = machines.reduce(
+    (n, m) => n + (workspacesByMachine.get(m.id)?.length ?? 0),
+    0,
+  );
+  const snapshotsPending = awaitingFirstSnapshots(machines, snapshots);
+  const collapsedSet = new Set(collapsedMachines);
+
+  const agentEntries = collectAgentEntries(machines, snapshots, machineStale, new Map());
+  const unresolvedAgentMachines = new Set<string>();
+  for (const m of machines) {
+    if (machineStale(m) || snapshots[m.id] === undefined) unresolvedAgentMachines.add(m.id);
+  }
+  const agentPartition = partitionAgents(
+    agentEntries,
+    organize,
+    machines.length === 0 ? null : unresolvedAgentMachines,
+  );
+  const agentSections = agentPartition.sections;
+  const hasAgentEntries = AGENT_SECTIONS.some((s) => agentSections[s].length > 0);
+  const agentSignatureCounts = new Map<string, number>();
+  for (const entry of AGENT_SECTIONS.flatMap((s) => agentSections[s])) {
+    const key = agentRowSignature(entry);
+    agentSignatureCounts.set(key, (agentSignatureCounts.get(key) ?? 0) + 1);
+  }
+  const routeAgentKey = (() => {
+    if (!routePaneId || !activeMachineId) return null;
+    const entry = agentEntries.find(
+      (e) => e.machine.id === activeMachineId && e.agent.pane_id === routePaneId,
+    );
+    return entry ? agentShelfEntryKey(entry) : null;
+  })();
+  const shelfExpanded = (section: AgentSection) =>
+    shelves[section] ?? section === "attention";
+  const renderFixtureAgentRow = (
+    entry: AgentListEntry,
+    shelf?: "settled" | "snoozed",
+  ) => {
+    const organizeRecord =
+      shelf !== undefined
+        ? organize[agentOrganizeKey(entry.machine.id, entry.agent.pane_id)]
+        : undefined;
+    return (
+      <AgentRow
+        key={`${entry.machine.id}:${entry.agent.pane_id}`}
+        entry={entry}
+        multiMachine={machines.length > 1}
+        showPaneId={(agentSignatureCounts.get(agentRowSignature(entry)) ?? 0) > 1}
+        pane={entry.pane}
+        shelf={shelf}
+        inboxReady={inboxReady}
+        snoozedUntil={organizeRecord?.until}
+        onDetails={noop}
+        onOrganize={noop}
+      />
+    );
+  };
+  const fixtureShelfHeader = (section: AgentSection, count: number, expanded: boolean) => (
+    <CollapsibleSectionHeader
+      chevron="leading"
+      expanded={expanded}
+      onClick={noop}
+      tone={section === "attention" ? "warning" : "muted"}
+      accessory={<span className="font-normal tabular-nums">{count}</span>}
+    >
+      {AGENT_SECTION_LABELS[section]}
+    </CollapsibleSectionHeader>
+  );
+  const fixtureShelfDock = (section: AgentSection) => {
+    const list = agentSections[section];
+    if (list.length === 0) return null;
+    const expanded = shelfExpanded(section);
+    const shelfKind = section === "settled" || section === "snoozed" ? section : undefined;
+    const capped = !UNCAPPED_AGENT_SECTIONS.includes(section);
+    const { visible, hidden } = shelfRows(
+      list,
+      expanded,
+      capped ? agentShelfInitialLimit(section) : null,
+      routeAgentKey,
+    );
+    return (
+      <div key={section} className="flex min-h-0 flex-col">
+        <div className="shrink-0">
+          {fixtureShelfHeader(section, list.length, expanded)}
+        </div>
+        {visible.length > 0 ? (
+          <ul className="flex min-h-0 flex-col gap-px overflow-y-auto" role="list">
+            {visible.map((entry) => (
+              <li key={agentShelfEntryKey(entry)} className="list-none">
+                {renderFixtureAgentRow(entry, shelfKind)}
+              </li>
+            ))}
+            {expanded && hidden > 0 ? (
+              <li className="list-none">
+                <ShowMoreButton
+                  remaining={Math.min(hidden, agentShelfPage(section))}
+                  onToggle={noop}
+                  className="h-9"
+                />
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+      </div>
+    );
+  };
+
+  const workspaceRow = (
+    machine: MachineInfo,
+    ws: WorkspaceInfo,
+    inFolder: boolean,
+  ) => (
+    <WorkspaceRow
+      machine={machine}
+      workspace={ws}
+      isActive={ws.workspace_id === activeWorkspaceId && machine.id === activeMachineId}
+      inFolder={inFolder}
+      onNewWorkspace={noop}
+      onRename={noop}
+      onClose={noop}
+    />
+  );
+
+  return (
+    <SidebarProvider style={{ "--sidebar-width": `${width}px` } as CSSProperties}>
+      <Sidebar
+        side="left"
+        collapsible="offcanvas"
+        role="navigation"
+        aria-label="Workspaces"
+        resizable={false}
+      >
+        <SidebarChromeHeader isElectron={isElectron} />
+        <SidebarContent
+          fixedHeader={
+            <>
+              <SidebarGroup className="z-[1]">
+                <div className="flex items-center gap-1">
+                  <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+                    <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+                    <SidebarInput
+                      nativeInput
+                      type="search"
+                      value={query}
+                      onChange={noop}
+                      placeholder="Search"
+                      aria-label="Search workspaces"
+                      className="min-w-0 flex-1"
+                    />
+                    {searching ? (
+                      <Button
+                        type="button"
+                        size="icon-micro"
+                        variant="ghost-muted"
+                        className="shrink-0"
+                        aria-label="Clear workspace search"
+                        onClick={noop}
+                      >
+                        <XIcon className="size-3" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center">
+                    <SidebarHeaderIconButton label="New workspace" onClick={noop}>
+                      <SquarePenIcon />
+                    </SidebarHeaderIconButton>
+                  </div>
+                </div>
+              </SidebarGroup>
+              <div aria-hidden className="h-px w-full bg-sidebar-border/60" />
+            </>
+          }
+        >
+          <SidebarGroup className="flex-1" role="presentation">
+            {connection !== "open" ? (
+              <p className="px-2 py-2 text-center text-2xs text-sidebar-muted-foreground">
+                {connection === "connecting"
+                  ? "Connecting to herdr…"
+                  : "Bridge disconnected — retrying…"}
+              </p>
+            ) : null}
+            {searching && filtered.length === 0 ? (
+              <p className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
+                No workspaces found
+              </p>
+            ) : null}
+            {!searching &&
+            totalWorkspaces === 0 &&
+            connection === "open" &&
+            !snapshotsPending ? (
+              <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/70">
+                <span>No workspaces yet</span>
+                <button
+                  type="button"
+                  onClick={noop}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                >
+                  <PlusIcon className="-mx-0.5 size-3" />
+                  New workspace
+                </button>
+              </div>
+            ) : null}
+            <ul className="relative flex flex-col gap-px" role="list">
+              {grouped
+                ? machines.map((machine) => {
+                    const workspaces = workspacesByMachine.get(machine.id) ?? [];
+                    const collapsed = collapsedSet.has(machine.id);
+                    return (
+                      <Fragment key={machine.id}>
+                        <MachineFolderHeader
+                          machine={machine}
+                          count={workspaces.length}
+                          collapsed={collapsed}
+                          onToggle={noop}
+                          onNewWorkspace={noop}
+                        />
+                        {!collapsed
+                          ? workspaces.map((ws) => (
+                              <li key={ws.workspace_id} className="list-none">
+                                {workspaceRow(machine, ws, true)}
+                              </li>
+                            ))
+                          : null}
+                      </Fragment>
+                    );
+                  })
+                : filtered.map(({ machine, workspace: ws }) => (
+                    <li key={`${machine.id}:${ws.workspace_id}`} className="list-none">
+                      {workspaceRow(machine, ws, false)}
+                    </li>
+                  ))}
+            </ul>
+          </SidebarGroup>
+        </SidebarContent>
+        {!searching && hasAgentEntries ? (
+          <div className="hidden max-h-[45%] shrink-0 flex-col border-t border-sidebar-border px-(--sidebar-content-inset) pb-(--sidebar-content-inset) pt-1 md:flex">
+            {AGENT_SECTIONS.map(fixtureShelfDock)}
+          </div>
+        ) : null}
+        <SidebarChromeFooter />
+      </Sidebar>
+    </SidebarProvider>
   );
 }

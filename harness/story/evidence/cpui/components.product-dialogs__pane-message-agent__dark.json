@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "42a8d74",
+  "git_sha": "64ca416",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -65,9 +65,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "Prompt agent\nPrompt agent\nSubmitted through agent.prompt to claude in w1:t1:p1.\nPrompt for the agent…\nPrompt for the agent…\nCancel\nCancel\nSend prompt\nSend prompt\nClose\nPrompt agent",
-    "text_chars": 184,
-    "node_count": 11,
+    "text": "Prompt agent\nPrompt agent\nSubmitted through agent.prompt to claude in w1:t1:p1.\nPrompt for the agent…\nCancel\nCancel\nSend prompt\nSend prompt\nClose\nPrompt agent",
+    "text_chars": 160,
+    "node_count": 10,
     "nodes": [
       {
         "role": "label",
@@ -96,16 +96,6 @@
           "x": 488.0,
           "y": 388.0,
           "w": 313.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Prompt for the agent…",
-        "bounds": {
-          "x": 499.0,
-          "y": 459.5,
-          "w": 128.0,
           "h": 17.0
         }
       },
@@ -215,7 +205,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.134375,
+    "frame_ms": 0.39875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

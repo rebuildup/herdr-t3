@@ -10,7 +10,7 @@ use cpui::accesskit::Role;
 use cpui::{IconName, Rect, Ui};
 use serde_json::Value;
 
-use super::overlay::{prop_bool, prop_f32, surface, text};
+use super::overlay::{prop_bool, prop_f32, prop_str, surface, text};
 use crate::manifest::Node;
 use crate::mount::MountCx;
 
@@ -19,6 +19,14 @@ pub fn render_show_more(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: 
     let t = cx.tokens;
     let expanded = prop_bool(props, "expanded");
     let remaining = prop_f32(props, "remaining").unwrap_or(0.0) as u32;
+    // `className` height overrides — the Agents shelves pass `h-9`
+    // (36px); the bare component sizes to its text-sm line (~20px).
+    let h =
+        if prop_str(props, "className").is_some_and(|c| c.split_whitespace().any(|t| t == "h-9")) {
+            36.0
+        } else {
+            20.0
+        };
     let label = if expanded {
         "Show less".to_string()
     } else {
@@ -27,7 +35,7 @@ pub fn render_show_more(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: 
     surface(ui, Role::Button, &label, true, false, |ui| {
         ui.row()
             .w_fill()
-            .h(20.0)
+            .h(h)
             .px(10.0)
             .gap(10.0)
             .rounded(6.0)

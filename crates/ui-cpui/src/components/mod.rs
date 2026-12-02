@@ -794,6 +794,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — workspace sidebar fixture (ui.sidebar).
+        ("src/shell/WorkspaceSidebar.tsx", "SidebarFixture") => ComponentDef {
+            render: workspace_sidebar::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
@@ -862,3 +868,4 @@ pub mod theme_tiles;
 pub mod toast;
 pub mod toggle;
 pub mod tooltip;
+pub mod workspace_sidebar;

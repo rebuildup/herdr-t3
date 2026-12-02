@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "42a8d74",
+  "git_sha": "64ca416",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -81,9 +81,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "Copy pane output\nCopy pane output\nPick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.\nterminal surface not mounted\ntranscript unavailable: bridge not connected\nCustom range patterns (regex, matched against kept scrollback)\nclean copy\nStrip display chrome\nstart pattern, e.g. ^## Report\nCopy range start pattern\nend pattern, e.g. ^Done\\.\nCopy range end pattern\nClose\nClose\nCopy\nCopy\nClose\nCopy pane output",
-    "text_chars": 487,
-    "node_count": 19,
+    "text": "Copy pane output\nCopy pane output\nPick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.\nterminal surface not mounted\ntranscript unavailable: bridge not connected\nCustom range patterns (regex, matched against kept scrollback)\nclean copy\nStrip display chrome\nstart pattern, e.g. ^## Report\nend pattern, e.g. ^Done\\.\nClose\nClose\nCopy\nCopy\nClose\nCopy pane output",
+    "text_chars": 439,
+    "node_count": 17,
     "nodes": [
       {
         "role": "label",
@@ -176,42 +176,22 @@
         }
       },
       {
-        "role": "label",
-        "label": "start pattern, e.g. ^## Report",
-        "bounds": {
-          "x": 499.0,
-          "y": 507.5,
-          "w": 156.5,
-          "h": 38.0
-        }
-      },
-      {
         "role": "textbox",
-        "label": "Copy range start pattern",
+        "label": "start pattern, e.g. ^## Report",
         "bounds": {
           "x": 488.0,
           "y": 507.5,
-          "w": 178.5,
+          "w": 22.0,
           "h": 30.0
         }
       },
       {
-        "role": "label",
+        "role": "textbox",
         "label": "end pattern, e.g. ^Done\\.",
         "bounds": {
-          "x": 685.5,
-          "y": 514.0,
-          "w": 144.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "textbox",
-        "label": "Copy range end pattern",
-        "bounds": {
-          "x": 674.5,
+          "x": 518.0,
           "y": 507.5,
-          "w": 178.5,
+          "w": 22.0,
           "h": 30.0
         }
       },
@@ -311,7 +291,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.329958,
+    "frame_ms": 1.199917,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

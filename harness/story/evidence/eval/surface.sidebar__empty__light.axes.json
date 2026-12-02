@@ -1,0 +1,113 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.sidebar",
+  "level": "surface",
+  "case": "empty",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.sidebar__empty__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.sidebar__empty__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 11,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "button",
+            "label": "New workspace",
+            "field": "w",
+            "web": 120.390625,
+            "cpui": 114.0,
+            "delta": 6.39,
+            "tol": 6.02
+          }
+        ],
+        "violation_count": 1
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 11,
+        "cpui_nodes": 11,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.379,
+        "changed_fraction": 0.0012,
+        "size": "2880x1800",
+        "heatmap": "surface.sidebar__empty__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.01366666669646899,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.699999999999932
+        },
+        "cpui": {
+          "frame_ms": 0.123375,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 9.027,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}
