@@ -169,7 +169,44 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "projects.scripts.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ProjectScriptsSurfaceFixture splits ProjectScriptsSurface into container + ProjectScriptsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (cap tri-state with commands/mutationCommands normalized to Sets, projects/scripts/runs/runLogs slots, selectedProjectId/repoRoot/shell/selectedRunId, busyName/stopBusy); the projectScripts.ts plugin_call capability probe, list/scripts/results/logs fetches, scripts run/stop submissions and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/project_scripts.rs ports the state layer (capability document parsing, supports/supportsMutation gating, argv builders for list/scripts list|run|stop|results|logs with explicit-only --shell emission, schema-v2 run-record parsing, repo_ambiguous candidate extraction, honest-state rules). components/project_scripts_surface.rs renders the view directly from the same fixture props. Recorded approximations: DialogPanel = p-6 space-y-4 padded column; grid sm:grid-cols-2 = two Sizing::FILL columns with items_start on both levels and the right column's border-l/pl-4 as a 1px hairline + 16px inset; SurfaceSection's action slot is not modeled — sections with a refresh action emit SurfacePanelHeader nodes whose children are the action buttons; SurfaceGroup/SurfaceRow composites with custom classNames are hand-rendered; Tooltip/select popups stay closed (SelectTrigger drops aria-label on the Web leg and SelectValue renders the raw value, so the shell trigger shows auto not Auto (detect)); formatTime keeps an ISO-slice fallback; tabular-nums flattens; pre log/command blocks wrap via normal text layout; SurfaceLoadingRow now puts role=status on the text line box like the Web p element.",
+     "evidence": "crates/ui-cpui/src/components/project_scripts_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "projects.scripts.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surfaces.project-scripts FAILs geometry on 20/24 pairs — width-only #936 font-metrics residuals (Projects/Runs headings and Run/Stop xs button label widths; all positions and heights match). structure/semantic/asset/token/pixel PASS on all 24 pairs; ready legs PASS interaction (click delivery parity); probing/unavailable legs are UNVERIFIED overall because the manifest declares no actions there. Performance FAILs on the 2 loading legs (frame_ms ~5.8 vs the 3.0ms budget — three animated SurfaceSkeletonRows groups; same skeleton-repaint residual class as automations/usage loading legs).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/project_scripts.rs",
+     "crates/ui-cpui/src/components/project_scripts_surface.rs",
+     "crates/ui-cpui/src/components/surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "src/components/ProjectScriptsSurface.tsx",
+     "harness/story/stories/surfaces/project-scripts.json"
+    ],
+    "source_sha": "332e2ad96a0bf562058e0ebde3e29ff18ff920ec",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "checkpoints.surface",
