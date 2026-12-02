@@ -23,6 +23,7 @@ export type RightPanelSurface =
   | { id: "usage"; kind: "usage" }
   | { id: "artifacts"; kind: "artifacts" }
   | { id: "handoffs"; kind: "handoffs" }
+  | { id: "sessions"; kind: "sessions" }
   | { id: "controls"; kind: "controls" }
   | { id: "textgen"; kind: "textgen" }
   | { id: "secrets"; kind: "secrets" }
@@ -100,6 +101,7 @@ function isSurface(value: unknown): value is RightPanelSurface {
     case "usage":
     case "artifacts":
     case "handoffs":
+    case "sessions":
     case "controls":
     case "textgen":
     case "secrets":

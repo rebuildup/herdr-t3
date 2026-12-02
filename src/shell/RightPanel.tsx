@@ -34,6 +34,7 @@ import {
   HistoryIcon,
   GaugeIcon,
   KeyRoundIcon,
+  LayersIcon,
   MessagesSquareIcon,
   PackageIcon,
   PanelLeftCloseIcon,
@@ -72,6 +73,7 @@ import { ConversationsSurface } from "~/components/ConversationsSurface";
 import { UsageSurface } from "~/components/UsageSurface";
 import { ArtifactsSurface } from "~/components/ArtifactsSurface";
 import { HandoffsSurface } from "~/components/HandoffsSurface";
+import { SessionsSurface } from "~/components/SessionsSurface";
 import { ControlsSurface } from "~/components/ControlsSurface";
 import { TextGenSurface } from "~/components/TextGenSurface";
 import { SecretsSurface } from "~/components/SecretsSurface";
@@ -136,6 +138,7 @@ const SURFACE_ICONS: Record<RightPanelSurface["kind"], typeof FolderGit2Icon> = 
   usage: GaugeIcon,
   artifacts: PackageIcon,
   handoffs: ArrowLeftRightIcon,
+  sessions: LayersIcon,
   controls: BotIcon,
   textgen: SparklesIcon,
   secrets: KeyRoundIcon,
@@ -154,6 +157,7 @@ const SURFACE_TITLES: Record<RightPanelSurface["kind"], string> = {
   usage: "Usage",
   artifacts: "Artifacts",
   handoffs: "Handoffs",
+  sessions: "Sessions",
   controls: "Controls",
   textgen: "Text Generation",
   secrets: "Secrets",
@@ -213,6 +217,8 @@ function SurfaceContent({
       return <ArtifactsSurface machine={machine} />;
     case "handoffs":
       return <HandoffsSurface machine={machine} />;
+    case "sessions":
+      return <SessionsSurface machine={machine} />;
     case "controls":
       return <ControlsSurface machine={machine} />;
     case "textgen":
@@ -841,6 +847,11 @@ export function RightPanel() {
       label: "Handoffs",
       icon: ArrowLeftRightIcon,
       run: () => openSurface(scope, { id: "handoffs", kind: "handoffs" }),
+    },
+    {
+      label: "Sessions",
+      icon: LayersIcon,
+      run: () => openSurface(scope, { id: "sessions", kind: "sessions" }),
     },
     {
       label: "Controls",

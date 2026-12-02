@@ -19,6 +19,7 @@ import {
   HistoryIcon,
   InfoIcon,
   KeyRoundIcon,
+  LayersIcon,
   Maximize2,
   MessagesSquareIcon,
   MessageSquareTextIcon,
@@ -446,6 +447,11 @@ export function WorkspaceHeader() {
                 onClick={() => openPanelSurface({ id: "handoffs", kind: "handoffs" })}
               >
                 <ArrowLeftRightIcon /> Handoffs
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => openPanelSurface({ id: "sessions", kind: "sessions" })}
+              >
+                <LayersIcon /> Sessions
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => openPanelSurface({ id: "controls", kind: "controls" })}
