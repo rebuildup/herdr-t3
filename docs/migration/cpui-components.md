@@ -108,6 +108,18 @@ tree into the same observed-state shape the Web runner produces,
   padding/gap map through `tokens.rs` (`gap-*` → spacing scale) but
   intrinsic sizing (text width, borders) differs. No geometry expects
   exist in seed manifests yet.
+- **Border-box sizing**: vendored cpui insets children by padding only
+  and strokes `border` inside the element bounds (`layout.rs`,
+  `paint.rs::decorate`), so an auto-sized bordered box measures
+  `2 × border_width` smaller than the CSS border-box equivalent
+  (fixed-size elements are unaffected — `h-*`/`w-*` already include
+  the border on both legs). Every 1px-bordered auto row/column in
+  ui-cpui is ~2px short per axis; `GEOM_SIZE_TOL = 2.0` absorbs it in
+  Geometry, but it shows up as residual pixel diffs on bordered-row-
+  dense surfaces (e.g. `surfaces.secrets` binding cards). Fixing it
+  properly means teaching the vendored layout engine CSS border-box
+  auto-sizing — deferred as a foundation ticket, not patched per
+  component.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
 - **Coverage**: the seed stories, the #935 primitives-B set
