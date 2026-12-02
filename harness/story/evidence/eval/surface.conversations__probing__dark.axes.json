@@ -74,7 +74,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.138,
+        "mean_abs_diff": 1.139,
         "changed_fraction": 0.0085,
         "size": "2880x1800",
         "heatmap": "surface.conversations__probing__dark.diff.png",
