@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -46,7 +46,7 @@
         "role": "label",
         "label": "SM",
         "bounds": {
-          "x": 27.0,
+          "x": 28.0,
           "y": 35.0,
           "w": 16.0,
           "h": 10.0
@@ -56,7 +56,7 @@
         "role": "label",
         "label": "MD",
         "bounds": {
-          "x": 65.0,
+          "x": 68.0,
           "y": 31.0,
           "w": 20.0,
           "h": 16.0
@@ -66,7 +66,7 @@
         "role": "label",
         "label": "LG",
         "bounds": {
-          "x": 109.0,
+          "x": 114.0,
           "y": 27.0,
           "w": 19.0,
           "h": 20.0
@@ -76,7 +76,7 @@
         "role": "label",
         "label": "CTL",
         "bounds": {
-          "x": 156.0,
+          "x": 163.0,
           "y": 28.0,
           "w": 24.0,
           "h": 16.0
@@ -118,7 +118,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.031584,
+    "frame_ms": 0.029292,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

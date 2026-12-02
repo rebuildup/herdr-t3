@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -62,7 +62,7 @@
         "role": "label",
         "label": "Default",
         "bounds": {
-          "x": 27.0,
+          "x": 28.0,
           "y": 25.0,
           "w": 42.0,
           "h": 16.0
@@ -72,7 +72,7 @@
         "role": "label",
         "label": "Secondary",
         "bounds": {
-          "x": 91.0,
+          "x": 94.0,
           "y": 25.0,
           "w": 62.0,
           "h": 16.0
@@ -82,7 +82,7 @@
         "role": "label",
         "label": "Destructive",
         "bounds": {
-          "x": 175.0,
+          "x": 180.0,
           "y": 25.0,
           "w": 67.0,
           "h": 16.0
@@ -92,7 +92,7 @@
         "role": "label",
         "label": "Outline",
         "bounds": {
-          "x": 264.0,
+          "x": 271.0,
           "y": 25.0,
           "w": 42.0,
           "h": 16.0
@@ -102,7 +102,7 @@
         "role": "label",
         "label": "Error",
         "bounds": {
-          "x": 328.0,
+          "x": 337.0,
           "y": 25.0,
           "w": 29.0,
           "h": 16.0
@@ -112,7 +112,7 @@
         "role": "label",
         "label": "Info",
         "bounds": {
-          "x": 379.0,
+          "x": 390.0,
           "y": 25.0,
           "w": 23.0,
           "h": 16.0
@@ -122,7 +122,7 @@
         "role": "label",
         "label": "Success",
         "bounds": {
-          "x": 424.0,
+          "x": 437.0,
           "y": 25.0,
           "w": 49.0,
           "h": 16.0
@@ -132,7 +132,7 @@
         "role": "label",
         "label": "Warning",
         "bounds": {
-          "x": 495.0,
+          "x": 510.0,
           "y": 25.0,
           "w": 48.0,
           "h": 16.0
@@ -174,7 +174,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.07212500000000001,
+    "frame_ms": 0.076875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

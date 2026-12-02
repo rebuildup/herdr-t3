@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -90,8 +90,8 @@
         "role": "label",
         "label": "Type a command or search workspaces…",
         "bounds": {
-          "x": 468.0,
-          "y": 103.0,
+          "x": 469.0,
+          "y": 104.0,
           "w": 272.0,
           "h": 20.0
         }
@@ -100,9 +100,9 @@
         "role": "combobox",
         "label": "Type a command or search workspaces…",
         "bounds": {
-          "x": 444.0,
-          "y": 96.0,
-          "w": 552.0,
+          "x": 445.0,
+          "y": 97.0,
+          "w": 550.0,
           "h": 34.0
         }
       },
@@ -110,8 +110,8 @@
         "role": "label",
         "label": "Actions",
         "bounds": {
-          "x": 448.0,
-          "y": 150.0,
+          "x": 449.0,
+          "y": 151.0,
           "w": 44.0,
           "h": 16.0
         }
@@ -120,8 +120,8 @@
         "role": "label",
         "label": "New workspace",
         "bounds": {
-          "x": 472.0,
-          "y": 178.0,
+          "x": 473.0,
+          "y": 179.0,
           "w": 105.0,
           "h": 20.0
         }
@@ -130,9 +130,9 @@
         "role": "option",
         "label": "New workspace",
         "bounds": {
-          "x": 440.0,
-          "y": 172.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 173.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -140,8 +140,8 @@
         "role": "label",
         "label": "Toggle sidebar",
         "bounds": {
-          "x": 472.0,
-          "y": 210.0,
+          "x": 473.0,
+          "y": 211.0,
           "w": 98.0,
           "h": 20.0
         }
@@ -150,8 +150,8 @@
         "role": "label",
         "label": "⌘B",
         "bounds": {
-          "x": 972.0,
-          "y": 212.0,
+          "x": 971.0,
+          "y": 213.0,
           "w": 20.0,
           "h": 16.0
         }
@@ -160,9 +160,9 @@
         "role": "option",
         "label": "Toggle sidebar⌘B",
         "bounds": {
-          "x": 440.0,
-          "y": 204.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 205.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -170,8 +170,8 @@
         "role": "label",
         "label": "Open settings",
         "bounds": {
-          "x": 472.0,
-          "y": 242.0,
+          "x": 473.0,
+          "y": 243.0,
           "w": 93.0,
           "h": 20.0
         }
@@ -180,9 +180,9 @@
         "role": "option",
         "label": "Open settings",
         "bounds": {
-          "x": 440.0,
-          "y": 236.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 237.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -190,8 +190,8 @@
         "role": "label",
         "label": "Go to workspace, tab or pane…",
         "bounds": {
-          "x": 472.0,
-          "y": 274.0,
+          "x": 473.0,
+          "y": 275.0,
           "w": 206.0,
           "h": 20.0
         }
@@ -200,9 +200,9 @@
         "role": "option",
         "label": "Go to workspace, tab or pane…",
         "bounds": {
-          "x": 440.0,
-          "y": 268.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 269.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -210,9 +210,9 @@
         "role": "group",
         "label": "Actions",
         "bounds": {
-          "x": 440.0,
-          "y": 144.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 145.0,
+          "w": 558.0,
           "h": 156.0
         }
       },
@@ -220,8 +220,8 @@
         "role": "label",
         "label": "Appearance",
         "bounds": {
-          "x": 448.0,
-          "y": 312.0,
+          "x": 449.0,
+          "y": 313.0,
           "w": 70.0,
           "h": 16.0
         }
@@ -230,8 +230,8 @@
         "role": "label",
         "label": "Appearance: Dark",
         "bounds": {
-          "x": 472.0,
-          "y": 340.0,
+          "x": 473.0,
+          "y": 341.0,
           "w": 119.0,
           "h": 20.0
         }
@@ -240,9 +240,9 @@
         "role": "option",
         "label": "Appearance: Dark",
         "bounds": {
-          "x": 440.0,
-          "y": 334.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 335.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -250,8 +250,8 @@
         "role": "label",
         "label": "Appearance: Light",
         "bounds": {
-          "x": 472.0,
-          "y": 372.0,
+          "x": 473.0,
+          "y": 373.0,
           "w": 121.0,
           "h": 20.0
         }
@@ -260,9 +260,9 @@
         "role": "option",
         "label": "Appearance: Light",
         "bounds": {
-          "x": 440.0,
-          "y": 366.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 367.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -270,8 +270,8 @@
         "role": "label",
         "label": "Appearance: System",
         "bounds": {
-          "x": 472.0,
-          "y": 404.0,
+          "x": 473.0,
+          "y": 405.0,
           "w": 137.0,
           "h": 20.0
         }
@@ -280,9 +280,9 @@
         "role": "option",
         "label": "Appearance: System",
         "bounds": {
-          "x": 440.0,
-          "y": 398.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 399.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -290,9 +290,9 @@
         "role": "group",
         "label": "Appearance",
         "bounds": {
-          "x": 440.0,
-          "y": 306.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 307.0,
+          "w": 558.0,
           "h": 124.0
         }
       },
@@ -300,9 +300,9 @@
         "role": "listbox",
         "label": "ActionsNew workspaceToggle sidebar⌘BOpen settingsGo to workspace, tab or pane…AppearanceAppearance: DarkAppearance: Ligh",
         "bounds": {
-          "x": 432.0,
-          "y": 136.0,
-          "w": 576.0,
+          "x": 433.0,
+          "y": 137.0,
+          "w": 574.0,
           "h": 302.0
         }
       },
@@ -310,8 +310,8 @@
         "role": "label",
         "label": "Navigate",
         "bounds": {
-          "x": 504.0,
-          "y": 449.0,
+          "x": 509.0,
+          "y": 450.0,
           "w": 59.0,
           "h": 20.0
         }
@@ -320,8 +320,8 @@
         "role": "label",
         "label": "Enter",
         "bounds": {
-          "x": 577.0,
-          "y": 451.0,
+          "x": 583.0,
+          "y": 452.0,
           "w": 31.0,
           "h": 16.0
         }
@@ -330,8 +330,8 @@
         "role": "label",
         "label": "Select",
         "bounds": {
-          "x": 618.0,
-          "y": 449.0,
+          "x": 625.0,
+          "y": 450.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -340,8 +340,8 @@
         "role": "label",
         "label": "Esc",
         "bounds": {
-          "x": 674.0,
-          "y": 451.0,
+          "x": 682.0,
+          "y": 452.0,
           "w": 21.0,
           "h": 16.0
         }
@@ -350,8 +350,8 @@
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 705.0,
-          "y": 449.0,
+          "x": 714.0,
+          "y": 450.0,
           "w": 38.0,
           "h": 20.0
         }
@@ -360,8 +360,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 432.0,
-          "y": 90.0,
+          "x": 433.0,
+          "y": 91.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -373,7 +373,7 @@
           "x": 432.0,
           "y": 90.0,
           "w": 576.0,
-          "h": 389.0
+          "h": 391.0
         }
       }
     ]
@@ -412,7 +412,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.281583,
+    "frame_ms": 0.32895800000000003,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -471,23 +471,21 @@ fn hairline(ui: &mut Ui<'_>, cx: &mut MountCx) {
 fn position_select(ui: &mut Ui<'_>, cx: &mut MountCx) {
     let t = cx.tokens;
     surface(ui, Role::ComboBox, "Top right", false, false, |ui| {
+        // Same metrics as `ui/select.rs` `SelectTrigger` (`px-2 py-1
+        // text-2xs` + border = 26px border-box, `w-36` = 144px).
         ui.row()
             .w(144.0)
-            .min_h(24.0)
+            .h(26.0)
             .px(8.0)
-            .py(4.0)
             .gap(6.0)
             .rounded(6.0)
             .border(1.0, t.input)
             .bg(t.background)
+            .text_size(11.0)
             .items_center()
             .justify_between()
             .children(|ui| {
-                drop(
-                    ui.text("Top right")
-                        .text_size(14.0)
-                        .text_color(t.foreground),
-                );
+                drop(ui.text("Top right").text_color(t.foreground));
                 icon(ui, cx, IconName::ChevronDown, 14.0, t.muted_foreground);
             });
     });

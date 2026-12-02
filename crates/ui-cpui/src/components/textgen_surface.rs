@@ -1066,8 +1066,10 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
             );
         });
         // Description paragraph — muted/70 with a mono `generate` code
-        // span and a foreground "not retained" span.
-        ui.row().w_fill().h(16.0).items_center().children(|ui| {
+        // span and a foreground "not retained" span. The Web `<p>`
+        // measures 17px: the inline `<code>`'s mono line box is taller
+        // than the 16px text-2xs strut.
+        ui.row().w_fill().h(17.0).items_center().children(|ui| {
             t2xs(ui, "runs the plugin's ", muted70(cx));
             let code = ui
                 .text("generate".to_string())

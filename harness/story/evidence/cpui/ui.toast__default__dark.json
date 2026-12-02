@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -80,9 +80,9 @@
         "role": "label",
         "label": "Agent needs input",
         "bounds": {
-          "x": 1094.0,
-          "y": 93.0,
-          "w": 290.0,
+          "x": 1095.0,
+          "y": 94.0,
+          "w": 288.0,
           "h": 17.5
         }
       },
@@ -90,9 +90,9 @@
         "role": "heading",
         "label": "Agent needs input",
         "bounds": {
-          "x": 1094.0,
-          "y": 93.0,
-          "w": 290.0,
+          "x": 1095.0,
+          "y": 94.0,
+          "w": 288.0,
           "h": 17.5
         }
       },
@@ -100,8 +100,8 @@
         "role": "label",
         "label": "claude · refactor auth flow",
         "bounds": {
-          "x": 1094.0,
-          "y": 110.5,
+          "x": 1095.0,
+          "y": 111.5,
           "w": 173.0,
           "h": 17.5
         }
@@ -110,9 +110,9 @@
         "role": "label",
         "label": "my-app · mbp · main · 2m ago",
         "bounds": {
-          "x": 1094.0,
-          "y": 134.0,
-          "w": 243.0,
+          "x": 1095.0,
+          "y": 135.0,
+          "w": 239.0,
           "h": 16.0
         }
       },
@@ -120,8 +120,8 @@
         "role": "label",
         "label": "Open",
         "bounds": {
-          "x": 1350.0,
-          "y": 134.0,
+          "x": 1348.0,
+          "y": 135.0,
           "w": 29.0,
           "h": 16.0
         }
@@ -130,9 +130,9 @@
         "role": "button",
         "label": "Open",
         "bounds": {
-          "x": 1345.0,
-          "y": 132.0,
-          "w": 39.0,
+          "x": 1342.0,
+          "y": 133.0,
+          "w": 41.0,
           "h": 20.0
         }
       },
@@ -140,9 +140,9 @@
         "role": "dialog",
         "label": "Agent needs input",
         "bounds": {
-          "x": 1048.0,
-          "y": 84.0,
-          "w": 360.0,
+          "x": 1049.0,
+          "y": 85.0,
+          "w": 358.0,
           "h": 77.0
         }
       },
@@ -192,7 +192,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.074042,
+    "frame_ms": 0.096208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

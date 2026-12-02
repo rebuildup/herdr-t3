@@ -99,30 +99,25 @@ tree into the same observed-state shape the Web runner produces,
   explicit values where the Web source uses `leading-*`. Vendored
   `Style::column()` also defaults cross alignment to `Stretch`
   (CSS `align-items: stretch`) so block-level children fill the
-  column width like the web leg. Remaining geometry FAILs are
-  per-component causes (control sizing, positioning, text-width
-  measurement).
+  column width like the web leg. Geometry is clean across the seed
+  suite (168 PASS / 42 UNVERIFIED icon-only pairs); residual work is
+  per-component pixel fidelity (text rasterization, inline metrics).
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
 - **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;
   padding/gap map through `tokens.rs` (`gap-*` → spacing scale) but
   intrinsic sizing (text width, borders) differs. No geometry expects
   exist in seed manifests yet.
-- **Border-box sizing**: vendored cpui insets children by padding only
-  and strokes `border` inside the element bounds (`layout.rs`,
-  `paint.rs::decorate`), so an auto-sized bordered box measures
-  `2 × border_width` smaller than the CSS border-box equivalent
-  (fixed-size elements are unaffected — `h-*`/`w-*` already include
-  the border on both legs). Every 1px-bordered auto row/column in
-  ui-cpui is ~2px short per axis; `GEOM_SIZE_TOL = 2.0` absorbs it in
-  Geometry, but it shows up as residual pixel diffs on bordered-row-
-  dense surfaces (e.g. `surfaces.secrets` binding cards). A trial
-  patch adding border to auto-size and child insets in `layout.rs`
-  cut pixel FAILs 8→4 but introduced 6 geometry FAILs (mcp heading
-  y-drift, settings-modal combobox h, alert w) from re-flowed
-  bordered rows — it was reverted. The real fix needs the same
-  change plus a per-surface reflow audit; tracked as a foundation
-  ticket, not patched per component.
+- **Border-box sizing**: vendored cpui now reserves border space like
+  CSS `box-sizing: border-box` — `layout.rs::border_w` folds the
+  border width into auto-size `fit`, child `grow`/`place` insets,
+  `place_lines` and `baseline_of` (see `vendor/cpui/PATCH.md`, fifth
+  addition). Previously it stroked `border` inside bounds and inset
+  children by padding only, so every auto-sized bordered box measured
+  `2 × border_width` short per axis. The patch cut pixel FAILs 8→4;
+  the re-flowed bordered rows required per-surface fixes (mcp section
+  heading→card gap `gap-1.5`, settings-modal combobox metrics,
+  alert label size, textgen input wrapper) to keep geometry clean.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
 - **Coverage**: the seed stories, the #935 primitives-B set

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -162,9 +162,9 @@
         "role": "textbox",
         "label": "Search conversations",
         "bounds": {
-          "x": 56.0,
+          "x": 57.0,
           "y": 111.0,
-          "w": 1235.0,
+          "w": 1233.0,
           "h": 26.0
         }
       },
@@ -202,8 +202,8 @@
         "role": "label",
         "label": "claude",
         "bounds": {
-          "x": 98.0,
-          "y": 172.056884765625,
+          "x": 99.0,
+          "y": 173.056884765625,
           "w": 35.0,
           "h": 16.0
         }
@@ -212,8 +212,8 @@
         "role": "label",
         "label": "abc123",
         "bounds": {
-          "x": 141.0,
-          "y": 169.0,
+          "x": 142.0,
+          "y": 170.0,
           "w": 49.0,
           "h": 20.0
         }
@@ -222,8 +222,8 @@
         "role": "label",
         "label": "/Users/x/work/hoxay",
         "bounds": {
-          "x": 98.0,
-          "y": 189.0,
+          "x": 99.0,
+          "y": 190.0,
           "w": 105.0,
           "h": 16.0
         }
@@ -232,8 +232,8 @@
         "role": "label",
         "label": "42 events",
         "bounds": {
-          "x": 1253.0,
-          "y": 189.0,
+          "x": 1252.0,
+          "y": 190.0,
           "w": 52.0,
           "h": 16.0
         }
@@ -242,8 +242,8 @@
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 1313.0,
-          "y": 189.0,
+          "x": 1312.0,
+          "y": 190.0,
           "w": 32.0,
           "h": 16.0
         }
@@ -252,8 +252,8 @@
         "role": "label",
         "label": "w1:p3",
         "bounds": {
-          "x": 1353.0,
-          "y": 189.0,
+          "x": 1352.0,
+          "y": 190.0,
           "w": 31.0,
           "h": 16.0
         }
@@ -262,9 +262,9 @@
         "role": "button",
         "label": "claudeabc123/Users/x/work/hoxay42 eventslast —w1:p3",
         "bounds": {
-          "x": 48.0,
-          "y": 163.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 164.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -272,8 +272,8 @@
         "role": "label",
         "label": "codex",
         "bounds": {
-          "x": 98.0,
-          "y": 224.056884765625,
+          "x": 99.0,
+          "y": 227.056884765625,
           "w": 32.0,
           "h": 16.0
         }
@@ -282,8 +282,8 @@
         "role": "label",
         "label": "def456",
         "bounds": {
-          "x": 138.0,
-          "y": 221.0,
+          "x": 139.0,
+          "y": 224.0,
           "w": 49.0,
           "h": 20.0
         }
@@ -292,8 +292,8 @@
         "role": "label",
         "label": "unknown cwd",
         "bounds": {
-          "x": 98.0,
-          "y": 241.0,
+          "x": 99.0,
+          "y": 244.0,
           "w": 71.0,
           "h": 16.0
         }
@@ -302,8 +302,8 @@
         "role": "label",
         "label": "7 events",
         "bounds": {
-          "x": 893.0,
-          "y": 241.0,
+          "x": 886.0,
+          "y": 244.0,
           "w": 44.0,
           "h": 16.0
         }
@@ -312,8 +312,8 @@
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 945.0,
-          "y": 241.0,
+          "x": 938.0,
+          "y": 244.0,
           "w": 32.0,
           "h": 16.0
         }
@@ -322,8 +322,8 @@
         "role": "label",
         "label": "w1:p9",
         "bounds": {
-          "x": 985.0,
-          "y": 241.0,
+          "x": 978.0,
+          "y": 244.0,
           "w": 31.0,
           "h": 16.0
         }
@@ -332,8 +332,8 @@
         "role": "label",
         "label": "stale: index older than transcript",
         "bounds": {
-          "x": 1027.0,
-          "y": 234.0,
+          "x": 1021.0,
+          "y": 237.0,
           "w": 157.0,
           "h": 10.0
         }
@@ -342,8 +342,8 @@
         "role": "label",
         "label": "error: scan failed",
         "bounds": {
-          "x": 1198.0,
-          "y": 234.0,
+          "x": 1194.0,
+          "y": 237.0,
           "w": 82.0,
           "h": 10.0
         }
@@ -352,8 +352,8 @@
         "role": "label",
         "label": "transcript missing",
         "bounds": {
-          "x": 1294.0,
-          "y": 234.0,
+          "x": 1292.0,
+          "y": 237.0,
           "w": 87.0,
           "h": 10.0
         }
@@ -362,9 +362,9 @@
         "role": "button",
         "label": "codexdef456unknown cwd7 eventslast —w1:p9stale: index older than transcripterror: scan failedtranscript missing",
         "bounds": {
-          "x": 48.0,
-          "y": 215.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 218.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -372,8 +372,8 @@
         "role": "label",
         "label": "opencode",
         "bounds": {
-          "x": 98.0,
-          "y": 276.056884765625,
+          "x": 99.0,
+          "y": 281.056884765625,
           "w": 52.0,
           "h": 16.0
         }
@@ -382,8 +382,8 @@
         "role": "label",
         "label": "ghi789",
         "bounds": {
-          "x": 158.0,
-          "y": 273.0,
+          "x": 159.0,
+          "y": 278.0,
           "w": 48.0,
           "h": 20.0
         }
@@ -392,8 +392,8 @@
         "role": "label",
         "label": "/tmp/proj",
         "bounds": {
-          "x": 98.0,
-          "y": 293.0,
+          "x": 99.0,
+          "y": 298.0,
           "w": 47.0,
           "h": 16.0
         }
@@ -402,8 +402,8 @@
         "role": "label",
         "label": "? events",
         "bounds": {
-          "x": 1211.0,
-          "y": 293.0,
+          "x": 1208.0,
+          "y": 298.0,
           "w": 44.0,
           "h": 16.0
         }
@@ -412,8 +412,8 @@
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 1263.0,
-          "y": 293.0,
+          "x": 1260.0,
+          "y": 298.0,
           "w": 32.0,
           "h": 16.0
         }
@@ -422,8 +422,8 @@
         "role": "label",
         "label": "w2:p1",
         "bounds": {
-          "x": 1303.0,
-          "y": 293.0,
+          "x": 1300.0,
+          "y": 298.0,
           "w": 30.0,
           "h": 16.0
         }
@@ -432,8 +432,8 @@
         "role": "label",
         "label": "missing",
         "bounds": {
-          "x": 1344.0,
-          "y": 286.0,
+          "x": 1342.0,
+          "y": 291.0,
           "w": 37.0,
           "h": 10.0
         }
@@ -442,9 +442,9 @@
         "role": "button",
         "label": "opencodeghi789/tmp/proj? eventslast —w2:p1missing",
         "bounds": {
-          "x": 48.0,
-          "y": 267.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 272.0,
+          "w": 1342.0,
           "h": 48.0
         }
       }
@@ -484,7 +484,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.431125,
+    "frame_ms": 0.5352910000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

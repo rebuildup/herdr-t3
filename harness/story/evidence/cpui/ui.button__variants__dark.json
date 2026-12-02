@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -93,7 +93,7 @@
         "role": "label",
         "label": "Default",
         "bounds": {
-          "x": 35.0,
+          "x": 36.0,
           "y": 30.0,
           "w": 49.0,
           "h": 20.0
@@ -105,7 +105,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 71.0,
+          "w": 73.0,
           "h": 32.0
         }
       },
@@ -113,7 +113,7 @@
         "role": "label",
         "label": "Secondary",
         "bounds": {
-          "x": 122.0,
+          "x": 124.0,
           "y": 30.0,
           "w": 73.0,
           "h": 20.0
@@ -123,7 +123,7 @@
         "role": "button",
         "label": "Secondary",
         "bounds": {
-          "x": 111.0,
+          "x": 113.0,
           "y": 24.0,
           "w": 95.0,
           "h": 32.0
@@ -133,7 +133,7 @@
         "role": "label",
         "label": "Outline",
         "bounds": {
-          "x": 233.0,
+          "x": 236.0,
           "y": 30.0,
           "w": 49.0,
           "h": 20.0
@@ -143,9 +143,9 @@
         "role": "button",
         "label": "Outline",
         "bounds": {
-          "x": 222.0,
+          "x": 224.0,
           "y": 24.0,
-          "w": 71.0,
+          "w": 73.0,
           "h": 32.0
         }
       },
@@ -153,7 +153,7 @@
         "role": "label",
         "label": "Ghost",
         "bounds": {
-          "x": 320.0,
+          "x": 324.0,
           "y": 30.0,
           "w": 41.0,
           "h": 20.0
@@ -163,7 +163,7 @@
         "role": "button",
         "label": "Ghost",
         "bounds": {
-          "x": 309.0,
+          "x": 313.0,
           "y": 24.0,
           "w": 63.0,
           "h": 32.0
@@ -173,7 +173,7 @@
         "role": "label",
         "label": "Destructive",
         "bounds": {
-          "x": 399.0,
+          "x": 404.0,
           "y": 30.0,
           "w": 78.0,
           "h": 20.0
@@ -183,9 +183,9 @@
         "role": "button",
         "label": "Destructive",
         "bounds": {
-          "x": 388.0,
+          "x": 392.0,
           "y": 24.0,
-          "w": 100.0,
+          "w": 102.0,
           "h": 32.0
         }
       }
@@ -225,7 +225,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.066958,
+    "frame_ms": 0.117792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

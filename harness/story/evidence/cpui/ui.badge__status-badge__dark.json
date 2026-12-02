@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -50,7 +50,7 @@
         "role": "label",
         "label": "Healthy",
         "bounds": {
-          "x": 27.0,
+          "x": 28.0,
           "y": 25.0,
           "w": 45.0,
           "h": 16.0
@@ -60,7 +60,7 @@
         "role": "label",
         "label": "Info",
         "bounds": {
-          "x": 94.0,
+          "x": 97.0,
           "y": 25.0,
           "w": 23.0,
           "h": 16.0
@@ -70,7 +70,7 @@
         "role": "label",
         "label": "Degraded",
         "bounds": {
-          "x": 139.0,
+          "x": 144.0,
           "y": 25.0,
           "w": 57.0,
           "h": 16.0
@@ -80,7 +80,7 @@
         "role": "label",
         "label": "Down",
         "bounds": {
-          "x": 218.0,
+          "x": 225.0,
           "y": 25.0,
           "w": 33.0,
           "h": 16.0
@@ -90,7 +90,7 @@
         "role": "label",
         "label": "Idle",
         "bounds": {
-          "x": 273.0,
+          "x": 282.0,
           "y": 25.0,
           "w": 22.0,
           "h": 16.0
@@ -132,7 +132,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.047959,
+    "frame_ms": 0.041041,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

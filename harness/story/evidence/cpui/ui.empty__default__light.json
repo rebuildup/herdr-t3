@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -68,9 +68,9 @@
         "role": "button",
         "label": "New session",
         "bounds": {
-          "x": 666.5,
+          "x": 665.5,
           "y": 208.0,
-          "w": 107.0,
+          "w": 109.0,
           "h": 32.0
         }
       }
@@ -110,7 +110,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.07025,
+    "frame_ms": 0.075875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

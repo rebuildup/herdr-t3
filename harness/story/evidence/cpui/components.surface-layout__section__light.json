@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -103,8 +103,8 @@
         "role": "label",
         "label": "Local",
         "bounds": {
-          "x": 28.0,
-          "y": 78.0,
+          "x": 29.0,
+          "y": 79.0,
           "w": 31.0,
           "h": 16.0
         }
@@ -113,8 +113,8 @@
         "role": "label",
         "label": "2",
         "bounds": {
-          "x": 63.0,
-          "y": 78.0,
+          "x": 64.0,
+          "y": 79.0,
           "w": 8.0,
           "h": 16.0
         }
@@ -123,8 +123,8 @@
         "role": "label",
         "label": "Workstation",
         "bounds": {
-          "x": 40.0,
-          "y": 113.0,
+          "x": 41.0,
+          "y": 114.0,
           "w": 82.0,
           "h": 20.0
         }
@@ -133,9 +133,9 @@
         "role": "heading",
         "label": "Workstation",
         "bounds": {
-          "x": 40.0,
-          "y": 113.0,
-          "w": 1360.0,
+          "x": 41.0,
+          "y": 114.0,
+          "w": 1358.0,
           "h": 20.0
         }
       },
@@ -143,9 +143,9 @@
         "role": "label",
         "label": "me@host:session",
         "bounds": {
-          "x": 40.0,
-          "y": 135.0,
-          "w": 1360.0,
+          "x": 41.0,
+          "y": 136.0,
+          "w": 1358.0,
           "h": 16.0
         }
       },
@@ -153,8 +153,8 @@
         "role": "label",
         "label": "Backup",
         "bounds": {
-          "x": 40.0,
-          "y": 172.0,
+          "x": 41.0,
+          "y": 173.0,
           "w": 51.0,
           "h": 20.0
         }
@@ -163,9 +163,9 @@
         "role": "heading",
         "label": "Backup",
         "bounds": {
-          "x": 40.0,
-          "y": 172.0,
-          "w": 1360.0,
+          "x": 41.0,
+          "y": 173.0,
+          "w": 1358.0,
           "h": 20.0
         }
       },
@@ -173,9 +173,9 @@
         "role": "label",
         "label": "me@backup",
         "bounds": {
-          "x": 40.0,
-          "y": 194.0,
-          "w": 1360.0,
+          "x": 41.0,
+          "y": 195.0,
+          "w": 1358.0,
           "h": 16.0
         }
       }
@@ -215,7 +215,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.09050000000000001,
+    "frame_ms": 0.09079100000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

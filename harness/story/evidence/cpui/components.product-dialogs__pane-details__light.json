@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -105,9 +105,9 @@
         "role": "label",
         "label": "Working pane details",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 253.75,
-          "w": 464.0,
+          "w": 462.0,
           "h": 27.5
         }
       },
@@ -115,9 +115,9 @@
         "role": "heading",
         "label": "Working pane details",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 253.75,
-          "w": 464.0,
+          "w": 462.0,
           "h": 27.5
         }
       },
@@ -125,9 +125,9 @@
         "role": "label",
         "label": "Internal identifiers and diagnostics for w1:t1:p1.",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 289.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 20.0
         }
       },
@@ -135,7 +135,7 @@
         "role": "label",
         "label": "workspace",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 325.25,
           "w": 61.0,
           "h": 16.0
@@ -145,7 +145,7 @@
         "role": "label",
         "label": "w1",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 325.25,
           "w": 15.0,
           "h": 16.0
@@ -155,7 +155,7 @@
         "role": "label",
         "label": "tab",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 345.25,
           "w": 19.0,
           "h": 16.0
@@ -165,7 +165,7 @@
         "role": "label",
         "label": "t1",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 345.25,
           "w": 15.0,
           "h": 16.0
@@ -175,7 +175,7 @@
         "role": "label",
         "label": "pane",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 365.25,
           "w": 28.0,
           "h": 16.0
@@ -185,7 +185,7 @@
         "role": "label",
         "label": "w1:t1:p1",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 365.25,
           "w": 60.0,
           "h": 16.0
@@ -195,7 +195,7 @@
         "role": "label",
         "label": "terminal",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 385.25,
           "w": 46.0,
           "h": 16.0
@@ -205,7 +205,7 @@
         "role": "label",
         "label": "term-9",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 385.25,
           "w": 45.0,
           "h": 16.0
@@ -215,7 +215,7 @@
         "role": "label",
         "label": "label",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 405.25,
           "w": 27.0,
           "h": 16.0
@@ -225,7 +225,7 @@
         "role": "label",
         "label": "shell",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 405.25,
           "w": 38.0,
           "h": 16.0
@@ -235,7 +235,7 @@
         "role": "label",
         "label": "agent",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 425.25,
           "w": 33.0,
           "h": 16.0
@@ -245,7 +245,7 @@
         "role": "label",
         "label": "claude",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 425.25,
           "w": 45.0,
           "h": 16.0
@@ -255,7 +255,7 @@
         "role": "label",
         "label": "cwd",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 445.25,
           "w": 24.0,
           "h": 16.0
@@ -265,7 +265,7 @@
         "role": "label",
         "label": "/repo",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 445.25,
           "w": 38.0,
           "h": 16.0
@@ -275,7 +275,7 @@
         "role": "label",
         "label": "scroll",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 465.25,
           "w": 31.0,
           "h": 16.0
@@ -285,7 +285,7 @@
         "role": "label",
         "label": "3 rows above bottom",
         "bounds": {
-          "x": 676.0,
+          "x": 677.0,
           "y": 465.25,
           "w": 141.0,
           "h": 16.0
@@ -295,9 +295,9 @@
         "role": "label",
         "label": "PROCESS",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 497.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 16.0
         }
       },
@@ -305,9 +305,9 @@
         "role": "label",
         "label": "process info unavailable: bridge not connected",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 517.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 16.0
         }
       },
@@ -315,9 +315,9 @@
         "role": "label",
         "label": "AGENT STATE",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 549.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 16.0
         }
       },
@@ -325,9 +325,9 @@
         "role": "label",
         "label": "no explanation available",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 569.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 16.0
         }
       },
@@ -335,7 +335,7 @@
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 905.0,
+          "x": 904.0,
           "y": 630.25,
           "w": 38.0,
           "h": 20.0
@@ -345,7 +345,7 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 896.0,
+          "x": 895.0,
           "y": 626.25,
           "w": 56.0,
           "h": 28.0
@@ -355,7 +355,7 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
+          "x": 935.0,
           "y": 237.75,
           "w": 32.0,
           "h": 32.0
@@ -366,9 +366,9 @@
         "label": "Working pane details",
         "bounds": {
           "x": 464.0,
-          "y": 229.75,
+          "y": 228.75,
           "w": 512.0,
-          "h": 440.5
+          "h": 442.5
         }
       }
     ]
@@ -407,7 +407,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.26558400000000004,
+    "frame_ms": 0.264542,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

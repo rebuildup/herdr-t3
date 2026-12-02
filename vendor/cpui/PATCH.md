@@ -90,3 +90,25 @@ Upstream report for the theme API:
 <https://github.com/DEEIX-AI/cpui/issues/72>.
 Remove the reported patches when upstream cpui ships equivalents;
 keep the column-stretch divergence regardless.
+
+Fifth addition — CSS `box-sizing: border-box` layout:
+
+`src/layout.rs` adds `border_w(style)` (the uniform border width from
+`style.border`) and folds it into the four places padding already
+participates: auto-size `fit` adds `2 * border` to the padded content
+size on each axis, `grow` subtracts it from the space distributed to
+children, `place_lines`/`place` inset the content origin and inner
+size by border + padding, and `baseline_of` offsets the top inset and
+inner height by border. Upstream cpui strokes borders *inside* the
+layout bounds and never reserves space for them, so every
+auto-sized bordered box came out ~2px short per axis versus the Web
+leg's border-box model — the dominant residual in the story pixel
+axis. With the patch, bordered containers size and place children
+exactly like CSS `box-sizing: border-box` (the only model the Web
+leg uses; Tailwind preflight sets it globally).
+
+hoxay-local divergence rather than an upstream bug report: upstream's
+border-inside-bounds model is self-consistent for its own widgets, and
+switching the default changes every bordered element's metrics. The
+patch only affects nodes whose `style.border` is set, so unbordered
+layout is bit-identical.

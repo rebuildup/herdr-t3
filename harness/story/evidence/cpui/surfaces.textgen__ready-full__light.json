@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -216,7 +216,7 @@
         "role": "label",
         "label": "mutation",
         "bounds": {
-          "x": 1346.0,
+          "x": 1345.0,
           "y": 99.0,
           "w": 43.0,
           "h": 10.0
@@ -227,7 +227,7 @@
         "label": "runs the plugin's ",
         "bounds": {
           "x": 48.0,
-          "y": 118.0,
+          "y": 118.5,
           "w": 90.0,
           "h": 16.0
         }
@@ -237,7 +237,7 @@
         "label": "generate",
         "bounds": {
           "x": 138.0,
-          "y": 118.0,
+          "y": 118.5,
           "w": 55.0,
           "h": 16.0
         }
@@ -247,7 +247,7 @@
         "label": " command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and ",
         "bounds": {
           "x": 193.0,
-          "y": 118.0,
+          "y": 118.5,
           "w": 714.0,
           "h": 16.0
         }
@@ -257,7 +257,7 @@
         "label": "not retained",
         "bounds": {
           "x": 907.0,
-          "y": 118.0,
+          "y": 118.5,
           "w": 63.0,
           "h": 16.0
         }
@@ -267,7 +267,7 @@
         "label": " by the plugin; copy it before generating again.",
         "bounds": {
           "x": 970.0,
-          "y": 118.0,
+          "y": 118.5,
           "w": 242.0,
           "h": 16.0
         }
@@ -286,8 +286,8 @@
         "role": "combobox",
         "label": "thread_title",
         "bounds": {
-          "x": 56.0,
-          "y": 148.0,
+          "x": 57.0,
+          "y": 151.0,
           "w": 176.0,
           "h": 26.0
         }
@@ -306,9 +306,9 @@
         "role": "combobox",
         "label": "auto",
         "bounds": {
-          "x": 238.0,
-          "y": 148.0,
-          "w": 996.0,
+          "x": 239.0,
+          "y": 151.0,
+          "w": 994.0,
           "h": 26.0
         }
       },
@@ -317,8 +317,8 @@
         "label": "Model override",
         "bounds": {
           "x": 1240.0,
-          "y": 148.0,
-          "w": 144.0,
+          "y": 151.0,
+          "w": 142.0,
           "h": 26.0
         }
       },
@@ -326,8 +326,8 @@
         "role": "label",
         "label": "title_hint *",
         "bounds": {
-          "x": 56.0,
-          "y": 187.0,
+          "x": 57.0,
+          "y": 192.0,
           "w": 56.0,
           "h": 16.0
         }
@@ -336,9 +336,9 @@
         "role": "textbox",
         "label": "title_hint *",
         "bounds": {
-          "x": 176.0,
-          "y": 182.0,
-          "w": 1208.0,
+          "x": 178.0,
+          "y": 187.0,
+          "w": 1204.0,
           "h": 26.0
         }
       },
@@ -346,8 +346,8 @@
         "role": "label",
         "label": "candidates",
         "bounds": {
-          "x": 56.0,
-          "y": 219.0,
+          "x": 57.0,
+          "y": 226.0,
           "w": 59.0,
           "h": 16.0
         }
@@ -356,9 +356,9 @@
         "role": "textbox",
         "label": "candidates",
         "bounds": {
-          "x": 176.0,
-          "y": 214.0,
-          "w": 96.0,
+          "x": 178.0,
+          "y": 221.0,
+          "w": 94.0,
           "h": 26.0
         }
       },
@@ -366,9 +366,9 @@
         "role": "textbox",
         "label": "Working directory",
         "bounds": {
-          "x": 56.0,
-          "y": 248.0,
-          "w": 176.0,
+          "x": 58.0,
+          "y": 257.0,
+          "w": 174.0,
           "h": 26.0
         }
       },
@@ -376,9 +376,9 @@
         "role": "textbox",
         "label": "Timeout seconds",
         "bounds": {
-          "x": 238.0,
-          "y": 248.0,
-          "w": 128.0,
+          "x": 240.0,
+          "y": 257.0,
+          "w": 126.0,
           "h": 26.0
         }
       },
@@ -386,8 +386,8 @@
         "role": "label",
         "label": "Generate",
         "bounds": {
-          "x": 1325.0,
-          "y": 253.0,
+          "x": 1324.0,
+          "y": 262.0,
           "w": 52.0,
           "h": 16.0
         }
@@ -396,8 +396,8 @@
         "role": "button",
         "label": "Generate",
         "bounds": {
-          "x": 1300.0,
-          "y": 249.0,
+          "x": 1299.0,
+          "y": 258.0,
           "w": 84.0,
           "h": 24.0
         }
@@ -406,8 +406,8 @@
         "role": "label",
         "label": "required: title_hint",
         "bounds": {
-          "x": 56.0,
-          "y": 282.0,
+          "x": 57.0,
+          "y": 292.0,
           "w": 96.0,
           "h": 16.0
         }
@@ -417,7 +417,7 @@
         "label": "TASK REGISTRY",
         "bounds": {
           "x": 48.0,
-          "y": 322.0,
+          "y": 333.0,
           "w": 86.0,
           "h": 16.0
         }
@@ -427,7 +427,7 @@
         "label": "Task registry",
         "bounds": {
           "x": 48.0,
-          "y": 322.0,
+          "y": 333.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -436,8 +436,8 @@
         "role": "label",
         "label": "thread_title",
         "bounds": {
-          "x": 56.0,
-          "y": 350.0,
+          "x": 57.0,
+          "y": 362.0,
           "w": 60.0,
           "h": 16.0
         }
@@ -446,8 +446,8 @@
         "role": "label",
         "label": "Short thread title from the first prompt",
         "bounds": {
-          "x": 124.0,
-          "y": 350.0,
+          "x": 125.0,
+          "y": 362.0,
           "w": 223.0,
           "h": 16.0
         }
@@ -456,8 +456,8 @@
         "role": "label",
         "label": "threads",
         "bounds": {
-          "x": 56.0,
-          "y": 368.0,
+          "x": 57.0,
+          "y": 380.0,
           "w": 40.0,
           "h": 16.0
         }
@@ -466,8 +466,8 @@
         "role": "label",
         "label": "output: text (≤120 chars)",
         "bounds": {
-          "x": 108.0,
-          "y": 368.0,
+          "x": 109.0,
+          "y": 380.0,
           "w": 129.0,
           "h": 16.0
         }
@@ -476,8 +476,8 @@
         "role": "label",
         "label": "requires: title_hint",
         "bounds": {
-          "x": 249.0,
-          "y": 368.0,
+          "x": 250.0,
+          "y": 380.0,
           "w": 95.0,
           "h": 16.0
         }
@@ -486,8 +486,8 @@
         "role": "label",
         "label": "input fields: title_hint, candidates",
         "bounds": {
-          "x": 56.0,
-          "y": 386.0,
+          "x": 57.0,
+          "y": 398.0,
           "w": 173.0,
           "h": 16.0
         }
@@ -496,8 +496,8 @@
         "role": "label",
         "label": "commit_message",
         "bounds": {
-          "x": 56.0,
-          "y": 418.0,
+          "x": 57.0,
+          "y": 432.0,
           "w": 92.0,
           "h": 16.0
         }
@@ -506,8 +506,8 @@
         "role": "label",
         "label": "Conventional commit message from a diff",
         "bounds": {
-          "x": 156.0,
-          "y": 418.0,
+          "x": 157.0,
+          "y": 432.0,
           "w": 241.0,
           "h": 16.0
         }
@@ -516,8 +516,8 @@
         "role": "label",
         "label": "opt-in",
         "bounds": {
-          "x": 1351.0,
-          "y": 421.0,
+          "x": 1349.0,
+          "y": 435.0,
           "w": 30.0,
           "h": 10.0
         }
@@ -526,8 +526,8 @@
         "role": "label",
         "label": "git",
         "bounds": {
-          "x": 56.0,
-          "y": 436.0,
+          "x": 57.0,
+          "y": 450.0,
           "w": 14.0,
           "h": 16.0
         }
@@ -536,8 +536,8 @@
         "role": "label",
         "label": "output: text (≤400 chars)",
         "bounds": {
-          "x": 82.0,
-          "y": 436.0,
+          "x": 83.0,
+          "y": 450.0,
           "w": 132.0,
           "h": 16.0
         }
@@ -546,8 +546,8 @@
         "role": "label",
         "label": "requires: diff",
         "bounds": {
-          "x": 226.0,
-          "y": 436.0,
+          "x": 227.0,
+          "y": 450.0,
           "w": 67.0,
           "h": 16.0
         }
@@ -556,8 +556,8 @@
         "role": "label",
         "label": "input fields: diff, context, commits",
         "bounds": {
-          "x": 56.0,
-          "y": 454.0,
+          "x": 57.0,
+          "y": 468.0,
           "w": 177.0,
           "h": 16.0
         }
@@ -566,8 +566,8 @@
         "role": "label",
         "label": "branch_name",
         "bounds": {
-          "x": 56.0,
-          "y": 486.0,
+          "x": 57.0,
+          "y": 502.0,
           "w": 71.0,
           "h": 16.0
         }
@@ -576,8 +576,8 @@
         "role": "label",
         "label": "Branch name suggestion",
         "bounds": {
-          "x": 135.0,
-          "y": 486.0,
+          "x": 136.0,
+          "y": 502.0,
           "w": 143.0,
           "h": 16.0
         }
@@ -586,8 +586,8 @@
         "role": "label",
         "label": "git",
         "bounds": {
-          "x": 56.0,
-          "y": 504.0,
+          "x": 57.0,
+          "y": 520.0,
           "w": 14.0,
           "h": 16.0
         }
@@ -596,8 +596,8 @@
         "role": "label",
         "label": "output: text",
         "bounds": {
-          "x": 82.0,
-          "y": 504.0,
+          "x": 83.0,
+          "y": 520.0,
           "w": 61.0,
           "h": 16.0
         }
@@ -606,8 +606,8 @@
         "role": "label",
         "label": "no required input",
         "bounds": {
-          "x": 155.0,
-          "y": 504.0,
+          "x": 156.0,
+          "y": 520.0,
           "w": 89.0,
           "h": 16.0
         }
@@ -616,8 +616,8 @@
         "role": "label",
         "label": "input fields: context",
         "bounds": {
-          "x": 56.0,
-          "y": 522.0,
+          "x": 57.0,
+          "y": 538.0,
           "w": 103.0,
           "h": 16.0
         }
@@ -627,7 +627,7 @@
         "label": "PROVIDERS",
         "bounds": {
           "x": 48.0,
-          "y": 560.0,
+          "y": 577.0,
           "w": 63.0,
           "h": 16.0
         }
@@ -637,7 +637,7 @@
         "label": "Providers",
         "bounds": {
           "x": 48.0,
-          "y": 560.0,
+          "y": 577.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -646,8 +646,8 @@
         "role": "label",
         "label": "agent",
         "bounds": {
-          "x": 56.0,
-          "y": 588.0,
+          "x": 57.0,
+          "y": 606.0,
           "w": 30.0,
           "h": 16.0
         }
@@ -656,8 +656,8 @@
         "role": "label",
         "label": "claude",
         "bounds": {
-          "x": 94.0,
-          "y": 588.0,
+          "x": 95.0,
+          "y": 606.0,
           "w": 35.0,
           "h": 16.0
         }
@@ -666,8 +666,8 @@
         "role": "label",
         "label": "manifest",
         "bounds": {
-          "x": 1339.0,
-          "y": 591.0,
+          "x": 1337.0,
+          "y": 609.0,
           "w": 42.0,
           "h": 10.0
         }
@@ -676,8 +676,8 @@
         "role": "label",
         "label": "kind claude-code",
         "bounds": {
-          "x": 56.0,
-          "y": 606.0,
+          "x": 57.0,
+          "y": 624.0,
           "w": 91.0,
           "h": 16.0
         }
@@ -686,8 +686,8 @@
         "role": "label",
         "label": "model claude-sonnet-4",
         "bounds": {
-          "x": 159.0,
-          "y": 606.0,
+          "x": 160.0,
+          "y": 624.0,
           "w": 123.0,
           "h": 16.0
         }
@@ -696,8 +696,8 @@
         "role": "label",
         "label": "agent pane — no API spend",
         "bounds": {
-          "x": 294.0,
-          "y": 606.0,
+          "x": 295.0,
+          "y": 624.0,
           "w": 143.0,
           "h": 16.0
         }
@@ -706,8 +706,8 @@
         "role": "label",
         "label": "agent",
         "bounds": {
-          "x": 56.0,
-          "y": 638.0,
+          "x": 57.0,
+          "y": 658.0,
           "w": 30.0,
           "h": 16.0
         }
@@ -716,8 +716,8 @@
         "role": "label",
         "label": "codex",
         "bounds": {
-          "x": 94.0,
-          "y": 638.0,
+          "x": 95.0,
+          "y": 658.0,
           "w": 32.0,
           "h": 16.0
         }
@@ -726,8 +726,8 @@
         "role": "label",
         "label": "disabled",
         "bounds": {
-          "x": 1242.0,
-          "y": 641.0,
+          "x": 1238.0,
+          "y": 661.0,
           "w": 41.0,
           "h": 10.0
         }
@@ -736,8 +736,8 @@
         "role": "label",
         "label": "not_in_manifests",
         "bounds": {
-          "x": 1297.0,
-          "y": 641.0,
+          "x": 1295.0,
+          "y": 661.0,
           "w": 84.0,
           "h": 10.0
         }
@@ -746,8 +746,8 @@
         "role": "label",
         "label": "kind codex",
         "bounds": {
-          "x": 56.0,
-          "y": 656.0,
+          "x": 57.0,
+          "y": 676.0,
           "w": 57.0,
           "h": 16.0
         }
@@ -756,8 +756,8 @@
         "role": "label",
         "label": "warning: agent manifest missing",
         "bounds": {
-          "x": 56.0,
-          "y": 674.0,
+          "x": 57.0,
+          "y": 694.0,
           "w": 168.0,
           "h": 16.0
         }
@@ -766,8 +766,8 @@
         "role": "label",
         "label": "api",
         "bounds": {
-          "x": 56.0,
-          "y": 706.0,
+          "x": 57.0,
+          "y": 728.0,
           "w": 16.0,
           "h": 16.0
         }
@@ -776,8 +776,8 @@
         "role": "label",
         "label": "openai",
         "bounds": {
-          "x": 80.0,
-          "y": 706.0,
+          "x": 81.0,
+          "y": 728.0,
           "w": 35.0,
           "h": 16.0
         }
@@ -786,8 +786,8 @@
         "role": "label",
         "label": "credential ok",
         "bounds": {
-          "x": 1318.0,
-          "y": 709.0,
+          "x": 1316.0,
+          "y": 731.0,
           "w": 63.0,
           "h": 10.0
         }
@@ -796,8 +796,8 @@
         "role": "label",
         "label": "kind chat",
         "bounds": {
-          "x": 56.0,
-          "y": 724.0,
+          "x": 57.0,
+          "y": 746.0,
           "w": 48.0,
           "h": 16.0
         }
@@ -806,8 +806,8 @@
         "role": "label",
         "label": "https://api.openai.com/v1",
         "bounds": {
-          "x": 116.0,
-          "y": 724.0,
+          "x": 117.0,
+          "y": 746.0,
           "w": 130.0,
           "h": 16.0
         }
@@ -816,8 +816,8 @@
         "role": "label",
         "label": "model gpt-5",
         "bounds": {
-          "x": 258.0,
-          "y": 724.0,
+          "x": 259.0,
+          "y": 746.0,
           "w": 65.0,
           "h": 16.0
         }
@@ -826,8 +826,8 @@
         "role": "label",
         "label": "list price",
         "bounds": {
-          "x": 335.0,
-          "y": 724.0,
+          "x": 336.0,
+          "y": 746.0,
           "w": 45.0,
           "h": 16.0
         }
@@ -836,8 +836,8 @@
         "role": "label",
         "label": "api",
         "bounds": {
-          "x": 56.0,
-          "y": 756.0,
+          "x": 57.0,
+          "y": 780.0,
           "w": 16.0,
           "h": 16.0
         }
@@ -846,8 +846,8 @@
         "role": "label",
         "label": "anthropic",
         "bounds": {
-          "x": 80.0,
-          "y": 756.0,
+          "x": 81.0,
+          "y": 780.0,
           "w": 50.0,
           "h": 16.0
         }
@@ -856,8 +856,8 @@
         "role": "label",
         "label": "no credential",
         "bounds": {
-          "x": 1318.0,
-          "y": 759.0,
+          "x": 1316.0,
+          "y": 783.0,
           "w": 63.0,
           "h": 10.0
         }
@@ -866,8 +866,8 @@
         "role": "label",
         "label": "kind chat",
         "bounds": {
-          "x": 56.0,
-          "y": 774.0,
+          "x": 57.0,
+          "y": 798.0,
           "w": 48.0,
           "h": 16.0
         }
@@ -876,8 +876,8 @@
         "role": "label",
         "label": "https://api.anthropic.com",
         "bounds": {
-          "x": 116.0,
-          "y": 774.0,
+          "x": 117.0,
+          "y": 798.0,
           "w": 131.0,
           "h": 16.0
         }
@@ -887,7 +887,7 @@
         "label": "cli path: unsupported — cli path disabled by ADR-0017",
         "bounds": {
           "x": 48.0,
-          "y": 800.0,
+          "y": 825.0,
           "w": 284.0,
           "h": 16.0
         }
@@ -897,7 +897,7 @@
         "label": "GUARDS",
         "bounds": {
           "x": 48.0,
-          "y": 832.0,
+          "y": 857.0,
           "w": 47.0,
           "h": 16.0
         }
@@ -907,7 +907,7 @@
         "label": "Guards",
         "bounds": {
           "x": 48.0,
-          "y": 832.0,
+          "y": 857.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -916,8 +916,8 @@
         "role": "label",
         "label": "expensiveTaskOptIn on",
         "bounds": {
-          "x": 51.0,
-          "y": 857.0,
+          "x": 52.0,
+          "y": 882.0,
           "w": 111.0,
           "h": 10.0
         }
@@ -926,8 +926,8 @@
         "role": "label",
         "label": "quota check enabled",
         "bounds": {
-          "x": 174.0,
-          "y": 857.0,
+          "x": 177.0,
+          "y": 882.0,
           "w": 101.0,
           "h": 10.0
         }
@@ -936,8 +936,8 @@
         "role": "label",
         "label": "blocks at ≥80% used",
         "bounds": {
-          "x": 284.0,
-          "y": 854.0,
+          "x": 288.0,
+          "y": 879.0,
           "w": 110.0,
           "h": 16.0
         }
@@ -946,8 +946,8 @@
         "role": "label",
         "label": "via openai",
         "bounds": {
-          "x": 400.0,
-          "y": 854.0,
+          "x": 404.0,
+          "y": 879.0,
           "w": 53.0,
           "h": 16.0
         }
@@ -956,8 +956,8 @@
         "role": "label",
         "label": "agent manifests: manifests/v1",
         "bounds": {
-          "x": 459.0,
-          "y": 854.0,
+          "x": 463.0,
+          "y": 879.0,
           "w": 154.0,
           "h": 16.0
         }
@@ -967,7 +967,7 @@
         "label": "GIT / FORGE CONTEXT",
         "bounds": {
           "x": 48.0,
-          "y": 886.0,
+          "y": 911.0,
           "w": 122.0,
           "h": 16.0
         }
@@ -977,7 +977,7 @@
         "label": "Git / forge context",
         "bounds": {
           "x": 48.0,
-          "y": 886.0,
+          "y": 911.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -986,8 +986,8 @@
         "role": "label",
         "label": "resolved",
         "bounds": {
-          "x": 59.0,
-          "y": 917.0,
+          "x": 61.0,
+          "y": 943.0,
           "w": 42.0,
           "h": 10.0
         }
@@ -996,8 +996,8 @@
         "role": "label",
         "label": "rebuildup.git",
         "bounds": {
-          "x": 112.0,
-          "y": 914.0,
+          "x": 115.0,
+          "y": 940.0,
           "w": 66.0,
           "h": 16.0
         }
@@ -1006,8 +1006,8 @@
         "role": "label",
         "label": "/plugins/git",
         "bounds": {
-          "x": 56.0,
-          "y": 932.0,
+          "x": 57.0,
+          "y": 958.0,
           "w": 58.0,
           "h": 16.0
         }
@@ -1016,8 +1016,8 @@
         "role": "label",
         "label": "via PATH",
         "bounds": {
-          "x": 126.0,
-          "y": 932.0,
+          "x": 127.0,
+          "y": 958.0,
           "w": 46.0,
           "h": 16.0
         }
@@ -1026,8 +1026,8 @@
         "role": "label",
         "label": "tasks: branch_name, commit_message, pr_content",
         "bounds": {
-          "x": 184.0,
-          "y": 932.0,
+          "x": 185.0,
+          "y": 958.0,
           "w": 265.0,
           "h": 16.0
         }
@@ -1037,7 +1037,7 @@
         "label": "GIT CONTEXT PREVIEW",
         "bounds": {
           "x": 48.0,
-          "y": 974.0,
+          "y": 1001.0,
           "w": 127.0,
           "h": 16.0
         }
@@ -1047,7 +1047,7 @@
         "label": "Git context preview",
         "bounds": {
           "x": 48.0,
-          "y": 974.0,
+          "y": 1001.0,
           "w": 127.0,
           "h": 16.0
         }
@@ -1057,7 +1057,7 @@
         "label": "Preview",
         "bounds": {
           "x": 1340.0,
-          "y": 974.0,
+          "y": 1001.0,
           "w": 45.0,
           "h": 16.0
         }
@@ -1067,7 +1067,7 @@
         "label": "Preview",
         "bounds": {
           "x": 1315.0,
-          "y": 970.0,
+          "y": 997.0,
           "w": 77.0,
           "h": 24.0
         }
@@ -1077,7 +1077,7 @@
         "label": "read-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider",
         "bounds": {
           "x": 48.0,
-          "y": 1000.0,
+          "y": 1027.0,
           "w": 609.0,
           "h": 16.0
         }
@@ -1097,7 +1097,7 @@
         "label": "branch_name",
         "bounds": {
           "x": 48.0,
-          "y": 1022.0,
+          "y": 1050.0,
           "w": 160.0,
           "h": 26.0
         }
@@ -1106,9 +1106,9 @@
         "role": "textbox",
         "label": "Git pane",
         "bounds": {
-          "x": 214.0,
-          "y": 1022.0,
-          "w": 144.0,
+          "x": 215.0,
+          "y": 1050.0,
+          "w": 142.0,
           "h": 26.0
         }
       },
@@ -1116,9 +1116,9 @@
         "role": "textbox",
         "label": "Git plugin root",
         "bounds": {
-          "x": 364.0,
-          "y": 1022.0,
-          "w": 1028.0,
+          "x": 365.0,
+          "y": 1050.0,
+          "w": 1026.0,
           "h": 26.0
         }
       },
@@ -1127,9 +1127,9 @@
         "label": "branch_name",
         "bounds": {
           "x": 48.0,
-          "y": 1022.0,
+          "y": 1049.0,
           "w": 1344.0,
-          "h": 26.0
+          "h": 28.0
         }
       },
       {
@@ -1137,7 +1137,7 @@
         "label": "CONFIG WARNINGS",
         "bounds": {
           "x": 48.0,
-          "y": 1064.0,
+          "y": 1093.0,
           "w": 106.0,
           "h": 16.0
         }
@@ -1147,7 +1147,7 @@
         "label": "Config warnings",
         "bounds": {
           "x": 48.0,
-          "y": 1064.0,
+          "y": 1093.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -1157,7 +1157,7 @@
         "label": "api generator 'openai' has no cost table — estimates use fallback pricing",
         "bounds": {
           "x": 48.0,
-          "y": 1084.0,
+          "y": 1113.0,
           "w": 376.0,
           "h": 16.0
         }
@@ -1167,7 +1167,7 @@
         "label": "contract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026-12-02T09:00:00Z",
         "bounds": {
           "x": 48.0,
-          "y": 1116.0,
+          "y": 1145.0,
           "w": 524.0,
           "h": 16.0
         }
@@ -1208,7 +1208,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.6280839999999999,
+    "frame_ms": 1.651792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

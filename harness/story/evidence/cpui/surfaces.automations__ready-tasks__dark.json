@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -158,8 +158,8 @@
         "role": "label",
         "label": "Daily review",
         "bounds": {
-          "x": 98.0,
-          "y": 108.0,
+          "x": 99.0,
+          "y": 109.0,
           "w": 82.0,
           "h": 20.0
         }
@@ -168,8 +168,8 @@
         "role": "label",
         "label": "every 1d",
         "bounds": {
-          "x": 1151.0,
-          "y": 111.056884765625,
+          "x": 1144.0,
+          "y": 112.056884765625,
           "w": 44.0,
           "h": 16.0
         }
@@ -178,8 +178,8 @@
         "role": "label",
         "label": "claude → workspace review",
         "bounds": {
-          "x": 98.0,
-          "y": 128.0,
+          "x": 99.0,
+          "y": 129.0,
           "w": 144.0,
           "h": 16.0
         }
@@ -188,8 +188,8 @@
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 1114.0,
-          "y": 128.0,
+          "x": 1107.0,
+          "y": 129.0,
           "w": 35.0,
           "h": 16.0
         }
@@ -198,8 +198,8 @@
         "role": "label",
         "label": "12 runs",
         "bounds": {
-          "x": 1157.0,
-          "y": 128.0,
+          "x": 1150.0,
+          "y": 129.0,
           "w": 38.0,
           "h": 16.0
         }
@@ -208,8 +208,8 @@
         "role": "label",
         "label": "2 missed",
         "bounds": {
-          "x": 1206.0,
-          "y": 121.0,
+          "x": 1200.0,
+          "y": 122.0,
           "w": 44.0,
           "h": 10.0
         }
@@ -218,8 +218,8 @@
         "role": "label",
         "label": "enabled",
         "bounds": {
-          "x": 1264.0,
-          "y": 121.0,
+          "x": 1260.0,
+          "y": 122.0,
           "w": 39.0,
           "h": 10.0
         }
@@ -228,8 +228,8 @@
         "role": "label",
         "label": "os-scheduler",
         "bounds": {
-          "x": 1317.0,
-          "y": 121.0,
+          "x": 1315.0,
+          "y": 122.0,
           "w": 64.0,
           "h": 10.0
         }
@@ -238,9 +238,9 @@
         "role": "button",
         "label": "Daily reviewevery 1dclaude → workspace reviewnext —12 runs2 missedenabledos-scheduler",
         "bounds": {
-          "x": 48.0,
-          "y": 102.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 103.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -248,8 +248,8 @@
         "role": "label",
         "label": "driver: launchd com.rebuildup.automations.task-daily-review",
         "bounds": {
-          "x": 80.0,
-          "y": 150.0,
+          "x": 81.0,
+          "y": 151.0,
           "w": 315.0,
           "h": 16.0
         }
@@ -258,8 +258,8 @@
         "role": "label",
         "label": "Standup digest",
         "bounds": {
-          "x": 98.0,
-          "y": 180.0,
+          "x": 99.0,
+          "y": 183.0,
           "w": 103.0,
           "h": 20.0
         }
@@ -268,8 +268,8 @@
         "role": "label",
         "label": "Mon Tue Wed Thu Fri at 09:30 (Asia/Tokyo)",
         "bounds": {
-          "x": 1061.0,
-          "y": 183.056884765625,
+          "x": 1056.0,
+          "y": 186.056884765625,
           "w": 225.0,
           "h": 16.0
         }
@@ -278,8 +278,8 @@
         "role": "label",
         "label": "pane w1:p2",
         "bounds": {
-          "x": 98.0,
-          "y": 200.0,
+          "x": 99.0,
+          "y": 203.0,
           "w": 59.0,
           "h": 16.0
         }
@@ -288,8 +288,8 @@
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 1210.0,
-          "y": 200.0,
+          "x": 1205.0,
+          "y": 203.0,
           "w": 35.0,
           "h": 16.0
         }
@@ -298,8 +298,8 @@
         "role": "label",
         "label": "3 runs",
         "bounds": {
-          "x": 1253.0,
-          "y": 200.0,
+          "x": 1248.0,
+          "y": 203.0,
           "w": 33.0,
           "h": 16.0
         }
@@ -308,8 +308,8 @@
         "role": "label",
         "label": "disabled",
         "bounds": {
-          "x": 1297.0,
-          "y": 193.0,
+          "x": 1293.0,
+          "y": 196.0,
           "w": 41.0,
           "h": 10.0
         }
@@ -318,8 +318,8 @@
         "role": "label",
         "label": "watch",
         "bounds": {
-          "x": 1352.0,
-          "y": 193.0,
+          "x": 1350.0,
+          "y": 196.0,
           "w": 29.0,
           "h": 10.0
         }
@@ -328,9 +328,9 @@
         "role": "button",
         "label": "Standup digestMon Tue Wed Thu Fri at 09:30 (Asia/Tokyo)pane w1:p2next —3 runsdisabledwatch",
         "bounds": {
-          "x": 48.0,
-          "y": 174.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 177.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -338,8 +338,8 @@
         "role": "label",
         "label": "driver: fs watch on ~/work/hoxay",
         "bounds": {
-          "x": 80.0,
-          "y": 222.0,
+          "x": 81.0,
+          "y": 225.0,
           "w": 168.0,
           "h": 16.0
         }
@@ -348,8 +348,8 @@
         "role": "label",
         "label": "PR review on open",
         "bounds": {
-          "x": 98.0,
-          "y": 252.0,
+          "x": 99.0,
+          "y": 257.0,
           "w": 125.0,
           "h": 20.0
         }
@@ -358,8 +358,8 @@
         "role": "label",
         "label": "on pr.opened repo=hoxay",
         "bounds": {
-          "x": 1122.0,
-          "y": 255.056884765625,
+          "x": 1117.0,
+          "y": 260.056884765625,
           "w": 133.0,
           "h": 16.0
         }
@@ -368,8 +368,8 @@
         "role": "label",
         "label": "pane (unknown)",
         "bounds": {
-          "x": 98.0,
-          "y": 272.0,
+          "x": 99.0,
+          "y": 277.0,
           "w": 84.0,
           "h": 16.0
         }
@@ -378,8 +378,8 @@
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 1179.0,
-          "y": 272.0,
+          "x": 1174.0,
+          "y": 277.0,
           "w": 35.0,
           "h": 16.0
         }
@@ -388,8 +388,8 @@
         "role": "label",
         "label": "0 runs",
         "bounds": {
-          "x": 1222.0,
-          "y": 272.0,
+          "x": 1217.0,
+          "y": 277.0,
           "w": 33.0,
           "h": 16.0
         }
@@ -398,8 +398,8 @@
         "role": "label",
         "label": "enabled",
         "bounds": {
-          "x": 1266.0,
-          "y": 265.0,
+          "x": 1262.0,
+          "y": 270.0,
           "w": 39.0,
           "h": 10.0
         }
@@ -408,8 +408,8 @@
         "role": "label",
         "label": "install_failed",
         "bounds": {
-          "x": 1319.0,
-          "y": 265.0,
+          "x": 1317.0,
+          "y": 270.0,
           "w": 62.0,
           "h": 10.0
         }
@@ -418,9 +418,9 @@
         "role": "button",
         "label": "PR review on openon pr.opened repo=hoxaypane (unknown)next —0 runsenabledinstall_failed",
         "bounds": {
-          "x": 48.0,
-          "y": 246.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 251.0,
+          "w": 1342.0,
           "h": 48.0
         }
       }
@@ -460,7 +460,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.501292,
+    "frame_ms": 0.578542,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

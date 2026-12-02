@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -73,9 +73,9 @@
         "role": "label",
         "label": "Send text",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 336.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 27.5
         }
       },
@@ -83,9 +83,9 @@
         "role": "heading",
         "label": "Send text",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 336.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 27.5
         }
       },
@@ -93,9 +93,9 @@
         "role": "label",
         "label": "Typed into w1:t1:p2 through pane.send_text + enter.",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 371.75,
-          "w": 464.0,
+          "w": 462.0,
           "h": 20.0
         }
       },
@@ -103,9 +103,9 @@
         "role": "textbox",
         "label": "Text to type into the pane…",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 407.75,
-          "w": 464.0,
+          "w": 462.0,
           "h": 95.0
         }
       },
@@ -113,7 +113,7 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 835.0,
+          "x": 832.0,
           "y": 547.75,
           "w": 47.0,
           "h": 20.0
@@ -123,7 +123,7 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 826.0,
+          "x": 823.0,
           "y": 543.75,
           "w": 65.0,
           "h": 28.0
@@ -133,7 +133,7 @@
         "role": "label",
         "label": "Send",
         "bounds": {
-          "x": 908.0,
+          "x": 906.0,
           "y": 547.75,
           "w": 35.0,
           "h": 20.0
@@ -143,9 +143,9 @@
         "role": "button",
         "label": "Send",
         "bounds": {
-          "x": 899.0,
+          "x": 896.0,
           "y": 543.75,
-          "w": 53.0,
+          "w": 55.0,
           "h": 28.0
         }
       },
@@ -153,7 +153,7 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
+          "x": 935.0,
           "y": 320.25,
           "w": 32.0,
           "h": 32.0
@@ -164,9 +164,9 @@
         "label": "Send text",
         "bounds": {
           "x": 464.0,
-          "y": 312.25,
+          "y": 311.25,
           "w": 512.0,
-          "h": 275.5
+          "h": 277.5
         }
       }
     ]
@@ -205,7 +205,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.119125,
+    "frame_ms": 0.118584,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

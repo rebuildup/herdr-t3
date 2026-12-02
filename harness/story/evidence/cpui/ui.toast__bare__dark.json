@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -52,9 +52,9 @@
         "role": "label",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1060.0,
-          "y": 93.0,
-          "w": 324.0,
+          "x": 1061.0,
+          "y": 94.0,
+          "w": 322.0,
           "h": 17.5
         }
       },
@@ -62,9 +62,9 @@
         "role": "heading",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1060.0,
-          "y": 93.0,
-          "w": 324.0,
+          "x": 1061.0,
+          "y": 94.0,
+          "w": 322.0,
           "h": 17.5
         }
       },
@@ -72,9 +72,9 @@
         "role": "dialog",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1048.0,
-          "y": 84.0,
-          "w": 360.0,
+          "x": 1049.0,
+          "y": 85.0,
+          "w": 358.0,
           "h": 35.5
         }
       },
@@ -124,7 +124,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.035209000000000004,
+    "frame_ms": 0.038542,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

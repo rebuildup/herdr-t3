@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -71,8 +71,8 @@
         "role": "label",
         "label": "Search panes…",
         "bounds": {
-          "x": 35.0,
-          "y": 29.0,
+          "x": 36.0,
+          "y": 30.0,
           "w": 101.0,
           "h": 20.0
         }
@@ -81,9 +81,9 @@
         "role": "combobox",
         "label": "Search panes…",
         "bounds": {
-          "x": 24.0,
-          "y": 24.0,
-          "w": 1392.0,
+          "x": 25.0,
+          "y": 25.0,
+          "w": 1390.0,
           "h": 30.0
         }
       },
@@ -91,8 +91,8 @@
         "role": "button",
         "label": "Dismiss",
         "bounds": {
-          "x": 24.0,
-          "y": 24.0,
+          "x": 25.0,
+          "y": 25.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -101,9 +101,9 @@
         "role": "label",
         "label": "Panes",
         "bounds": {
-          "x": 37.0,
-          "y": 69.0,
-          "w": 1366.0,
+          "x": 38.0,
+          "y": 70.0,
+          "w": 1364.0,
           "h": 16.0
         }
       },
@@ -111,8 +111,8 @@
         "role": "label",
         "label": "editor — zed",
         "bounds": {
-          "x": 37.0,
-          "y": 95.0,
+          "x": 38.0,
+          "y": 96.0,
           "w": 83.0,
           "h": 20.0
         }
@@ -121,9 +121,9 @@
         "role": "option",
         "label": "editor — zed",
         "bounds": {
-          "x": 29.0,
-          "y": 91.0,
-          "w": 1382.0,
+          "x": 30.0,
+          "y": 92.0,
+          "w": 1380.0,
           "h": 28.0
         }
       },
@@ -131,8 +131,8 @@
         "role": "label",
         "label": "shell — zsh",
         "bounds": {
-          "x": 37.0,
-          "y": 123.0,
+          "x": 38.0,
+          "y": 124.0,
           "w": 74.0,
           "h": 20.0
         }
@@ -141,9 +141,9 @@
         "role": "option",
         "label": "shell — zsh",
         "bounds": {
-          "x": 29.0,
-          "y": 119.0,
-          "w": 1382.0,
+          "x": 30.0,
+          "y": 120.0,
+          "w": 1380.0,
           "h": 28.0
         }
       },
@@ -151,9 +151,9 @@
         "role": "group",
         "label": "Panes",
         "bounds": {
-          "x": 29.0,
-          "y": 63.0,
-          "w": 1382.0,
+          "x": 30.0,
+          "y": 64.0,
+          "w": 1380.0,
           "h": 84.0
         }
       },
@@ -161,9 +161,9 @@
         "role": "listbox",
         "label": "Paneseditor — zedshell — zsh",
         "bounds": {
-          "x": 25.0,
-          "y": 59.0,
-          "w": 1390.0,
+          "x": 26.0,
+          "y": 60.0,
+          "w": 1388.0,
           "h": 92.0
         }
       },
@@ -213,7 +213,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.077833,
+    "frame_ms": 0.079291,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

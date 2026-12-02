@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -74,8 +74,8 @@
         "role": "label",
         "label": "Default notice",
         "bounds": {
-          "x": 38.0,
-          "y": 36.0,
+          "x": 39.0,
+          "y": 37.0,
           "w": 211.0,
           "h": 20.0
         }
@@ -84,8 +84,8 @@
         "role": "label",
         "label": "Neutral information for the user.",
         "bounds": {
-          "x": 38.0,
-          "y": 58.0,
+          "x": 39.0,
+          "y": 59.0,
           "w": 211.0,
           "h": 20.0
         }
@@ -96,16 +96,16 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 239.0,
-          "h": 66.0
+          "w": 241.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Info",
         "bounds": {
-          "x": 38.0,
-          "y": 118.0,
+          "x": 39.0,
+          "y": 121.0,
           "w": 189.0,
           "h": 20.0
         }
@@ -114,8 +114,8 @@
         "role": "label",
         "label": "Something useful happened.",
         "bounds": {
-          "x": 38.0,
-          "y": 140.0,
+          "x": 39.0,
+          "y": 143.0,
           "w": 189.0,
           "h": 20.0
         }
@@ -125,17 +125,17 @@
         "label": "InfoSomething useful happened.",
         "bounds": {
           "x": 24.0,
-          "y": 106.0,
-          "w": 217.0,
-          "h": 66.0
+          "y": 108.0,
+          "w": 219.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Success",
         "bounds": {
-          "x": 38.0,
-          "y": 200.0,
+          "x": 39.0,
+          "y": 205.0,
           "w": 170.0,
           "h": 20.0
         }
@@ -144,8 +144,8 @@
         "role": "label",
         "label": "The operation completed.",
         "bounds": {
-          "x": 38.0,
-          "y": 222.0,
+          "x": 39.0,
+          "y": 227.0,
           "w": 170.0,
           "h": 20.0
         }
@@ -155,17 +155,17 @@
         "label": "SuccessThe operation completed.",
         "bounds": {
           "x": 24.0,
-          "y": 188.0,
-          "w": 198.0,
-          "h": 66.0
+          "y": 192.0,
+          "w": 200.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Warning",
         "bounds": {
-          "x": 38.0,
-          "y": 282.0,
+          "x": 39.0,
+          "y": 289.0,
           "w": 171.0,
           "h": 20.0
         }
@@ -174,8 +174,8 @@
         "role": "label",
         "label": "Review before continuing.",
         "bounds": {
-          "x": 38.0,
-          "y": 304.0,
+          "x": 39.0,
+          "y": 311.0,
           "w": 171.0,
           "h": 20.0
         }
@@ -185,17 +185,17 @@
         "label": "WarningReview before continuing.",
         "bounds": {
           "x": 24.0,
-          "y": 270.0,
-          "w": 199.0,
-          "h": 66.0
+          "y": 276.0,
+          "w": 201.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Error",
         "bounds": {
-          "x": 38.0,
-          "y": 364.0,
+          "x": 39.0,
+          "y": 373.0,
           "w": 137.0,
           "h": 20.0
         }
@@ -204,8 +204,8 @@
         "role": "label",
         "label": "The operation failed.",
         "bounds": {
-          "x": 38.0,
-          "y": 386.0,
+          "x": 39.0,
+          "y": 395.0,
           "w": 137.0,
           "h": 20.0
         }
@@ -214,10 +214,10 @@
         "role": "label",
         "label": "Retry",
         "bounds": {
-          "x": 183.0,
-          "y": 373.0,
-          "w": 41.0,
-          "h": 24.0
+          "x": 184.0,
+          "y": 384.0,
+          "w": 36.0,
+          "h": 20.0
         }
       },
       {
@@ -225,9 +225,9 @@
         "label": "ErrorThe operation failed.Retry",
         "bounds": {
           "x": 24.0,
-          "y": 352.0,
-          "w": 214.0,
-          "h": 66.0
+          "y": 360.0,
+          "w": 211.0,
+          "h": 68.0
         }
       }
     ]
@@ -266,7 +266,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.16175,
+    "frame_ms": 0.181083,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

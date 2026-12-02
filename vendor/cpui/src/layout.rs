@@ -147,6 +147,13 @@ enum Axis {
     Y,
 }
 
+/// Border width on each side. Like CSS `box-sizing: border-box`, the
+/// border consumes layout space: it adds to auto sizes and insets
+/// children together with padding.
+fn border_w(style: Style) -> f32 {
+    style.border.map_or(0.0, |(w, _)| w)
+}
+
 impl Tree {
     pub(crate) fn clear(&mut self) {
         self.nodes.clear();
@@ -236,7 +243,8 @@ impl Tree {
     /// Containers use the first child's. Textless, empty and wrapping nodes use the bottom.
     fn baseline_of(&self, n: u32) -> f32 {
         let node = &self.nodes[n as usize];
-        let top = node.style.padding.top;
+        let bw = border_w(node.style);
+        let top = bw + node.style.padding.top;
         if node.first == NONE {
             return if node.baseline >= 0.0 {
                 top + node.baseline
@@ -252,7 +260,7 @@ impl Tree {
             return node.rect.h;
         }
         let c = &self.nodes[child as usize];
-        let inner = (node.rect.h - top - node.style.padding.bottom).max(0.0);
+        let inner = (node.rect.h - top - bw - node.style.padding.bottom).max(0.0);
         let down = match node.style.direction {
             Direction::Column => {
                 // A column's first child position depends on the total height.
@@ -301,14 +309,15 @@ impl Tree {
     fn fit(&mut self, axis: Axis) {
         for i in (0..self.nodes.len()).rev() {
             let node = &self.nodes[i];
+            let bw = border_w(node.style);
             let (pad, sizing, content) = match axis {
                 Axis::X => (
-                    node.style.padding.left + node.style.padding.right,
+                    node.style.padding.left + node.style.padding.right + 2.0 * bw,
                     node.style.width,
                     node.content.0,
                 ),
                 Axis::Y => (
-                    node.style.padding.top + node.style.padding.bottom,
+                    node.style.padding.top + node.style.padding.bottom + 2.0 * bw,
                     node.style.height,
                     node.content.1,
                 ),
@@ -406,9 +415,10 @@ impl Tree {
             if node.first == NONE {
                 continue;
             }
+            let bw = border_w(node.style);
             let pad = match axis {
-                Axis::X => node.style.padding.left + node.style.padding.right,
-                Axis::Y => node.style.padding.top + node.style.padding.bottom,
+                Axis::X => node.style.padding.left + node.style.padding.right + 2.0 * bw,
+                Axis::Y => node.style.padding.top + node.style.padding.bottom + 2.0 * bw,
             };
             let inner = (get(node.rect, axis) - pad).max(0.0);
             let along = main_axis(node.style.direction) == Some(axis);
@@ -731,11 +741,12 @@ impl Tree {
     fn place_lines(&mut self, i: usize) {
         let node = &self.nodes[i];
         let (style, rect) = (node.style, node.rect);
-        let x0 = rect.x + style.padding.left;
-        let inner = (rect.w - style.padding.left - style.padding.right).max(0.0);
+        let bw = border_w(style);
+        let x0 = rect.x + bw + style.padding.left;
+        let inner = (rect.w - 2.0 * bw - style.padding.left - style.padding.right).max(0.0);
         let window = self.nodes[0].rect;
         let (gap_x, gap_y) = style.gaps();
-        let mut y = rect.y + style.padding.top;
+        let mut y = rect.y + bw + style.padding.top;
         let mut widest = 0.0f32;
         let mut start = self.nodes[i].first;
         while start != NONE {
@@ -778,9 +789,15 @@ impl Tree {
             }
             let style = node.style;
             let rect = node.rect;
-            let (inner_x, inner_y) = (rect.x + style.padding.left, rect.y + style.padding.top);
-            let inner_w = (rect.w - style.padding.left - style.padding.right).max(0.0);
-            let inner_h = (rect.h - style.padding.top - style.padding.bottom).max(0.0);
+            let bw = border_w(style);
+            let (inner_x, inner_y) = (
+                rect.x + bw + style.padding.left,
+                rect.y + bw + style.padding.top,
+            );
+            let inner_w =
+                (rect.w - 2.0 * bw - style.padding.left - style.padding.right).max(0.0);
+            let inner_h =
+                (rect.h - 2.0 * bw - style.padding.top - style.padding.bottom).max(0.0);
             let Some(main) = main_axis(style.direction) else {
                 let window = self.nodes[0].rect;
                 let mut child = node.first;

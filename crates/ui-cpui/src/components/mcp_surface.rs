@@ -270,8 +270,11 @@ fn card(ui: &mut Ui<'_>, cx: &mut MountCx, build: impl FnOnce(&mut Ui<'_>, &mut 
 // ------------------------------------------------------------------
 
 fn session_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
-    section_heading(ui, "Session target", cx);
-    card(ui, cx, |ui, cx| {
+    // Web `<section className="flex flex-col gap-1.5">`: 6px between the
+    // heading and the card; the parent column supplies the 16px section gap.
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        section_heading(ui, "Session target", cx);
+        card(ui, cx, |ui, cx| {
         ui.column().w_fill().gap(2.0).children(|ui| {
             ui.row()
                 .w_fill()
@@ -336,40 +339,43 @@ fn session_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                 });
         });
     });
+    });
 }
 
 fn access_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
     let Some(al) = &cap.access_levels else { return };
-    section_heading(ui, "Access levels", cx);
-    card(ui, cx, |ui, cx| {
-        ui.column().w_fill().gap(4.0).children(|ui| {
-            ui.row().w_fill().flex_wrap().gap(6.0).children(|ui| {
-                for level in &al.levels {
-                    let label = if al.default_level.as_deref() == Some(level.as_str()) {
-                        format!("{level} (default)")
-                    } else {
-                        level.clone()
-                    };
-                    muted_text(ui, &label, cx);
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        section_heading(ui, "Access levels", cx);
+        card(ui, cx, |ui, cx| {
+            ui.column().w_fill().gap(4.0).children(|ui| {
+                ui.row().w_fill().flex_wrap().gap(6.0).children(|ui| {
+                    for level in &al.levels {
+                        let label = if al.default_level.as_deref() == Some(level.as_str()) {
+                            format!("{level} (default)")
+                        } else {
+                            level.clone()
+                        };
+                        muted_text(ui, &label, cx);
+                    }
+                });
+                if let Some(sem) = &al.semantics {
+                    muted_text(ui, sem, cx);
+                }
+                if !al.t3_mapping.is_empty() {
+                    ui.row()
+                        .w_fill()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(12.0)
+                        .gap_y(2.0)
+                        .children(|ui| {
+                            muted_text(ui, "t3 mapping:", cx);
+                            for (level, mode) in &al.t3_mapping {
+                                muted_text(ui, &format!("{level} → {mode}"), cx);
+                            }
+                        });
                 }
             });
-            if let Some(sem) = &al.semantics {
-                muted_text(ui, sem, cx);
-            }
-            if !al.t3_mapping.is_empty() {
-                ui.row()
-                    .w_fill()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_x(12.0)
-                    .gap_y(2.0)
-                    .children(|ui| {
-                        muted_text(ui, "t3 mapping:", cx);
-                        for (level, mode) in &al.t3_mapping {
-                            muted_text(ui, &format!("{level} → {mode}"), cx);
-                        }
-                    });
-            }
         });
     });
 }
@@ -379,111 +385,115 @@ fn tools_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
         "Tool table ({} tools — served inside `mcp serve`, never invoked here)",
         cap.tools.len()
     );
-    section_heading(ui, &heading, cx);
-    if cap.tools.is_empty() {
-        muted_text(ui, "no tools advertised", cx);
-        return;
-    }
-    ui.column().w_fill().gap(4.0).children(|ui| {
-        for tool in &cap.tools {
-            card(ui, cx, |ui, cx| {
-                ui.column().w_fill().gap(2.0).children(|ui| {
-                    ui.row()
-                        .w_fill()
-                        .min_w(0.0)
-                        .items_center()
-                        .gap(8.0)
-                        .children(|ui| {
-                            ui.row()
-                                .min_w(0.0)
-                                .w(Sizing::FILL)
-                                .overflow_hidden()
-                                .items_center()
-                                .children(|ui| {
-                                    muted_text(ui, &tool.name, cx);
-                                });
-                            status_badge(
-                                ui,
-                                access_status(tool.access.as_deref()),
-                                tool.access.as_deref().unwrap_or("?"),
-                                cx,
-                            );
-                            // Skip the duplicate when access already
-                            // reads "read-only" (issue #480).
-                            if tool.read_only && tool.access.as_deref() != Some("read-only") {
-                                status_badge(ui, "neutral", "read-only", cx);
-                            }
-                            status_badge(
-                                ui,
-                                tool_status(tool.status.as_deref()),
-                                tool.status.as_deref().unwrap_or("unknown"),
-                                cx,
-                            );
-                        });
-                    if let Some(backs) = &tool.backs_onto {
-                        muted_text(ui, &format!("→ {backs}"), cx);
-                    }
-                });
-            });
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        section_heading(ui, &heading, cx);
+        if cap.tools.is_empty() {
+            muted_text(ui, "no tools advertised", cx);
+            return;
         }
+        ui.column().w_fill().gap(4.0).children(|ui| {
+            for tool in &cap.tools {
+                card(ui, cx, |ui, cx| {
+                    ui.column().w_fill().gap(2.0).children(|ui| {
+                        ui.row()
+                            .w_fill()
+                            .min_w(0.0)
+                            .items_center()
+                            .gap(8.0)
+                            .children(|ui| {
+                                ui.row()
+                                    .min_w(0.0)
+                                    .w(Sizing::FILL)
+                                    .overflow_hidden()
+                                    .items_center()
+                                    .children(|ui| {
+                                        muted_text(ui, &tool.name, cx);
+                                    });
+                                status_badge(
+                                    ui,
+                                    access_status(tool.access.as_deref()),
+                                    tool.access.as_deref().unwrap_or("?"),
+                                    cx,
+                                );
+                                // Skip the duplicate when access already
+                                // reads "read-only" (issue #480).
+                                if tool.read_only && tool.access.as_deref() != Some("read-only") {
+                                    status_badge(ui, "neutral", "read-only", cx);
+                                }
+                                status_badge(
+                                    ui,
+                                    tool_status(tool.status.as_deref()),
+                                    tool.status.as_deref().unwrap_or("unknown"),
+                                    cx,
+                                );
+                            });
+                        if let Some(backs) = &tool.backs_onto {
+                            muted_text(ui, &format!("→ {backs}"), cx);
+                        }
+                    });
+                });
+            }
+        });
     });
 }
 
 fn plugins_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
-    section_heading(ui, "Sibling plugin availability", cx);
-    if cap.plugins.is_empty() {
-        muted_text(ui, "the plugin reports no sibling contracts", cx);
-        return;
-    }
-    ui.column().w_fill().gap(4.0).children(|ui| {
-        for entry in &cap.plugins {
-            card(ui, cx, |ui, cx| {
-                ui.column().w_fill().gap(2.0).children(|ui| {
-                    ui.row()
-                        .w_fill()
-                        .min_w(0.0)
-                        .items_center()
-                        .gap(8.0)
-                        .children(|ui| {
-                            ui.row()
-                                .min_w(0.0)
-                                .w(Sizing::FILL)
-                                .overflow_hidden()
-                                .items_center()
-                                .children(|ui| {
-                                    muted_text(ui, &entry.plugin, cx);
-                                });
-                            status_badge(
-                                ui,
-                                if entry.available { "ok" } else { "warning" },
-                                if entry.available {
-                                    "available"
-                                } else {
-                                    "unavailable"
-                                },
-                                cx,
-                            );
-                            if let Some(via) = &entry.resolved_via {
-                                muted_text(ui, &format!("via {via}"), cx);
-                            }
-                        });
-                    ui.row()
-                        .w_fill()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x(12.0)
-                        .gap_y(2.0)
-                        .children(|ui| {
-                            if let Some(contract) = &entry.contract {
-                                muted_text(ui, contract, cx);
-                            }
-                            if let Some(err) = &entry.error {
-                                muted_text(ui, err, cx);
-                            }
-                        });
-                });
-            });
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        section_heading(ui, "Sibling plugin availability", cx);
+        if cap.plugins.is_empty() {
+            muted_text(ui, "the plugin reports no sibling contracts", cx);
+            return;
         }
+        ui.column().w_fill().gap(4.0).children(|ui| {
+            for entry in &cap.plugins {
+                card(ui, cx, |ui, cx| {
+                    ui.column().w_fill().gap(2.0).children(|ui| {
+                        ui.row()
+                            .w_fill()
+                            .min_w(0.0)
+                            .items_center()
+                            .gap(8.0)
+                            .children(|ui| {
+                                ui.row()
+                                    .min_w(0.0)
+                                    .w(Sizing::FILL)
+                                    .overflow_hidden()
+                                    .items_center()
+                                    .children(|ui| {
+                                        muted_text(ui, &entry.plugin, cx);
+                                    });
+                                status_badge(
+                                    ui,
+                                    if entry.available { "ok" } else { "warning" },
+                                    if entry.available {
+                                        "available"
+                                    } else {
+                                        "unavailable"
+                                    },
+                                    cx,
+                                );
+                                if let Some(via) = &entry.resolved_via {
+                                    muted_text(ui, &format!("via {via}"), cx);
+                                }
+                            });
+                        ui.row()
+                            .w_fill()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_x(12.0)
+                            .gap_y(2.0)
+                            .children(|ui| {
+                                if let Some(contract) = &entry.contract {
+                                    muted_text(ui, contract, cx);
+                                }
+                                if let Some(err) = &entry.error {
+                                    muted_text(ui, err, cx);
+                                }
+                            });
+                    });
+                });
+            }
+        });
     });
 }
 
@@ -496,59 +506,61 @@ fn diagnostics_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
     if !has_content {
         return;
     }
-    section_heading(ui, "Diagnostics", cx);
-    card(ui, cx, |ui, cx| {
-        ui.column().w_fill().gap(4.0).children(|ui| {
-            if !cap.surfaces.is_empty() {
-                ui.row()
-                    .w_fill()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_x(12.0)
-                    .gap_y(4.0)
-                    .children(|ui| {
-                        muted_text(ui, "surfaces:", cx);
-                        for (name, status) in &cap.surfaces {
-                            status_badge(
-                                ui,
-                                tool_status(Some(status)),
-                                &format!("{name}: {status}"),
-                                cx,
-                            );
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        section_heading(ui, "Diagnostics", cx);
+        card(ui, cx, |ui, cx| {
+            ui.column().w_fill().gap(4.0).children(|ui| {
+                if !cap.surfaces.is_empty() {
+                    ui.row()
+                        .w_fill()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(12.0)
+                        .gap_y(4.0)
+                        .children(|ui| {
+                            muted_text(ui, "surfaces:", cx);
+                            for (name, status) in &cap.surfaces {
+                                status_badge(
+                                    ui,
+                                    tool_status(Some(status)),
+                                    &format!("{name}: {status}"),
+                                    cx,
+                                );
+                            }
+                        });
+                }
+                if let Some((status, tracking, note)) = &cap.remote {
+                    let mut line = format!(
+                        "remote: {}",
+                        status.clone().unwrap_or_else(|| "excluded".to_string())
+                    );
+                    if let Some(t) = tracking {
+                        line.push_str(&format!(" (tracking {t})"));
+                    }
+                    if let Some(n) = note {
+                        line.push_str(&format!(" — {n}"));
+                    }
+                    muted_text(ui, &line, cx);
+                }
+                if let Some(note) = &cap.state_note {
+                    muted_text(ui, note, cx);
+                }
+                if !cap.upstream_gaps.is_empty() {
+                    ui.column().w_fill().gap(2.0).children(|ui| {
+                        muted_text(ui, "upstream gaps:", cx);
+                        for gap in &cap.upstream_gaps {
+                            muted_text(ui, gap, cx);
                         }
                     });
-            }
-            if let Some((status, tracking, note)) = &cap.remote {
-                let mut line = format!(
-                    "remote: {}",
-                    status.clone().unwrap_or_else(|| "excluded".to_string())
-                );
-                if let Some(t) = tracking {
-                    line.push_str(&format!(" (tracking {t})"));
                 }
-                if let Some(n) = note {
-                    line.push_str(&format!(" — {n}"));
+                if !cap.error_codes.is_empty() {
+                    muted_text(
+                        ui,
+                        &format!("error codes: {}", cap.error_codes.join(", ")),
+                        cx,
+                    );
                 }
-                muted_text(ui, &line, cx);
-            }
-            if let Some(note) = &cap.state_note {
-                muted_text(ui, note, cx);
-            }
-            if !cap.upstream_gaps.is_empty() {
-                ui.column().w_fill().gap(2.0).children(|ui| {
-                    muted_text(ui, "upstream gaps:", cx);
-                    for gap in &cap.upstream_gaps {
-                        muted_text(ui, gap, cx);
-                    }
-                });
-            }
-            if !cap.error_codes.is_empty() {
-                muted_text(
-                    ui,
-                    &format!("error codes: {}", cap.error_codes.join(", ")),
-                    cx,
-                );
-            }
+            });
         });
     });
 }

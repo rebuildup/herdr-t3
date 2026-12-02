@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -120,8 +120,8 @@
         "role": "label",
         "label": "Not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 130.0,
+          "x": 65.0,
+          "y": 131.0,
           "w": 245.0,
           "h": 20.0
         }
@@ -130,9 +130,9 @@
         "role": "heading",
         "label": "Not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 130.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 131.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -141,7 +141,7 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 184.0,
+          "y": 186.0,
           "w": 59.0,
           "h": 20.0
         }
@@ -151,7 +151,7 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 184.0,
+          "y": 186.0,
           "w": 59.0,
           "h": 20.0
         }
@@ -160,8 +160,8 @@
         "role": "label",
         "label": "Projects plugin unavailable",
         "bounds": {
-          "x": 64.0,
-          "y": 222.0,
+          "x": 65.0,
+          "y": 225.0,
           "w": 181.0,
           "h": 20.0
         }
@@ -170,9 +170,9 @@
         "role": "heading",
         "label": "Projects plugin unavailable",
         "bounds": {
-          "x": 64.0,
-          "y": 222.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 225.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -180,8 +180,8 @@
         "role": "label",
         "label": "Install or enable rebuildup.projects on this host and reopen.",
         "bounds": {
-          "x": 64.0,
-          "y": 244.0,
+          "x": 65.0,
+          "y": 247.0,
           "w": 337.0,
           "h": 16.0
         }
@@ -222,7 +222,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.230125,
+    "frame_ms": 0.23762499999999998,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

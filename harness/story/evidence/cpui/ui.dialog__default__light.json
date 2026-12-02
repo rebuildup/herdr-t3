@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "53f6b8db",
+  "git_sha": "e3ee83ab",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -73,9 +73,9 @@
         "role": "label",
         "label": "Delete workspace",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 389.75,
-          "w": 464.0,
+          "w": 462.0,
           "h": 27.5
         }
       },
@@ -83,9 +83,9 @@
         "role": "heading",
         "label": "Delete workspace",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 389.75,
-          "w": 464.0,
+          "w": 462.0,
           "h": 27.5
         }
       },
@@ -93,9 +93,9 @@
         "role": "label",
         "label": "This removes the workspace and detaches its panes.",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 425.25,
-          "w": 464.0,
+          "w": 462.0,
           "h": 20.0
         }
       },
@@ -103,7 +103,7 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 820.0,
+          "x": 816.0,
           "y": 492.25,
           "w": 47.0,
           "h": 20.0
@@ -113,9 +113,9 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 809.0,
+          "x": 804.0,
           "y": 486.25,
-          "w": 69.0,
+          "w": 71.0,
           "h": 32.0
         }
       },
@@ -123,7 +123,7 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 897.0,
+          "x": 895.0,
           "y": 492.25,
           "w": 44.0,
           "h": 20.0
@@ -133,9 +133,9 @@
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 886.0,
+          "x": 883.0,
           "y": 486.25,
-          "w": 66.0,
+          "w": 68.0,
           "h": 32.0
         }
       },
@@ -143,7 +143,7 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
+          "x": 935.0,
           "y": 373.75,
           "w": 32.0,
           "h": 32.0
@@ -154,9 +154,9 @@
         "label": "Delete workspace",
         "bounds": {
           "x": 464.0,
-          "y": 365.75,
+          "y": 364.75,
           "w": 512.0,
-          "h": 168.5
+          "h": 170.5
         }
       }
     ]
@@ -195,7 +195,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.108708,
+    "frame_ms": 0.09995799999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
