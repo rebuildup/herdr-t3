@@ -907,6 +907,14 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — projects.scripts surface (fixture-seeded states).
+        ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsSurfaceFixture") => {
+            ComponentDef {
+                render: project_scripts_surface::render,
+                a11y_role: None,
+                has_icon: true,
+            }
+        }
         ("src/components/TextGenSurface.tsx", "TextGenSurfaceFixture") => ComponentDef {
             render: textgen_surface::render,
             a11y_role: None,
@@ -1048,6 +1056,7 @@ pub mod notice_toasts;
 pub mod overlay;
 pub mod pane_grid;
 pub mod popover;
+pub mod project_scripts_surface;
 pub mod projects_surface;
 pub mod refresh_icon;
 pub mod scroll_area;

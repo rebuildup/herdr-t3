@@ -659,6 +659,35 @@ FAILs under the fault on both legs as required.
   column collapses its height in this UI layer — `group` omits it
   (border/bg/rounding kept). Residual geometry FAILs are shrink-wrap
   heading/button widths under `theme-tokens.font-metrics`.
+- **ProjectScriptsSurface** (#939, `projects.scripts`):
+  `surfaces.project-scripts` mounts the real surface via
+  `ProjectScriptsSurfaceFixture`, which splits the container into
+  `ProjectScriptsSurfaceView` (every fetch/mutation slot prop-driven:
+  cap tri-state, projects/scripts/runs/runLogs slots, selection,
+  repoRoot, shell, busyName/stopBusy) plus a fixture that normalizes
+  `commands`/`mutationCommands` arrays to Sets and resolves the
+  seeded selection/repo/shell defaults exactly like the product
+  container's reset effect. Twelve cases × 2 themes — ready
+  (multi-repo picker + repo/shell selects + script rows + runs list +
+  refresh actions), run-selected (RunDetail dl + command/log `<pre>`),
+  single-repo, loading, probing, unavailable, unsupported, read-only,
+  empty, scripts-error, no-repos, no-scripts — all 24 pairs PASS
+  asset/token/geometry/structure/pixel/semantic/performance;
+  interaction PASSes on the two action-bearing cases and stays
+  honestly UNVERIFIED on the 22 static ones. CPUI
+  `project_scripts_surface.rs` reads the same fixture props directly
+  (no `projectScripts.ts` store port — the shell's `plugin_call`
+  fetch/mutation layer is #940 application scope). Recorded
+  approximations: `DialogPanel` = `p-6 space-y-4` padded column;
+  `grid sm:grid-cols-2` = two `Sizing::FILL` columns with the right
+  column's `border-l`/`pl-4` as a 1px hairline + 16px inset; Select
+  popups and Tooltip popups stay closed (triggers render value text
+  only — `SelectTrigger` drops `aria-label` on the Web leg, so the
+  combobox name is the SelectValue text); `formatTime` keeps an
+  ISO-slice fallback (`toLocaleString` is locale-bound); `tabular-nums`
+  flattens; `<pre>` log/command blocks wrap via normal text layout
+  (`max-h` scroll clamps unexercised); null-result non-loading slots
+  render the empty `SurfaceGroup` chrome like the Web `?.map` fallback.
 - **TextGenSurface** (#939): `surfaces.textgen` mounts the real
   surface via `TextGenSurfaceFixture` + `seedTextgenPluginCallForStory`
   (the generic `seedPluginCallForStory` seam in `api.ts`, consulted by
@@ -705,7 +734,7 @@ FAILs under the fault on both legs as required.
   that match identically on both legs. The remaining cases are
   static display primitives with no interactive target on either leg —
   their interaction axis stays honestly UNVERIFIED. Interaction axis:
-  152 PASS / 2 FAIL / 244 UNVERIFIED (the 2 FAILs are
+  154 PASS / 2 FAIL / 266 UNVERIFIED (the 2 FAILs are
   `surface.sessions__ready` dark/light — no CPUI port yet, #981).
 - **Callback-prop fixtures**: product components whose handlers are
   required props (`onClose`, `onChange`) crash or no-op differently
@@ -747,7 +776,7 @@ FAILs under the fault on both legs as required.
   alpha over the dimmed backdrop (was opaque `--popover`, which read
   ~#111 where Web composites to ~black); `backdrop-filter` blur and
   saturation remain unported.
-- **Residual FAILs** (398 pairs): pixel only, all marginal
+- **Residual FAILs** (422 pairs): pixel only, all marginal
   (`changed_fraction` 0.021–0.025 vs the 0.02 threshold, mean_abs_diff
   well under 8.0) — `surface.handoffs__mutation-{delegate,execute}`
   dark/light (dialog backdrop-blur absence: sharp underlying glyphs

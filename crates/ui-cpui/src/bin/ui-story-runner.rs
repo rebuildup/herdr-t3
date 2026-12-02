@@ -263,8 +263,7 @@ fn run_case(
     // story leg matches the Web leg's resolved family.
     let mut fonts = cpui::FontSet::default();
     fonts.mono = vec![cpui::FontSpec::Name("Menlo".into())];
-    let mut off =
-        Offscreen::with_fonts(vp.width, vp.height, vp.scale, &fonts).expect("offscreen");
+    let mut off = Offscreen::with_fonts(vp.width, vp.height, vp.scale, &fonts).expect("offscreen");
 
     // Perf axis (issue #936): steady-state frame cost. Two warmup frames
     // absorb first-paint/shader costs, then the median of 7 timed

@@ -660,7 +660,11 @@ fn show_detail(ui: &mut Ui<'_>, slot: Option<&ShowViewProps>, show_ref: &str, cx
         None | Some(ShowViewProps::Loading) | Some(ShowViewProps::Other) => {
             render_node(
                 ui,
-                &loading_rows_node(&format!("Resolving {show_ref}…"), Some(2), Some((8.0, 4.0, 24.0))),
+                &loading_rows_node(
+                    &format!("Resolving {show_ref}…"),
+                    Some(2),
+                    Some((8.0, 4.0, 24.0)),
+                ),
                 cx,
                 false,
             );
