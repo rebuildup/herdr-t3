@@ -30,5 +30,6 @@ crate's own test suite is not part of this workspace), and an empty
 `[workspace]` table was appended so the crate is not absorbed into the
 hoxay workspace. `Cargo.toml.orig` keeps the published manifest.
 
+Upstream report: <https://github.com/DEEIX-AI/cpui/issues/72>.
 Remove this patch when upstream cpui ships an equivalent scoped-theme
-API (report: per-widget theme overrides that do not settle the frame).
+API.
