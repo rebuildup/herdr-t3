@@ -236,8 +236,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 3.019,
-        "changed_fraction": 0.0183,
+        "mean_abs_diff": 3.023,
+        "changed_fraction": 0.0184,
         "size": "2880x1800",
         "heatmap": "components.agent-identity-icon__statuses__dark.diff.png",
         "thresholds": {

@@ -910,3 +910,78 @@ FAILs under the fault on both legs as required.
   performance PASS on all pairs. All host wiring (`plugin_call`
   fetches/mutations, capability probe, `RightPanel` mount) is #940
   application scope. `surface.git`: 16 cases × 2 themes.
+- **SettingsModal** (#939 `settings.general` / `settings.terminal` /
+  `settings.launch-login`): `SettingsModal.tsx` splits into
+  `SettingsModalFixture` mounting the pure `SettingsModalView` —
+  section nav + search, header (breadcrumb, restore-defaults, close)
+  and the six section pages — over prop-driven `SettingsSectionState`
+  slices; the router, settings stores, health probe, machine dialog
+  wiring and `/`-shortcut focus are bypassed.
+  `crates/ui-cpui/src/settings.rs` ports the `settings.ts` state layer
+  (three typed sections on the same `herdr-t3:settings:*` storage
+  keys, per-field parse fallbacks, clamps, `differs_from_defaults`
+  parity, `SETTING_SEARCH` index, section routing); staged reference
+  port like the sibling state layers. `components/settings_modal.rs`
+  renders the modal chrome by hand (Base UI `DialogPrimitive` →
+  backdrop + centered `max-w-[72rem] max-h-[60rem]` popup with the
+  `w-60` sidebar nav), reusing registered `ui.button`/`ui.switch`/
+  `ui.input`/`ui.select`/`ui.kbd`/`ui.sidebar`/`status-badge`/
+  `ThemeModeTiles`/`MachineDialog` components and `SettingsGlyph`
+  for the lucide-class icons. Recorded approximations: select/menu/
+  tooltip popups stay closed (trigger-only), `sm:`/`max-sm:` gated
+  mobile chrome skipped at the 1440px viewport, `aria-label`-bearing
+  `SelectTrigger`/`SidebarInput` names resolved like the Web leg
+  (value text / explicit aria-label), `icon-micro`/`icon-tiny`/
+  `icon-sm` button sizes added, `SidebarInput` now prefers
+  `aria-label` over placeholder. `surface.settings`: 13 cases ×
+  2 themes; structure/semantic/token/performance PASS on all pairs;
+  asset FAIL is the hidden `SelectItem` check glyph (popup unmounted
+  — same class as usage/controls); geometry FAILs are #936
+  font-metrics width residuals on breadcrumb/heading runs; pixel
+  FAILs are the same font-advance cascade. Store subscriptions,
+  `localStorage` persistence, health probe, machine connect/enable
+  dispatch and restore-defaults side effects are #940 application
+  scope.
+- **ProjectsSurface** (#939 `projects.registry`):
+  `src/components/ProjectsSurface.tsx` splits the container
+  (`ProjectsSurface` — capability probe, projects
+  list/show/repos/settings/discover fetches, update/flag/repos/
+  settings/register mutations, archived-filter + selection state)
+  from pure `ProjectsSurfaceView`/`ProjectsDetailView`/
+  `ProjectsDiscoverView`/`ProjectsRegisterView`; `ProjectsSurfaceFixture`
+  mounts the real views with prop-driven `cap`/`list`/`listError`/
+  `listLoading`/`showArchived`/`selectedId`/`detail`/`discover`/
+  `register` slots.
+  `crates/ui-cpui/src/projects.rs` ports the `projects.ts` state
+  layer (`herdr-plugins.projects/v1` capability document, `supports`/
+  `supportsMutation` tri-state gating — probing `None`, unavailable
+  `Some(false)`, ready set-membership over `commands`/
+  `mutation_commands`, argv builders); `components/projects_surface.rs`
+  renders the view — intro paragraph, the Projects section (Show
+  archived switch + Refresh `icon-sm` action, probing skeleton /
+  unsupported / loading / listError / empty / ready picker rows with
+  Pinned/Archived badges and `N repo(s)` counts), the selected
+  project's detail section (identity + flag buttons gated on the
+  mutation pairs, Rename gated on `update`, Repos with live
+  branch/remote/Dirty/Submodules tri-state lines and skipped rows,
+  Settings overrides with gated Set/Unset), the Discover section
+  (capability-gated, repo rows with registered-id or Register
+  button, skipped rows) and the Register form. Recorded diffs:
+  `cap` keeps its absent-vs-null tri-state via the raw manifest
+  value; `SurfaceSection`'s `action` slot emits the action cluster
+  inline; register-form `Input`s carry no `aria-label` so accessible
+  names fall back to `placeholder`, matching the Web `labelOf`
+  order; `Textarea` gets a dedicated `render_textarea` whose name
+  falls back to `textContent` (the value) per the same rule;
+  `SurfaceGroup`/`SurfaceRow` composites with custom classNames are
+  hand-rendered; Switch popups, `toLocaleString` and scroll clips
+  stay unported, same classes as sibling surfaces. geometry FAILs on
+  all 16 pairs are width-only #936 font-metrics residuals; pixel
+  FAIL on `ready__light` is marginal (`changed_fraction` 0.0204 vs
+  0.02); performance FAILs on the 4 probing/loading legs
+  (frame_ms ~4.9–6.5 vs the 3.0ms budget — skeleton/first-mount
+  residual class); structure/semantic/asset/token PASS on all pairs;
+  ready legs PASS interaction (Refresh click delivery parity). All
+  host wiring (`plugin_call` capability probe + fetches/mutations,
+  selection/archived state, `RightPanel` mount) is #940 application
+  scope. `surfaces.projects-registry`: 8 cases × 2 themes.

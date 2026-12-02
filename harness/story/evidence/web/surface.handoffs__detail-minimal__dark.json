@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "5d7135fd",
+  "git_sha": "711b41d6",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -775,7 +775,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.031333333334575095,
+    "frame_ms": 0.02766666665673256,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
