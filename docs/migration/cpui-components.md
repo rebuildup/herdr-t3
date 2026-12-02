@@ -350,3 +350,33 @@ FAILs under the fault on both legs as required.
   `--visible-animation-*` vars, the WAAPI FLIP engine, `matchMedia`
   subscription, accesskit live-region emission and the #420
   diagnostics snapshot (#940 application scope).
+- **UsageSurface** (#939 `usage.surface`): `surface.usage` mounts
+  `UsageSurfaceFixture` in `UsageSurface.tsx` — the container/view
+  split keeps the real `UsageSurfaceView` render (quota/provider/hub
+  cards, cache-token accounting tri-state, totals row, breakdown and
+  cost `<table>`s with `Role::Table` wrappers, divergence rows,
+  report notes, filter bar, per-status alert/loading composition)
+  prop-driven; the `usage.ts` store, `plugin_call` fetches, rpc
+  correlation and refresh scheduling are bypassed. CPUI
+  `components/usage_surface.rs` synthesizes the fixture's element
+  tree and delegates to the shared surface/alert/select/input/button/
+  badge primitives; `src/usage.rs` ports the `src/shell/usage.ts`
+  document projections, argv builders, capability gating and
+  per-machine status machine (mirroring `herdr-ui/src/usage.rs`).
+  Notable parity fixes this slice: `SurfaceRow` chrome (`px-4 py-2.5`)
+  on the totals grid, `SelectValue` text-2xs metrics, per-size button
+  `gap` rungs (`gap-1`/`gap-1.5`/`gap-2`), `aria-label` precedence on
+  Button/Input, `ScrollArea`/`SurfaceGroup` clip-collapse fix (cpui
+  `clip` ignores content size on auto-height containers), block-level
+  heading fill widths, Tailwind line-box wrappers (`type_line_height`)
+  for text-sm/xs/2xs, and single-line (`truncate`) text for Web
+  `truncate`/`nowrap` runs — `mount.rs` `Node::Text` now truncates
+  globally, skipping the per-frame `wrap::measure` grapheme pass.
+  Recorded diffs: heading widths inherit the shrink-wrapped header
+  column (description text metrics, #936 font cascade), pixel diffs
+  are font rasterization, and `ctx.frame` costs 4.6–9.3ms on the
+  data-heavy cases vs the 3.0ms seed baseline — the Web leg measures
+  style+layout only while `ctx.frame` also builds the element tree,
+  runs AccessKit and software-rasterizes (~1200 elements on `ready`);
+  animated skeleton cases repaint+raster every frame by design.
+  Live fetch/refresh/filter dispatch is #940 application scope.

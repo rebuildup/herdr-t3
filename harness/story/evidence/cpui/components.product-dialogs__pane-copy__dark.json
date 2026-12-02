@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "64ca416",
+  "git_sha": "c1a57863",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -81,8 +81,8 @@
   },
   "actions": [],
   "observed": {
-    "text": "Copy pane output\nCopy pane output\nPick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.\nterminal surface not mounted\ntranscript unavailable: bridge not connected\nCustom range patterns (regex, matched against kept scrollback)\nclean copy\nStrip display chrome\nstart pattern, e.g. ^## Report\nend pattern, e.g. ^Done\\.\nClose\nClose\nCopy\nCopy\nClose\nCopy pane output",
-    "text_chars": 439,
+    "text": "Copy pane output\nCopy pane output\nPick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.\nterminal surface not mounted\ntranscript unavailable: bridge not connected\nCustom range patterns (regex, matched against kept scrollback)\nclean copy\nStrip display chrome\nCopy range start pattern\nCopy range end pattern\nClose\nClose\nCopy\nCopy\nClose\nCopy pane output",
+    "text_chars": 430,
     "node_count": 17,
     "nodes": [
       {
@@ -177,7 +177,7 @@
       },
       {
         "role": "textbox",
-        "label": "start pattern, e.g. ^## Report",
+        "label": "Copy range start pattern",
         "bounds": {
           "x": 488.0,
           "y": 507.5,
@@ -187,7 +187,7 @@
       },
       {
         "role": "textbox",
-        "label": "end pattern, e.g. ^Done\\.",
+        "label": "Copy range end pattern",
         "bounds": {
           "x": 518.0,
           "y": 507.5,
@@ -291,7 +291,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.199917,
+    "frame_ms": 0.732833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

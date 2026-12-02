@@ -111,7 +111,7 @@ impl MountCx {
 pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: bool) {
     match node {
         Node::Text { text } => {
-            ui.text(text.clone());
+            ui.text(text.clone()).truncate();
         }
         Node::Layout {
             layout,

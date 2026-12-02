@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "64ca416",
+  "git_sha": "c1a57863",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -65,8 +65,8 @@
   },
   "actions": [],
   "observed": {
-    "text": "Add machine\nAdd machine\nSave an SSH endpoint in herdr's machine registry. herdr machine add may ask for approval in your terminal.\nLabel (e.g. Workstation)\nTarget (user@host or ssh alias)\nRemote session (optional)\nCancel\nCancel\nAdd machine\nAdd machine\nClose\nAdd machine",
-    "text_chars": 269,
+    "text": "Add machine\nAdd machine\nSave an SSH endpoint in herdr's machine registry. herdr machine add may ask for approval in your terminal.\nMachine label\nSSH target\nRemote herdr session\nCancel\nCancel\nAdd machine\nAdd machine\nClose\nAdd machine",
+    "text_chars": 232,
     "node_count": 12,
     "nodes": [
       {
@@ -101,7 +101,7 @@
       },
       {
         "role": "textbox",
-        "label": "Label (e.g. Workstation)",
+        "label": "Machine label",
         "bounds": {
           "x": 488.0,
           "y": 417.5,
@@ -111,7 +111,7 @@
       },
       {
         "role": "textbox",
-        "label": "Target (user@host or ssh alias)",
+        "label": "SSH target",
         "bounds": {
           "x": 488.0,
           "y": 463.5,
@@ -121,7 +121,7 @@
       },
       {
         "role": "textbox",
-        "label": "Remote session (optional)",
+        "label": "Remote herdr session",
         "bounds": {
           "x": 488.0,
           "y": 509.5,
@@ -225,7 +225,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.666666,
+    "frame_ms": 0.645833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

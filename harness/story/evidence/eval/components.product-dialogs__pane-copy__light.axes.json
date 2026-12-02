@@ -35,8 +35,8 @@
     "geometry": {
       "status": "FAIL",
       "detail": {
-        "pairs": 7,
-        "unmatched_web": 2,
+        "pairs": 9,
+        "unmatched_web": 0,
         "violations": [
           {
             "role": "dialog",
@@ -138,6 +138,60 @@
             "tol": 14.94
           },
           {
+            "role": "textbox",
+            "label": "Copy range start pattern",
+            "field": "x",
+            "web": 410,
+            "cpui": 488.0,
+            "delta": 78.0,
+            "tol": 20.5
+          },
+          {
+            "role": "textbox",
+            "label": "Copy range start pattern",
+            "field": "w",
+            "web": 305,
+            "cpui": 22.0,
+            "delta": 283.0,
+            "tol": 15.25
+          },
+          {
+            "role": "textbox",
+            "label": "Copy range start pattern",
+            "field": "h",
+            "web": 26,
+            "cpui": 30.0,
+            "delta": 4.0,
+            "tol": 2.0
+          },
+          {
+            "role": "textbox",
+            "label": "Copy range end pattern",
+            "field": "x",
+            "web": 725,
+            "cpui": 518.0,
+            "delta": 207.0,
+            "tol": 36.25
+          },
+          {
+            "role": "textbox",
+            "label": "Copy range end pattern",
+            "field": "w",
+            "web": 305,
+            "cpui": 22.0,
+            "delta": 283.0,
+            "tol": 15.25
+          },
+          {
+            "role": "textbox",
+            "label": "Copy range end pattern",
+            "field": "h",
+            "web": 26,
+            "cpui": 30.0,
+            "delta": 4.0,
+            "tol": 2.0
+          },
+          {
             "role": "button",
             "label": "Close",
             "field": "x",
@@ -163,65 +217,20 @@
             "cpui": 901.0,
             "delta": 75.77,
             "tol": 48.84
-          },
-          {
-            "role": "button",
-            "label": "Copy",
-            "field": "w",
-            "web": 54.234375,
-            "cpui": 51.0,
-            "delta": 3.23,
-            "tol": 2.71
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "x",
-            "web": 1015,
-            "cpui": 936.0,
-            "delta": 79.0,
-            "tol": 50.75
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 306.75,
-            "cpui": 285.5,
-            "delta": 21.25,
-            "tol": 15.34
           }
         ],
-        "violation_count": 17
+        "violation_count": 23
       }
     },
     "structure": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web_nodes": 9,
         "cpui_nodes": 9,
-        "only_web": [
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern"
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern"
-          }
-        ],
-        "only_cpui": [
-          {
-            "role": "textbox",
-            "label": "start pattern, e.g. ^## Report"
-          },
-          {
-            "role": "textbox",
-            "label": "end pattern, e.g. ^Done\\."
-          }
-        ],
-        "only_web_count": 2,
-        "only_cpui_count": 2
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
       }
     },
     "pixel": {
@@ -250,10 +259,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.1982080000000002,
+          "frame_ms": 0.7855829999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 123.953,
+        "ratio": 81.267,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

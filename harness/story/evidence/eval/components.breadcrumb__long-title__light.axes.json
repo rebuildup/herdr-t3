@@ -39,6 +39,24 @@
         "unmatched_web": 0,
         "violations": [
           {
+            "role": "navigation",
+            "label": "Workspace path",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "list",
+            "label": "work-laptop-02/feature/very-long-workspa",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
             "role": "listitem",
             "label": "work-laptop-02",
             "field": "w",
@@ -49,21 +67,21 @@
           },
           {
             "role": "listitem",
+            "label": "work-laptop-02",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
             "label": "/",
             "field": "x",
             "web": 139.84375,
             "cpui": 130.0,
             "delta": 9.84,
             "tol": 6.99
-          },
-          {
-            "role": "listitem",
-            "label": "/",
-            "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
           },
           {
             "role": "listitem",
@@ -82,9 +100,18 @@
             "cpui": 541.0,
             "delta": 71.48,
             "tol": 30.62
+          },
+          {
+            "role": "listitem",
+            "label": "feature/very-long-workspace-name-that-ov",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
           }
         ],
-        "violation_count": 5
+        "violation_count": 8
       }
     },
     "structure": {
@@ -124,10 +151,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.078292,
+          "frame_ms": 0.083125,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 5.462,
+        "ratio": 5.799,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

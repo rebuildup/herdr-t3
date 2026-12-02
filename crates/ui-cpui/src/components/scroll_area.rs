@@ -21,11 +21,18 @@ use crate::mount::{render_node, MountCx};
 /// `hideScrollbars`/`scrollbarGutter`/`chainVerticalScroll` props are
 /// accepted but need runtime scroll state — recorded diff.
 pub fn render_scroll_area(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
-    ui.column().w_fill().overflow_hidden().children(|ui| {
-        for child in children {
-            render_node(ui, child, cx, false);
-        }
-    });
+    // `size-full overflow-hidden` — `h_fill` is required: cpui `clip`
+    // ignores content size on auto-height containers (scroll
+    // semantics), so an unsized clipped column collapses to 0 height.
+    ui.column()
+        .w_fill()
+        .h_fill()
+        .overflow_hidden()
+        .children(|ui| {
+            for child in children {
+                render_node(ui, child, cx, false);
+            }
+        });
 }
 
 /// `ScrollBar` — `opacity-0` at rest on Web; nothing observable in a

@@ -43,8 +43,8 @@
             "label": "Send text",
             "field": "y",
             "web": 308.75,
-            "cpui": 332.0,
-            "delta": 23.25,
+            "cpui": 330.5,
+            "delta": 21.75,
             "tol": 15.44
           },
           {
@@ -52,8 +52,8 @@
             "label": "Send text",
             "field": "h",
             "web": 282.5,
-            "cpui": 236.0,
-            "delta": 46.5,
+            "cpui": 239.0,
+            "delta": 43.5,
             "tol": 14.12
           },
           {
@@ -61,8 +61,8 @@
             "label": "Send text",
             "field": "y",
             "web": 333.75,
-            "cpui": 356.0,
-            "delta": 22.25,
+            "cpui": 354.5,
+            "delta": 20.75,
             "tol": 16.69
           },
           {
@@ -79,8 +79,8 @@
             "label": "Text to type into the pane\u2026",
             "field": "y",
             "web": 405.25,
-            "cpui": 453.0,
-            "delta": 47.75,
+            "cpui": 454.5,
+            "delta": 49.25,
             "tol": 20.26
           },
           {
@@ -115,8 +115,8 @@
             "label": "Close",
             "field": "y",
             "web": 317.75,
-            "cpui": 340.0,
-            "delta": 22.25,
+            "cpui": 338.5,
+            "delta": 20.75,
             "tol": 15.89
           }
         ],
@@ -160,10 +160,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.396459,
+          "frame_ms": 0.391417,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 42.478,
+        "ratio": 41.938,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

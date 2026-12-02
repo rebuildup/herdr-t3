@@ -43,21 +43,12 @@
             "label": "Connections",
             "field": "w",
             "web": 114.640625,
-            "cpui": 77.0,
-            "delta": 37.64,
+            "cpui": 101.0,
+            "delta": 13.64,
             "tol": 5.73
-          },
-          {
-            "role": "heading",
-            "label": "Connections",
-            "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
           }
         ],
-        "violation_count": 2
+        "violation_count": 1
       }
     },
     "structure": {
@@ -97,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.031834,
+          "frame_ms": 0.0435,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.82,
+        "ratio": 5.22,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

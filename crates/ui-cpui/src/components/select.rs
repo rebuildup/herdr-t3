@@ -36,7 +36,18 @@ pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut 
 pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let t = cx.tokens;
     let disabled = prop_bool(props, "disabled");
-    let label = label_of(children);
+    // Web leg: `aria-label`/`ariaLabel` wins the accessible name over
+    // the value text (same precedence as `ui.input`/`ui.button`).
+    let label = props
+        .get("ariaLabel")
+        .or_else(|| props.get("aria-label"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| label_of(children));
+
+    // `className="w-32"`-style fixed widths arrive as a `width` prop
+    // (manifest props carry no class parsing).
+    let width = props.get("width").and_then(Value::as_f64).map(|v| v as f32);
 
     surface(ui, Role::ComboBox, &label, false, false, |ui| {
         let mut row = ui
@@ -50,6 +61,9 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
             .bg(t.background)
             .items_center()
             .justify_between();
+        if let Some(w) = width {
+            row = row.w(w);
+        }
         if disabled {
             row = row.opacity(0.5);
         }
@@ -83,10 +97,26 @@ fn chevron_down(ui: &mut Ui<'_>, cx: &mut MountCx) {
     });
 }
 
-/// `SelectValue` — truncating value text.
+/// `SelectValue` — truncating value text. The trigger's `text-2xs`
+/// class inherits here: 11px glyphs in a 16px line box.
 pub fn render_value(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
     for child in children {
-        render_node(ui, child, cx, false);
+        match child {
+            Node::Text { text } => {
+                ui.column()
+                    .min_h(super::overlay::type_line_height(11.0))
+                    .justify_center()
+                    .children(|ui| {
+                        drop(
+                            ui.text(text.clone())
+                                .text_size(11.0)
+                                .text_color(cx.tokens.foreground)
+                                .truncate(),
+                        );
+                    });
+            }
+            _ => render_node(ui, child, cx, false),
+        }
     }
 }
 

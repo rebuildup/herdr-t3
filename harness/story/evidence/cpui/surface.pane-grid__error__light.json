@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "64ca416",
+  "git_sha": "c1a57863",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -69,7 +69,7 @@
         "role": "label",
         "label": "Retry",
         "bounds": {
-          "x": 717.5,
+          "x": 716.5,
           "y": 132.0,
           "w": 29.0,
           "h": 16.0
@@ -79,9 +79,9 @@
         "role": "button",
         "label": "Retry",
         "bounds": {
-          "x": 684.5,
+          "x": 685.5,
           "y": 126.0,
-          "w": 71.0,
+          "w": 69.0,
           "h": 28.0
         }
       }
@@ -121,7 +121,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06925,
+    "frame_ms": 0.06679199999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

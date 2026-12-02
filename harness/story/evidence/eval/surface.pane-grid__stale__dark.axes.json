@@ -43,8 +43,8 @@
             "label": "Reconnect",
             "field": "w",
             "web": 108.5625,
-            "cpui": 101.0,
-            "delta": 7.56,
+            "cpui": 99.0,
+            "delta": 9.56,
             "tol": 5.43
           }
         ],
@@ -65,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.299,
-        "changed_fraction": 0.0017,
+        "mean_abs_diff": 0.3,
+        "changed_fraction": 0.0018,
         "size": "2880x1800",
         "heatmap": "surface.pane-grid__stale__dark.diff.png",
         "thresholds": {
@@ -115,10 +115,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.06916599999999999,
+          "frame_ms": 0.087167,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.981,
+        "ratio": 10.058,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

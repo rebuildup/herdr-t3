@@ -43,8 +43,8 @@
             "label": "Working pane details",
             "field": "y",
             "web": 228.75,
-            "cpui": 207.0,
-            "delta": 21.75,
+            "cpui": 205.5,
+            "delta": 23.25,
             "tol": 11.44
           },
           {
@@ -52,8 +52,8 @@
             "label": "Working pane details",
             "field": "h",
             "web": 442.5,
-            "cpui": 486.0,
-            "delta": 43.5,
+            "cpui": 489.0,
+            "delta": 46.5,
             "tol": 22.12
           },
           {
@@ -61,8 +61,8 @@
             "label": "Working pane details",
             "field": "y",
             "web": 253.75,
-            "cpui": 231.0,
-            "delta": 22.75,
+            "cpui": 229.5,
+            "delta": 24.25,
             "tol": 12.69
           },
           {
@@ -88,8 +88,8 @@
             "label": "Close",
             "field": "y",
             "web": 237.75,
-            "cpui": 215.0,
-            "delta": 22.75,
+            "cpui": 213.5,
+            "delta": 24.25,
             "tol": 11.89
           }
         ],
@@ -133,10 +133,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.278791,
+          "frame_ms": 0.171834,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 29.87,
+        "ratio": 18.411,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -43,8 +43,8 @@
             "label": "New workspace",
             "field": "w",
             "web": 142.390625,
-            "cpui": 129.0,
-            "delta": 13.39,
+            "cpui": 127.0,
+            "delta": 15.39,
             "tol": 7.12
           }
         ],
@@ -65,7 +65,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.314,
+        "mean_abs_diff": 0.317,
         "changed_fraction": 0.0024,
         "size": "2880x1800",
         "heatmap": "surface.pane-grid__no-workspaces__dark.diff.png",
@@ -98,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.08375,
+          "frame_ms": 0.080459,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 9.306,
+        "ratio": 8.94,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
