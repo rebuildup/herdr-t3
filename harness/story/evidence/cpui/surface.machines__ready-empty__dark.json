@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "a7d9d77",
+  "git_sha": "b6a8f4fe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,7 +43,7 @@
         "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.",
         "bounds": {
           "x": 36.0,
-          "y": 36.0,
+          "y": 37.5,
           "w": 1117.0,
           "h": 13.0
         }
@@ -62,9 +62,9 @@
         "role": "button",
         "label": "Refresh machines",
         "bounds": {
-          "x": 1326.0,
+          "x": 1330.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -73,7 +73,7 @@
         "label": "SAVED MACHINES (0 on this host)",
         "bounds": {
           "x": 36.0,
-          "y": 72.0,
+          "y": 73.5,
           "w": 161.0,
           "h": 13.0
         }
@@ -85,7 +85,7 @@
           "x": 36.0,
           "y": 72.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -93,7 +93,7 @@
         "label": "no saved machines — add them with herdr machine add …",
         "bounds": {
           "x": 36.0,
-          "y": 91.0,
+          "y": 95.5,
           "w": 265.0,
           "h": 13.0
         }
@@ -103,7 +103,7 @@
         "label": "CONTRACT NOTES",
         "bounds": {
           "x": 36.0,
-          "y": 116.0,
+          "y": 123.5,
           "w": 94.0,
           "h": 13.0
         }
@@ -113,9 +113,9 @@
         "label": "Contract notes",
         "bounds": {
           "x": 36.0,
-          "y": 116.0,
+          "y": 122.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -123,7 +123,7 @@
         "label": "read-only inventory",
         "bounds": {
           "x": 36.0,
-          "y": 133.0,
+          "y": 143.5,
           "w": 90.0,
           "h": 13.0
         }
@@ -133,7 +133,7 @@
         "label": "SSH auth is OpenSSH-owned",
         "bounds": {
           "x": 36.0,
-          "y": 150.0,
+          "y": 163.5,
           "w": 138.0,
           "h": 13.0
         }
@@ -143,7 +143,7 @@
         "label": "contract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0",
         "bounds": {
           "x": 36.0,
-          "y": 175.0,
+          "y": 191.5,
           "w": 353.0,
           "h": 13.0
         }
@@ -184,7 +184,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.326291,
+    "frame_ms": 0.35308300000000004,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

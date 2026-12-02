@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "a7d9d77",
+  "git_sha": "b6a8f4fe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,7 +35,7 @@
         "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.",
         "bounds": {
           "x": 36.0,
-          "y": 36.0,
+          "y": 37.5,
           "w": 1117.0,
           "h": 13.0
         }
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh machines",
         "bounds": {
-          "x": 1326.0,
+          "x": 1330.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -65,7 +65,7 @@
         "label": "machines plugin disabled — plugin process exited",
         "bounds": {
           "x": 596.0,
-          "y": 76.0,
+          "y": 76.5,
           "w": 248.0,
           "h": 15.0
         }
@@ -106,7 +106,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.214417,
+    "frame_ms": 0.211625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
