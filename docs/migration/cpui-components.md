@@ -282,6 +282,34 @@ FAILs under the fault on both legs as required.
   geometry residuals are the #936 font-advance cascade, and all
   interaction (pane focus/select, drag-reorder, resize, zoom, context
   menus) is #940 application scope.
+- **MachinesSurface** (#939 `machines.surface`):
+  `src/components/MachinesSurface.tsx` splits the container
+  (`MachinesSurface`, store + `plugin_call` probe/refresh dispatch)
+  from a pure `MachinesSurfaceView`; `MachinesSurfaceFixture` mounts
+  the real view with prop-driven `MachinesMachineState` +
+  surface-local probe bookkeeping (`commands`/`mutationCommands`
+  normalize Set↔array for `machinesSupports`). CPUI
+  `crates/ui-cpui/src/machines.rs` ports the `machines.ts` state
+  layer verbatim from `herdr-ui/src/machines.rs` (doc parsers,
+  `MachinesStore` refresh chain, `MachinesSurfaceState` row-probe
+  slots; 11 unit tests), and `components/machines_surface.rs` renders
+  the view — header explainer + `Probe all`/`Refresh` ghost-xs
+  Buttons, loading/unavailable/list-error/probe-error lines,
+  `Saved machines`/`Contract notes` uppercase h3 headings
+  (`Role::Heading`, label = DOM textContent case), machine cards with
+  `selected`/`disabled` StatusBadges + per-row Probe, the `ProbeBlock`
+  card rendering probe state verbatim, and the contract footer.
+  `button.rs` gained `aria-label`/`ariaLabel` naming precedence (the
+  Web Button spreads props). `surface.machines` — 6 cases × 2 themes:
+  all axes PASS except geometry on the 4 content cases (recorded
+  #936 font-advance cascade: button widths ~5–7px narrow, 11px text
+  line boxes ~3px shorter compounding y drift); `ready` interaction
+  PASS via Refresh click delivery parity. Recorded diffs:
+  `formatTime`/`toLocaleString` never exercised (fixtures keep
+  `probed_at`/`generated_at` null → `—`/omitted), the header `<code>`
+  span collapses into the text run, `tracking-wide` letter-spacing
+  unported, `flex-wrap` probe lines render unwrapped, and all
+  plugin_call/store/RightPanel wiring is #940 application scope.
 - **SidebarFixture** (#939 `ui.sidebar`): `surface.sidebar` mounts the
   real sidebar tree — `SidebarProvider`→`Sidebar` (the `position:
   fixed` aside, so the mount skips the story-root padding via

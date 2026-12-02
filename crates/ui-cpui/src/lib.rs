@@ -8,6 +8,7 @@
 pub mod components;
 pub mod host;
 pub mod inbox;
+pub mod machines;
 pub mod manifest;
 pub mod motion_a11y;
 pub mod mount;
