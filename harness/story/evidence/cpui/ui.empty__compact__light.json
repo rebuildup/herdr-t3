@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -34,9 +34,9 @@
         "role": "label",
         "label": "Nothing pinned",
         "bounds": {
-          "x": 662.0,
+          "x": 655.5,
           "y": 130.5,
-          "w": 116.0,
+          "w": 129.0,
           "h": 21.0
         }
       },
@@ -44,9 +44,9 @@
         "role": "label",
         "label": "Pin a pane to keep it here.",
         "bounds": {
-          "x": 651.0,
+          "x": 640.0,
           "y": 158.0,
-          "w": 138.0,
+          "w": 160.0,
           "h": 16.0
         }
       }
@@ -86,7 +86,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.041749999999999995,
+    "frame_ms": 0.05125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

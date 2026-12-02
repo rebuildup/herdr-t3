@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "editor",
-            "field": "w",
-            "web": 59.75,
-            "cpui": 56.0,
-            "delta": 3.75,
-            "tol": 2.99
-          },
-          {
-            "role": "button",
-            "label": "Refactor auth",
-            "field": "w",
-            "web": 111.453125,
-            "cpui": 103.0,
-            "delta": 8.45,
-            "tol": 5.57
-          },
-          {
-            "role": "button",
-            "label": "Deploy pipeline",
-            "field": "w",
-            "web": 121.265625,
-            "cpui": 112.0,
-            "delta": 9.27,
-            "tol": 6.06
-          },
-          {
-            "role": "button",
-            "label": "Close tab",
-            "field": "x",
-            "web": 411.46875,
-            "cpui": 390.0,
-            "delta": 21.47,
-            "tol": 20.57
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.226,
-        "changed_fraction": 0.0014,
+        "mean_abs_diff": 0.197,
+        "changed_fraction": 0.0012,
         "size": "2880x1800",
         "heatmap": "surface.tab-strip__default__light.diff.png",
         "thresholds": {
@@ -142,10 +105,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.204792,
+          "frame_ms": 0.257584,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 24.575,
+        "ratio": 30.91,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -153,5 +116,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "PASS"
 }

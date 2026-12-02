@@ -94,24 +94,6 @@
           },
           {
             "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Send prompt",
-            "field": "w",
-            "web": 105.578125,
-            "cpui": 96.0,
-            "delta": 9.58,
-            "tol": 5.28
-          },
-          {
-            "role": "button",
             "label": "Close",
             "field": "y",
             "web": 317.75,
@@ -120,7 +102,7 @@
             "tol": 15.89
           }
         ],
-        "violation_count": 9
+        "violation_count": 7
       }
     },
     "structure": {
@@ -137,8 +119,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.234,
-        "changed_fraction": 0.008,
+        "mean_abs_diff": 2.255,
+        "changed_fraction": 0.0082,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-message-agent__dark.diff.png",
         "thresholds": {
@@ -170,10 +152,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.12079200000000001,
+          "frame_ms": 0.14629199999999998,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.942,
+        "ratio": 15.674,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

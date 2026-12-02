@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 35.0,
+          "w": 39.0,
           "h": 16.0
         }
       },
@@ -71,7 +71,7 @@
         "bounds": {
           "x": 24.0,
           "y": 73.0,
-          "w": 34.0,
+          "w": 37.0,
           "h": 16.0
         }
       }
@@ -111,7 +111,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.019375,
+    "frame_ms": 0.023583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

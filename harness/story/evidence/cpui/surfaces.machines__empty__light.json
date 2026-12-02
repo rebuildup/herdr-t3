@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "8bc03a8",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -48,17 +48,17 @@
         "bounds": {
           "x": 36.0,
           "y": 36.0,
-          "w": 1117.0,
-          "h": 13.0
+          "w": 1276.0,
+          "h": 30.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1355.0,
+          "x": 1349.0,
           "y": 40.0,
-          "w": 42.0,
+          "w": 48.0,
           "h": 16.0
         }
       },
@@ -66,9 +66,9 @@
         "role": "button",
         "label": "Refresh machines",
         "bounds": {
-          "x": 1326.0,
+          "x": 1320.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 84.0,
           "h": 24.0
         }
       },
@@ -77,8 +77,8 @@
         "label": "SAVED MACHINES (0 ON THIS HOST)",
         "bounds": {
           "x": 36.0,
-          "y": 72.0,
-          "w": 180.0,
+          "y": 78.0,
+          "w": 197.0,
           "h": 13.0
         }
       },
@@ -87,7 +87,7 @@
         "label": "Saved machines (0 on this host)",
         "bounds": {
           "x": 36.0,
-          "y": 72.0,
+          "y": 78.0,
           "w": 1368.0,
           "h": 13.0
         }
@@ -97,8 +97,8 @@
         "label": "no saved machines — add them with herdr machine add …",
         "bounds": {
           "x": 36.0,
-          "y": 91.0,
-          "w": 265.0,
+          "y": 97.0,
+          "w": 301.0,
           "h": 13.0
         }
       },
@@ -107,8 +107,8 @@
         "label": "contract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0",
         "bounds": {
           "x": 36.0,
-          "y": 116.0,
-          "w": 353.0,
+          "y": 122.0,
+          "w": 401.0,
           "h": 13.0
         }
       }
@@ -148,7 +148,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.26966700000000005,
+    "frame_ms": 0.374625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

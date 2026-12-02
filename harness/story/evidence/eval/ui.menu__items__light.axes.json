@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 8,
         "unmatched_web": 1,
-        "violations": [
-          {
-            "role": "menu",
-            "label": "New tab\u2318TShow timestampsCompactComfortab",
-            "field": "w",
-            "web": 172.53125,
-            "cpui": 160.0,
-            "delta": 12.53,
-            "tol": 8.63
-          },
-          {
-            "role": "menuitem",
-            "label": "New tab\u2318T",
-            "field": "w",
-            "web": 162.53125,
-            "cpui": 152.0,
-            "delta": 10.53,
-            "tol": 8.13
-          },
-          {
-            "role": "group",
-            "label": "CompactComfortable",
-            "field": "w",
-            "web": 162.53125,
-            "cpui": 152.0,
-            "delta": 10.53,
-            "tol": 8.13
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -88,7 +60,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.235,
+        "mean_abs_diff": 0.239,
         "changed_fraction": 0.0008,
         "size": "2880x1800",
         "heatmap": "ui.menu__items__light.diff.png",
@@ -121,10 +93,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.13029200000000002,
+          "frame_ms": 0.17300000000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.286,
+        "ratio": 13.658,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

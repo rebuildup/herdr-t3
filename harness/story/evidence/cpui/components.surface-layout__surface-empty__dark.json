@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -53,9 +53,9 @@
         "role": "label",
         "label": "No machines",
         "bounds": {
-          "x": 680.5,
+          "x": 676.0,
           "y": 56.0,
-          "w": 79.0,
+          "w": 88.0,
           "h": 17.0
         }
       },
@@ -63,9 +63,9 @@
         "role": "label",
         "label": "Add an SSH endpoint to see it here.",
         "bounds": {
-          "x": 632.0,
+          "x": 619.0,
           "y": 77.0,
-          "w": 176.0,
+          "w": 202.0,
           "h": 15.0
         }
       },
@@ -73,9 +73,9 @@
         "role": "label",
         "label": "Add machine",
         "bounds": {
-          "x": 680.0,
+          "x": 676.0,
           "y": 101.5,
-          "w": 80.0,
+          "w": 88.0,
           "h": 17.0
         }
       },
@@ -83,9 +83,9 @@
         "role": "button",
         "label": "Add machine",
         "bounds": {
-          "x": 671.0,
+          "x": 667.0,
           "y": 96.0,
-          "w": 98.0,
+          "w": 106.0,
           "h": 28.0
         }
       }
@@ -125,7 +125,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.066333,
+    "frame_ms": 0.075958,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

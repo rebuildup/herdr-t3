@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "981a5d8",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -90,8 +90,8 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 488.0,
-          "y": 301.5,
-          "w": 158.0,
+          "y": 291.5,
+          "w": 171.0,
           "h": 24.0
         }
       },
@@ -100,7 +100,7 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 488.0,
-          "y": 301.5,
+          "y": 291.5,
           "w": 464.0,
           "h": 24.0
         }
@@ -110,7 +110,7 @@
         "label": "Pick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.",
         "bounds": {
           "x": 488.0,
-          "y": 333.5,
+          "y": 323.5,
           "w": 464.0,
           "h": 38.0
         }
@@ -120,8 +120,8 @@
         "label": "terminal surface not mounted",
         "bounds": {
           "x": 488.0,
-          "y": 419.5,
-          "w": 158.0,
+          "y": 409.5,
+          "w": 181.0,
           "h": 16.0
         }
       },
@@ -130,8 +130,8 @@
         "label": "transcript unavailable: bridge not connected",
         "bounds": {
           "x": 488.0,
-          "y": 443.5,
-          "w": 237.0,
+          "y": 433.5,
+          "w": 271.0,
           "h": 16.0
         }
       },
@@ -140,27 +140,27 @@
         "label": "Custom range patterns (regex, matched against kept scrollback)",
         "bounds": {
           "x": 488.0,
-          "y": 475.5,
-          "w": 346.0,
-          "h": 16.0
+          "y": 465.5,
+          "w": 351.520751953125,
+          "h": 36.0
         }
       },
       {
         "role": "label",
         "label": "clean copy",
         "bounds": {
-          "x": 850.0,
-          "y": 475.5,
-          "w": 59.0,
-          "h": 16.0
+          "x": 855.520751953125,
+          "y": 465.5,
+          "w": 62.479248046875,
+          "h": 36.0
         }
       },
       {
         "role": "switch",
         "label": "Strip display chrome",
         "bounds": {
-          "x": 917.0,
-          "y": 475.5,
+          "x": 926.0,
+          "y": 465.5,
           "w": 26.0,
           "h": 16.0
         }
@@ -180,7 +180,7 @@
         "label": "Copy range start pattern",
         "bounds": {
           "x": 488.0,
-          "y": 507.5,
+          "y": 517.5,
           "w": 22.0,
           "h": 30.0
         }
@@ -190,7 +190,7 @@
         "label": "Copy range end pattern",
         "bounds": {
           "x": 518.0,
-          "y": 507.5,
+          "y": 517.5,
           "w": 22.0,
           "h": 30.0
         }
@@ -199,9 +199,9 @@
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 849.0,
-          "y": 584.0,
-          "w": 35.0,
+          "x": 844.0,
+          "y": 594.0,
+          "w": 38.0,
           "h": 17.0
         }
       },
@@ -209,9 +209,9 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 840.0,
-          "y": 578.5,
-          "w": 53.0,
+          "x": 835.0,
+          "y": 588.5,
+          "w": 56.0,
           "h": 28.0
         }
       },
@@ -219,9 +219,9 @@
         "role": "label",
         "label": "Copy",
         "bounds": {
-          "x": 910.0,
-          "y": 584.0,
-          "w": 33.0,
+          "x": 908.0,
+          "y": 594.0,
+          "w": 35.0,
           "h": 17.0
         }
       },
@@ -229,9 +229,9 @@
         "role": "button",
         "label": "Copy",
         "bounds": {
-          "x": 901.0,
-          "y": 578.5,
-          "w": 51.0,
+          "x": 899.0,
+          "y": 588.5,
+          "w": 53.0,
           "h": 28.0
         }
       },
@@ -240,7 +240,7 @@
         "label": "Close",
         "bounds": {
           "x": 936.0,
-          "y": 285.5,
+          "y": 275.5,
           "w": 32.0,
           "h": 32.0
         }
@@ -250,9 +250,9 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 464.0,
-          "y": 277.5,
+          "y": 267.5,
           "w": 512.0,
-          "h": 345.0
+          "h": 365.0
         }
       }
     ]
@@ -291,7 +291,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.289792,
+    "frame_ms": 0.358041,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

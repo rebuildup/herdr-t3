@@ -55,27 +55,9 @@
             "cpui": 24.0,
             "delta": 3.5,
             "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Rename",
-            "field": "w",
-            "web": 73.234375,
-            "cpui": 68.0,
-            "delta": 5.23,
-            "tol": 3.66
           }
         ],
-        "violation_count": 4
+        "violation_count": 2
       }
     },
     "structure": {
@@ -92,7 +74,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.238,
+        "mean_abs_diff": 2.237,
         "changed_fraction": 0.0181,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__rename__light.diff.png",
@@ -125,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.11429199999999999,
+          "frame_ms": 0.13924999999999998,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.699,
+        "ratio": 15.472,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

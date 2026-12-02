@@ -43,8 +43,8 @@
             "label": "Machines",
             "field": "w",
             "web": 125.1875,
-            "cpui": 59.0,
-            "delta": 66.19,
+            "cpui": 65.0,
+            "delta": 60.19,
             "tol": 6.26
           },
           {
@@ -61,8 +61,8 @@
             "label": "Workstation",
             "field": "w",
             "web": 1358,
-            "cpui": 73.0,
-            "delta": 1285.0,
+            "cpui": 82.0,
+            "delta": 1276.0,
             "tol": 67.9
           },
           {
@@ -79,8 +79,8 @@
             "label": "Backup",
             "field": "w",
             "web": 1358,
-            "cpui": 46.0,
-            "delta": 1312.0,
+            "cpui": 51.0,
+            "delta": 1307.0,
             "tol": 67.9
           },
           {
@@ -110,7 +110,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.451,
+        "mean_abs_diff": 1.437,
         "changed_fraction": 0.0017,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__section__dark.diff.png",
@@ -143,10 +143,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.090208,
+          "frame_ms": 0.125167,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 6.151,
+        "ratio": 8.534,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

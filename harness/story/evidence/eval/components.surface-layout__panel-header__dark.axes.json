@@ -43,8 +43,8 @@
             "label": "Connections",
             "field": "w",
             "web": 114.640625,
-            "cpui": 77.0,
-            "delta": 37.64,
+            "cpui": 85.0,
+            "delta": 29.64,
             "tol": 5.73
           },
           {
@@ -74,7 +74,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.124,
+        "mean_abs_diff": 0.109,
         "changed_fraction": 0.0008,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__panel-header__dark.diff.png",
@@ -107,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.030957999999999996,
+          "frame_ms": 0.04025,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.715,
+        "ratio": 4.83,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

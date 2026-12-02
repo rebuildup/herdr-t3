@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,7 +63,7 @@
         "bounds": {
           "x": 24.0,
           "y": 26.5,
-          "w": 94.0,
+          "w": 104.0,
           "h": 17.0
         }
       },
@@ -73,7 +73,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 94.0,
+          "w": 104.0,
           "h": 22.0
         }
       },
@@ -81,9 +81,9 @@
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 130.0,
+          "x": 140.0,
           "y": 26.5,
-          "w": 4.0,
+          "w": 5.0,
           "h": 17.0
         }
       },
@@ -91,9 +91,9 @@
         "role": "listitem",
         "label": "/",
         "bounds": {
-          "x": 130.0,
+          "x": 140.0,
           "y": 26.5,
-          "w": 4.0,
+          "w": 5.0,
           "h": 17.0
         }
       },
@@ -101,9 +101,9 @@
         "role": "label",
         "label": "feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification",
         "bounds": {
-          "x": 146.0,
+          "x": 157.0,
           "y": 26.5,
-          "w": 541.0,
+          "w": 611.0,
           "h": 17.0
         }
       },
@@ -111,9 +111,9 @@
         "role": "listitem",
         "label": "feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification",
         "bounds": {
-          "x": 146.0,
+          "x": 157.0,
           "y": 24.0,
-          "w": 541.0,
+          "w": 611.0,
           "h": 22.0
         }
       },
@@ -173,7 +173,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.078375,
+    "frame_ms": 0.10337500000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

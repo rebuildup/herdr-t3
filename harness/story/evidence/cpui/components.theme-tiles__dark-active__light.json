@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -61,9 +61,9 @@
         "role": "label",
         "label": "System",
         "bounds": {
-          "x": 232.5,
+          "x": 230.5,
           "y": 178.0,
-          "w": 39.0,
+          "w": 43.0,
           "h": 15.0
         }
       },
@@ -81,9 +81,9 @@
         "role": "label",
         "label": "Light",
         "bounds": {
-          "x": 706.5,
+          "x": 705.0,
           "y": 178.0,
-          "w": 27.0,
+          "w": 30.0,
           "h": 15.0
         }
       },
@@ -101,9 +101,9 @@
         "role": "label",
         "label": "Dark",
         "bounds": {
-          "x": 1175.5,
+          "x": 1174.0,
           "y": 178.0,
-          "w": 25.0,
+          "w": 28.0,
           "h": 15.0
         }
       },
@@ -163,7 +163,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.060583,
+    "frame_ms": 0.102833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

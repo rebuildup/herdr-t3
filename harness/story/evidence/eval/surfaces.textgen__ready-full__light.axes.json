@@ -39,12 +39,21 @@
         "unmatched_web": 0,
         "violations": [
           {
+            "role": "button",
+            "label": "Refresh textgen",
+            "field": "w",
+            "web": 74.609375,
+            "cpui": 84.0,
+            "delta": 9.39,
+            "tol": 3.73
+          },
+          {
             "role": "heading",
             "label": "Generate",
             "field": "w",
             "web": 60.34375,
-            "cpui": 53.0,
-            "delta": 7.34,
+            "cpui": 57.0,
+            "delta": 3.34,
             "tol": 3.02
           },
           {
@@ -52,12 +61,12 @@
             "label": "Git context preview",
             "field": "w",
             "web": 133.40625,
-            "cpui": 115.0,
-            "delta": 18.41,
+            "cpui": 126.0,
+            "delta": 7.41,
             "tol": 6.67
           }
         ],
-        "violation_count": 2
+        "violation_count": 3
       }
     },
     "structure": {
@@ -74,8 +83,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.967,
-        "changed_fraction": 0.0444,
+        "mean_abs_diff": 5.976,
+        "changed_fraction": 0.0442,
         "size": "2880x1800",
         "heatmap": "surfaces.textgen__ready-full__light.diff.png",
         "thresholds": {
@@ -107,10 +116,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.615583,
+          "frame_ms": 1.9685000000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 20.982,
+        "ratio": 25.565,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

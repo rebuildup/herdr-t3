@@ -77,15 +77,6 @@
           {
             "role": "button",
             "label": "Close",
-            "field": "w",
-            "web": 57.203125,
-            "cpui": 53.0,
-            "delta": 4.2,
-            "tol": 2.86
-          },
-          {
-            "role": "button",
-            "label": "Close",
             "field": "y",
             "web": 237.75,
             "cpui": 215.0,
@@ -93,7 +84,7 @@
             "tol": 11.89
           }
         ],
-        "violation_count": 6
+        "violation_count": 5
       }
     },
     "structure": {
@@ -110,7 +101,7 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.317,
+        "mean_abs_diff": 3.322,
         "changed_fraction": 0.02,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-details__light.diff.png",
@@ -143,10 +134,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.276625,
+          "frame_ms": 0.364333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 30.736,
+        "ratio": 40.481,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

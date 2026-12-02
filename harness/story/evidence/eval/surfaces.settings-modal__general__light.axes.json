@@ -39,61 +39,16 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "navigation",
-            "label": "Settings breadcrumb",
+            "role": "button",
+            "label": "Restore app defaults",
             "field": "w",
-            "web": 134.359375,
-            "cpui": 127.0,
-            "delta": 7.36,
-            "tol": 6.72
-          },
-          {
-            "role": "list",
-            "label": "Settings/General",
-            "field": "w",
-            "web": 134.359375,
-            "cpui": 127.0,
-            "delta": 7.36,
-            "tol": 6.72
-          },
-          {
-            "role": "listitem",
-            "label": "Settings",
-            "field": "w",
-            "web": 54.9375,
-            "cpui": 51.0,
-            "delta": 3.94,
-            "tol": 2.75
-          },
-          {
-            "role": "listitem",
-            "label": "General",
-            "field": "w",
-            "web": 51.296875,
-            "cpui": 48.0,
-            "delta": 3.3,
-            "tol": 2.56
-          },
-          {
-            "role": "heading",
-            "label": "Application",
-            "field": "w",
-            "web": 85.921875,
-            "cpui": 81.0,
-            "delta": 4.92,
-            "tol": 4.3
-          },
-          {
-            "role": "heading",
-            "label": "Notifications",
-            "field": "w",
-            "web": 96.828125,
-            "cpui": 91.0,
-            "delta": 5.83,
-            "tol": 4.84
+            "web": 149.671875,
+            "cpui": 167.0,
+            "delta": 17.33,
+            "tol": 7.48
           }
         ],
-        "violation_count": 6
+        "violation_count": 1
       }
     },
     "structure": {
@@ -110,7 +65,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.319,
+        "mean_abs_diff": 2.3,
         "changed_fraction": 0.0109,
         "size": "2880x1800",
         "heatmap": "surfaces.settings-modal__general__light.diff.png",
@@ -143,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.5151659999999999,
+          "frame_ms": 0.506375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 53.293,
+        "ratio": 52.384,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

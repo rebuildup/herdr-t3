@@ -39,16 +39,25 @@
         "unmatched_web": 0,
         "violations": [
           {
+            "role": "button",
+            "label": "Refresh textgen",
+            "field": "w",
+            "web": 74.609375,
+            "cpui": 84.0,
+            "delta": 9.39,
+            "tol": 3.73
+          },
+          {
             "role": "heading",
             "label": "Generate",
             "field": "w",
             "web": 60.34375,
-            "cpui": 53.0,
-            "delta": 7.34,
+            "cpui": 57.0,
+            "delta": 3.34,
             "tol": 3.02
           }
         ],
-        "violation_count": 1
+        "violation_count": 2
       }
     },
     "structure": {
@@ -65,8 +74,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.743,
-        "changed_fraction": 0.0145,
+        "mean_abs_diff": 1.72,
+        "changed_fraction": 0.0142,
         "size": "2880x1800",
         "heatmap": "surfaces.textgen__gated-off__dark.diff.png",
         "thresholds": {
@@ -98,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.587292,
+          "frame_ms": 0.7665000000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 21.752,
+        "ratio": 28.389,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

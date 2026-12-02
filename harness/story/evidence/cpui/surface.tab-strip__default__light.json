@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -107,7 +107,7 @@
         "bounds": {
           "x": 59.0,
           "y": 29.5,
-          "w": 34.0,
+          "w": 39.0,
           "h": 17.0
         }
       },
@@ -117,7 +117,7 @@
         "bounds": {
           "x": 37.0,
           "y": 28.0,
-          "w": 56.0,
+          "w": 61.0,
           "h": 20.0
         }
       },
@@ -125,7 +125,7 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 95.0,
+          "x": 100.0,
           "y": 26.0,
           "w": 24.0,
           "h": 24.0
@@ -135,9 +135,9 @@
         "role": "label",
         "label": "Refactor auth",
         "bounds": {
-          "x": 155.0,
+          "x": 160.0,
           "y": 29.5,
-          "w": 81.0,
+          "w": 92.0,
           "h": 17.0
         }
       },
@@ -145,9 +145,9 @@
         "role": "button",
         "label": "Refactor auth",
         "bounds": {
-          "x": 133.0,
+          "x": 138.0,
           "y": 28.0,
-          "w": 103.0,
+          "w": 114.0,
           "h": 20.0
         }
       },
@@ -155,7 +155,7 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 238.0,
+          "x": 254.0,
           "y": 26.0,
           "w": 24.0,
           "h": 24.0
@@ -165,9 +165,9 @@
         "role": "label",
         "label": "Deploy pipeline",
         "bounds": {
-          "x": 298.0,
+          "x": 314.0,
           "y": 29.5,
-          "w": 90.0,
+          "w": 102.0,
           "h": 17.0
         }
       },
@@ -175,9 +175,9 @@
         "role": "button",
         "label": "Deploy pipeline",
         "bounds": {
-          "x": 276.0,
+          "x": 292.0,
           "y": 28.0,
-          "w": 112.0,
+          "w": 124.0,
           "h": 20.0
         }
       },
@@ -185,7 +185,7 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 390.0,
+          "x": 418.0,
           "y": 26.0,
           "w": 24.0,
           "h": 24.0
@@ -195,7 +195,7 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 420.0,
+          "x": 448.0,
           "y": 24.0,
           "w": 28.0,
           "h": 28.0
@@ -237,7 +237,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.204792,
+    "frame_ms": 0.257584,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

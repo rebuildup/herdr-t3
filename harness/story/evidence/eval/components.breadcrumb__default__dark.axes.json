@@ -40,33 +40,15 @@
         "violations": [
           {
             "role": "listitem",
-            "label": "mbp",
-            "field": "w",
-            "web": 29.515625,
-            "cpui": 27.0,
-            "delta": 2.52,
-            "tol": 2.0
-          },
-          {
-            "role": "listitem",
             "label": "/",
             "field": "h",
             "web": 20,
             "cpui": 17.0,
             "delta": 3.0,
             "tol": 2.0
-          },
-          {
-            "role": "listitem",
-            "label": "auth-refactor \u00b7 main",
-            "field": "w",
-            "web": 131.953125,
-            "cpui": 115.0,
-            "delta": 16.95,
-            "tol": 6.6
           }
         ],
-        "violation_count": 3
+        "violation_count": 1
       }
     },
     "structure": {
@@ -83,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.105,
-        "changed_fraction": 0.0006,
+        "mean_abs_diff": 0.064,
+        "changed_fraction": 0.0004,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__default__dark.diff.png",
         "thresholds": {
@@ -116,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.0465,
+          "frame_ms": 0.065583,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 5.58,
+        "ratio": 7.87,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

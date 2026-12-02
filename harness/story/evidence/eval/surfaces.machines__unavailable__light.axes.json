@@ -39,13 +39,13 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "heading",
-            "label": "Saved machines (0 on this host)",
-            "field": "y",
-            "web": 129,
-            "cpui": 119.0,
-            "delta": 10.0,
-            "tol": 6.45
+            "role": "button",
+            "label": "Refresh machines",
+            "field": "w",
+            "web": 74.609375,
+            "cpui": 84.0,
+            "delta": 9.39,
+            "tol": 3.73
           },
           {
             "role": "heading",
@@ -74,8 +74,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.377,
-        "changed_fraction": 0.0089,
+        "mean_abs_diff": 1.307,
+        "changed_fraction": 0.0086,
         "size": "2880x1800",
         "heatmap": "surfaces.machines__unavailable__light.diff.png",
         "thresholds": {
@@ -107,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.28125,
+          "frame_ms": 0.433709,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 17.952,
+        "ratio": 27.684,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

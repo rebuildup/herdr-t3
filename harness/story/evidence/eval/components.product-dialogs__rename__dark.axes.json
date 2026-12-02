@@ -55,27 +55,9 @@
             "cpui": 24.0,
             "delta": 3.5,
             "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Rename",
-            "field": "w",
-            "web": 73.234375,
-            "cpui": 68.0,
-            "delta": 5.23,
-            "tol": 3.66
           }
         ],
-        "violation_count": 4
+        "violation_count": 2
       }
     },
     "structure": {
@@ -125,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.124833,
+          "frame_ms": 0.148166,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.483,
+        "ratio": 14.817,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

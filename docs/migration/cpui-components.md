@@ -80,16 +80,17 @@ tree into the same observed-state shape the Web runner produces,
 - **Skeleton pulse**: Web `animate-pulse` via Tailwind; CPUI approximates
   with `theme.motion`-gated alpha oscillation.
 - **Typography**: CPUI text renders in the platform generic sans-serif
-  (Helvetica on macOS), not the Web `-apple-system` → SF Pro chain.
-  Verified root cause (#936, `port-ledger.json` →
-  `theme-tokens.font-metrics`): the system SF Pro file
-  (`/System/Library/Fonts/SFNS.ttf`) is a variable font that
-  cpui-render 0.1.2 fails to load and silently falls back — pinning it
-  via `Offscreen::with_fonts`/`FontSpec::Path` produces bounds
-  pixel-identical to the Helvetica default. Text bounds therefore run
-  ~4-8% narrow; this is the recorded cause of the geometry-axis FAILs
-  and the `ui.alert__variants__dark` pixel FAIL (alert height 60 vs
-  68 px shifts every border pixel; mean_abs_diff is only 1.25).
+  (SFNS on macOS — the same file Chrome resolves for `-apple-system`),
+  not a literal `-apple-system` chain. Root cause corrected after the
+  #936 note (`port-ledger.json` → `theme-tokens.font-metrics`): SFNS
+  **does** load; the gap was swash leaving the `opsz` variation axis at
+  the font default (28) while CoreText pins it to the render size.
+  Vendored `cpui-render` (`vendor/cpui-render/PATCH.md`) now applies
+  `opsz` per render size across shaping, advances, metrics and
+  rasterization; measured advances match `CTLine` on the same font
+  within ~1–2%. Residual: the `trak` tracking table is still
+  unapplied, and remaining geometry FAILs are dominated by non-font
+  causes (line-height, block-vs-shrink-wrap layout, control sizing).
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
 - **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;
@@ -375,10 +376,12 @@ FAILs under the fault on both legs as required.
   — get `rows=4` matching the Web `<Textarea rows={4}>`); editing,
   IME, selection and clipboard come from cpui and per-widget size
   rungs ride the vendored `Ui::with_theme` scope, keeping ready-full
-  at ~1.7 ms/frame inside the 3 ms budget. The Generate button
+  at ~2.1 ms/frame inside the 3 ms budget (opsz tracking adds ~0.4 ms).
+  The Generate button
   stays disabled statically — `generate` requires both `commands`
   and `mutationCommands` allowlist entries plus a picked task.
   Selects are `closed_select` approximations (trigger only; popup
   interaction is #940). Residual geometry FAILs are shrink-wrap
   heading widths and pixel changed_fraction on the text-dense
-  ready-full cases — all under `theme-tokens.font-metrics`.
+  ready-full cases — the `opsz` fix closed most font-metric deltas;
+  what remains is `trak` tracking (~1–2%) plus non-font layout diffs.

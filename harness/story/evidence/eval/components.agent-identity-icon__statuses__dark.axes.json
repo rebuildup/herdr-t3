@@ -43,8 +43,8 @@
             "label": "",
             "field": "x",
             "web": 215.421875,
-            "cpui": 175.5,
-            "delta": 39.92,
+            "cpui": 189.5,
+            "delta": 25.92,
             "tol": 10.77
           },
           {
@@ -52,8 +52,8 @@
             "label": "",
             "field": "x",
             "web": 267.125,
-            "cpui": 217.0,
-            "delta": 50.12,
+            "cpui": 235.0,
+            "delta": 32.12,
             "tol": 13.36
           },
           {
@@ -61,8 +61,8 @@
             "label": "",
             "field": "x",
             "web": 310.515625,
-            "cpui": 252.5,
-            "delta": 58.02,
+            "cpui": 273.5,
+            "delta": 37.02,
             "tol": 15.53
           },
           {
@@ -70,8 +70,8 @@
             "label": "",
             "field": "x",
             "web": 215.609375,
-            "cpui": 175.5,
-            "delta": 40.11,
+            "cpui": 189.5,
+            "delta": 26.11,
             "tol": 10.78
           },
           {
@@ -88,8 +88,8 @@
             "label": "",
             "field": "x",
             "web": 267.3125,
-            "cpui": 217.0,
-            "delta": 50.31,
+            "cpui": 235.0,
+            "delta": 32.31,
             "tol": 13.37
           },
           {
@@ -106,8 +106,8 @@
             "label": "",
             "field": "x",
             "web": 310.703125,
-            "cpui": 252.5,
-            "delta": 58.2,
+            "cpui": 273.5,
+            "delta": 37.2,
             "tol": 15.54
           },
           {
@@ -124,8 +124,8 @@
             "label": "",
             "field": "x",
             "web": 194.765625,
-            "cpui": 159.5,
-            "delta": 35.27,
+            "cpui": 171.5,
+            "delta": 23.27,
             "tol": 9.74
           },
           {
@@ -142,8 +142,8 @@
             "label": "",
             "field": "x",
             "web": 246.46875,
-            "cpui": 201.0,
-            "delta": 45.47,
+            "cpui": 217.0,
+            "delta": 29.47,
             "tol": 12.32
           },
           {
@@ -160,8 +160,8 @@
             "label": "",
             "field": "x",
             "web": 289.859375,
-            "cpui": 236.5,
-            "delta": 53.36,
+            "cpui": 255.5,
+            "delta": 34.36,
             "tol": 14.49
           },
           {
@@ -178,8 +178,8 @@
             "label": "",
             "field": "x",
             "web": 183.96875,
-            "cpui": 151.5,
-            "delta": 32.47,
+            "cpui": 162.5,
+            "delta": 21.47,
             "tol": 9.2
           },
           {
@@ -196,8 +196,8 @@
             "label": "",
             "field": "x",
             "web": 235.671875,
-            "cpui": 193.0,
-            "delta": 42.67,
+            "cpui": 208.0,
+            "delta": 27.67,
             "tol": 11.78
           },
           {
@@ -214,8 +214,8 @@
             "label": "",
             "field": "x",
             "web": 279.0625,
-            "cpui": 228.5,
-            "delta": 50.56,
+            "cpui": 246.5,
+            "delta": 32.56,
             "tol": 13.95
           }
         ],
@@ -236,8 +236,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.975,
-        "changed_fraction": 0.0181,
+        "mean_abs_diff": 2.981,
+        "changed_fraction": 0.0183,
         "size": "2880x1800",
         "heatmap": "components.agent-identity-icon__statuses__dark.diff.png",
         "thresholds": {
@@ -269,10 +269,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.116625,
+          "frame_ms": 2.267333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 226.781,
+        "ratio": 242.929,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

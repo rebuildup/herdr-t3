@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -38,9 +38,9 @@
         "role": "label",
         "label": "No sessions yet",
         "bounds": {
-          "x": 650.5,
+          "x": 644.5,
           "y": 134.0,
-          "w": 139.0,
+          "w": 151.0,
           "h": 24.0
         }
       },
@@ -48,9 +48,9 @@
         "role": "label",
         "label": "Start a herdr session to see it here.",
         "bounds": {
-          "x": 620.5,
+          "x": 604.0,
           "y": 165.5,
-          "w": 199.0,
+          "w": 232.0,
           "h": 17.0
         }
       },
@@ -58,9 +58,9 @@
         "role": "label",
         "label": "New session",
         "bounds": {
-          "x": 681.5,
+          "x": 677.5,
           "y": 215.5,
-          "w": 77.0,
+          "w": 85.0,
           "h": 17.0
         }
       },
@@ -68,9 +68,9 @@
         "role": "button",
         "label": "New session",
         "bounds": {
-          "x": 670.5,
+          "x": 666.5,
           "y": 208.0,
-          "w": 99.0,
+          "w": 107.0,
           "h": 32.0
         }
       }
@@ -110,7 +110,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06975,
+    "frame_ms": 0.09833399999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

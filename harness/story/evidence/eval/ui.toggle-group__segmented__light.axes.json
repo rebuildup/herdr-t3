@@ -43,8 +43,8 @@
             "label": "DayWeekMonth",
             "field": "w",
             "web": 178.0625,
-            "cpui": 151.0,
-            "delta": 27.06,
+            "cpui": 158.0,
+            "delta": 20.06,
             "tol": 8.9
           },
           {
@@ -52,8 +52,8 @@
             "label": "Day",
             "field": "w",
             "web": 47.3125,
-            "cpui": 41.0,
-            "delta": 6.31,
+            "cpui": 42.0,
+            "delta": 5.31,
             "tol": 2.37
           },
           {
@@ -61,8 +61,8 @@
             "label": "Week",
             "field": "x",
             "web": 75.3125,
-            "cpui": 69.0,
-            "delta": 6.31,
+            "cpui": 70.0,
+            "delta": 5.31,
             "tol": 4.0
           },
           {
@@ -70,8 +70,8 @@
             "label": "Week",
             "field": "w",
             "web": 58.5625,
-            "cpui": 49.0,
-            "delta": 9.56,
+            "cpui": 52.0,
+            "delta": 6.56,
             "tol": 2.93
           },
           {
@@ -79,8 +79,8 @@
             "label": "Month",
             "field": "x",
             "web": 135.875,
-            "cpui": 120.0,
-            "delta": 15.88,
+            "cpui": 124.0,
+            "delta": 11.88,
             "tol": 6.79
           },
           {
@@ -88,48 +88,12 @@
             "label": "Month",
             "field": "w",
             "web": 64.1875,
-            "cpui": 53.0,
-            "delta": 11.19,
+            "cpui": 56.0,
+            "delta": 8.19,
             "tol": 3.21
-          },
-          {
-            "role": "group",
-            "label": "ListGrid",
-            "field": "w",
-            "web": 85.828125,
-            "cpui": 76.0,
-            "delta": 9.83,
-            "tol": 4.29
-          },
-          {
-            "role": "button",
-            "label": "List",
-            "field": "w",
-            "web": 39.90625,
-            "cpui": 35.0,
-            "delta": 4.91,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Grid",
-            "field": "x",
-            "web": 65.90625,
-            "cpui": 61.0,
-            "delta": 4.91,
-            "tol": 4.0
-          },
-          {
-            "role": "button",
-            "label": "Grid",
-            "field": "w",
-            "web": 43.921875,
-            "cpui": 39.0,
-            "delta": 4.92,
-            "tol": 2.2
           }
         ],
-        "violation_count": 10
+        "violation_count": 6
       }
     },
     "structure": {
@@ -146,7 +110,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.15,
+        "mean_abs_diff": 0.152,
         "changed_fraction": 0.0007,
         "size": "2880x1800",
         "heatmap": "ui.toggle-group__segmented__light.diff.png",
@@ -179,10 +143,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.06387499999999999,
+          "frame_ms": 0.09000000000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.37,
+        "ratio": 10.385,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

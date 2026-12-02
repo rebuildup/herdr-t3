@@ -40,51 +40,15 @@
         "violations": [
           {
             "role": "listitem",
-            "label": "work-laptop-02",
-            "field": "w",
-            "web": 103.84375,
-            "cpui": 94.0,
-            "delta": 9.84,
-            "tol": 5.19
-          },
-          {
-            "role": "listitem",
-            "label": "/",
-            "field": "x",
-            "web": 139.84375,
-            "cpui": 130.0,
-            "delta": 9.84,
-            "tol": 6.99
-          },
-          {
-            "role": "listitem",
             "label": "/",
             "field": "h",
             "web": 20,
             "cpui": 17.0,
             "delta": 3.0,
             "tol": 2.0
-          },
-          {
-            "role": "listitem",
-            "label": "feature/very-long-workspace-name-that-ov",
-            "field": "x",
-            "web": 155.96875,
-            "cpui": 146.0,
-            "delta": 9.97,
-            "tol": 7.8
-          },
-          {
-            "role": "listitem",
-            "label": "feature/very-long-workspace-name-that-ov",
-            "field": "w",
-            "web": 612.484375,
-            "cpui": 541.0,
-            "delta": 71.48,
-            "tol": 30.62
           }
         ],
-        "violation_count": 5
+        "violation_count": 1
       }
     },
     "structure": {
@@ -101,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.468,
-        "changed_fraction": 0.0026,
+        "mean_abs_diff": 0.292,
+        "changed_fraction": 0.0018,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__long-title__light.diff.png",
         "thresholds": {
@@ -134,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.078375,
+          "frame_ms": 0.10337500000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.397,
+        "ratio": 11.076,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

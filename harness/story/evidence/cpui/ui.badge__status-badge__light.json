@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -52,7 +52,7 @@
         "bounds": {
           "x": 27.0,
           "y": 25.5,
-          "w": 41.0,
+          "w": 45.0,
           "h": 15.0
         }
       },
@@ -60,9 +60,9 @@
         "role": "label",
         "label": "Info",
         "bounds": {
-          "x": 90.0,
+          "x": 94.0,
           "y": 25.5,
-          "w": 20.0,
+          "w": 23.0,
           "h": 15.0
         }
       },
@@ -70,9 +70,9 @@
         "role": "label",
         "label": "Degraded",
         "bounds": {
-          "x": 132.0,
+          "x": 139.0,
           "y": 25.5,
-          "w": 52.0,
+          "w": 57.0,
           "h": 15.0
         }
       },
@@ -80,9 +80,9 @@
         "role": "label",
         "label": "Down",
         "bounds": {
-          "x": 206.0,
+          "x": 218.0,
           "y": 25.5,
-          "w": 31.0,
+          "w": 33.0,
           "h": 15.0
         }
       },
@@ -90,9 +90,9 @@
         "role": "label",
         "label": "Idle",
         "bounds": {
-          "x": 259.0,
+          "x": 273.0,
           "y": 25.5,
-          "w": 19.0,
+          "w": 22.0,
           "h": 15.0
         }
       }
@@ -132,7 +132,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.040292,
+    "frame_ms": 0.088167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

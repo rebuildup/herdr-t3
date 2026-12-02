@@ -46,18 +46,9 @@
             "cpui": 96.0,
             "delta": 12.0,
             "tol": 5.4
-          },
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "w",
-            "web": 105.953125,
-            "cpui": 98.0,
-            "delta": 7.95,
-            "tol": 5.3
           }
         ],
-        "violation_count": 2
+        "violation_count": 1
       }
     },
     "structure": {
@@ -74,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.276,
-        "changed_fraction": 0.0017,
+        "mean_abs_diff": 0.266,
+        "changed_fraction": 0.0016,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__surface-empty__light.diff.png",
         "thresholds": {
@@ -107,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.058083,
+          "frame_ms": 0.07041599999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 6.702,
+        "ratio": 8.125,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

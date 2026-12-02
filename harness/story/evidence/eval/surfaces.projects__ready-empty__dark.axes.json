@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 12,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Projects",
-            "field": "w",
-            "web": 54.265625,
-            "cpui": 50.0,
-            "delta": 4.27,
-            "tol": 2.71
-          },
-          {
-            "role": "heading",
-            "label": "Discover",
-            "field": "w",
-            "web": 373.5,
-            "cpui": 324.0,
-            "delta": 49.5,
-            "tol": 18.68
-          },
-          {
-            "role": "heading",
-            "label": "Register project",
-            "field": "w",
-            "web": 105.140625,
-            "cpui": 95.0,
-            "delta": 10.14,
-            "tol": 5.26
-          },
-          {
-            "role": "button",
-            "label": "Register",
-            "field": "w",
-            "web": 74.828125,
-            "cpui": 68.0,
-            "delta": 6.83,
-            "tol": 3.74
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.862,
-        "changed_fraction": 0.0104,
+        "mean_abs_diff": 1.775,
+        "changed_fraction": 0.01,
         "size": "2880x1800",
         "heatmap": "surfaces.projects__ready-empty__dark.diff.png",
         "thresholds": {
@@ -125,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.353667,
+          "frame_ms": 0.5697500000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.938,
+        "ratio": 17.621,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -136,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

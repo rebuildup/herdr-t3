@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "4ec043b",
+  "git_sha": "991d3a3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -71,7 +71,7 @@
         "bounds": {
           "x": 24.0,
           "y": 26.5,
-          "w": 27.0,
+          "w": 30.0,
           "h": 17.0
         }
       },
@@ -81,7 +81,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 27.0,
+          "w": 30.0,
           "h": 22.0
         }
       },
@@ -89,9 +89,9 @@
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 63.0,
+          "x": 66.0,
           "y": 26.5,
-          "w": 4.0,
+          "w": 5.0,
           "h": 17.0
         }
       },
@@ -99,9 +99,9 @@
         "role": "listitem",
         "label": "/",
         "bounds": {
-          "x": 63.0,
+          "x": 66.0,
           "y": 26.5,
-          "w": 4.0,
+          "w": 5.0,
           "h": 17.0
         }
       },
@@ -109,9 +109,9 @@
         "role": "label",
         "label": "auth-refactor · main",
         "bounds": {
-          "x": 79.0,
+          "x": 83.0,
           "y": 26.5,
-          "w": 115.0,
+          "w": 132.0,
           "h": 17.0
         }
       },
@@ -119,9 +119,9 @@
         "role": "listitem",
         "label": "auth-refactor · main",
         "bounds": {
-          "x": 79.0,
+          "x": 83.0,
           "y": 24.0,
-          "w": 115.0,
+          "w": 132.0,
           "h": 22.0
         }
       },
@@ -181,7 +181,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.046375,
+    "frame_ms": 0.065625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
