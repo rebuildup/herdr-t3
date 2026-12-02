@@ -8,6 +8,7 @@
 pub mod components;
 pub mod host;
 pub mod manifest;
+pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
 pub mod shortcuts;
