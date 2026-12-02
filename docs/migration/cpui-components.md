@@ -258,6 +258,30 @@ FAILs under the fault on both legs as required.
   case PASSes all 8 axes on both themes; `empty` interaction
   UNVERIFIED (no actions). Live filtering, action dispatch, GotoDialog
   drill-in and keyboard navigation are #940 application scope.
+- **PaneGrid** (#939 `ui.panegrid`): `surface.pane-grid` mounts
+  `PaneGridFixture` in `WorkspaceCanvas.tsx`, which builds prop-driven
+  `PaneInfo`/`PaneLayoutSnapshot` inputs and calls the shared
+  `paneCanvasView` projection directly (bridge, drag/resize, zoom and
+  attach bypassed). `MACHINE_STALE_STATUSES`/`machine_stale` and the
+  `CanvasSessionState` resolver moved from `herdr-ui/src/model.rs` into
+  `state-projections` so both UIs share one session-state source;
+  `model.rs` re-exports keep existing paths stable. CPUI
+  `components/pane_grid.rs` renders session states (`bridge`/
+  `connecting`/`loading`/`stale`/`down`/`disabled`/`error`/
+  `no-workspaces`/`no-panes`) as `role=status`/`Empty`/button nodes and
+  live panes as fixed-size cells at percent-derived offsets inside a
+  `ui.stack` (CPUI has no absolute positioning); each terminal interior
+  is a `ui.canvas` fill + hairline borders for `PaneFrameEmphasis`
+  (focused foreground 15%/30% dark/light, unfocused border 40%) plus a
+  `Role::TextInput` canvas labelled `terminal <title>` mirroring the
+  Web `ghostty-input` textarea. `Empty` gained `min-h-0` class support
+  and `max-w-sm` (384px) text clamp for the no-workspaces/no-panes
+  states. Recorded diffs: live-pane pixel content is a placeholder
+  fill (real terminal rendering is `TerminalSurface`, #938/#940),
+  percent-inset frames approximate via fixed cells at offsets, status
+  geometry residuals are the #936 font-advance cascade, and all
+  interaction (pane focus/select, drag-reorder, resize, zoom, context
+  menus) is #940 application scope.
 - **Shortcuts** (#939 `ui.shortcuts`): `crates/ui-cpui/src/shortcuts.rs`
   ports `src/lib/shortcuts.ts` (`isMacPlatform`/`isEditableTarget`/
   `modKey`/`matchShortcut`) plus every Electron chord — palette

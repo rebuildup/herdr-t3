@@ -20,9 +20,16 @@ use protocol_codec::{MachineInfo, PaneInfo, SessionSnapshot, TabInfo, WorkspaceI
 use serde_json::Number;
 use state_projections::{
     agent_aux_state_labels, agent_display_name, agent_organize_key, agent_section,
-    agent_state_label, agent_state_seq, agent_work_target, collect_agent_entries,
-    compare_agents, derive_workspace, pane_canvas_view, workspace_title, AgentSection,
-    PaneFrameEmphasis, AGENT_SECTIONS,
+    agent_state_label, agent_state_seq, agent_work_target, collect_agent_entries, compare_agents,
+    derive_workspace, pane_canvas_view, workspace_title, AgentSection, PaneFrameEmphasis,
+    AGENT_SECTIONS,
+};
+// `MACHINE_STALE_STATUSES`/`machine_stale` and the canvas session-state
+// resolver (issue #421) live in `state-projections` so the ui-cpui leg
+// shares them; re-exported here to keep `model::` paths stable.
+pub use state_projections::{
+    machine_stale, resolve_canvas_session, CanvasSessionInput, CanvasSessionState,
+    MACHINE_STALE_STATUSES,
 };
 
 use crate::inbox::{AgentOrganizeKind, AgentOrganizeMap};
@@ -275,27 +282,6 @@ fn agent_section_label(section: AgentSection) -> &'static str {
     }
 }
 
-/// `MACHINE_STALE_STATUSES` from `src/shell/view.ts` — machines whose
-/// held data cannot be current. Shared by the go-to filter
-/// (`palette.rs` re-exports) and the canvas session-state resolver
-/// (issue #421).
-pub const MACHINE_STALE_STATUSES: [&str; 6] = [
-    "offline",
-    "unreachable",
-    "error",
-    "disabled",
-    "auth_required",
-    "incompatible",
-];
-
-/// `machineStale(info)` — status-string form (the GPUI host carries
-/// statuses as strings, not the TS `MachineStatus` enum).
-pub fn machine_stale(status: Option<&str>) -> bool {
-    status
-        .map(str::trim)
-        .is_some_and(|s| MACHINE_STALE_STATUSES.contains(&s))
-}
-
 /* --------------------- agents shelf disclosure (#418) ----------------- */
 
 /// Progressive-disclosure sizes — the `AGENT_SHELF_*` constants of
@@ -450,10 +436,7 @@ fn agent_shelves(
             workspace_title: entry.workspace_title.clone(),
             tab_label: entry.tab_label.map(str::to_string),
             pane_id: agent.pane_id.clone(),
-            agent_name: agent
-                .name
-                .clone()
-                .filter(|n| !n.is_empty() && *n != name),
+            agent_name: agent.name.clone().filter(|n| !n.is_empty() && *n != name),
             name,
             work_target: agent_work_target(agent, entry.pane),
             agent_kind: agent.agent.clone(),
@@ -669,7 +652,12 @@ fn content_model(
         title: workspace
             .map(|w| {
                 let ws_id = w.workspace_id.clone().unwrap_or_default();
-                workspace_title(w, branches.get(&format!("{machine}\n{ws_id}")).map(String::as_str))
+                workspace_title(
+                    w,
+                    branches
+                        .get(&format!("{machine}\n{ws_id}"))
+                        .map(String::as_str),
+                )
             })
             .unwrap_or_else(|| "workspace".to_string()),
         tabs,
@@ -742,7 +730,9 @@ pub fn build_shell_model(
                 let selected = id == selected_machine
                     && selected_workspace.map(|s| s == ws_id).unwrap_or(false);
                 let branch = branches.get(&format!("{id}\n{ws_id}"));
-                if let Some(row) = workspace_row(&id, ws, &ws_id, selected, branch.map(String::as_str)) {
+                if let Some(row) =
+                    workspace_row(&id, ws, &ws_id, selected, branch.map(String::as_str))
+                {
                     workspaces.push(row);
                 }
             }
@@ -779,94 +769,4 @@ pub fn build_shell_model(
     }
 
     model
-}
-
-/* --------------------- canvas session state (#421) -------------------- */
-
-/// `CanvasSessionState` — the `canvasState.ts` contract port (issue
-/// #421): loading, probe/summary-only, stale, down, disabled, error
-/// and genuinely-empty are distinct states with distinct
-/// presentations — never one "no workspaces" catch-all. State
-/// authority stays with herdr: this only decides what an
-/// already-fetched (or absent) snapshot may be presented as.
-///
-/// The TS resolver's `bridge` kind has no GPUI analogue: the native
-/// host *is* the bridge client (an in-process `SessionHub` against
-/// the local socket), so transport failure surfaces through machine
-/// status/error instead of a separate connection flag.
-#[derive(Debug, Clone, PartialEq)]
-pub enum CanvasSessionState {
-    /// Machine is hard-down but a snapshot is held: last-known data,
-    /// not live.
-    Stale,
-    /// Machine is hard-down and nothing is held.
-    Down,
-    /// Machine is disabled in herdr's registry.
-    Disabled,
-    /// Last connect/fetch for this machine failed; nothing live held.
-    Error(String),
-    /// A connect+fetch is in flight, or only a probe/summary snapshot
-    /// is held (summary upgrades to full detail on selection, issue
-    /// #585 — same `connecting` treatment as the TS probe flag).
-    Connecting,
-    /// Awaiting the first snapshot with no error/pending signal yet.
-    Loading,
-    /// A live (non-summary) snapshot is held — render the workspace.
-    Live,
-}
-
-/// Inputs for [`resolve_canvas_session`] — assembled by the view from
-/// the shell model + data source; kept gpui-free for tests.
-pub struct CanvasSessionInput<'a> {
-    /// A snapshot (live, summary or probe-grade) is held for the
-    /// selected machine.
-    pub snapshot_held: bool,
-    /// `snapshot_held && !summary && !probe` — only a full live
-    /// snapshot may render panes.
-    pub live: bool,
-    pub enabled: bool,
-    /// Machine status string (`MachineModel.status`); `None` reads as
-    /// unknown.
-    pub status: Option<&'a str>,
-    /// `machine_errors[machine]` — last connect/fetch failure detail.
-    pub machine_error: Option<&'a str>,
-    /// Connect+fetch in flight, or only a summary/probe snapshot held.
-    pub pending: bool,
-}
-
-/// `resolveCanvasSession` ordering rules, preserved:
-/// - disabled beats stale: a disabled machine's held snapshot is not
-///   "last-known live data" the user can reconnect into;
-/// - hard-down with held data is `Stale`; hard-down with nothing held
-///   is `Down` — both get the same restrained notice + Reconnect
-///   affordance, and held data is never rendered as live panes;
-/// - probe/summary snapshots never reach `Live`: they are list data,
-///   so a summary-only machine resolves to `Connecting` while its
-///   session is being brought up;
-/// - `error` beats `connecting`/`loading`: a failed fetch must
-///   surface instead of spinning forever.
-pub fn resolve_canvas_session(input: &CanvasSessionInput<'_>) -> CanvasSessionState {
-    if !input.enabled {
-        return CanvasSessionState::Disabled;
-    }
-    if machine_stale(input.status) {
-        return if input.snapshot_held {
-            CanvasSessionState::Stale
-        } else {
-            CanvasSessionState::Down
-        };
-    }
-    if input.live {
-        return CanvasSessionState::Live;
-    }
-    if let Some(message) = input.machine_error {
-        return CanvasSessionState::Error(message.to_string());
-    }
-    if input.pending {
-        return CanvasSessionState::Connecting;
-    }
-    if matches!(input.status, Some("connecting") | Some("reconnecting")) {
-        return CanvasSessionState::Connecting;
-    }
-    CanvasSessionState::Loading
 }
