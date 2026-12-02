@@ -48,9 +48,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: false,
         },
         // The Web `Textarea` maps to the input port (`rows`/resize are
-        // recorded diffs — same convention as `dialogs.rs`).
+        // recorded diffs — same convention as `dialogs.rs`); its
+        // accessible name falls back to `textContent` (the value),
+        // unlike `<input>`'s `placeholder` fallback.
         ("src/components/ui/input.tsx", "Textarea") => ComponentDef {
-            render: input::render,
+            render: input::render_textarea,
             a11y_role: Some("textbox"),
             has_icon: false,
         },

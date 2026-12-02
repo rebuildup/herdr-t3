@@ -1,0 +1,176 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surfaces.projects-registry",
+  "level": "surface",
+  "case": "detail-errors",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surfaces.projects-registry__detail-errors__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surfaces.projects-registry__detail-errors__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 2,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 2,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 15,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Projects",
+            "field": "w",
+            "web": 54.265625,
+            "cpui": 50.0,
+            "delta": 4.27,
+            "tol": 2.71
+          },
+          {
+            "role": "switch",
+            "label": "Show archived",
+            "field": "w",
+            "web": 30,
+            "cpui": 26.0,
+            "delta": 4.0,
+            "tol": 2.0
+          },
+          {
+            "role": "heading",
+            "label": "Web App",
+            "field": "w",
+            "web": 59.84375,
+            "cpui": 56.0,
+            "delta": 3.84,
+            "tol": 2.99
+          },
+          {
+            "role": "heading",
+            "label": "Rename",
+            "field": "w",
+            "web": 53.234375,
+            "cpui": 50.0,
+            "delta": 3.23,
+            "tol": 2.66
+          },
+          {
+            "role": "button",
+            "label": "Rename",
+            "field": "w",
+            "web": 73.234375,
+            "cpui": 68.0,
+            "delta": 5.23,
+            "tol": 3.66
+          },
+          {
+            "role": "heading",
+            "label": "Repos",
+            "field": "w",
+            "web": 41.15625,
+            "cpui": 39.0,
+            "delta": 2.16,
+            "tol": 2.06
+          },
+          {
+            "role": "heading",
+            "label": "Settings",
+            "field": "w",
+            "web": 54.9375,
+            "cpui": 51.0,
+            "delta": 3.94,
+            "tol": 2.75
+          },
+          {
+            "role": "heading",
+            "label": "Discover",
+            "field": "w",
+            "web": 373.5,
+            "cpui": 324.0,
+            "delta": 49.5,
+            "tol": 18.68
+          }
+        ],
+        "violation_count": 8
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 15,
+        "cpui_nodes": 15,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 2.327,
+        "changed_fraction": 0.0125,
+        "size": "2880x1800",
+        "heatmap": "surfaces.projects-registry__detail-errors__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 6,
+        "cpui_checks": 6,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.03299999999503295,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 1.3977499999999998,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 42.356,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}
