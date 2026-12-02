@@ -39,169 +39,16 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
-            "tol": 4.2
-          },
-          {
-            "role": "heading",
-            "label": "Integrity verify",
-            "field": "w",
-            "web": 105.25,
-            "cpui": 92.0,
-            "delta": 13.25,
-            "tol": 5.26
-          },
-          {
-            "role": "heading",
-            "label": "Register artifact?",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "Artifact source path",
-            "field": "y",
-            "web": 323.25,
-            "cpui": 357.5,
-            "delta": 34.25,
-            "tol": 16.16
-          },
-          {
-            "role": "combobox",
-            "label": "auto (infer)",
-            "field": "y",
-            "web": 356.25,
-            "cpui": 389.5,
-            "delta": 33.25,
-            "tol": 17.81
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 166.75,
-            "cpui": 4.0,
-            "delta": 162.75,
-            "tol": 8.34
-          },
-          {
-            "role": "combobox",
-            "label": "default (state_copy)",
-            "field": "y",
-            "web": 388.25,
-            "cpui": 419.5,
-            "delta": 31.25,
-            "tol": 19.41
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 166.75,
-            "cpui": 4.0,
-            "delta": 162.75,
-            "tol": 8.34
-          },
-          {
-            "role": "textbox",
-            "label": "Artifact title",
-            "field": "y",
-            "web": 421.25,
-            "cpui": 449.5,
-            "delta": 28.25,
-            "tol": 21.06
-          },
-          {
-            "role": "textbox",
-            "label": "Owner pane",
-            "field": "y",
-            "web": 455.25,
-            "cpui": 481.5,
-            "delta": 26.25,
-            "tol": 22.76
-          },
-          {
-            "role": "combobox",
-            "label": "plugin default",
-            "field": "y",
-            "web": 488.25,
-            "cpui": 513.5,
-            "delta": 25.25,
-            "tol": 24.41
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 166.75,
-            "cpui": 4.0,
-            "delta": 162.75,
-            "tol": 8.34
-          },
-          {
             "role": "textbox",
             "label": "Artifact refs",
             "field": "h",
             "web": 56,
-            "cpui": 30.0,
-            "delta": 26.0,
+            "cpui": 53.0,
+            "delta": 3.0,
             "tol": 2.8
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Register",
-            "field": "w",
-            "web": 74.828125,
-            "cpui": 68.0,
-            "delta": 6.83,
-            "tol": 3.74
           }
         ],
-        "violation_count": 18
+        "violation_count": 1
       }
     },
     "structure": {
@@ -233,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.05233333333084981,
@@ -241,15 +88,14 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 4.257084000000001,
+          "frame_ms": 0.067375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 81.346,
+        "ratio": 1.287,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        },
-        "reason": "cpui 4.257ms > 3.0ms"
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        }
       }
     }
   },

@@ -43,8 +43,8 @@
             "label": "all kinds",
             "field": "y",
             "web": 161,
-            "cpui": 127.0,
-            "delta": 34.0,
+            "cpui": 129.0,
+            "delta": 32.0,
             "tol": 8.05
           },
           {
@@ -52,8 +52,8 @@
             "label": "Pane filter",
             "field": "y",
             "web": 161,
-            "cpui": 126.0,
-            "delta": 35.0,
+            "cpui": 129.0,
+            "delta": 32.0,
             "tol": 8.05
           },
           {
@@ -61,8 +61,8 @@
             "label": "any creator",
             "field": "y",
             "web": 161,
-            "cpui": 127.0,
-            "delta": 34.0,
+            "cpui": 129.0,
+            "delta": 32.0,
             "tol": 8.05
           },
           {
@@ -70,8 +70,8 @@
             "label": "Registry",
             "field": "y",
             "web": 204,
-            "cpui": 168.0,
-            "delta": 36.0,
+            "cpui": 172.0,
+            "delta": 32.0,
             "tol": 10.2
           },
           {
@@ -79,8 +79,8 @@
             "label": "Copy resolved path",
             "field": "y",
             "web": 269,
-            "cpui": 232.0,
-            "delta": 37.0,
+            "cpui": 237.0,
+            "delta": 32.0,
             "tol": 13.45
           },
           {
@@ -88,8 +88,8 @@
             "label": "Search",
             "field": "y",
             "web": 362,
-            "cpui": 324.0,
-            "delta": 38.0,
+            "cpui": 330.0,
+            "delta": 32.0,
             "tol": 18.1
           },
           {
@@ -97,8 +97,8 @@
             "label": "fromtoSearch",
             "field": "y",
             "web": 384,
-            "cpui": 346.0,
-            "delta": 38.0,
+            "cpui": 352.0,
+            "delta": 32.0,
             "tol": 19.2
           },
           {
@@ -106,8 +106,8 @@
             "label": "Search artifacts",
             "field": "y",
             "web": 385,
-            "cpui": 347.0,
-            "delta": 38.0,
+            "cpui": 353.0,
+            "delta": 32.0,
             "tol": 19.25
           },
           {
@@ -115,8 +115,8 @@
             "label": "Since",
             "field": "y",
             "web": 385,
-            "cpui": 347.0,
-            "delta": 38.0,
+            "cpui": 353.0,
+            "delta": 32.0,
             "tol": 19.25
           },
           {
@@ -124,8 +124,8 @@
             "label": "Until",
             "field": "y",
             "web": 385,
-            "cpui": 347.0,
-            "delta": 38.0,
+            "cpui": 353.0,
+            "delta": 32.0,
             "tol": 19.25
           },
           {
@@ -133,48 +133,30 @@
             "label": "Search",
             "field": "y",
             "web": 384,
-            "cpui": 346.0,
-            "delta": 38.0,
+            "cpui": 352.0,
+            "delta": 32.0,
             "tol": 19.2
-          },
-          {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
-            "tol": 4.2
           },
           {
             "role": "heading",
             "label": "Integrity verify",
             "field": "y",
             "web": 432,
-            "cpui": 394.0,
-            "delta": 38.0,
+            "cpui": 400.0,
+            "delta": 32.0,
             "tol": 21.6
-          },
-          {
-            "role": "heading",
-            "label": "Integrity verify",
-            "field": "w",
-            "web": 105.25,
-            "cpui": 92.0,
-            "delta": 13.25,
-            "tol": 5.26
           },
           {
             "role": "button",
             "label": "Verify",
             "field": "y",
             "web": 428,
-            "cpui": 390.0,
-            "delta": 38.0,
+            "cpui": 396.0,
+            "delta": 32.0,
             "tol": 21.4
           }
         ],
-        "violation_count": 15
+        "violation_count": 13
       }
     },
     "structure": {
@@ -214,13 +196,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.955708,
+          "frame_ms": 0.054333000000000006,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 56.841,
+        "ratio": 1.045,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

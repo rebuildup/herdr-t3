@@ -43,21 +43,12 @@
             "label": "Search",
             "field": "w",
             "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
+            "cpui": 89.0,
+            "delta": 4.97,
             "tol": 4.2
-          },
-          {
-            "role": "heading",
-            "label": "Integrity verify",
-            "field": "w",
-            "web": 105.25,
-            "cpui": 92.0,
-            "delta": 13.25,
-            "tol": 5.26
           }
         ],
-        "violation_count": 2
+        "violation_count": 1
       }
     },
     "structure": {
@@ -97,13 +88,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.100584,
+          "frame_ms": 0.035584,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 44.379,
+        "ratio": 1.33,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

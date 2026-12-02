@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 31,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
-            "tol": 4.2
-          },
-          {
-            "role": "heading",
-            "label": "Integrity verify",
-            "field": "w",
-            "web": 105.25,
-            "cpui": 92.0,
-            "delta": 13.25,
-            "tol": 5.26
-          },
-          {
-            "role": "heading",
-            "label": "Delete artifact?",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 176.75,
-            "cpui": 4.0,
-            "delta": 172.75,
-            "tol": 8.84
-          },
-          {
-            "role": "button",
-            "label": "Done",
-            "field": "w",
-            "web": 54.59375,
-            "cpui": 51.0,
-            "delta": 3.59,
-            "tol": 2.73
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -125,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.062000000004967054,
@@ -133,17 +78,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 7.39075,
+          "frame_ms": 0.127916,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 119.206,
+        "ratio": 2.063,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        },
-        "reason": "cpui 7.391ms > 3.0ms"
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }
