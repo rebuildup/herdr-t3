@@ -504,6 +504,18 @@ function states(ws: string[]): StateDef[] {
       ],
     },
     {
+      // Matched pair for the Electron leg's mobile-sheet shot: at
+      // 680px (<768) `sidebar_is_mobile` routes the toggle to the
+      // offcanvas sheet (`sidebar_open_mobile`), not the docked rail.
+      name: "narrow-sheet",
+      file: "29-narrow-sheet",
+      steps: [
+        { act: "sidebar.toggle" },
+        { observe: "state.sidebar_open_mobile" },
+      ],
+      settle_ms: 4000,
+    },
+    {
       name: "window-restored",
       file: "27-window-restored",
       steps: [
