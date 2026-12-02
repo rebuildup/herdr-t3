@@ -32,7 +32,7 @@ CLI implementations.
   handoff/v1 @ `d23205af`, textgen/v1 @ `d23205af`,
   controls/v1 @ `d23205af`,
   secrets/v1 @ `d23205af`, machines/v1 @ `08f96a4`,
-  mcp/v1 @ `d23205af`, session/v1 @ `54a3e29`,
+  mcp/v1 @ `d23205af`, session/v1 @ `dadb4f3`,
   sessions v0.1.0); a
   host running an older plugin build yields capability-gated UI, not
   errors.
