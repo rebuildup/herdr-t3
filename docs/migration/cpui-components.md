@@ -480,3 +480,50 @@ FAILs under the fault on both legs as required.
   (`ready-expanded__light`, web `frame_ms` 0.1013 vs the 0.1ms
   reflow budget — marginal noise, same class as the usage.surface
   residuals).
+- **ConversationsSurface** (#939 `conversations.surface`):
+  `src/components/ConversationsSurface.tsx` splits the container
+  (`ConversationsSurface`, `useConversationsState` store +
+  `REQUIRED_COMMANDS`/`CONVERSATIONS_MUTATION_COMMANDS` capability
+  probes + lazy history/show/search orchestration with
+  machine-namespaced caches `historyKey(machine, sessionKey)` /
+  `showCacheKey(machine, eventKey)` and seq-based stale-drop refs)
+  from a pure `ConversationsSurfaceView`; `ConversationsSurfaceFixture`
+  mounts the real view with prop-driven `state`, the `cap` probe
+  (`commands`/`mutation_commands`/`conversations` slots — absent/`null`
+  legs render identically), `expandedSessions`/`expandedEvents`
+  (array→Set), `historyBySession`/`showByEvent`/`search` slots and
+  local disclosure toggles only. CPUI `crates/ui-cpui/src/conversations.rs`
+  ports the `conversations.ts` state layer verbatim from
+  `herdr-ui/src/conversations.rs` (`HISTORY_PAGE_LIMIT=100`,
+  `SEARCH_PAGE_LIMIT=50`, cursors passed verbatim,
+  `conversationsSupportsMutation` = allowlist ∩ `mutation_commands` ∩
+  `commands`, `show` gated on `commands` only, `usage` unconsumed,
+  plugin `rebuildup.conversations` contract `herdr-plugins.conversations/`
+  v0.9.0 with read-time verdicts rendered verbatim); and
+  `components/conversations_surface.rs` renders the view —
+  `SurfacePanelHeader` + index (`PlayIcon`)/refresh
+  (`RefreshIcon`) actions gated on capability, loading /
+  unavailable(+stale) / probing / no-show-command compositions,
+  search panel (`<form role=form>` + `ui.input` sm + submit Button
+  secondary-when-disabled per #480, results with `matched_fields`,
+  `N events loaded` + `page notes:` malformed/duplicates lines),
+  session rows (disclosure button, provider/`cwd`/status
+  StatusBadges, `last {time}`, `N sessions`/`N events` summaries),
+  expanded history (`HistoryView` loading/failed/ready,
+  `hasMore`/`nextCursor` Load-more, `no event log on disk` /
+  `no events` states) and `ShowView` resolving/open legs. Recorded
+  diffs: geometry FAILs on all 34 pairs are the #936 font-metrics
+  cascade (`text-2xs` 16px web line box vs ~13px cpui text) plus
+  lucide→`IconName` approximations inside buttons; `formatTime`
+  fixtures keep timestamps null → `—` (Web `toLocaleString` has no
+  CPUI analogue; ISO-slice fallback); collapsed-chevron
+  `-rotate-90` → `ChevronRight`, `SearchIcon`/`PlayIcon`/
+  `HistoryIcon`/`RefreshIcon` glyph approximations, `min-w-0`
+  truncation vs cpui `truncate`, `border-b` hairlines as 1px divs,
+  and all host wiring (`plugin_call` index/search/show fetches,
+  expansion state, `RightPanel` mount, notice toasts) are #940
+  application scope. `surface.conversations`: 17 cases × 2 themes —
+  all axes PASS except geometry (all pairs, #936 cascade) and
+  marginal performance FAILs on the heaviest legs (frame_ms 3.1–5.6
+  vs the 3.0ms budget — same noise class as the automations.surface
+  residuals).

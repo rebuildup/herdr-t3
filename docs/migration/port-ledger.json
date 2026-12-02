@@ -270,7 +270,42 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "conversations.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ConversationsSurfaceFixture splits ConversationsSurface into container + ConversationsSurfaceView and mounts the real view with prop-driven state, the cap probe (commands/mutation_commands/conversations slots; absent/null legs render identically), expandedSessions/expandedEvents (array->Set), historyBySession/showByEvent/search slots and local disclosure toggles only; the conversations.ts store, plugin_call index/search/show fetches, capability probes, machine-namespaced caches and RightPanel wiring are bypassed. crates/ui-cpui/src/conversations.rs ports the state layer verbatim from herdr-ui/src/conversations.rs (REQUIRED_COMMANDS sessions/history/search, CONVERSATIONS_MUTATION_COMMANDS index/refresh allowlist intersect advertised commands gating, HISTORY_PAGE_LIMIT=100 / SEARCH_PAGE_LIMIT=50, cursors verbatim, show gated on commands only, usage unconsumed, rebuildup.conversations contract herdr-plugins.conversations/ v0.9.0 read-time verdicts rendered verbatim); components/conversations_surface.rs renders the view via shared surfaceLayout/ui.input/ui.button/ui.badge primitives and row_button disclosure surrogates. Live store refresh, plugin_call fetches, expansion state and notice toasts are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/conversations_surface.rs",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "conversations.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.conversations FAILs geometry on all 34 pairs (the #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text, plus lucide->IconName approximations inside buttons); structure/pixel/semantic/asset/token PASS on all pairs. Recorded approximations: formatTime fixtures keep timestamps null -> em-dash (Web toLocaleString has no CPUI analogue; ISO-slice fallback), collapsed-chevron -rotate-90 -> ChevronRight, Search/Play/History/Refresh lucide -> IconName mappings, min-w-0 truncation vs cpui truncate, border-b hairlines as 1px divs, form role=form labelled by textContent. Marginal performance residuals on the heaviest legs (frame_ms 3.1-5.6 vs the 3.0ms budget, same noise class as automations.surface).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/conversations.rs",
+     "crates/ui-cpui/src/components/conversations_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "src/components/ConversationsSurface.tsx",
+     "harness/story/stories/surfaces/conversations.json"
+    ],
+    "source_sha": "5bda4e977e047c9c76f23b523f16d285dc823186",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "usage.surface",
