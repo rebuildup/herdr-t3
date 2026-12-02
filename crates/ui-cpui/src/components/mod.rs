@@ -47,6 +47,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("textbox"),
             has_icon: false,
         },
+        ("src/components/ui/input.tsx", "Textarea") => ComponentDef {
+            render: input::render_textarea,
+            a11y_role: Some("textbox"),
+            has_icon: false,
+        },
         ("src/components/ui/spinner.tsx", "Spinner") => ComponentDef {
             render: spinner::render,
             a11y_role: Some("status"),
@@ -741,6 +746,17 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        ("src/components/PaneDetailsDialog.tsx", "Field") => ComponentDef {
+            render: dialogs::render_field,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/PaneDetailsDialog.tsx", "DetailsSection") => ComponentDef {
+            render: dialogs::render_details_section,
+            a11y_role: None,
+            has_icon: false,
+        },
+
         ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog") => ComponentDef {
             render: dialogs::render_message,
             a11y_role: None,
@@ -748,6 +764,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
         },
         ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog") => ComponentDef {
             render: dialogs::render_copy,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/PaneCopyDialog.tsx", "CopyDialogBody") => ComponentDef {
+            render: dialogs::render_copy_body,
             a11y_role: None,
             has_icon: false,
         },

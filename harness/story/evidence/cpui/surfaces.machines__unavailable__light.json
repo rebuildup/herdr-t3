@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "dcf9c04",
+  "git_sha": "902ad5f",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -69,7 +69,7 @@
         "label": "machines plugin not installed (showing last known list)",
         "bounds": {
           "x": 566.0,
-          "y": 76.0,
+          "y": 85.0,
           "w": 308.0,
           "h": 16.0
         }
@@ -79,7 +79,7 @@
         "label": "SAVED MACHINES (0 ON THIS HOST)",
         "bounds": {
           "x": 36.0,
-          "y": 120.0,
+          "y": 129.0,
           "w": 197.0,
           "h": 16.0
         }
@@ -89,7 +89,7 @@
         "label": "Saved machines (0 on this host)",
         "bounds": {
           "x": 36.0,
-          "y": 120.0,
+          "y": 129.0,
           "w": 1368.0,
           "h": 16.0
         }
@@ -99,7 +99,7 @@
         "label": "no saved machines — add them with herdr machine add …",
         "bounds": {
           "x": 36.0,
-          "y": 142.0,
+          "y": 151.0,
           "w": 1368.0,
           "h": 16.0
         }
@@ -109,7 +109,7 @@
         "label": "contract herdr-plugins.machines/v1",
         "bounds": {
           "x": 36.0,
-          "y": 170.0,
+          "y": 179.0,
           "w": 1368.0,
           "h": 16.0
         }
@@ -150,7 +150,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.296417,
+    "frame_ms": 0.29875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

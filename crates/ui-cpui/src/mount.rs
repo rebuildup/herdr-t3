@@ -81,6 +81,24 @@ pub struct MountCx {
     /// Manifest text leaves are text nodes, not elements, so only
     /// Layout/Component siblings count.
     pub first_element_child: bool,
+    /// Web `dialog.tsx` `:has()` approximations, computed by
+    /// `DialogPopup`/`DialogContent` from its descendant tree:
+    /// header `pb-3` applies only when a `DialogPanel` sibling exists,
+    /// panel `pt-1`/`pb-1` when header/footer siblings exist.
+    pub dialog_has_panel: bool,
+    pub dialog_has_header: bool,
+    /// `DialogFooter variant="bare"` has no `border-t`, which flips the
+    /// panel's `pb-1` rule on.
+    pub dialog_footer_bare: bool,
+    /// Inside `DialogPopup`/`DialogContent` rendering — hidden form
+    /// controls (e.g. the Switch sr-only input) are anchored at the
+    /// popup's content origin like the Web `position:absolute` node,
+    /// not the window origin.
+    pub in_dialog_popup: bool,
+    /// Count of hidden textboxes requested while `in_dialog_popup`;
+    /// `render_popup` emits them as stack children at its content
+    /// origin after the main column renders.
+    pub popup_hidden_count: usize,
     /// `component_index` the ordinal belongs to (`usize::MAX` before
     /// the first component renders).
     pub input_component: usize,
@@ -108,6 +126,11 @@ impl MountCx {
             breadcrumb_current: None,
             component_index: 0,
             first_element_child: false,
+            dialog_has_panel: false,
+            dialog_has_header: false,
+            dialog_footer_bare: false,
+            in_dialog_popup: false,
+            popup_hidden_count: 0,
             assets_icon: 0,
             assets_svg: 0,
             assets_img: 0,

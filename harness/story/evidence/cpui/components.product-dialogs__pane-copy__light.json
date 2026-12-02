@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "dcf9c04",
+  "git_sha": "902ad5f",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -89,9 +89,9 @@
         "role": "label",
         "label": "Copy pane output",
         "bounds": {
-          "x": 488.0,
-          "y": 274.75,
-          "w": 464.0,
+          "x": 408.0,
+          "y": 323.75,
+          "w": 624.0,
           "h": 27.5
         }
       },
@@ -99,9 +99,9 @@
         "role": "heading",
         "label": "Copy pane output",
         "bounds": {
-          "x": 488.0,
-          "y": 274.75,
-          "w": 464.0,
+          "x": 408.0,
+          "y": 323.75,
+          "w": 624.0,
           "h": 27.5
         }
       },
@@ -109,9 +109,9 @@
         "role": "label",
         "label": "Pick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.",
         "bounds": {
-          "x": 488.0,
-          "y": 310.25,
-          "w": 464.0,
+          "x": 408.0,
+          "y": 359.25,
+          "w": 624.0,
           "h": 40.0
         }
       },
@@ -119,88 +119,78 @@
         "role": "label",
         "label": "terminal surface not mounted",
         "bounds": {
-          "x": 488.0,
-          "y": 398.25,
-          "w": 223.0,
-          "h": 24.0
+          "x": 408.0,
+          "y": 415.25,
+          "w": 624.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "transcript unavailable: bridge not connected",
         "bounds": {
-          "x": 488.0,
-          "y": 430.25,
-          "w": 334.0,
-          "h": 24.0
+          "x": 408.0,
+          "y": 433.25,
+          "w": 624.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Custom range patterns (regex, matched against kept scrollback)",
         "bounds": {
-          "x": 488.0,
-          "y": 470.25,
-          "w": 346.2528076171875,
-          "h": 48.0
+          "x": 408.0,
+          "y": 465.25,
+          "w": 365.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "clean copy",
         "bounds": {
-          "x": 850.2528076171875,
-          "y": 470.25,
-          "w": 67.7471923828125,
-          "h": 48.0
+          "x": 942.0,
+          "y": 465.25,
+          "w": 56.0,
+          "h": 16.0
         }
       },
       {
         "role": "switch",
         "label": "Strip display chrome",
         "bounds": {
-          "x": 926.0,
-          "y": 470.25,
+          "x": 1006.0,
+          "y": 465.25,
           "w": 26.0,
           "h": 16.0
         }
       },
       {
         "role": "textbox",
-        "label": "",
-        "bounds": {
-          "x": 4.0,
-          "y": 4.0,
-          "w": 1.0,
-          "h": 1.0
-        }
-      },
-      {
-        "role": "textbox",
         "label": "Copy range start pattern",
         "bounds": {
-          "x": 488.0,
-          "y": 534.25,
-          "w": 22.0,
-          "h": 30.0
+          "x": 408.0,
+          "y": 489.25,
+          "w": 308.0,
+          "h": 26.0
         }
       },
       {
         "role": "textbox",
         "label": "Copy range end pattern",
         "bounds": {
-          "x": 518.0,
-          "y": 534.25,
-          "w": 22.0,
-          "h": 30.0
+          "x": 724.0,
+          "y": 489.25,
+          "w": 308.0,
+          "h": 26.0
         }
       },
       {
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 844.0,
-          "y": 609.25,
+          "x": 924.0,
+          "y": 560.25,
           "w": 38.0,
           "h": 20.0
         }
@@ -209,8 +199,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 835.0,
-          "y": 605.25,
+          "x": 915.0,
+          "y": 556.25,
           "w": 56.0,
           "h": 28.0
         }
@@ -219,8 +209,8 @@
         "role": "label",
         "label": "Copy",
         "bounds": {
-          "x": 908.0,
-          "y": 609.25,
+          "x": 988.0,
+          "y": 560.25,
           "w": 35.0,
           "h": 20.0
         }
@@ -229,18 +219,28 @@
         "role": "button",
         "label": "Copy",
         "bounds": {
-          "x": 899.0,
-          "y": 605.25,
+          "x": 979.0,
+          "y": 556.25,
           "w": 53.0,
           "h": 28.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 384.0,
+          "y": 299.75,
+          "w": 1.0,
+          "h": 1.0
         }
       },
       {
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 258.75,
+          "x": 1016.0,
+          "y": 307.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -249,10 +249,10 @@
         "role": "dialog",
         "label": "Copy pane output",
         "bounds": {
-          "x": 464.0,
-          "y": 250.75,
-          "w": 512.0,
-          "h": 398.5
+          "x": 384.0,
+          "y": 299.75,
+          "w": 672.0,
+          "h": 300.5
         }
       }
     ]
@@ -291,7 +291,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.30162500000000003,
+    "frame_ms": 0.384834,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -373,6 +373,12 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
                 ui.column()
                     .min_w(0.0)
                     .w(Sizing::FILL)
+                    // Web `<p class="text-2xs">` wraps to two lines
+                    // (h=33) at the panel width; CPUI text keeps a
+                    // single-line box, so the block height is pinned
+                    // to keep the section below aligned (recorded
+                    // approximation, same as textgen's header).
+                    .h(33.0)
                     .children(|ui| {
                         muted_text(
                             ui,

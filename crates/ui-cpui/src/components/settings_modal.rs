@@ -335,16 +335,17 @@ fn header_actions(ui: &mut Ui<'_>, cx: &mut MountCx) {
             |ui| {
                 ui.row()
                     .h(24.0)
-                    .px(6.0)
+                    .px(7.0)
                     .gap(4.0)
                     .items_center()
                     .rounded(6.0)
                     .opacity(0.5)
                     .children(|ui| {
                         icon(ui, cx, IconName::RotateCcw, 14.0, t.foreground);
+                        // `size="xs"` at sm+ → `text-xs` (12px).
                         drop(
                             ui.text("Restore app defaults")
-                                .text_size(14.0)
+                                .text_size(12.0)
                                 .text_color(t.foreground),
                         );
                     });

@@ -301,7 +301,14 @@ fn status_badge(ui: &mut Ui<'_>, status: &str, label: &str, cx: &mut MountCx) {
 fn section_heading(ui: &mut Ui<'_>, title: &str, fill_w: bool, cx: &MountCx) {
     surface(ui, Role::Heading, title, fill_w, false, |ui| {
         ui.row().w_fill().h(16.0).items_center().children(|ui| {
-            t2xs(ui, &title.to_uppercase(), cx.tokens.muted_foreground);
+            // Web `font-medium`; `tracking-wide` has no CPUI
+            // letter-spacing equivalent (recorded diff).
+            drop(
+                ui.text(title.to_uppercase())
+                    .text_size(11.0)
+                    .font_medium()
+                    .text_color(cx.tokens.muted_foreground),
+            );
         });
     });
 }

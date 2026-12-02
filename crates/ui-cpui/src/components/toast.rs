@@ -705,6 +705,8 @@ fn action_chip(ui: &mut Ui<'_>, label: &str, _cx: &mut MountCx, scale: f32) {
                 drop(
                     ui.text(label.to_string())
                         .text_size(11.0 * scale)
+                        // `buttonVariants` base carries `font-medium`.
+                        .font_medium()
                         .text_color(t.secondary_foreground),
                 );
             });

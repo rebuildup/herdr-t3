@@ -68,8 +68,15 @@ pub fn render_switch(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut
             drop(th);
         });
     });
-    // Base UI renders a visually-hidden checkbox input per switch —
-    // parked at the window origin like the Web `sr-only` node.
-    ui.overlay(Place::At(0.0, 0.0))
-        .children(|ui| hidden(ui, Role::TextInput, ""));
+    // Base UI renders a visually-hidden checkbox input per switch.
+    // Inside a dialog popup the Web node is `position:absolute`
+    // against the `relative` popup → popup content origin; the popup
+    // emits it as a stack child (`popup_hidden_count`). Elsewhere it
+    // parks at the window origin like the Web `sr-only` node.
+    if cx.in_dialog_popup {
+        cx.popup_hidden_count += 1;
+    } else {
+        ui.overlay(Place::At(0.0, 0.0))
+            .children(|ui| hidden(ui, Role::TextInput, ""));
+    }
 }

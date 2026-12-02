@@ -70,8 +70,14 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
 
     // The Web trigger is `inline-flex` — shrink-to-fit even inside the
     // block story root. A plain row wrapper keeps the aria surface at
-    // content width; the stretched row itself carries no node.
-    ui.row().items_center().children(|ui| {
+    // content width; the stretched row itself carries no node. `flex-1`
+    // needs the wrapper to claim the row's free space or the inner
+    // `w_fill` surface has nothing to grow into.
+    let mut wrap = ui.row().items_center();
+    if fill {
+        wrap = wrap.w_fill();
+    }
+    wrap.children(|ui| {
         surface(ui, Role::ComboBox, &label, fill, false, |ui| {
             let mut row = ui
                 .row()
