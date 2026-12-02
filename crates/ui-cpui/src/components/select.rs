@@ -19,12 +19,19 @@ use crate::mount::{render_node, MountCx};
 pub use super::dialog::render_passthrough;
 use super::overlay::{hidden, label_of, prop_bool, surface, surface_fit};
 
-/// `Select` root — Base UI renders a visually-hidden form input;
-/// the static mount emits the same 1×1 surrogate at the window origin
-/// where the unanchored Web fallback lands.
+/// `Select` root — Base UI renders a visually-hidden form input.
+/// Inside a dialog popup the Web node is `position:absolute` against
+/// the `relative` popup → popup content origin; the popup emits it as
+/// a stack child (`popup_hidden_count`, same as `switch.rs`).
+/// Elsewhere it parks at the window origin like the Web `sr-only`
+/// fallback.
 pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
-    ui.overlay(Place::Exact(0.0, 0.0))
-        .children(|ui| hidden(ui, Role::TextInput, ""));
+    if cx.in_dialog_popup {
+        cx.popup_hidden_count += 1;
+    } else {
+        ui.overlay(Place::Exact(0.0, 0.0))
+            .children(|ui| hidden(ui, Role::TextInput, ""));
+    }
     for child in children {
         render_node(ui, child, cx, false);
     }

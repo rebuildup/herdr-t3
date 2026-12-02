@@ -101,7 +101,7 @@
         "ratio": 6.869,
         "budgets": {
           "web_ms": 0.25,
-          "cpui_ms": 3.0
+          "cpui_ms": 2.0
         }
       }
     }

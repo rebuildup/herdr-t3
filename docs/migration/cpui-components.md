@@ -7,8 +7,8 @@ GPUI-shaped); once the evaluator ticket (#914) lands, diff entries here
 feed the multi-axis comparison. **This ticket requires mapping + diff
 recording, not parity** — parity is judged by the evaluator.
 
-Reproduce: `cargo run -p ui-cpui --bin ui-story-runner` from the repo
-root renders every manifest × case × theme headlessly
+Reproduce: `cargo run --release -p ui-cpui --bin ui-story-runner` from
+the repo root renders every manifest × case × theme headlessly
 (`Offscreen` + `Context`, cpui `=0.1.2`) and writes
 `harness/story/evidence/cpui/<story>__<case>__<theme>.{json,png}` in
 the same `herdr-t3/story-evidence` v1 schema as the Web runner
@@ -427,15 +427,18 @@ FAILs under the fault on both legs as required.
   `clip` ignores content size on auto-height containers), block-level
   heading fill widths, Tailwind line-box wrappers (`type_line_height`)
   for text-sm/xs/2xs, and single-line (`truncate`) text for Web
-  `truncate`/`nowrap` runs — `mount.rs` `Node::Text` now truncates
-  globally, skipping the per-frame `wrap::measure` grapheme pass.
+  `truncate`/`nowrap` runs — component-level text uses
+  single-line (`truncate`) where the Web source does; bare
+  `Node::Text` wraps like Web anonymous inline content (`white-space:
+  normal`), which the popover borderline-wrap case requires.
   Recorded diffs: heading widths inherit the shrink-wrapped header
   column (description text metrics, #936 font cascade), pixel diffs
-  are font rasterization, and `ctx.frame` costs 4.6–9.3ms on the
-  data-heavy cases vs the 3.0ms seed baseline — the Web leg measures
-  style+layout only while `ctx.frame` also builds the element tree,
-  runs AccessKit and software-rasterizes (~1200 elements on `ready`);
-  animated skeleton cases repaint+raster every frame by design.
+  are font rasterization. Perf is measured on the `--release` build:
+  the debug rasterizer costs ~10x per damaged pixel (unoptimized
+  per-pixel blends — e.g. animated skeleton regions rasterized at
+  ~84ns/px debug vs ~8ns/px release), which is not the shipping
+  configuration; the release baseline is median 0.013ms / max 1.13ms
+  against the 2.0ms budget.
   Live fetch/refresh/filter dispatch is #940 application scope.
 - **McpSurface** (#939 `mcp.surface`):
   `src/components/McpSurface.tsx` splits the container (`McpSurface`,

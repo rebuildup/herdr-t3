@@ -467,10 +467,17 @@ fn note_node(tone: Option<&str>, text: &str) -> Node {
     layout_node("SurfaceNote", props, vec![text_node(text)])
 }
 
-fn loading_rows_node(label: &str, rows: Option<u64>) -> Node {
+fn loading_rows_node(label: &str, rows: Option<u64>, pad: Option<(f64, f64, f64)>) -> Node {
     let mut props = json!({ "label": label });
     if let Some(rows) = rows {
         props["rows"] = json!(rows);
+    }
+    // `className` padding the Web call site applies (`px-2 py-1`,
+    // `px-2 py-1 pl-6`) — passed as px/py/pl px values.
+    if let Some((px, py, pl)) = pad {
+        props["px"] = json!(px);
+        props["py"] = json!(py);
+        props["pl"] = json!(pl);
     }
     layout_node("SurfaceLoadingRows", props, vec![])
 }
@@ -653,7 +660,7 @@ fn show_detail(ui: &mut Ui<'_>, slot: Option<&ShowViewProps>, show_ref: &str, cx
         None | Some(ShowViewProps::Loading) | Some(ShowViewProps::Other) => {
             render_node(
                 ui,
-                &loading_rows_node(&format!("Resolving {show_ref}…"), Some(2)),
+                &loading_rows_node(&format!("Resolving {show_ref}…"), Some(2), Some((8.0, 4.0, 24.0))),
                 cx,
                 false,
             );
@@ -765,7 +772,7 @@ fn session_history(
         None | Some(HistoryViewProps::Loading) | Some(HistoryViewProps::Other) => {
             render_node(
                 ui,
-                &loading_rows_node("Loading history…", Some(3)),
+                &loading_rows_node("Loading history…", Some(3), Some((8.0, 4.0, 8.0))),
                 cx,
                 false,
             );
@@ -1412,7 +1419,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                     StatusProps::Loading if sessions_empty => {
                         render_node(
                             ui,
-                            &loading_rows_node("Loading conversations…", None),
+                            &loading_rows_node("Loading conversations…", None, None),
                             cx,
                             false,
                         );

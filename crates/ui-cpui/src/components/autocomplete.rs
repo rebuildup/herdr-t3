@@ -32,8 +32,15 @@ pub use render_passthrough as render_list_virtualized;
 /// same 1×1 surrogates at the positions the unanchored Web fallback
 /// lands.
 pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
-    ui.overlay(Place::Exact(0.0, 0.0))
-        .children(|ui| hidden(ui, Role::TextInput, ""));
+    // Same dialog-popup anchoring as `select.rs`/`switch.rs`: Base UI
+    // hidden inputs inside a `relative` popup report at its content
+    // origin on the Web.
+    if cx.in_dialog_popup {
+        cx.popup_hidden_count += 1;
+    } else {
+        ui.overlay(Place::Exact(0.0, 0.0))
+            .children(|ui| hidden(ui, Role::TextInput, ""));
+    }
     for child in children {
         // The Web root renders no wrapper element — block-level
         // children (the input column) fill the story width.

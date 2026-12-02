@@ -58,9 +58,14 @@ GEOM_SIZE_FRAC = 0.05
 # story-root subtree: re-measured 2026-12-02 full-suite baseline is
 # web median 0.021ms / max 0.186ms (surfaces.textgen__ready-full) ->
 # 0.25ms, cpui median 0.115ms / max 2.29ms -> 3ms unchanged.
+# 2026-12 re-baseline on --release: the debug rasterizer costs ~10x
+# per damaged pixel (unoptimized per-pixel blends), which is not the
+# shipping configuration; release full-suite baseline is cpui median
+# 0.013ms / p95 0.27ms / max 1.13ms -> 2.0ms (~1.8x headroom over max,
+# same convention as the web leg's ~1.35x). Tightening, not widening.
 # Widening requires a diff entry in docs/migration/cpui-components.md.
 WEB_PERF_BUDGET_MS = 0.25
-CPUI_PERF_BUDGET_MS = 3.0
+CPUI_PERF_BUDGET_MS = 2.0
 
 # Roles that carry semantic weight. Layout/text primitives (div, span,
 # p, ...) are excluded on both legs so Structure compares meaning, not

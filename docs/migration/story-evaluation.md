@@ -17,7 +17,7 @@ Both runners now emit, per story × case × theme record:
 | `observed.text` | rendered text content |
 | `tokens` | resolved design tokens: Web leg = CSS custom properties normalized to sRGB via a canvas pixel read-back (`#rrggbb` / `rgba(...)`); CPUI leg = `tokens_json()` mirroring `src/index.css` |
 | `assets` | `{icon, svg, img}` element counts under the story root |
-| `perf.frame_ms` | Web leg: median of 5 block means of 300 forced style+layout recalcs each (`forced-reflow-blockmedian-of-5x300`, deterministic — headless Chrome paces BeginFrames at the display interval and Chrome ≥132 removed `HeadlessExperimental.beginFrame`, so no unthrottled full-frame metric exists). CPUI leg: median wall time of `ctx.frame` over 11 warm frames (`ctx.frame-median-of-11`). `perf.raf_median_ms` (Web) is a vsync diagnostic only |
+| `perf.frame_ms` | Web leg: median of 5 block means of 300 forced style+layout recalcs each (`forced-reflow-blockmedian-of-5x300`, deterministic — headless Chrome paces BeginFrames at the display interval and Chrome ≥132 removed `HeadlessExperimental.beginFrame`, so no unthrottled full-frame metric exists). CPUI leg: median wall time of `ctx.frame` over 7 warm frames (`ctx.frame-median-of-7`), measured on a `--release` build — the debug rasterizer costs ~10× more per damaged pixel (unoptimized per-pixel blends), which is not representative of the shipping product; geometry/pixel/interaction evidence is profile-independent. `perf.raf_median_ms` (Web) is a vsync diagnostic only |
 
 ## Axes
 
@@ -30,7 +30,7 @@ Both runners now emit, per story × case × theme record:
 | pixel | `captures.initial` PNGs | mean abs diff ≤ 8.0 and changed-pixel fraction ≤ 0.02 (the #802 `compare-evidence.py` recorded baseline); heatmap `.diff.png` written next to results |
 | semantic | every `ok`/`*_ok` leaf inside `expect` | all equal and true → PASS; mismatch or false → FAIL; no expect → UNVERIFIED |
 | interaction | `actions[]` signatures (action/delivered/matched/then_ok) | identical and all delivered → PASS; else FAIL; no actions → UNVERIFIED |
-| performance | `perf.frame_ms` + `perf.method` | both legs must emit; each leg gated on its own measured-baseline budget (Web 0.25ms, CPUI 3.0ms — re-derived 2026-12-02 from the full 208-pair baseline: web median 0.021 / max 0.186, cpui median 0.115 / max 2.29; the original seed-14 derivation of web 0.1ms predated the surface stories, see `evaluate-story-axes.py`); cross-leg ratio recorded for information only because the metrics cover different pipeline stages; missing → UNVERIFIED, over budget → FAIL |
+| performance | `perf.frame_ms` + `perf.method` | both legs must emit; each leg gated on its own measured-baseline budget (Web 0.25ms, CPUI 2.0ms — re-derived 2026-12 on the --release baseline: web median 0.021 / max 0.186, cpui release median 0.013 / max 1.13 (debug-build raster was ~10x slower per damaged pixel and is not the shipping configuration); the original seed-14 derivation of web 0.1ms predated the surface stories, see `evaluate-story-axes.py`); cross-leg ratio recorded for information only because the metrics cover different pipeline stages; missing → UNVERIFIED, over budget → FAIL |
 
 Semantic roles exclude layout/text primitives (`div`, `span`, …) and
 AccessKit `Label` nodes (no DOM-role equivalent); text coverage stays with
@@ -42,7 +42,7 @@ the Semantic axis. Label matching truncates at 120 chars on both legs
 ```bash
 # regenerate evidence (Web needs vite+Chrome; CPUI is pure Rust)
 bun harness/story/run-web.ts --out harness/story/evidence/web
-cargo run -p ui-cpui --bin ui-story-runner -- --out harness/story/evidence/cpui
+cargo run --release -p ui-cpui --bin ui-story-runner -- --out harness/story/evidence/cpui
 
 python3 scripts/evaluate-story-axes.py \
   --web harness/story/evidence/web \

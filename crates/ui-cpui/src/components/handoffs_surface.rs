@@ -2681,9 +2681,28 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                 );
             });
 
+            // `<p className="py-4 text-center text-xs
+            // text-muted-foreground">` — 16px vertical padding, centered.
+            let status_line = |ui: &mut Ui<'_>, s: &str| {
+                ui.column()
+                    .w_fill()
+                    .py(16.0)
+                    .items_center()
+                    .children(|ui| {
+                        styled_text(
+                            ui,
+                            s,
+                            12.0,
+                            t.muted_foreground,
+                            false,
+                            false,
+                            false,
+                        );
+                    });
+            };
             match &state.status {
                 MachineStatusProps::Loading => {
-                    styled_text(ui, "loading handoffs…", 12.0, t.muted_foreground, false, false, false);
+                    status_line(ui, "loading handoffs…");
                 }
                 MachineStatusProps::Unavailable { reason, detail } => {
                     let mut line = unavailable_label(reason).to_string();
@@ -2693,7 +2712,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                     if state.list.is_some() {
                         line.push_str(" (showing last known records)");
                     }
-                    styled_text(ui, &line, 12.0, t.muted_foreground, false, false, false);
+                    status_line(ui, &line);
                 }
                 _ => {}
             }

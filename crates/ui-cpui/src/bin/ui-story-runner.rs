@@ -274,7 +274,15 @@ fn run_case(
         .unwrap_or(7);
     for _ in 0..frame_iters {
         let frame_t0 = std::time::Instant::now();
-        ctx.frame(&mut off, &mut app);
+        let out = ctx.frame(&mut off, &mut app);
+        if std::env::var("DEBUG_PERF").is_ok() {
+            eprintln!(
+                "frame {}ms drawn={} damaged={:.0}",
+                frame_t0.elapsed().as_secs_f64() * 1000.0,
+                out.drawn,
+                out.damaged
+            );
+        }
         frame_times.push(frame_t0.elapsed().as_secs_f64() * 1000.0);
     }
     frame_times.sort_by(|a, b| a.partial_cmp(b).unwrap());

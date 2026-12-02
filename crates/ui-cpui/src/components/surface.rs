@@ -64,8 +64,30 @@ pub fn render_loading_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], c
     // `items-start` parents and stretches under `align-items: stretch`
     // ones — `Sizing::Fit` + the column cross-Stretch default reproduces
     // both. The FILL status canvas then covers exactly the content box.
+    // `px`/`py`/`pl` props carry the Web call site's `className`
+    // padding (e.g. `px-2 py-1 pl-6`); `pl` applies after `px` so the
+    // left override wins, matching Tailwind's cascade.
+    let pad_px = props.get("px").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let pad_py = props.get("py").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let pad_pl = props.get("pl").and_then(Value::as_f64);
     ui.stack().children(|ui| {
-        ui.column().w_fill().gap(6.0).children(|ui| {
+        let col = ui.column().w_fill().gap(6.0);
+        let col = if pad_px > 0.0 || pad_py > 0.0 || pad_pl.is_some() {
+            let mut s = col;
+            if pad_px > 0.0 {
+                s = s.px(pad_px);
+            }
+            if pad_py > 0.0 {
+                s = s.py(pad_py);
+            }
+            if let Some(pl) = pad_pl {
+                s = s.pl(pl as f32);
+            }
+            s
+        } else {
+            col
+        };
+        col.children(|ui| {
             for i in 0..rows {
                 ui.row()
                     .w_fill()

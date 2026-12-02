@@ -47,7 +47,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.265,
+        "mean_abs_diff": 0.266,
         "changed_fraction": 0.0026,
         "size": "2880x1800",
         "heatmap": "components.agent-status-badge__statuses__dark.diff.png",
@@ -80,13 +80,13 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.6695409999999999,
+          "frame_ms": 0.036125,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 66.954,
+        "ratio": 3.612,
         "budgets": {
           "web_ms": 0.25,
-          "cpui_ms": 3.0
+          "cpui_ms": 2.0
         }
       }
     }
