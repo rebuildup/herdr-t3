@@ -48,6 +48,13 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
         .and_then(Value::as_bool)
         .unwrap_or(true);
     let _ = prop_str(props, "variant"); // "media" variant is a recorded diff
+    // `max-w-md` (28rem=448px) vs the default `max-w-lg` (32rem=512px)
+    // rides on `DialogContent`'s className — the only width token the
+    // story manifests express.
+    let width = match prop_str(props, "className") {
+        Some(c) if c.contains("max-w-md") => 448.0,
+        _ => 512.0,
+    };
     let dialog_label = child_text(children, &["DialogTitle", "SheetTitle", "PopoverTitle"])
         .unwrap_or_else(|| label_of(children));
 
@@ -69,8 +76,8 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
                 .children(|ui| {
                     surface(ui, Role::Dialog, &dialog_label, false, false, |ui| {
                         ui.column()
-                            .w(512.0)
-                            .max_w(512.0)
+                            .w(width)
+                            .max_w(width)
                             .rounded(16.0)
                             .border(1.0, t.border)
                             .bg(t.popover)
