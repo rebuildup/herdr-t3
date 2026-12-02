@@ -105,10 +105,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.20583400000000002,
+          "frame_ms": 0.206167,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 23.75,
+        "ratio": 23.788,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

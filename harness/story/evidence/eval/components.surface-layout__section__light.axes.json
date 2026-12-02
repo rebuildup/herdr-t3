@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 3,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Machines",
-            "field": "w",
-            "web": 125.1875,
-            "cpui": 65.0,
-            "delta": 60.19,
-            "tol": 6.26
-          },
-          {
-            "role": "heading",
-            "label": "Workstation",
-            "field": "w",
-            "web": 1358,
-            "cpui": 82.0,
-            "delta": 1276.0,
-            "tol": 67.9
-          },
-          {
-            "role": "heading",
-            "label": "Backup",
-            "field": "w",
-            "web": 1358,
-            "cpui": 51.0,
-            "delta": 1307.0,
-            "tol": 67.9
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -116,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.096625,
+          "frame_ms": 0.089334,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 6.442,
+        "ratio": 5.956,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -127,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

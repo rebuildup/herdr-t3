@@ -463,7 +463,7 @@ impl Style {
         }
     }
 
-    /// Returns a column, aligned top left.
+    /// Returns a column whose children stretch across it, like CSS `flex-col`.
     ///
     /// # Examples
     ///
@@ -473,7 +473,12 @@ impl Style {
     /// assert_eq!(Style::column().direction, cpui::Direction::Column);
     /// ```
     pub fn column() -> Style {
-        Style::default()
+        // hoxay patch: CSS `flex-col` defaults `align-items` to stretch,
+        // so column children fill the cross size unless they opt out.
+        Style {
+            cross: Align::Stretch,
+            ..Style::default()
+        }
     }
 
     /// Returns a full-width grid of as many equal columns as fit, each at least `column_min` wide.

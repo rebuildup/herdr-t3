@@ -626,7 +626,7 @@ impl<'a> Ui<'a> {
         Container::new(self, Style::row(), Mode::Plain)
     }
 
-    /// A column, its children aligned left.
+    /// A column whose children stretch across it, like CSS `flex-col`.
     ///
     /// # Examples
     ///

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "6249ffb",
+  "git_sha": "9dbb559",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -70,7 +70,7 @@
         "role": "label",
         "label": "p2",
         "bounds": {
-          "x": 70.0,
+          "x": 1391.0,
           "y": 45.75,
           "w": 15.0,
           "h": 16.0
@@ -110,7 +110,7 @@
         "role": "label",
         "label": "needs review",
         "bounds": {
-          "x": 70.0,
+          "x": 1331.0,
           "y": 95.5,
           "w": 75.0,
           "h": 16.0
@@ -162,7 +162,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.259667,
+    "frame_ms": 0.262583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

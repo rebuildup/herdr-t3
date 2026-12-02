@@ -51,6 +51,24 @@ explicitly where the Web source uses `leading-*`. Upstream report:
 <https://github.com/DEEIX-AI/cpui/issues/74> (filed with the opsz work;
 see `vendor/cpui-render/PATCH.md`).
 
+Third addition — CSS-faithful column cross alignment:
+
+`Style::column()` (`src/style.rs`) defaults `cross` to
+`Align::Stretch` instead of `Align::Start`. CSS `flex-col` defaults
+`align-items` to `stretch`, so block-level children (including bare
+text, which becomes an anonymous flex item) fill the container's
+cross size; cpui's `Start` default shrink-wrapped every column child,
+producing systematic width/position diffs against the web leg.
+`Style::row()` keeps `Center` and `Style::stack()`/`Style::default()`
+keep `Start` — overlays and leaf boxes are unaffected. Components opt
+out per-container with `items_start`/`items_center`/`items_end`, same
+as Tailwind `items-*`.
+
+This is a deliberate divergence from upstream's immediate-mode
+defaults rather than a bug fix, so it is hoxay-local and not reported
+upstream.
+
 Upstream report for the theme API:
 <https://github.com/DEEIX-AI/cpui/issues/72>.
-Remove these patches when upstream cpui ships equivalents.
+Remove the reported patches when upstream cpui ships equivalents;
+keep the column-stretch divergence regardless.

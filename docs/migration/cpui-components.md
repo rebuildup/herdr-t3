@@ -96,9 +96,12 @@ tree into the same observed-state shape the Web runner produces,
   (`vendor/cpui/PATCH.md`, upstream DEEIX-AI/cpui#74) adds
   `Theme::text_leading` + `Element<Text>::line_height`; `cpui_theme`
   installs the Tailwind px→line-height table and components set
-  explicit values where the Web source uses `leading-*`. Remaining
-  geometry FAILs are dominated by non-text causes (block-vs-
-  shrink-wrap width, control sizing, positioning).
+  explicit values where the Web source uses `leading-*`. Vendored
+  `Style::column()` also defaults cross alignment to `Stretch`
+  (CSS `align-items: stretch`) so block-level children fill the
+  column width like the web leg. Remaining geometry FAILs are
+  per-component causes (control sizing, positioning, text-width
+  measurement).
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
 - **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;

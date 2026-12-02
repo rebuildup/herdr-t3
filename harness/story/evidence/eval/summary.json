@@ -15,8 +15,8 @@
     },
     "geometry": {
       "UNVERIFIED": 42,
-      "FAIL": 90,
-      "PASS": 78
+      "FAIL": 86,
+      "PASS": 82
     },
     "structure": {
       "UNVERIFIED": 42,
@@ -603,11 +603,11 @@
     },
     {
       "tag": "components.surface-layout__panel-header__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -617,11 +617,11 @@
     },
     {
       "tag": "components.surface-layout__panel-header__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -631,11 +631,11 @@
     },
     {
       "tag": "components.surface-layout__section__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -645,11 +645,11 @@
     },
     {
       "tag": "components.surface-layout__section__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
