@@ -1030,6 +1030,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — sessions plugin surface fixture
+        // (sessions.surface; contract herdr-plugins.session/v1).
+        ("src/components/SessionsSurface.tsx", "SessionsSurfaceFixture") => ComponentDef {
+            render: sessions_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/SessionsSurface.tsx", "SessionDialogBody") => ComponentDef {
+            render: sessions_surface::render_session_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
@@ -1068,6 +1080,7 @@ pub mod refresh_icon;
 pub mod scroll_area;
 pub mod select;
 pub mod separator;
+pub mod sessions_surface;
 pub mod sheet;
 pub mod show_more;
 pub mod sidebar;
