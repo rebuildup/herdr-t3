@@ -1,0 +1,93 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.artifacts",
+  "level": "surface",
+  "case": "loading",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.artifacts__loading__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.artifacts__loading__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 3,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 3,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "PASS",
+      "detail": {
+        "pairs": 3,
+        "unmatched_web": 0,
+        "violations": [],
+        "violation_count": 0
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 3,
+        "cpui_nodes": 3,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.artifacts__loading__light.png / surface.artifacts__loading__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.028999999997516474,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.306958,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 10.585,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "UNVERIFIED"
+}
