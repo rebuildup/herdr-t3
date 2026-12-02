@@ -1152,7 +1152,7 @@
      "id": "ui.motion-a11y.dom-runtime",
      "kind": "behavioral",
      "status": "open",
-     "summary": "motion_a11y.rs ports the portable logic: media-query parse/evaluate, os_reduced_motion, the visible-animation running gate, sidebar motion timing constants and the live-announcement state machine (9 unit tests). DOM/host scope stays open: IntersectionObserver observation and --visible-animation-* CSS vars, the WAAPI FLIP engine in sidebarListMotion (enter/move/fade clones), matchMedia change subscription, accesskit live-region emission for SidebarAnnouncer output, and the #420 visibleAnimationDiagnostics snapshot (#940 application scope).",
+     "summary": "motion_a11y.rs ports the portable logic: media-query parse/evaluate, os_reduced_motion, the visible-animation running gate, sidebar motion timing constants and the live-announcement state machine (10 unit tests). DOM/host scope stays open: IntersectionObserver observation and --visible-animation-* CSS vars, the WAAPI FLIP engine in sidebarListMotion (enter/move/fade clones), matchMedia change subscription, accesskit live-region emission for SidebarAnnouncer output, and the #420 visibleAnimationDiagnostics snapshot (#940 application scope).",
      "evidence": "crates/ui-cpui/src/motion_a11y.rs",
      "recorded_at": "2026-12-02"
     }
