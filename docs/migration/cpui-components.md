@@ -527,3 +527,50 @@ FAILs under the fault on both legs as required.
   marginal performance FAILs on the heaviest legs (frame_ms 3.1–5.6
   vs the 3.0ms budget — same noise class as the automations.surface
   residuals).
+- **HandoffsSurface** (#939 `handoffs.surface`):
+  `src/components/HandoffsSurface.tsx` splits the container
+  (`HandoffsSurface`, `useHandoffsState` store + detail/resume lazy
+  fetch + mutation dispatch) from a pure `HandoffsSurfaceView`;
+  `HandoffsSurfaceFixture` mounts the real view with prop-driven
+  `state`, `detail`/`resume`/`filtered`/`cap` slots (array↔Set cap
+  normalization) and local `selectedId`/`statusFilter`/
+  `mutationAction`/`resumeOpen` state only. `HandoffActionsView`,
+  `HandoffDetailView`/`HandoffDetailSlot`, `ResumeInfoView`/
+  `HandoffResumeSlot`, `HandoffFilteredSlot` and the exported
+  `HandoffMutationAction` type carry the lifted dialog state.
+  `crates/ui-cpui/src/handoffs.rs` ports the `handoffs.ts` state
+  layer verbatim from `herdr-ui` (`handoffsSupportsMutation` =
+  `undefined`→null / `null`→false / allowlist ∩ `commands` ∩
+  `mutation_commands`, record/check/list/status report shapes,
+  resume-capability probe); `components/handoffs_surface.rs`
+  renders the view — status-filter `Select`, handoff rows
+  (disclosure button, status badges, `updated {time}` with
+  `updated_at` fallback when `created_at` is null), detail panel
+  (records/checks/list+status reports/lineage with inline parent-id
+  button, remote-check lines), resume-capability section, actions
+  (`supportsMutation`-gated Buttons), filtered/loading slots and the
+  pending-mutation `Dialog` via the shared `ui.dialog` port — the
+  dialog body is a registered `MutationDialogBody` component so the
+  serialized form props pass through `render_node` (real `Dialog`/
+  `DialogContent`/`DialogHeader`/`DialogTitle`/`DialogDescription`/
+  `DialogFooter` nodes). `select.rs` gained a `fill` prop so
+  `className="w-full"` triggers stretch their grid cell. Recorded
+  diffs: geometry FAILs on 42/46 pairs are the #936 font-metrics
+  cascade (`text-2xs`/`text-sm` web line boxes vs cpui text — heading
+  `w`, button `w`/`x`, dialog-title `h` residuals) plus the
+  `Select`/`Switch` 1×1 hidden-input surrogates: the Web sr-only
+  inputs land at the dialog content origin when a positioned
+  ancestor exists while the CPUI `hidden()` surrogate always parks
+  at the mount origin (invisible nodes, geometry-only diff);
+  structure/semantic/asset/token PASS on all pairs. `formatTime`
+  approximates `toLocaleString` with an ISO slice; pixel FAILs on 12
+  legs are marginal (`changed_fraction` 0.023–0.048 vs the 0.02
+  threshold — cumulative y-drift + dialog glass/backdrop-blur
+  approximations already recorded for `ui.dialog`); performance
+  FAILs on the three heaviest mutation-dialog legs (frame_ms
+  4.2–8.7 vs the 3.0ms budget — real `ui.text_input` widgets ×8 plus
+  selects/switches inside the overlay; same residual class as the
+  conversations.surface heaviest legs, larger magnitude). All host
+  wiring (`plugin_call` list/detail/resume fetches, mutation
+  dispatch, `RightPanel` mount) is #940 application scope.
+  `surface.handoffs`: 23 cases × 2 themes.

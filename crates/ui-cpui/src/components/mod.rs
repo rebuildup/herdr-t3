@@ -923,6 +923,23 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — handoffs plugin surface fixture
+        // (handoffs.surface).
+        ("src/components/HandoffsSurface.tsx", "HandoffsSurfaceFixture") => ComponentDef {
+            render: handoffs_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/HandoffsSurface.tsx", "HandoffsGlyph") => ComponentDef {
+            render: handoffs_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/HandoffsSurface.tsx", "MutationDialogBody") => ComponentDef {
+            render: handoffs_surface::render_mutation_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
@@ -943,6 +960,7 @@ pub mod dialog;
 pub mod dialogs;
 pub mod empty;
 pub mod goto_picker;
+pub mod handoffs_surface;
 pub mod input;
 pub mod kbd;
 pub mod machines_surface;

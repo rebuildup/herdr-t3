@@ -415,8 +415,8 @@
    "gpui_paths": [
     "crates/herdr-ui/src/handoffs.rs"
    ],
-   "source_sha": "ec6ad14ce9f73d8695d98e036f0b13a9d1208dbb",
-   "ported_at": "2026-11-30",
+   "source_sha": "5529b6a8e250fda8f8771ef87105cc89df56c75f",
+   "ported_at": "2026-12-02",
    "comparison": {
     "status": "pending",
     "electron_sha": null,
@@ -424,7 +424,43 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "handoffs.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "HandoffsSurfaceFixture splits HandoffsSurface into container + HandoffsSurfaceView and mounts the real view with prop-driven state, detail/resume/filtered/cap slots (array->Set cap normalization) and local selectedId/statusFilter/mutationAction/resumeOpen state only; the handoffs.ts store, plugin_call list/detail/resume fetches, mutation dispatch and RightPanel wiring are bypassed. crates/ui-cpui/src/handoffs.rs ports the state layer (handoffsSupportsMutation = undefined->null probing / null->false / HANDOFF_MUTATION_COMMANDS allowlist intersect commands intersect mutation_commands when present, plugin rebuildup.handoff contract herdr-plugins.handoff/); components/handoffs_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.dialog primitives, a registered MutationDialogBody component for the serialized dialog form, and row_button/inline_button disclosure surrogates. select.rs gained a fill prop for w-full triggers. Live store refresh, plugin_call fetches, mutation dispatch and notice toasts are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/handoffs_surface.rs",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "handoffs.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.handoffs FAILs geometry on 42/46 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text — heading w, button w/x, dialog-title h residuals) plus the Select/Switch 1x1 hidden-input surrogates: Web sr-only inputs land at the dialog content origin when a positioned ancestor exists while the CPUI hidden() surrogate always parks at the mount origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.048 vs the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, updated_at fallback when created_at is null, lucide->IconName approximations, border-b hairlines as 1px divs. Marginal performance residuals on the three heaviest mutation-dialog legs (frame_ms 4.2-8.7 vs the 3.0ms budget — real ui.text_input widgets plus selects/switches inside the overlay; same residual class as conversations.surface heaviest legs, larger magnitude).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/handoffs.rs",
+     "crates/ui-cpui/src/components/handoffs_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/components/select.rs",
+     "src/components/HandoffsSurface.tsx",
+     "harness/story/stories/surfaces/handoffs.json"
+    ],
+    "source_sha": "5529b6a8e250fda8f8771ef87105cc89df56c75f",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "controls.surface",

@@ -49,7 +49,10 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
     // (manifest props carry no class parsing).
     let width = props.get("width").and_then(Value::as_f64).map(|v| v as f32);
 
-    surface(ui, Role::ComboBox, &label, false, false, |ui| {
+    // `fill` mirrors `className="w-full"` triggers — the stack must
+    // stretch or the inner `w_fill` row collapses to content width.
+    let fill = prop_bool(props, "fill");
+    surface(ui, Role::ComboBox, &label, fill, false, |ui| {
         let mut row = ui
             .row()
             .min_h(24.0)
@@ -63,6 +66,11 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
             .justify_between();
         if let Some(w) = width {
             row = row.w(w);
+        }
+        // `className="w-full"` triggers (mutation-form selects) fill
+        // their grid cell — manifest props carry `fill: true`.
+        if prop_bool(props, "fill") {
+            row = row.w_fill();
         }
         if disabled {
             row = row.opacity(0.5);
