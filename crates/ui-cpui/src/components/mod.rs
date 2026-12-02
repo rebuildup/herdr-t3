@@ -1018,6 +1018,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — secrets plugin surface fixture
+        // (secrets.surface).
+        ("src/components/SecretsSurface.tsx", "SecretsSurfaceFixture") => ComponentDef {
+            render: secrets_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/SecretsSurface.tsx", "SecretsGlyph") => ComponentDef {
+            render: secrets_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -1053,6 +1065,7 @@ pub mod pane_grid;
 pub mod popover;
 pub mod refresh_icon;
 pub mod scroll_area;
+pub mod secrets_surface;
 pub mod select;
 pub mod separator;
 pub mod sheet;

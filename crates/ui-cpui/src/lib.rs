@@ -13,6 +13,7 @@ pub mod manifest;
 pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
+pub mod secrets;
 pub mod shortcuts;
 pub mod story_app;
 pub mod terminal;
