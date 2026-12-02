@@ -25,6 +25,8 @@ use serde_json::{json, Map, Number, Value};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+pub mod notices;
+
 /* --------------------------- JS semantics helpers ---------------------- */
 
 /// JS template `${v}` for an optional string id: `None` -> "undefined".
