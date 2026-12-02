@@ -43,129 +43,48 @@
             "label": "Default noticeNeutral information for th",
             "field": "w",
             "web": 235.828125,
-            "cpui": 210.0,
-            "delta": 25.83,
+            "cpui": 1392.0,
+            "delta": 1156.17,
             "tol": 11.79
-          },
-          {
-            "role": "alert",
-            "label": "Default noticeNeutral information for th",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "InfoSomething useful happened.",
-            "field": "y",
-            "web": 108,
-            "cpui": 100.0,
-            "delta": 8.0,
-            "tol": 5.4
           },
           {
             "role": "alert",
             "label": "InfoSomething useful happened.",
             "field": "w",
             "web": 215.0625,
-            "cpui": 196.0,
-            "delta": 19.06,
+            "cpui": 1392.0,
+            "delta": 1176.94,
             "tol": 10.75
-          },
-          {
-            "role": "alert",
-            "label": "InfoSomething useful happened.",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "SuccessThe operation completed.",
-            "field": "y",
-            "web": 192,
-            "cpui": 176.0,
-            "delta": 16.0,
-            "tol": 9.6
           },
           {
             "role": "alert",
             "label": "SuccessThe operation completed.",
             "field": "w",
             "web": 196.34375,
-            "cpui": 178.0,
-            "delta": 18.34,
+            "cpui": 1392.0,
+            "delta": 1195.66,
             "tol": 9.82
-          },
-          {
-            "role": "alert",
-            "label": "SuccessThe operation completed.",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "WarningReview before continuing.",
-            "field": "y",
-            "web": 276,
-            "cpui": 252.0,
-            "delta": 24.0,
-            "tol": 13.8
           },
           {
             "role": "alert",
             "label": "WarningReview before continuing.",
             "field": "w",
             "web": 197.03125,
-            "cpui": 178.0,
-            "delta": 19.03,
+            "cpui": 1392.0,
+            "delta": 1194.97,
             "tol": 9.85
-          },
-          {
-            "role": "alert",
-            "label": "WarningReview before continuing.",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "ErrorThe operation failed.Retry",
-            "field": "y",
-            "web": 360,
-            "cpui": 328.0,
-            "delta": 32.0,
-            "tol": 18.0
           },
           {
             "role": "alert",
             "label": "ErrorThe operation failed.Retry",
             "field": "w",
             "web": 205.3125,
-            "cpui": 184.0,
-            "delta": 21.31,
+            "cpui": 1392.0,
+            "delta": 1186.69,
             "tol": 10.27
-          },
-          {
-            "role": "alert",
-            "label": "ErrorThe operation failed.Retry",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
           }
         ],
-        "violation_count": 14
+        "violation_count": 5
       }
     },
     "structure": {
@@ -215,10 +134,10 @@
           "raf_median_ms": 16.600000000000023
         },
         "cpui": {
-          "frame_ms": 0.16175,
+          "frame_ms": 0.17075,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 15.653,
+        "ratio": 16.524,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -36,6 +36,7 @@ struct SizeSpec {
     h: f32,
     px: f32,
     font: f32,
+    gap: f32,
 }
 
 fn size_spec(size: &str) -> SizeSpec {
@@ -44,21 +45,25 @@ fn size_spec(size: &str) -> SizeSpec {
             h: 24.0,
             px: 7.0,
             font: 12.0,
+            gap: 4.0,
         },
         "sm" => SizeSpec {
             h: 28.0,
             px: 9.0,
             font: 14.0,
+            gap: 6.0,
         },
         "lg" => SizeSpec {
             h: 36.0,
             px: 13.0,
             font: 14.0,
+            gap: 8.0,
         },
         "xl" => SizeSpec {
             h: 40.0,
             px: 15.0,
             font: 16.0,
+            gap: 8.0,
         },
         // "default" and unmapped sizes (icon-*, *-pill, multiline, micro,
         // compact) fall back to the default rung; diffs are ledgered.
@@ -66,6 +71,7 @@ fn size_spec(size: &str) -> SizeSpec {
             h: 32.0,
             px: 11.0,
             font: 14.0,
+            gap: 8.0,
         },
     }
 }
@@ -159,7 +165,7 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
             .row()
             .h(spec.h)
             .px(spec.px)
-            .gap(8.0)
+            .gap(spec.gap)
             .rounded(RADIUS)
             .items_center()
             .justify_center();

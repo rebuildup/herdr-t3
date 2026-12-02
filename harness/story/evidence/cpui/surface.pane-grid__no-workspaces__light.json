@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "64ca416",
+  "git_sha": "b6a8f4fe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -69,7 +69,7 @@
         "role": "label",
         "label": "New workspace",
         "bounds": {
-          "x": 688.5,
+          "x": 687.5,
           "y": 132.0,
           "w": 87.0,
           "h": 16.0
@@ -79,9 +79,9 @@
         "role": "button",
         "label": "New workspace",
         "bounds": {
-          "x": 655.5,
+          "x": 656.5,
           "y": 126.0,
-          "w": 129.0,
+          "w": 127.0,
           "h": 28.0
         }
       }
@@ -121,7 +121,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.08650000000000001,
+    "frame_ms": 0.08,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

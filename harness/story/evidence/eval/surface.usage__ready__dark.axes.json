@@ -1,0 +1,159 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.usage",
+  "level": "surface",
+  "case": "ready",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.usage__ready__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.usage__ready__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 3,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 3,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 18,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Quota",
+            "field": "w",
+            "web": 40.125,
+            "cpui": 38.0,
+            "delta": 2.12,
+            "tol": 2.01
+          },
+          {
+            "role": "heading",
+            "label": "Quota hubs",
+            "field": "w",
+            "web": 323.796875,
+            "cpui": 287.0,
+            "delta": 36.8,
+            "tol": 16.19
+          },
+          {
+            "role": "heading",
+            "label": "Usage",
+            "field": "w",
+            "web": 41.953125,
+            "cpui": 39.0,
+            "delta": 2.95,
+            "tol": 2.1
+          },
+          {
+            "role": "heading",
+            "label": "Cache tokens",
+            "field": "w",
+            "web": 208.25,
+            "cpui": 184.0,
+            "delta": 24.25,
+            "tol": 10.41
+          },
+          {
+            "role": "heading",
+            "label": "Estimated cost",
+            "field": "w",
+            "web": 361.203125,
+            "cpui": 314.0,
+            "delta": 47.2,
+            "tol": 18.06
+          },
+          {
+            "role": "heading",
+            "label": "Quota vs measured divergence",
+            "field": "w",
+            "web": 522.640625,
+            "cpui": 460.0,
+            "delta": 62.64,
+            "tol": 26.13
+          }
+        ],
+        "violation_count": 6
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 18,
+        "cpui_nodes": 18,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 5.678,
+        "changed_fraction": 0.0519,
+        "size": "2880x1800",
+        "heatmap": "surface.usage__ready__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 33,
+        "cpui_checks": 33,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.15933333332339922,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.700000000000045
+        },
+        "cpui": {
+          "frame_ms": 15.959042,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 100.161,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "web 0.159ms > 0.1ms; cpui 15.959ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}

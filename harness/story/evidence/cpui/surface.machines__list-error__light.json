@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "a7d9d77",
+  "git_sha": "b6a8f4fe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -47,7 +47,7 @@
         "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.",
         "bounds": {
           "x": 36.0,
-          "y": 36.0,
+          "y": 37.5,
           "w": 1117.0,
           "h": 13.0
         }
@@ -56,7 +56,7 @@
         "role": "label",
         "label": "Probe all",
         "bounds": {
-          "x": 1270.0,
+          "x": 1274.0,
           "y": 40.5,
           "w": 45.0,
           "h": 15.0
@@ -66,7 +66,7 @@
         "role": "button",
         "label": "Probe all",
         "bounds": {
-          "x": 1263.0,
+          "x": 1267.0,
           "y": 36.0,
           "w": 59.0,
           "h": 24.0
@@ -86,9 +86,9 @@
         "role": "button",
         "label": "Refresh machines",
         "bounds": {
-          "x": 1326.0,
+          "x": 1330.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -97,7 +97,7 @@
         "label": "list failed: error — bridge timeout",
         "bounds": {
           "x": 36.0,
-          "y": 60.0,
+          "y": 61.5,
           "w": 147.0,
           "h": 13.0
         }
@@ -107,7 +107,7 @@
         "label": "probe all failed: error — probe all timed out",
         "bounds": {
           "x": 36.0,
-          "y": 73.0,
+          "y": 77.5,
           "w": 191.0,
           "h": 13.0
         }
@@ -117,7 +117,7 @@
         "label": "SAVED MACHINES (2 on this host)",
         "bounds": {
           "x": 36.0,
-          "y": 98.0,
+          "y": 105.5,
           "w": 161.0,
           "h": 13.0
         }
@@ -127,9 +127,9 @@
         "label": "Saved machines (2 on this host)",
         "bounds": {
           "x": 36.0,
-          "y": 98.0,
+          "y": 104.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -137,7 +137,7 @@
         "label": "Web Server",
         "bounds": {
           "x": 44.0,
-          "y": 127.5,
+          "y": 136.5,
           "w": 60.0,
           "h": 15.0
         }
@@ -147,7 +147,7 @@
         "label": "selected",
         "bounds": {
           "x": 1303.0,
-          "y": 129.0,
+          "y": 138.0,
           "w": 37.0,
           "h": 12.0
         }
@@ -157,7 +157,7 @@
         "label": "Probe",
         "bounds": {
           "x": 1358.0,
-          "y": 127.5,
+          "y": 136.5,
           "w": 31.0,
           "h": 15.0
         }
@@ -167,7 +167,7 @@
         "label": "Probe",
         "bounds": {
           "x": 1351.0,
-          "y": 123.0,
+          "y": 132.0,
           "w": 45.0,
           "h": 24.0
         }
@@ -177,7 +177,7 @@
         "label": "web-1",
         "bounds": {
           "x": 44.0,
-          "y": 151.0,
+          "y": 161.5,
           "w": 34.0,
           "h": 13.0
         }
@@ -187,7 +187,7 @@
         "label": "→ web@prod-1",
         "bounds": {
           "x": 90.0,
-          "y": 151.0,
+          "y": 161.5,
           "w": 72.0,
           "h": 13.0
         }
@@ -197,7 +197,7 @@
         "label": "session default",
         "bounds": {
           "x": 174.0,
-          "y": 151.0,
+          "y": 161.5,
           "w": 69.0,
           "h": 13.0
         }
@@ -207,7 +207,7 @@
         "label": "ok",
         "bounds": {
           "x": 55.0,
-          "y": 176.0,
+          "y": 188.0,
           "w": 11.0,
           "h": 12.0
         }
@@ -217,7 +217,7 @@
         "label": "probed —",
         "bounds": {
           "x": 81.0,
-          "y": 175.5,
+          "y": 187.5,
           "w": 45.0,
           "h": 13.0
         }
@@ -227,7 +227,7 @@
         "label": "herdr 0.9.1",
         "bounds": {
           "x": 138.0,
-          "y": 175.5,
+          "y": 187.5,
           "w": 50.0,
           "h": 13.0
         }
@@ -237,7 +237,7 @@
         "label": "protocol 2",
         "bounds": {
           "x": 200.0,
-          "y": 175.5,
+          "y": 187.5,
           "w": 47.0,
           "h": 13.0
         }
@@ -247,7 +247,7 @@
         "label": "reachable",
         "bounds": {
           "x": 259.0,
-          "y": 175.5,
+          "y": 187.5,
           "w": 46.0,
           "h": 13.0
         }
@@ -257,7 +257,7 @@
         "label": "plugin surface",
         "bounds": {
           "x": 52.0,
-          "y": 195.5,
+          "y": 207.5,
           "w": 65.0,
           "h": 13.0
         }
@@ -267,7 +267,7 @@
         "label": "supported",
         "bounds": {
           "x": 132.0,
-          "y": 196.0,
+          "y": 208.0,
           "w": 45.0,
           "h": 12.0
         }
@@ -277,7 +277,7 @@
         "label": "rebuildup.projects@0.9.0",
         "bounds": {
           "x": 192.0,
-          "y": 195.5,
+          "y": 207.5,
           "w": 164.0,
           "h": 13.0
         }
@@ -287,7 +287,7 @@
         "label": "rebuildup.usage",
         "bounds": {
           "x": 368.0,
-          "y": 195.5,
+          "y": 207.5,
           "w": 102.0,
           "h": 13.0
         }
@@ -297,7 +297,7 @@
         "label": "probe failed: error — ssh timeout",
         "bounds": {
           "x": 44.0,
-          "y": 220.0,
+          "y": 233.5,
           "w": 147.0,
           "h": 13.0
         }
@@ -307,7 +307,7 @@
         "label": "db-1",
         "bounds": {
           "x": 44.0,
-          "y": 255.5,
+          "y": 270.5,
           "w": 24.0,
           "h": 15.0
         }
@@ -317,7 +317,7 @@
         "label": "disabled",
         "bounds": {
           "x": 1303.0,
-          "y": 257.0,
+          "y": 272.0,
           "w": 37.0,
           "h": 12.0
         }
@@ -327,7 +327,7 @@
         "label": "Probe",
         "bounds": {
           "x": 1358.0,
-          "y": 255.5,
+          "y": 270.5,
           "w": 31.0,
           "h": 15.0
         }
@@ -337,7 +337,7 @@
         "label": "Probe",
         "bounds": {
           "x": 1351.0,
-          "y": 251.0,
+          "y": 266.0,
           "w": 45.0,
           "h": 24.0
         }
@@ -347,7 +347,7 @@
         "label": "db-1",
         "bounds": {
           "x": 44.0,
-          "y": 279.0,
+          "y": 295.5,
           "w": 28.0,
           "h": 13.0
         }
@@ -357,7 +357,7 @@
         "label": "→ db@prod-2",
         "bounds": {
           "x": 84.0,
-          "y": 279.0,
+          "y": 295.5,
           "w": 67.0,
           "h": 13.0
         }
@@ -367,7 +367,7 @@
         "label": "never probed by this plugin — run Probe to check reachability",
         "bounds": {
           "x": 44.0,
-          "y": 296.0,
+          "y": 315.5,
           "w": 278.0,
           "h": 13.0
         }
@@ -377,7 +377,7 @@
         "label": "CONTRACT NOTES",
         "bounds": {
           "x": 36.0,
-          "y": 327.0,
+          "y": 349.5,
           "w": 94.0,
           "h": 13.0
         }
@@ -387,9 +387,9 @@
         "label": "Contract notes",
         "bounds": {
           "x": 36.0,
-          "y": 327.0,
+          "y": 348.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -397,7 +397,7 @@
         "label": "read-only inventory",
         "bounds": {
           "x": 36.0,
-          "y": 344.0,
+          "y": 369.5,
           "w": 90.0,
           "h": 13.0
         }
@@ -407,7 +407,7 @@
         "label": "SSH auth is OpenSSH-owned",
         "bounds": {
           "x": 36.0,
-          "y": 361.0,
+          "y": 389.5,
           "w": 138.0,
           "h": 13.0
         }
@@ -417,7 +417,7 @@
         "label": "contract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0",
         "bounds": {
           "x": 36.0,
-          "y": 386.0,
+          "y": 417.5,
           "w": 353.0,
           "h": 13.0
         }
@@ -427,7 +427,7 @@
         "label": "state: /state/machines.json",
         "bounds": {
           "x": 36.0,
-          "y": 399.0,
+          "y": 432.0,
           "w": 184.0,
           "h": 13.0
         }
@@ -468,7 +468,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.634,
+    "frame_ms": 0.688833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

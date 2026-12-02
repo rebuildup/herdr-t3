@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "64ca416",
+  "git_sha": "b6a8f4fe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -50,7 +50,7 @@
         "label": "Connections",
         "bounds": {
           "x": 24.0,
-          "y": 24.0,
+          "y": 25.5,
           "w": 77.0,
           "h": 17.0
         }
@@ -61,8 +61,8 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 77.0,
-          "h": 17.0
+          "w": 101.0,
+          "h": 20.0
         }
       },
       {
@@ -70,7 +70,7 @@
         "label": "Remote herdr hosts.",
         "bounds": {
           "x": 24.0,
-          "y": 43.0,
+          "y": 46.5,
           "w": 101.0,
           "h": 15.0
         }
@@ -111,7 +111,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.034291,
+    "frame_ms": 0.033584,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

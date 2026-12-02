@@ -838,6 +838,67 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — usage surface fixture (usage.surface).
+        ("src/components/UsageSurface.tsx", "UsageSurfaceFixture") => ComponentDef {
+            render: usage_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/UsageSurface.tsx", "UsageGlyph") => ComponentDef {
+            render: usage_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/UsageSurface.tsx", "QuotaBody") => ComponentDef {
+            render: usage_surface::render_quota_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "QuotaProviderCard") => ComponentDef {
+            render: usage_surface::render_provider_card,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "QuotaHubCard") => ComponentDef {
+            render: usage_surface::render_hub_card,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "UsageBody") => ComponentDef {
+            render: usage_surface::render_usage_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "CacheTokenRow") => ComponentDef {
+            render: usage_surface::render_cache_token_row,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "TotalsGrid") => ComponentDef {
+            render: usage_surface::render_totals_grid,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "CostBody") => ComponentDef {
+            render: usage_surface::render_cost_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "CostTotals") => ComponentDef {
+            render: usage_surface::render_cost_totals,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "DivergenceBody") => ComponentDef {
+            render: usage_surface::render_divergence_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "DivergenceRow") => ComponentDef {
+            render: usage_surface::render_divergence_row,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
@@ -882,4 +943,5 @@ pub mod theme_tiles;
 pub mod toast;
 pub mod toggle;
 pub mod tooltip;
+pub mod usage_surface;
 pub mod workspace_sidebar;

@@ -43,8 +43,8 @@
             "label": "ActionsNew workspace\u2318NToggle theme3 resu",
             "field": "h",
             "web": 203,
-            "cpui": 189.0,
-            "delta": 14.0,
+            "cpui": 191.0,
+            "delta": 12.0,
             "tol": 10.15
           },
           {
@@ -52,8 +52,8 @@
             "label": "ActionsNew workspace\u2318NToggle theme",
             "field": "h",
             "web": 108,
-            "cpui": 99.0,
-            "delta": 9.0,
+            "cpui": 100.0,
+            "delta": 8.0,
             "tol": 5.4
           },
           {
@@ -61,8 +61,8 @@
             "label": "Actions",
             "field": "h",
             "web": 92,
-            "cpui": 83.0,
-            "delta": 9.0,
+            "cpui": 84.0,
+            "delta": 8.0,
             "tol": 4.6
           },
           {
@@ -133,10 +133,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.116167,
+          "frame_ms": 0.10137499999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.891,
+        "ratio": 9.504,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

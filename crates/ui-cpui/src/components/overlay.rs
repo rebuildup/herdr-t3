@@ -12,10 +12,57 @@ use serde_json::Value;
 
 use crate::manifest::Node;
 
+/// Tailwind CSS line box (px) for the type ramp. CPUI derives text
+/// height from font metrics (~1.2em), which under-sizes every Tailwind
+/// rung (`text-sm` 14/20, `text-xs` 12/16, `text-2xs` 11/16 …); the
+/// Web leg's geometry uses the CSS line box, so text helpers wrap
+/// runs in `min_h(line_height)` to match.
+pub fn type_line_height(size: f32) -> f32 {
+    match size as i32 {
+        7 => 7.0,   // text-5xs
+        8 => 8.0,   // text-4xs
+        10 => 14.0, // text-3xs
+        11 => 16.0, // text-2xs
+        12 => 16.0, // text-xs
+        14 => 20.0, // text-sm
+        16 => 24.0, // text-base
+        18 => 28.0, // text-lg
+        20 => 28.0, // text-xl
+        24 => 32.0, // text-2xl
+        _ => size * 1.2,
+    }
+}
+
 /// Plain text child inside a `children` closure (the element must be
-/// dropped to register, matching `mount.rs` / `alert.rs`).
+/// dropped to register, matching `mount.rs` / `alert.rs`). Wrapped in
+/// its Tailwind line box — see [`type_line_height`].
 pub fn text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
-    drop(ui.text(s.to_string()).text_size(size).text_color(color));
+    // `justify_center` approximates CSS half-leading: single-line
+    // runs center in the line box; taller (wrapped) content fills it.
+    ui.column()
+        .min_h(type_line_height(size))
+        .justify_center()
+        .children(|ui| {
+            drop(ui.text(s.to_string()).text_size(size).text_color(color));
+        });
+}
+
+/// [`text`] variant for Web `truncate`/`whitespace-nowrap` runs: cpui
+/// has no nowrap-without-ellipsis text, and wrapping costs a
+/// per-frame `wrap::measure` pass — single-line is both faithful and
+/// cheaper (issue #939 perf axis).
+pub fn text_nowrap(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
+    ui.column()
+        .min_h(type_line_height(size))
+        .justify_center()
+        .children(|ui| {
+            drop(
+                ui.text(s.to_string())
+                    .text_size(size)
+                    .text_color(color)
+                    .truncate(),
+            );
+        });
 }
 
 /// Concatenate all descendant text of a node list (labels).

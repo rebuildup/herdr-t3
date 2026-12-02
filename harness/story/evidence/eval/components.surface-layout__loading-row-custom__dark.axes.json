@@ -61,8 +61,8 @@
             "label": "Fetching machines\u2026",
             "field": "h",
             "web": 20,
-            "cpui": 37.0,
-            "delta": 17.0,
+            "cpui": 40.0,
+            "delta": 20.0,
             "tol": 2.0
           }
         ],
@@ -106,10 +106,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.020333,
+          "frame_ms": 0.022125,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.906,
+        "ratio": 2.074,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

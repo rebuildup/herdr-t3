@@ -265,14 +265,23 @@ fn run_case(
     for _ in 0..2 {
         ctx.frame(&mut off, &mut app);
     }
-    let mut frame_times: Vec<f64> = Vec::with_capacity(7);
-    for _ in 0..7 {
+    let mut frame_times: Vec<f64> = Vec::new();
+    // STORY_FRAME_ITERS overrides the median-of-7 loop for profiling;
+    // the recorded metric stays the median of all samples either way.
+    let frame_iters: usize = std::env::var("STORY_FRAME_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(7);
+    for _ in 0..frame_iters {
         let frame_t0 = std::time::Instant::now();
         ctx.frame(&mut off, &mut app);
         frame_times.push(frame_t0.elapsed().as_secs_f64() * 1000.0);
     }
     frame_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let frame_ms = frame_times[3];
+    let frame_ms = frame_times[frame_times.len() / 2];
+    if std::env::var("DEBUG_NODES").is_ok() {
+        eprintln!("component instances: {}", app.cx.node_counter);
+    }
     let nodes: Vec<(cpui::accesskit::NodeId, AccessNode)> = ctx.accessibility().nodes.clone();
     let obs = observe::observe(&nodes);
     if std::env::var("DEBUG_NODES").is_ok() {

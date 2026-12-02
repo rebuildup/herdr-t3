@@ -52,26 +52,17 @@
             "label": "Saved machines (2 on this host)",
             "field": "y",
             "web": 113,
-            "cpui": 98.0,
-            "delta": 15.0,
+            "cpui": 104.0,
+            "delta": 9.0,
             "tol": 5.65
-          },
-          {
-            "role": "heading",
-            "label": "Saved machines (2 on this host)",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
           },
           {
             "role": "button",
             "label": "Probe",
             "field": "y",
             "web": 142,
-            "cpui": 123.0,
-            "delta": 19.0,
+            "cpui": 132.0,
+            "delta": 10.0,
             "tol": 7.1
           },
           {
@@ -86,41 +77,14 @@
           {
             "role": "button",
             "label": "Probe",
-            "field": "y",
-            "web": 280,
-            "cpui": 251.0,
-            "delta": 29.0,
-            "tol": 14.0
-          },
-          {
-            "role": "button",
-            "label": "Probe",
             "field": "w",
             "web": 50.09375,
             "cpui": 45.0,
             "delta": 5.09,
             "tol": 2.5
-          },
-          {
-            "role": "heading",
-            "label": "Contract notes",
-            "field": "y",
-            "web": 363,
-            "cpui": 327.0,
-            "delta": 36.0,
-            "tol": 18.15
-          },
-          {
-            "role": "heading",
-            "label": "Contract notes",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
           }
         ],
-        "violation_count": 9
+        "violation_count": 5
       }
     },
     "structure": {
@@ -137,8 +101,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.65,
-        "changed_fraction": 0.0175,
+        "mean_abs_diff": 2.63,
+        "changed_fraction": 0.0177,
         "size": "2880x1800",
         "heatmap": "surface.machines__list-error__light.diff.png",
         "thresholds": {
@@ -170,10 +134,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.634,
+          "frame_ms": 0.688833,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 21.614,
+        "ratio": 23.483,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

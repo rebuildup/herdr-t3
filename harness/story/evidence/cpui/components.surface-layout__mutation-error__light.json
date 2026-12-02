@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "64ca416",
+  "git_sha": "b6a8f4fe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,7 +35,7 @@
         "label": "machine_add failed: timeout",
         "bounds": {
           "x": 24.0,
-          "y": 24.0,
+          "y": 24.5,
           "w": 142.0,
           "h": 15.0
         }
@@ -76,7 +76,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.022542,
+    "frame_ms": 0.023583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

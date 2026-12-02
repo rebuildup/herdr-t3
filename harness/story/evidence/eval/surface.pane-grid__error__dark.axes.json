@@ -33,12 +33,22 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 1,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "button",
+            "label": "Retry",
+            "field": "w",
+            "web": 73.359375,
+            "cpui": 69.0,
+            "delta": 4.36,
+            "tol": 3.67
+          }
+        ],
+        "violation_count": 1
       }
     },
     "structure": {
@@ -88,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.074042,
+          "frame_ms": 0.066375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.227,
+        "ratio": 7.375,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -99,5 +109,5 @@
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }
