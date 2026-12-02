@@ -148,7 +148,45 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "projects.registry.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ProjectsSurfaceFixture splits ProjectsSurface into container + ProjectsSurfaceView + ProjectsDetailView/ProjectsDiscoverView/ProjectsRegisterView and mounts the real views with every fetch/mutation slot prop-driven (cap tri-state with commands/mutationCommands normalized to Sets, list/listError/listLoading/showArchived/selectedId, detail repos/reposError/reposLoading/settings/settingsError/settingsLoading/titleDraft/repoPaths/settingKey/settingValue/busy, discover result/loading/busyRoot, register path/title/id/busy); the projects.ts plugin_call capability probe, projects list/show/repos/settings/discover fetches, update/pin/unpin/archive/unarchive/repos/settings/register mutations and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/projects.rs ports the state layer (capability document parsing, supports/supportsMutation tri-state gating where probing=None/unavailable=Some(false)/ready=set-membership, argv builders). components/projects_surface.rs renders the view directly from the same fixture props. Recorded approximations: cap keeps its absent-vs-null tri-state via the raw manifest value; SurfaceSection's action slot emits the action cluster inline; SurfaceGroup/SurfaceRow composites with custom classNames are hand-rendered; register-form Inputs carry no aria-label so accessible names fall back to placeholder, matching the Web labelOf order (aria-label > labelledby > textContent > placeholder); Textarea gets a dedicated render_textarea whose name falls back to textContent (the value) per the same Web rule; Switch/Select/Tooltip popups stay closed; toLocaleString avoided via ISO fixtures.",
+     "evidence": "crates/ui-cpui/src/components/projects_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "projects.registry.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surfaces.projects-registry FAILs geometry on all 16 pairs — width-only #936 font-metrics residuals (Projects/Discover/Register-project/Web-App/Rename/Repos/Settings headings, Show-archived switch, Unpin/Archive/Rename/Add-repos/Remove-repos/Unset/Register buttons; all positions and heights match). structure/semantic/asset/token PASS on all 16 pairs; ready legs PASS interaction (Refresh projects click delivery parity). Pixel FAIL on ready__light only — marginal changed_fraction 0.0204 vs the 0.02 threshold. Performance FAIL on 4 legs (probing both themes + list-loading both themes, frame_ms ~4.9-6.5 vs the 3.0ms budget — skeleton/first-mount residual class consistent with sibling surfaces).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/projects.rs",
+     "crates/ui-cpui/src/components/projects_surface.rs",
+     "crates/ui-cpui/src/components/input.rs",
+     "crates/ui-cpui/src/components/button.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "src/components/ProjectsSurface.tsx",
+     "harness/story/stories/surfaces/projects-registry.json"
+    ],
+    "source_sha": "cdaae986dc6f27e4ecbddac0dddf710cc9d18a31",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "projects.scripts",

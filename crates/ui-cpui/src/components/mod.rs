@@ -48,9 +48,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: false,
         },
         // The Web `Textarea` maps to the input port (`rows`/resize are
-        // recorded diffs — same convention as `dialogs.rs`).
+        // recorded diffs — same convention as `dialogs.rs`); its
+        // accessible name falls back to `textContent` (the value),
+        // unlike `<input>`'s `placeholder` fallback.
         ("src/components/ui/input.tsx", "Textarea") => ComponentDef {
-            render: input::render,
+            render: input::render_textarea,
             a11y_role: Some("textbox"),
             has_icon: false,
         },
@@ -1030,6 +1032,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — projects registry surface fixture
+        // (projects.registry).
+        ("src/components/ProjectsSurface.tsx", "ProjectsSurfaceFixture") => ComponentDef {
+            render: projects_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ProjectsSurface.tsx", "ProjectsGlyph") => ComponentDef {
+            render: projects_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #939 — secrets plugin surface fixture
         // (secrets.surface).
         ("src/components/SecretsSurface.tsx", "SecretsSurfaceFixture") => ComponentDef {
@@ -1076,6 +1090,7 @@ pub mod overlay;
 pub mod pane_grid;
 pub mod popover;
 pub mod project_scripts_surface;
+pub mod projects_surface;
 pub mod refresh_icon;
 pub mod scroll_area;
 pub mod secrets_surface;
