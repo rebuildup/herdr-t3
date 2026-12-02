@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "003107cc",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -148,7 +148,7 @@
         "bounds": {
           "x": 62.0,
           "y": 146.0,
-          "w": 127.0,
+          "w": 123.0,
           "h": 16.0
         }
       },
@@ -156,7 +156,7 @@
         "role": "label",
         "label": "user_message",
         "bounds": {
-          "x": 197.0,
+          "x": 193.0,
           "y": 146.0,
           "w": 76.0,
           "h": 16.0
@@ -166,7 +166,7 @@
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 281.0,
+          "x": 277.0,
           "y": 146.0,
           "w": 11.0,
           "h": 16.0
@@ -176,9 +176,9 @@
         "role": "label",
         "label": "fix the flaky retry test",
         "bounds": {
-          "x": 300.0,
+          "x": 296.0,
           "y": 146.0,
-          "w": 1049.0,
+          "w": 1053.0,
           "h": 16.0
         }
       },
@@ -198,7 +198,7 @@
         "bounds": {
           "x": 62.0,
           "y": 172.0,
-          "w": 112.0,
+          "w": 109.0,
           "h": 16.0
         }
       },
@@ -206,7 +206,7 @@
         "role": "label",
         "label": "assistant_message",
         "bounds": {
-          "x": 182.0,
+          "x": 179.0,
           "y": 172.0,
           "w": 101.0,
           "h": 16.0
@@ -216,7 +216,7 @@
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 291.0,
+          "x": 288.0,
           "y": 172.0,
           "w": 11.0,
           "h": 16.0
@@ -226,9 +226,9 @@
         "role": "label",
         "label": "evt-x9",
         "bounds": {
-          "x": 310.0,
+          "x": 307.0,
           "y": 172.0,
-          "w": 1009.0,
+          "w": 1012.0,
           "h": 16.0
         }
       },
@@ -378,7 +378,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.027375,
+    "frame_ms": 0.0265,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

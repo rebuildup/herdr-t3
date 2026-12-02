@@ -93,12 +93,15 @@ path drift the same way as the GPUI leg; `--self-test` unchanged.
   first-pass recorded values; widening them requires a `diffs[]`
   entry, not silent adjustment.
 - **Pixel is coarse**: whole-image mean/changed-fraction; per-region and
-  font-rasterization-aware diffing is future work. The two current
-  FAILs — `surfaces.mcp__ready` dark/light (changed_fraction ~0.028 vs
-  0.02) — are the recorded swash-vs-CoreText raster floor on the most
-  text-dense surface, not layout errors; 95% of diff pixels sit on
-  glyph edges and no integer or fractional translation reduces the
-  diff, confirming rasterizer rather than positioning cause.
+  font-rasterization-aware diffing is future work. The current FAILs —
+  `surface.handoffs__mutation-{delegate,execute}` dark/light,
+  `surface.mcp__ready` dark/light and `surfaces.textgen__ready-full__light`
+  (changed_fraction 0.021–0.025 vs 0.02, mean_abs_diff well under the
+  8.0 gate) — sit at the recorded approximation floor: dialog cases
+  lose the Web `backdrop-filter` blur (sharp underlying glyphs show
+  through the glass), the rest are swash-vs-Skia/CoreText
+  antialiasing plus 1–3px cumulative line-box drift on lines with
+  inline `<code>`/badge runs (#936 `theme-tokens.font-metrics`).
   `surfaces.textgen__ready-full` moved to PASS once `trak` tracking
   and exact-width wrapping landed.
 - **Geometry pairing sanity (#936)**: duplicate `(role,label)` keys pair
@@ -109,7 +112,9 @@ path drift the same way as the GPUI leg; `--self-test` unchanged.
   touches non-semantic `div` nodes; two distinct semantic labels sharing
   a 120-char prefix would collide — no such case exists in the seed
   corpus, revisit if longer labels appear.
-- **Interaction**: 134 pairs PASS / 0 FAIL / 74 UNVERIFIED (#939). The
+- **Interaction**: 152 pairs PASS / 2 FAIL / 244 UNVERIFIED (#939; the
+  2 FAILs are `surface.sessions__ready` dark/light — no CPUI port yet,
+  #981). The
   UNVERIFIED pairs are static display primitives (badges, skeletons,
   separators, icons, loading rows) with no interactive target on either
   leg; `scripts/plan-story-actions.py` picked `click`/`type`/`hover`

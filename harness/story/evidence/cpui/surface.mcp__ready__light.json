@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "003107cc",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -179,7 +179,7 @@
         "bounds": {
           "x": 111.0,
           "y": 109.0,
-          "w": 96.0,
+          "w": 93.0,
           "h": 16.0
         }
       },
@@ -187,7 +187,7 @@
         "role": "label",
         "label": "session work",
         "bounds": {
-          "x": 219.0,
+          "x": 216.0,
           "y": 109.0,
           "w": 68.0,
           "h": 16.0
@@ -197,9 +197,9 @@
         "role": "label",
         "label": "/tmp/herdr.sock",
         "bounds": {
-          "x": 299.0,
+          "x": 296.0,
           "y": 109.0,
-          "w": 102.0,
+          "w": 100.0,
           "h": 16.0
         }
       },
@@ -207,7 +207,7 @@
         "role": "label",
         "label": "reachable",
         "bounds": {
-          "x": 417.0,
+          "x": 412.0,
           "y": 112.0,
           "w": 49.0,
           "h": 10.0
@@ -217,7 +217,7 @@
         "role": "label",
         "label": "live session work",
         "bounds": {
-          "x": 482.0,
+          "x": 477.0,
           "y": 109.0,
           "w": 89.0,
           "h": 16.0
@@ -559,7 +559,7 @@
         "bounds": {
           "x": 45.0,
           "y": 511.0,
-          "w": 170.0,
+          "w": 166.0,
           "h": 16.0
         }
       },
@@ -589,7 +589,7 @@
         "bounds": {
           "x": 45.0,
           "y": 563.0,
-          "w": 164.0,
+          "w": 159.0,
           "h": 16.0
         }
       },
@@ -597,7 +597,7 @@
         "role": "label",
         "label": "plugin disabled",
         "bounds": {
-          "x": 221.0,
+          "x": 216.0,
           "y": 563.0,
           "w": 80.0,
           "h": 16.0
@@ -759,7 +759,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.066209,
+    "frame_ms": 0.066833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

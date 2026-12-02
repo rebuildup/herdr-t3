@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "003107cc",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -141,7 +141,7 @@
         "bounds": {
           "x": 139.0,
           "y": 118.5,
-          "w": 55.0,
+          "w": 53.0,
           "h": 16.0
         }
       },
@@ -149,7 +149,7 @@
         "role": "label",
         "label": " command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and ",
         "bounds": {
-          "x": 194.0,
+          "x": 192.0,
           "y": 118.5,
           "w": 722.0,
           "h": 16.0
@@ -159,7 +159,7 @@
         "role": "label",
         "label": "not retained",
         "bounds": {
-          "x": 916.0,
+          "x": 914.0,
           "y": 118.5,
           "w": 64.0,
           "h": 16.0
@@ -169,7 +169,7 @@
         "role": "label",
         "label": " by the plugin; copy it before generating again.",
         "bounds": {
-          "x": 980.0,
+          "x": 978.0,
           "y": 118.5,
           "w": 245.0,
           "h": 16.0
@@ -321,7 +321,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.035959,
+    "frame_ms": 0.036167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

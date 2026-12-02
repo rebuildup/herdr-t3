@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "003107cc",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "FAIL",
   "expect": {
@@ -76,7 +76,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.003292,
+    "frame_ms": 0.0029170000000000003,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

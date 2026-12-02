@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "003107cc",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -248,7 +248,7 @@
         "bounds": {
           "x": 57.0,
           "y": 225.0,
-          "w": 191.0,
+          "w": 186.0,
           "h": 16.0
         }
       },
@@ -256,7 +256,7 @@
         "role": "label",
         "label": "model flag --model",
         "bounds": {
-          "x": 260.0,
+          "x": 255.0,
           "y": 225.0,
           "w": 102.0,
           "h": 16.0
@@ -378,7 +378,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.036875000000000005,
+    "frame_ms": 0.038167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

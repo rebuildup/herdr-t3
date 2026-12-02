@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "003107cc",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -278,7 +278,7 @@
         "bounds": {
           "x": 212.0,
           "y": 216.0,
-          "w": 164.0,
+          "w": 159.0,
           "h": 16.0
         }
       },
@@ -286,9 +286,9 @@
         "role": "label",
         "label": "rebuildup.usage",
         "bounds": {
-          "x": 388.0,
+          "x": 383.0,
           "y": 216.0,
-          "w": 102.0,
+          "w": 100.0,
           "h": 16.0
         }
       },
@@ -348,7 +348,7 @@
         "bounds": {
           "x": 45.0,
           "y": 307.0,
-          "w": 28.0,
+          "w": 27.0,
           "h": 16.0
         }
       },
@@ -356,7 +356,7 @@
         "role": "label",
         "label": "→ db@prod-2",
         "bounds": {
-          "x": 85.0,
+          "x": 84.0,
           "y": 307.0,
           "w": 74.0,
           "h": 16.0
@@ -468,7 +468,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.044542,
+    "frame_ms": 0.042624999999999996,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -13,8 +13,9 @@
 //! CPUI 0.1.2 has no absolute/fixed positioning or backdrop blur, so
 //! the popup renders as a stack overlay inside the story canvas
 //! (edge-to-edge of the padded mount, not the raw viewport) and the
-//! glass utilities approximate to solid `--popover`/`--background` —
-//! both recorded as open diffs in `docs/migration/cpui-components.md`.
+//! glass utilities approximate to alpha-composited `--background`
+//! (blur/saturation have no cpui equivalent) — the residual blur diff
+//! is recorded as an open diff in `docs/migration/cpui-components.md`.
 //! Focus trap, escape/scroll-lock and dismiss-on-close are interactive
 //! behavior not wired in the static mount.
 
@@ -138,7 +139,13 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
                             .max_w(width)
                             .rounded(16.0)
                             .border(1.0, t.border)
-                            .bg(t.popover)
+                            // `dialog-glass`: `color-mix(--background
+                            // 80%, transparent)` over the dimmed backdrop
+                            // (backdrop-filter blur has no cpui
+                            // equivalent; the alpha composite is the
+                            // dominant term — opaque `--popover` reads
+                            // ~#111 where Web composites to ~black).
+                            .bg(t.background.alpha(0.8))
                             // `dialog-glass` box-shadow: light
                             // `0 24px 64px -24px black/65%`, dark
                             // `0 24px 72px -20px black/90%` (the dark

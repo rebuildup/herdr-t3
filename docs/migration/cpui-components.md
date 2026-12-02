@@ -27,7 +27,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
 | `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone; editing state lives in `MountCx.inputs` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
-| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
+| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)`; `dialog-glass` approximates to `--background` @ 80% alpha composite (the dominant term over the dimmed backdrop — opaque `--popover` read ~#111 where Web composites to ~black); `backdrop-filter` blur/saturate unported |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
 | `src/components/ui/sheet.tsx` | `ui.sheet` | `crates/ui-cpui/src/components/sheet.rs` | `side` variants; `variant="inset"` floating panel; `role=dialog` labelled by sheet/dialog title; hairline borders approximated with 1px divs (no per-side border API) |
@@ -72,17 +72,20 @@ tree into the same observed-state shape the Web runner produces,
   asserted by any manifest today.
 - **Skeleton pulse**: Web `animate-pulse` via Tailwind; CPUI approximates
   with `theme.motion`-gated alpha oscillation.
-- **Typography**: CPUI text renders in the platform generic sans-serif
-  (Helvetica on macOS), not the Web `-apple-system` → SF Pro chain.
-  Verified root cause (#936, `port-ledger.json` →
-  `theme-tokens.font-metrics`): the system SF Pro file
-  (`/System/Library/Fonts/SFNS.ttf`) is a variable font that
-  cpui-render 0.1.2 fails to load and silently falls back — pinning it
-  via `Offscreen::with_fonts`/`FontSpec::Path` produces bounds
-  pixel-identical to the Helvetica default. Text bounds therefore run
-  ~4-8% narrow; this is the recorded cause of the geometry-axis FAILs
-  and the `ui.alert__variants__dark` pixel FAIL (alert height 60 vs
-  68 px shifts every border pixel; mean_abs_diff is only 1.25).
+- **Typography**: the UI face resolves to the system SF Pro file
+  (`/System/Library/Fonts/SFNS.ttf`); the vendored `trak` patch
+  (`vendor/cpui-render/PATCH.md`) makes its advances match `CTLine`
+  to ~0.001px and `Context::wrap_texts` breaks at the exact laid-out
+  width. The monospaced face needed an explicit pin: Chromium resolves
+  Tailwind `font-mono`'s `ui-monospace` to **Menlo** on macOS, while
+  the cpui-render platform default tries `SFNSMono.ttf` first — the
+  story runner prepends `FontSpec::Name("Menlo")` via
+  `Offscreen::with_fonts` so mono runs rasterize from the same family
+  (verified: identical ink extents on `herdr_sessions_list`). Residual
+  pixel diffs are swash-vs-Skia/CoreText antialiasing plus 1–3px
+  cumulative line-box drift on lines containing inline `<code>` /
+  badge runs (the #936 `theme-tokens.font-metrics` cascade), not font
+  identity.
 - **Line-height**: web `text-*` classes carry Tailwind
   `--text-*--line-height` values that CPUI's natural
   `ascent + descent` line box did not reproduce. Vendored `cpui`
@@ -696,14 +699,14 @@ FAILs under the fault on both legs as required.
 
 ## Story harness & evaluator notes (interaction-axis expansion, #939)
 
-- **Manifest `actions`**: 67 of 104 cases now declare `actions`
+- **Manifest `actions`**: 65 cases across 38 files declare `actions`
   (`click`/`type`/`hover`, some with `then` role-count assertions),
   planned by `scripts/plan-story-actions.py` from observed node sets
-  that match identically on both legs. The remaining 37 cases are
-  static display primitives (badge/skeleton/separator/icons/
-  breadcrumbs/loading rows) with no interactive target on either leg —
+  that match identically on both legs. The remaining cases are
+  static display primitives with no interactive target on either leg —
   their interaction axis stays honestly UNVERIFIED. Interaction axis:
-  134 PASS / 0 FAIL / 74 UNVERIFIED.
+  152 PASS / 2 FAIL / 244 UNVERIFIED (the 2 FAILs are
+  `surface.sessions__ready` dark/light — no CPUI port yet, #981).
 - **Callback-prop fixtures**: product components whose handlers are
   required props (`onClose`, `onChange`) crash or no-op differently
   when a manifest click reaches them. Six story-only `*Fixture`
@@ -729,13 +732,31 @@ FAILs under the fault on both legs as required.
   same reason. The web budget is re-derived from the full 208-pair
   baseline (median 0.021 ms, max 0.186 ms on
   `surfaces.textgen__ready-full` — the seed-14 derivation of 0.1 ms
-  predated the surface stories) and widened 0.1 -> 0.25 ms; the cpui
-  budget stays 3.0 ms (full-suite max 2.29 ms).
-- **Residual FAILs** are the recorded raster diffs only:
-  `surfaces.mcp__ready` dark/light pixel (changed_fraction ~0.028 vs
-  0.02 — swash-vs-CoreText antialiasing after `opsz` + `trak` +
-  exact-width wrapping reached CTLine advance parity; see the
-  TextGenSurface note above).
+  predated the surface stories) and widened 0.1 -> 0.25 ms. The cpui
+  leg later moved to `--release` builds (debug rasterization costs
+  ~10x per damaged pixel on animated skeleton regions — not the
+  shipping configuration) and the cpui budget was tightened
+  3.0 -> 2.0 ms against the release baseline (median 0.013 ms,
+  max 1.13 ms).
+- **Font parity**: the story runner pins the mono face to Menlo
+  (`Offscreen::with_fonts` + `FontSpec::Name("Menlo")`) because
+  Chromium resolves `font-mono`'s `ui-monospace` to Menlo on macOS
+  while cpui-render's platform default tries `SFNSMono.ttf` first;
+  ink extents on shared mono strings are now pixel-identical.
+  `ui.dialog`'s `dialog-glass` approximates to `--background` @ 80%
+  alpha over the dimmed backdrop (was opaque `--popover`, which read
+  ~#111 where Web composites to ~black); `backdrop-filter` blur and
+  saturation remain unported.
+- **Residual FAILs** (398 pairs): pixel only, all marginal
+  (`changed_fraction` 0.021–0.025 vs the 0.02 threshold, mean_abs_diff
+  well under 8.0) — `surface.handoffs__mutation-{delegate,execute}`
+  dark/light (dialog backdrop-blur absence: sharp underlying glyphs
+  show through the 80%/64% glass where Web blurs them),
+  `surface.mcp__ready` dark/light and `surfaces.textgen__ready-full__light`
+  (swash-vs-Skia/CoreText antialiasing plus 1–3px cumulative line-box
+  drift on lines containing inline `<code>`/badge runs — the #936
+  `theme-tokens.font-metrics` cascade). Every other non-sessions FAIL
+  is `surface.sessions` (no CPUI port yet, #981).
   `ui.badge__status` pixel stays UNVERIFIED (capture missing on both
   legs); `ui.skeleton__shapes` semantic stays UNVERIFIED (no expect
   block on either leg).
