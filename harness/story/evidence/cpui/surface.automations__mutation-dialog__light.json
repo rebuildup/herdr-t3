@@ -1,0 +1,378 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surface.automations",
+  "level": "surface",
+  "case": "mutation-dialog",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "49302af6",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Delete task?",
+        "ok": true
+      },
+      {
+        "want": "\"nightly review\" and all of its run records are removed permanently. This cannot be undone.",
+        "ok": true
+      },
+      {
+        "want": "Cancel",
+        "ok": true
+      },
+      {
+        "want": "Delete",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "dialog",
+        "label": null,
+        "text": null,
+        "count": 1,
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Automations\nAutomations\nScheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.\nReconcile missed runs\nRefresh automations\nnightly review\nevery 1d\npane w1:t1:p1\nnext —\n12 runs\nenabled\nos-scheduler\nnightly reviewevery 1dpane w1:t1:p1next —12 runsenabledos-scheduler\nDisable\nDisable\nRun now\nRun now\nDelete\nDelete\nDelete task?\nDelete task?\n\"nightly review\" and all of its run records are removed permanently. This cannot be undone.\nCancel\nCancel\nDelete\nDelete\nClose\nDelete task?",
+    "text_chars": 591,
+    "node_count": 28,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Automations",
+        "bounds": {
+          "x": 48.0,
+          "y": 49.5,
+          "w": 77.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Automations",
+        "bounds": {
+          "x": 48.0,
+          "y": 48.0,
+          "w": 839.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.",
+        "bounds": {
+          "x": 48.0,
+          "y": 70.5,
+          "w": 839.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Reconcile missed runs",
+        "bounds": {
+          "x": 1340.0,
+          "y": 48.0,
+          "w": 24.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh automations",
+        "bounds": {
+          "x": 1368.0,
+          "y": 48.0,
+          "w": 24.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "nightly review",
+        "bounds": {
+          "x": 98.0,
+          "y": 109.5,
+          "w": 83.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "every 1d",
+        "bounds": {
+          "x": 189.0,
+          "y": 112.556884765625,
+          "w": 39.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "pane w1:t1:p1",
+        "bounds": {
+          "x": 98.0,
+          "y": 129.5,
+          "w": 62.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "next —",
+        "bounds": {
+          "x": 168.0,
+          "y": 129.5,
+          "w": 32.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "12 runs",
+        "bounds": {
+          "x": 208.0,
+          "y": 129.5,
+          "w": 34.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "enabled",
+        "bounds": {
+          "x": 1274.0,
+          "y": 120.0,
+          "w": 35.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "os-scheduler",
+        "bounds": {
+          "x": 1323.0,
+          "y": 120.0,
+          "w": 58.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "nightly reviewevery 1dpane w1:t1:p1next —12 runsenabledos-scheduler",
+        "bounds": {
+          "x": 48.0,
+          "y": 102.0,
+          "w": 1344.0,
+          "h": 48.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Disable",
+        "bounds": {
+          "x": 81.0,
+          "y": 154.0,
+          "w": 41.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Disable",
+        "bounds": {
+          "x": 56.0,
+          "y": 150.0,
+          "w": 73.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Run now",
+        "bounds": {
+          "x": 158.0,
+          "y": 154.0,
+          "w": 48.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Run now",
+        "bounds": {
+          "x": 133.0,
+          "y": 150.0,
+          "w": 80.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete",
+        "bounds": {
+          "x": 242.0,
+          "y": 154.0,
+          "w": 36.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Delete",
+        "bounds": {
+          "x": 217.0,
+          "y": 150.0,
+          "w": 68.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete task?",
+        "bounds": {
+          "x": 488.0,
+          "y": 384.5,
+          "w": 110.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Delete task?",
+        "bounds": {
+          "x": 488.0,
+          "y": 384.5,
+          "w": 464.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "\"nightly review\" and all of its run records are removed permanently. This cannot be undone.",
+        "bounds": {
+          "x": 488.0,
+          "y": 416.5,
+          "w": 464.0,
+          "h": 38.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Cancel",
+        "bounds": {
+          "x": 834.0,
+          "y": 501.0,
+          "w": 43.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Cancel",
+        "bounds": {
+          "x": 825.0,
+          "y": 495.5,
+          "w": 61.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete",
+        "bounds": {
+          "x": 903.0,
+          "y": 501.0,
+          "w": 40.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Delete",
+        "bounds": {
+          "x": 894.0,
+          "y": 495.5,
+          "w": 58.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close",
+        "bounds": {
+          "x": 936.0,
+          "y": 368.5,
+          "w": 32.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Delete task?",
+        "bounds": {
+          "x": 464.0,
+          "y": 360.5,
+          "w": 512.0,
+          "h": 179.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 8,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.534417,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surface.automations__mutation-dialog__light.png"
+  }
+}
