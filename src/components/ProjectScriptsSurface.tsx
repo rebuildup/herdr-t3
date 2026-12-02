@@ -25,7 +25,7 @@
  * and transient mutation feedback through the shared toast store
  * (`pushNotice`) instead of inline banners.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshIcon } from "./ui/refresh-icon";
 
 import { StatusBadge, type StatusBadgeStatus } from "./ui/status-badge";
@@ -270,96 +270,61 @@ function CapabilityMessage({
   return null;
 }
 
+
+/* ------------------------------ view slots ----------------------------- */
+
+/** Data slots the surface view renders; the container fetches them in the
+ * product shell and the story fixture injects them as props (issue #939). */
+interface ProjectsSlot {
+  result: ProjectsListResult | null;
+  loading: boolean;
+  error: string | null;
+}
+
+interface ScriptsSlot {
+  result: ProjectScriptsListResult | null;
+  loading: boolean;
+  error: string | null;
+}
+
+interface RunsSlot {
+  runs: ScriptRun[] | null;
+  loading: boolean;
+  error: string | null;
+}
+
+interface RunLogsSlot {
+  result: ScriptLogsResult | null;
+  loading: boolean;
+  error: string | null;
+}
+
 /* ------------------------------ left column ----------------------------- */
 
 function ScriptsPane({
-  machine,
   cap,
   project,
   repoRoot,
+  shell,
+  scripts,
+  busyName,
   onRepoChange,
-  onRan,
-  refreshKey,
+  onShellChange,
+  onRun,
 }: {
-  machine: string;
   cap: ProjectsCapability | null | undefined;
   project: ProjectSummary;
   repoRoot: string | null;
-  onRepoChange: (root: string) => void;
-  onRan: () => void;
-  refreshKey: number;
+  shell: ProjectScriptShell;
+  scripts: ScriptsSlot;
+  busyName: string | null;
+  onRepoChange?: ((root: string) => void) | undefined;
+  onShellChange?: ((shell: ProjectScriptShell) => void) | undefined;
+  onRun?: ((script: ProjectScript) => void) | undefined;
 }) {
   const supported = supports(cap, "scripts");
   const canRun = supportsMutation(cap, "scripts run");
-  const [result, setResult] = useState<ProjectScriptsListResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busyName, setBusyName] = useState<string | null>(null);
-  // `auto` = contract default: the plugin resolves the shell family
-  // itself (flag → pane.process_info → host default) and records
-  // `shell_source`; an explicit family sends `--shell <family>`.
-  const [shell, setShell] = useState<ProjectScriptShell>("auto");
-
-  // `--repo` is only sent for multi-repo projects: the contract defaults
-  // to the first registered repo for `scripts list`, while `scripts run`
-  // on a multi-repo project REQUIRES an explicit --repo (repo_ambiguous
-  // otherwise — never auto-picked). Sending the selected member root for
-  // both keeps list and run consistent.
-  const multiRepo = project.repos.length > 1;
-  const effectiveRepo = multiRepo ? repoRoot : null;
-
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    fetchProjectScriptsList(machine, project.id, {
-      repo: effectiveRepo ?? undefined,
-    })
-      .then(setResult)
-      .catch((err: unknown) => {
-        setResult(null);
-        setError(projectsErrorText(err));
-      })
-      .finally(() => setLoading(false));
-    // effectiveRepo is the stable selection; project.id/machine scope it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, project.id, effectiveRepo]);
-
-  useEffect(() => {
-    setResult(null);
-    if (supported === true) load();
-  }, [load, refreshKey, supported]);
-
-  const run = async (script: ProjectScript) => {
-    setBusyName(script.name);
-    try {
-      const { run: started } = await runProjectScript(machine, project.id, script.name, {
-        repo: effectiveRepo ?? undefined,
-        shell,
-      });
-      // Display the record exactly as returned — `running` does not mean
-      // the process is alive and is never upgraded to `success`.
-      pushNotice({
-        kind: "info",
-        title: `Started "${started.script?.name ?? script.name}"`,
-        body: started.result,
-      });
-      onRan();
-      load();
-    } catch (err: unknown) {
-      let text = projectsErrorText(err);
-      const classified = classifyProjectScriptsError(err);
-      if (classified.kind === "plugin" && classified.code === "repo_ambiguous") {
-        // Issue #257: the contract error carries `repos` itself; only fall
-        // back to the project list's registered members when the plugin
-        // revision predates error fields.
-        const candidates = repoAmbiguousRepoRoots(err) ?? project.repos.map((r) => r.root);
-        if (candidates.length > 0) text += ` — candidates: ${candidates.join(", ")}`;
-      }
-      pushNotice({ kind: "error", title: "Could not run script", body: text });
-    } finally {
-      setBusyName(null);
-    }
-  };
+  const { result, loading, error } = scripts;
 
   if (cap === null || supported === null || supported === false) {
     return <CapabilityMessage cap={cap} supported={supported} command="scripts" />;
@@ -379,12 +344,12 @@ function ScriptsPane({
         {project.pinned ? <StatusBadge size="sm" status="neutral">Pinned</StatusBadge> : null}
       </div>
 
-      {multiRepo ? (
+      {project.repos.length > 1 ? (
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Repo
           <Select
             value={repoRoot ?? project.repos[0]?.root ?? ""}
-            onValueChange={onRepoChange}
+            onValueChange={(value) => onRepoChange?.(value)}
           >
             <SelectTrigger aria-label="Project repo">
               <SelectValue>{repoRoot ?? project.repos[0]?.root ?? ""}</SelectValue>
@@ -418,7 +383,7 @@ function ScriptsPane({
           Shell
           <Select
             value={shell}
-            onValueChange={(value) => setShell(value as ProjectScriptShell)}
+            onValueChange={(value) => onShellChange?.(value as ProjectScriptShell)}
           >
             <SelectTrigger aria-label="Script shell">
               <SelectValue />
@@ -480,7 +445,7 @@ function ScriptsPane({
                     size="xs"
                     variant="secondary"
                     disabled={busy || project.repos.length === 0}
-                    onClick={() => void run(script)}
+                    onClick={() => onRun?.(script)}
                   >
                     {busy ? "Running…" : "Run"}
                   </Button>
@@ -503,34 +468,19 @@ function ScriptsPane({
 /* ------------------------------ right column ---------------------------- */
 
 function RunDetail({
-  machine,
   run,
   canStop,
   busy,
+  logs,
   onStop,
 }: {
-  machine: string;
   run: ScriptRun;
   canStop: boolean;
   busy: boolean;
-  onStop: (runId: string) => void;
+  logs: RunLogsSlot;
+  onStop?: ((runId: string) => void) | undefined;
 }) {
-  const [logs, setLogs] = useState<ScriptLogsResult | null>(null);
-  const [logsError, setLogsError] = useState<string | null>(null);
-  const [logsLoading, setLogsLoading] = useState(false);
-
-  useEffect(() => {
-    setLogs(null);
-    setLogsError(null);
-    setLogsLoading(true);
-    fetchScriptLogs(machine, run.run_id)
-      .then(setLogs)
-      .catch((err: unknown) => {
-        setLogs(null);
-        setLogsError(projectsErrorText(err));
-      })
-      .finally(() => setLogsLoading(false));
-  }, [machine, run.run_id]);
+  const { result: logsResult, loading: logsLoading, error: logsError } = logs;
 
   return (
     <SurfaceGroup divided={false} className="flex flex-col gap-3 p-3">
@@ -547,7 +497,7 @@ function RunDetail({
             size="xs"
             variant="secondary"
             disabled={busy}
-            onClick={() => onStop(run.run_id)}
+            onClick={() => onStop?.(run.run_id)}
           >
             Stop
           </Button>
@@ -629,9 +579,9 @@ function RunDetail({
         </p>
       ) : logsError !== null ? (
         <p className="text-xs text-destructive">Log unavailable: {logsError}</p>
-      ) : logs !== null && logs.log !== null && logs.log !== "" ? (
+      ) : logsResult !== null && logsResult.log !== null && logsResult.log !== "" ? (
         <pre className="max-h-48 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap break-all">
-          {logs.log}
+          {logsResult.log}
         </pre>
       ) : (
         <p className="text-xs text-muted-foreground">No log captured for this run</p>
@@ -641,33 +591,30 @@ function RunDetail({
 }
 
 function RunsPane({
-  machine,
   cap,
   runs,
-  loading,
-  error,
   selectedRunId,
-  onSelectRun,
+  logs,
   busy,
+  onSelectRun,
   onStop,
   onRefresh,
 }: {
-  machine: string;
   cap: ProjectsCapability | null | undefined;
-  runs: ScriptRun[] | null;
-  loading: boolean;
-  error: string | null;
+  runs: RunsSlot;
   selectedRunId: string | null;
-  onSelectRun: (runId: string | null) => void;
+  logs: RunLogsSlot;
   busy: boolean;
-  onStop: (runId: string) => void;
-  onRefresh: () => void;
+  onSelectRun?: ((runId: string | null) => void) | undefined;
+  onStop?: ((runId: string) => void) | undefined;
+  onRefresh?: (() => void) | undefined;
 }) {
   const canStop = supportsMutation(cap, "scripts stop");
   const supported = supports(cap, "scripts");
+  const { runs: runList, loading, error } = runs;
   const selectedRun = useMemo(
-    () => runs?.find((r) => r.run_id === selectedRunId) ?? null,
-    [runs, selectedRunId],
+    () => runList?.find((r) => r.run_id === selectedRunId) ?? null,
+    [runList, selectedRunId],
   );
 
   if (cap === null || supported === null || supported === false) {
@@ -677,7 +624,7 @@ function RunsPane({
       </SurfaceSection>
     );
   }
-  if (loading && runs === null) {
+  if (loading && runList === null) {
     return (
       <SurfaceSection title="Runs">
         <SurfaceSkeletonRows />
@@ -702,27 +649,27 @@ function RunsPane({
           size="icon-xs"
           variant="ghost"
           aria-label="Refresh runs"
-          onClick={onRefresh}
+          onClick={() => onRefresh?.()}
           disabled={loading}
         >
           <RefreshIcon refreshing={loading} />
         </Button>
       }
     >
-      {runs !== null && runs.length === 0 ? (
+      {runList !== null && runList.length === 0 ? (
         <SurfaceGroup>
           <SurfaceRow title="No script runs recorded" />
         </SurfaceGroup>
       ) : (
         <SurfaceGroup>
-          {runs?.map((run) => {
+          {runList?.map((run) => {
             const selected = run.run_id === selectedRunId;
             return (
               // oxlint-disable-next-line herdr-t3/no-raw-control -- composite run row (selection + badges), same pattern as GitSurface file rows
               <button
                 key={run.run_id}
                 type="button"
-                onClick={() => onSelectRun(selected ? null : run.run_id)}
+                onClick={() => onSelectRun?.(selected ? null : run.run_id)}
                 className={`flex w-full items-center gap-2 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4 ${
                   selected ? "bg-accent" : ""
                 }`}
@@ -756,10 +703,10 @@ function RunsPane({
       ) : null}
       {selectedRun !== null ? (
         <RunDetail
-          machine={machine}
           run={selectedRun}
           canStop={canStop === true}
           busy={busy}
+          logs={logs}
           onStop={onStop}
         />
       ) : null}
@@ -767,7 +714,195 @@ function RunsPane({
   );
 }
 
-/* -------------------------------- surface ------------------------------- */
+/* --------------------------------- view --------------------------------- */
+
+export interface ProjectScriptsSurfaceViewProps {
+  cap: ProjectsCapability | null | undefined;
+  projects: ProjectsSlot;
+  selectedProjectId: string | null;
+  repoRoot: string | null;
+  shell: ProjectScriptShell;
+  scripts: ScriptsSlot;
+  busyName: string | null;
+  runs: RunsSlot;
+  selectedRunId: string | null;
+  runLogs: RunLogsSlot;
+  stopBusy: boolean;
+  onProjectSelect?: ((id: string) => void) | undefined;
+  onRepoChange?: ((root: string) => void) | undefined;
+  onShellChange?: ((shell: ProjectScriptShell) => void) | undefined;
+  onRunScript?: ((script: ProjectScript) => void) | undefined;
+  onSelectRun?: ((runId: string | null) => void) | undefined;
+  onStopRun?: ((runId: string) => void) | undefined;
+  onRefreshProjects?: (() => void) | undefined;
+  onRefreshRuns?: (() => void) | undefined;
+}
+
+/** Prop-driven render of the whole surface; all fetch/mutation wiring
+ * lives in `ProjectScriptsSurface` (product) or the fixture. */
+export function ProjectScriptsSurfaceView({
+  cap,
+  projects,
+  selectedProjectId,
+  repoRoot,
+  shell,
+  scripts,
+  busyName,
+  runs,
+  selectedRunId,
+  runLogs,
+  stopBusy,
+  onProjectSelect,
+  onRepoChange,
+  onShellChange,
+  onRunScript,
+  onSelectRun,
+  onStopRun,
+  onRefreshProjects,
+  onRefreshRuns,
+}: ProjectScriptsSurfaceViewProps) {
+  const projectsSupported = supports(cap, "list");
+  const selectedProject = useMemo(
+    () =>
+      projects.result?.projects.find((p) => p.id === selectedProjectId) ??
+      null,
+    [projects.result, selectedProjectId],
+  );
+  const { result: projectsResult, loading: projectsLoading, error: projectsError } =
+    projects;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
+        <p className="text-sm text-muted-foreground">
+          Project-defined scripts from the rebuildup.projects plugin. Runs
+          execute in dedicated herdr workspaces; results and logs are
+          reported as the plugin records them.
+        </p>
+        {cap === null ? (
+          <CapabilityMessage cap={cap} supported={projectsSupported} command="list" />
+        ) : cap === undefined ? (
+          <SurfaceGroup>
+            <SurfaceLoadingRow>Checking plugin capabilities…</SurfaceLoadingRow>
+          </SurfaceGroup>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SurfaceSection
+                title="Projects"
+                action={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="Refresh projects"
+                    onClick={() => onRefreshProjects?.()}
+                    disabled={projectsLoading}
+                  >
+                    <RefreshIcon refreshing={projectsLoading} />
+                  </Button>
+                }
+              >
+                {projectsSupported === null ? (
+                  <SurfaceSkeletonRows />
+                ) : projectsSupported === false ? (
+                  <SurfaceGroup>
+                    <SurfaceRow
+                      title={UNSUPPORTED_TEXT}
+                      description="(list)"
+                    />
+                  </SurfaceGroup>
+                ) : projectsLoading && projectsResult === null ? (
+                  <SurfaceSkeletonRows />
+                ) : projectsError !== null ? (
+                  <SurfaceGroup>
+                    <SurfaceRow
+                      title="Projects unavailable"
+                      description={projectsError}
+                    />
+                  </SurfaceGroup>
+                ) : projectsResult !== null && projectsResult.projects.length === 0 ? (
+                  <SurfaceGroup>
+                    <SurfaceRow
+                      title="No projects registered"
+                      description="Register a repo below or discover repos from session panes."
+                    />
+                  </SurfaceGroup>
+                ) : (
+                  <SurfaceGroup>
+                    {projectsResult?.projects.map((project) => {
+                      const selected = project.id === selectedProjectId;
+                      return (
+                        // oxlint-disable-next-line herdr-t3/no-raw-control -- composite picker row (selection + metadata), same pattern as GitSurface file rows
+                        <button
+                          key={project.id}
+                          type="button"
+                          onClick={() => onProjectSelect?.(project.id)}
+                          className={`flex w-full items-center gap-2 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4 ${
+                            selected ? "bg-accent" : ""
+                          }`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {project.title}
+                            </span>
+                            <span className="block truncate font-mono text-xs text-muted-foreground">
+                              {project.id} · {project.repos.length} repo
+                              {project.repos.length === 1 ? "" : "s"}
+                            </span>
+                          </span>
+                          {project.pinned ? (
+                            <StatusBadge size="sm" status="neutral">Pinned</StatusBadge>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </SurfaceGroup>
+                )}
+              </SurfaceSection>
+
+              <div className="min-w-0 border-border max-sm:border-t max-sm:pt-4 sm:border-l sm:pl-4">
+                {selectedProject !== null ? (
+                  <ScriptsPane
+                    cap={cap}
+                    project={selectedProject}
+                    repoRoot={repoRoot}
+                    shell={shell}
+                    scripts={scripts}
+                    busyName={busyName}
+                    onRepoChange={onRepoChange}
+                    onShellChange={onShellChange}
+                    onRun={onRunScript}
+                  />
+                ) : projectsResult !== null && projectsResult.projects.length === 0 ? (
+                  <SurfaceGroup>
+                    <SurfaceRow title="No projects registered" />
+                  </SurfaceGroup>
+                ) : (
+                  <SurfaceGroup>
+                    <SurfaceRow title="Select a project to list its scripts" />
+                  </SurfaceGroup>
+                )}
+              </div>
+            </div>
+
+            <RunsPane
+              cap={cap}
+              runs={runs}
+              selectedRunId={selectedRunId}
+              logs={runLogs}
+              busy={stopBusy}
+              onSelectRun={onSelectRun}
+              onStop={onStopRun}
+              onRefresh={onRefreshRuns}
+            />
+          </>
+        )}
+      </DialogPanel>
+    </div>
+  );
+}
+
+/* ------------------------------ surface --------------------------------- */
 
 /** Issue #333: docked right-panel surface (was ProjectScriptsDialog). */
 export function ProjectScriptsSurface({
@@ -776,7 +911,7 @@ export function ProjectScriptsSurface({
   machine: string;
 }) {
   const [cap, setCap] = useState<ProjectsCapability | null | undefined>(undefined);
-  const [projects, setProjects] = useState<ProjectsListResult | null>(null);
+  const [projectsResult, setProjectsResult] = useState<ProjectsListResult | null>(null);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -787,6 +922,14 @@ export function ProjectScriptsSurface({
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [stopBusy, setStopBusy] = useState(false);
+  const [scriptsResult, setScriptsResult] = useState<ProjectScriptsListResult | null>(null);
+  const [scriptsLoading, setScriptsLoading] = useState(false);
+  const [scriptsError, setScriptsError] = useState<string | null>(null);
+  const [busyName, setBusyName] = useState<string | null>(null);
+  const [shell, setShell] = useState<ProjectScriptShell>("auto");
+  const [runLogs, setRunLogs] = useState<ScriptLogsResult | null>(null);
+  const [runLogsLoading, setRunLogsLoading] = useState(false);
+  const [runLogsError, setRunLogsError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -803,7 +946,7 @@ export function ProjectScriptsSurface({
     setProjectsError(null);
     fetchProjectsList(machine)
       .then((result) => {
-        setProjects(result);
+        setProjectsResult(result);
         setSelectedProjectId((prev) =>
           prev !== null && result.projects.some((p) => p.id === prev)
             ? prev
@@ -811,7 +954,7 @@ export function ProjectScriptsSurface({
         );
       })
       .catch((err: unknown) => {
-        setProjects(null);
+        setProjectsResult(null);
         setProjectsError(projectsErrorText(err));
       })
       .finally(() => setProjectsLoading(false));
@@ -841,22 +984,136 @@ export function ProjectScriptsSurface({
   }, [scriptsSupported, loadRuns, refreshKey]);
 
   const selectedProject = useMemo(
-    () => projects?.projects.find((p) => p.id === selectedProjectId) ?? null,
-    [projects, selectedProjectId],
+    () => projectsResult?.projects.find((p) => p.id === selectedProjectId) ?? null,
+    [projectsResult, selectedProjectId],
   );
+
+  // `--repo` is only sent for multi-repo projects (see ScriptsPane notes).
+  const multiRepo = (selectedProject?.repos.length ?? 0) > 1;
+  const effectiveRepo = multiRepo ? repoRoot : null;
+
+  // Scripts list for the selected project — was ScriptsPane's own fetch;
+  // lifted so the fixture can inject the slot (issue #939). Clearing on
+  // project/repo change mirrors the old keyed remount + load().
+  useEffect(() => {
+    setScriptsResult(null);
+    setScriptsError(null);
+    if (selectedProject === null || scriptsSupported !== true) {
+      setScriptsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setScriptsLoading(true);
+    fetchProjectScriptsList(machine, selectedProject.id, {
+      repo: effectiveRepo ?? undefined,
+    })
+      .then((result) => {
+        if (!cancelled) setScriptsResult(result);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setScriptsResult(null);
+          setScriptsError(projectsErrorText(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setScriptsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // effectiveRepo is the stable selection; project.id/machine scope it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machine, selectedProject?.id, effectiveRepo, scriptsSupported, refreshKey]);
+
+  // Run logs for the selected run — was RunDetail's own fetch.
+  const selectedRun = useMemo(
+    () => runs?.find((r) => r.run_id === selectedRunId) ?? null,
+    [runs, selectedRunId],
+  );
+  const detailRunId = selectedRun?.run_id ?? null;
+  useEffect(() => {
+    setRunLogs(null);
+    setRunLogsError(null);
+    if (detailRunId === null) {
+      setRunLogsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRunLogsLoading(true);
+    fetchScriptLogs(machine, detailRunId)
+      .then((result) => {
+        if (!cancelled) setRunLogs(result);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setRunLogs(null);
+          setRunLogsError(projectsErrorText(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRunLogsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine, detailRunId]);
 
   // Reset the repo pick whenever the project changes; default to the
   // first member root so multi-repo runs never go out without --repo.
+  // Also resets the scripts slot + shell/busy state the old keyed
+  // ScriptsPane remount used to drop.
   useEffect(() => {
     setRepoRoot(selectedProject?.repos[0]?.root ?? null);
     setSelectedRunId(null);
-  }, [selectedProject?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reset repo/run selection only when the project identity changes
+    setScriptsResult(null);
+    setScriptsError(null);
+    setScriptsLoading(false);
+    setBusyName(null);
+    setShell("auto");
+  }, [selectedProject?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reset repo/run/scripts selection only when the project identity changes
 
   const refreshAll = useCallback(() => {
     setRefreshKey((k) => k + 1);
     loadProjects();
     loadRuns();
   }, [loadProjects, loadRuns]);
+
+  const runScript = useCallback(
+    async (script: ProjectScript) => {
+      if (selectedProject === null) return;
+      setBusyName(script.name);
+      try {
+        const { run: started } = await runProjectScript(machine, selectedProject.id, script.name, {
+          repo: effectiveRepo ?? undefined,
+          shell,
+        });
+        // Display the record exactly as returned — `running` does not mean
+        // the process is alive and is never upgraded to `success`.
+        pushNotice({
+          kind: "info",
+          title: `Started "${started.script?.name ?? script.name}"`,
+          body: started.result,
+        });
+        setRefreshKey((k) => k + 1);
+        loadRuns();
+      } catch (err: unknown) {
+        let text = projectsErrorText(err);
+        const classified = classifyProjectScriptsError(err);
+        if (classified.kind === "plugin" && classified.code === "repo_ambiguous") {
+          // Issue #257: the contract error carries `repos` itself; only fall
+          // back to the project list's registered members when the plugin
+          // revision predates error fields.
+          const candidates = repoAmbiguousRepoRoots(err) ?? selectedProject.repos.map((r) => r.root);
+          if (candidates.length > 0) text += ` — candidates: ${candidates.join(", ")}`;
+        }
+        pushNotice({ kind: "error", title: "Could not run script", body: text });
+      } finally {
+        setBusyName(null);
+      }
+    },
+    [machine, selectedProject, effectiveRepo, shell, loadRuns],
+  );
 
   const stopRun = useCallback(
     async (runId: string) => {
@@ -886,136 +1143,147 @@ export function ProjectScriptsSurface({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
-        <p className="text-sm text-muted-foreground">
-          Project-defined scripts from the rebuildup.projects plugin. Runs
-          execute in dedicated herdr workspaces; results and logs are
-          reported as the plugin records them.
-        </p>
-        {cap === null ? (
-          <CapabilityMessage cap={cap} supported={projectsSupported} command="list" />
-        ) : cap === undefined ? (
-          <SurfaceGroup>
-            <SurfaceLoadingRow>Checking plugin capabilities…</SurfaceLoadingRow>
-          </SurfaceGroup>
-        ) : (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SurfaceSection
-                title="Projects"
-                action={
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="Refresh projects"
-                    onClick={loadProjects}
-                    disabled={projectsLoading}
-                  >
-                    <RefreshIcon refreshing={projectsLoading} />
-                  </Button>
-                }
-              >
-                {projectsSupported === null ? (
-                  <SurfaceSkeletonRows />
-                ) : projectsSupported === false ? (
-                  <SurfaceGroup>
-                    <SurfaceRow
-                      title={UNSUPPORTED_TEXT}
-                      description="(list)"
-                    />
-                  </SurfaceGroup>
-                ) : projectsLoading && projects === null ? (
-                  <SurfaceSkeletonRows />
-                ) : projectsError !== null ? (
-                  <SurfaceGroup>
-                    <SurfaceRow
-                      title="Projects unavailable"
-                      description={projectsError}
-                    />
-                  </SurfaceGroup>
-                ) : projects !== null && projects.projects.length === 0 ? (
-                  <SurfaceGroup>
-                    <SurfaceRow
-                      title="No projects registered"
-                      description="Register a repo below or discover repos from session panes."
-                    />
-                  </SurfaceGroup>
-                ) : (
-                  <SurfaceGroup>
-                    {projects?.projects.map((project) => {
-                      const selected = project.id === selectedProjectId;
-                      return (
-                        // oxlint-disable-next-line herdr-t3/no-raw-control -- composite picker row (selection + metadata), same pattern as GitSurface file rows
-                        <button
-                          key={project.id}
-                          type="button"
-                          onClick={() => setSelectedProjectId(project.id)}
-                          className={`flex w-full items-center gap-2 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4 ${
-                            selected ? "bg-accent" : ""
-                          }`}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-foreground">
-                              {project.title}
-                            </span>
-                            <span className="block truncate font-mono text-xs text-muted-foreground">
-                              {project.id} · {project.repos.length} repo
-                              {project.repos.length === 1 ? "" : "s"}
-                            </span>
-                          </span>
-                          {project.pinned ? (
-                            <StatusBadge size="sm" status="neutral">Pinned</StatusBadge>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </SurfaceGroup>
-                )}
-              </SurfaceSection>
+    <ProjectScriptsSurfaceView
+      cap={cap}
+      projects={{
+        result: projectsResult,
+        loading: projectsLoading,
+        error: projectsError,
+      }}
+      selectedProjectId={selectedProjectId}
+      repoRoot={repoRoot}
+      shell={shell}
+      scripts={{
+        result: scriptsResult,
+        loading: scriptsLoading,
+        error: scriptsError,
+      }}
+      busyName={busyName}
+      runs={{ runs, loading: runsLoading, error: runsError }}
+      selectedRunId={selectedRunId}
+      runLogs={{
+        result: runLogs,
+        loading: runLogsLoading,
+        error: runLogsError,
+      }}
+      stopBusy={stopBusy}
+      onProjectSelect={setSelectedProjectId}
+      onRepoChange={setRepoRoot}
+      onShellChange={setShell}
+      onRunScript={(script) => void runScript(script)}
+      onSelectRun={setSelectedRunId}
+      onStopRun={(runId) => void stopRun(runId)}
+      onRefreshProjects={loadProjects}
+      onRefreshRuns={refreshAll}
+    />
+  );
+}
 
-              <div className="min-w-0 border-border max-sm:border-t max-sm:pt-4 sm:border-l sm:pl-4">
-                {selectedProject !== null ? (
-                  <ScriptsPane
-                    key={selectedProject.id}
-                    machine={machine}
-                    cap={cap}
-                    project={selectedProject}
-                    repoRoot={repoRoot}
-                    onRepoChange={setRepoRoot}
-                    onRan={() => {
-                      setRefreshKey((k) => k + 1);
-                      loadRuns();
-                    }}
-                    refreshKey={refreshKey}
-                  />
-                ) : projects !== null && projects.projects.length === 0 ? (
-                  <SurfaceGroup>
-                    <SurfaceRow title="No projects registered" />
-                  </SurfaceGroup>
-                ) : (
-                  <SurfaceGroup>
-                    <SurfaceRow title="Select a project to list its scripts" />
-                  </SurfaceGroup>
-                )}
-              </div>
-            </div>
+/* -------------------------------- fixture ------------------------------- */
 
-            <RunsPane
-              machine={machine}
-              cap={cap}
-              runs={runs}
-              loading={runsLoading}
-              error={runsError}
-              selectedRunId={selectedRunId}
-              onSelectRun={setSelectedRunId}
-              busy={stopBusy}
-              onStop={(runId) => void stopRun(runId)}
-              onRefresh={refreshAll}
-            />
-          </>
-        )}
-      </DialogPanel>
-    </div>
+/**
+ * Story fixture (issue #939): mounts the real
+ * `ProjectScriptsSurfaceView` with prop-driven data slots. Selection,
+ * repo pick and shell keep local toggle state so disclosure
+ * interactions stay honest; every fetch/mutation is bypassed.
+ * `cap.commands`/`cap.mutationCommands` arrive as JSON arrays and are
+ * normalized to Sets; an absent `cap` key leaves the capability probe
+ * pending (`undefined` → "Checking plugin capabilities…").
+ */
+export interface ProjectScriptsSurfaceFixtureProps {
+  machine?: string;
+  cap?:
+    | (Omit<ProjectsCapability, "commands" | "mutationCommands"> & {
+        commands?: Iterable<string> | ReadonlySet<string>;
+        mutationCommands?: Iterable<string> | ReadonlySet<string>;
+      })
+    | null;
+  projects?: Partial<ProjectsSlot>;
+  /** Absent → auto-select the first project (product default); `null` →
+   * none selected; a string pins the selection. */
+  selectedProjectId?: string | null;
+  repoRoot?: string | null;
+  shell?: ProjectScriptShell;
+  scripts?: Partial<ScriptsSlot> & { busyName?: string | null };
+  runs?: Partial<RunsSlot>;
+  selectedRunId?: string | null;
+  runLogs?: Partial<RunLogsSlot>;
+  stopBusy?: boolean;
+}
+
+export function ProjectScriptsSurfaceFixture(
+  props: ProjectScriptsSurfaceFixtureProps,
+) {
+  const projectsSlot: ProjectsSlot = {
+    result: props.projects?.result ?? null,
+    loading: props.projects?.loading ?? false,
+    error: props.projects?.error ?? null,
+  };
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() => {
+    if (props.selectedProjectId !== undefined) return props.selectedProjectId;
+    return projectsSlot.result?.projects[0]?.id ?? null;
+  });
+  const selectedProject =
+    projectsSlot.result?.projects.find((p) => p.id === selectedProjectId) ?? null;
+  const [repoRoot, setRepoRoot] = useState<string | null>(() => {
+    if (props.repoRoot !== undefined) return props.repoRoot;
+    return selectedProject?.repos[0]?.root ?? null;
+  });
+  const [shell, setShell] = useState<ProjectScriptShell>(() => props.shell ?? "auto");
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(
+    () => props.selectedRunId ?? null,
+  );
+  // Mirror the product container's project-change reset (repo pick
+  // defaults to the first member root; run selection and shell clear).
+  const prevProjectId = useRef(selectedProjectId);
+  useEffect(() => {
+    if (prevProjectId.current === selectedProjectId) return;
+    prevProjectId.current = selectedProjectId;
+    const next =
+      projectsSlot.result?.projects.find((p) => p.id === selectedProjectId) ??
+      null;
+    setRepoRoot(next?.repos[0]?.root ?? null);
+    setSelectedRunId(null);
+    setShell("auto");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- project-identity reset only
+  }, [selectedProjectId]);
+  const cap =
+    props.cap === undefined || props.cap === null
+      ? props.cap
+      : ({
+          ...props.cap,
+          commands: new Set(props.cap.commands ?? []),
+          mutationCommands: new Set(props.cap.mutationCommands ?? []),
+        } as ProjectsCapability);
+  return (
+    <ProjectScriptsSurfaceView
+      cap={cap}
+      projects={projectsSlot}
+      selectedProjectId={selectedProjectId}
+      repoRoot={repoRoot}
+      shell={shell}
+      scripts={{
+        result: props.scripts?.result ?? null,
+        loading: props.scripts?.loading ?? false,
+        error: props.scripts?.error ?? null,
+      }}
+      busyName={props.scripts?.busyName ?? null}
+      runs={{
+        runs: props.runs?.runs ?? null,
+        loading: props.runs?.loading ?? false,
+        error: props.runs?.error ?? null,
+      }}
+      selectedRunId={selectedRunId}
+      runLogs={{
+        result: props.runLogs?.result ?? null,
+        loading: props.runLogs?.loading ?? false,
+        error: props.runLogs?.error ?? null,
+      }}
+      stopBusy={props.stopBusy ?? false}
+      onProjectSelect={setSelectedProjectId}
+      onRepoChange={setRepoRoot}
+      onShellChange={setShell}
+      onSelectRun={setSelectedRunId}
+    />
   );
 }
