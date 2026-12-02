@@ -26,6 +26,7 @@ import {
   refreshMachines,
   useMachinesState,
   type MachinesListItem,
+  type MachinesMachineState,
   type MachinesProbe,
   type MachinesUnavailableReason,
 } from "../shell/machines";
@@ -194,71 +195,32 @@ function MachineRow({
 
 /* -------------------------------- surface ------------------------------ */
 
-export function MachinesSurface({ machine }: { machine: string }) {
-  const state = useMachinesState(machine);
-  const [refreshing, setRefreshing] = useState(false);
-  const [probingAll, setProbingAll] = useState(false);
-  const [probeError, setProbeError] = useState<string | null>(null);
-  const [rowProbes, setRowProbes] = useState<
-    Record<string, { busy: boolean; error: string | null }>
-  >({});
+/** Props the pure view needs — the container resolves them from the
+ * store + local state; `MachinesSurfaceFixture` injects them directly
+ * for story evidence (issue #939). */
+export interface MachinesSurfaceViewProps {
+  state: MachinesMachineState;
+  refreshing: boolean;
+  probingAll: boolean;
+  probeError: string | null;
+  rowProbes: Record<string, { busy: boolean; error: string | null }>;
+  onRefresh: () => void;
+  onProbeAll: () => void;
+  onProbeRow: (id: string) => void;
+}
 
-  // The store refreshes on bridge traffic; a manual refresh covers the
-  // case where the surface opened before the first resolution.
-  useEffect(() => {
-    if (state.status.kind === "loading") void refreshMachines(machine);
-  }, [machine, state.status.kind]);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    void refreshMachines(machine).finally(() => setRefreshing(false));
-  }, [machine]);
-
+export function MachinesSurfaceView({
+  state,
+  refreshing,
+  probingAll,
+  probeError,
+  rowProbes,
+  onRefresh,
+  onProbeAll,
+  onProbeRow,
+}: MachinesSurfaceViewProps) {
   const capability = state.capability;
   const canProbe = machinesSupports(capability, "probe");
-
-  const runProbe = useCallback(
-    async (selector?: string) => {
-      try {
-        // Live SSH probe — the maximum plugin_call timeout; outcomes are
-        // data (unreachable/unsupported_remote render verbatim).
-        await fetchMachinesProbe(machine, selector, 120_000);
-        // list merges the just-recorded last-known probe metadata.
-        await refreshMachines(machine);
-        return null;
-      } catch (e: unknown) {
-        return errorText(e);
-      }
-    },
-    [machine],
-  );
-
-  const probeRow = useCallback(
-    (id: string) => {
-      if (rowProbes[id]?.busy === true) return;
-      setRowProbes((current) => ({
-        ...current,
-        [id]: { busy: true, error: null },
-      }));
-      void runProbe(id).then((error) => {
-        setRowProbes((current) => ({
-          ...current,
-          [id]: { busy: false, error },
-        }));
-      });
-    },
-    [rowProbes, runProbe],
-  );
-
-  const probeAll = useCallback(() => {
-    if (probingAll) return;
-    setProbingAll(true);
-    setProbeError(null);
-    void runProbe(undefined)
-      .then((error) => setProbeError(error))
-      .finally(() => setProbingAll(false));
-  }, [probingAll, runProbe]);
-
   const list = state.list;
 
   return (
@@ -277,7 +239,7 @@ export function MachinesSurface({ machine }: { machine: string }) {
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={probeAll}
+                onClick={onProbeAll}
                 disabled={probingAll}
                 title="Probe every saved machine — slow (SSH per machine)"
               >
@@ -287,7 +249,7 @@ export function MachinesSurface({ machine }: { machine: string }) {
             <Button
               size="xs"
               variant="ghost"
-              onClick={refresh}
+              onClick={onRefresh}
               disabled={refreshing}
               aria-label="Refresh machines"
             >
@@ -340,7 +302,7 @@ export function MachinesSurface({ machine }: { machine: string }) {
                         canProbe={canProbe}
                         probing={rowProbes[item.machine.id]?.busy === true}
                         probeError={rowProbes[item.machine.id]?.error ?? null}
-                        onProbe={() => probeRow(item.machine.id)}
+                        onProbe={() => onProbeRow(item.machine.id)}
                       />
                     ))}
                   </div>
@@ -380,4 +342,108 @@ export function MachinesSurface({ machine }: { machine: string }) {
       </div>
     </div>
   );
+}
+
+export function MachinesSurface({ machine }: { machine: string }) {
+  const state = useMachinesState(machine);
+  const [refreshing, setRefreshing] = useState(false);
+  const [probingAll, setProbingAll] = useState(false);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [rowProbes, setRowProbes] = useState<
+    Record<string, { busy: boolean; error: string | null }>
+  >({});
+
+  // The store refreshes on bridge traffic; a manual refresh covers the
+  // case where the surface opened before the first resolution.
+  useEffect(() => {
+    if (state.status.kind === "loading") void refreshMachines(machine);
+  }, [machine, state.status.kind]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshMachines(machine).finally(() => setRefreshing(false));
+  }, [machine]);
+
+  const runProbe = useCallback(
+    async (selector?: string) => {
+      try {
+        // Live SSH probe — the maximum plugin_call timeout; outcomes are
+        // data (unreachable/unsupported_remote render verbatim).
+        await fetchMachinesProbe(machine, selector, 120_000);
+        // list merges the just-recorded last-known probe metadata.
+        await refreshMachines(machine);
+        return null;
+      } catch (e: unknown) {
+        return errorText(e);
+      }
+    },
+    [machine],
+  );
+
+  const probeRow = useCallback(
+    (id: string) => {
+      if (rowProbes[id]?.busy === true) return;
+      setRowProbes((current) => ({
+        ...current,
+        [id]: { busy: true, error: null },
+      }));
+      void runProbe(id).then((error) => {
+        setRowProbes((current) => ({
+          ...current,
+          [id]: { busy: false, error },
+        }));
+      });
+    },
+    [rowProbes, runProbe],
+  );
+
+  const probeAll = useCallback(() => {
+    if (probingAll) return;
+    setProbingAll(true);
+    setProbeError(null);
+    void runProbe(undefined)
+      .then((error) => setProbeError(error))
+      .finally(() => setProbingAll(false));
+  }, [probingAll, runProbe]);
+
+  return (
+    <MachinesSurfaceView
+      state={state}
+      refreshing={refreshing}
+      probingAll={probingAll}
+      probeError={probeError}
+      rowProbes={rowProbes}
+      onRefresh={refresh}
+      onProbeAll={probeAll}
+      onProbeRow={probeRow}
+    />
+  );
+}
+
+/** Story fixture (issue #939): mounts the real `MachinesSurfaceView`
+ * with prop-driven store state — bridge/plugin_call, store refresh and
+ * probe dispatch bypassed. `commands`/`mutationCommands` arrive as
+ * JSON arrays; normalize them back to Sets for `machinesSupports`. */
+export function MachinesSurfaceFixture(props: MachinesSurfaceViewProps) {
+  const capability = props.state.capability;
+  const state =
+    capability === null
+      ? props.state
+      : {
+          ...props.state,
+          capability: {
+            ...capability,
+            commands: new Set(
+              Array.isArray(capability.commands)
+                ? (capability.commands as unknown as string[])
+                : [],
+            ),
+            mutationCommands: new Set(
+              Array.isArray(capability.mutationCommands)
+                ? (capability.mutationCommands as unknown as string[])
+                : [],
+            ),
+          },
+        };
+  return <MachinesSurfaceView {...props} state={state} />;
 }
