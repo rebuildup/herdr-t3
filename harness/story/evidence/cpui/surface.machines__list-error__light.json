@@ -1,0 +1,477 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surface.machines",
+  "level": "surface",
+  "case": "list-error",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "a7d9d77",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "list failed: error — bridge timeout",
+        "ok": true
+      },
+      {
+        "want": "probe all failed: error — probe all timed out",
+        "ok": true
+      },
+      {
+        "want": "probe failed: error — ssh timeout",
+        "ok": true
+      },
+      {
+        "want": "Web Server",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.\nProbe all\nProbe all\nRefresh\nRefresh machines\nlist failed: error — bridge timeout\nprobe all failed: error — probe all timed out\nSAVED MACHINES (2 on this host)\nSaved machines (2 on this host)\nWeb Server\nselected\nProbe\nProbe\nweb-1\n→ web@prod-1\nsession default\nok\nprobed —\nherdr 0.9.1\nprotocol 2\nreachable\nplugin surface\nsupported\nrebuildup.projects@0.9.0\nrebuildup.usage\nprobe failed: error — ssh timeout\ndb-1\ndisabled\nProbe\nProbe\ndb-1\n→ db@prod-2\nnever probed by this plugin — run Probe to check reachability\nCONTRACT NOTES\nContract notes\nread-only inventory\nSSH auth is OpenSSH-owned\ncontract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0\nstate: /state/machines.json",
+    "text_chars": 951,
+    "node_count": 39,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.",
+        "bounds": {
+          "x": 36.0,
+          "y": 36.0,
+          "w": 1117.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Probe all",
+        "bounds": {
+          "x": 1270.0,
+          "y": 40.5,
+          "w": 45.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe all",
+        "bounds": {
+          "x": 1263.0,
+          "y": 36.0,
+          "w": 59.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Refresh",
+        "bounds": {
+          "x": 1355.0,
+          "y": 40.0,
+          "w": 42.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh machines",
+        "bounds": {
+          "x": 1326.0,
+          "y": 36.0,
+          "w": 78.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "list failed: error — bridge timeout",
+        "bounds": {
+          "x": 36.0,
+          "y": 60.0,
+          "w": 147.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "probe all failed: error — probe all timed out",
+        "bounds": {
+          "x": 36.0,
+          "y": 73.0,
+          "w": 191.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "SAVED MACHINES (2 on this host)",
+        "bounds": {
+          "x": 36.0,
+          "y": 98.0,
+          "w": 161.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Saved machines (2 on this host)",
+        "bounds": {
+          "x": 36.0,
+          "y": 98.0,
+          "w": 1368.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Web Server",
+        "bounds": {
+          "x": 44.0,
+          "y": 127.5,
+          "w": 60.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "selected",
+        "bounds": {
+          "x": 1303.0,
+          "y": 129.0,
+          "w": 37.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Probe",
+        "bounds": {
+          "x": 1358.0,
+          "y": 127.5,
+          "w": 31.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe",
+        "bounds": {
+          "x": 1351.0,
+          "y": 123.0,
+          "w": 45.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "web-1",
+        "bounds": {
+          "x": 44.0,
+          "y": 151.0,
+          "w": 34.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "→ web@prod-1",
+        "bounds": {
+          "x": 90.0,
+          "y": 151.0,
+          "w": 72.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "session default",
+        "bounds": {
+          "x": 174.0,
+          "y": 151.0,
+          "w": 69.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "ok",
+        "bounds": {
+          "x": 55.0,
+          "y": 176.0,
+          "w": 11.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "probed —",
+        "bounds": {
+          "x": 81.0,
+          "y": 175.5,
+          "w": 45.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "herdr 0.9.1",
+        "bounds": {
+          "x": 138.0,
+          "y": 175.5,
+          "w": 50.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "protocol 2",
+        "bounds": {
+          "x": 200.0,
+          "y": 175.5,
+          "w": 47.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "reachable",
+        "bounds": {
+          "x": 259.0,
+          "y": 175.5,
+          "w": 46.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "plugin surface",
+        "bounds": {
+          "x": 52.0,
+          "y": 195.5,
+          "w": 65.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "supported",
+        "bounds": {
+          "x": 132.0,
+          "y": 196.0,
+          "w": 45.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "rebuildup.projects@0.9.0",
+        "bounds": {
+          "x": 192.0,
+          "y": 195.5,
+          "w": 164.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "rebuildup.usage",
+        "bounds": {
+          "x": 368.0,
+          "y": 195.5,
+          "w": 102.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "probe failed: error — ssh timeout",
+        "bounds": {
+          "x": 44.0,
+          "y": 220.0,
+          "w": 147.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "db-1",
+        "bounds": {
+          "x": 44.0,
+          "y": 255.5,
+          "w": 24.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "disabled",
+        "bounds": {
+          "x": 1303.0,
+          "y": 257.0,
+          "w": 37.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Probe",
+        "bounds": {
+          "x": 1358.0,
+          "y": 255.5,
+          "w": 31.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe",
+        "bounds": {
+          "x": 1351.0,
+          "y": 251.0,
+          "w": 45.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "db-1",
+        "bounds": {
+          "x": 44.0,
+          "y": 279.0,
+          "w": 28.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "→ db@prod-2",
+        "bounds": {
+          "x": 84.0,
+          "y": 279.0,
+          "w": 67.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "never probed by this plugin — run Probe to check reachability",
+        "bounds": {
+          "x": 44.0,
+          "y": 296.0,
+          "w": 278.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "CONTRACT NOTES",
+        "bounds": {
+          "x": 36.0,
+          "y": 327.0,
+          "w": 94.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Contract notes",
+        "bounds": {
+          "x": 36.0,
+          "y": 327.0,
+          "w": 1368.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "read-only inventory",
+        "bounds": {
+          "x": 36.0,
+          "y": 344.0,
+          "w": 90.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "SSH auth is OpenSSH-owned",
+        "bounds": {
+          "x": 36.0,
+          "y": 361.0,
+          "w": 138.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "contract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0",
+        "bounds": {
+          "x": 36.0,
+          "y": 386.0,
+          "w": 353.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "state: /state/machines.json",
+        "bounds": {
+          "x": 36.0,
+          "y": 399.0,
+          "w": 184.0,
+          "h": 13.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 1,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.634,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surface.machines__list-error__light.png"
+  }
+}

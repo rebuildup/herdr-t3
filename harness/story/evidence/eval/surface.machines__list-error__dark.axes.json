@@ -1,0 +1,185 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.machines",
+  "level": "surface",
+  "case": "list-error",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.machines__list-error__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.machines__list-error__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 6,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "button",
+            "label": "Probe all",
+            "field": "w",
+            "web": 66.5625,
+            "cpui": 59.0,
+            "delta": 7.56,
+            "tol": 3.33
+          },
+          {
+            "role": "heading",
+            "label": "Saved machines (2 on this host)",
+            "field": "y",
+            "web": 113,
+            "cpui": 98.0,
+            "delta": 15.0,
+            "tol": 5.65
+          },
+          {
+            "role": "heading",
+            "label": "Saved machines (2 on this host)",
+            "field": "h",
+            "web": 16,
+            "cpui": 13.0,
+            "delta": 3.0,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Probe",
+            "field": "y",
+            "web": 142,
+            "cpui": 123.0,
+            "delta": 19.0,
+            "tol": 7.1
+          },
+          {
+            "role": "button",
+            "label": "Probe",
+            "field": "w",
+            "web": 50.09375,
+            "cpui": 45.0,
+            "delta": 5.09,
+            "tol": 2.5
+          },
+          {
+            "role": "button",
+            "label": "Probe",
+            "field": "y",
+            "web": 280,
+            "cpui": 251.0,
+            "delta": 29.0,
+            "tol": 14.0
+          },
+          {
+            "role": "button",
+            "label": "Probe",
+            "field": "w",
+            "web": 50.09375,
+            "cpui": 45.0,
+            "delta": 5.09,
+            "tol": 2.5
+          },
+          {
+            "role": "heading",
+            "label": "Contract notes",
+            "field": "y",
+            "web": 363,
+            "cpui": 327.0,
+            "delta": 36.0,
+            "tol": 18.15
+          },
+          {
+            "role": "heading",
+            "label": "Contract notes",
+            "field": "h",
+            "web": 16,
+            "cpui": 13.0,
+            "delta": 3.0,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 9
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 6,
+        "cpui_nodes": 6,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 2.258,
+        "changed_fraction": 0.0179,
+        "size": "2880x1800",
+        "heatmap": "surface.machines__list-error__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 5,
+        "cpui_checks": 5,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.030333333363135654,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.62475,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 20.596,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}
