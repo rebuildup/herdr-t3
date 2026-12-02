@@ -832,6 +832,7 @@ export function PaneGridFixture({
               style={style}
               data-pane-id={paneView.pane.pane_id}
               data-focused={paneView.focused || undefined}
+              // oxlint-disable-next-line herdr-t3/no-native-title-tooltip -- pane identity tooltip over the terminal surface; a styled Tooltip popup would obstruct terminal hover
               title={paneView.title}
             >
               <PaneTerminal
