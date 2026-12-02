@@ -1448,6 +1448,10 @@ fn search_result_button(ui: &mut Ui<'_>, cx: &mut MountCx, label: &str, section_
 /// restore-defaults + close actions.
 fn render_header(ui: &mut Ui<'_>, s: &Settings, cx: &mut MountCx) {
     let t = cx.tokens;
+    // The `sm:hidden` mobile picker (`ArrowLeftIcon` back button)
+    // stays in the Web DOM at 0×0 — counted by `collectAssets` but
+    // invisible here; bump the icon bucket without painting.
+    cx.assets_icon += 1;
     let active_label = SECTIONS
         .iter()
         .find(|(id, _, _)| *id == s.section)

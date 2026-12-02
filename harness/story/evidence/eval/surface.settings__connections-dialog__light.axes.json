@@ -9,7 +9,7 @@
   "cpui_evidence": "harness/story/evidence/cpui/surface.settings__connections-dialog__light.json",
   "axes": {
     "asset": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "icon": 12,
@@ -17,16 +17,11 @@
           "img": 0
         },
         "cpui": {
-          "icon": 11,
+          "icon": 12,
           "svg": 0,
           "img": 0
         },
-        "diffs": {
-          "icon": {
-            "web": 12,
-            "cpui": 11
-          }
-        }
+        "diffs": {}
       }
     },
     "token": {
@@ -197,15 +192,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.011000000014901161,
+          "frame_ms": 0.010333333313465119,
           "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.477792,
+          "frame_ms": 1.480208,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 134.345,
+        "ratio": 143.246,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

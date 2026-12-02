@@ -9,7 +9,7 @@
   "cpui_evidence": "harness/story/evidence/cpui/surface.settings__about__dark.json",
   "axes": {
     "asset": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "icon": 10,
@@ -17,16 +17,11 @@
           "img": 0
         },
         "cpui": {
-          "icon": 9,
+          "icon": 10,
           "svg": 0,
           "img": 0
         },
-        "diffs": {
-          "icon": {
-            "web": 10,
-            "cpui": 9
-          }
-        }
+        "diffs": {}
       }
     },
     "token": {
@@ -130,10 +125,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.430084,
+          "frame_ms": 0.430792,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 47.787,
+        "ratio": 47.866,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "78e24740",
+  "git_sha": "711b41d6",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -651,12 +651,12 @@
     "radius": "8px"
   },
   "assets": {
-    "icon": 10,
+    "icon": 11,
     "svg": 0,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.589916,
+    "frame_ms": 0.599875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
