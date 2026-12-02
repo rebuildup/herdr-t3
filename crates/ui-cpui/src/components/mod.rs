@@ -987,11 +987,13 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
         },
         // issue #939 — conversations plugin surface fixture
         // (conversations.surface).
-        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => ComponentDef {
-            render: conversations_surface::render_fixture,
-            a11y_role: None,
-            has_icon: true,
-        },
+        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => {
+            ComponentDef {
+                render: conversations_surface::render_fixture,
+                a11y_role: None,
+                has_icon: true,
+            }
+        }
         ("src/components/ConversationsSurface.tsx", "ConversationsGlyph") => ComponentDef {
             render: conversations_surface::render_glyph,
             a11y_role: None,
@@ -1021,8 +1023,8 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
 
 pub mod agent_status;
 pub mod alert;
-pub mod automations_surface;
 pub mod autocomplete;
+pub mod automations_surface;
 pub mod badge;
 pub mod breadcrumb;
 pub mod button;

@@ -297,11 +297,16 @@ fn glyph(ui: &mut Ui<'_>, name: IconName, size: f32, cx: &mut MountCx) {
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
     let color = cx.tokens.foreground;
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(1.0, 1.0, size - 2.0, size - 2.0), color);
+        p.icon(
+            name,
+            Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
@@ -316,6 +321,8 @@ fn ghost_xs_icon_button(
     label: &str,
     disabled: bool,
 ) {
+    let prev_icon = cx.in_button_icon;
+    cx.in_button_icon = true;
     let spec = button::size_spec("xs");
     let look = button::variant_look("ghost", &cx.tokens, cx.dark);
     ui.stack().disabled(disabled).children(|ui| {
@@ -348,6 +355,8 @@ fn ghost_xs_icon_button(
             .aria_label(label.to_string())
             .paint(|_| {});
     });
+
+    cx.in_button_icon = prev_icon;
 }
 
 // ------------------------------------------------------------------

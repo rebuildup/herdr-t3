@@ -226,6 +226,11 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
         if disabled {
             row = row.opacity(0.64);
         }
+        // `buttonVariants` `[&_svg]:-mx-0.5` — descendant icons lose
+        // 2px of layout margin on each side (cpui has no negative
+        // margins; icon painters read `MountCx::in_button_icon`).
+        let prev_in_button_icon = cx.in_button_icon;
+        cx.in_button_icon = true;
         let (_, response) = row.children_with_response(|ui| {
             if children.iter().all(|c| matches!(c, Node::Text { .. })) {
                 ui.text(label.clone())
@@ -250,6 +255,7 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
                 }
             }
         });
+        cx.in_button_icon = prev_in_button_icon;
         if !disabled && response.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }

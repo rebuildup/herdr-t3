@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "62c19767",
+  "git_sha": "3cf16d95",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -56,7 +56,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1259.0,
+          "w": 1263.0,
           "h": 32.0
         }
       },
@@ -74,9 +74,9 @@
         "role": "button",
         "label": "Refresh handoffs",
         "bounds": {
-          "x": 1315.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 77.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -204,7 +204,7 @@
         "role": "label",
         "label": "Execute",
         "bounds": {
-          "x": 82.0,
+          "x": 78.0,
           "y": 259.0,
           "w": 46.0,
           "h": 16.0
@@ -216,7 +216,7 @@
         "bounds": {
           "x": 57.0,
           "y": 255.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -224,7 +224,7 @@
         "role": "label",
         "label": "Delegate",
         "bounds": {
-          "x": 164.0,
+          "x": 156.0,
           "y": 259.0,
           "w": 52.0,
           "h": 16.0
@@ -234,9 +234,9 @@
         "role": "button",
         "label": "Delegate",
         "bounds": {
-          "x": 139.0,
+          "x": 135.0,
           "y": 255.0,
-          "w": 84.0,
+          "w": 80.0,
           "h": 24.0
         }
       },
@@ -404,9 +404,9 @@
         "role": "button",
         "label": "Show resume info",
         "bounds": {
-          "x": 1331.0,
+          "x": 1335.0,
           "y": 492.0,
-          "w": 61.0,
+          "w": 57.0,
           "h": 24.0
         }
       }
@@ -446,7 +446,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.666875,
+    "frame_ms": 0.699958,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

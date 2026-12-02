@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "62c19767",
+  "git_sha": "3cf16d95",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -107,7 +107,7 @@
         "role": "label",
         "label": "nightly review",
         "bounds": {
-          "x": 99.0,
+          "x": 91.0,
           "y": 109.0,
           "w": 92.0,
           "h": 20.0
@@ -117,7 +117,7 @@
         "role": "label",
         "label": "every 1d",
         "bounds": {
-          "x": 199.0,
+          "x": 191.0,
           "y": 112.056884765625,
           "w": 44.0,
           "h": 16.0
@@ -127,7 +127,7 @@
         "role": "label",
         "label": "pane w1:t1:p1",
         "bounds": {
-          "x": 99.0,
+          "x": 91.0,
           "y": 129.0,
           "w": 71.0,
           "h": 16.0
@@ -137,7 +137,7 @@
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 178.0,
+          "x": 170.0,
           "y": 129.0,
           "w": 36.0,
           "h": 16.0
@@ -147,7 +147,7 @@
         "role": "label",
         "label": "12 runs",
         "bounds": {
-          "x": 222.0,
+          "x": 214.0,
           "y": 129.0,
           "w": 39.0,
           "h": 16.0
@@ -187,7 +187,7 @@
         "role": "label",
         "label": "Disable",
         "bounds": {
-          "x": 82.0,
+          "x": 78.0,
           "y": 155.0,
           "w": 43.0,
           "h": 16.0
@@ -199,7 +199,7 @@
         "bounds": {
           "x": 57.0,
           "y": 151.0,
-          "w": 75.0,
+          "w": 71.0,
           "h": 24.0
         }
       },
@@ -207,7 +207,7 @@
         "role": "label",
         "label": "Run now",
         "bounds": {
-          "x": 161.0,
+          "x": 153.0,
           "y": 155.0,
           "w": 50.0,
           "h": 16.0
@@ -217,9 +217,9 @@
         "role": "button",
         "label": "Run now",
         "bounds": {
-          "x": 136.0,
+          "x": 132.0,
           "y": 151.0,
-          "w": 82.0,
+          "w": 78.0,
           "h": 24.0
         }
       },
@@ -227,7 +227,7 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 247.0,
+          "x": 235.0,
           "y": 155.0,
           "w": 38.0,
           "h": 16.0
@@ -237,9 +237,9 @@
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 222.0,
+          "x": 214.0,
           "y": 151.0,
-          "w": 70.0,
+          "w": 66.0,
           "h": 24.0
         }
       },
@@ -369,7 +369,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.437541,
+    "frame_ms": 0.546458,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -76,7 +76,7 @@
       }
     },
     "interaction": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": [
           {
@@ -90,7 +90,7 @@
           {
             "action": "type",
             "delivered": true,
-            "matched": 4,
+            "matched": 1,
             "then_ok": "PASS"
           }
         ]
@@ -105,10 +105,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.037541,
+          "frame_ms": 0.053916,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.166,
+        "ratio": 3.111,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0
@@ -116,5 +116,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "PASS"
 }

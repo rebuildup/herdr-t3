@@ -102,6 +102,10 @@ pub struct MountCx {
     /// `component_index` the ordinal belongs to (`usize::MAX` before
     /// the first component renders).
     pub input_component: usize,
+    /// Inside `ui.button` children — the Web `buttonVariants`
+    /// `[&_svg]:-mx-0.5` rule shrinks every descendant icon's layout
+    /// footprint by 4px while the glyph still paints `size`.
+    pub in_button_icon: bool,
     /// Toast ids in their exit transition — persists across frames
     /// like React state; the static mount has no transition clock so
     /// "ending" toasts keep rendering (issue #956).
@@ -139,6 +143,7 @@ impl MountCx {
             inputs: HashMap::new(),
             input_ordinal: 0,
             input_component: usize::MAX,
+            in_button_icon: false,
             ending_toasts: std::collections::HashSet::new(),
         }
     }

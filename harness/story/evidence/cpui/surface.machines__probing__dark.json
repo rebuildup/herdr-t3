@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "62c19767",
+  "git_sha": "3cf16d95",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -44,7 +44,7 @@
         "bounds": {
           "x": 36.0,
           "y": 36.0,
-          "w": 1193.0,
+          "w": 1197.0,
           "h": 32.0
         }
       },
@@ -52,7 +52,7 @@
         "role": "label",
         "label": "Probing all…",
         "bounds": {
-          "x": 1244.0,
+          "x": 1248.0,
           "y": 40.0,
           "w": 72.0,
           "h": 16.0
@@ -62,7 +62,7 @@
         "role": "button",
         "label": "Probing all…",
         "bounds": {
-          "x": 1237.0,
+          "x": 1241.0,
           "y": 36.0,
           "w": 86.0,
           "h": 24.0
@@ -82,9 +82,9 @@
         "role": "button",
         "label": "Refresh machines",
         "bounds": {
-          "x": 1327.0,
+          "x": 1331.0,
           "y": 36.0,
-          "w": 77.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -434,7 +434,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.610334,
+    "frame_ms": 1.001083,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "62c19767",
+  "git_sha": "3cf16d95",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -92,7 +92,7 @@
         "role": "label",
         "label": "nightly review",
         "bounds": {
-          "x": 99.0,
+          "x": 91.0,
           "y": 141.0,
           "w": 92.0,
           "h": 20.0
@@ -102,7 +102,7 @@
         "role": "label",
         "label": "every 1d",
         "bounds": {
-          "x": 199.0,
+          "x": 191.0,
           "y": 144.056884765625,
           "w": 44.0,
           "h": 16.0
@@ -112,7 +112,7 @@
         "role": "label",
         "label": "pane w1:t1:p1",
         "bounds": {
-          "x": 99.0,
+          "x": 91.0,
           "y": 161.0,
           "w": 71.0,
           "h": 16.0
@@ -122,7 +122,7 @@
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 178.0,
+          "x": 170.0,
           "y": 161.0,
           "w": 36.0,
           "h": 16.0
@@ -132,7 +132,7 @@
         "role": "label",
         "label": "12 runs",
         "bounds": {
-          "x": 222.0,
+          "x": 214.0,
           "y": 161.0,
           "w": 39.0,
           "h": 16.0
@@ -204,7 +204,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.26225,
+    "frame_ms": 0.290084,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

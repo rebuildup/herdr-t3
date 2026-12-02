@@ -331,11 +331,12 @@ fn glyph(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, size: f32, color: cp
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(icon, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(icon, Rect::new(idx, 0.0, size, size), color);
     });
 }
 
@@ -1374,26 +1375,23 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
     // the padded story-root box. The stack is sized explicitly because
     // a FILL canvas inside an auto-sized `surface()` stack stretches to
     // the story root's full width.
-    ui.stack()
-        .w(width)
-        .h(sidebar_h)
-        .children(|ui| {
-            ui.column()
-                .w(width)
-                .h(sidebar_h)
-                .bg(bg)
-                .text_color(fg)
-                .children(|ui| {
-                    chrome_header(ui, cx, &f);
-                    search_block(ui, cx, &f);
-                    content_group(ui, cx, &f, &model);
-                    agent_dock(ui, cx, &f, &model, sidebar_h);
-                    chrome_footer(ui, cx);
-                });
-            ui.canvas(Sizing::FILL, Sizing::FILL)
-                .aria_role(Role::Navigation)
-                .aria_label("Workspaces".to_string())
-                .paint(|_| {});
-        });
+    ui.stack().w(width).h(sidebar_h).children(|ui| {
+        ui.column()
+            .w(width)
+            .h(sidebar_h)
+            .bg(bg)
+            .text_color(fg)
+            .children(|ui| {
+                chrome_header(ui, cx, &f);
+                search_block(ui, cx, &f);
+                content_group(ui, cx, &f, &model);
+                agent_dock(ui, cx, &f, &model, sidebar_h);
+                chrome_footer(ui, cx);
+            });
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Navigation)
+            .aria_label("Workspaces".to_string())
+            .paint(|_| {});
+    });
     let _ = border;
 }

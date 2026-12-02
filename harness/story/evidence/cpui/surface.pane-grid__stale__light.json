@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "62c19767",
+  "git_sha": "3cf16d95",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -96,7 +96,7 @@
         "role": "label",
         "label": "Reconnect",
         "bounds": {
-          "x": 695.5,
+          "x": 693.5,
           "y": 130.0,
           "w": 71.0,
           "h": 20.0
@@ -106,9 +106,9 @@
         "role": "button",
         "label": "Reconnect",
         "bounds": {
-          "x": 663.5,
+          "x": 665.5,
           "y": 126.0,
-          "w": 113.0,
+          "w": 109.0,
           "h": 28.0
         }
       }
@@ -148,7 +148,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.125083,
+    "frame_ms": 0.066208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

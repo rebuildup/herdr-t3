@@ -306,11 +306,16 @@ fn glyph(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color, cx: &mu
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(1.0, 1.0, size - 2.0, size - 2.0), color);
+        p.icon(
+            name,
+            Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
@@ -318,6 +323,8 @@ fn glyph(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color, cx: &mu
 /// hand-rolled from the same size/variant tables because
 /// `button::render` cannot host a glyph child node.
 fn icon_secondary_button(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, aria: &str) {
+    let prev_icon = cx.in_button_icon;
+    cx.in_button_icon = true;
     let spec = button::size_spec("icon-sm");
     let look = button::variant_look("secondary", &cx.tokens, cx.dark);
     ui.stack().children(|ui| {
@@ -340,6 +347,8 @@ fn icon_secondary_button(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, aria
             .aria_label(aria.to_string())
             .paint(|_| {});
     });
+
+    cx.in_button_icon = prev_icon;
 }
 
 // ------------------------------------------------------------------

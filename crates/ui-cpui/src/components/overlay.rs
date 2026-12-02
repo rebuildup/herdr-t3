@@ -11,6 +11,7 @@ use cpui::{Sizing, Ui};
 use serde_json::Value;
 
 use crate::manifest::Node;
+use crate::mount::MountCx;
 
 /// Tailwind CSS line box (px) for the type ramp. CPUI derives text
 /// height from font metrics (~1.2em), which under-sizes every Tailwind
@@ -144,6 +145,21 @@ pub fn surface_fit(
             .aria_label(label.to_string())
             .paint(|_| {});
     });
+}
+
+/// Lucide-style icon canvas metrics. Inside `ui.button` the Web
+/// `buttonVariants` `[&_svg]:-mx-0.5` rule shrinks every descendant
+/// icon's layout footprint by 2px on each side while the glyph still
+/// paints `size` centered on it — cpui has no negative margins, so the
+/// canvas claims `size - 4` and the icon rect shifts `dx = -2`.
+/// Returns `(canvas_w, canvas_h, icon_dx)`; apply `dx` to the icon
+/// rect's x only.
+pub fn icon_canvas_metrics(cx: &MountCx, size: f32) -> (f32, f32, f32) {
+    if cx.in_button_icon {
+        (size - 4.0, size, -2.0)
+    } else {
+        (size, size, 0.0)
+    }
 }
 
 /// 1×1 visually-hidden control surrogate — Base UI renders hidden

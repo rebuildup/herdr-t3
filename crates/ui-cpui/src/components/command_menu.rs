@@ -33,8 +33,8 @@ use serde_json::{json, Value};
 use crate::manifest::Node;
 use crate::mount::{render_node, MountCx};
 
-use super::{command, goto_picker};
 use super::overlay::{self, hidden, prop_str, surface};
+use super::{command, goto_picker};
 
 const COMMAND: &str = "src/components/ui/command.tsx";
 const KBD: &str = "src/components/ui/kbd.tsx";
@@ -651,13 +651,14 @@ fn icon(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, color: cpu
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
     let inset = if size >= 16.0 { 1.0 } else { 0.0 };
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
         p.icon(
             name,
-            Rect::new(inset, inset, size - inset * 2.0, size - inset * 2.0),
+            Rect::new(inset + idx, inset, size - inset * 2.0, size - inset * 2.0),
             color,
         );
     });

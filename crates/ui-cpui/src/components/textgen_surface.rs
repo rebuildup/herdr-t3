@@ -364,17 +364,24 @@ fn glyph(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color, cx: &mu
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(1.0, 1.0, size - 2.0, size - 2.0), color);
+        p.icon(
+            name,
+            Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
 /// Hand-rolled `Button size="xs" variant="ghost"` with a lucide glyph
 /// + text — `button::render` cannot mix glyph and text children.
 fn ghost_xs_button(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, label: &str, aria: &str) {
+    let prev_icon = cx.in_button_icon;
+    cx.in_button_icon = true;
     let spec = button::size_spec("xs");
     let look = button::variant_look("ghost", &cx.tokens, cx.dark);
     ui.stack().children(|ui| {
@@ -398,6 +405,8 @@ fn ghost_xs_button(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, label: &st
             .aria_label(aria.to_string())
             .paint(|_| {});
     });
+
+    cx.in_button_icon = prev_icon;
 }
 
 /// Closed `Select` — hidden input surrogate + trigger only (the Web
@@ -1276,6 +1285,8 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                         // input empty), so the disabled chrome applies.
                         let spec = button::size_spec("xs");
                         let look = button::variant_look("default", &cx.tokens, cx.dark);
+                        let prev_icon = cx.in_button_icon;
+                        cx.in_button_icon = true;
                         ui.stack().children(|ui| {
                             let mut row = ui
                                 .row()
@@ -1298,6 +1309,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                 .aria_label("Generate".to_string())
                                 .paint(|_| {});
                         });
+                        cx.in_button_icon = prev_icon;
                     });
 
                     // Required-input note + opt-in note.
