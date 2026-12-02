@@ -266,10 +266,17 @@ fn run_case(
         ctx.frame(&mut off, &mut app);
     }
     let mut frame_times: Vec<f64> = Vec::with_capacity(7);
+    let debug = std::env::var("DEBUG_FRAME").is_ok();
     for _ in 0..7 {
         let frame_t0 = std::time::Instant::now();
-        ctx.frame(&mut off, &mut app);
+        let out = ctx.frame(&mut off, &mut app);
         frame_times.push(frame_t0.elapsed().as_secs_f64() * 1000.0);
+        if debug {
+            eprintln!(
+                "frame out drawn={} repaint={} damaged={:.1} ime={}",
+                out.drawn, out.repaint, out.damaged, out.ime
+            );
+        }
     }
     frame_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let frame_ms = frame_times[3];

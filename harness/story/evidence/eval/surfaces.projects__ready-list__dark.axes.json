@@ -1,0 +1,140 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surfaces.projects",
+  "level": "surface",
+  "case": "ready-list",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surfaces.projects__ready-list__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surfaces.projects__ready-list__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 2,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 2,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 14,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Projects",
+            "field": "w",
+            "web": 54.265625,
+            "cpui": 50.0,
+            "delta": 4.27,
+            "tol": 2.71
+          },
+          {
+            "role": "heading",
+            "label": "Discover",
+            "field": "w",
+            "web": 373.5,
+            "cpui": 324.0,
+            "delta": 49.5,
+            "tol": 18.68
+          },
+          {
+            "role": "heading",
+            "label": "Register project",
+            "field": "w",
+            "web": 105.140625,
+            "cpui": 95.0,
+            "delta": 10.14,
+            "tol": 5.26
+          },
+          {
+            "role": "button",
+            "label": "Register",
+            "field": "w",
+            "web": 74.828125,
+            "cpui": 68.0,
+            "delta": 6.83,
+            "tol": 3.74
+          }
+        ],
+        "violation_count": 4
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 14,
+        "cpui_nodes": 14,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 1.976,
+        "changed_fraction": 0.011,
+        "size": "2880x1800",
+        "heatmap": "surfaces.projects__ready-list__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 18,
+        "cpui_checks": 18,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.041666666666666664,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.423083,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 10.154,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

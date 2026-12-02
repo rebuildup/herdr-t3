@@ -66,11 +66,19 @@ pub struct MountCx {
     /// node by 40px (Geometry/Pixel axis self-proof).
     pub inflate: bool,
     pub inflated: bool,
-    /// Editable text state per component-node index — the static
-    /// mount's stand-in for React state on `ui.text_input` widgets
-    /// (issue #952). Keyed by `component_index`, seeded from the
-    /// `value` prop on first mount.
-    pub inputs: HashMap<usize, Rc<RefCell<String>>>,
+    /// Editable text state per `(component_index, input ordinal)` —
+    /// the static mount's stand-in for React state on `ui.text_input`
+    /// widgets (issue #952). Keyed by component node plus the input's
+    /// ordinal within that component so surfaces rendering several
+    /// inputs (TextGenSurface's form) keep independent editing state;
+    /// seeded from the `value` prop on first mount.
+    pub inputs: HashMap<(usize, usize), Rc<RefCell<String>>>,
+    /// Ordinal of the next `ui.text_input`/`ui.textarea` inside the
+    /// current component; resets when `component_index` changes.
+    pub input_ordinal: usize,
+    /// `component_index` the ordinal belongs to (`usize::MAX` before
+    /// the first component renders).
+    pub input_component: usize,
     /// Toast ids in their exit transition — persists across frames
     /// like React state; the static mount has no transition clock so
     /// "ending" toasts keep rendering (issue #956).
@@ -100,6 +108,8 @@ impl MountCx {
             inflate: false,
             inflated: false,
             inputs: HashMap::new(),
+            input_ordinal: 0,
+            input_component: usize::MAX,
             ending_toasts: std::collections::HashSet::new(),
         }
     }

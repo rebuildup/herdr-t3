@@ -102,6 +102,29 @@ fn scoped_theme(ui: &Ui<'_>, t: &Tokens, spec: SizeSpec) -> cpui::Theme {
     theme
 }
 
+/// Next editing-state slot for a text widget: `(component_index,
+/// ordinal)` so several inputs inside one component stay independent.
+fn next_input_state(cx: &mut MountCx, props: &Value) -> Rc<RefCell<String>> {
+    if cx.input_component != cx.component_index {
+        cx.input_component = cx.component_index;
+        cx.input_ordinal = 0;
+    }
+    cx.input_ordinal += 1;
+    let key = (cx.component_index, cx.input_ordinal);
+    cx.inputs
+        .entry(key)
+        .or_insert_with(|| {
+            Rc::new(RefCell::new(
+                props
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            ))
+        })
+        .clone()
+}
+
 pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
     let size = props
         .get("size")
@@ -129,51 +152,115 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
     let t = cx.tokens;
     let spec = size_spec(size);
 
+    let theme = scoped_theme(ui, &t, spec);
+
     // Editing state persists across frames via MountCx (React-state
     // stand-in); seeded once from the `value` prop.
-    let index = cx.component_index;
-    let state = cx
-        .inputs
-        .entry(index)
-        .or_insert_with(|| {
-            Rc::new(RefCell::new(
-                props
-                    .get("value")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-            ))
-        })
-        .clone();
+    let state = next_input_state(cx, props);
 
-    let saved = ui.theme();
-    ui.set_theme(scoped_theme(ui, &t, spec));
-    let mut value = state.borrow_mut();
-    {
-        let el = ui.text_input(&mut value).placeholder(placeholder.as_str());
-        let el = el
-            .when(disabled, |el| el.disabled(true))
-            .when(read_only, |el| el.read_only())
-            .when(is_password, |el| el.password())
-            .when_some(max_length, |el, n| el.max_length(n));
-        // Web leg: `aria-label` wins over placeholder; values are not
-        // part of the input's accessible name.
-        let acc_name = props
-            .get("ariaLabel")
-            .or_else(|| props.get("aria-label"))
-            .and_then(Value::as_str)
-            .unwrap_or(placeholder.as_str());
-        let el = if acc_name.is_empty() {
-            el
-        } else {
-            el.aria_label(acc_name)
-        };
-        // Element mounts (and `Widget::show` reads the scoped theme)
-        // on drop.
-        drop(el);
-    }
-    drop(value);
-    ui.set_theme(saved);
+    // `with_theme` swaps `ctx.theme` only while the element mounts:
+    // `set_theme` would settle the frame and multiply every rebuild by
+    // `MAX_PASSES` (vendor/cpui/PATCH.md).
+    ui.with_theme(theme, |ui| {
+        let mut value = state.borrow_mut();
+        {
+            let el = ui.text_input(&mut value).placeholder(placeholder.as_str());
+            let el = el
+                .when(disabled, |el| el.disabled(true))
+                .when(read_only, |el| el.read_only())
+                .when(is_password, |el| el.password())
+                .when_some(max_length, |el, n| el.max_length(n));
+            // Web leg: `aria-label` wins over placeholder; values are not
+            // part of the input's accessible name.
+            let acc_name = props
+                .get("ariaLabel")
+                .or_else(|| props.get("aria-label"))
+                .and_then(Value::as_str)
+                .unwrap_or(placeholder.as_str());
+            let el = if acc_name.is_empty() {
+                el
+            } else {
+                el.aria_label(acc_name)
+            };
+            // Element mounts (and `Widget::show` reads the scoped theme)
+            // on drop.
+            drop(el);
+        }
+    });
+}
+
+/// `Textarea` (`ui/input.tsx`): `controlClass` — `w-full rounded-md
+/// border border-input bg-background px-2.5 py-1.5 text-sm
+/// placeholder:text-muted-foreground` + `min-h-20 resize-y`; `rows`
+/// maps to the widget's `multiline` row count. Editing state shares
+/// the `next_input_state` ordinal scheme with `render`.
+pub fn render_textarea(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let disabled = props
+        .get("disabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let read_only = props
+        .get("readOnly")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let placeholder = props
+        .get("placeholder")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let rows = props
+        .get("rows")
+        .and_then(Value::as_u64)
+        .map(|v| v as u32)
+        .unwrap_or(2)
+        .max(1);
+
+    let t = cx.tokens;
+    let state = next_input_state(cx, props);
+    let theme = scoped_theme_textarea(ui, &t);
+
+    ui.with_theme(theme, |ui| {
+        let mut value = state.borrow_mut();
+        {
+            let el = ui.textarea(&mut value).placeholder(placeholder.as_str());
+            let el = el
+                .multiline(rows)
+                .when(disabled, |el| el.disabled(true))
+                .when(read_only, |el| el.read_only());
+            let acc_name = props
+                .get("ariaLabel")
+                .or_else(|| props.get("aria-label"))
+                .and_then(Value::as_str)
+                .unwrap_or(placeholder.as_str());
+            let el = if acc_name.is_empty() {
+                el
+            } else {
+                el.aria_label(acc_name)
+            };
+            drop(el);
+        }
+    });
+}
+
+/// Theme clone for `Textarea`: `text-sm` (14px), `px-2.5` (10px) →
+/// `spacing * 1.25 = 10` at Medium padding, `py-1.5` (6px) →
+/// `(control_height - line) / 2 = 6`, `rounded-md` = radius - 2px,
+/// `border-input`/`bg-background`/`placeholder:text-muted-foreground`.
+fn scoped_theme_textarea(ui: &Ui<'_>, t: &Tokens) -> cpui::Theme {
+    let mut theme = ui.theme();
+    theme.control_height_sm = 32.0;
+    theme.control_height = 32.0;
+    theme.control_height_lg = 32.0;
+    theme.font_size_sm = 14.0;
+    theme.font_size = 14.0;
+    theme.spacing = 8.0;
+    theme.radius = 6.0;
+    theme.surface = t.background;
+    theme.border = t.input;
+    theme.border_strong = t.input;
+    theme.muted_foreground = t.placeholder;
+    theme.disabled_opacity = 0.64;
+    theme
 }
 
 /// Shared control surface with an explicit AccessKit role — used by
