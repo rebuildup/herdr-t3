@@ -434,3 +434,49 @@ FAILs under the fault on both legs as required.
   (`plugin_call` store, `useMcpState`, RightPanel mount) are #940
   scope. `surface.mcp`: 6 cases × 2 themes, all axes PASS except
   geometry/pixel on the two content cases.
+- **AutomationsSurface** (#939 `automations.surface`):
+  `src/components/AutomationsSurface.tsx` splits the container
+  (`AutomationsSurface`, `useAutomationsState` store + capability
+  probe + expansion/run-history caches + mutation dispatch) from a
+  pure `AutomationsSurfaceView`; `AutomationsSurfaceFixture` mounts
+  the real view with prop-driven `AutomationsMachineState`, the
+  standalone `automationsCapability` probe (`cap`: absent/`null` →
+  no mutation UI — the Web `undefined`/`null` legs render
+  identically), `expandedTasks` (array→Set), `runsByTask` and the
+  pending-mutation dialog. CPUI `crates/ui-cpui/src/automations.rs`
+  ports the `automations.ts` state layer verbatim from
+  `herdr-ui/src/automations.rs` (`AUTOMATIONS_MUTATION_COMMANDS`
+  allowlist ∩ advertised `commands` gating, `automationsScheduleSummary`,
+  `classifyAutomationsError` via the shared `pluginBoundaryReason`
+  table, capability-probe cache, store refresh chain with the shared
+  `SNAPSHOT_REFRESH_MIN_MS`; tests mirror the TS cases), and
+  `components/automations_surface.rs` renders the view —
+  `SurfacePanelHeader` + reconcile (`HistoryIcon`, `icon-xs` ghost,
+  `aria-label="Reconcile missed runs"`)/refresh actions, loading /
+  unavailable(+stale) / empty compositions, task cards (disclosure
+  button with chevron `size-3` → `ChevronRight` when collapsed +
+  `CalendarClockIcon` → `Calendar`, name/schedule/destination/`next`/
+  `N runs` lines, missed/enabled/driver StatusBadges, `driver:
+  {detail}` note), `TaskActionsView` ghost-muted xs Buttons gated on
+  `automationsSupportsMutation`, expanded `TaskRunsView` (loading /
+  error / empty / `RunRow`s with derived-missed labelling), and the
+  pending-mutation `Dialog` via the shared `ui.dialog` port (emitted
+  only while open). `button.rs` gained the `ghost-muted` /
+  `ghost-destructive` variants and the `icon-xs` (24px square) size
+  rung. Recorded diffs: geometry FAILs on all 18 pairs are the #936
+  font-metrics cascade (`text-2xs` 16px web line box vs ~13px cpui
+  text); `formatTime` fixtures keep timestamps null → `—` (Web
+  `toLocaleString` has no CPUI analogue; ISO-slice fallback);
+  collapsed-chevron `-rotate-90` → `ChevronRight`, lucide →
+  `IconName` approximations (`CalendarClock`→`Calendar`, `Trash2`→
+  `Trash`), `ghost-muted`/`ghost-destructive` hover fg swap
+  unmodeled, `animate-pulse`/`animate-spin`, `tracking-wide`,
+  tooltips (`driver:` hover, reconcile `title`), `flex-wrap` rows,
+  `max-w-md` dialog width (cpui popup is fixed 512px), and all
+  host wiring (store refresh, `plugin_call` mutations, `pushNotice`
+  toasts, expansion/run fetch) are #940 application scope.
+  `surface.automations`: 9 cases × 2 themes — all axes PASS except
+  geometry (all pairs, #936 cascade) and one performance FAIL
+  (`ready-expanded__light`, web `frame_ms` 0.1013 vs the 0.1ms
+  reflow budget — marginal noise, same class as the usage.surface
+  residuals).

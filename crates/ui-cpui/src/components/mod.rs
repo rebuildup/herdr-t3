@@ -899,6 +899,18 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — automations plugin surface fixture
+        // (automations.surface).
+        ("src/components/AutomationsSurface.tsx", "AutomationsSurfaceFixture") => ComponentDef {
+            render: automations_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/AutomationsSurface.tsx", "AutomationsGlyph") => ComponentDef {
+            render: automations_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -906,6 +918,7 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
 
 pub mod agent_status;
 pub mod alert;
+pub mod automations_surface;
 pub mod autocomplete;
 pub mod badge;
 pub mod breadcrumb;

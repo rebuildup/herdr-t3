@@ -1,0 +1,185 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.automations",
+  "level": "surface",
+  "case": "mutation-dialog",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.automations__mutation-dialog__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.automations__mutation-dialog__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 8,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 8,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 12,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Automations",
+            "field": "w",
+            "web": 959.3125,
+            "cpui": 839.0,
+            "delta": 120.31,
+            "tol": 47.97
+          },
+          {
+            "role": "dialog",
+            "label": "Delete task?",
+            "field": "x",
+            "web": 496,
+            "cpui": 464.0,
+            "delta": 32.0,
+            "tol": 24.8
+          },
+          {
+            "role": "dialog",
+            "label": "Delete task?",
+            "field": "w",
+            "web": 448,
+            "cpui": 512.0,
+            "delta": 64.0,
+            "tol": 22.4
+          },
+          {
+            "role": "heading",
+            "label": "Delete task?",
+            "field": "x",
+            "web": 521,
+            "cpui": 488.0,
+            "delta": 33.0,
+            "tol": 26.05
+          },
+          {
+            "role": "heading",
+            "label": "Delete task?",
+            "field": "w",
+            "web": 398,
+            "cpui": 464.0,
+            "delta": 66.0,
+            "tol": 19.9
+          },
+          {
+            "role": "heading",
+            "label": "Delete task?",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "x",
+            "web": 782.890625,
+            "cpui": 825.0,
+            "delta": 42.11,
+            "tol": 39.14
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "w",
+            "web": 62.75,
+            "cpui": 58.0,
+            "delta": 4.75,
+            "tol": 3.14
+          }
+        ],
+        "violation_count": 9
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 12,
+        "cpui_nodes": 12,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 2.263,
+        "changed_fraction": 0.0164,
+        "size": "2880x1800",
+        "heatmap": "surface.automations__mutation-dialog__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 7,
+        "cpui_checks": 7,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.04399999999906868,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.699999999999932
+        },
+        "cpui": {
+          "frame_ms": 0.421166,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 9.572,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

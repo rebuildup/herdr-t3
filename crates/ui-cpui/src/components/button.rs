@@ -34,6 +34,8 @@ struct ButtonLook {
 #[derive(Clone, Copy)]
 struct SizeSpec {
     h: f32,
+    /// Square width for `icon-*` sizes (`size-N`); `None` → `px` padding.
+    w: Option<f32>,
     px: f32,
     font: f32,
     gap: f32,
@@ -41,34 +43,47 @@ struct SizeSpec {
 
 fn size_spec(size: &str) -> SizeSpec {
     match size {
+        // icon-xs → `size-7 sm:size-6` = 24px square at ≥sm.
+        "icon-xs" => SizeSpec {
+            h: 24.0,
+            w: Some(24.0),
+            px: 0.0,
+            font: 12.0,
+            gap: 0.0,
+        },
         "xs" => SizeSpec {
             h: 24.0,
+            w: None,
             px: 7.0,
             font: 12.0,
             gap: 4.0,
         },
         "sm" => SizeSpec {
             h: 28.0,
+            w: None,
             px: 9.0,
             font: 14.0,
             gap: 6.0,
         },
         "lg" => SizeSpec {
             h: 36.0,
+            w: None,
             px: 13.0,
             font: 14.0,
             gap: 8.0,
         },
         "xl" => SizeSpec {
             h: 40.0,
+            w: None,
             px: 15.0,
             font: 16.0,
             gap: 8.0,
         },
-        // "default" and unmapped sizes (icon-*, *-pill, multiline, micro,
+        // "default" and unmapped sizes (*-pill, multiline, micro,
         // compact) fall back to the default rung; diffs are ledgered.
         _ => SizeSpec {
             h: 32.0,
+            w: None,
             px: 11.0,
             font: 14.0,
             gap: 8.0,
@@ -103,10 +118,18 @@ fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
                 active_bg: None,
             }
         }
-        "ghost" => ButtonLook {
+        // ghost-muted / ghost-destructive share the ghost chrome
+        // (transparent, accent hover); the muted fg and the hover
+        // fg→foreground/destructive swap are approximated — recorded
+        // pixel diff (issue #939).
+        "ghost" | "ghost-muted" | "ghost-destructive" => ButtonLook {
             bg: transparent,
             border: transparent,
-            fg: t.foreground,
+            fg: if variant == "ghost" {
+                t.foreground
+            } else {
+                t.muted_foreground
+            },
             hover_bg: Some(t.accent),
             active_bg: Some(t.accent),
         },
@@ -161,14 +184,11 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
     let spec = size_spec(size);
 
     ui.stack().disabled(disabled).children(|ui| {
-        let mut row = ui
-            .row()
-            .h(spec.h)
-            .px(spec.px)
-            .gap(spec.gap)
-            .rounded(RADIUS)
-            .items_center()
-            .justify_center();
+        let mut row = ui.row().h(spec.h).rounded(RADIUS).items_center().justify_center();
+        row = match spec.w {
+            Some(w) => row.w(w),
+            None => row.px(spec.px).gap(spec.gap),
+        };
         if let Some(bg) = look.bg {
             row = row.bg(bg);
         }

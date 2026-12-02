@@ -21,7 +21,7 @@
  * `derived: true`; they are labelled as derived, never shown as
  * executed runs (contract §Run record).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClockIcon,
   ChevronDownIcon,
@@ -65,6 +65,7 @@ import {
   setAutomationsTaskEnabled,
   useAutomationsState,
   type AutomationsCapability,
+  type AutomationsMachineState,
   type AutomationsRun,
   type AutomationsTask,
   type AutomationsUnavailableReason,
@@ -170,52 +171,36 @@ function RunRow({ run }: { run: AutomationsRun }) {
   );
 }
 
-function TaskRuns({ machine, task }: { machine: string; task: AutomationsTask }) {
-  // Results are keyed by the request identity so a machine/task switch
-  // reads as "loading" without a synchronous state reset in the effect
-  // (react/set-state-in-effect, conformance-audit §4.5).
-  const requestKey = `${machine}${task.task_id}`;
-  const [result, setResult] = useState<{
-    key: string;
-    runs?: AutomationsRun[];
-    error?: string;
-  } | null>(null);
+/** Resolved run-history slot for one expanded task — the container
+ * fetches `runs --task <id> --limit 20` lazily; the fixture injects the
+ * same shape directly (issue #939). `undefined` reads as loading, the
+ * same state the container writes before the first fetch resolves. */
+export type AutomationsRunsView =
+  | { status: "loading" }
+  | { status: "ready"; runs: AutomationsRun[] }
+  | { status: "error"; error: string };
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchAutomationsRuns(machine, { taskId: task.task_id, limit: 20 })
-      .then((runs) => {
-        if (!cancelled) setResult({ key: requestKey, runs });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setResult({ key: requestKey, error: classifyAutomationsError(e).detail });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine, task.task_id, requestKey]);
-
-  const current = result?.key === requestKey ? result : null;
-  if (current === null) {
+function TaskRunsView({ runs }: { runs: AutomationsRunsView | undefined }) {
+  if (runs === undefined || runs.status === "loading") {
     return <SurfaceLoadingRows label="Loading runs…" rows={3} className="px-2 py-1" />;
   }
-  if (current.error !== undefined) {
+  if (runs.status === "error") {
     return (
       <SurfaceNote tone="error" className="px-2 py-1">
-        runs unavailable: {current.error}
+        runs unavailable: {runs.error}
       </SurfaceNote>
     );
   }
-  const runs = current.runs ?? [];
-  if (runs.length === 0) {
+  if (runs.runs.length === 0) {
     return <SurfaceNote className="px-2 py-1">no runs recorded</SurfaceNote>;
   }
   return (
     <div className="flex flex-col gap-0.5 pb-1">
-      {runs.map((run, index) => (
-        <RunRow key={run.run_id ?? `derived-${run.task_id}-${run.scheduled_for ?? index}`} run={run} />
+      {runs.runs.map((run, index) => (
+        <RunRow
+          key={run.run_id ?? `derived-${run.task_id}-${run.scheduled_for ?? index}`}
+          run={run}
+        />
       ))}
     </div>
   );
@@ -223,7 +208,14 @@ function TaskRuns({ machine, task }: { machine: string; task: AutomationsTask })
 
 /* ------------------------- task mutations ------------------------------ */
 
-type PendingMutation = "disable" | "run-now" | "delete";
+/** `PendingMutation` — the confirm-gated lifecycle mutations. */
+export type PendingMutation = "disable" | "run-now" | "delete";
+
+/** The open mutation confirm — task identity + kind. */
+export interface PendingAutomation {
+  taskId: string;
+  kind: PendingMutation;
+}
 
 const PENDING_COPY: Record<
   PendingMutation,
@@ -249,45 +241,29 @@ const PENDING_COPY: Record<
   },
 };
 
-function TaskActions({
-  machine,
+function TaskActionsView({
   task,
   cap,
+  pendingKind,
+  busy,
+  onPendingMutation,
+  onEnableTask,
+  onConfirmPending,
+  onCancelPending,
 }: {
-  machine: string;
   task: AutomationsTask;
   cap: AutomationsCapability | null | undefined;
+  /** The open confirm kind when it targets THIS task, else null. */
+  pendingKind: PendingMutation | null;
+  busy: boolean;
+  onPendingMutation: (task: AutomationsTask, kind: PendingMutation) => void;
+  onEnableTask: (task: AutomationsTask) => void;
+  onConfirmPending: () => void;
+  onCancelPending: () => void;
 }) {
   const canSetEnabled = automationsSupportsMutation(cap, "set-enabled");
   const canRunNow = automationsSupportsMutation(cap, "run-now");
   const canDelete = automationsSupportsMutation(cap, "delete");
-  const [pending, setPending] = useState<PendingMutation | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const runMutation = useCallback(
-    async (action: () => Promise<unknown>, done: string) => {
-      setBusy(true);
-      try {
-        await action();
-        // Mutation outcomes surface as toasts (T3 toastManager pattern,
-        // issue #428) instead of inline banners.
-        pushNotice({ kind: "info", title: done });
-        // The plugin resolves derived fields at read time; a refresh can
-        // never show stale next_run_at/driver/missed state.
-        await refreshAutomations(machine);
-      } catch (e: unknown) {
-        pushNotice({
-          kind: "error",
-          title: "Mutation failed",
-          body: mutationErrorText(e),
-        });
-      } finally {
-        setBusy(false);
-        setPending(null);
-      }
-    },
-    [machine],
-  );
 
   // `cap === undefined` means the probe is still in flight; `null` means
   // the plugin is unavailable — in both cases no mutation control renders.
@@ -296,26 +272,7 @@ function TaskActions({
     return null;
   }
 
-  const confirmPending = () => {
-    if (pending === null) return;
-    const taskId = task.task_id;
-    switch (pending) {
-      case "disable":
-        void runMutation(
-          () => setAutomationsTaskEnabled(machine, taskId, false),
-          "task disabled",
-        );
-        break;
-      case "run-now":
-        void runMutation(() => runAutomationsTaskNow(machine, taskId), "manual run recorded");
-        break;
-      case "delete":
-        void runMutation(() => deleteAutomationsTask(machine, taskId), "task deleted");
-        break;
-    }
-  };
-
-  const copy = pending !== null ? PENDING_COPY[pending] : null;
+  const copy = pendingKind !== null ? PENDING_COPY[pendingKind] : null;
 
   return (
     <div className="flex flex-col gap-1 px-2 pb-1.5">
@@ -326,7 +283,7 @@ function TaskActions({
               size="xs"
               variant="ghost-muted"
               disabled={busy}
-              onClick={() => setPending("disable")}
+              onClick={() => onPendingMutation(task, "disable")}
             >
               <PowerIcon />
               Disable
@@ -336,12 +293,7 @@ function TaskActions({
               size="xs"
               variant="ghost-muted"
               disabled={busy}
-              onClick={() =>
-                void runMutation(
-                  () => setAutomationsTaskEnabled(machine, task.task_id, true),
-                  "task enabled",
-                )
-              }
+              onClick={() => onEnableTask(task)}
             >
               <PowerIcon />
               Enable
@@ -353,7 +305,7 @@ function TaskActions({
             size="xs"
             variant="ghost-muted"
             disabled={busy}
-            onClick={() => setPending("run-now")}
+            onClick={() => onPendingMutation(task, "run-now")}
           >
             <PlayIcon />
             Run now
@@ -364,7 +316,7 @@ function TaskActions({
             size="xs"
             variant="ghost-destructive"
             disabled={busy}
-            onClick={() => setPending("delete")}
+            onClick={() => onPendingMutation(task, "delete")}
           >
             <Trash2Icon />
             Delete
@@ -374,9 +326,9 @@ function TaskActions({
       </div>
 
       <Dialog
-        open={pending !== null}
+        open={pendingKind !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) setPending(null);
+          if (!open && !busy) onCancelPending();
         }}
       >
         <DialogContent className="max-w-md">
@@ -389,15 +341,15 @@ function TaskActions({
               size="sm"
               variant="ghost"
               disabled={busy}
-              onClick={() => setPending(null)}
+              onClick={onCancelPending}
             >
               Cancel
             </Button>
             <Button
               size="sm"
-              variant={pending === "delete" ? "destructive" : "default"}
-              disabled={busy || pending === null}
-              onClick={confirmPending}
+              variant={pendingKind === "delete" ? "destructive" : "default"}
+              disabled={busy || pendingKind === null}
+              onClick={onConfirmPending}
             >
               {busy ? "Working…" : copy?.confirm}
             </Button>
@@ -410,16 +362,31 @@ function TaskActions({
 
 /* ------------------------------ task row ------------------------------- */
 
-function TaskRow({
-  machine,
+function TaskRowView({
   task,
   cap,
+  expanded,
+  runs,
+  pendingKind,
+  busy,
+  onToggleTask,
+  onPendingMutation,
+  onEnableTask,
+  onConfirmPending,
+  onCancelPending,
 }: {
-  machine: string;
   task: AutomationsTask;
   cap: AutomationsCapability | null | undefined;
+  expanded: boolean;
+  runs: AutomationsRunsView | undefined;
+  pendingKind: PendingMutation | null;
+  busy: boolean;
+  onToggleTask: (taskId: string) => void;
+  onPendingMutation: (task: AutomationsTask, kind: PendingMutation) => void;
+  onEnableTask: (task: AutomationsTask) => void;
+  onConfirmPending: () => void;
+  onCancelPending: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const schedule = automationsScheduleSummary(task.schedule);
   return (
     <div className="rounded-md border border-border/60">
@@ -427,7 +394,7 @@ function TaskRow({
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => onToggleTask(task.task_id)}
         className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronDownIcon
@@ -477,13 +444,153 @@ function TaskRow({
           </TooltipPopup>
         </Tooltip>
       ) : null}
-      <TaskActions machine={machine} task={task} cap={cap} />
-      {expanded ? <TaskRuns machine={machine} task={task} /> : null}
+      <TaskActionsView
+        task={task}
+        cap={cap}
+        pendingKind={pendingKind}
+        busy={busy}
+        onPendingMutation={onPendingMutation}
+        onEnableTask={onEnableTask}
+        onConfirmPending={onConfirmPending}
+        onCancelPending={onCancelPending}
+      />
+      {expanded ? <TaskRunsView runs={runs} /> : null}
     </div>
   );
 }
 
 /* -------------------------------- surface ------------------------------ */
+
+/** Props the pure view needs — the container resolves them from the
+ * store + local state; `AutomationsSurfaceFixture` injects them
+ * directly for story evidence (issue #939). `cap` is the surface's
+ * standalone `automationsCapability` probe: `undefined` = probing,
+ * `null` = unavailable, object = resolved document. `expandedTasks`
+ * holds task ids; `runsByTask` is keyed by task id for the CURRENT
+ * machine (the container namespaces its fetch cache by machine). */
+export interface AutomationsSurfaceViewProps {
+  state: AutomationsMachineState;
+  cap: AutomationsCapability | null | undefined;
+  refreshing: boolean;
+  reconcileBusy: boolean;
+  expandedTasks: ReadonlySet<string>;
+  runsByTask: Readonly<Record<string, AutomationsRunsView>>;
+  pending: PendingAutomation | null;
+  busyTaskId: string | null;
+  onRefresh: () => void;
+  onReconcile: () => void;
+  onToggleTask: (taskId: string) => void;
+  onPendingMutation: (task: AutomationsTask, kind: PendingMutation) => void;
+  onEnableTask: (task: AutomationsTask) => void;
+  onConfirmPending: () => void;
+  onCancelPending: () => void;
+}
+
+export function AutomationsSurfaceView({
+  state,
+  cap,
+  refreshing,
+  reconcileBusy,
+  expandedTasks,
+  runsByTask,
+  pending,
+  busyTaskId,
+  onRefresh,
+  onReconcile,
+  onToggleTask,
+  onPendingMutation,
+  onEnableTask,
+  onConfirmPending,
+  onCancelPending,
+}: AutomationsSurfaceViewProps) {
+  const canReconcile = automationsSupportsMutation(cap, "reconcile");
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
+        <SurfacePanelHeader
+          title="Automations"
+          description="Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host."
+          actions={
+            <>
+              {canReconcile === true ? (
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={onReconcile}
+                  disabled={reconcileBusy}
+                  title="Materialize derived missed occurrences into run records"
+                  aria-label="Reconcile missed runs"
+                >
+                  <HistoryIcon className={reconcileBusy ? "animate-pulse" : undefined} />
+                </Button>
+              ) : null}
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh automations"
+              >
+                <RefreshIcon refreshing={refreshing} />
+              </Button>
+            </>
+          }
+        />
+
+        {state.status.kind === "loading" && state.tasks.length === 0 ? (
+          <SurfaceLoadingRows label="Loading automations…" />
+        ) : null}
+        {state.status.kind === "unavailable" ? (
+          <SurfaceNote>
+            {UNAVAILABLE_LABELS[state.status.reason]}
+            {state.status.detail ? ` — ${state.status.detail}` : ""}
+            {state.tasks.length > 0 ? " (showing last known tasks)" : ""}
+          </SurfaceNote>
+        ) : null}
+
+        {state.status.kind === "ready" && state.tasks.length === 0 ? (
+          <SurfaceEmpty title="No scheduled tasks" />
+        ) : null}
+
+        {state.tasks.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            {state.tasks.map((task) => (
+              <TaskRowView
+                key={task.task_id}
+                task={task}
+                cap={cap}
+                expanded={expandedTasks.has(task.task_id)}
+                runs={runsByTask[task.task_id]}
+                pendingKind={
+                  pending !== null && pending.taskId === task.task_id ? pending.kind : null
+                }
+                busy={busyTaskId === task.task_id}
+                onToggleTask={onToggleTask}
+                onPendingMutation={onPendingMutation}
+                onEnableTask={onEnableTask}
+                onConfirmPending={onConfirmPending}
+                onCancelPending={onCancelPending}
+              />
+            ))}
+          </div>
+        ) : null}
+      </DialogPanel>
+    </div>
+  );
+}
+
+/* ------------------------------ container ------------------------------ */
+
+/** Run-history cache key — namespaced by machine so a machine switch
+ * reads as "loading" and refetches, the `TaskRuns` `requestKey` guard
+ * equivalent (issue #939 review: per-row state used to reset on
+ * unmount; the surface-level cache must not leak runs across hosts). */
+function runsKey(machine: string, taskId: string): string {
+  return `${machine} ${taskId}`;
+}
+
+const EMPTY_TASK_SET: ReadonlySet<string> = new Set<string>();
 
 export function AutomationsSurface({ machine }: { machine: string }) {
   const state = useAutomationsState(machine);
@@ -495,12 +602,41 @@ export function AutomationsSurface({ machine }: { machine: string }) {
   } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [reconcileBusy, setReconcileBusy] = useState(false);
+  // Expansion is keyed by machine (the fetch-state keyed-by-request
+  // identity pattern, conformance-audit §4.5): a machine switch reads
+  // as collapsed without a synchronous reset inside an effect, and the
+  // per-row `expanded` useState reset on unmount is preserved.
+  const [expansion, setExpansion] = useState<{
+    machine: string;
+    tasks: ReadonlySet<string>;
+  }>({ machine, tasks: new Set<string>() });
+  const expandedTasks =
+    expansion.machine === machine ? expansion.tasks : EMPTY_TASK_SET;
+  const [runsByKey, setRunsByKey] = useState<
+    Readonly<Record<string, AutomationsRunsView>>
+  >({});
+  const [pending, setPending] = useState<PendingAutomation | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  // Per-key fetch generation: a collapse deletes the runs entry and a
+  // re-expand bumps the seq, so a late `runs` result for a stale
+  // request is dropped — the TS `cancelled` flag equivalent.
+  const runsSeq = useRef(new Map<string, number>());
 
   const cap =
     capResult !== null && capResult.machine === machine
       ? capResult.cap
       : undefined;
-  const canReconcile = automationsSupportsMutation(cap, "reconcile");
+
+  // The view's `runsByTask` — current machine's slice of the cache,
+  // keyed back to task ids.
+  const runsByTask = useMemo(() => {
+    const out: Record<string, AutomationsRunsView> = {};
+    for (const taskId of expandedTasks) {
+      const entry = runsByKey[runsKey(machine, taskId)];
+      if (entry !== undefined) out[taskId] = entry;
+    }
+    return out;
+  }, [runsByKey, expandedTasks, machine]);
 
   useEffect(() => {
     let cancelled = false;
@@ -547,62 +683,221 @@ export function AutomationsSurface({ machine }: { machine: string }) {
     if (state.status.kind === "loading") void refreshAutomations(machine);
   }, [machine, state.status.kind]);
 
+  // Disclosure toggle + lazy run history in one handler (event-handler
+  // setState, no set-state-in-effect): expanding marks the
+  // machine-namespaced key `loading` and fetches `runs --task <id>
+  // --limit 20`; collapsing drops the entry and invalidates any
+  // in-flight fetch — the `TaskRuns` mount/unmount + `cancelled`
+  // semantics.
+  const toggleTask = useCallback(
+    (taskId: string) => {
+      const key = runsKey(machine, taskId);
+      if (expandedTasks.has(taskId)) {
+        setExpansion((prev) => {
+          const base = prev.machine === machine ? prev.tasks : EMPTY_TASK_SET;
+          const next = new Set(base);
+          next.delete(taskId);
+          return { machine, tasks: next };
+        });
+        runsSeq.current.set(key, (runsSeq.current.get(key) ?? 0) + 1);
+        setRunsByKey((prev) => {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        return;
+      }
+      setExpansion((prev) => {
+        const base = prev.machine === machine ? prev.tasks : EMPTY_TASK_SET;
+        return { machine, tasks: new Set(base).add(taskId) };
+      });
+      const seq = (runsSeq.current.get(key) ?? 0) + 1;
+      runsSeq.current.set(key, seq);
+      setRunsByKey((prev) => ({ ...prev, [key]: { status: "loading" } }));
+      void fetchAutomationsRuns(machine, { taskId, limit: 20 })
+        .then((runs) => {
+          setRunsByKey((prev) =>
+            runsSeq.current.get(key) === seq
+              ? { ...prev, [key]: { status: "ready", runs } }
+              : prev,
+          );
+        })
+        .catch((e: unknown) => {
+          const detail = classifyAutomationsError(e).detail;
+          setRunsByKey((prev) =>
+            runsSeq.current.get(key) === seq
+              ? { ...prev, [key]: { status: "error", error: detail } }
+              : prev,
+          );
+        });
+    },
+    [machine, expandedTasks],
+  );
+
+  const runMutation = useCallback(
+    async (action: () => Promise<unknown>, done: string, taskId: string) => {
+      setBusyTaskId(taskId);
+      try {
+        await action();
+        // Mutation outcomes surface as toasts (T3 toastManager pattern,
+        // issue #428) instead of inline banners.
+        pushNotice({ kind: "info", title: done });
+        // The plugin resolves derived fields at read time; a refresh can
+        // never show stale next_run_at/driver/missed state.
+        await refreshAutomations(machine);
+      } catch (e: unknown) {
+        pushNotice({
+          kind: "error",
+          title: "Mutation failed",
+          body: mutationErrorText(e),
+        });
+      } finally {
+        setBusyTaskId(null);
+        setPending(null);
+      }
+    },
+    [machine],
+  );
+
+  const confirmPending = useCallback(() => {
+    const current = pending;
+    if (current === null) return;
+    switch (current.kind) {
+      case "disable":
+        void runMutation(
+          () => setAutomationsTaskEnabled(machine, current.taskId, false),
+          "task disabled",
+          current.taskId,
+        );
+        break;
+      case "run-now":
+        void runMutation(
+          () => runAutomationsTaskNow(machine, current.taskId),
+          "manual run recorded",
+          current.taskId,
+        );
+        break;
+      case "delete":
+        void runMutation(
+          () => deleteAutomationsTask(machine, current.taskId),
+          "task deleted",
+          current.taskId,
+        );
+        break;
+    }
+  }, [pending, machine, runMutation]);
+
+  const onPendingMutation = useCallback((task: AutomationsTask, kind: PendingMutation) => {
+    setPending({ taskId: task.task_id, kind });
+  }, []);
+
+  const onEnableTask = useCallback(
+    (task: AutomationsTask) => {
+      void runMutation(
+        () => setAutomationsTaskEnabled(machine, task.task_id, true),
+        "task enabled",
+        task.task_id,
+      );
+    },
+    [machine, runMutation],
+  );
+
+  const onCancelPending = useCallback(() => {
+    setPending(null);
+  }, []);
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
-        <SurfacePanelHeader
-          title="Automations"
-          description="Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host."
-          actions={
-            <>
-              {canReconcile === true ? (
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  onClick={reconcile}
-                  disabled={reconcileBusy}
-                  title="Materialize derived missed occurrences into run records"
-                  aria-label="Reconcile missed runs"
-                >
-                  <HistoryIcon className={reconcileBusy ? "animate-pulse" : undefined} />
-                </Button>
-              ) : null}
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                onClick={refresh}
-                disabled={refreshing}
-                aria-label="Refresh automations"
-              >
-                <RefreshIcon refreshing={refreshing} />
-              </Button>
-            </>
+    <AutomationsSurfaceView
+      state={state}
+      cap={cap}
+      refreshing={refreshing}
+      reconcileBusy={reconcileBusy}
+      expandedTasks={expandedTasks}
+      runsByTask={runsByTask}
+      pending={pending}
+      busyTaskId={busyTaskId}
+      onRefresh={refresh}
+      onReconcile={reconcile}
+      onToggleTask={toggleTask}
+      onPendingMutation={onPendingMutation}
+      onEnableTask={onEnableTask}
+      onConfirmPending={confirmPending}
+      onCancelPending={onCancelPending}
+    />
+  );
+}
+
+/** Story fixture (issue #939): mounts the real `AutomationsSurfaceView`
+ * with prop-driven store/capability/expansion/runs/mutation state —
+ * bridge, `plugin_call` fetches, the store refresh and mutation
+ * dispatch are bypassed. `commands`/`schedules`/`reservedSchedules`
+ * are Sets in the model but arrive as JSON arrays; normalize them for
+ * `automationsSupportsMutation` parity. `expandedTasks` likewise
+ * arrives as an array and becomes the view's Set; expansion toggles
+ * locally so disclosure clicks behave, while `runsByTask` stays
+ * prop-driven (the fixture cannot fetch). */
+export function AutomationsSurfaceFixture(props: AutomationsSurfaceViewProps) {
+  const cap = props.cap;
+  const normalizedCap =
+    cap === null || cap === undefined
+      ? cap
+      : {
+          ...cap,
+          commands: new Set(
+            Array.isArray(cap.commands)
+              ? (cap.commands as unknown as string[])
+              : [],
+          ),
+          schedules: new Set(
+            Array.isArray(cap.schedules)
+              ? (cap.schedules as unknown as string[])
+              : [],
+          ),
+          reservedSchedules: new Set(
+            Array.isArray(cap.reservedSchedules)
+              ? (cap.reservedSchedules as unknown as string[])
+              : [],
+          ),
+        };
+  const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        Array.isArray(props.expandedTasks)
+          ? (props.expandedTasks as unknown as string[])
+          : props.expandedTasks,
+      ),
+  );
+  const [pending, setPending] = useState<PendingAutomation | null>(props.pending);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(props.busyTaskId);
+
+  return (
+    <AutomationsSurfaceView
+      {...props}
+      cap={normalizedCap}
+      expandedTasks={expandedTasks}
+      pending={pending}
+      busyTaskId={busyTaskId}
+      onRefresh={() => {}}
+      onReconcile={() => {}}
+      onToggleTask={(taskId) =>
+        setExpandedTasks((prev) => {
+          const next = new Set(prev);
+          if (next.has(taskId)) {
+            next.delete(taskId);
+          } else {
+            next.add(taskId);
           }
-        />
-
-        {state.status.kind === "loading" && state.tasks.length === 0 ? (
-          <SurfaceLoadingRows label="Loading automations…" />
-        ) : null}
-        {state.status.kind === "unavailable" ? (
-          <SurfaceNote>
-            {UNAVAILABLE_LABELS[state.status.reason]}
-            {state.status.detail ? ` — ${state.status.detail}` : ""}
-            {state.tasks.length > 0 ? " (showing last known tasks)" : ""}
-          </SurfaceNote>
-        ) : null}
-
-        {state.status.kind === "ready" && state.tasks.length === 0 ? (
-          <SurfaceEmpty title="No scheduled tasks" />
-        ) : null}
-
-        {state.tasks.length > 0 ? (
-          <div className="flex flex-col gap-1">
-            {state.tasks.map((task) => (
-              <TaskRow key={task.task_id} machine={machine} task={task} cap={cap} />
-            ))}
-          </div>
-        ) : null}
-      </DialogPanel>
-    </div>
+          return next;
+        })
+      }
+      onPendingMutation={(task, kind) => setPending({ taskId: task.task_id, kind })}
+      onEnableTask={() => {}}
+      onConfirmPending={() => {
+        setPending(null);
+        setBusyTaskId(null);
+      }}
+      onCancelPending={() => setPending(null)}
+    />
   );
 }
