@@ -806,6 +806,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — mcp plugin surface fixture (mcp.surface).
+        ("src/components/McpSurface.tsx", "McpSurfaceFixture") => ComponentDef {
+            render: mcp_surface::render_fixture,
+            a11y_role: None,
+            has_icon: false,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
@@ -853,6 +859,7 @@ pub mod goto_picker;
 pub mod input;
 pub mod kbd;
 pub mod machines_surface;
+pub mod mcp_surface;
 pub mod menu;
 pub mod middle_truncate;
 pub mod notice_toasts;

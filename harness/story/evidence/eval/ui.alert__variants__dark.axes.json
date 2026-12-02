@@ -182,8 +182,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 1.253,
-        "changed_fraction": 0.0224,
+        "mean_abs_diff": 4.833,
+        "changed_fraction": 0.1372,
         "size": "2880x1800",
         "heatmap": "ui.alert__variants__dark.diff.png",
         "thresholds": {

@@ -378,3 +378,29 @@ FAILs under the fault on both legs as required.
   `--visible-animation-*` vars, the WAAPI FLIP engine, `matchMedia`
   subscription, accesskit live-region emission and the #420
   diagnostics snapshot (#940 application scope).
+- **McpSurface** (#939 `mcp.surface`):
+  `src/components/McpSurface.tsx` splits the container (`McpSurface`,
+  `useMcpState` store + `refreshMcp` dispatch) from a pure
+  `McpSurfaceView`; `McpSurfaceFixture` mounts the real view with
+  prop-driven `McpMachineState` + `refreshing` (`commands` normalizes
+  Set↔array for `mcpSupports` parity). CPUI
+  `crates/ui-cpui/src/mcp.rs` ports the `mcp.ts` state layer verbatim
+  from `herdr-ui/src/mcp.rs` (`mcpCapabilityFromDoc` contract-guarded
+  parser, `classifyMcpError` via the shared `pluginBoundaryReason`
+  table, `McpStore` refresh chain with the shared
+  `SNAPSHOT_REFRESH_MIN_MS` throttle/prune, capability-probe cache,
+  `McpSurfaceState`; 14 unit tests), and
+  `components/mcp_surface.rs` renders the view — header explainer +
+  Refresh ghost-xs Button (`aria-label="Refresh mcp"` precedence),
+  loading/unavailable/`capability failed:` lines, Session target /
+  Access levels / Tool table / Sibling plugin availability /
+  Diagnostics sections with StatusBadges via the verbatim
+  `accessStatus`/`toolStatus` mappings, contract footer. Recorded
+  diffs: `text-2xs` 16px web line box vs ~13px cpui text drives the
+  geometry FAILs + ready-case pixel FAIL (cumulative y-drift, #936
+  font-metrics cascade family); `t3_mapping`/`surfaces` maps render
+  sorted on cpui vs doc insertion order on web; StatusBadge `title`
+  tooltips, `tracking-wide`, `flex-wrap` rows and host wiring
+  (`plugin_call` store, `useMcpState`, RightPanel mount) are #940
+  scope. `surface.mcp`: 6 cases × 2 themes, all axes PASS except
+  geometry/pixel on the two content cases.

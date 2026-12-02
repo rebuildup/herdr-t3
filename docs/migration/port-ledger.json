@@ -436,7 +436,33 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "mcp.surface.host-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "mcp.rs ports the mcp.ts state layer verbatim from herdr-ui/mcp.rs on serde_json docs (mcpCapabilityFromDoc contract-guarded parser, classifyMcpError via the shared pluginBoundaryReason table, McpStore begin/apply refresh chain with SNAPSHOT_REFRESH_MIN_MS throttle/prune, capability-probe cache slots, McpSurfaceState; 14 unit tests mirror the TS/GPUI cases). components/mcp_surface.rs renders McpSurfaceView (split from the McpSurface container) — header explainer + Refresh ghost-xs button (aria-label precedence), loading/unavailable/capability-error lines, Session/Access/Tool-table/Plugins/Diagnostics sections with StatusBadges via the accessStatus/toolStatus mappings, contract footer; surface.mcp evidence: 6 cases x 2 themes, all axes PASS except geometry+pixel on the two content cases (recorded #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text, cumulative y-drift). Open host scope (#940): McpStore frame issuance against plugin_call, useMcpState subscription lifecycle, refreshMcp dispatch, RightPanel mounting, StatusBadge title tooltips, tracking-wide letter-spacing, flex-wrap rows, t3_mapping/surfaces map ordering (cpui sorts; web keeps doc insertion order).",
+     "evidence": "crates/ui-cpui/src/mcp.rs",
+     "recorded_at": "2026-12-04"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/mcp.rs",
+     "crates/ui-cpui/src/components/mcp_surface.rs",
+     "src/shell/mcp.ts",
+     "src/components/McpSurface.tsx"
+    ],
+    "source_sha": "43257fda5dc4dd518f1a3b7074b5e97776871fcc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.scene",
