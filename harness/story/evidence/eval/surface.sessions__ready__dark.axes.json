@@ -1,0 +1,178 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.sessions",
+  "level": "surface",
+  "case": "ready",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.sessions__ready__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.sessions__ready__dark.json",
+  "axes": {
+    "asset": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 0,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {
+          "icon": {
+            "web": 1,
+            "cpui": 0
+          }
+        }
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "UNVERIFIED",
+      "detail": {
+        "reason": "no pairable semantic nodes",
+        "web_semantic": 3,
+        "cpui_semantic": 0
+      }
+    },
+    "structure": {
+      "status": "FAIL",
+      "detail": {
+        "web_nodes": 3,
+        "cpui_nodes": 0,
+        "only_web": [
+          {
+            "role": "button",
+            "label": "Refresh sessions"
+          },
+          {
+            "role": "button",
+            "label": "activeses_01J5XKQ8\u2026adopt2b/3e \u00b7 herdr2026/2/10 21:30:00"
+          },
+          {
+            "role": "button",
+            "label": "closedses_01J7ABCD\u2026create \u00b7 parent ses_01J5XKQ8\u20261b/1e \u00b7 rex2026/1/20 18:15:00"
+          }
+        ],
+        "only_cpui": [],
+        "only_web_count": 3,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.826,
+        "changed_fraction": 0.007,
+        "size": "2880x1800",
+        "heatmap": "surface.sessions__ready__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "FAIL",
+      "detail": {
+        "web_checks": 9,
+        "cpui_checks": 9,
+        "mismatches": [
+          {
+            "path": "text[0].ok",
+            "web": true,
+            "cpui": false
+          },
+          {
+            "path": "text[1].ok",
+            "web": true,
+            "cpui": false
+          },
+          {
+            "path": "text[2].ok",
+            "web": true,
+            "cpui": false
+          },
+          {
+            "path": "text[4].ok",
+            "web": true,
+            "cpui": false
+          },
+          {
+            "path": "text[6].ok",
+            "web": true,
+            "cpui": false
+          },
+          {
+            "path": "text[7].ok",
+            "web": true,
+            "cpui": false
+          }
+        ],
+        "false_checks": [
+          "text[0].ok",
+          "text[1].ok",
+          "text[2].ok",
+          "text[3].ok",
+          "text[4].ok",
+          "text[5].ok",
+          "text[6].ok",
+          "text[7].ok",
+          "text_ok"
+        ]
+      }
+    },
+    "interaction": {
+      "status": "FAIL",
+      "detail": {
+        "web": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": "PASS"
+          }
+        ],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": false,
+            "matched": 0,
+            "then_ok": "FAIL"
+          }
+        ]
+      }
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.016000000002483528,
+          "method": "forced-reflow-blockmedian-of-5x300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.046542,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 2.909,
+        "budgets": {
+          "web_ms": 0.25,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

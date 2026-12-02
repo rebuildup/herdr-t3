@@ -100,15 +100,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.013333333333333334,
+          "frame_ms": 0.007999999995032946,
           "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.69999999999999
+          "raf_median_ms": 16.633999999999986
         },
         "cpui": {
-          "frame_ms": 0.066333,
-          "method": "ctx.frame-median-of-11"
+          "frame_ms": 0.06166700000000001,
+          "method": "ctx.frame-median-of-7"
         },
-        "ratio": 4.975,
+        "ratio": 7.708,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 3.0

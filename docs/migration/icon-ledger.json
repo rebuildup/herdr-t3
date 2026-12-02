@@ -66,9 +66,10 @@
    "ui_icon": "UiIcon::ArrowRight",
    "asset": "icons/arrow-right.svg",
    "status": "mapped",
-   "import_sites": 3,
+   "import_sites": 4,
    "files": [
     "src/shell/CommandMenu.tsx",
+    "src/shell/NoticeToasts.tsx",
     "src/shell/SidebarChrome.tsx",
     "src/shell/noticeToasts.stories.tsx"
    ]
@@ -105,8 +106,9 @@
    "ui_icon": "UiIcon::ArrowUpRight",
    "asset": "icons/arrow-up-right.svg",
    "status": "mapped",
-   "import_sites": 2,
+   "import_sites": 3,
    "files": [
+    "src/shell/NoticeToasts.tsx",
     "src/shell/attention.ts",
     "src/shell/noticeToasts.stories.tsx"
    ]
@@ -987,9 +989,10 @@
    "ui_icon": "UiIcon::RotateCcw",
    "asset": "icons/rotate-ccw.svg",
    "status": "mapped",
-   "import_sites": 3,
+   "import_sites": 4,
    "files": [
     "src/shell/AgentRow.tsx",
+    "src/shell/NoticeToasts.tsx",
     "src/shell/SettingsModal.tsx",
     "src/shell/noticeToasts.stories.tsx"
    ]
@@ -1406,6 +1409,20 @@
    "note": "Composition wrapper, not a glyph: Electron pairs SidebarMenuButton icon sizing with a tooltip; GPUI uses Button::icon.",
    "files": [
     "src/shell/WorkspaceSidebar.tsx"
+   ]
+  },
+  {
+   "electron": "LayersIcon",
+   "lucide": "layers",
+   "gpui": "crates/herdr-ui/src/icons.rs",
+   "ui_icon": "UiIcon::Layers",
+   "asset": "icons/layers.svg",
+   "status": "mapped",
+   "import_sites": 3,
+   "files": [
+    "src/shell/CommandMenu.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/WorkspaceHeader.tsx"
    ]
   }
  ]

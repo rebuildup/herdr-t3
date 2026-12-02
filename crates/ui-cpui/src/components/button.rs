@@ -129,10 +129,18 @@ pub(crate) fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook 
                 active_bg: None,
             }
         }
-        "ghost" => ButtonLook {
+        // ghost-muted / ghost-destructive share the ghost chrome
+        // (transparent, accent hover); the muted fg and the hover
+        // fg→foreground/destructive swap are approximated — recorded
+        // pixel diff (issue #939).
+        "ghost" | "ghost-muted" | "ghost-destructive" => ButtonLook {
             bg: transparent,
             border: transparent,
-            fg: t.foreground,
+            fg: if variant == "ghost" {
+                t.foreground
+            } else {
+                t.muted_foreground
+            },
             hover_bg: Some(t.accent),
             active_bg: Some(t.accent),
         },

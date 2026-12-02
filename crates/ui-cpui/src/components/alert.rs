@@ -110,7 +110,8 @@ pub fn render_alert(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
         }
     }
 
-    ui.stack().children(|ui| {
+    // Web root is a block-level div — fills the parent's width.
+    ui.stack().w_fill().children(|ui| {
         let mut box_ = ui
             .column()
             .w_fill()
@@ -118,9 +119,6 @@ pub fn render_alert(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
             .border(1.0, look.border)
             .px(14.0)
             .py(12.0)
-            // `text-sm` on the Web root — bare `AlertAction` text must
-            // inherit 14px, not the 16px story-root base.
-            .text_size(14.0)
             .text_color(look.fg);
         if let Some(bg) = look.bg {
             box_ = box_.bg(bg);
@@ -139,14 +137,25 @@ pub fn render_alert(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
                         });
                 }
                 ui.column().w_fill().gap(2.0).children(|ui| {
+                    // Tailwind line boxes — cpui font metrics under-size
+                    // the text-sm rung (see overlay::type_line_height).
+                    let lh = super::overlay::type_line_height(14.0);
                     if !title.is_empty() {
-                        ui.text(title.clone()).font_medium();
+                        ui.column().min_h(lh).justify_center().children(|ui| {
+                            ui.text(title.clone()).text_size(14.0).font_medium();
+                        });
                     }
                     if !desc.is_empty() {
-                        ui.text(desc.clone()).text_color(look.desc_fg);
+                        ui.column().min_h(lh).justify_center().children(|ui| {
+                            ui.text(desc.clone())
+                                .text_size(14.0)
+                                .text_color(look.desc_fg);
+                        });
                     }
                     if !loose_text.is_empty() {
-                        ui.text(loose_text.clone());
+                        ui.column().min_h(lh).justify_center().children(|ui| {
+                            ui.text(loose_text.clone()).text_size(14.0);
+                        });
                     }
                 });
                 if !action.is_empty() {

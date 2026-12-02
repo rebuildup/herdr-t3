@@ -6782,6 +6782,7 @@ dependencies = [
  "cpui",
  "cpui-render",
  "herdr-bridge",
+ "objc",
  "png 0.17.16",
  "protocol-codec",
  "serde",
@@ -6790,6 +6791,7 @@ dependencies = [
  "terminal-core",
  "terminal-render",
  "terminal-surface",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]

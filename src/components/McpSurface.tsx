@@ -21,15 +21,9 @@ import { Button } from "./ui/button";
 import { RefreshIcon } from "./ui/refresh-icon";
 import {
   refreshMcp,
-  seedMcpStateForStory,
   useMcpState,
-  type McpAccessLevels,
   type McpCapability,
   type McpMachineState,
-  type McpPluginAvailability,
-  type McpRemoteInfo,
-  type McpSessionProbe,
-  type McpSessionResolution,
   type McpTool,
   type McpUnavailableReason,
 } from "../shell/mcp";
@@ -325,21 +319,16 @@ function DiagnosticsSection({ capability }: { capability: McpCapability }) {
 
 /* -------------------------------- surface ------------------------------ */
 
-export function McpSurface({ machine }: { machine: string }) {
-  const state = useMcpState(machine);
-  const [refreshing, setRefreshing] = useState(false);
+/** Props the pure view needs — the container resolves them from the
+ * store + local state; `McpSurfaceFixture` injects them directly for
+ * story evidence (issue #939). */
+export interface McpSurfaceViewProps {
+  state: McpMachineState;
+  refreshing: boolean;
+  onRefresh: () => void;
+}
 
-  // The store refreshes on bridge traffic; a manual refresh covers the
-  // case where the surface opened before the first resolution.
-  useEffect(() => {
-    if (state.status.kind === "loading") void refreshMcp(machine);
-  }, [machine, state.status.kind]);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    void refreshMcp(machine).finally(() => setRefreshing(false));
-  }, [machine]);
-
+export function McpSurfaceView({ state, refreshing, onRefresh }: McpSurfaceViewProps) {
   const capability = state.capability;
 
   return (
@@ -357,7 +346,7 @@ export function McpSurface({ machine }: { machine: string }) {
           <Button
             size="xs"
             variant="ghost"
-            onClick={refresh}
+            onClick={onRefresh}
             disabled={refreshing}
             aria-label="Refresh mcp"
           >
@@ -412,168 +401,43 @@ export function McpSurface({ machine }: { machine: string }) {
   );
 }
 
-/* --------------------------- story fixture ---------------------------- */
+export function McpSurface({ machine }: { machine: string }) {
+  const state = useMcpState(machine);
+  const [refreshing, setRefreshing] = useState(false);
 
-/**
- * Story-fixture props (issue #939): JSON-safe stand-in for
- * `McpMachineState.capability` — the `commands` Set is rebuilt inside
- * the fixture (the surface never gates on it).
- */
-export interface McpSurfaceFixtureProps {
-  machine?: string;
-  /** `ready` renders the capability sections; `unavailable` the reason line. */
-  status?: "ready" | "unavailable";
-  unavailableReason?: McpUnavailableReason;
-  unavailableDetail?: string;
-  capabilityError?: string | null;
-  capability?: {
-    contract?: string;
-    contractStatus?: string | null;
-    version?: string;
-    plugin?: string | null;
-    socket?: string | null;
-    sessionResolution?: {
-      resolvedVia?: string | null;
-      sessionName?: string | null;
-      rule?: string | null;
-    } | null;
-    session?: {
-      reachable: boolean;
-      sessionName?: string | null;
-      error?: string | null;
-    } | null;
-    accessLevels?: {
-      levels?: string[];
-      defaultLevel?: string | null;
-      semantics?: string | null;
-      t3Mapping?: Record<string, string>;
-    } | null;
-    negotiatedAccessLevel?: string | null;
-    tools?: {
-      name: string;
-      access?: string | null;
-      readOnly?: boolean;
-      status?: string | null;
-      backsOnto?: string | null;
-    }[];
-    plugins?: {
-      plugin: string;
-      contract?: string | null;
-      available?: boolean;
-      resolvedVia?: string | null;
-      error?: string | null;
-    }[];
-    errorCodes?: string[];
-    upstreamGaps?: string[];
-    remote?: {
-      status?: string | null;
-      tracking?: string | null;
-      note?: string | null;
-    } | null;
-    surfaces?: Record<string, string>;
-    stateNote?: string | null;
-  } | null;
+  // The store refreshes on bridge traffic; a manual refresh covers the
+  // case where the surface opened before the first resolution.
+  useEffect(() => {
+    if (state.status.kind === "loading") void refreshMcp(machine);
+  }, [machine, state.status.kind]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshMcp(machine).finally(() => setRefreshing(false));
+  }, [machine]);
+
+  return <McpSurfaceView state={state} refreshing={refreshing} onRefresh={refresh} />;
 }
 
-/**
- * Story-fixture provider: seeds the mcp store with a prepared state,
- * then renders the real `McpSurface`. The refresh callback stays live
- * but is never exercised by static manifests. Not used by the product
- * shell.
- */
-export function McpSurfaceFixture(props: McpSurfaceFixtureProps) {
-  const machine = props.machine ?? "local";
-  const [seeded] = useState(() => {
-    const cap = props.capability ?? null;
-    const capability: McpCapability | null =
-      cap === null
-        ? null
-        : {
-            contractOk: true,
-            contract: cap.contract ?? "herdr-plugins.mcp/v1",
-            contractStatus: cap.contractStatus ?? "stable",
-            version: cap.version ?? "0.9.0",
-            plugin: cap.plugin ?? "rebuildup.mcp",
-            commands: new Set(["capability"]),
-            socket: cap.socket ?? null,
-            sessionResolution:
-              cap.sessionResolution == null
-                ? null
-                : ({
-                    resolvedVia: cap.sessionResolution.resolvedVia ?? null,
-                    sessionName: cap.sessionResolution.sessionName ?? null,
-                    rule: cap.sessionResolution.rule ?? null,
-                  } satisfies McpSessionResolution),
-            session:
-              cap.session == null
-                ? null
-                : ({
-                    reachable: cap.session.reachable,
-                    sessionName: cap.session.sessionName ?? null,
-                    error: cap.session.error ?? null,
-                  } satisfies McpSessionProbe),
-            accessLevels:
-              cap.accessLevels == null
-                ? null
-                : ({
-                    levels: cap.accessLevels.levels ?? [],
-                    defaultLevel: cap.accessLevels.defaultLevel ?? null,
-                    semantics: cap.accessLevels.semantics ?? null,
-                    t3Mapping: cap.accessLevels.t3Mapping ?? {},
-                  } satisfies McpAccessLevels),
-            negotiatedAccessLevel: cap.negotiatedAccessLevel ?? null,
-            tools: (cap.tools ?? []).map(
-              (t): McpTool => ({
-                name: t.name,
-                access: t.access ?? null,
-                readOnly: t.readOnly ?? false,
-                status: t.status ?? null,
-                backsOnto: t.backsOnto ?? null,
-              }),
+/** Story fixture (issue #939): mounts the real `McpSurfaceView` with
+ * prop-driven store state — bridge/plugin_call and store refresh
+ * bypassed. `commands` is a Set in the model but arrives as a JSON
+ * array; normalize for `mcpSupports` parity. */
+export function McpSurfaceFixture(props: McpSurfaceViewProps) {
+  const capability = props.state.capability;
+  const state =
+    capability === null
+      ? props.state
+      : {
+          ...props.state,
+          capability: {
+            ...capability,
+            commands: new Set(
+              Array.isArray(capability.commands)
+                ? (capability.commands as unknown as string[])
+                : [],
             ),
-            plugins: (cap.plugins ?? []).map(
-              (p): McpPluginAvailability => ({
-                plugin: p.plugin,
-                contract: p.contract ?? null,
-                available: p.available ?? false,
-                resolvedVia: p.resolvedVia ?? null,
-                error: p.error ?? null,
-              }),
-            ),
-            errorCodes: cap.errorCodes ?? [],
-            upstreamGaps: cap.upstreamGaps ?? [],
-            remote:
-              cap.remote == null
-                ? null
-                : ({
-                    status: cap.remote.status ?? null,
-                    tracking: cap.remote.tracking ?? null,
-                    note: cap.remote.note ?? null,
-                  } satisfies McpRemoteInfo),
-            surfaces: cap.surfaces ?? {},
-            stateNote: cap.stateNote ?? null,
-          };
-    const status: McpMachineState["status"] =
-      props.status === "unavailable"
-        ? {
-            kind: "unavailable",
-            reason: props.unavailableReason ?? "not_installed",
-            ...(props.unavailableDetail !== undefined
-              ? { detail: props.unavailableDetail }
-              : {}),
-          }
-        : {
-            kind: "ready",
-            contract: capability?.contract ?? "herdr-plugins.mcp/v1",
-            version: capability?.version ?? "0.9.0",
-          };
-    seedMcpStateForStory(machine, {
-      status,
-      capability,
-      capabilityError: props.capabilityError ?? null,
-    });
-    return true;
-  });
-  void seeded;
-  return <McpSurface machine={machine} />;
+          },
+        };
+  return <McpSurfaceView {...props} state={state} />;
 }

@@ -25,7 +25,7 @@ import {
   subscribeWindowActivity,
 } from "~/lib/windowActivity";
 import { focusPaneTerminal } from "~/lib/focusHandoff";
-import type { PaneInfo } from "../../shared/protocol";
+import type { PaneInfo, PaneLayoutSnapshot } from "../../shared/protocol";
 import { useRouteWorkspace } from "./view";
 import { resolveCanvasSession } from "./canvasState";
 import {
@@ -576,6 +576,276 @@ export function WorkspaceCanvas() {
         machine={machine}
         onClose={() => setCopyPane(null)}
       />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Story fixture (issue #939, ui.panegrid)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Prop-driven replica of the WorkspaceCanvas session branches and pane
+ * grid for the story runner: the real component needs the bridge, so
+ * the fixture takes the *resolved* session kind plus pane/layout data
+ * and renders the same JSX the live branches produce — real
+ * `paneCanvasView`, real `PaneTerminal` mounts (disconnected), same
+ * Empty/status presentations. Drag-swap, pane context menus, details/
+ * message/copy dialogs and the WorkspaceContextCard are application
+ * scope and intentionally absent here.
+ */
+export interface PaneGridFixturePane {
+  pane_id: string;
+  agent?: string | null;
+  agent_status?: string | null;
+  focused?: boolean;
+  label?: string | null;
+  terminal_title?: string | null;
+  terminal_title_stripped?: string | null;
+  title?: string | null;
+}
+
+export interface PaneGridFixtureRect {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+}
+
+export interface PaneGridFixtureLayout {
+  area?: PaneGridFixtureRect | null;
+  focused_pane_id?: string | null;
+  panes?: {
+    focused?: boolean;
+    pane_id: string;
+    rect?: PaneGridFixtureRect | null;
+  }[] | null;
+  splits?: unknown[] | null;
+  tab_id?: string;
+  workspace_id?: string;
+  zoomed?: boolean;
+}
+
+export type PaneGridFixtureSession =
+  | "connecting"
+  | "loading"
+  | "stale"
+  | "down"
+  | "disabled"
+  | "error"
+  | "no-workspaces"
+  | "no-panes"
+  | "live";
+
+export interface PaneGridFixtureProps {
+  session?: PaneGridFixtureSession;
+  machine?: string;
+  machineLabel?: string;
+  /** `machineInfo.status` — drives the stale/down title suffix. */
+  status?: string;
+  /** `machineInfo.detail` — stale/down description fallback source. */
+  detail?: string;
+  /** `session.message` — the error-state description. */
+  message?: string;
+  /** Live-grid content box in px (the `p-2` canvas padding is added). */
+  width?: number;
+  height?: number;
+  panes?: PaneGridFixturePane[];
+  layout?: PaneGridFixtureLayout | null;
+  focusedPaneId?: string | null;
+}
+
+export function PaneGridFixture({
+  session = "live",
+  machine = "local",
+  machineLabel,
+  status,
+  detail,
+  message,
+  width = 720,
+  height = 420,
+  panes = [],
+  layout = null,
+  focusedPaneId = null,
+}: PaneGridFixtureProps) {
+  const label = machineLabel ?? machine;
+  const noop = () => {};
+
+  if (session === "connecting" || session === "loading") {
+    return (
+      <div
+        role="status"
+        className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground"
+      >
+        {session === "connecting"
+          ? `Connecting to ${label}…`
+          : "Loading session…"}
+      </div>
+    );
+  }
+  if (session === "stale" || session === "down") {
+    const machineStatus = status ?? "offline";
+    return (
+      <Empty size="compact" className="min-h-0">
+        <EmptyHeader>
+          <EmptyTitle>
+            {label} is {machineStatus.replace(/_/g, " ")}
+          </EmptyTitle>
+          <EmptyDescription>
+            {detail ?? "Reconnect to view live panes."}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" variant="outline" onClick={noop}>
+            <RefreshCw /> Reconnect
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  if (session === "disabled") {
+    return (
+      <Empty size="compact" className="min-h-0">
+        <EmptyHeader>
+          <EmptyTitle>{label} is disabled</EmptyTitle>
+          <EmptyDescription>
+            Enable this machine in Settings → Connections to view its panes.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" variant="outline" onClick={noop}>
+            Open Connections
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  if (session === "error") {
+    return (
+      <Empty size="compact" className="min-h-0">
+        <EmptyHeader>
+          <EmptyTitle>Could not reach {label}</EmptyTitle>
+          <EmptyDescription>{message ?? ""}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" variant="outline" onClick={noop}>
+            <RefreshCw /> Retry
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  if (session === "no-workspaces") {
+    return (
+      <Empty size="compact" className="min-h-0">
+        <EmptyHeader>
+          <EmptyTitle>No workspaces</EmptyTitle>
+          <EmptyDescription>
+            {label} has no workspaces in this herdr session.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" onClick={noop}>
+            <Plus /> New workspace
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  if (session === "no-panes") {
+    return (
+      <div
+        role="status"
+        className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground"
+      >
+        No panes in this tab.
+      </div>
+    );
+  }
+
+  // session === "live": prop-driven WorkspaceView for paneCanvasView.
+  const tabPanes: PaneInfo[] = panes.map((p) => ({
+    agent: p.agent ?? null,
+    agent_status: (p.agent_status ?? "idle") as PaneInfo["agent_status"],
+    focused: p.focused ?? false,
+    label: p.label ?? null,
+    pane_id: p.pane_id,
+    revision: 0,
+    tab_id: layout?.tab_id ?? "tab-1",
+    terminal_id: `term-${p.pane_id}`,
+    terminal_title: p.terminal_title ?? null,
+    terminal_title_stripped: p.terminal_title_stripped ?? null,
+    title: p.title ?? null,
+    workspace_id: layout?.workspace_id ?? "ws-1",
+  }));
+  const snapLayout: PaneLayoutSnapshot | null = layout
+    ? {
+        area: layout.area ?? { x: 0, y: 0, width: 1, height: 1 },
+        focused_pane_id: layout.focused_pane_id ?? "",
+        panes: (layout.panes ?? []).map((p) => ({
+          focused: p.focused ?? false,
+          pane_id: p.pane_id,
+          rect: p.rect ?? { x: 0, y: 0, width: 0, height: 0 },
+        })),
+        splits: [],
+        tab_id: layout.tab_id ?? "tab-1",
+        workspace_id: layout.workspace_id ?? "ws-1",
+        zoomed: layout.zoomed ?? false,
+      }
+    : null;
+  const focusedPane =
+    (focusedPaneId
+      ? tabPanes.find((p) => p.pane_id === focusedPaneId)
+      : undefined) ??
+    (snapLayout?.focused_pane_id
+      ? tabPanes.find((p) => p.pane_id === snapLayout.focused_pane_id)
+      : undefined) ??
+    null;
+  const canvas = paneCanvasView(tabPanes, snapLayout, focusedPane);
+
+  return (
+    <div
+      className="relative overflow-hidden p-2"
+      style={{ width: width + 16, height: height + 16 }}
+    >
+      <div className="relative h-full w-full">
+        {canvas.panes.map((paneView) => {
+          const style = paneView.frame
+            ? {
+                left: `${paneView.frame.x * 100}%`,
+                top: `${paneView.frame.y * 100}%`,
+                width: `${paneView.frame.width * 100}%`,
+                height: `${paneView.frame.height * 100}%`,
+              }
+            : undefined;
+          return (
+            <div
+              key={paneView.pane.pane_id}
+              className={cn(
+                "absolute overflow-hidden",
+                paneView.emphasis === "none"
+                  ? "border-0"
+                  : paneView.emphasis === "focused"
+                    ? "border border-foreground/15 dark:border-foreground/30"
+                    : "border border-border/40",
+              )}
+              style={style}
+              data-pane-id={paneView.pane.pane_id}
+              data-focused={paneView.focused || undefined}
+              // oxlint-disable-next-line herdr-t3/no-native-title-tooltip -- pane identity tooltip over the terminal surface; a styled Tooltip popup would obstruct terminal hover
+              title={paneView.title}
+            >
+              <PaneTerminal
+                machine={machine}
+                paneId={paneView.pane.pane_id ?? ""}
+                connected={false}
+                label={paneView.title}
+                writable={false}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

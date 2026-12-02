@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ecf67b4e",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -3019,9 +3019,9 @@
     "img": 18
   },
   "perf": {
-    "frame_ms": 0.024000000000620882,
+    "frame_ms": 0.008999999997516474,
     "method": "forced-reflow-blockmedian-of-5x300",
-    "raf_median_ms": 16.700000000000045
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "components.agent-identity-icon__statuses__dark.png"

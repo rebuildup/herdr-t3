@@ -42,8 +42,8 @@ pub mod conversations;
 pub mod dialogs;
 pub mod drag;
 pub mod forensics;
-pub mod git;
 pub mod ghostty_theme;
+pub mod git;
 pub mod handoffs;
 pub mod icons;
 pub mod inbox;
@@ -51,7 +51,9 @@ pub mod machines;
 pub mod mcp;
 pub mod model;
 pub mod motion;
-pub mod notices;
+// notices/attention live in state-projections (shared with ui-cpui);
+// re-exported so `crate::notices::` paths keep working.
+pub use state_projections::notices;
 pub mod palette;
 pub mod pane_terminal;
 pub mod perf_driver;
@@ -87,10 +89,7 @@ fn window_bounds() -> Bounds<Pixels> {
         .ok()
         .and_then(|v| {
             let (w, h) = v.split_once(['x', 'X'])?;
-            Some((
-                w.trim().parse::<f32>().ok()?,
-                h.trim().parse::<f32>().ok()?,
-            ))
+            Some((w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?))
         })
         .filter(|(w, h)| *w > 0.0 && *h > 0.0)
         .unwrap_or((1280.0, 800.0));
@@ -98,10 +97,7 @@ fn window_bounds() -> Bounds<Pixels> {
         .ok()
         .and_then(|v| {
             let (x, y) = v.split_once(',')?;
-            Some((
-                x.trim().parse::<f32>().ok()?,
-                y.trim().parse::<f32>().ok()?,
-            ))
+            Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))
         })
         .unwrap_or((80.0, 80.0));
     Bounds::new(point(px(x), px(y)), gpui::size(px(w), px(h)))

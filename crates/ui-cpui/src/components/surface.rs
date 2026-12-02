@@ -60,7 +60,9 @@ pub fn render_loading_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], c
     const FRACTIONS: [f32; 3] = [0.6, 0.4, 0.5];
 
     ui.request_repaint();
-    ui.stack().children(|ui| {
+    // `w_fill` is required: the status canvas is Sizing::FILL and cpui
+    // `clip`-less auto-width stacks shrink-wrap to ~icon width.
+    ui.stack().w_fill().children(|ui| {
         ui.column().w_fill().gap(6.0).children(|ui| {
             for i in 0..rows {
                 ui.row()
@@ -85,7 +87,7 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
     const FRACTIONS: [f32; 4] = [2.0 / 3.0, 0.5, 0.6, 0.4];
 
     ui.request_repaint();
-    ui.stack().children(|ui| {
+    ui.stack().w_fill().children(|ui| {
         let group = ui
             .column()
             .w_fill()
@@ -117,14 +119,29 @@ use super::overlay::{label_of, prop_bool, prop_str, surface};
 use crate::mount::render_node;
 
 fn body_text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color, medium: bool) {
-    let t = ui.text(s.to_string()).text_size(size).text_color(color);
-    drop(if medium { t.font_medium() } else { t });
+    // Tailwind line box — cpui font metrics under-size text-sm/xs.
+    ui.column()
+        .min_h(super::overlay::type_line_height(size))
+        .justify_center()
+        .children(|ui| {
+            let t = ui.text(s.to_string()).text_size(size).text_color(color);
+            drop(if medium { t.font_medium() } else { t });
+        });
 }
 
 /// Text carrying a semantic role (h2/h3 → heading) via a surface
-/// overlay, mirroring `dialog.rs`'s title treatment.
-fn headed(ui: &mut Ui<'_>, role: Role, s: &str, size: f32, color: cpui::Color, medium: bool) {
-    surface(ui, role, s, false, false, |ui| {
+/// overlay, mirroring `dialog.rs`'s title treatment. `fill_w` matches
+/// the Web block-level heading that stretches to its container.
+fn headed_w(
+    ui: &mut Ui<'_>,
+    role: Role,
+    s: &str,
+    size: f32,
+    color: cpui::Color,
+    medium: bool,
+    fill_w: bool,
+) {
+    surface(ui, role, s, fill_w, false, |ui| {
         body_text(ui, s, size, color, medium);
     });
 }
@@ -153,8 +170,19 @@ pub fn render_panel_header(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx
         .justify_between()
         .gap(8.0)
         .children(|ui| {
+            // Web: `flex min-w-0 flex-col gap-0.5` — the h2 is a block
+            // filling the column, whose width is the widest child
+            // (title or description).
             ui.column().gap(2.0).children(|ui| {
-                headed(ui, Role::Heading, &title, 14.0, cx.tokens.foreground, true);
+                headed_w(
+                    ui,
+                    Role::Heading,
+                    &title,
+                    14.0,
+                    cx.tokens.foreground,
+                    true,
+                    true,
+                );
                 if let Some(d) = &desc {
                     body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
                 }
@@ -293,8 +321,10 @@ pub fn render_group(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
         .w_fill()
         .rounded(RADIUS_XL)
         .border(1.0, cx.tokens.border.alpha(0.6))
-        .bg(cx.tokens.card.alpha(0.4))
-        .overflow_hidden();
+        .bg(cx.tokens.card.alpha(0.4));
+    // NB: no `overflow_hidden` — cpui `clip` makes an auto-height
+    // container ignore content size (scroll semantics), collapsing
+    // the group to zero height. Corner bleed is sub-pixel.
     el.children(|ui| {
         for (i, child) in children.iter().enumerate() {
             if divided && i > 0 {
@@ -324,9 +354,11 @@ pub fn render_row(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut Mo
         .gap(2.0)
         .children(|ui| {
             if title.is_some() || desc.is_some() {
-                ui.column().gap(2.0).children(|ui| {
+                // Web header div is a block — full row width; the h3
+                // inside fills it.
+                ui.column().w_fill().gap(2.0).children(|ui| {
                     if let Some(t) = &title {
-                        headed(ui, Role::Heading, t, 14.0, cx.tokens.foreground, true);
+                        headed_w(ui, Role::Heading, t, 14.0, cx.tokens.foreground, true, true);
                     }
                     if let Some(d) = &desc {
                         body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);

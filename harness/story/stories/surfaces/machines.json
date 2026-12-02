@@ -1,146 +1,532 @@
 {
   "format": "herdr-t3/story-manifest",
   "version": 1,
-  "id": "surfaces.machines",
+  "id": "surface.machines",
   "title": "Surfaces/MachinesSurface",
   "level": "surface",
   "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
-  "theme": ["dark", "light"],
   "cases": [
     {
       "id": "ready",
       "root": {
         "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
         "props": {
-          "machine": "local",
-          "status": "ready",
-          "version": "0.9.0",
-          "notes": [
-            "read-only inventory — lifecycle stays with `herdr machine …`"
-          ],
-          "stateFile": "~/.config/herdr/machines.json",
-          "generatedAt": "2026-12-02T00:00:00Z",
-          "machines": [
-            {
-              "id": "mbp",
-              "label": "MacBook Pro",
-              "target": "rebui@mbp.tailnet",
-              "session": "main",
-              "enabled": true,
-              "selected": true,
-              "probe": {
-                "state": "ok",
-                "probedAt": "2026-12-02T00:00:00Z",
-                "reachable": true,
-                "serverVersion": "0.9.0",
-                "protocol": 1,
-                "pluginSurface": "supported",
-                "plugins": [
-                  { "id": "rebuildup.machines", "version": "0.9.0" },
-                  { "id": "rebuildup.usage", "version": "0.8.1" }
-                ]
-              }
+          "state": {
+            "status": {
+              "kind": "ready",
+              "contract": "herdr-plugins.machines/v1",
+              "version": "0.9.0"
             },
-            {
-              "id": "vps",
-              "label": "Hetzner VPS",
-              "target": "deploy@100.64.0.2",
-              "enabled": true,
-              "selected": false
+            "capability": {
+              "contract": "herdr-plugins.machines/v1",
+              "contractStatus": "draft",
+              "version": "0.9.0",
+              "commands": [
+                "capability",
+                "list",
+                "probe"
+              ],
+              "mutationCommands": [],
+              "probeStates": [
+                "ok",
+                "unreachable",
+                "unsupported_remote",
+                "disabled",
+                "error"
+              ],
+              "pluginSurfaces": [
+                "supported",
+                "unsupported"
+              ],
+              "transport": "ssh",
+              "notes": [
+                "read-only inventory",
+                "SSH auth is OpenSSH-owned"
+              ],
+              "generatedAt": null
             },
-            {
-              "id": "old-box",
-              "enabled": false,
-              "selected": false,
-              "probe": {
-                "state": "unreachable",
-                "probedAt": "2026-12-01T12:00:00Z",
-                "reachable": false,
-                "pluginSurface": "unsupported",
-                "plugins": null,
-                "pluginSurfaceError": "remote api snapshot timed out",
-                "errorKind": "ssh",
-                "error": "connection timed out"
-              }
-            }
-          ]
+            "list": {
+              "total": 2,
+              "machines": [
+                {
+                  "machine": {
+                    "id": "web-1",
+                    "label": "Web Server",
+                    "target": "web@prod-1",
+                    "session": "default",
+                    "enabled": true,
+                    "selected": true
+                  },
+                  "lastProbe": {
+                    "machineId": "",
+                    "state": "ok",
+                    "probedAt": null,
+                    "reachable": true,
+                    "serverVersion": "0.9.1",
+                    "protocol": 2,
+                    "pluginSurface": "supported",
+                    "plugins": [
+                      {
+                        "id": "rebuildup.projects",
+                        "name": "Projects",
+                        "version": "0.9.0"
+                      },
+                      {
+                        "id": "rebuildup.usage",
+                        "name": null,
+                        "version": null
+                      }
+                    ],
+                    "pluginSurfaceError": null,
+                    "errorKind": null,
+                    "error": null
+                  }
+                },
+                {
+                  "machine": {
+                    "id": "db-1",
+                    "label": null,
+                    "target": "db@prod-2",
+                    "session": null,
+                    "enabled": false,
+                    "selected": false
+                  },
+                  "lastProbe": null
+                }
+              ],
+              "stateFile": "/state/machines.json",
+              "generatedAt": null
+            },
+            "listError": null
+          },
+          "refreshing": false,
+          "probingAll": false,
+          "probeError": null,
+          "rowProbes": {}
         }
       },
       "expect": {
         "text": [
-          "Saved machines from the rebuildup.machines plugin",
-          "Probe all",
-          "Refresh",
-          "Saved machines",
-          "MacBook Pro",
-          "mbp",
-          "Hetzner VPS",
-          "old-box",
-          "selected",
-          "disabled",
-          "Probe",
-          "ok",
-          "unreachable",
+          "SAVED MACHINES (2 on this host)",
+          "Web Server",
+          "web-1",
+          "session default",
           "plugin surface",
-          "supported",
-          "unsupported",
-          "rebuildup.machines@0.9.0",
+          "rebuildup.projects@0.9.0",
           "CONTRACT NOTES",
           "herdr-plugins.machines/v1",
-          "state: ~/.config/herdr/machines.json"
+          "state: /state/machines.json"
         ]
       },
       "actions": [
         {
           "action": "click",
-          "target": { "role": "button", "label": "Probe all" }
+          "target": {
+            "role": "button",
+            "label": "Refresh machines"
+          },
+          "then": {
+            "role": [
+              {
+                "role": "button",
+                "label": "Refresh machines"
+              }
+            ]
+          }
         }
       ]
     },
     {
-      "id": "unavailable",
+      "id": "ready-empty",
       "root": {
         "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
         "props": {
-          "machine": "local",
-          "status": "unavailable",
-          "unavailableReason": "not_installed"
-        }
-      },
-      "expect": {
-        "text": ["machines plugin not installed", "Refresh"]
-      },
-      "actions": [
-        {
-          "action": "click",
-          "target": { "role": "button", "label": "Refresh machines" }
-        }
-      ]
-    },
-    {
-      "id": "empty",
-      "root": {
-        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
-        "props": {
-          "machine": "local",
-          "status": "ready",
-          "machines": []
+          "state": {
+            "status": {
+              "kind": "ready",
+              "contract": "herdr-plugins.machines/v1",
+              "version": "0.9.0"
+            },
+            "capability": {
+              "contract": "herdr-plugins.machines/v1",
+              "contractStatus": "draft",
+              "version": "0.9.0",
+              "commands": [
+                "capability",
+                "list",
+                "probe"
+              ],
+              "mutationCommands": [],
+              "probeStates": [
+                "ok",
+                "unreachable",
+                "unsupported_remote",
+                "disabled",
+                "error"
+              ],
+              "pluginSurfaces": [
+                "supported",
+                "unsupported"
+              ],
+              "transport": "ssh",
+              "notes": [
+                "read-only inventory",
+                "SSH auth is OpenSSH-owned"
+              ],
+              "generatedAt": null
+            },
+            "list": {
+              "total": 0,
+              "machines": [],
+              "stateFile": null,
+              "generatedAt": null
+            },
+            "listError": null
+          },
+          "refreshing": false,
+          "probingAll": false,
+          "probeError": null,
+          "rowProbes": {}
         }
       },
       "expect": {
         "text": [
           "no saved machines",
           "herdr machine add",
-          "Saved machines",
-          "(0 on this host)"
+          "SAVED MACHINES (0 on this host)"
         ]
-      },
-      "actions": [
-        {
-          "action": "click",
-          "target": { "role": "button", "label": "Refresh machines" }
+      }
+    },
+    {
+      "id": "loading",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "state": {
+            "status": {
+              "kind": "loading"
+            },
+            "capability": {
+              "contract": "herdr-plugins.machines/v1",
+              "contractStatus": "draft",
+              "version": "0.9.0",
+              "commands": [
+                "capability",
+                "list",
+                "probe"
+              ],
+              "mutationCommands": [],
+              "probeStates": [
+                "ok",
+                "unreachable",
+                "unsupported_remote",
+                "disabled",
+                "error"
+              ],
+              "pluginSurfaces": [
+                "supported",
+                "unsupported"
+              ],
+              "transport": "ssh",
+              "notes": [
+                "read-only inventory",
+                "SSH auth is OpenSSH-owned"
+              ],
+              "generatedAt": null
+            },
+            "list": null,
+            "listError": null
+          },
+          "refreshing": false,
+          "probingAll": false,
+          "probeError": null,
+          "rowProbes": {}
         }
-      ]
+      },
+      "expect": {
+        "text": [
+          "loading machines…"
+        ]
+      }
+    },
+    {
+      "id": "unavailable",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "state": {
+            "status": {
+              "kind": "unavailable",
+              "reason": "disabled",
+              "detail": "plugin process exited"
+            },
+            "capability": {
+              "contract": "herdr-plugins.machines/v1",
+              "contractStatus": "draft",
+              "version": "0.9.0",
+              "commands": [
+                "capability",
+                "list",
+                "probe"
+              ],
+              "mutationCommands": [],
+              "probeStates": [
+                "ok",
+                "unreachable",
+                "unsupported_remote",
+                "disabled",
+                "error"
+              ],
+              "pluginSurfaces": [
+                "supported",
+                "unsupported"
+              ],
+              "transport": "ssh",
+              "notes": [
+                "read-only inventory",
+                "SSH auth is OpenSSH-owned"
+              ],
+              "generatedAt": null
+            },
+            "list": null,
+            "listError": null
+          },
+          "refreshing": false,
+          "probingAll": false,
+          "probeError": null,
+          "rowProbes": {}
+        }
+      },
+      "expect": {
+        "text": [
+          "machines plugin disabled — plugin process exited"
+        ]
+      }
+    },
+    {
+      "id": "list-error",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "state": {
+            "status": {
+              "kind": "ready",
+              "contract": "herdr-plugins.machines/v1",
+              "version": "0.9.0"
+            },
+            "capability": {
+              "contract": "herdr-plugins.machines/v1",
+              "contractStatus": "draft",
+              "version": "0.9.0",
+              "commands": [
+                "capability",
+                "list",
+                "probe"
+              ],
+              "mutationCommands": [],
+              "probeStates": [
+                "ok",
+                "unreachable",
+                "unsupported_remote",
+                "disabled",
+                "error"
+              ],
+              "pluginSurfaces": [
+                "supported",
+                "unsupported"
+              ],
+              "transport": "ssh",
+              "notes": [
+                "read-only inventory",
+                "SSH auth is OpenSSH-owned"
+              ],
+              "generatedAt": null
+            },
+            "list": {
+              "total": 2,
+              "machines": [
+                {
+                  "machine": {
+                    "id": "web-1",
+                    "label": "Web Server",
+                    "target": "web@prod-1",
+                    "session": "default",
+                    "enabled": true,
+                    "selected": true
+                  },
+                  "lastProbe": {
+                    "machineId": "",
+                    "state": "ok",
+                    "probedAt": null,
+                    "reachable": true,
+                    "serverVersion": "0.9.1",
+                    "protocol": 2,
+                    "pluginSurface": "supported",
+                    "plugins": [
+                      {
+                        "id": "rebuildup.projects",
+                        "name": "Projects",
+                        "version": "0.9.0"
+                      },
+                      {
+                        "id": "rebuildup.usage",
+                        "name": null,
+                        "version": null
+                      }
+                    ],
+                    "pluginSurfaceError": null,
+                    "errorKind": null,
+                    "error": null
+                  }
+                },
+                {
+                  "machine": {
+                    "id": "db-1",
+                    "label": null,
+                    "target": "db@prod-2",
+                    "session": null,
+                    "enabled": false,
+                    "selected": false
+                  },
+                  "lastProbe": null
+                }
+              ],
+              "stateFile": "/state/machines.json",
+              "generatedAt": null
+            },
+            "listError": "error — bridge timeout"
+          },
+          "refreshing": false,
+          "probingAll": false,
+          "probeError": "error — probe all timed out",
+          "rowProbes": {
+            "web-1": {
+              "busy": false,
+              "error": "error — ssh timeout"
+            }
+          }
+        }
+      },
+      "expect": {
+        "text": [
+          "list failed: error — bridge timeout",
+          "probe all failed: error — probe all timed out",
+          "probe failed: error — ssh timeout",
+          "Web Server"
+        ]
+      }
+    },
+    {
+      "id": "probing",
+      "root": {
+        "component": "src/components/MachinesSurface.tsx#MachinesSurfaceFixture",
+        "props": {
+          "state": {
+            "status": {
+              "kind": "ready",
+              "contract": "herdr-plugins.machines/v1",
+              "version": "0.9.0"
+            },
+            "capability": {
+              "contract": "herdr-plugins.machines/v1",
+              "contractStatus": "draft",
+              "version": "0.9.0",
+              "commands": [
+                "capability",
+                "list",
+                "probe"
+              ],
+              "mutationCommands": [],
+              "probeStates": [
+                "ok",
+                "unreachable",
+                "unsupported_remote",
+                "disabled",
+                "error"
+              ],
+              "pluginSurfaces": [
+                "supported",
+                "unsupported"
+              ],
+              "transport": "ssh",
+              "notes": [
+                "read-only inventory",
+                "SSH auth is OpenSSH-owned"
+              ],
+              "generatedAt": null
+            },
+            "list": {
+              "total": 2,
+              "machines": [
+                {
+                  "machine": {
+                    "id": "web-1",
+                    "label": "Web Server",
+                    "target": "web@prod-1",
+                    "session": "default",
+                    "enabled": true,
+                    "selected": true
+                  },
+                  "lastProbe": {
+                    "machineId": "",
+                    "state": "ok",
+                    "probedAt": null,
+                    "reachable": true,
+                    "serverVersion": "0.9.1",
+                    "protocol": 2,
+                    "pluginSurface": "supported",
+                    "plugins": [
+                      {
+                        "id": "rebuildup.projects",
+                        "name": "Projects",
+                        "version": "0.9.0"
+                      },
+                      {
+                        "id": "rebuildup.usage",
+                        "name": null,
+                        "version": null
+                      }
+                    ],
+                    "pluginSurfaceError": null,
+                    "errorKind": null,
+                    "error": null
+                  }
+                },
+                {
+                  "machine": {
+                    "id": "db-1",
+                    "label": null,
+                    "target": "db@prod-2",
+                    "session": null,
+                    "enabled": false,
+                    "selected": false
+                  },
+                  "lastProbe": null
+                }
+              ],
+              "stateFile": "/state/machines.json",
+              "generatedAt": null
+            },
+            "listError": null
+          },
+          "refreshing": false,
+          "probingAll": true,
+          "probeError": null,
+          "rowProbes": {
+            "web-1": {
+              "busy": true,
+              "error": null
+            }
+          }
+        }
+      },
+      "expect": {
+        "text": [
+          "Probing all…",
+          "Probing…",
+          "Web Server"
+        ]
+      }
     }
   ]
 }

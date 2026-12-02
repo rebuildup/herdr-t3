@@ -69,6 +69,7 @@ import {
   type HandoffExecuteFlags,
   type HandoffListItem,
   type HandoffListReport,
+  type HandoffMachineState,
   type HandoffMutationResult,
   type HandoffPayloadRef,
   type HandoffRecord,
@@ -497,7 +498,7 @@ function ExecutionSection({ record }: { record: HandoffRecord }) {
 
 /* --------------------------- record mutations -------------------------- */
 
-type HandoffMutationAction = "execute" | "delegate" | "merge-back";
+export type HandoffMutationAction = "execute" | "delegate" | "merge-back";
 
 const MUTATION_TITLES: Record<HandoffMutationAction, string> = {
   execute: "Execute handoff?",
@@ -1025,26 +1026,31 @@ function HandoffMutationDialog({
 }
 
 /**
- * Mutation action row for one record. Buttons render only when the
- * host capability allows the command AND the record shape fits
- * (execute needs pending/ready — the plugin's own gate; merge-back
- * needs a lineage link). `cap === undefined` (probing) or `null`
+ * Mutation action row for one record — pure view; the open dialog
+ * action is lifted to the surface (`mutationAction` prop) so the
+ * fixture can mount it directly. Buttons render only when the host
+ * capability allows the command AND the record shape fits (execute
+ * needs pending/ready — the plugin's own gate; merge-back needs a
+ * lineage link). `cap === undefined` (probing) or `null`
  * (unavailable) hides everything.
  */
-function HandoffActions({
+function HandoffActionsView({
   machine,
   record,
   transferCheck,
   cap,
+  action,
+  onActionChange,
   onMutated,
 }: {
   machine: string;
   record: HandoffRecord;
   transferCheck: HandoffCheck;
   cap: HandoffCapability | null | undefined;
+  action: HandoffMutationAction | null;
+  onActionChange: (action: HandoffMutationAction | null) => void;
   onMutated: () => void;
 }) {
-  const [action, setAction] = useState<HandoffMutationAction | null>(null);
   const canExecute =
     handoffsSupportsMutation(cap, "execute") === true &&
     (record.status === "pending" || record.status === "ready");
@@ -1053,7 +1059,9 @@ function HandoffActions({
     handoffsSupportsMutation(cap, "merge-back") === true &&
     record.relationship !== null;
 
-  if (!canExecute && !canDelegate && !canMergeBack) return null;
+  if (!canExecute && !canDelegate && !canMergeBack && action === null) {
+    return null;
+  }
 
   return (
     <div className="flex flex-col gap-1">
@@ -1065,7 +1073,7 @@ function HandoffActions({
           <Button
             size="xs"
             variant="secondary"
-            onClick={() => setAction("execute")}
+            onClick={() => onActionChange("execute")}
           >
             <PlayIcon />
             Execute
@@ -1075,7 +1083,7 @@ function HandoffActions({
           <Button
             size="xs"
             variant="secondary"
-            onClick={() => setAction("delegate")}
+            onClick={() => onActionChange("delegate")}
           >
             <GitForkIcon />
             Delegate
@@ -1085,7 +1093,7 @@ function HandoffActions({
           <Button
             size="xs"
             variant="secondary"
-            onClick={() => setAction("merge-back")}
+            onClick={() => onActionChange("merge-back")}
           >
             <MergeIcon />
             Merge back
@@ -1099,7 +1107,7 @@ function HandoffActions({
           record={record}
           transferCheck={transferCheck}
           cap={cap}
-          onClose={() => setAction(null)}
+          onClose={() => onActionChange(null)}
           onMutated={onMutated}
         />
       ) : null}
@@ -1107,55 +1115,41 @@ function HandoffActions({
   );
 }
 
-function HandoffDetail({
-  machine,
+/** Slot the surface resolves for the selected record — the container
+ * owns the `fetchHandoffStatus` lifecycle (keyed machine+handoffId,
+ * nonce-only refetches keep the previous report so the mutation
+ * dialog is not unmounted); `HandoffsSurfaceFixture` injects it. */
+export interface HandoffDetailSlot {
+  loading: boolean;
+  error: string | null;
+  report: HandoffStatusReport | null;
+}
+
+/** Pure detail view — loading/error/report branches mirror the old
+ * fetch container's render order exactly. */
+function HandoffDetailView({
   handoffId,
+  loading,
+  error,
+  report,
   cap,
-  refreshNonce,
+  machine,
+  mutationAction,
+  onMutationAction,
   onMutated,
   onSelectChild,
 }: {
-  machine: string;
   handoffId: string;
+  loading: boolean;
+  error: string | null;
+  report: HandoffStatusReport | null;
   cap: HandoffCapability | null | undefined;
-  /** Bumped after a mutation so status refetches the post-mutation record. */
-  refreshNonce: number;
+  machine: string;
+  mutationAction: HandoffMutationAction | null;
+  onMutationAction: (action: HandoffMutationAction | null) => void;
   onMutated: () => void;
   onSelectChild: (id: string) => void;
 }) {
-  const [report, setReport] = useState<HandoffStatusReport | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // The fetched record is keyed on machine+handoffId; a nonce-only
-  // refetch (post-mutation) keeps the previous report rendered so the
-  // mutation dialog — a child of this component — is not unmounted.
-  const detailKeyRef = useRef(`${machine}\n${handoffId}`);
-
-  useEffect(() => {
-    const detailKey = `${machine}\n${handoffId}`;
-    if (detailKeyRef.current !== detailKey) {
-      detailKeyRef.current = detailKey;
-      setReport(null);
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetchHandoffStatus(machine, handoffId)
-      .then((next) => {
-        if (!cancelled) setReport(next);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(errorText(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshNonce is the explicit invalidation signal after a mutation; the fetch is keyed on machine + handoffId
-  }, [machine, handoffId, refreshNonce]);
-
   if (loading && report === null) {
     return (
       <p className="text-2xs text-muted-foreground">
@@ -1186,11 +1180,13 @@ function HandoffDetail({
         <span>updated {formatTime(record.updated_at)}</span>
       </div>
 
-      <HandoffActions
+      <HandoffActionsView
         machine={machine}
         record={record}
         transferCheck={report.transfer_check}
         cap={cap}
+        action={mutationAction}
+        onActionChange={onMutationAction}
         onMutated={onMutated}
       />
 
@@ -1337,27 +1333,31 @@ function HandoffDetail({
 
 /* ------------------------------ resume-info ---------------------------- */
 
-function ResumeInfoSection({ machine }: { machine: string }) {
-  const [open, setOpen] = useState(false);
-  const [report, setReport] = useState<HandoffResumeInfoReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** Resume-info slot — open flag plus the lazy `resume-info` fetch
+ * result; the surface container owns the fetch, the fixture injects
+ * it. */
+export interface HandoffResumeSlot {
+  open: boolean;
+  loading: boolean;
+  error: string | null;
+  report: HandoffResumeInfoReport | null;
+}
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    fetchHandoffResumeInfo(machine)
-      .then(setReport)
-      .catch((e: unknown) => setError(errorText(e)))
-      .finally(() => setLoading(false));
-  }, [machine]);
-
-  useEffect(() => {
-    setOpen(false);
-    setReport(null);
-    setError(null);
-  }, [machine]);
-
+/** Pure resume-info view — `open` gates the body; the toggle callback
+ * owns open/load semantics on the container side. */
+function ResumeInfoView({
+  open,
+  loading,
+  error,
+  report,
+  onToggle,
+}: {
+  open: boolean;
+  loading: boolean;
+  error: string | null;
+  report: HandoffResumeInfoReport | null;
+  onToggle: () => void;
+}) {
   return (
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -1367,14 +1367,7 @@ function ResumeInfoSection({ machine }: { machine: string }) {
         <Button
           size="xs"
           variant="ghost"
-          onClick={() => {
-            if (open) {
-              setOpen(false);
-            } else {
-              setOpen(true);
-              if (report === null && !loading) load();
-            }
-          }}
+          onClick={onToggle}
           disabled={loading}
           aria-label={open ? "Hide resume info" : "Show resume info"}
         >
@@ -1450,65 +1443,67 @@ function ResumeInfoSection({ machine }: { machine: string }) {
 
 /* -------------------------------- surface ------------------------------ */
 
-export function HandoffsSurface({ machine }: { machine: string }) {
-  const state = useHandoffState(machine);
-  const [cap, setCap] = useState<HandoffCapability | null | undefined>(undefined);
-  const [refreshing, setRefreshing] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [filtered, setFiltered] = useState<{
-    report: HandoffListReport | null;
-    loading: boolean;
-    error: string | null;
-  } | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Bumped after a mutation so the open record detail refetches status.
-  const [detailNonce, setDetailNonce] = useState(0);
+/** Lazy `list --status` refetch slot — `null` while `statusFilter` is
+ * `"all"` (the eager store list is the unfiltered view). */
+export interface HandoffFilteredSlot {
+  report: HandoffListReport | null;
+  loading: boolean;
+  error: string | null;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    setCap(undefined);
-    handoffCapability(machine).then((next) => {
-      if (!cancelled) setCap(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine]);
+/** Props the pure view needs — the container resolves them from the
+ * store + local state; `HandoffsSurfaceFixture` injects them directly
+ * for story evidence (issue #939). `cap` is the surface's standalone
+ * `handoffCapability` probe: `undefined` = probing, `null` =
+ * unavailable, object = resolved document. `detail` is `null` until a
+ * record is selected; `resume`/`mutationAction` are the lazy
+ * resume-info disclosure and the open mutation dialog. */
+export interface HandoffsSurfaceViewProps {
+  machine: string;
+  state: HandoffMachineState;
+  cap: HandoffCapability | null | undefined;
+  refreshing: boolean;
+  statusFilter: string;
+  filtered: HandoffFilteredSlot | null;
+  selectedId: string | null;
+  detail: HandoffDetailSlot | null;
+  resume: HandoffResumeSlot;
+  mutationAction: HandoffMutationAction | null;
+  onRefresh?: (() => void) | undefined;
+  onStatusFilterChange?: ((value: string) => void) | undefined;
+  onToggleSelect?: ((id: string) => void) | undefined;
+  onSelectChild?: ((id: string) => void) | undefined;
+  onMutationAction?: ((action: HandoffMutationAction | null) => void) | undefined;
+  onMutated?: (() => void) | undefined;
+  onResumeToggle?: (() => void) | undefined;
+}
 
-  // The store refreshes on bridge traffic; a manual refresh covers the
-  // case where the surface opened before the first resolution.
-  useEffect(() => {
-    if (state.status.kind === "loading") void refreshHandoffs(machine);
-  }, [machine, state.status.kind]);
+const EMPTY_RESUME_SLOT: HandoffResumeSlot = {
+  open: false,
+  loading: false,
+  error: null,
+  report: null,
+};
 
-  // Status filter is a lazy `list --status` refetch — the eager store
-  // list stays the unfiltered view.
-  useEffect(() => {
-    if (statusFilter === "all") {
-      setFiltered(null);
-      return;
-    }
-    let cancelled = false;
-    setFiltered({ report: null, loading: true, error: null });
-    fetchHandoffList(machine, { status: statusFilter, limit: 500 })
-      .then((report) => {
-        if (!cancelled) setFiltered({ report, loading: false, error: null });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setFiltered({ report: null, loading: false, error: errorText(e) });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine, statusFilter]);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    void refreshHandoffs(machine).finally(() => setRefreshing(false));
-  }, [machine]);
-
+export function HandoffsSurfaceView({
+  machine,
+  state,
+  cap,
+  refreshing,
+  statusFilter,
+  filtered,
+  selectedId,
+  detail,
+  resume,
+  mutationAction,
+  onRefresh,
+  onStatusFilterChange,
+  onToggleSelect,
+  onSelectChild,
+  onMutationAction,
+  onMutated,
+  onResumeToggle,
+}: HandoffsSurfaceViewProps) {
   const list = filtered?.report ?? state.list;
   const listLoading = filtered?.loading ?? false;
   const listError = filtered?.error ?? state.listError;
@@ -1529,7 +1524,7 @@ export function HandoffsSurface({ machine }: { machine: string }) {
           <Button
             size="xs"
             variant="ghost"
-            onClick={refresh}
+            onClick={onRefresh}
             disabled={refreshing}
             aria-label="Refresh handoffs"
           >
@@ -1566,7 +1561,7 @@ export function HandoffsSurface({ machine }: { machine: string }) {
                 </h3>
                 <Select
                   value={statusFilter}
-                  onValueChange={(value) => setStatusFilter(value)}
+                  onValueChange={(value) => onStatusFilterChange?.(value)}
                 >
                   <SelectTrigger aria-label="Status filter" className="w-32">
                     <SelectValue />
@@ -1609,11 +1604,7 @@ export function HandoffsSurface({ machine }: { machine: string }) {
                           key={item.id}
                           item={item}
                           selected={selectedId === item.id}
-                          onSelect={() =>
-                            setSelectedId((current) =>
-                              current === item.id ? null : item.id,
-                            )
-                          }
+                          onSelect={() => onToggleSelect?.(item.id)}
                         />
                       ))}
                     </div>
@@ -1633,26 +1624,291 @@ export function HandoffsSurface({ machine }: { machine: string }) {
                 <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                   Record detail
                 </h3>
-                <HandoffDetail
+                <HandoffDetailView
                   machine={machine}
                   handoffId={selectedId}
+                  loading={detail?.loading ?? true}
+                  error={detail?.error ?? null}
+                  report={detail?.report ?? null}
                   cap={cap}
-                  refreshNonce={detailNonce}
-                  onMutated={() => {
-                    setDetailNonce((n) => n + 1);
-                    void refreshHandoffs(machine);
-                  }}
-                  onSelectChild={(id) => {
-                    if (id !== "") setSelectedId(id);
-                  }}
+                  mutationAction={mutationAction}
+                  onMutationAction={onMutationAction ?? (() => {})}
+                  onMutated={onMutated ?? (() => {})}
+                  onSelectChild={onSelectChild ?? (() => {})}
                 />
               </section>
             ) : null}
 
-            {state.status.kind === "ready" ? <ResumeInfoSection machine={machine} /> : null}
+            {state.status.kind === "ready" ? (
+              <ResumeInfoView
+                open={resume.open}
+                loading={resume.loading}
+                error={resume.error}
+                report={resume.report}
+                onToggle={onResumeToggle ?? (() => {})}
+              />
+            ) : null}
           </div>
         ) : null}
       </DialogPanel>
     </div>
+  );
+}
+
+/* ------------------------------ container ------------------------------ */
+
+export function HandoffsSurface({ machine }: { machine: string }) {
+  const state = useHandoffState(machine);
+  const [cap, setCap] = useState<HandoffCapability | null | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [filtered, setFiltered] = useState<HandoffFilteredSlot | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Bumped after a mutation so the open record detail refetches status.
+  const [detailNonce, setDetailNonce] = useState(0);
+  const [mutationAction, setMutationAction] =
+    useState<HandoffMutationAction | null>(null);
+  const [detail, setDetail] = useState<HandoffDetailSlot | null>(null);
+  const [resume, setResume] = useState<HandoffResumeSlot>(EMPTY_RESUME_SLOT);
+  // The fetched record is keyed on machine+handoffId; a nonce-only
+  // refetch (post-mutation) keeps the previous report rendered so the
+  // mutation dialog — a child of the detail view — is not unmounted.
+  const detailKeyRef = useRef(`${machine}\n`);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCap(undefined);
+    handoffCapability(machine).then((next) => {
+      if (!cancelled) setCap(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine]);
+
+  // The store refreshes on bridge traffic; a manual refresh covers the
+  // case where the surface opened before the first resolution.
+  useEffect(() => {
+    if (state.status.kind === "loading") void refreshHandoffs(machine);
+  }, [machine, state.status.kind]);
+
+  // Status filter is a lazy `list --status` refetch — the eager store
+  // list stays the unfiltered view.
+  useEffect(() => {
+    if (statusFilter === "all") {
+      setFiltered(null);
+      return;
+    }
+    let cancelled = false;
+    setFiltered({ report: null, loading: true, error: null });
+    fetchHandoffList(machine, { status: statusFilter, limit: 500 })
+      .then((report) => {
+        if (!cancelled) setFiltered({ report, loading: false, error: null });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setFiltered({ report: null, loading: false, error: errorText(e) });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine, statusFilter]);
+
+  // Selected-record status fetch — the old `HandoffDetail` effect,
+  // lifted so the view stays pure. `detailNonce` is the explicit
+  // invalidation signal after a mutation; the fetch is keyed on
+  // machine + selectedId.
+  useEffect(() => {
+    if (selectedId === null) {
+      detailKeyRef.current = `${machine}\n`;
+      setDetail(null);
+      return;
+    }
+    const detailKey = `${machine}\n${selectedId}`;
+    const sameKey = detailKeyRef.current === detailKey;
+    detailKeyRef.current = detailKey;
+    let cancelled = false;
+    setDetail((current) => ({
+      loading: true,
+      error: null,
+      report: sameKey ? (current?.report ?? null) : null,
+    }));
+    fetchHandoffStatus(machine, selectedId)
+      .then((report) => {
+        if (!cancelled) {
+          setDetail({ loading: false, error: null, report });
+        }
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setDetail((current) => ({
+            loading: false,
+            error: errorText(e),
+            report: current?.report ?? null,
+          }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- detailNonce is the explicit invalidation signal after a mutation; the fetch is keyed on machine + selectedId
+  }, [machine, selectedId, detailNonce]);
+
+  // Resume-info disclosure — the old `ResumeInfoSection` state,
+  // lifted; resets when the machine changes.
+  const loadResume = useCallback(() => {
+    setResume((current) => ({ ...current, loading: true, error: null }));
+    fetchHandoffResumeInfo(machine)
+      .then((report) => {
+        setResume((current) => ({ ...current, loading: false, report }));
+      })
+      .catch((e: unknown) => {
+        setResume((current) => ({
+          ...current,
+          loading: false,
+          error: errorText(e),
+        }));
+      });
+  }, [machine]);
+
+  useEffect(() => {
+    setResume(EMPTY_RESUME_SLOT);
+  }, [machine]);
+
+  const onResumeToggle = useCallback(() => {
+    if (resume.open) {
+      setResume((current) => ({ ...current, open: false }));
+      return;
+    }
+    setResume((current) => ({ ...current, open: true }));
+    if (resume.report === null && !resume.loading) loadResume();
+  }, [resume.open, resume.report, resume.loading, loadResume]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshHandoffs(machine).finally(() => setRefreshing(false));
+  }, [machine]);
+
+  const onMutated = useCallback(() => {
+    setDetailNonce((n) => n + 1);
+    void refreshHandoffs(machine);
+  }, [machine]);
+
+  return (
+    <HandoffsSurfaceView
+      machine={machine}
+      state={state}
+      cap={cap}
+      refreshing={refreshing}
+      statusFilter={statusFilter}
+      filtered={filtered}
+      selectedId={selectedId}
+      detail={detail}
+      resume={resume}
+      mutationAction={mutationAction}
+      onRefresh={refresh}
+      onStatusFilterChange={setStatusFilter}
+      onToggleSelect={(id) =>
+        setSelectedId((current) => (current === id ? null : id))
+      }
+      onSelectChild={(id) => {
+        if (id !== "") setSelectedId(id);
+      }}
+      onMutationAction={setMutationAction}
+      onMutated={onMutated}
+      onResumeToggle={onResumeToggle}
+    />
+  );
+}
+
+/* -------------------------------- fixture ------------------------------ */
+
+const EMPTY_HANDOFF_STATE: HandoffMachineState = {
+  status: { kind: "loading" },
+  list: null,
+  listError: null,
+};
+
+/**
+ * Story fixture (issue #939): mounts the real view with prop-driven
+ * slots. `cap.commands`/`cap.mutationCommands` accept iterables (the
+ * manifest cannot express `Set`); `selectedId`, `statusFilter`,
+ * `mutationAction` and `resume.open` get local toggle state so
+ * disclosure interactions stay honest while every data slot stays
+ * prop-driven.
+ */
+export function HandoffsSurfaceFixture(
+  props: Omit<
+    HandoffsSurfaceViewProps,
+    | "onRefresh"
+    | "onStatusFilterChange"
+    | "onToggleSelect"
+    | "onSelectChild"
+    | "onMutationAction"
+    | "onMutated"
+    | "onResumeToggle"
+    | "refreshing"
+  > & {
+    machine?: string;
+    refreshing?: boolean;
+    state?: HandoffMachineState;
+    cap?:
+      | (Omit<HandoffCapability, "commands" | "mutationCommands"> & {
+          commands?: Iterable<string> | ReadonlySet<string>;
+          mutationCommands?: Iterable<string> | ReadonlySet<string>;
+        })
+      | null;
+    filtered?: HandoffFilteredSlot | null;
+    detail?: HandoffDetailSlot | null;
+    resume?: Partial<HandoffResumeSlot>;
+  },
+) {
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => props.selectedId ?? null,
+  );
+  const [statusFilter, setStatusFilter] = useState<string>(
+    () => props.statusFilter ?? "all",
+  );
+  const [mutationAction, setMutationAction] =
+    useState<HandoffMutationAction | null>(() => props.mutationAction ?? null);
+  const [resumeOpen, setResumeOpen] = useState<boolean>(
+    () => props.resume?.open ?? false,
+  );
+  const cap =
+    props.cap === undefined || props.cap === null
+      ? props.cap
+      : ({
+          ...props.cap,
+          commands: new Set(props.cap.commands ?? []),
+          mutationCommands: new Set(props.cap.mutationCommands ?? []),
+        } as HandoffCapability);
+  const resume: HandoffResumeSlot = {
+    ...EMPTY_RESUME_SLOT,
+    ...props.resume,
+    open: resumeOpen,
+  };
+  return (
+    <HandoffsSurfaceView
+      machine={props.machine ?? "fixture"}
+      state={props.state ?? EMPTY_HANDOFF_STATE}
+      cap={cap}
+      refreshing={props.refreshing ?? false}
+      statusFilter={statusFilter}
+      filtered={props.filtered ?? null}
+      selectedId={selectedId}
+      detail={props.detail ?? null}
+      resume={resume}
+      mutationAction={mutationAction}
+      onStatusFilterChange={setStatusFilter}
+      onToggleSelect={(id) =>
+        setSelectedId((current) => (current === id ? null : id))
+      }
+      onSelectChild={(id) => {
+        if (id !== "") setSelectedId(id);
+      }}
+      onMutationAction={setMutationAction}
+      onResumeToggle={() => setResumeOpen((open) => !open)}
+    />
   );
 }

@@ -22,8 +22,13 @@
  * reads. `usage` stays unconsumed (issue #364). The v1 contract's
  * `mutation_commands` advertises only `index`/`refresh` — no other
  * mutations exist to gate.
+ *
+ * Issue #939 split: `ConversationsSurface` is the container (store +
+ * capability probe + lazy history/show/search fetch orchestration);
+ * `ConversationsSurfaceView` is the pure render; `ConversationsSurfaceFixture`
+ * mounts the view with prop-driven slots for story evidence.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronDownIcon,
   DatabaseIcon,
@@ -56,13 +61,11 @@ import {
   fetchConversationsShow,
   indexConversations,
   refreshConversations,
-  seedConversationsStateForStory,
   useConversationsState,
   type ConversationsCapability,
   type ConversationsEvent,
   type ConversationsHistoryPage,
   type ConversationsMachineState,
-  type ConversationsSearchPage,
   type ConversationsSearchResult,
   type ConversationsSession,
   type ConversationsShowPage,
@@ -121,7 +124,17 @@ function eventSummary(event: ConversationsEvent): string {
   return event.type;
 }
 
-function EventRow({
+/** Stable expansion key for one event row inside a session's history —
+ * the same identity the React `key` used (`event_id` else position). */
+export function conversationsEventKey(
+  sessionKey: string,
+  event: ConversationsEvent,
+  index: number,
+): string {
+  return `${sessionKey}:${event.event_id ?? index}`;
+}
+
+function EventRowView({
   event,
   onToggle,
   expanded,
@@ -184,6 +197,17 @@ function EventRow({
 /* ------------------------------ show detail ---------------------------- */
 
 /**
+ * Resolved `show` slot for one expanded event row (issue #457). The
+ * container fetches `show --ref <ref> --session-id <key>` lazily;
+ * `undefined`/`loading` reads as resolving, `failed` renders the
+ * classified error, `ready` renders the plugin page verbatim.
+ */
+export type ConversationsShowView =
+  | { status: "loading" }
+  | { status: "failed"; error: string }
+  | { status: "ready"; page: ConversationsShowPage };
+
+/**
  * `show` resolution for one event row (issue #457): the ref is derived
  * from the event (`tool:<id>` for tool events, `turn:<n>` for turn
  * boundaries, bare `event_id` otherwise) and scoped to the session so
@@ -191,41 +215,14 @@ function EventRow({
  * `truncated`, `selector_note` render verbatim — the client never
  * re-derives them.
  */
-function ShowDetail({
-  machine,
-  sessionKey,
+function ShowDetailView({
+  slot,
   showRef,
 }: {
-  machine: string;
-  sessionKey: string;
+  slot: ConversationsShowView | undefined;
   showRef: string;
 }) {
-  // Keyed by the request identity so a ref/session switch reads as
-  // "resolving" without a synchronous reset in the effect
-  // (react/set-state-in-effect, conformance-audit §4.5).
-  const requestKey = `${machine}${sessionKey}${showRef}`;
-  const [result, setResult] = useState<{
-    key: string;
-    page?: ConversationsShowPage;
-    error?: string;
-  } | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchConversationsShow(machine, showRef, { sessionId: sessionKey })
-      .then((next) => {
-        if (!cancelled) setResult({ key: requestKey, page: next });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setResult({ key: requestKey, error: errorText(e) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine, sessionKey, showRef, requestKey]);
-
-  const current = result?.key === requestKey ? result : null;
-  if (current === null) {
+  if (slot === undefined || slot.status === "loading") {
     return (
       <SurfaceLoadingRows
         label={`Resolving ${showRef}…`}
@@ -234,15 +231,14 @@ function ShowDetail({
       />
     );
   }
-  if (current.error !== undefined) {
+  if (slot.status === "failed") {
     return (
       <SurfaceNote tone="error" className="px-2 py-1 pl-6">
-        show failed: {current.error}
+        show failed: {slot.error}
       </SurfaceNote>
     );
   }
-  const page = current.page;
-  if (page === null || page === undefined) return null;
+  const page = slot.page;
   const matched = page.matched ?? page.results.length;
   return (
     <div className="flex flex-col gap-0.5 pb-1 pl-4">
@@ -269,7 +265,7 @@ function ShowDetail({
               ))}
             </div>
             {item.event !== null ? (
-              <EventRow event={item.event} />
+              <EventRowView event={item.event} />
             ) : (
               <SurfaceNote className="px-1.5 py-1">unparseable event</SurfaceNote>
             )}
@@ -280,181 +276,114 @@ function ShowDetail({
   );
 }
 
-/** History event row: expands into `show` detail when the plugin advertises it. */
-function ShowableEventRow({
-  machine,
-  sessionKey,
-  event,
-  showEnabled,
-}: {
-  machine: string;
-  sessionKey: string;
-  event: ConversationsEvent;
-  showEnabled: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const showRef = showEnabled ? conversationsShowRef(event) : null;
-  return (
-    <div className="flex flex-col">
-      <EventRow
-        event={event}
-        expanded={open}
-        onToggle={showRef !== null ? () => setOpen((v) => !v) : undefined}
-      />
-      {open && showRef !== null ? (
-        <ShowDetail machine={machine} sessionKey={sessionKey} showRef={showRef} />
-      ) : null}
-    </div>
-  );
-}
-
 /* ---------------------------- session history -------------------------- */
 
 const HISTORY_PAGE_LIMIT = 100;
 
-function SessionHistory({
-  machine,
-  session,
-  showEnabled,
-}: {
-  machine: string;
-  session: ConversationsSession;
-  showEnabled: boolean;
-}) {
-  // Pages are keyed by the session so switching sessions reads as
-  // "loading" without a synchronous reset in the effect
-  // (react/set-state-in-effect, conformance-audit §4.5).
-  const requestKey = `${machine}${session.key}`;
-  const [state, setState] = useState<{
-    key: string;
-    pages: ConversationsHistoryPage[];
-    error: string | null;
-    loadingMore: boolean;
-  } | null>(null);
-
-  const load = useCallback(
-    async (cursor: string | undefined) => {
-      const page = await fetchConversationsHistory(machine, {
-        sessionId: session.key,
-        limit: HISTORY_PAGE_LIMIT,
-        ...(cursor !== undefined ? { cursor } : {}),
-      });
-      return page;
-    },
-    [machine, session.key],
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    load(undefined)
-      .then((page) => {
-        if (!cancelled) {
-          setState({
-            key: requestKey,
-            pages: [page],
-            error: null,
-            loadingMore: false,
-          });
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setState({
-            key: requestKey,
-            pages: [],
-            error: errorText(e),
-            loadingMore: false,
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
+/**
+ * Resolved history slot for one expanded session. `ready` flattens the
+ * paged `history` responses into `events` plus the LAST page's paging
+ * meta (`hasMore`/`nextCursor`/`malformedLines`/`duplicatesSkipped`)
+ * and `eventsPresent` resolved against the session entry — the same
+ * values the container derived from `pages[last]`.
+ */
+export type ConversationsHistoryView =
+  | { status: "loading" }
+  | { status: "failed"; error: string }
+  | {
+      status: "ready";
+      events: ConversationsEvent[];
+      eventsPresent: boolean | null;
+      hasMore: boolean;
+      nextCursor: string | null;
+      loadingMore: boolean;
+      malformedLines: number;
+      duplicatesSkipped: number;
+      /** Later-page (`Load more`) failure note; first-page failure is `failed`. */
+      loadError: string | null;
     };
-  }, [load, requestKey]);
 
-  const current = state !== null && state.key === requestKey ? state : null;
-
-  const loadMore = useCallback(() => {
-    const last = current?.pages[current.pages.length - 1];
-    const cursor = last?.next_cursor ?? null;
-    if (cursor === null || current?.loadingMore === true) return;
-    setState((prev) =>
-      prev !== null && prev.key === requestKey
-        ? { ...prev, loadingMore: true, error: null }
-        : prev,
-    );
-    void load(cursor)
-      .then((page) =>
-        setState((prev) =>
-          prev !== null && prev.key === requestKey
-            ? { ...prev, pages: [...prev.pages, page], loadingMore: false }
-            : prev,
-        ),
-      )
-      .catch((e: unknown) =>
-        setState((prev) =>
-          prev !== null && prev.key === requestKey
-            ? { ...prev, error: errorText(e), loadingMore: false }
-            : prev,
-        ),
-      );
-  }, [load, current, requestKey]);
-
-  if (current === null) {
+function SessionHistoryView({
+  session,
+  slot,
+  showEnabled,
+  expandedEvents,
+  showByEvent,
+  onToggleEvent,
+  onLoadMore,
+}: {
+  session: ConversationsSession;
+  slot: ConversationsHistoryView | undefined;
+  showEnabled: boolean;
+  expandedEvents: ReadonlySet<string>;
+  showByEvent: Readonly<Record<string, ConversationsShowView>>;
+  onToggleEvent?: ((eventKey: string) => void) | undefined;
+  onLoadMore?: (() => void) | undefined;
+}) {
+  if (slot === undefined || slot.status === "loading") {
     return <SurfaceLoadingRows label="Loading history…" rows={3} className="px-2 py-1" />;
   }
-  const pages = current.pages;
-  const error = current.error;
-  const loadingMore = current.loadingMore;
-  const last = pages[pages.length - 1];
-  if (error !== null && pages.length === 0) {
+  if (slot.status === "failed") {
     return (
       <SurfaceNote tone="error" className="px-2 py-1">
-        history failed: {error}
+        history failed: {slot.error}
       </SurfaceNote>
     );
   }
-  const events = pages.flatMap((p) => p.events);
-  const eventsPresent = last?.events_present ?? session.events_present;
+  const events = slot.events;
   return (
     <div className="flex flex-col gap-0.5 pb-1">
-      {eventsPresent === false ? (
+      {slot.eventsPresent === false ? (
         <SurfaceNote className="px-2 py-1">
           no event log on disk{session.status !== "ok" ? ` (status: ${session.status}${session.error !== null ? ` — ${session.error}` : ""})` : ""}
         </SurfaceNote>
       ) : events.length === 0 ? (
         <SurfaceNote className="px-2 py-1">no events</SurfaceNote>
       ) : (
-        events.map((event, index) => (
-          <ShowableEventRow
-            key={event.event_id ?? `${session.key}-${index}`}
-            machine={machine}
-            sessionKey={session.key}
-            event={event}
-            showEnabled={showEnabled}
-          />
-        ))
+        events.map((event, index) => {
+          const eventKey = conversationsEventKey(session.key, event, index);
+          // `show` is a read command — gated on the advertised commands
+          // list only (issue #457); probing/older builds keep rows static.
+          const showRef = showEnabled ? conversationsShowRef(event) : null;
+          const open = expandedEvents.has(eventKey);
+          return (
+            <div key={event.event_id ?? `${session.key}-${index}`} className="flex flex-col">
+              <EventRowView
+                event={event}
+                expanded={open}
+                onToggle={
+                  showRef !== null && onToggleEvent !== undefined
+                    ? () => onToggleEvent(eventKey)
+                    : undefined
+                }
+              />
+              {open && showRef !== null ? (
+                <ShowDetailView slot={showByEvent[eventKey]} showRef={showRef} />
+              ) : null}
+            </div>
+          );
+        })
       )}
-      {error !== null ? (
+      {slot.loadError !== null ? (
         <SurfaceNote tone="error" className="px-2 py-1">
-          load failed: {error}
+          load failed: {slot.loadError}
         </SurfaceNote>
       ) : null}
-      {last !== undefined && last.has_more && last.next_cursor !== null ? (
+      {slot.hasMore && slot.nextCursor !== null ? (
         <div className="flex items-center gap-2 px-2 py-1">
-          <Button size="xs" variant="ghost" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : "Load more"}
+          <Button size="xs" variant="ghost" onClick={onLoadMore} disabled={slot.loadingMore}>
+            {slot.loadingMore ? "Loading…" : "Load more"}
           </Button>
           <span className="text-2xs text-muted-foreground/70">
             {events.length} event{events.length === 1 ? "" : "s"} loaded
           </span>
         </div>
       ) : null}
-      {last !== undefined && (last.malformed_lines > 0 || last.duplicates_skipped > 0) ? (
+      {slot.malformedLines > 0 || slot.duplicatesSkipped > 0 ? (
         <SurfaceNote className="px-2 py-1">
-          page notes: {last.malformed_lines} malformed line
-          {last.malformed_lines === 1 ? "" : "s"} skipped, {last.duplicates_skipped} duplicate
-          {last.duplicates_skipped === 1 ? "" : "s"} dropped
+          page notes: {slot.malformedLines} malformed line
+          {slot.malformedLines === 1 ? "" : "s"} skipped, {slot.duplicatesSkipped} duplicate
+          {slot.duplicatesSkipped === 1 ? "" : "s"} dropped
         </SurfaceNote>
       ) : null}
     </div>
@@ -463,16 +392,27 @@ function SessionHistory({
 
 /* ------------------------------ session row ---------------------------- */
 
-function SessionRow({
-  machine,
+function SessionRowView({
   session,
+  expanded,
   showEnabled,
+  history,
+  expandedEvents,
+  showByEvent,
+  onToggleSession,
+  onToggleEvent,
+  onLoadMoreHistory,
 }: {
-  machine: string;
   session: ConversationsSession;
+  expanded: boolean;
   showEnabled: boolean;
+  history: ConversationsHistoryView | undefined;
+  expandedEvents: ReadonlySet<string>;
+  showByEvent: Readonly<Record<string, ConversationsShowView>>;
+  onToggleSession?: (() => void) | undefined;
+  onToggleEvent?: ((eventKey: string) => void) | undefined;
+  onLoadMoreHistory?: (() => void) | undefined;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const paneId = session.identity?.pane_id ?? session.live?.pane_id ?? null;
   return (
     <div className="rounded-md border border-border/60">
@@ -480,7 +420,7 @@ function SessionRow({
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={onToggleSession}
         className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronDownIcon
@@ -523,7 +463,15 @@ function SessionRow({
         ) : null}
       </button>
       {expanded ? (
-        <SessionHistory machine={machine} session={session} showEnabled={showEnabled} />
+        <SessionHistoryView
+          session={session}
+          slot={history}
+          showEnabled={showEnabled}
+          expandedEvents={expandedEvents}
+          showByEvent={showByEvent}
+          onToggleEvent={onToggleEvent}
+          onLoadMore={onLoadMoreHistory}
+        />
       ) : null}
     </div>
   );
@@ -531,7 +479,39 @@ function SessionRow({
 
 /* ------------------------------- search -------------------------------- */
 
-function SearchResultRow({ result }: { result: ConversationsSearchResult }) {
+/** Resolved search-panel state — the container owns query + paged
+ * results; the fixture injects the same shape. */
+export interface ConversationsSearchView {
+  query: string;
+  /** First-page (`Search`) request in flight. */
+  loading: boolean;
+  /** `Load more` (cursor) request in flight. */
+  loadingMore: boolean;
+  error: string | null;
+  /** The query the current `results` answered; null = never searched. */
+  searched: string | null;
+  results: ConversationsSearchResult[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  /** Sessions whose log was rewritten mid-scan (last page verbatim). */
+  restartedSessions: string[];
+}
+
+export const EMPTY_CONVERSATIONS_SEARCH: ConversationsSearchView = {
+  query: "",
+  loading: false,
+  loadingMore: false,
+  error: null,
+  searched: null,
+  results: [],
+  hasMore: false,
+  nextCursor: null,
+  restartedSessions: [],
+};
+
+const SEARCH_PAGE_LIMIT = 50;
+
+function SearchResultRowView({ result }: { result: ConversationsSearchResult }) {
   const event = result.event;
   return (
     <div className="flex min-w-0 items-center gap-2 rounded-sm px-1.5 py-1 text-xs">
@@ -554,59 +534,31 @@ function SearchResultRow({ result }: { result: ConversationsSearchResult }) {
   );
 }
 
-function SearchPanel({ machine }: { machine: string }) {
-  const [query, setQuery] = useState("");
-  const [pages, setPages] = useState<ConversationsSearchPage[]>([]);
-  const [searched, setSearched] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const runSearch = useCallback(
-    (cursor: string | undefined) => {
-      const q = query.trim();
-      if (q === "" || loading) return;
-      if (cursor === undefined) {
-        setLoading(true);
-        setError(null);
-      } else {
-        setLoadingMore(true);
-        setError(null);
-      }
-      fetchConversationsSearch(machine, q, {
-        limit: 50,
-        ...(cursor !== undefined ? { cursor } : {}),
-      })
-        .then((page) => {
-          setSearched(q);
-          setPages((prev) => (cursor === undefined ? [page] : [...prev, page]));
-        })
-        .catch((e: unknown) => setError(errorText(e)))
-        .finally(() => {
-          setLoading(false);
-          setLoadingMore(false);
-        });
-    },
-    [machine, query, loading],
-  );
-
-  const last = pages[pages.length - 1];
-  const results = pages.flatMap((p) => p.results);
-
+function SearchPanelView({
+  search,
+  onQueryChange,
+  onSubmitSearch,
+  onLoadMoreSearch,
+}: {
+  search: ConversationsSearchView;
+  onQueryChange?: ((query: string) => void) | undefined;
+  onSubmitSearch?: (() => void) | undefined;
+  onLoadMoreSearch?: (() => void) | undefined;
+}) {
   return (
     <div className="flex flex-col gap-1 border-b border-border/60 px-2 py-2">
       <form
         className="flex items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          runSearch(undefined);
+          onSubmitSearch?.();
         }}
       >
         <Input
           size="sm"
           type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={search.query}
+          onChange={(e) => onQueryChange?.(e.target.value)}
           placeholder="Search indexed transcripts…"
           aria-label="Search conversations"
         />
@@ -616,44 +568,44 @@ function SearchPanel({ machine }: { machine: string }) {
         <Button
           size="sm"
           type="submit"
-          variant={loading || query.trim() === "" ? "secondary" : "default"}
-          disabled={loading || query.trim() === ""}
+          variant={search.loading || search.query.trim() === "" ? "secondary" : "default"}
+          disabled={search.loading || search.query.trim() === ""}
         >
           <SearchIcon />
-          {loading ? "Searching…" : "Search"}
+          {search.loading ? "Searching…" : "Search"}
         </Button>
       </form>
-      {error !== null ? (
-        <SurfaceNote tone="error">search failed: {error}</SurfaceNote>
+      {search.error !== null ? (
+        <SurfaceNote tone="error">search failed: {search.error}</SurfaceNote>
       ) : null}
-      {searched !== null ? (
+      {search.searched !== null ? (
         <div className="flex flex-col gap-0.5">
-          {results.length === 0 && !loading ? (
+          {search.results.length === 0 && !search.loading ? (
             <SurfaceNote className="px-1 py-1">
-              no matches for &quot;{searched}&quot;
+              no matches for &quot;{search.searched}&quot;
             </SurfaceNote>
           ) : null}
-          {results.map((result, index) => (
-            <SearchResultRow
+          {search.results.map((result, index) => (
+            <SearchResultRowView
               key={`${result.session_key}:${result.event_id ?? index}`}
               result={result}
             />
           ))}
-          {last !== undefined && last.has_more && last.next_cursor !== null ? (
+          {search.hasMore && search.nextCursor !== null ? (
             <div>
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => runSearch(last.next_cursor ?? undefined)}
-                disabled={loadingMore}
+                onClick={onLoadMoreSearch}
+                disabled={search.loadingMore}
               >
-                {loadingMore ? "Loading…" : "Load more"}
+                {search.loadingMore ? "Loading…" : "Load more"}
               </Button>
             </div>
           ) : null}
-          {last !== undefined && last.restarted_sessions.length > 0 ? (
+          {search.restartedSessions.length > 0 ? (
             <SurfaceNote className="px-1">
-              restarted sessions (log rewritten): {last.restarted_sessions.join(", ")}
+              restarted sessions (log rewritten): {search.restartedSessions.join(", ")}
             </SurfaceNote>
           ) : null}
         </div>
@@ -663,6 +615,183 @@ function SearchPanel({ machine }: { machine: string }) {
 }
 
 /* -------------------------------- surface ------------------------------ */
+
+/** Props the pure view needs — the container resolves them from the
+ * store + lazy-fetch slots; `ConversationsSurfaceFixture` injects them
+ * directly (issue #939). `cap` is `undefined` while the capability
+ * probe is in flight, `null` when probing failed. */
+export interface ConversationsSurfaceViewProps {
+  state: ConversationsMachineState;
+  cap: ConversationsCapability | null | undefined;
+  refreshing: boolean;
+  indexBusy: boolean;
+  search: ConversationsSearchView;
+  expandedSessions: ReadonlySet<string>;
+  /** Keyed by session key (current machine's slice). */
+  historyBySession: Readonly<Record<string, ConversationsHistoryView>>;
+  /** Event keys (`conversationsEventKey`) inside expanded sessions. */
+  expandedEvents: ReadonlySet<string>;
+  /** Keyed by event key (current machine's slice). */
+  showByEvent: Readonly<Record<string, ConversationsShowView>>;
+  onToggleSession?: ((sessionKey: string) => void) | undefined;
+  onToggleEvent?: ((sessionKey: string, eventKey: string) => void) | undefined;
+  onQueryChange?: ((query: string) => void) | undefined;
+  onSubmitSearch?: (() => void) | undefined;
+  onLoadMoreSearch?: (() => void) | undefined;
+  onLoadMoreHistory?: ((sessionKey: string) => void) | undefined;
+  onRefresh?: (() => void) | undefined;
+  onIndexNow?: (() => void) | undefined;
+}
+
+export function ConversationsSurfaceView({
+  state,
+  cap,
+  refreshing,
+  indexBusy,
+  search,
+  expandedSessions,
+  historyBySession,
+  expandedEvents,
+  showByEvent,
+  onToggleSession,
+  onToggleEvent,
+  onQueryChange,
+  onSubmitSearch,
+  onLoadMoreSearch,
+  onLoadMoreHistory,
+  onRefresh,
+  onIndexNow,
+}: ConversationsSurfaceViewProps) {
+  // `show` is a read command — gated on the advertised commands list
+  // only (issue #457); probing/older builds simply keep rows static.
+  const canIndex = conversationsSupportsMutation(cap, "index");
+  const canShow = conversationsSupports(cap, "show") === true;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
+        <SurfacePanelHeader
+          title="Conversations"
+          description="Indexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state."
+          actions={
+            <>
+              {canIndex === true ? (
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={onIndexNow}
+                  disabled={indexBusy}
+                  title="Rescan provider transcripts and rebuild the index (plugin state only)"
+                  aria-label="Index now"
+                >
+                  <DatabaseIcon className={indexBusy ? "animate-pulse" : undefined} />
+                </Button>
+              ) : null}
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh conversations"
+              >
+                <RefreshIcon refreshing={refreshing} />
+              </Button>
+            </>
+          }
+        />
+
+        <SearchPanelView
+          search={search}
+          onQueryChange={onQueryChange}
+          onSubmitSearch={onSubmitSearch}
+          onLoadMoreSearch={onLoadMoreSearch}
+        />
+
+        {state.status.kind === "loading" && state.sessions.length === 0 ? (
+          <SurfaceLoadingRows label="Loading conversations…" />
+        ) : null}
+        {state.status.kind === "unavailable" ? (
+          <SurfaceNote>
+            {UNAVAILABLE_LABELS[state.status.reason]}
+            {state.status.detail ? ` — ${state.status.detail}` : ""}
+            {state.sessions.length > 0 ? " (showing last known sessions)" : ""}
+          </SurfaceNote>
+        ) : null}
+
+        {state.status.kind === "ready" && state.sessions.length === 0 ? (
+          <SurfaceEmpty
+            title="No indexed sessions"
+            description="Run Index now to scan provider transcripts."
+          />
+        ) : null}
+
+        {state.sessions.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            {state.sessions.map((session) => (
+              <SessionRowView
+                key={session.key}
+                session={session}
+                expanded={expandedSessions.has(session.key)}
+                showEnabled={canShow}
+                history={historyBySession[session.key]}
+                expandedEvents={expandedEvents}
+                showByEvent={showByEvent}
+                onToggleSession={
+                  onToggleSession !== undefined
+                    ? () => onToggleSession(session.key)
+                    : undefined
+                }
+                onToggleEvent={
+                  onToggleEvent !== undefined
+                    ? (eventKey) => onToggleEvent(session.key, eventKey)
+                    : undefined
+                }
+                onLoadMoreHistory={
+                  onLoadMoreHistory !== undefined
+                    ? () => onLoadMoreHistory(session.key)
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+        ) : null}
+      </DialogPanel>
+    </div>
+  );
+}
+
+/* -------------------------------- container ---------------------------- */
+
+const EMPTY_SESSION_SET: ReadonlySet<string> = new Set<string>();
+const EMPTY_EVENT_SET: ReadonlySet<string> = new Set<string>();
+
+function historyKey(machine: string, sessionKey: string): string {
+  return `${machine}${sessionKey}`;
+}
+
+function showCacheKey(machine: string, eventKey: string): string {
+  // `eventKey` already embeds the session key (`session.key:ref`).
+  return `${machine}${eventKey}`;
+}
+
+/** Slot-write helper: merge a page into the accumulated `ready` slot. */
+function historySlotFromPage(
+  page: ConversationsHistoryPage,
+  session: ConversationsSession,
+  prev: Extract<ConversationsHistoryView, { status: "ready" }> | null,
+): ConversationsHistoryView {
+  return {
+    status: "ready",
+    events: prev !== null ? [...prev.events, ...page.events] : page.events,
+    eventsPresent: page.events_present ?? session.events_present,
+    hasMore: page.has_more,
+    nextCursor: page.next_cursor,
+    loadingMore: false,
+    malformedLines: page.malformed_lines,
+    duplicatesSkipped: page.duplicates_skipped,
+    loadError: null,
+  };
+}
 
 export function ConversationsSurface({ machine }: { machine: string }) {
   const state = useConversationsState(machine);
@@ -674,15 +803,61 @@ export function ConversationsSurface({ machine }: { machine: string }) {
   } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [indexBusy, setIndexBusy] = useState(false);
+  // Expansion + lazy slots are keyed by machine (the fetch-state
+  // keyed-by-request identity pattern, conformance-audit §4.5): a
+  // machine switch reads as collapsed/fresh without a synchronous
+  // reset inside an effect, and per-row expansion state resets on
+  // unmount are preserved.
+  const [expansion, setExpansion] = useState<{
+    machine: string;
+    sessions: ReadonlySet<string>;
+    events: ReadonlySet<string>;
+  }>({ machine, sessions: EMPTY_SESSION_SET, events: EMPTY_EVENT_SET });
+  const expandedSessions =
+    expansion.machine === machine ? expansion.sessions : EMPTY_SESSION_SET;
+  const expandedEvents =
+    expansion.machine === machine ? expansion.events : EMPTY_EVENT_SET;
+  const [historyByKey, setHistoryByKey] = useState<
+    Readonly<Record<string, ConversationsHistoryView>>
+  >({});
+  const [showByKey, setShowByKey] = useState<
+    Readonly<Record<string, ConversationsShowView>>
+  >({});
+  const [searchResult, setSearchResult] = useState<{
+    machine: string;
+    view: ConversationsSearchView;
+  }>({ machine, view: EMPTY_CONVERSATIONS_SEARCH });
+  const searchView =
+    searchResult.machine === machine ? searchResult.view : EMPTY_CONVERSATIONS_SEARCH;
+  // Per-key fetch generation: collapse/delete bumps the seq so a late
+  // result for a stale request is dropped — the `cancelled` flag
+  // equivalent.
+  const historySeq = useRef(new Map<string, number>());
+  const showSeq = useRef(new Map<string, number>());
 
   const cap =
     capResult !== null && capResult.machine === machine
       ? capResult.cap
       : undefined;
-  const canIndex = conversationsSupportsMutation(cap, "index");
-  // `show` is a read command — gated on the advertised commands list
-  // only (issue #457); probing/older builds simply keep rows static.
-  const canShow = conversationsSupports(cap, "show") === true;
+
+  // The view's machine-scoped slices of the fetch caches.
+  const historyBySession = (() => {
+    const out: Record<string, ConversationsHistoryView> = {};
+    for (const session of state.sessions) {
+      if (!expandedSessions.has(session.key)) continue;
+      const entry = historyByKey[historyKey(machine, session.key)];
+      if (entry !== undefined) out[session.key] = entry;
+    }
+    return out;
+  })();
+  const showByEvent = (() => {
+    const out: Record<string, ConversationsShowView> = {};
+    for (const eventKey of expandedEvents) {
+      const entry = showByKey[showCacheKey(machine, eventKey)];
+      if (entry !== undefined) out[eventKey] = entry;
+    }
+    return out;
+  })();
 
   useEffect(() => {
     let cancelled = false;
@@ -730,148 +905,388 @@ export function ConversationsSurface({ machine }: { machine: string }) {
     if (state.status.kind === "loading") void refreshConversations(machine);
   }, [machine, state.status.kind]);
 
+  const patchSearch = useCallback(
+    (fn: (view: ConversationsSearchView) => ConversationsSearchView) => {
+      setSearchResult((prev) =>
+        prev.machine === machine ? { machine, view: fn(prev.view) } : prev,
+      );
+    },
+    [machine],
+  );
+
+  const runSearch = useCallback(
+    (cursor: string | undefined) => {
+      const q = searchView.query.trim();
+      if (q === "" || searchView.loading) return;
+      if (cursor === undefined) {
+        patchSearch((v) => ({ ...v, loading: true, error: null }));
+      } else {
+        patchSearch((v) => ({ ...v, loadingMore: true, error: null }));
+      }
+      void fetchConversationsSearch(machine, q, {
+        limit: SEARCH_PAGE_LIMIT,
+        ...(cursor !== undefined ? { cursor } : {}),
+      })
+        .then((page) => {
+          patchSearch((v) => ({
+            ...v,
+            searched: q,
+            results: cursor === undefined ? page.results : [...v.results, ...page.results],
+            hasMore: page.has_more,
+            nextCursor: page.next_cursor,
+            restartedSessions: page.restarted_sessions,
+            loading: false,
+            loadingMore: false,
+          }));
+        })
+        .catch((e: unknown) => {
+          patchSearch((v) => ({
+            ...v,
+            error: errorText(e),
+            loading: false,
+            loadingMore: false,
+          }));
+        });
+    },
+    [machine, searchView.query, searchView.loading, patchSearch],
+  );
+
+  /** Locate the event behind an expansion key inside the current
+   * machine's history slot (events only exist for expanded sessions).
+   * `eventKey` is `sessionKey:<event_id|index>`. */
+  const findHistoryEvent = useCallback(
+    (sessionKey: string, eventKey: string): ConversationsEvent | null => {
+      const slot = historyByKey[historyKey(machine, sessionKey)];
+      if (slot === undefined || slot.status !== "ready") return null;
+      const suffix = eventKey.startsWith(`${sessionKey}:`)
+        ? eventKey.slice(sessionKey.length + 1)
+        : eventKey;
+      const index = Number(suffix);
+      if (Number.isInteger(index) && index >= 0 && index < slot.events.length) {
+        const candidate = slot.events[index];
+        if (
+          candidate !== undefined &&
+          conversationsEventKey(sessionKey, candidate, index) === eventKey
+        ) {
+          return candidate;
+        }
+      }
+      for (let i = 0; i < slot.events.length; i += 1) {
+        const event = slot.events[i];
+        if (
+          event !== undefined &&
+          conversationsEventKey(sessionKey, event, i) === eventKey
+        ) {
+          return event;
+        }
+      }
+      return null;
+    },
+    [historyByKey, machine],
+  );
+
+  // Session disclosure + lazy history in one handler (event-handler
+  // setState, no set-state-in-effect): expanding marks the
+  // machine-namespaced key `loading` and fetches the first
+  // `history` page; collapsing drops the entry and invalidates any
+  // in-flight fetch — the `SessionHistory` mount/unmount + `cancelled`
+  // semantics.
+  const toggleSession = useCallback(
+    (sessionKey: string) => {
+      const session = state.sessions.find((s) => s.key === sessionKey);
+      if (session === undefined) return;
+      const key = historyKey(machine, sessionKey);
+      if (expandedSessions.has(sessionKey)) {
+        // Collapsing unmounts the history subtree — its per-event
+        // expansion state and `show` slots reset with it.
+        const eventPrefix = `${sessionKey}:`;
+        const droppedEvents = [...expandedEvents].filter((k) =>
+          k.startsWith(eventPrefix),
+        );
+        setExpansion((prev) => {
+          const base = prev.machine === machine ? prev.sessions : EMPTY_SESSION_SET;
+          const evBase = prev.machine === machine ? prev.events : EMPTY_EVENT_SET;
+          const nextSessions = new Set(base);
+          nextSessions.delete(sessionKey);
+          const nextEvents = new Set(evBase);
+          for (const eventKey of droppedEvents) nextEvents.delete(eventKey);
+          return { machine, sessions: nextSessions, events: nextEvents };
+        });
+        const caches = droppedEvents.map((eventKey) =>
+          showCacheKey(machine, eventKey),
+        );
+        for (const showCache of caches) {
+          showSeq.current.set(showCache, (showSeq.current.get(showCache) ?? 0) + 1);
+        }
+        setShowByKey((prev) => {
+          if (!caches.some((showCache) => showCache in prev)) return prev;
+          const next: Record<string, ConversationsShowView> = { ...prev };
+          for (const showCache of caches) delete next[showCache];
+          return next;
+        });
+        historySeq.current.set(key, (historySeq.current.get(key) ?? 0) + 1);
+        setHistoryByKey((prev) => {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        return;
+      }
+      setExpansion((prev) => {
+        const base = prev.machine === machine ? prev.sessions : EMPTY_SESSION_SET;
+        return { machine, sessions: new Set(base).add(sessionKey), events: prev.events };
+      });
+      const seq = (historySeq.current.get(key) ?? 0) + 1;
+      historySeq.current.set(key, seq);
+      setHistoryByKey((prev) => ({ ...prev, [key]: { status: "loading" } }));
+      void fetchConversationsHistory(machine, {
+        sessionId: sessionKey,
+        limit: HISTORY_PAGE_LIMIT,
+      })
+        .then((page) => {
+          setHistoryByKey((prev) => {
+            if (historySeq.current.get(key) !== seq) return prev;
+            const current = prev[key];
+            return {
+              ...prev,
+              [key]: historySlotFromPage(
+                page,
+                session,
+                current !== undefined && current.status === "ready" ? current : null,
+              ),
+            };
+          });
+        })
+        .catch((e: unknown) => {
+          setHistoryByKey((prev) =>
+            historySeq.current.get(key) === seq
+              ? { ...prev, [key]: { status: "failed", error: errorText(e) } }
+              : prev,
+          );
+        });
+    },
+    [machine, state.sessions, expandedSessions, expandedEvents],
+  );
+
+  const loadMoreHistory = useCallback(
+    (sessionKey: string) => {
+      const session = state.sessions.find((s) => s.key === sessionKey);
+      const key = historyKey(machine, sessionKey);
+      const slot = historyByKey[key];
+      if (
+        session === undefined ||
+        slot === undefined ||
+        slot.status !== "ready" ||
+        slot.loadingMore ||
+        slot.nextCursor === null
+      ) {
+        return;
+      }
+      const cursor = slot.nextCursor;
+      const seq = historySeq.current.get(key) ?? 0;
+      setHistoryByKey((prev) => {
+        const current = prev[key];
+        if (current === undefined || current.status !== "ready") return prev;
+        return { ...prev, [key]: { ...current, loadingMore: true, loadError: null } };
+      });
+      void fetchConversationsHistory(machine, {
+        sessionId: sessionKey,
+        limit: HISTORY_PAGE_LIMIT,
+        cursor,
+      })
+        .then((page) => {
+          setHistoryByKey((prev) => {
+            const current = prev[key];
+            if (
+              historySeq.current.get(key) !== seq ||
+              current === undefined ||
+              current.status !== "ready"
+            ) {
+              return prev;
+            }
+            return { ...prev, [key]: historySlotFromPage(page, session, current) };
+          });
+        })
+        .catch((e: unknown) => {
+          setHistoryByKey((prev) => {
+            const current = prev[key];
+            if (
+              historySeq.current.get(key) !== seq ||
+              current === undefined ||
+              current.status !== "ready"
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [key]: { ...current, loadError: errorText(e), loadingMore: false },
+            };
+          });
+        });
+    },
+    [machine, state.sessions, historyByKey],
+  );
+
+  // Event disclosure + lazy `show` in one handler — same keyed-fetch
+  // pattern as session history. The ref is re-derived from the event
+  // (`conversationsShowRef` is pure) so the fetch arguments match the
+  // row's.
+  const toggleEvent = useCallback(
+    (sessionKey: string, eventKey: string) => {
+      // `eventKey` already embeds the session key — expansion entries
+      // and the view's `showByEvent` lookups use it verbatim.
+      if (expandedEvents.has(eventKey)) {
+        setExpansion((prev) => {
+          const base = prev.machine === machine ? prev.events : EMPTY_EVENT_SET;
+          const next = new Set(base);
+          next.delete(eventKey);
+          return { machine, sessions: prev.sessions, events: next };
+        });
+        const key = showCacheKey(machine, eventKey);
+        showSeq.current.set(key, (showSeq.current.get(key) ?? 0) + 1);
+        setShowByKey((prev) => {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        return;
+      }
+      const event = findHistoryEvent(sessionKey, eventKey);
+      const ref = event !== null ? conversationsShowRef(event) : null;
+      if (ref === null) return;
+      setExpansion((prev) => {
+        const base = prev.machine === machine ? prev.events : EMPTY_EVENT_SET;
+        return { machine, sessions: prev.sessions, events: new Set(base).add(eventKey) };
+      });
+      const key = showCacheKey(machine, eventKey);
+      const seq = (showSeq.current.get(key) ?? 0) + 1;
+      showSeq.current.set(key, seq);
+      setShowByKey((prev) => ({ ...prev, [key]: { status: "loading" } }));
+      void fetchConversationsShow(machine, ref, { sessionId: sessionKey })
+        .then((page) => {
+          setShowByKey((prev) =>
+            showSeq.current.get(key) === seq
+              ? { ...prev, [key]: { status: "ready", page } }
+              : prev,
+          );
+        })
+        .catch((e: unknown) => {
+          setShowByKey((prev) =>
+            showSeq.current.get(key) === seq
+              ? { ...prev, [key]: { status: "failed", error: errorText(e) } }
+              : prev,
+          );
+        });
+    },
+    [machine, expandedEvents, findHistoryEvent],
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
-        <SurfacePanelHeader
-          title="Conversations"
-          description="Indexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state."
-          actions={
-            <>
-              {canIndex === true ? (
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  onClick={indexNow}
-                  disabled={indexBusy}
-                  title="Rescan provider transcripts and rebuild the index (plugin state only)"
-                  aria-label="Index now"
-                >
-                  <DatabaseIcon className={indexBusy ? "animate-pulse" : undefined} />
-                </Button>
-              ) : null}
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                onClick={refresh}
-                disabled={refreshing}
-                aria-label="Refresh conversations"
-              >
-                <RefreshIcon refreshing={refreshing} />
-              </Button>
-            </>
-          }
-        />
-
-        <SearchPanel machine={machine} />
-
-        {state.status.kind === "loading" && state.sessions.length === 0 ? (
-          <SurfaceLoadingRows label="Loading conversations…" />
-        ) : null}
-        {state.status.kind === "unavailable" ? (
-          <SurfaceNote>
-            {UNAVAILABLE_LABELS[state.status.reason]}
-            {state.status.detail ? ` — ${state.status.detail}` : ""}
-            {state.sessions.length > 0 ? " (showing last known sessions)" : ""}
-          </SurfaceNote>
-        ) : null}
-
-        {state.status.kind === "ready" && state.sessions.length === 0 ? (
-          <SurfaceEmpty
-            title="No indexed sessions"
-            description="Run Index now to scan provider transcripts."
-          />
-        ) : null}
-
-        {state.sessions.length > 0 ? (
-          <div className="flex flex-col gap-1">
-            {state.sessions.map((session) => (
-              <SessionRow
-                key={session.key}
-                machine={machine}
-                session={session}
-                showEnabled={canShow}
-              />
-            ))}
-          </div>
-        ) : null}
-      </DialogPanel>
-    </div>
+    <ConversationsSurfaceView
+      state={state}
+      cap={cap}
+      refreshing={refreshing}
+      indexBusy={indexBusy}
+      search={searchView}
+      expandedSessions={expandedSessions}
+      historyBySession={historyBySession}
+      expandedEvents={expandedEvents}
+      showByEvent={showByEvent}
+      onToggleSession={toggleSession}
+      onToggleEvent={toggleEvent}
+      onQueryChange={(query) => patchSearch((v) => ({ ...v, query }))}
+      onSubmitSearch={() => runSearch(undefined)}
+      onLoadMoreSearch={() => {
+        if (searchView.nextCursor !== null) runSearch(searchView.nextCursor);
+      }}
+      onLoadMoreHistory={loadMoreHistory}
+      onRefresh={refresh}
+      onIndexNow={indexNow}
+    />
   );
 }
 
-/* --------------------------- story fixture ---------------------------- */
+/* --------------------------------- fixture ----------------------------- */
+
+const toSet = (value: unknown): ReadonlySet<string> => {
+  if (value instanceof Set) return value as ReadonlySet<string>;
+  return new Set(Array.isArray(value) ? (value as string[]) : []);
+};
 
 /**
- * Story-fixture props (issue #939): JSON-safe stand-in for
- * `ConversationsMachineState`. `ConversationsSession` is already
- * JSON-safe; `sessionFromFixture` fills contract defaults for fields
- * the manifest omits. The capability probe (`cap`) cannot be seeded —
- * it resolves through `plugin_call` — so fixture renders always show
- * the probe-in-flight chrome (no Index now button, collapsed rows keep
- * `showEnabled=false`).
+ * Story fixture (issue #939): mounts the real view with prop-driven
+ * slots. `expandedSessions`/`expandedEvents` behave like disclosure
+ * clicks locally so chevron state stays honest; `historyBySession`/
+ * `showByEvent`/`search` stay whatever the case injected — un-injected
+ * expansions read as their `loading` slot. `cap.commands`/
+ * `cap.mutationCommands` accept arrays for `conversationsSupports*`
+ * parity with the Set-typed view.
  */
-export interface ConversationsSurfaceFixtureProps {
-  machine?: string;
-  /** `ready` renders contract chrome + sessions; `unavailable` the reason line. */
-  status?: "ready" | "unavailable";
-  unavailableReason?: ConversationsUnavailableReason;
-  unavailableDetail?: string;
-  contract?: string;
-  version?: string;
-  sessions?: Array<Partial<ConversationsSession> & { key: string; session_id: string }>;
-}
-
-function sessionFromFixture(
-  raw: Partial<ConversationsSession> & { key: string; session_id: string },
-): ConversationsSession {
-  return {
-    key: raw.key,
-    provider: raw.provider ?? "claude",
-    provider_status: raw.provider_status ?? null,
-    session_id: raw.session_id,
-    cwd: raw.cwd ?? null,
-    transcript_path: raw.transcript_path ?? null,
-    status: raw.status ?? "ok",
-    error: raw.error ?? null,
-    identity: raw.identity ?? null,
-    live: raw.live ?? null,
-    live_session: raw.live_session ?? null,
-    stale: raw.stale ?? false,
-    stale_reason: raw.stale_reason ?? null,
-    event_count: raw.event_count ?? null,
-    turn_count: raw.turn_count ?? null,
-    first_event_at: raw.first_event_at ?? null,
-    last_event_at: raw.last_event_at ?? null,
-    last_indexed_at: raw.last_indexed_at ?? null,
-    transcript_present: raw.transcript_present ?? null,
-    events_present: raw.events_present ?? null,
-  };
-}
-
-export function ConversationsSurfaceFixture(props: ConversationsSurfaceFixtureProps) {
-  const machine = props.machine ?? "local";
-  const status = props.status ?? "ready";
-  const state: ConversationsMachineState =
-    status === "ready"
-      ? {
-          status: {
-            kind: "ready",
-            contract: props.contract ?? "herdr-plugins.conversations/v1",
-            version: props.version ?? "0.9.0",
-          },
-          sessions: (props.sessions ?? []).map(sessionFromFixture),
-        }
+export function ConversationsSurfaceFixture(
+  props: Omit<
+    ConversationsSurfaceViewProps,
+    "cap" | "expandedSessions" | "expandedEvents" | "historyBySession" | "showByEvent" | "search"
+  > & {
+    cap?:
+      | (Omit<ConversationsCapability, "commands" | "mutationCommands"> & {
+          commands?: Iterable<string> | ReadonlySet<string>;
+          mutationCommands?: Iterable<string> | ReadonlySet<string>;
+        })
+      | null;
+    expandedSessions?: readonly string[] | ReadonlySet<string>;
+    expandedEvents?: readonly string[] | ReadonlySet<string>;
+    historyBySession?: Readonly<Record<string, ConversationsHistoryView>>;
+    showByEvent?: Readonly<Record<string, ConversationsShowView>>;
+    search?: ConversationsSearchView;
+  },
+) {
+  const [expandedSessions, setExpandedSessions] = useState<ReadonlySet<string>>(() =>
+    toSet(props.expandedSessions),
+  );
+  const [expandedEvents, setExpandedEvents] = useState<ReadonlySet<string>>(() =>
+    toSet(props.expandedEvents),
+  );
+  const [search, setSearch] = useState<ConversationsSearchView>(
+    () => props.search ?? EMPTY_CONVERSATIONS_SEARCH,
+  );
+  const cap =
+    props.cap === undefined || props.cap === null
+      ? props.cap
       : {
-          status: {
-            kind: "unavailable",
-            reason: props.unavailableReason ?? "not_installed",
-            ...(props.unavailableDetail !== undefined
-              ? { detail: props.unavailableDetail }
-              : {}),
-          },
-          sessions: [],
-        };
-  seedConversationsStateForStory(machine, state);
-  return <ConversationsSurface machine={machine} />;
+          ...props.cap,
+          commands: toSet(props.cap.commands),
+          mutationCommands: toSet(props.cap.mutationCommands),
+        } as ConversationsCapability;
+  return (
+    <ConversationsSurfaceView
+      {...props}
+      cap={cap}
+      search={search}
+      expandedSessions={expandedSessions}
+      historyBySession={props.historyBySession ?? {}}
+      expandedEvents={expandedEvents}
+      showByEvent={props.showByEvent ?? {}}
+      onToggleSession={(sessionKey) =>
+        setExpandedSessions((prev) => {
+          const next = new Set(prev);
+          if (next.has(sessionKey)) next.delete(sessionKey);
+          else next.add(sessionKey);
+          return next;
+        })
+      }
+      onToggleEvent={(_sessionKey, eventKey) =>
+        setExpandedEvents((prev) => {
+          // `eventKey` already embeds the session key — the same
+          // identity the container stores.
+          const next = new Set(prev);
+          if (next.has(eventKey)) next.delete(eventKey);
+          else next.add(eventKey);
+          return next;
+        })
+      }
+      onQueryChange={(query) => setSearch((v) => ({ ...v, query }))}
+    />
+  );
 }

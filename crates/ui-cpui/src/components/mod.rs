@@ -731,6 +731,93 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — goto picker fixture (ui.goto-picker).
+        ("src/shell/GotoDialog.tsx", "GotoDialogFixture") => ComponentDef {
+            render: goto_picker::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoBody") => ComponentDef {
+            render: goto_picker::render_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoRowBody") => ComponentDef {
+            render: goto_picker::render_row_body,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoGlyph") => ComponentDef {
+            render: goto_picker::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoFooterHint") => ComponentDef {
+            render: goto_picker::render_footer_hint,
+            a11y_role: None,
+            has_icon: false,
+        },
+        // issue #939 — command palette fixture (ui.command-palette).
+        ("src/shell/CommandMenu.tsx", "CommandMenuFixture") => ComponentDef {
+            render: command_menu::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteBody") => ComponentDef {
+            render: command_menu::render_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteItemBody") => ComponentDef {
+            render: command_menu::render_item_body,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteGlyph") => ComponentDef {
+            render: command_menu::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "PaletteFooterHint") => ComponentDef {
+            render: command_menu::render_footer_hint,
+            a11y_role: None,
+            has_icon: false,
+        },
+        // issue #939 — notice toasts fixture (attention.notices).
+        ("src/shell/NoticeToasts.tsx", "NoticesFixture") => ComponentDef {
+            render: notice_toasts::render_notices_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — workspace canvas fixture (ui.panegrid).
+        ("src/shell/WorkspaceCanvas.tsx", "PaneGridFixture") => ComponentDef {
+            render: pane_grid::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/WorkspaceCanvas.tsx", "PaneGridActionGlyph") => ComponentDef {
+            render: pane_grid::render_action_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — machines plugin surface fixture (machines.surface).
+        ("src/components/MachinesSurface.tsx", "MachinesSurfaceFixture") => ComponentDef {
+            render: machines_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — workspace sidebar fixture (ui.sidebar).
+        ("src/shell/WorkspaceSidebar.tsx", "SidebarFixture") => ComponentDef {
+            render: workspace_sidebar::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — mcp plugin surface fixture (mcp.surface).
+        ("src/components/McpSurface.tsx", "McpSurfaceFixture") => ComponentDef {
+            render: mcp_surface::render_fixture,
+            a11y_role: None,
+            has_icon: false,
+        },
         // issue #937 — product dialogs (static prop-driven render).
         ("src/components/RenameDialog.tsx", "RenameDialog")
         | ("src/components/RenameDialog.tsx", "RenameDialogFixture") => ComponentDef {
@@ -810,28 +897,6 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: true,
         },
         // issue #939 — plugin surfaces (fixture-seeded states).
-        ("src/components/MachinesSurface.tsx", "MachinesSurfaceFixture") => ComponentDef {
-            render: machines_surface::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/components/McpSurface.tsx", "McpSurfaceFixture") => ComponentDef {
-            render: mcp_surface::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/components/AutomationsSurface.tsx", "AutomationsSurfaceFixture") => ComponentDef {
-            render: automations_surface::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => {
-            ComponentDef {
-                render: conversations_surface::render,
-                a11y_role: None,
-                has_icon: true,
-            }
-        }
         ("src/components/SecretsSurface.tsx", "SecretsSurfaceFixture") => ComponentDef {
             render: secrets_surface::render,
             a11y_role: None,
@@ -847,6 +912,108 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — usage surface fixture (usage.surface).
+        ("src/components/UsageSurface.tsx", "UsageSurfaceFixture") => ComponentDef {
+            render: usage_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/UsageSurface.tsx", "UsageGlyph") => ComponentDef {
+            render: usage_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/UsageSurface.tsx", "QuotaBody") => ComponentDef {
+            render: usage_surface::render_quota_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "QuotaProviderCard") => ComponentDef {
+            render: usage_surface::render_provider_card,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "QuotaHubCard") => ComponentDef {
+            render: usage_surface::render_hub_card,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "UsageBody") => ComponentDef {
+            render: usage_surface::render_usage_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "CacheTokenRow") => ComponentDef {
+            render: usage_surface::render_cache_token_row,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "TotalsGrid") => ComponentDef {
+            render: usage_surface::render_totals_grid,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "CostBody") => ComponentDef {
+            render: usage_surface::render_cost_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "CostTotals") => ComponentDef {
+            render: usage_surface::render_cost_totals,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "DivergenceBody") => ComponentDef {
+            render: usage_surface::render_divergence_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/UsageSurface.tsx", "DivergenceRow") => ComponentDef {
+            render: usage_surface::render_divergence_row,
+            a11y_role: None,
+            has_icon: false,
+        },
+        // issue #939 — automations plugin surface fixture
+        // (automations.surface).
+        ("src/components/AutomationsSurface.tsx", "AutomationsSurfaceFixture") => ComponentDef {
+            render: automations_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/AutomationsSurface.tsx", "AutomationsGlyph") => ComponentDef {
+            render: automations_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — conversations plugin surface fixture
+        // (conversations.surface).
+        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => ComponentDef {
+            render: conversations_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ConversationsSurface.tsx", "ConversationsGlyph") => ComponentDef {
+            render: conversations_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — handoffs plugin surface fixture
+        // (handoffs.surface).
+        ("src/components/HandoffsSurface.tsx", "HandoffsSurfaceFixture") => ComponentDef {
+            render: handoffs_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/HandoffsSurface.tsx", "HandoffsGlyph") => ComponentDef {
+            render: handoffs_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/HandoffsSurface.tsx", "MutationDialogBody") => ComponentDef {
+            render: handoffs_surface::render_mutation_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
@@ -854,8 +1021,8 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
 
 pub mod agent_status;
 pub mod alert;
-pub mod autocomplete;
 pub mod automations_surface;
+pub mod autocomplete;
 pub mod badge;
 pub mod breadcrumb;
 pub mod button;
@@ -867,13 +1034,17 @@ pub mod dialog;
 pub mod dialogs;
 pub mod empty;
 pub mod goto_dialog;
+pub mod goto_picker;
+pub mod handoffs_surface;
 pub mod input;
 pub mod kbd;
 pub mod machines_surface;
 pub mod mcp_surface;
 pub mod menu;
 pub mod middle_truncate;
+pub mod notice_toasts;
 pub mod overlay;
+pub mod pane_grid;
 pub mod popover;
 pub mod projects_surface;
 pub mod refresh_icon;
@@ -896,3 +1067,5 @@ pub mod theme_tiles;
 pub mod toast;
 pub mod toggle;
 pub mod tooltip;
+pub mod usage_surface;
+pub mod workspace_sidebar;

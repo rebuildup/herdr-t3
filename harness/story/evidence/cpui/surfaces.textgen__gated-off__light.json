@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c14573ec",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -321,8 +321,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.6010409999999999,
-    "method": "ctx.frame-median-of-11"
+    "frame_ms": 0.598,
+    "method": "ctx.frame-median-of-7"
   },
   "captures": {
     "initial": "surfaces.textgen__gated-off__light.png"

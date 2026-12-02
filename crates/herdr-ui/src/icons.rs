@@ -43,6 +43,7 @@ pub enum UiIcon {
     Bot,
     Sparkles,
     KeyRound,
+    Layers,
     Server,
     Plug,
     ChevronLeft,
@@ -142,6 +143,7 @@ impl UiIcon {
             UiIcon::Bot => "icons/bot.svg",
             UiIcon::Sparkles => "icons/sparkles.svg",
             UiIcon::KeyRound => "icons/key-round.svg",
+            UiIcon::Layers => "icons/layers.svg",
             UiIcon::Server => "icons/server.svg",
             UiIcon::Plug => "icons/plug.svg",
             UiIcon::ChevronLeft => "icons/chevron-left.svg",
@@ -262,6 +264,7 @@ pub(crate) fn ui_icon_svg(path: &str) -> Option<&'static [u8]> {
         "bot" => include_bytes!("../assets/icons/bot.svg"),
         "sparkles" => include_bytes!("../assets/icons/sparkles.svg"),
         "key-round" => include_bytes!("../assets/icons/key-round.svg"),
+        "layers" => include_bytes!("../assets/icons/layers.svg"),
         "server" => include_bytes!("../assets/icons/server.svg"),
         "plug" => include_bytes!("../assets/icons/plug.svg"),
         "chevron-left" => include_bytes!("../assets/icons/chevron-left.svg"),
@@ -364,6 +367,7 @@ pub fn for_palette_action(id: &str) -> Option<UiIcon> {
         "panel-usage" => Gauge,
         "panel-artifacts" => Package,
         "panel-handoffs" => ArrowLeftRight,
+        "panel-sessions" => Layers,
         "panel-controls" => Bot,
         "panel-textgen" => Sparkles,
         "panel-secrets" => KeyRound,
@@ -391,7 +395,7 @@ pub fn for_palette_action(id: &str) -> Option<UiIcon> {
 mod tests {
     use super::*;
 
-    const ALL: [UiIcon; 93] = [
+    const ALL: [UiIcon; 94] = [
         UiIcon::Monitor,
         UiIcon::Columns2,
         UiIcon::SquarePen,
@@ -420,6 +424,7 @@ mod tests {
         UiIcon::Bot,
         UiIcon::Sparkles,
         UiIcon::KeyRound,
+        UiIcon::Layers,
         UiIcon::Server,
         UiIcon::Plug,
         UiIcon::ChevronLeft,

@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ecf67b4e",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -445,9 +445,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.016333333334575095,
+    "frame_ms": 0.0073333333432674406,
     "method": "forced-reflow-blockmedian-of-5x300",
-    "raf_median_ms": 16.699999999999932
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "surfaces.agent-hover-card__working__dark.png"

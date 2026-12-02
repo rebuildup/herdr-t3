@@ -242,3 +242,123 @@ export function GotoDialog({
     </CommandDialog>
   );
 }
+
+/** Fixture row for `GotoDialogFixture` (story manifests, issue #939). */
+export interface GotoFixtureRow {
+  id: string;
+  kind: "workspace" | "tab" | "pane";
+  label: string;
+  meta?: string;
+  detail?: string;
+  current?: boolean;
+  agentKind?: string;
+  status?: GotoRow["status"];
+}
+
+/** Fixture group: consecutive rows under one workspace header. */
+export interface GotoFixtureGroup {
+  key: string;
+  label: string;
+  rows: GotoFixtureRow[];
+}
+
+/**
+ * Story-fixture provider: renders the real goto-picker chrome
+ * (CommandDialog + input + grouped rows + footer) from prop-driven
+ * groups, bypassing bridge state, query filtering and jump actions.
+ * Not used by the product shell — `GotoDialog` owns the live path.
+ */
+export function GotoDialogFixture({ groups }: { groups: GotoFixtureGroup[] }) {
+  return (
+    <CommandDialog open onOpenChange={() => {}}>
+      <CommandDialogPopup aria-label="Go to" data-command-palette="true" data-goto-dialog="true">
+        <Command mode="none" value="" onValueChange={() => {}}>
+          <div className="relative">
+            <CommandInput
+              data-goto-input="true"
+              placeholder="Go to workspace, tab or pane — status: blocked/working/idle/done"
+              value=""
+              onChange={() => {}}
+            />
+          </div>
+          <CommandPanel className="flex max-h-[min(28rem,70vh)] min-h-0 flex-col">
+            <CommandList>
+              {groups.map((group) => (
+                <CommandGroup key={group.key}>
+                  <CommandGroupLabel>{group.label}</CommandGroupLabel>
+                  {group.rows.map((row) => (
+                    <CommandItem key={row.id} value={row.id} data-goto-row={row.id} onClick={() => {}}>
+                      <span
+                        className={cn(
+                          "flex items-center justify-center",
+                          row.kind === "pane" && "ms-8 size-4",
+                          row.kind === "tab" && "ms-4",
+                        )}
+                      >
+                        {row.kind === "workspace" ? (
+                          <MonitorIcon className="size-4" />
+                        ) : row.kind === "tab" ? (
+                          <Columns2 className="size-4" />
+                        ) : (
+                          <AgentIdentityIcon
+                            agent={row.agentKind}
+                            status={row.status ?? "unknown"}
+                            size="sm"
+                          />
+                        )}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex items-baseline gap-2">
+                          <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                          {row.meta ? (
+                            <span className="max-w-40 truncate text-2xs text-muted-foreground">
+                              {row.meta}
+                            </span>
+                          ) : null}
+                        </span>
+                        {row.detail ? (
+                          <span className="truncate text-2xs text-muted-foreground/70">
+                            {row.detail}
+                            {row.current ? " · current" : ""}
+                          </span>
+                        ) : row.current ? (
+                          <span className="text-2xs text-muted-foreground/70">current</span>
+                        ) : null}
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
+              {groups.length === 0 ? (
+                <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  No matches.
+                </p>
+              ) : null}
+            </CommandList>
+          </CommandPanel>
+          <CommandFooter className="max-sm:flex-col max-sm:items-start">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <KbdGroup>
+                <Kbd>
+                  <ArrowUpIcon />
+                </Kbd>
+                <Kbd>
+                  <ArrowDownIcon />
+                </Kbd>
+                <span>Navigate</span>
+              </KbdGroup>
+              <KbdGroup>
+                <Kbd>Enter</Kbd>
+                <span>Jump</span>
+              </KbdGroup>
+              <KbdGroup>
+                <Kbd>Esc</Kbd>
+                <span>Close</span>
+              </KbdGroup>
+            </div>
+          </CommandFooter>
+        </Command>
+      </CommandDialogPopup>
+    </CommandDialog>
+  );
+}

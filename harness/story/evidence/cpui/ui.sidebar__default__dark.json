@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5c3526ad",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -302,8 +302,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.10175000000000001,
-    "method": "ctx.frame-median-of-11"
+    "frame_ms": 0.092208,
+    "method": "ctx.frame-median-of-7"
   },
   "captures": {
     "initial": "ui.sidebar__default__dark.png"

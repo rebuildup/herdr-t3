@@ -159,7 +159,7 @@ pub fn first_element_child(children: &[Node], index: usize) -> bool {
 pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: bool) {
     match node {
         Node::Text { text } => {
-            ui.text(text.clone());
+            ui.text(text.clone()).truncate();
         }
         Node::Layout {
             layout,
@@ -258,6 +258,12 @@ fn drop_matches(cx: &MountCx, a11y_role: Option<&'static str>, children: &[Node]
     true
 }
 
+/// Components whose Web source is `position: fixed`/`absolute` against
+/// the viewport (e.g. `ui/sidebar.tsx`'s `fixed inset-y-0` aside). They
+/// escape the `#story-root` `p-6` padding on the Web leg, so the CPUI
+/// mount must skip its equivalent 24px inset for parity.
+const VIEWPORT_FIXED_COMPONENTS: &[&str] = &["src/shell/WorkspaceSidebar.tsx#SidebarFixture"];
+
 /// Render the whole case root inside the story canvas: T3
 /// `#story-root` equivalent — `min-h-screen bg-background p-6
 /// text-foreground`.
@@ -267,10 +273,15 @@ pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
     cx.assets_svg = 0;
     cx.inflated = false;
     cx.assets_img = 0;
+    let viewport_fixed = matches!(
+        root,
+        Some(Node::Component { component, .. })
+            if VIEWPORT_FIXED_COMPONENTS.contains(&component.as_str())
+    );
     ui.column()
         .w_fill()
         .h_fill()
-        .p(24.0)
+        .p(if viewport_fixed { 0.0 } else { 24.0 })
         .gap(0.0)
         .bg(cx.tokens.background)
         .text_color(cx.tokens.foreground)

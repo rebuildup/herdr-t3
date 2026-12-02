@@ -15,6 +15,7 @@ import {
   GitBranchIcon,
   HistoryIcon,
   KeyRoundIcon,
+  LayersIcon,
   Maximize2Icon,
   MessagesSquareIcon,
   MonitorIcon,
@@ -278,6 +279,14 @@ export function CommandMenu({
           icon: <ArrowLeftRightIcon className="size-4" />,
           keywords: "handoffs delegation transfer records resume lineage plugin",
           run: panelSurface({ id: "handoffs", kind: "handoffs" }),
+        },
+        {
+          id: "panel-sessions",
+          label: "Sessions",
+          group: "Actions",
+          icon: <LayersIcon className="size-4" />,
+          keywords: "sessions logical ledger bindings executions adopt fork transfer plugin",
+          run: panelSurface({ id: "sessions", kind: "sessions" }),
         },
         {
           id: "panel-controls",
@@ -632,5 +641,134 @@ export function CommandMenu({
     </CommandDialog>
     <GotoDialog open={gotoOpen} onOpenChange={setGotoOpen} />
     </>
+  );
+}
+
+/** Fixture icon map: prop key → lucide component (story manifests). */
+const FIXTURE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  "square-pen": SquarePenIcon,
+  "panel-left": PanelLeftIcon,
+  settings: SettingsIcon,
+  "square-terminal": SquareTerminalIcon,
+  "folder-git": FolderGit2Icon,
+  "folder-kanban": FolderKanbanIcon,
+  "square-play": SquarePlayIcon,
+  history: HistoryIcon,
+  "git-branch": GitBranchIcon,
+  "calendar-clock": CalendarClockIcon,
+  "messages-square": MessagesSquareIcon,
+  gauge: GaugeIcon,
+  package: PackageIcon,
+  "arrow-left-right": ArrowLeftRightIcon,
+  bot: BotIcon,
+  sparkles: SparklesIcon,
+  "key-round": KeyRoundIcon,
+  server: ServerIcon,
+  plug: PlugIcon,
+  "square-plus": SquarePlusIcon,
+  columns2: Columns2,
+  "maximize-2": Maximize2Icon,
+  "chevron-left": ChevronLeftIcon,
+  "chevron-right": ChevronRightIcon,
+  "chevron-up": ChevronUpIcon,
+  "chevron-down": ChevronDownIcon,
+  "arrow-left": ArrowLeftIcon,
+  "arrow-right": ArrowRightIcon,
+  "arrow-up": ArrowUpIcon,
+  "arrow-down": ArrowDownIcon,
+  monitor: MonitorIcon,
+  moon: MoonIcon,
+  sun: SunIcon,
+};
+
+/** Fixture row for `CommandMenuFixture` (story manifests, issue #939). */
+export interface PaletteFixtureItem {
+  id: string;
+  label: string;
+  icon?: string;
+  shortcut?: string;
+  drillIn?: boolean;
+}
+
+/** Fixture group: ordered palette section with its rows. */
+export interface PaletteFixtureGroup {
+  name: string;
+  items: PaletteFixtureItem[];
+}
+
+/**
+ * Story-fixture provider: renders the real command-palette chrome
+ * (CommandDialog + input + grouped rows + footer Kbd hints) from
+ * prop-driven groups, bypassing bridge state, query filtering and
+ * action dispatch. Not used by the product shell — `CommandMenu`
+ * owns the live path.
+ */
+export function CommandMenuFixture({ groups }: { groups: PaletteFixtureGroup[] }) {
+  return (
+    <CommandDialog open onOpenChange={() => {}}>
+      <CommandDialogPopup aria-label="Command palette" data-command-palette="true">
+        <Command mode="none" value="" onValueChange={() => {}}>
+          <div className="relative">
+            <CommandInput
+              placeholder="Type a command or search workspaces…"
+              value=""
+              onChange={() => {}}
+            />
+          </div>
+          <CommandPanel className="flex max-h-[min(28rem,70vh)] min-h-0 flex-col">
+            <CommandList>
+              {groups.map((group) => (
+                <CommandGroup key={group.name}>
+                  <CommandGroupLabel>{group.name}</CommandGroupLabel>
+                  {group.items.map((item) => {
+                    const Icon = item.icon ? FIXTURE_ICONS[item.icon] : undefined;
+                    return (
+                      <CommandItem key={item.id} value={item.id} data-palette-action={item.id} onClick={() => {}}>
+                        {Icon ? <Icon className="size-4" /> : null}
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {item.drillIn ? (
+                          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
+                        ) : null}
+                        {item.shortcut ? <CommandShortcut>{item.shortcut}</CommandShortcut> : null}
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ))}
+              {groups.length === 0 ? (
+                <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  No results found.
+                </p>
+              ) : null}
+            </CommandList>
+          </CommandPanel>
+          <CommandFooter className="max-sm:flex-col max-sm:items-start">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              {groups.length > 0 ? (
+                <>
+                  <KbdGroup>
+                    <Kbd variant="outline">
+                      <ArrowUpIcon />
+                    </Kbd>
+                    <Kbd variant="outline">
+                      <ArrowDownIcon />
+                    </Kbd>
+                    <span>Navigate</span>
+                  </KbdGroup>
+                  <KbdGroup>
+                    <Kbd variant="outline">Enter</Kbd>
+                    <span>Select</span>
+                  </KbdGroup>
+                </>
+              ) : null}
+              <KbdGroup>
+                <Kbd variant="outline">Esc</Kbd>
+                <span>Close</span>
+              </KbdGroup>
+            </div>
+          </CommandFooter>
+        </Command>
+      </CommandDialogPopup>
+    </CommandDialog>
   );
 }

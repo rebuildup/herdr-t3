@@ -52,7 +52,16 @@ fn desc_metrics(size: &str) -> (f32, f32) {
 /// `Empty` — centered empty-state container.
 pub fn render_empty(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let size = prop_str(props, "size").unwrap_or("default").to_string();
-    let (min_h, gap, pad) = size_metrics(&size);
+    let (mut min_h, gap, pad) = size_metrics(&size);
+    // `className="min-h-0"` overrides the size rung's min-height — the
+    // WorkspaceCanvas session states pack at content height.
+    if props
+        .get("className")
+        .and_then(Value::as_str)
+        .is_some_and(|c| c.split_whitespace().any(|t| t == "min-h-0"))
+    {
+        min_h = 0.0;
+    }
     let prev = cx.empty_size.replace(size);
     let mut el = ui
         .column()
@@ -121,7 +130,8 @@ pub fn render_empty_title(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
         .unwrap_or_else(|| "default".to_string());
     let (font, line) = title_metrics(&size);
     ui.column()
-        .h(line)
+        .min_h(line)
+        .max_w(384.0)
         .items_center()
         .justify_center()
         .children(|ui| {
@@ -156,7 +166,8 @@ pub fn render_empty_description(
     let (font, line) = desc_metrics(&size);
     ui.column().pt(4.0).children(|ui| {
         ui.column()
-            .h(line)
+            .min_h(line)
+            .max_w(384.0)
             .items_center()
             .justify_center()
             .children(|ui| {

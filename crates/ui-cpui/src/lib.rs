@@ -7,9 +7,15 @@
 
 pub mod components;
 pub mod host;
+pub mod inbox;
+pub mod machines;
 pub mod manifest;
+pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
+pub mod shortcuts;
 pub mod story_app;
 pub mod terminal;
 pub mod tokens;
+pub mod usage;
+pub mod window_chrome;

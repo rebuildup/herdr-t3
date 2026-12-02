@@ -65,54 +65,64 @@ fn trigger_sizing(props: &Value) -> (Option<f32>, bool, Option<f32>) {
 pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
     let t = cx.tokens;
     let disabled = prop_bool(props, "disabled");
-    let label = label_of(children);
-    let (w, fill, min_w) = trigger_sizing(props);
+    // Web leg: `aria-label`/`ariaLabel` wins the accessible name over
+    // the value text (same precedence as `ui.input`/`ui.button`).
+    let label = props
+        .get("ariaLabel")
+        .or_else(|| props.get("aria-label"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| label_of(children));
 
-    // The Web trigger is `inline-flex` — shrink-to-fit even inside the
-    // block story root. A plain row wrapper keeps the aria surface at
-    // content width; the stretched row itself carries no node. `flex-1`
-    // needs the wrapper to claim the row's free space or the inner
-    // `w_fill` surface has nothing to grow into.
-    let mut wrap = ui.row().items_center();
-    if fill {
-        wrap = wrap.w_fill();
-    }
-    wrap.children(|ui| {
-        surface(ui, Role::ComboBox, &label, fill, false, |ui| {
-            let mut row = ui
-                .row()
-                .h(26.0)
-                .px(8.0)
-                .gap(6.0)
-                .rounded(6.0)
-                .border(1.0, t.input)
-                .bg(t.background)
-                // `text-2xs` = 11px — bare value text must not inherit
-                // the 16px story-root base.
-                .text_size(11.0)
-                .items_center()
-                .justify_between();
-            if fill {
-                row = row.w_fill();
-            } else if let Some(px) = w {
-                row = row.w(px);
-            }
-            if let Some(mw) = min_w {
-                row = row.min_w(mw);
-            }
-            if disabled {
-                row = row.opacity(0.5);
-            }
-            row.children(|ui| {
-                ui.row().gap(6.0).items_center().children(|ui| {
-                    for child in children {
-                        if !matches!(child, Node::Text { .. }) {
-                            render_node(ui, child, cx, false);
-                        }
+    // `className="w-32"`-style fixed widths arrive as a `width` prop
+    // (manifest props carry no class parsing); `className` itself is
+    // also honored for `w-*`/`min-w-*`/`flex-1` utilities.
+    let (cw, cfill, cmin_w) = trigger_sizing(props);
+    let width = props
+        .get("width")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .or(cw);
+    let min_w = cmin_w;
+
+    // `fill` mirrors `className="w-full"` triggers — the stack must
+    // stretch or the inner `w_fill` row collapses to content width.
+    let fill = prop_bool(props, "fill") || cfill;
+    surface(ui, Role::ComboBox, &label, fill, false, |ui| {
+        let mut row = ui
+            .row()
+            .min_h(24.0)
+            .px(8.0)
+            .py(4.0)
+            .gap(6.0)
+            .rounded(6.0)
+            .border(1.0, t.input)
+            .bg(t.background)
+            .items_center()
+            .justify_between();
+        if let Some(w) = width {
+            row = row.w(w);
+        }
+        if let Some(mw) = min_w {
+            row = row.min_w(mw);
+        }
+        // `className="w-full"` triggers (mutation-form selects) fill
+        // their grid cell — manifest props carry `fill: true`.
+        if fill {
+            row = row.w_fill();
+        }
+        if disabled {
+            row = row.opacity(0.5);
+        }
+        row.children(|ui| {
+            ui.row().gap(6.0).items_center().children(|ui| {
+                for child in children {
+                    if !matches!(child, Node::Text { .. }) {
+                        render_node(ui, child, cx, false);
                     }
-                });
-                chevron_down(ui, cx);
+                }
             });
+            chevron_down(ui, cx);
         });
     });
 }
@@ -134,10 +144,26 @@ fn chevron_down(ui: &mut Ui<'_>, cx: &mut MountCx) {
     });
 }
 
-/// `SelectValue` — truncating value text.
+/// `SelectValue` — truncating value text. The trigger's `text-2xs`
+/// class inherits here: 11px glyphs in a 16px line box.
 pub fn render_value(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
     for child in children {
-        render_node(ui, child, cx, false);
+        match child {
+            Node::Text { text } => {
+                ui.column()
+                    .min_h(super::overlay::type_line_height(11.0))
+                    .justify_center()
+                    .children(|ui| {
+                        drop(
+                            ui.text(text.clone())
+                                .text_size(11.0)
+                                .text_color(cx.tokens.foreground)
+                                .truncate(),
+                        );
+                    });
+            }
+            _ => render_node(ui, child, cx, false),
+        }
     }
 }
 
@@ -180,7 +206,6 @@ pub fn render_item(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut M
             .py(6.0)
             .gap(6.0)
             .rounded(4.0)
-            .text_size(14.0)
             .items_center();
         if disabled {
             row = row.opacity(0.64);

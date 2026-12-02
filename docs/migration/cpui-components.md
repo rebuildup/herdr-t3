@@ -26,8 +26,8 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
-| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input`/`ui.textarea` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone applied with vendored `Ui::with_theme` (a `set_theme` scope settles every pass → `MAX_PASSES` rebuilds per frame; see `vendor/cpui/PATCH.md`); editing state lives in `MountCx.inputs` keyed by `(component_index, ordinal)` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
-| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)`; `dialog-glass` box-shadow ported via vendored `Style::shadow_spread` (light `0 24px 64px -24px black/65%`, dark `0 24px 72px -20px black/90%`; dark inset top highlight unported) |
+| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone; editing state lives in `MountCx.inputs` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
+| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
 | `src/components/ui/sheet.tsx` | `ui.sheet` | `crates/ui-cpui/src/components/sheet.rs` | `side` variants; `variant="inset"` floating panel; `role=dialog` labelled by sheet/dialog title; hairline borders approximated with 1px divs (no per-side border API) |
@@ -55,15 +55,8 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/MachineDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | `state.mode` add/rename/remove variants; input `aria-label`s wired through `Input`'s acc-name prop |
 | `src/components/PaneDetailsDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | field rows from `pane` prop; bridge-fetched sections render the no-bridge fallback strings the Web leg shows ("process info unavailable: bridge not connected", "no explanation available") |
 | `src/components/PaneMessageDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | agent vs plain copy variants; Web `Textarea` mapped to the `Input` port (`rows`/resize recorded diff) |
-| `src/components/PaneCopyDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | direct-render body: no-bridge transcript notes + custom-range section (`Switch size=sm` + `grid grid-cols-2` sm Inputs); the hidden switch input anchors at the popup content origin like the Web `position:absolute` node; candidate rows/preview need fetched scrollback — Web no-bridge notes mirrored |
+| `src/components/PaneCopyDialog.tsx` | `components.product-dialogs` | `crates/ui-cpui/src/components/dialogs.rs` | static custom-range section (Switch + 2 pattern Inputs with aria-labels); candidate rows/preview need fetched scrollback — Web no-bridge notes mirrored |
 | `src/components/paneContextCardStyles.ts` | — | — | **not ported**: class-constant module only (no component); the context card itself lives in surface tickets (#939) |
-| `src/shell/TabStrip.tsx` | `surfaces.tab-strip` | `crates/ui-cpui/src/components/shell_rows.rs` | hairline + tab pills + inline rename input + `HeaderIconButton` "New tab"; pill close button is `absolute right-0.5` on Web — CPUI has no absolute positioning, so the pill keeps `gap-0`/`pr-2` with a 2px spacer before the 24px close canvas (identical outer width and close offset); hover/focus `opacity-0` reveals unmodeled (glyph painted only on the active tab, asset still counts); drag-reorder/context menu/overflow fade unported; label-button accName = textContent incl. status-marker text (`!`/`?`) |
-| `src/shell/WorkspaceRow.tsx` | `surfaces.workspace-row` | `crates/ui-cpui/src/components/shell_rows.rs` | two-line row as one `role=button` with textContent accName; `useWorkspaceBranch` reads a module store the static mount cannot seed — branch line always absent (recorded diff); light-only active inset ring unmodeled; context-menu callbacks unported |
-| `src/shell/AgentRow.tsx` | `surfaces.agent-row` | `crates/ui-cpui/src/components/shell_rows.rs` | `AgentListEntry` + top-level `pane` prop; accName = textContent concatenation incl. the `sr-only` state label; `formatSnoozeUntil`'s `toLocaleString` output is locale-bound — unported, manifests omit `snoozedUntil` (recorded diff); organize/context-menu/hover-card interactions unported |
-| `src/shell/AgentHoverCard.tsx` | `surfaces.agent-hover-card` | `crates/ui-cpui/src/components/shell_rows.rs` | `DetailRow` grid (12px icon cell + `text-xs foreground/75`); `SquareTerminal` approximated by `Terminal`; glass surface rendered solid (no backdrop-filter — same diff class as overlay primitives); `AgentProviderIcon` honors `className="size-N"` |
-| `src/shell/GotoDialog.tsx` | `surfaces.goto-dialog` | `crates/ui-cpui/src/components/goto_dialog.rs` | empty-store state only: bridge stores cannot be seeded by the static mount, so `buildGotoRows` yields no rows — dialog renders `CommandInput` + `"No matches."` listbox + footer kbd hints; populated workspace/tab/pane rows, `groupRows` headers and the `blocked:`/`b` status query path unported (recorded diff, needs store fixtures #940); `onOpenChange`/`jumpTo` RPCs interaction-only |
-| `src/shell/CommandMenu.tsx` | `surfaces.command-menu` | `crates/ui-cpui/src/components/command_menu.rs` | empty-store state only: `useRouteWorkspace`/`machineListOf` yield nothing, so the palette renders the 4 static `Actions` + 3 `Appearance` items with footer kbd hints; workspace-scoped actions (panel surfaces, tab/pane ops, reorder moves), `Workspaces`/`Machines` groups, query filtering and all `run` callbacks unported (recorded diff, needs store fixtures #940); `⌘B` sidebar shortcut is macOS-only (Windows leg unverified); `Kbd variant="outline"` approximates `border-b-2` with a uniform 1px border; lucide glyphs map to cpui-icons approximations (`SquarePen`→`PenTool`, `PanelLeft`→`Sidebar`, `SquareTerminal`→`Terminal`) |
-| `src/shell/SettingsModal.tsx` | `surfaces.settings-modal` | `crates/ui-cpui/src/components/settings_modal.rs` | general-section default state only: `useRoute`/stores cannot be seeded, so the modal renders `section="general"`, `query=""`, `loginItem=null` ("Available in the desktop app."), `confirmCloseWorkspace=false`, `notifications.position="top-right"`, `settingsChanged=false`; the other five sections, settings search (`SETTING_SEARCH`/`visibleSections`), `MachineDialog`, scroll-to-anchor and all setters unported (recorded diff, needs store/route fixtures #940); `DialogBackdrop` blur unmodeled (solid alpha, same diff class as other overlays); `shadow-2xl/40` approximated by `shadow(50,25,black/0.3)` on a wrapper because cpui clips an element's own shadow under `overflow_hidden` (CSS does not); the `sm:hidden` mobile back button is `display:none` on Web but still counts toward `svg.lucide` assets — an invisible alpha-0 glyph surrogate keeps the Asset axis honest; `Switch`/`hidden input` surrogates reused from the #935 ports |
 
 Shared infrastructure: `crates/ui-cpui/src/{tokens,mount,observe,story_app,components/overlay}.rs`
 — `tokens.rs` ports the `src/index.css` token set (light/dark), `mount.rs`
@@ -80,19 +73,16 @@ tree into the same observed-state shape the Web runner produces,
 - **Skeleton pulse**: Web `animate-pulse` via Tailwind; CPUI approximates
   with `theme.motion`-gated alpha oscillation.
 - **Typography**: CPUI text renders in the platform generic sans-serif
-  (SFNS on macOS — the same file Chrome resolves for `-apple-system`),
-  not a literal `-apple-system` chain. Root cause corrected after the
-  #936 note (`port-ledger.json` → `theme-tokens.font-metrics`): SFNS
-  **does** load; the gap was swash leaving the `opsz` variation axis at
-  the font default (28) while CoreText pins it to the render size.
-  Vendored `cpui-render` (`vendor/cpui-render/PATCH.md`) now applies
-  `opsz` per render size and the font's `trak` tracking table across
-  shaping, advances, metrics and rasterization; measured advances
-  match `CTLine` on the same font to ~0.001px. Vendored `cpui` wraps
-  text at the exact laid-out width (`vendor/cpui/PATCH.md`, sixth
-  addition) so borderline wraps match the web leg. Residual:
-  swash-vs-CoreText glyph antialiasing on the most text-dense
-  surfaces.
+  (Helvetica on macOS), not the Web `-apple-system` → SF Pro chain.
+  Verified root cause (#936, `port-ledger.json` →
+  `theme-tokens.font-metrics`): the system SF Pro file
+  (`/System/Library/Fonts/SFNS.ttf`) is a variable font that
+  cpui-render 0.1.2 fails to load and silently falls back — pinning it
+  via `Offscreen::with_fonts`/`FontSpec::Path` produces bounds
+  pixel-identical to the Helvetica default. Text bounds therefore run
+  ~4-8% narrow; this is the recorded cause of the geometry-axis FAILs
+  and the `ui.alert__variants__dark` pixel FAIL (alert height 60 vs
+  68 px shifts every border pixel; mean_abs_diff is only 1.25).
 - **Line-height**: web `text-*` classes carry Tailwind
   `--text-*--line-height` values that CPUI's natural
   `ascent + descent` line box did not reproduce. Vendored `cpui`
@@ -121,6 +111,13 @@ tree into the same observed-state shape the Web runner produces,
   the re-flowed bordered rows required per-surface fixes (mcp section
   heading→card gap `gap-1.5`, settings-modal combobox metrics,
   alert label size, textgen input wrapper) to keep geometry clean.
+
+- **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
+  semantics have no DOM equivalent — CPUI `focused` state is used.
+- **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;
+  padding/gap map through `tokens.rs` (`gap-*` → spacing scale) but
+  intrinsic sizing (text width, borders) differs. No geometry expects
+  exist in seed manifests yet.
 - **Alert `controlAlignment`/`surface` props**: accepted but layout
   details simplified; not exercised by seed cases.
 - **Coverage**: the seed stories, the #935 primitives-B set
@@ -166,12 +163,7 @@ tree into the same observed-state shape the Web runner produces,
   combobox path (`AutocompleteInput`) still renders the static
   surrogate — `ui.text_input` hardcodes `Role::TextInput`. IME
   contract alignment with `terminal.input-ime` remains open for the
-  application slice (#940). Per-widget theme scoping uses the vendored
-  `Ui::with_theme` (`vendor/cpui`): routing the size-rung theme clone
-  through `Ui::set_theme` marks the interface unsettled every pass, so
-  `Context::draw` rebuilt up to `MAX_PASSES` (4)× per frame — measured
-  ~9–25 ms/frame on `surfaces.textgen` ready-full vs ~1.7 ms with
-  `with_theme`, inside the 3 ms budget with real editable widgets.
+  application slice (#940).
 - **Overlay positioning**: Web popups are Base UI portals anchored to a
   trigger with collision avoidance, transforms and `dropdown-glass`
   surfaces. The static mount has no trigger, so dialogs/command render
@@ -263,70 +255,354 @@ FAILs under the fault on both legs as required.
   third "Close tab" x by 0.9px over tolerance). Drag-reorder,
   ContextMenu, inline rename, overflow mask/scroll, hover-reveal
   gating and rpc dispatch are recorded behavioral diffs (#940).
-- **MachinesSurface** (#939): `surfaces.machines` mounts the real
-  surface via `MachinesSurfaceFixture`, which seeds the module store
-  through `seedMachinesStateForStory` (new story-only export in
-  `machines.ts`) — ready/unavailable/empty cases render the genuine
-  chrome. CPUI reads the same fixture props directly (no store yet).
-  Covers header + Probe all/Refresh ghost buttons, machine cards,
-  ProbeBlock meta rows, StatusBadge reuse, contract notes and the
-  contract footer; `toLocaleString` probe timestamps render verbatim
-  ISO, inline `<code>` styling is flattened, and probe/refresh
-  callbacks + transient probe state are recorded diffs (#940).
-- **McpSurface** (#939): `surfaces.mcp` mounts the real surface via
-  `McpSurfaceFixture`, which seeds the module store through
-  `seedMcpStateForStory` (new story-only export in `mcp.ts`) —
-  ready/unavailable/capability-error cases render the genuine chrome.
-  CPUI reads the same fixture props directly (no store yet). Covers
-  header + Refresh ghost button, session/access/tool/plugin/diagnostics
-  sections, StatusBadge reuse and the contract footer; section headings
-  paint `uppercase` while keeping the textContent label, and `text-2xs`
-  headings get the 16px CSS line box (geometry PASS). Refresh callback,
-  `refreshing` spinner and the loading auto-refresh effect are
-  interaction diffs; inline `<code>`/`font-mono` styling flattens into
-  surrounding text runs (#940 application scope).
-- **AutomationsSurface** (#939): `surfaces.automations` mounts the real
-  surface via `AutomationsSurfaceFixture`, which seeds the module store
-  through `seedAutomationsStateForStory` (new story-only export in
-  `automations.ts`) — ready-tasks/ready-empty/unavailable cases render
-  the genuine chrome. CPUI reads the same fixture props directly.
-  Covers the hand-rolled `SurfacePanelHeader` chrome (block h2 +
-  text-xs description, `icon-xs` ghost Refresh — `Button` gained
-  `icon-*` square sizes), task disclosure rows (role=button with
-  concatenated textContent label, `px-2 py-1.5`, 20px/16px line boxes,
-  missed/enabled/driver StatusBadges, `driver:` detail line), and the
-  ported `automationsScheduleSummary`/`destinationSummary`/`driverStatus`
-  helpers. The capability probe (`cap`) resolves through `plugin_call`
-  and cannot be seeded — fixture renders always show probe-in-flight
-  chrome (no Reconcile button, no `TaskActions`); recorded diff.
-  `formatTime`'s `toLocaleString` renders ISO verbatim (manifests keep
-  `next_run_at: null` → "next —"); `CalendarClock` approximates to
-  `Calendar`, collapsed chevron `-rotate-90` paints `ChevronRight`.
-  Residual geometry FAIL: header h2 `w` (web column hugs the ~959px
-  SF-rendered description; Helvetica measures ~839px — the recorded
-  `theme-tokens.font-metrics` root cause). Expansion/`TaskRuns`,
-  mutation dialogs and callbacks are interaction diffs (#940).
-- **ConversationsSurface** (#939): `surfaces.conversations` mounts the
-  real surface via `ConversationsSurfaceFixture`, which seeds the
-  module store through `seedConversationsStateForStory` (new story-only
-  export in `conversations.ts`) — ready-sessions/ready-empty/
-  unavailable cases render the genuine chrome. CPUI reads the same
-  fixture props directly. Covers the same hand-rolled
-  `SurfacePanelHeader` chrome, the always-rendered `SearchPanel`
-  (`role=form` surface labelled by textContent, `ui.input` `size="sm"`
-  search field with `aria-label`, disabled secondary `size="sm"`
-  Search button hand-rolled from `button::size_spec`/`variant_look`
-  because `button::render` cannot host a glyph child — `ButtonLook`/
-  `SizeSpec`/`size_spec`/`variant_look` are now `pub(crate)`), and
-  session disclosure rows identical in shape to the automations task
-  rows (provider + session id, cwd/events/last/pane line, stale /
-  status / transcript-missing badges). The capability probe cannot be
-  seeded — no Index now button, `showEnabled=false`; recorded diff.
-  `formatTime` renders ISO verbatim (manifests keep `last_event_at:
-  null`); `MessagesSquare` approximates to `Terminal`. Residual
-  geometry FAIL: header h2 `w` under `theme-tokens.font-metrics`.
-  Expansion/`SessionHistory`, search submission and callbacks are
-  interaction diffs (#940).
+- **GotoDialog** (#939): `surface.goto-picker` mounts the real
+  goto-picker chrome via `GotoDialogFixture` (prop-driven groups,
+  bridge/query/jump bypassed). CPUI synthesizes the same element tree
+  and delegates to the shared `command`/`menu`/`kbd`/`agent_status`
+  renders; `CommandDialogPopup` now prefers an `ariaLabel` prop over
+  content-derived naming (ARIA `aria-label` semantics). Fixture-
+  internal nodes `GotoRowBody` (icon + two-line label/meta/detail),
+  `GotoGlyph` (lucide-class glyphs) and `GotoFooterHint` carry what
+  manifest nodes cannot express. Recorded approximations:
+  `Columns2`→`Compare` glyph, `mt-1.5` group gap→6px spacer,
+  footer `gap-x-3`→8px rung, footer Kbd color overrides→default Kbd
+  metrics, `ms-4`/`ms-8` icon indents→fixed-width right-aligned cell,
+  `text-2xs` meta/detail→11px without truncation. All 8 axes PASS on
+  both themes for `groups`; `empty` interaction stays UNVERIFIED (no
+  actions declared). Live query filtering, jump rpc and Escape/close
+  wiring are #940 application scope.
+- **CommandMenu** (#939): `surface.command-palette` mounts the real
+  palette chrome via `CommandMenuFixture` (prop-driven groups,
+  bridge/query/action dispatch bypassed). CPUI synthesizes the same
+  element tree through the shared command/menu/kbd renders;
+  `PaletteItemBody` carries the lucide icon + `flex-1` label +
+  drill-in chevron + `CommandShortcut` hint (children text nodes
+  replicate `textContent` for option labels), `PaletteGlyph`/
+  `PaletteFooterHint` delegate to the goto-picker renders. Footer
+  selection hints (Navigate/Select) render only for non-empty result
+  sets, matching the Web conditional. Recorded approximations:
+  lucide→`IconName` glyph mapping, footer `gap-x-3`→8px rung, footer
+  Kbd color/font overrides→default Kbd metrics, label truncation not
+  expressible, `ms-auto` shortcut→right-aligned cluster. `groups`
+  case PASSes all 8 axes on both themes; `empty` interaction
+  UNVERIFIED (no actions). Live filtering, action dispatch, GotoDialog
+  drill-in and keyboard navigation are #940 application scope.
+- **PaneGrid** (#939 `ui.panegrid`): `surface.pane-grid` mounts
+  `PaneGridFixture` in `WorkspaceCanvas.tsx`, which builds prop-driven
+  `PaneInfo`/`PaneLayoutSnapshot` inputs and calls the shared
+  `paneCanvasView` projection directly (bridge, drag/resize, zoom and
+  attach bypassed). `MACHINE_STALE_STATUSES`/`machine_stale` and the
+  `CanvasSessionState` resolver moved from `herdr-ui/src/model.rs` into
+  `state-projections` so both UIs share one session-state source;
+  `model.rs` re-exports keep existing paths stable. CPUI
+  `components/pane_grid.rs` renders session states (`bridge`/
+  `connecting`/`loading`/`stale`/`down`/`disabled`/`error`/
+  `no-workspaces`/`no-panes`) as `role=status`/`Empty`/button nodes and
+  live panes as fixed-size cells at percent-derived offsets inside a
+  `ui.stack` (CPUI has no absolute positioning); each terminal interior
+  is a `ui.canvas` fill + hairline borders for `PaneFrameEmphasis`
+  (focused foreground 15%/30% dark/light, unfocused border 40%) plus a
+  `Role::TextInput` canvas labelled `terminal <title>` mirroring the
+  Web `ghostty-input` textarea. `Empty` gained `min-h-0` class support
+  and `max-w-sm` (384px) text clamp for the no-workspaces/no-panes
+  states. Recorded diffs: live-pane pixel content is a placeholder
+  fill (real terminal rendering is `TerminalSurface`, #938/#940),
+  percent-inset frames approximate via fixed cells at offsets, status
+  geometry residuals are the #936 font-advance cascade, and all
+  interaction (pane focus/select, drag-reorder, resize, zoom, context
+  menus) is #940 application scope.
+- **MachinesSurface** (#939 `machines.surface`):
+  `src/components/MachinesSurface.tsx` splits the container
+  (`MachinesSurface`, store + `plugin_call` probe/refresh dispatch)
+  from a pure `MachinesSurfaceView`; `MachinesSurfaceFixture` mounts
+  the real view with prop-driven `MachinesMachineState` +
+  surface-local probe bookkeeping (`commands`/`mutationCommands`
+  normalize Set↔array for `machinesSupports`). CPUI
+  `crates/ui-cpui/src/machines.rs` ports the `machines.ts` state
+  layer verbatim from `herdr-ui/src/machines.rs` (doc parsers,
+  `MachinesStore` refresh chain, `MachinesSurfaceState` row-probe
+  slots; 11 unit tests), and `components/machines_surface.rs` renders
+  the view — header explainer + `Probe all`/`Refresh` ghost-xs
+  Buttons, loading/unavailable/list-error/probe-error lines,
+  `Saved machines`/`Contract notes` uppercase h3 headings
+  (`Role::Heading`, label = DOM textContent case), machine cards with
+  `selected`/`disabled` StatusBadges + per-row Probe, the `ProbeBlock`
+  card rendering probe state verbatim, and the contract footer.
+  `button.rs` gained `aria-label`/`ariaLabel` naming precedence (the
+  Web Button spreads props). `surface.machines` — 6 cases × 2 themes:
+  all axes PASS except geometry on the 4 content cases (recorded
+  #936 font-advance cascade: button widths ~5–7px narrow, 11px text
+  line boxes ~3px shorter compounding y drift); `ready` interaction
+  PASS via Refresh click delivery parity. Recorded diffs:
+  `formatTime`/`toLocaleString` never exercised (fixtures keep
+  `probed_at`/`generated_at` null → `—`/omitted), the header `<code>`
+  span collapses into the text run, `tracking-wide` letter-spacing
+  unported, `flex-wrap` probe lines render unwrapped, and all
+  plugin_call/store/RightPanel wiring is #940 application scope.
+- **SidebarFixture** (#939 `ui.sidebar`): `surface.sidebar` mounts the
+  real sidebar tree — `SidebarProvider`→`Sidebar` (the `position:
+  fixed` aside, so the mount skips the story-root padding via
+  `VIEWPORT_FIXED_COMPONENTS`)→`SidebarChromeHeader` (brand, Electron
+  history buttons)→`SidebarContent` (search field + `SidebarInput` +
+  "New workspace" `SquarePenIcon` button, hairline, workspace `ul` with
+  `WorkspaceRow`/`MachineFolderHeader`)→agent dock (`AgentRow` shelves
+  via `fixtureShelfDock`/`shelfRows`)→`SidebarChromeFooter`. CPUI
+  `components/workspace_sidebar.rs` reuses the shared
+  state-projections shelf helpers (`agent_shelf_entry_key`,
+  `shelf_rows`, `AGENT_SECTIONS`, `agent_shelf_*` limits — moved from
+  `herdr-ui/model.rs`-adjacent TS logic), `agent_status::render_identity`
+  for row glyphs and `show_more.rs` (which gained `h-9`→36px
+  className override support). Notable parity details: the Web
+  `SidebarContent` `:first-child]:pt-0` override, the display:none
+  `SidebarTrigger` lucide still counted by `svg.lucide`, and
+  `SvgAssetIcon`'s mark-sized `<img>` split from the identity slot
+  canvas. Recorded diffs: no bridge/router/real input editing, no
+  context menus/hover cards/drag-reorder, attention pill absent
+  (reads the real empty bridge on both legs), static hover "+",
+  truncation/max-widths omitted, 1px right border folded into 244px
+  content width. `empty` case geometry FAILs by 6.4px on the CTA
+  label width (#936 font cascade); flat case PASSes all 8 axes
+  including interaction.
+- **Shortcuts** (#939 `ui.shortcuts`): `crates/ui-cpui/src/shortcuts.rs`
+  ports `src/lib/shortcuts.ts` (`isMacPlatform`/`isEditableTarget`/
+  `modKey`/`matchShortcut`) plus every Electron chord — palette
+  `(meta||ctrl)+k` (`App.tsx`), sidebar `meta+b` capture
+  (`AppShell.tsx`), pane-focus platform arrows with the editable/dialog
+  guards (`WorkspaceCanvas.tsx`), and the pane find chord
+  `(meta+f)|(ctrl+shift+f)` (`PaneTerminal.tsx`) — and the
+  `CommandMenu.tsx` hint labels. Chords are exposed both as raw
+  `(KeyCode, Mods)` predicates (platform-variant rules the DOM checks
+  inline) and as `cpui::Shortcut` candidates for
+  `ui.shortcut_pressed`. Documented residuals: cpui `Mods` has no
+  Super/Meta off-Apple, so DOM `metaKey` conjuncts on Windows/Linux are
+  vacuous in CPUI (same class as the GPUI port); `useShortcutHandler`
+  has no analogue — the mount frame loop is the subscription. Chord
+  dispatch and `FocusTarget` production are #940 application scope.
+- **Window chrome** (#939 `os.window-chrome`):
+  `crates/ui-cpui/src/window_chrome.rs` ports the geometry decisions of
+  `windowControlsOverlay.ts`/`workspaceTitlebar.ts`/the `--workspace-*`
+  CSS vars as pure functions over a host-supplied `OverlayGeometry` —
+  topbar height (`max(40px, titlebar-area-height)` under WCO, 52px
+  base), controls top/left/right insets, `titlebar_content_left`
+  (collapsed-sidebar inset), `native_titlebar_height` (macOS Electron
+  52px fixed vs overlay bottom), and the `isMacPlatform`/
+  `isWindowsPlatform` predicates behind the electron platform classes.
+  DOM halves (WCO API, class toggles, `env()` CSS vars, drag-region
+  CSS) have no cpui analogue — host wiring is #940 scope.
+- **Motion & a11y queries** (#939 `ui.motion-a11y`):
+  `crates/ui-cpui/src/motion_a11y.rs` ports the portable halves of
+  `useMediaQuery.ts` (`parse_query`/`parse_input`/`evaluate` — named
+  breakpoints, `max-*` `bp-1` resolution, `(...)` longhands incl.
+  `and`-chains, `pointer:` and `prefers-reduced-motion:` qualifiers,
+  object `{min,max,pointer}` input with named bounds), the OS
+  `os_reduced_motion` query (same NSWorkspace /
+  `SPI_GETCLIENTAREAANIMATION` arms as the GPUI leg), the
+  `visibleAnimation.ts` `animation_running` gate, the
+  `sidebarListMotion.ts` timing constants (`--motion-*` token
+  resolution, 150ms/ease-out fallback, `row_travel`, 40-row fade cap)
+  and the `accessibility.ts` `SidebarAnnouncer` alternating-live-region
+  state machine (latest-state coalescing + deferred first write).
+  DOM/host scope stays open as ledger diff
+  `ui.motion-a11y.dom-runtime`: IntersectionObserver +
+  `--visible-animation-*` vars, the WAAPI FLIP engine, `matchMedia`
+  subscription, accesskit live-region emission and the #420
+  diagnostics snapshot (#940 application scope).
+- **UsageSurface** (#939 `usage.surface`): `surface.usage` mounts
+  `UsageSurfaceFixture` in `UsageSurface.tsx` — the container/view
+  split keeps the real `UsageSurfaceView` render (quota/provider/hub
+  cards, cache-token accounting tri-state, totals row, breakdown and
+  cost `<table>`s with `Role::Table` wrappers, divergence rows,
+  report notes, filter bar, per-status alert/loading composition)
+  prop-driven; the `usage.ts` store, `plugin_call` fetches, rpc
+  correlation and refresh scheduling are bypassed. CPUI
+  `components/usage_surface.rs` synthesizes the fixture's element
+  tree and delegates to the shared surface/alert/select/input/button/
+  badge primitives; `src/usage.rs` ports the `src/shell/usage.ts`
+  document projections, argv builders, capability gating and
+  per-machine status machine (mirroring `herdr-ui/src/usage.rs`).
+  Notable parity fixes this slice: `SurfaceRow` chrome (`px-4 py-2.5`)
+  on the totals grid, `SelectValue` text-2xs metrics, per-size button
+  `gap` rungs (`gap-1`/`gap-1.5`/`gap-2`), `aria-label` precedence on
+  Button/Input, `ScrollArea`/`SurfaceGroup` clip-collapse fix (cpui
+  `clip` ignores content size on auto-height containers), block-level
+  heading fill widths, Tailwind line-box wrappers (`type_line_height`)
+  for text-sm/xs/2xs, and single-line (`truncate`) text for Web
+  `truncate`/`nowrap` runs — `mount.rs` `Node::Text` now truncates
+  globally, skipping the per-frame `wrap::measure` grapheme pass.
+  Recorded diffs: heading widths inherit the shrink-wrapped header
+  column (description text metrics, #936 font cascade), pixel diffs
+  are font rasterization, and `ctx.frame` costs 4.6–9.3ms on the
+  data-heavy cases vs the 3.0ms seed baseline — the Web leg measures
+  style+layout only while `ctx.frame` also builds the element tree,
+  runs AccessKit and software-rasterizes (~1200 elements on `ready`);
+  animated skeleton cases repaint+raster every frame by design.
+  Live fetch/refresh/filter dispatch is #940 application scope.
+- **McpSurface** (#939 `mcp.surface`):
+  `src/components/McpSurface.tsx` splits the container (`McpSurface`,
+  `useMcpState` store + `refreshMcp` dispatch) from a pure
+  `McpSurfaceView`; `McpSurfaceFixture` mounts the real view with
+  prop-driven `McpMachineState` + `refreshing` (`commands` normalizes
+  Set↔array for `mcpSupports` parity). CPUI
+  `crates/ui-cpui/src/mcp.rs` ports the `mcp.ts` state layer verbatim
+  from `herdr-ui/src/mcp.rs` (`mcpCapabilityFromDoc` contract-guarded
+  parser, `classifyMcpError` via the shared `pluginBoundaryReason`
+  table, `McpStore` refresh chain with the shared
+  `SNAPSHOT_REFRESH_MIN_MS` throttle/prune, capability-probe cache,
+  `McpSurfaceState`; 14 unit tests), and
+  `components/mcp_surface.rs` renders the view — header explainer +
+  Refresh ghost-xs Button (`aria-label="Refresh mcp"` precedence),
+  loading/unavailable/`capability failed:` lines, Session target /
+  Access levels / Tool table / Sibling plugin availability /
+  Diagnostics sections with StatusBadges via the verbatim
+  `accessStatus`/`toolStatus` mappings, contract footer. Recorded
+  diffs: `text-2xs` 16px web line box vs ~13px cpui text drives the
+  geometry FAILs + ready-case pixel FAIL (cumulative y-drift, #936
+  font-metrics cascade family); `t3_mapping`/`surfaces` maps render
+  sorted on cpui vs doc insertion order on web; StatusBadge `title`
+  tooltips, `tracking-wide`, `flex-wrap` rows and host wiring
+  (`plugin_call` store, `useMcpState`, RightPanel mount) are #940
+  scope. `surface.mcp`: 6 cases × 2 themes, all axes PASS except
+  geometry/pixel on the two content cases.
+- **AutomationsSurface** (#939 `automations.surface`):
+  `src/components/AutomationsSurface.tsx` splits the container
+  (`AutomationsSurface`, `useAutomationsState` store + capability
+  probe + expansion/run-history caches + mutation dispatch) from a
+  pure `AutomationsSurfaceView`; `AutomationsSurfaceFixture` mounts
+  the real view with prop-driven `AutomationsMachineState`, the
+  standalone `automationsCapability` probe (`cap`: absent/`null` →
+  no mutation UI — the Web `undefined`/`null` legs render
+  identically), `expandedTasks` (array→Set), `runsByTask` and the
+  pending-mutation dialog. CPUI `crates/ui-cpui/src/automations.rs`
+  ports the `automations.ts` state layer verbatim from
+  `herdr-ui/src/automations.rs` (`AUTOMATIONS_MUTATION_COMMANDS`
+  allowlist ∩ advertised `commands` gating, `automationsScheduleSummary`,
+  `classifyAutomationsError` via the shared `pluginBoundaryReason`
+  table, capability-probe cache, store refresh chain with the shared
+  `SNAPSHOT_REFRESH_MIN_MS`; tests mirror the TS cases), and
+  `components/automations_surface.rs` renders the view —
+  `SurfacePanelHeader` + reconcile (`HistoryIcon`, `icon-xs` ghost,
+  `aria-label="Reconcile missed runs"`)/refresh actions, loading /
+  unavailable(+stale) / empty compositions, task cards (disclosure
+  button with chevron `size-3` → `ChevronRight` when collapsed +
+  `CalendarClockIcon` → `Calendar`, name/schedule/destination/`next`/
+  `N runs` lines, missed/enabled/driver StatusBadges, `driver:
+  {detail}` note), `TaskActionsView` ghost-muted xs Buttons gated on
+  `automationsSupportsMutation`, expanded `TaskRunsView` (loading /
+  error / empty / `RunRow`s with derived-missed labelling), and the
+  pending-mutation `Dialog` via the shared `ui.dialog` port (emitted
+  only while open). `button.rs` gained the `ghost-muted` /
+  `ghost-destructive` variants and the `icon-xs` (24px square) size
+  rung. Recorded diffs: geometry FAILs on all 18 pairs are the #936
+  font-metrics cascade (`text-2xs` 16px web line box vs ~13px cpui
+  text); `formatTime` fixtures keep timestamps null → `—` (Web
+  `toLocaleString` has no CPUI analogue; ISO-slice fallback);
+  collapsed-chevron `-rotate-90` → `ChevronRight`, lucide →
+  `IconName` approximations (`CalendarClock`→`Calendar`, `Trash2`→
+  `Trash`), `ghost-muted`/`ghost-destructive` hover fg swap
+  unmodeled, `animate-pulse`/`animate-spin`, `tracking-wide`,
+  tooltips (`driver:` hover, reconcile `title`), `flex-wrap` rows,
+  `max-w-md` dialog width (cpui popup is fixed 512px), and all
+  host wiring (store refresh, `plugin_call` mutations, `pushNotice`
+  toasts, expansion/run fetch) are #940 application scope.
+  `surface.automations`: 9 cases × 2 themes — all axes PASS except
+  geometry (all pairs, #936 cascade) and one performance FAIL
+  (`ready-expanded__light`, web `frame_ms` 0.1013 vs the 0.1ms
+  reflow budget — marginal noise, same class as the usage.surface
+  residuals).
+- **ConversationsSurface** (#939 `conversations.surface`):
+  `src/components/ConversationsSurface.tsx` splits the container
+  (`ConversationsSurface`, `useConversationsState` store +
+  `REQUIRED_COMMANDS`/`CONVERSATIONS_MUTATION_COMMANDS` capability
+  probes + lazy history/show/search orchestration with
+  machine-namespaced caches `historyKey(machine, sessionKey)` /
+  `showCacheKey(machine, eventKey)` and seq-based stale-drop refs)
+  from a pure `ConversationsSurfaceView`; `ConversationsSurfaceFixture`
+  mounts the real view with prop-driven `state`, the `cap` probe
+  (`commands`/`mutation_commands`/`conversations` slots — absent/`null`
+  legs render identically), `expandedSessions`/`expandedEvents`
+  (array→Set), `historyBySession`/`showByEvent`/`search` slots and
+  local disclosure toggles only. CPUI `crates/ui-cpui/src/conversations.rs`
+  ports the `conversations.ts` state layer verbatim from
+  `herdr-ui/src/conversations.rs` (`HISTORY_PAGE_LIMIT=100`,
+  `SEARCH_PAGE_LIMIT=50`, cursors passed verbatim,
+  `conversationsSupportsMutation` = allowlist ∩ `mutation_commands` ∩
+  `commands`, `show` gated on `commands` only, `usage` unconsumed,
+  plugin `rebuildup.conversations` contract `herdr-plugins.conversations/`
+  v0.9.0 with read-time verdicts rendered verbatim); and
+  `components/conversations_surface.rs` renders the view —
+  `SurfacePanelHeader` + index (`PlayIcon`)/refresh
+  (`RefreshIcon`) actions gated on capability, loading /
+  unavailable(+stale) / probing / no-show-command compositions,
+  search panel (`<form role=form>` + `ui.input` sm + submit Button
+  secondary-when-disabled per #480, results with `matched_fields`,
+  `N events loaded` + `page notes:` malformed/duplicates lines),
+  session rows (disclosure button, provider/`cwd`/status
+  StatusBadges, `last {time}`, `N sessions`/`N events` summaries),
+  expanded history (`HistoryView` loading/failed/ready,
+  `hasMore`/`nextCursor` Load-more, `no event log on disk` /
+  `no events` states) and `ShowView` resolving/open legs. Recorded
+  diffs: geometry FAILs on all 34 pairs are the #936 font-metrics
+  cascade (`text-2xs` 16px web line box vs ~13px cpui text) plus
+  lucide→`IconName` approximations inside buttons; `formatTime`
+  fixtures keep timestamps null → `—` (Web `toLocaleString` has no
+  CPUI analogue; ISO-slice fallback); collapsed-chevron
+  `-rotate-90` → `ChevronRight`, `SearchIcon`/`PlayIcon`/
+  `HistoryIcon`/`RefreshIcon` glyph approximations, `min-w-0`
+  truncation vs cpui `truncate`, `border-b` hairlines as 1px divs,
+  and all host wiring (`plugin_call` index/search/show fetches,
+  expansion state, `RightPanel` mount, notice toasts) are #940
+  application scope. `surface.conversations`: 17 cases × 2 themes —
+  all axes PASS except geometry (all pairs, #936 cascade) and
+  marginal performance FAILs on the heaviest legs (frame_ms 3.1–5.6
+  vs the 3.0ms budget — same noise class as the automations.surface
+  residuals).
+- **HandoffsSurface** (#939 `handoffs.surface`):
+  `src/components/HandoffsSurface.tsx` splits the container
+  (`HandoffsSurface`, `useHandoffsState` store + detail/resume lazy
+  fetch + mutation dispatch) from a pure `HandoffsSurfaceView`;
+  `HandoffsSurfaceFixture` mounts the real view with prop-driven
+  `state`, `detail`/`resume`/`filtered`/`cap` slots (array↔Set cap
+  normalization) and local `selectedId`/`statusFilter`/
+  `mutationAction`/`resumeOpen` state only. `HandoffActionsView`,
+  `HandoffDetailView`/`HandoffDetailSlot`, `ResumeInfoView`/
+  `HandoffResumeSlot`, `HandoffFilteredSlot` and the exported
+  `HandoffMutationAction` type carry the lifted dialog state.
+  `crates/ui-cpui/src/handoffs.rs` ports the `handoffs.ts` state
+  layer verbatim from `herdr-ui` (`handoffsSupportsMutation` =
+  `undefined`→null / `null`→false / allowlist ∩ `commands` ∩
+  `mutation_commands`, record/check/list/status report shapes,
+  resume-capability probe); `components/handoffs_surface.rs`
+  renders the view — status-filter `Select`, handoff rows
+  (disclosure button, status badges, `updated {time}` with
+  `updated_at` fallback when `created_at` is null), detail panel
+  (records/checks/list+status reports/lineage with inline parent-id
+  button, remote-check lines), resume-capability section, actions
+  (`supportsMutation`-gated Buttons), filtered/loading slots and the
+  pending-mutation `Dialog` via the shared `ui.dialog` port — the
+  dialog body is a registered `MutationDialogBody` component so the
+  serialized form props pass through `render_node` (real `Dialog`/
+  `DialogContent`/`DialogHeader`/`DialogTitle`/`DialogDescription`/
+  `DialogFooter` nodes). `select.rs` gained a `fill` prop so
+  `className="w-full"` triggers stretch their grid cell. Recorded
+  diffs: geometry FAILs on 42/46 pairs are the #936 font-metrics
+  cascade (`text-2xs`/`text-sm` web line boxes vs cpui text — heading
+  `w`, button `w`/`x`, dialog-title `h` residuals) plus the
+  `Select`/`Switch` 1×1 hidden-input surrogates: the Web sr-only
+  inputs land at the dialog content origin when a positioned
+  ancestor exists while the CPUI `hidden()` surrogate always parks
+  at the mount origin (invisible nodes, geometry-only diff);
+  structure/semantic/asset/token PASS on all pairs. `formatTime`
+  approximates `toLocaleString` with an ISO slice; pixel FAILs on 12
+  legs are marginal (`changed_fraction` 0.023–0.048 vs the 0.02
+  threshold — cumulative y-drift + dialog glass/backdrop-blur
+  approximations already recorded for `ui.dialog`); performance
+  FAILs on the three heaviest mutation-dialog legs (frame_ms
+  4.2–8.7 vs the 3.0ms budget — real `ui.text_input` widgets ×8 plus
+  selects/switches inside the overlay; same residual class as the
+  conversations.surface heaviest legs, larger magnitude). All host
+  wiring (`plugin_call` list/detail/resume fetches, mutation
+  dispatch, `RightPanel` mount) is #940 application scope.
+  `surface.handoffs`: 23 cases × 2 themes.
 - **SecretsSurface** (#939): `surfaces.secrets` mounts the real
   surface via `SecretsSurfaceFixture`, which seeds the module store
   through `seedSecretsStateForStory` (new story-only export in

@@ -1,153 +1,178 @@
-//! CPUI port of `src/components/MachinesSurface.tsx` (issue #939) —
-//! `machines.surface` slice, mounted through `MachinesSurfaceFixture`.
+//! CPUI port of `MachinesSurfaceView` in
+//! `src/components/MachinesSurface.tsx` (issue #939,
+//! `machines.surface`), driven by the `MachinesSurfaceFixture` story
+//! fixture.
 //!
-//! The fixture props are a JSON-safe stand-in for the seeded
-//! `MachinesMachineState`: `MachinesSurfaceFixture` (web) writes the
-//! module store, while this port reads the same props directly — the
-//! CPUI leg has no bridge/plugin store yet (#940). Probe/refresh
-//! callbacks, the `probing`/`probingAll`/`probeError` transient state
-//! and the `useEffect` auto-refresh are interaction-layer and recorded
-//! as diffs; `formatTime`'s `toLocaleString` is locale-bound and renders
-//! the ISO timestamp verbatim here.
+//! The real surface needs the plugin store + `plugin_call` bridge, so
+//! the fixture takes the resolved `MachinesMachineState` plus the
+//! surface-local `useState` slots (refresh/probe-all/row-probe
+//! bookkeeping) as props. This module mirrors the view's JSX:
+//!
+//! - header row: `text-2xs` muted explainer paragraph (the inline
+//!   `<code>` collapses into the run — mono font diff recorded) +
+//!   `Probe all`/`Refresh` ghost `xs` Buttons (`RefreshIcon` sm).
+//! - `loading`/`unavailable`/`machine list unavailable` centered
+//!   `py-4 text-xs` muted lines; `list failed:`/`probe all failed:`/
+//!   `probe failed:` `text-2xs` destructive lines.
+//! - `Saved machines`/`Contract notes` `text-2xs` uppercase section
+//!   headings (`Role::Heading`, label = DOM textContent case), machine
+//!   cards (`rounded-md border-border/60 px-2 py-1.5`) with label +
+//!   `selected`/`disabled` StatusBadges + per-row Probe button, and the
+//!   `ProbeBlock` card (`border-border/50 bg-muted/30`) rendering probe
+//!   state verbatim.
+//! - footer `text-2xs muted/70` contract line + `state:` mono path.
+//!
+//! Probe outcomes are data rendered verbatim; `formatTime` is never
+//! exercised — fixtures pass `probed_at`/`generated_at: null` so both
+//! legs print `—`/omit deterministically (recorded diff: locale
+//! `toLocaleString` has no CPUI analogue and stays host-side, #940).
+//! `flex-wrap` probe lines render unwrapped (content fits the story
+//! viewport); `tracking-wide` letter-spacing and scroll clipping are
+//! #940 application scope.
+
+use std::collections::HashMap;
 
 use cpui::accesskit::Role;
 use cpui::{Sizing, Ui};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::overlay::{surface, text as txt};
 use crate::manifest::Node;
-use crate::mount::MountCx;
+use crate::mount::{render_node, MountCx};
 
-use super::overlay::{prop_str, surface, text};
-use super::{badge, button};
+const UI_BADGE: &str = "src/components/ui/status-badge.tsx";
+const UI_BUTTON: &str = "src/components/ui/button.tsx";
+const UI_REFRESH_ICON: &str = "src/components/ui/refresh-icon.tsx";
 
-// ------------------------------------------------------------------
-// prop helpers (same shapes as shell_rows.rs)
-// ------------------------------------------------------------------
+const DESC: &str = "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.";
 
-fn jget<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    v.get(key)
+const UNAVAILABLE_LABELS: &[(&str, &str)] = &[
+    ("not_installed", "machines plugin not installed"),
+    ("disabled", "machines plugin disabled"),
+    ("incompatible", "machines contract incompatible"),
+    ("unreachable", "machines host unreachable"),
+    ("error", "machines unavailable"),
+];
+
+/* ------------------------------ fixture props ------------------------- */
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct FixtureProps {
+    state: StateProps,
+    refreshing: bool,
+    probing_all: bool,
+    probe_error: Option<String>,
+    row_probes: HashMap<String, RowProbeProps>,
 }
 
-fn jstr<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct StateProps {
+    status: StatusProps,
+    capability: Option<CapabilityProps>,
+    list: Option<ListProps>,
+    list_error: Option<String>,
 }
 
-fn jbool(v: &Value, key: &str) -> bool {
-    v.get(key).and_then(Value::as_bool).unwrap_or(false)
+#[derive(Debug, Default, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+#[allow(dead_code)] // contract/version ride the status for parity; the footer reads capability.contract
+enum StatusProps {
+    #[default]
+    Loading,
+    Ready {
+        contract: String,
+        version: String,
+    },
+    Unavailable {
+        reason: String,
+        detail: Option<String>,
+    },
 }
 
-fn jnum(v: &Value, key: &str) -> Option<f64> {
-    v.get(key).and_then(Value::as_f64)
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CapabilityProps {
+    contract: Option<String>,
+    contract_status: Option<String>,
+    version: Option<String>,
+    commands: Vec<String>,
+    notes: Vec<String>,
 }
 
-fn jarr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key)
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ListProps {
+    total: usize,
+    machines: Vec<ListItemProps>,
+    state_file: Option<String>,
+    generated_at: Option<String>,
 }
 
-// ------------------------------------------------------------------
-// fixture model
-// ------------------------------------------------------------------
-
-struct Probe {
-    state: String,
-    probed_at: Option<String>,
-    reachable: Option<bool>,
-    server_version: Option<String>,
-    protocol: Option<f64>,
-    plugin_surface: Option<String>,
-    plugins: Vec<(String, String)>, // "id@version" display pairs
-    plugins_empty: bool,
-    plugin_surface_error: Option<String>,
-    error_kind: Option<String>,
-    error: Option<String>,
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ListItemProps {
+    machine: MachineProps,
+    last_probe: Option<ProbeProps>,
 }
 
-struct FixtureMachine {
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct MachineProps {
     id: String,
     label: Option<String>,
     target: Option<String>,
     session: Option<String>,
     enabled: bool,
     selected: bool,
-    probe: Option<Probe>,
 }
 
-fn parse_probe(v: &Value) -> Probe {
-    let plugins = jget(v, "plugins");
-    let plugin_pairs: Vec<(String, String)> = plugins
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .map(|p| {
-                    let id = jstr(p, "id").or_else(|| jstr(p, "name")).unwrap_or("?");
-                    let ver = jstr(p, "version").unwrap_or("");
-                    if ver.is_empty() {
-                        (id.to_string(), String::new())
-                    } else {
-                        (id.to_string(), format!("@{ver}"))
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Probe {
-        state: jstr(v, "state").unwrap_or("unknown").to_string(),
-        probed_at: jstr(v, "probedAt").map(str::to_string),
-        reachable: v.get("reachable").and_then(Value::as_bool),
-        server_version: jstr(v, "serverVersion").map(str::to_string),
-        protocol: jnum(v, "protocol"),
-        plugin_surface: jstr(v, "pluginSurface").map(str::to_string),
-        plugins: plugin_pairs,
-        plugins_empty: plugins.map(|p| p.as_array().map(|a| a.is_empty()).unwrap_or(false))
-            == Some(true),
-        plugin_surface_error: jstr(v, "pluginSurfaceError").map(str::to_string),
-        error_kind: jstr(v, "errorKind").map(str::to_string),
-        error: jstr(v, "error").map(str::to_string),
+impl Default for MachineProps {
+    fn default() -> Self {
+        MachineProps {
+            id: String::new(),
+            label: None,
+            target: None,
+            session: None,
+            enabled: true,
+            selected: false,
+        }
     }
 }
 
-fn parse_machine(v: &Value) -> FixtureMachine {
-    FixtureMachine {
-        id: jstr(v, "id").unwrap_or("").to_string(),
-        label: jstr(v, "label").map(str::to_string),
-        target: jstr(v, "target").map(str::to_string),
-        session: jstr(v, "session").map(str::to_string),
-        enabled: v.get("enabled").and_then(Value::as_bool).unwrap_or(true),
-        selected: jbool(v, "selected"),
-        probe: jget(v, "probe").filter(|p| !p.is_null()).map(parse_probe),
-    }
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ProbeProps {
+    state: String,
+    probed_at: Option<String>,
+    reachable: Option<bool>,
+    server_version: Option<String>,
+    protocol: Option<f64>,
+    plugin_surface: Option<String>,
+    plugins: Option<Vec<RemotePluginProps>>,
+    plugin_surface_error: Option<String>,
+    error_kind: Option<String>,
+    error: Option<String>,
 }
 
-// ------------------------------------------------------------------
-// small painters
-// ------------------------------------------------------------------
-
-/// `text-2xs` (11px) muted line.
-fn muted_text(ui: &mut Ui<'_>, s: &str, cx: &MountCx) {
-    text(ui, s, 11.0, cx.tokens.muted_foreground);
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RemotePluginProps {
+    id: Option<String>,
+    name: Option<String>,
+    version: Option<String>,
 }
 
-/// `StatusBadge size="sm"` — reuses the badge port; children are a
-/// single text run like the Web call sites.
-fn status_badge(ui: &mut Ui<'_>, status: &str, label: &str, cx: &mut MountCx) {
-    let props = json!({ "status": status, "size": "sm" });
-    let children = [Node::Text {
-        text: label.to_string(),
-    }];
-    badge::render_status(ui, &props, &children, cx);
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RowProbeProps {
+    busy: bool,
+    error: Option<String>,
 }
 
-/// `Button size="xs" variant="ghost"` with optional leading icon node.
-fn ghost_xs_button(ui: &mut Ui<'_>, cx: &mut MountCx, aria: Option<&str>, children: Vec<Node>) {
-    let mut props = json!({ "size": "xs", "variant": "ghost" });
-    if let Some(a) = aria {
-        props["aria-label"] = json!(a);
-    }
-    button::render(ui, &props, &children, cx);
-}
+/* ------------------------------ small helpers ------------------------- */
 
 fn text_node(s: &str) -> Node {
     Node::Text {
@@ -155,18 +180,52 @@ fn text_node(s: &str) -> Node {
     }
 }
 
-fn icon_node() -> Node {
+fn component(path: &str, name: &str, props: Value, children: Vec<Node>) -> Node {
     Node::Component {
-        component: "src/components/ui/refresh-icon.tsx#RefreshIcon".to_string(),
-        props: Some(json!({ "size": "sm", "refreshing": false })),
-        children: vec![],
+        component: format!("{path}#{name}"),
+        props: Some(props),
+        children,
     }
 }
 
-// ------------------------------------------------------------------
-// sections
-// ------------------------------------------------------------------
+fn badge_node(status: &str, label: &str) -> Node {
+    component(
+        UI_BADGE,
+        "StatusBadge",
+        json!({ "status": status, "size": "sm" }),
+        vec![text_node(label)],
+    )
+}
 
+fn button_node(props: Value, children: Vec<Node>) -> Node {
+    component(UI_BUTTON, "Button", props, children)
+}
+
+/// Styled text run — size/color/medium/mono/truncate knobs the plain
+/// `overlay::text` helper doesn't expose.
+fn styled_text(
+    ui: &mut Ui<'_>,
+    s: &str,
+    size: f32,
+    color: cpui::Color,
+    medium: bool,
+    mono: bool,
+    truncate: bool,
+) {
+    let mut el = ui.text(s.to_string()).text_size(size).text_color(color);
+    if medium {
+        el = el.font_medium();
+    }
+    if mono {
+        el = el.mono();
+    }
+    if truncate {
+        el = el.truncate();
+    }
+    drop(el);
+}
+
+/// `probeStatus` — verbatim state → StatusBadge status mapping.
 fn probe_status(state: &str) -> &'static str {
     match state {
         "ok" => "ok",
@@ -176,6 +235,7 @@ fn probe_status(state: &str) -> &'static str {
     }
 }
 
+/// `pluginSurfaceStatus`.
 fn plugin_surface_status(surface: Option<&str>) -> &'static str {
     match surface {
         Some("supported") => "ok",
@@ -184,348 +244,481 @@ fn plugin_surface_status(surface: Option<&str>) -> &'static str {
     }
 }
 
-/// `ProbeBlock` — bordered muted card with the two meta rows.
-fn probe_block(ui: &mut Ui<'_>, probe: Option<&Probe>, cx: &mut MountCx) {
+/// Centered `py-4 text-center text-xs text-muted-foreground` status line.
+fn centered_status(ui: &mut Ui<'_>, s: &str, cx: &MountCx) {
     let t = cx.tokens;
-    match probe {
-        None => {
-            ui.column().w_fill().children(|ui| {
-                muted_text(
-                    ui,
-                    "never probed by this plugin — run Probe to check reachability",
-                    cx,
-                );
-            });
-        }
-        Some(p) => {
-            ui.column()
-                .w_fill()
-                .gap(4.0)
-                .rounded(6.0)
-                .border(1.0, t.border.alpha(0.5))
-                .bg(t.muted.alpha(0.3))
-                .px(8.0)
-                .py(6.0)
-                .children(|ui| {
-                    // Row 1: state badge + probed/version/protocol/reachable.
-                    ui.row()
-                        .w_fill()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x(12.0)
-                        .gap_y(4.0)
-                        .children(|ui| {
-                            status_badge(ui, probe_status(&p.state), &p.state, cx);
-                            if let Some(at) = &p.probed_at {
-                                muted_text(ui, &format!("probed {at}"), cx);
-                            }
-                            if let Some(v) = &p.server_version {
-                                muted_text(ui, &format!("herdr {v}"), cx);
-                            }
-                            if let Some(n) = p.protocol {
-                                muted_text(ui, &format!("protocol {n}"), cx);
-                            }
-                            if let Some(r) = p.reachable {
-                                muted_text(ui, if r { "reachable" } else { "unreachable" }, cx);
-                            }
-                        });
-                    // Row 2: plugin surface + plugins + surface error.
-                    ui.row()
-                        .w_fill()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x(12.0)
-                        .gap_y(4.0)
-                        .children(|ui| {
-                            muted_text(ui, "plugin surface", cx);
-                            status_badge(
-                                ui,
-                                plugin_surface_status(p.plugin_surface.as_deref()),
-                                p.plugin_surface.as_deref().unwrap_or("unknown"),
-                                cx,
-                            );
-                            if p.plugins_empty {
-                                muted_text(ui, "no remote plugins reported", cx);
-                            } else {
-                                for (id, ver) in &p.plugins {
-                                    // font-mono muted-foreground/80 — mono diff recorded.
-                                    text(
-                                        ui,
-                                        &format!("{id}{ver}"),
-                                        11.0,
-                                        cx.tokens.muted_foreground.alpha(0.8),
-                                    );
-                                }
-                            }
-                            if let Some(err) = &p.plugin_surface_error {
-                                muted_text(ui, err, cx);
-                            }
-                        });
-                    if p.error_kind.is_some() || p.error.is_some() {
-                        let line = format!(
-                            "{}{}",
-                            p.error_kind
-                                .as_ref()
-                                .map(|k| format!("[{k}] "))
-                                .unwrap_or_default(),
-                            p.error.clone().unwrap_or_default()
-                        );
-                        muted_text(ui, &line, cx);
-                    }
-                });
-        }
-    }
+    ui.column().w_fill().py(16.0).items_center().children(|ui| {
+        txt(ui, s, 12.0, t.muted_foreground);
+    });
 }
 
-/// `MachineRow` — bordered card: title row + meta row + probe block.
-fn machine_row(ui: &mut Ui<'_>, m: &FixtureMachine, can_probe: bool, cx: &mut MountCx) {
+/// `text-2xs` destructive error line (`list failed:` etc.).
+fn error_line(ui: &mut Ui<'_>, s: &str, cx: &MountCx) {
+    txt(ui, s, 11.0, cx.tokens.destructive);
+}
+
+/// Section heading — `text-2xs font-medium uppercase tracking-wide
+/// text-muted-foreground` h3. `heading_label` is the DOM textContent
+/// (untransformed); the painted text is the CSS-uppercased form.
+fn section_heading(ui: &mut Ui<'_>, heading_label: &str, painted: &str, cx: &MountCx) {
     let t = cx.tokens;
+    surface(ui, Role::Heading, heading_label, true, false, |ui| {
+        // font-medium approximated by the heading face;
+        // tracking-wide letter-spacing has no text-run API — recorded
+        // pixel diff.
+        txt(ui, painted, 11.0, t.muted_foreground);
+    });
+}
+
+/* ------------------------------- probe block -------------------------- */
+
+fn render_probe_block(ui: &mut Ui<'_>, probe: Option<&ProbeProps>, cx: &mut MountCx) {
+    let t = cx.tokens;
+    let Some(probe) = probe else {
+        txt(
+            ui,
+            "never probed by this plugin — run Probe to check reachability",
+            11.0,
+            t.muted_foreground.alpha(0.7),
+        );
+        return;
+    };
+    // `rounded-md border border-border/50 bg-muted/30 px-2 py-1.5`
+    // `flex min-w-0 flex-col gap-1`.
     ui.column()
         .w_fill()
+        .min_w(0.0)
         .gap(4.0)
-        .rounded(6.0)
-        .border(1.0, t.border.alpha(0.6))
         .px(8.0)
         .py(6.0)
+        .rounded(6.0)
+        .border(1.0, t.border.alpha(0.5))
+        .bg(t.muted.alpha(0.3))
         .children(|ui| {
-            // Title row: label ?? id, badges, Probe button.
+            // line 1: state badge + probed-at + herdr version + protocol
+            // + reachable — `flex flex-wrap items-center gap-x-3 gap-y-1`.
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .items_center()
+                .gap(12.0)
+                .children(|ui| {
+                    render_node(
+                        ui,
+                        &badge_node(probe_status(&probe.state), &probe.state),
+                        cx,
+                        false,
+                    );
+                    // `formatTime(probedAt)` — fixtures keep probed_at
+                    // null → "—".
+                    txt(ui, "probed —", 11.0, t.muted_foreground);
+                    if let Some(v) = &probe.server_version {
+                        txt(ui, &format!("herdr {v}"), 11.0, t.muted_foreground);
+                    }
+                    if let Some(p) = probe.protocol {
+                        txt(
+                            ui,
+                            &format!("protocol {}", p as i64),
+                            11.0,
+                            t.muted_foreground,
+                        );
+                    }
+                    if let Some(reachable) = probe.reachable {
+                        txt(
+                            ui,
+                            if reachable {
+                                "reachable"
+                            } else {
+                                "unreachable"
+                            },
+                            11.0,
+                            t.muted_foreground,
+                        );
+                    }
+                });
+            // line 2: plugin surface badge + plugins + surface error.
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .items_center()
+                .gap(12.0)
+                .children(|ui| {
+                    txt(ui, "plugin surface", 11.0, t.muted_foreground);
+                    render_node(
+                        ui,
+                        &badge_node(
+                            plugin_surface_status(probe.plugin_surface.as_deref()),
+                            probe.plugin_surface.as_deref().unwrap_or("unknown"),
+                        ),
+                        cx,
+                        false,
+                    );
+                    match &probe.plugins {
+                        Some(plugins) if plugins.is_empty() => {
+                            txt(
+                                ui,
+                                "no remote plugins reported",
+                                11.0,
+                                t.muted_foreground.alpha(0.7),
+                            );
+                        }
+                        Some(plugins) => {
+                            for plugin in plugins {
+                                let id = plugin
+                                    .id
+                                    .as_deref()
+                                    .or(plugin.name.as_deref())
+                                    .unwrap_or("?");
+                                let mut label = id.to_string();
+                                if let Some(v) = &plugin.version {
+                                    label.push_str(&format!("@{v}"));
+                                }
+                                // `font-mono text-muted-foreground/80`.
+                                styled_text(
+                                    ui,
+                                    &label,
+                                    11.0,
+                                    t.muted_foreground.alpha(0.8),
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            }
+                        }
+                        None => {}
+                    }
+                    if let Some(err) = &probe.plugin_surface_error {
+                        txt(ui, err, 11.0, t.muted_foreground.alpha(0.7));
+                    }
+                });
+            if probe.error_kind.is_some() || probe.error.is_some() {
+                let mut line = String::new();
+                if let Some(kind) = &probe.error_kind {
+                    line.push_str(&format!("[{kind}] "));
+                }
+                if let Some(err) = &probe.error {
+                    line.push_str(err);
+                }
+                txt(ui, &line, 11.0, t.muted_foreground);
+            }
+        });
+}
+
+/* ------------------------------- machine row -------------------------- */
+
+fn render_machine_row(
+    ui: &mut Ui<'_>,
+    item: &ListItemProps,
+    can_probe: bool,
+    probing: bool,
+    probe_error: Option<&str>,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    let machine = &item.machine;
+    // `rounded-md border border-border/60 px-2 py-1.5` `flex-col gap-1`.
+    ui.column()
+        .w_fill()
+        .min_w(0.0)
+        .gap(4.0)
+        .px(8.0)
+        .py(6.0)
+        .rounded(6.0)
+        .border(1.0, t.border.alpha(0.6))
+        .children(|ui| {
+            // title row: `flex items-center gap-2` — label `flex-1
+            // truncate` + badges + Probe button.
             ui.row()
                 .w_fill()
                 .min_w(0.0)
                 .items_center()
                 .gap(8.0)
                 .children(|ui| {
-                    let title = m.label.clone().unwrap_or_else(|| m.id.clone());
-                    ui.row()
-                        .min_w(0.0)
-                        .w(Sizing::FILL)
-                        .overflow_hidden()
-                        .items_center()
-                        .children(|ui| {
-                            text(ui, &title, 12.0, t.foreground);
-                        });
-                    if m.selected {
-                        status_badge(ui, "info", "selected", cx);
+                    let label = machine
+                        .label
+                        .clone()
+                        .filter(|l| !l.trim().is_empty())
+                        .unwrap_or_else(|| machine.id.clone());
+                    // `min-w-0 flex-1 truncate text-xs font-medium`.
+                    ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                        styled_text(ui, &label, 12.0, t.foreground, true, false, true);
+                    });
+                    if machine.selected {
+                        render_node(ui, &badge_node("info", "selected"), cx, false);
                     }
-                    if !m.enabled {
-                        status_badge(ui, "neutral", "disabled", cx);
+                    if !machine.enabled {
+                        render_node(ui, &badge_node("neutral", "disabled"), cx, false);
                     }
                     if can_probe {
-                        ghost_xs_button(ui, cx, None, vec![text_node("Probe")]);
+                        let label = if probing { "Probing…" } else { "Probe" };
+                        render_node(
+                            ui,
+                            &button_node(
+                                json!({
+                                    "size": "xs",
+                                    "variant": "ghost",
+                                    "disabled": probing,
+                                }),
+                                vec![text_node(label)],
+                            ),
+                            cx,
+                            false,
+                        );
                     }
                 });
-            // Meta row: mono id + target + session.
+            // meta row: `flex flex-wrap items-center gap-x-3 gap-y-0.5
+            // text-2xs text-muted-foreground`.
             ui.row()
                 .w_fill()
-                .flex_wrap()
+                .min_w(0.0)
                 .items_center()
-                .gap_x(12.0)
-                .gap_y(2.0)
+                .gap(12.0)
                 .children(|ui| {
-                    muted_text(ui, &m.id, cx);
-                    if let Some(target) = &m.target {
-                        muted_text(ui, &format!("→ {target}"), cx);
+                    styled_text(ui, &machine.id, 11.0, t.muted_foreground, false, true, true);
+                    if let Some(target) = &machine.target {
+                        txt(ui, &format!("→ {target}"), 11.0, t.muted_foreground);
                     }
-                    if let Some(session) = &m.session {
-                        muted_text(ui, &format!("session {session}"), cx);
+                    if let Some(session) = &machine.session {
+                        txt(ui, &format!("session {session}"), 11.0, t.muted_foreground);
                     }
                 });
-            probe_block(ui, m.probe.as_ref(), cx);
+            render_probe_block(ui, item.last_probe.as_ref(), cx);
+            if let Some(err) = probe_error {
+                txt(ui, &format!("probe failed: {err}"), 11.0, t.destructive);
+            }
         });
 }
 
-// ------------------------------------------------------------------
-// surface
-// ------------------------------------------------------------------
+/* --------------------------------- view -------------------------------- */
 
-/// `MachinesSurfaceFixture` — seeded-state render of the real
-/// surface chrome (see module docs for the recorded diffs).
-pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
-    let t = cx.tokens;
-    let status_kind = prop_str(props, "status").unwrap_or("ready");
-    let machines: Vec<FixtureMachine> = jget(props, "machines")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().map(parse_machine).collect())
-        .unwrap_or_default();
-    // `machines: null` in the fixture means "list fetch failed" → the
-    // Web leg renders "machine list unavailable on this host".
-    let list_missing = props.get("machines").map(|m| m.is_null()).unwrap_or(false);
-    let can_probe = status_kind == "ready"
-        && props
-            .get("supportsProbe")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-    let notes: Vec<String> = jarr(props, "notes")
+fn unavailable_label(reason: &str) -> &'static str {
+    UNAVAILABLE_LABELS
         .iter()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect();
+        .find(|(k, _)| *k == reason)
+        .map(|(_, v)| *v)
+        .unwrap_or("machines unavailable")
+}
 
-    // `overflow-y-auto p-3` scroll container (p-3 = 12px).
-    ui.column().w_fill().p(12.0).children(|ui| {
-        // Header: description + action buttons.
-        ui.row()
-            .w_fill()
-            .items_start()
-            .justify_between()
-            .gap(8.0)
-            .children(|ui| {
-                ui.column()
-                    .min_w(0.0)
-                    .w(Sizing::FILL)
-                    // Web `<p class="text-2xs">` wraps to two lines at
-                    // the panel width; with CTLine-parity advances and
-                    // exact-width wrapping the text does the same here.
-                    .children(|ui| {
-                        muted_text(
+fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
+    let t = cx.tokens;
+    let state = &props.state;
+    let capability = state.capability.as_ref();
+    // `machinesSupports(capability, "probe")` — the fixture carries the
+    // capability's advertised `commands` (normalized Set→array on the
+    // Web side).
+    let can_probe = capability
+        .map(|c| c.commands.iter().any(|cmd| cmd == "probe"))
+        .unwrap_or(false);
+    let list = state.list.as_ref();
+
+    // `flex h-full min-h-0 flex-col` > `… overflow-y-auto p-3`.
+    ui.column().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().h_fill().p(12.0).children(|ui| {
+            // header row: `flex items-start justify-between gap-2`.
+            ui.row().w_fill().items_start().gap(8.0).children(|ui| {
+                ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                    txt(ui, DESC, 11.0, t.muted_foreground);
+                });
+                ui.row().items_center().gap(4.0).children(|ui| {
+                    if can_probe && list.map(|l| !l.machines.is_empty()).unwrap_or(false) {
+                        let label = if props.probing_all {
+                            "Probing all…"
+                        } else {
+                            "Probe all"
+                        };
+                        render_node(
                             ui,
-                            "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.",
+                            &button_node(
+                                json!({
+                                    "size": "xs",
+                                    "variant": "ghost",
+                                    "disabled": props.probing_all,
+                                }),
+                                vec![text_node(label)],
+                            ),
                             cx,
+                            false,
                         );
-                    });
-                ui.row()
-                    .items_center()
-                    .gap(4.0)
-                    .children(|ui| {
-                        if can_probe && !machines.is_empty() {
-                            ghost_xs_button(ui, cx, None, vec![text_node("Probe all")]);
-                        }
-                        ghost_xs_button(
-                            ui,
-                            cx,
-                            Some("Refresh machines"),
-                            vec![icon_node(), text_node("Refresh")],
-                        );
-                    });
+                    }
+                    // Refresh — `aria-label="Refresh machines"` wins
+                    // the accessible name over the "Refresh" text.
+                    render_node(
+                        ui,
+                        &component(
+                            UI_BUTTON,
+                            "Button",
+                            json!({
+                                "size": "xs",
+                                "variant": "ghost",
+                                "disabled": props.refreshing,
+                                "ariaLabel": "Refresh machines",
+                                "aria-label": "Refresh machines",
+                            }),
+                            vec![
+                                component(
+                                    UI_REFRESH_ICON,
+                                    "RefreshIcon",
+                                    json!({
+                                        "refreshing": props.refreshing,
+                                        "size": "sm",
+                                    }),
+                                    vec![],
+                                ),
+                                text_node("Refresh"),
+                            ],
+                        ),
+                        cx,
+                        false,
+                    );
+                });
             });
 
-        // Status line: loading is unreachable through the fixture
-        // (a seeded "loading" state would trigger the live refresh);
-        // unavailable renders the reason verbatim.
-        if status_kind == "unavailable" {
-            let reason = prop_str(props, "unavailableReason").unwrap_or("not_installed");
-            let label = match reason {
-                "not_installed" => "machines plugin not installed",
-                "disabled" => "machines plugin disabled",
-                "incompatible" => "machines contract incompatible",
-                "unreachable" => "machines host unreachable",
-                _ => "machines unavailable",
-            };
-            let detail = prop_str(props, "unavailableDetail").unwrap_or("");
-            let mut line = label.to_string();
-            if !detail.is_empty() {
-                line.push_str(" — ");
-                line.push_str(detail);
-            }
-            if !list_missing {
-                line.push_str(" (showing last known list)");
-            }
-            ui.column()
-                .w_fill()
-                .items_center()
-                .py(16.0)
-                .children(|ui| {
-                    text(ui, &line, 12.0, t.muted_foreground);
-                });
-        }
-
-        if let Some(err) = prop_str(props, "listError") {
-            if !err.is_empty() {
-                muted_text(ui, &format!("list failed: {err}"), cx);
-            }
-        }
-
-        // Content block (`mt-3 flex flex-col gap-3`).
-        if status_kind == "ready" || !list_missing {
-            ui.column()
-                .w_fill()
-                .pt(12.0)
-                .gap(12.0)
-                .children(|ui| {
-                    if list_missing {
-                        ui.column()
-                            .w_fill()
-                            .items_center()
-                            .py(16.0)
-                            .children(|ui| {
-                                text(
-                                    ui,
-                                    "machine list unavailable on this host",
-                                    12.0,
-                                    t.muted_foreground,
-                                );
-                            });
-                        return;
+            match &state.status {
+                StatusProps::Loading => {
+                    centered_status(ui, "loading machines…", cx);
+                }
+                StatusProps::Unavailable { reason, detail } => {
+                    let mut line = unavailable_label(reason).to_string();
+                    if let Some(d) = detail {
+                        line.push_str(&format!(" — {d}"));
                     }
-                    // "Saved machines" section.
-                    ui.column().w_fill().gap(6.0).children(|ui| {
-                        // h3 `uppercase tracking-wide` — paint uppercase,
-                        // semantic label keeps the textContent case.
-                        let heading_label =
-                            format!("Saved machines ({} on this host)", machines.len());
-                        surface(ui, Role::Heading, &heading_label, true, false, |ui| {
-                            text(
-                                ui,
-                                &heading_label.to_uppercase(),
-                                11.0,
-                                t.muted_foreground,
-                            );
-                        });
-                        if machines.is_empty() {
-                            muted_text(
-                                ui,
-                                "no saved machines — add them with herdr machine add …",
-                                cx,
-                            );
-                        } else {
-                            ui.column().w_fill().gap(6.0).children(|ui| {
-                                for m in &machines {
-                                    machine_row(ui, m, can_probe, cx);
+                    if list.is_some() {
+                        line.push_str(" (showing last known list)");
+                    }
+                    centered_status(ui, &line, cx);
+                }
+                StatusProps::Ready { .. } => {}
+            }
+
+            if let Some(err) = &state.list_error {
+                error_line(ui, &format!("list failed: {err}"), cx);
+            }
+            if let Some(err) = &props.probe_error {
+                error_line(ui, &format!("probe all failed: {err}"), cx);
+            }
+
+            let ready_or_listed =
+                matches!(state.status, StatusProps::Ready { .. }) || list.is_some();
+            if ready_or_listed {
+                match list {
+                    Some(list) => {
+                        // `mt-3 flex flex-col gap-3` content block.
+                        ui.column().w_fill().children(|ui| {
+                            ui.column().h(12.0);
+                            ui.column().w_fill().gap(12.0).children(|ui| {
+                                ui.column().w_fill().gap(6.0).children(|ui| {
+                                    // `Saved machines (N on this host)`
+                                    // — h3 textContent label; painted
+                                    // uppercase via CSS transform.
+                                    let heading_label =
+                                        format!("Saved machines ({} on this host)", list.total);
+                                    let painted =
+                                        format!("SAVED MACHINES ({} on this host)", list.total);
+                                    section_heading(ui, &heading_label, &painted, cx);
+                                    if list.machines.is_empty() {
+                                        // `no saved machines — add them
+                                        // with <code>herdr machine add
+                                        // …</code>`.
+                                        txt(
+                                            ui,
+                                            "no saved machines — add them with herdr machine add …",
+                                            11.0,
+                                            t.muted_foreground,
+                                        );
+                                    } else {
+                                        ui.column().w_fill().gap(6.0).children(|ui| {
+                                            for item in &list.machines {
+                                                let row = props
+                                                    .row_probes
+                                                    .get(&item.machine.id)
+                                                    .cloned()
+                                                    .unwrap_or_default();
+                                                render_machine_row(
+                                                    ui,
+                                                    item,
+                                                    can_probe,
+                                                    row.busy,
+                                                    row.error.as_deref(),
+                                                    cx,
+                                                );
+                                            }
+                                        });
+                                    }
+                                });
+                                if let Some(cap) = capability {
+                                    if !cap.notes.is_empty() {
+                                        ui.column().w_fill().gap(4.0).children(|ui| {
+                                            section_heading(
+                                                ui,
+                                                "Contract notes",
+                                                "CONTRACT NOTES",
+                                                cx,
+                                            );
+                                            for note in &cap.notes {
+                                                txt(ui, note, 11.0, t.muted_foreground.alpha(0.8));
+                                            }
+                                        });
+                                    }
                                 }
+                                // footer: `contract … (status) · plugin
+                                // … v… · list reported …` + optional
+                                // `state:` line.
+                                ui.column().w_fill().children(|ui| {
+                                    let mut line = format!(
+                                        "contract {}",
+                                        capability.and_then(|c| c.contract.clone()).unwrap_or_else(
+                                            || { "herdr-plugins.machines/v1".into() }
+                                        )
+                                    );
+                                    if let Some(cap) = capability {
+                                        let status = cap
+                                            .contract_status
+                                            .clone()
+                                            .unwrap_or_else(|| "?".into());
+                                        let version = cap
+                                            .version
+                                            .clone()
+                                            .filter(|v| !v.is_empty())
+                                            .unwrap_or_else(|| "?".into());
+                                        line.push_str(&format!(
+                                            " ({status}) · plugin rebuildup.machines v{version}"
+                                        ));
+                                    }
+                                    // `list.generatedAt` stays null in
+                                    // fixtures (formatTime
+                                    // determinism) — the `· list
+                                    // reported` clause never renders.
+                                    txt(ui, &line, 11.0, t.muted_foreground.alpha(0.7));
+                                    if let Some(path) = &list.state_file {
+                                        // `block truncate font-mono` —
+                                        // its own line.
+                                        ui.column().w_fill().min_w(0.0).children(|ui| {
+                                            styled_text(
+                                                ui,
+                                                &format!("state: {path}"),
+                                                11.0,
+                                                t.muted_foreground.alpha(0.7),
+                                                false,
+                                                true,
+                                                true,
+                                            );
+                                        });
+                                    }
+                                });
                             });
-                        }
-                    });
-                    // "Contract notes" section.
-                    if !notes.is_empty() {
-                        ui.column().w_fill().gap(4.0).children(|ui| {
-                            surface(ui, Role::Heading, "Contract notes", true, false, |ui| {
-                                text(ui, "CONTRACT NOTES", 11.0, t.muted_foreground);
-                            });
-                            for note in &notes {
-                                text(ui, note, 11.0, t.muted_foreground.alpha(0.8));
-                            }
                         });
                     }
-                    // Footer contract line — the `(status) · plugin …`
-                    // clause renders only when a capability doc exists
-                    // (status ready); unavailable shows the bare contract.
-                    let mut footer = if status_kind == "ready" {
-                        let contract = prop_str(props, "contract")
-                            .unwrap_or("herdr-plugins.machines/v1");
-                        let contract_status =
-                            prop_str(props, "contractStatus").unwrap_or("draft");
-                        let version = prop_str(props, "version").unwrap_or("0.9.0");
-                        format!(
-                            "contract {contract} ({contract_status}) · plugin rebuildup.machines v{version}"
-                        )
-                    } else {
-                        "contract herdr-plugins.machines/v1".to_string()
-                    };
-                    if let Some(gen) = prop_str(props, "generatedAt") {
-                        footer.push_str(&format!(" · list reported {gen}"));
+                    None => {
+                        centered_status(ui, "machine list unavailable on this host", cx);
                     }
-                    ui.column().w_fill().children(|ui| {
-                        muted_text(ui, &footer, cx);
-                        if let Some(sf) = prop_str(props, "stateFile") {
-                            text(
-                                ui,
-                                &format!("state: {sf}"),
-                                11.0,
-                                t.muted_foreground.alpha(0.7),
-                            );
-                        }
-                    });
-                });
-        }
+                }
+            }
+        });
     });
+}
+
+/// `MachinesSurfaceFixture` — the story entry point.
+pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let parsed: FixtureProps = serde_json::from_value(props.clone()).unwrap_or_default();
+    render_view(ui, &parsed, cx);
 }

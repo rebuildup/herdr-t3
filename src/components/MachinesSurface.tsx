@@ -24,11 +24,8 @@ import {
   fetchMachinesProbe,
   machinesSupports,
   refreshMachines,
-  seedMachinesStateForStory,
   useMachinesState,
-  type MachinesCapability,
   type MachinesListItem,
-  type MachinesListReport,
   type MachinesMachineState,
   type MachinesProbe,
   type MachinesUnavailableReason,
@@ -198,71 +195,32 @@ function MachineRow({
 
 /* -------------------------------- surface ------------------------------ */
 
-export function MachinesSurface({ machine }: { machine: string }) {
-  const state = useMachinesState(machine);
-  const [refreshing, setRefreshing] = useState(false);
-  const [probingAll, setProbingAll] = useState(false);
-  const [probeError, setProbeError] = useState<string | null>(null);
-  const [rowProbes, setRowProbes] = useState<
-    Record<string, { busy: boolean; error: string | null }>
-  >({});
+/** Props the pure view needs — the container resolves them from the
+ * store + local state; `MachinesSurfaceFixture` injects them directly
+ * for story evidence (issue #939). */
+export interface MachinesSurfaceViewProps {
+  state: MachinesMachineState;
+  refreshing: boolean;
+  probingAll: boolean;
+  probeError: string | null;
+  rowProbes: Record<string, { busy: boolean; error: string | null }>;
+  onRefresh: () => void;
+  onProbeAll: () => void;
+  onProbeRow: (id: string) => void;
+}
 
-  // The store refreshes on bridge traffic; a manual refresh covers the
-  // case where the surface opened before the first resolution.
-  useEffect(() => {
-    if (state.status.kind === "loading") void refreshMachines(machine);
-  }, [machine, state.status.kind]);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    void refreshMachines(machine).finally(() => setRefreshing(false));
-  }, [machine]);
-
+export function MachinesSurfaceView({
+  state,
+  refreshing,
+  probingAll,
+  probeError,
+  rowProbes,
+  onRefresh,
+  onProbeAll,
+  onProbeRow,
+}: MachinesSurfaceViewProps) {
   const capability = state.capability;
   const canProbe = machinesSupports(capability, "probe");
-
-  const runProbe = useCallback(
-    async (selector?: string) => {
-      try {
-        // Live SSH probe — the maximum plugin_call timeout; outcomes are
-        // data (unreachable/unsupported_remote render verbatim).
-        await fetchMachinesProbe(machine, selector, 120_000);
-        // list merges the just-recorded last-known probe metadata.
-        await refreshMachines(machine);
-        return null;
-      } catch (e: unknown) {
-        return errorText(e);
-      }
-    },
-    [machine],
-  );
-
-  const probeRow = useCallback(
-    (id: string) => {
-      if (rowProbes[id]?.busy === true) return;
-      setRowProbes((current) => ({
-        ...current,
-        [id]: { busy: true, error: null },
-      }));
-      void runProbe(id).then((error) => {
-        setRowProbes((current) => ({
-          ...current,
-          [id]: { busy: false, error },
-        }));
-      });
-    },
-    [rowProbes, runProbe],
-  );
-
-  const probeAll = useCallback(() => {
-    if (probingAll) return;
-    setProbingAll(true);
-    setProbeError(null);
-    void runProbe(undefined)
-      .then((error) => setProbeError(error))
-      .finally(() => setProbingAll(false));
-  }, [probingAll, runProbe]);
-
   const list = state.list;
 
   return (
@@ -281,7 +239,7 @@ export function MachinesSurface({ machine }: { machine: string }) {
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={probeAll}
+                onClick={onProbeAll}
                 disabled={probingAll}
                 title="Probe every saved machine — slow (SSH per machine)"
               >
@@ -291,7 +249,7 @@ export function MachinesSurface({ machine }: { machine: string }) {
             <Button
               size="xs"
               variant="ghost"
-              onClick={refresh}
+              onClick={onRefresh}
               disabled={refreshing}
               aria-label="Refresh machines"
             >
@@ -344,7 +302,7 @@ export function MachinesSurface({ machine }: { machine: string }) {
                         canProbe={canProbe}
                         probing={rowProbes[item.machine.id]?.busy === true}
                         probeError={rowProbes[item.machine.id]?.error ?? null}
-                        onProbe={() => probeRow(item.machine.id)}
+                        onProbe={() => onProbeRow(item.machine.id)}
                       />
                     ))}
                   </div>
@@ -386,136 +344,106 @@ export function MachinesSurface({ machine }: { machine: string }) {
   );
 }
 
-/* --------------------------- story fixture ---------------------------- */
+export function MachinesSurface({ machine }: { machine: string }) {
+  const state = useMachinesState(machine);
+  const [refreshing, setRefreshing] = useState(false);
+  const [probingAll, setProbingAll] = useState(false);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [rowProbes, setRowProbes] = useState<
+    Record<string, { busy: boolean; error: string | null }>
+  >({});
 
-/** One seeded `last_probe` document (MachinesProbe shape, JSON-safe). */
-export type MachinesFixtureProbe = Omit<MachinesProbe, "machineId"> & {
-  machineId?: string;
-};
+  // The store refreshes on bridge traffic; a manual refresh covers the
+  // case where the surface opened before the first resolution.
+  useEffect(() => {
+    if (state.status.kind === "loading") void refreshMachines(machine);
+  }, [machine, state.status.kind]);
 
-/** One `list` row: saved machine + optional last-known probe. */
-export interface MachinesFixtureMachine {
-  id: string;
-  label?: string | null;
-  target?: string | null;
-  session?: string | null;
-  enabled?: boolean;
-  selected?: boolean;
-  probe?: MachinesFixtureProbe | null;
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshMachines(machine).finally(() => setRefreshing(false));
+  }, [machine]);
+
+  const runProbe = useCallback(
+    async (selector?: string) => {
+      try {
+        // Live SSH probe — the maximum plugin_call timeout; outcomes are
+        // data (unreachable/unsupported_remote render verbatim).
+        await fetchMachinesProbe(machine, selector, 120_000);
+        // list merges the just-recorded last-known probe metadata.
+        await refreshMachines(machine);
+        return null;
+      } catch (e: unknown) {
+        return errorText(e);
+      }
+    },
+    [machine],
+  );
+
+  const probeRow = useCallback(
+    (id: string) => {
+      if (rowProbes[id]?.busy === true) return;
+      setRowProbes((current) => ({
+        ...current,
+        [id]: { busy: true, error: null },
+      }));
+      void runProbe(id).then((error) => {
+        setRowProbes((current) => ({
+          ...current,
+          [id]: { busy: false, error },
+        }));
+      });
+    },
+    [rowProbes, runProbe],
+  );
+
+  const probeAll = useCallback(() => {
+    if (probingAll) return;
+    setProbingAll(true);
+    setProbeError(null);
+    void runProbe(undefined)
+      .then((error) => setProbeError(error))
+      .finally(() => setProbingAll(false));
+  }, [probingAll, runProbe]);
+
+  return (
+    <MachinesSurfaceView
+      state={state}
+      refreshing={refreshing}
+      probingAll={probingAll}
+      probeError={probeError}
+      rowProbes={rowProbes}
+      onRefresh={refresh}
+      onProbeAll={probeAll}
+      onProbeRow={probeRow}
+    />
+  );
 }
 
-/**
- * Story-fixture props (issue #939): JSON-safe stand-in for
- * `MachinesMachineState` — `commands`/`mutationCommands` Sets are
- * rebuilt inside the fixture (`supportsProbe` toggles the `probe`
- * capability).
- */
-export interface MachinesSurfaceFixtureProps {
-  machine?: string;
-  /** `ready` renders list chrome; `unavailable` renders the reason line. */
-  status?: "ready" | "unavailable";
-  unavailableReason?: MachinesUnavailableReason;
-  unavailableDetail?: string;
-  contract?: string;
-  contractStatus?: string | null;
-  version?: string;
-  notes?: string[];
-  /** Whether the capability advertises `probe` (default true). */
-  supportsProbe?: boolean;
-  machines?: MachinesFixtureMachine[] | null;
-  stateFile?: string | null;
-  /** `list.generated_at`; null renders no timestamp. */
-  generatedAt?: string | null;
-  listError?: string | null;
-}
-
-function fixtureProbe(raw: MachinesFixtureProbe): MachinesProbe {
-  return {
-    machineId: raw.machineId ?? "",
-    state: raw.state,
-    probedAt: raw.probedAt ?? null,
-    reachable: raw.reachable ?? null,
-    serverVersion: raw.serverVersion ?? null,
-    protocol: raw.protocol ?? null,
-    pluginSurface: raw.pluginSurface ?? null,
-    plugins: raw.plugins ?? null,
-    pluginSurfaceError: raw.pluginSurfaceError ?? null,
-    errorKind: raw.errorKind ?? null,
-    error: raw.error ?? null,
-  };
-}
-
-/**
- * Story-fixture provider: seeds the machines store with a prepared
- * state, then renders the real `MachinesSurface`. Probe/refresh
- * callbacks stay live but are never exercised by static manifests.
- * Not used by the product shell.
- */
-export function MachinesSurfaceFixture(props: MachinesSurfaceFixtureProps) {
-  const machine = props.machine ?? "local";
-  const [seeded] = useState(() => {
-    const status: MachinesMachineState["status"] =
-      props.status === "unavailable"
-        ? {
-            kind: "unavailable",
-            reason: props.unavailableReason ?? "not_installed",
-            ...(props.unavailableDetail !== undefined
-              ? { detail: props.unavailableDetail }
-              : {}),
-          }
-        : {
-            kind: "ready",
-            contract: props.contract ?? "herdr-plugins.machines/v1",
-            version: props.version ?? "0.9.0",
-          };
-    const capability: MachinesCapability | null =
-      status.kind === "ready"
-        ? {
-            contractOk: true,
-            contract: status.contract,
-            contractStatus: props.contractStatus ?? "draft",
-            version: status.version,
-            readOnly: true,
+/** Story fixture (issue #939): mounts the real `MachinesSurfaceView`
+ * with prop-driven store state — bridge/plugin_call, store refresh and
+ * probe dispatch bypassed. `commands`/`mutationCommands` arrive as
+ * JSON arrays; normalize them back to Sets for `machinesSupports`. */
+export function MachinesSurfaceFixture(props: MachinesSurfaceViewProps) {
+  const capability = props.state.capability;
+  const state =
+    capability === null
+      ? props.state
+      : {
+          ...props.state,
+          capability: {
+            ...capability,
             commands: new Set(
-              props.supportsProbe === false ? ["list"] : ["list", "probe"],
+              Array.isArray(capability.commands)
+                ? (capability.commands as unknown as string[])
+                : [],
             ),
-            mutationCommands: new Set(),
-            probeStates: ["ok", "disabled", "unreachable", "unsupported_remote", "error"],
-            pluginSurfaces: ["supported", "unsupported", "unknown"],
-            transport: "ssh",
-            notes: props.notes ?? [],
-            generatedAt: null,
-          }
-        : null;
-    const list: MachinesListReport | null =
-      props.machines === null
-        ? null
-        : {
-            total: props.machines?.length ?? 0,
-            machines: (props.machines ?? []).map(
-              (m): MachinesListItem => ({
-                machine: {
-                  id: m.id,
-                  label: m.label ?? null,
-                  target: m.target ?? null,
-                  session: m.session ?? null,
-                  enabled: m.enabled ?? true,
-                  selected: m.selected ?? false,
-                },
-                lastProbe: m.probe ? fixtureProbe(m.probe) : null,
-              }),
+            mutationCommands: new Set(
+              Array.isArray(capability.mutationCommands)
+                ? (capability.mutationCommands as unknown as string[])
+                : [],
             ),
-            stateFile: props.stateFile ?? null,
-            generatedAt: props.generatedAt ?? null,
-          };
-    seedMachinesStateForStory(machine, {
-      status,
-      capability,
-      list,
-      listError: props.listError ?? null,
-    });
-    return true;
-  });
-  void seeded;
-  return <MachinesSurface machine={machine} />;
+          },
+        };
+  return <MachinesSurfaceView {...props} state={state} />;
 }

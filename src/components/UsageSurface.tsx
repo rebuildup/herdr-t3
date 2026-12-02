@@ -65,6 +65,7 @@ import {
   type UsageCapability,
   type UsageCostReport,
   type UsageDivergenceReport,
+  type UsageMachineState,
   type UsageErrorInfo,
   type UsageQuotaHub,
   type UsageQuotaProvider,
@@ -347,9 +348,7 @@ function QuotaHubCard({ hub }: { hub: UsageQuotaHub }) {
   );
 }
 
-function QuotaSection({ machine }: { machine: string }) {
-  const state = useUsageState(machine);
-
+function QuotaSection({ state }: { state: UsageMachineState }) {
   return (
     <SurfaceSection title="Quota">
       {state.quotaError !== null ? (
@@ -634,28 +633,15 @@ function BreakdownTable({
   );
 }
 
-function UsageSection({ machine, filters }: { machine: string; filters: UsageFilters }) {
-  const options = useDebouncedOptions(filters);
-  const [report, setReport] = useState<UsageReport | null>(null);
-  const [error, setError] = useState<UsageErrorInfo | null>(null);
-  const [dimension, setDimension] = useState<UsageBreakdownDimension>("by_provider");
+export interface UsageSectionData {
+  report: UsageReport | null;
+  error: UsageErrorInfo | null;
+  dimension: UsageBreakdownDimension;
+  onDimensionChange: (dimension: UsageBreakdownDimension) => void;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchUsageReport(machine, options)
-      .then((next) => {
-        if (!cancelled) {
-          setReport(next);
-          setError(null);
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeUsageError(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine, options]);
+function UsageSectionView({ data }: { data: UsageSectionData }) {
+  const { report, error, dimension, onDimensionChange } = data;
 
   // Skeleton only while the first fetch is in flight: a settled report
   // or error stays visible during refetches (stale-while-revalidate,
@@ -703,7 +689,7 @@ function UsageSection({ machine, filters }: { machine: string; filters: UsageFil
                   <Select
                     value={dimension}
                     onValueChange={(value) =>
-                      setDimension(value as UsageBreakdownDimension)
+                      onDimensionChange(value as UsageBreakdownDimension)
                     }
                   >
                     <SelectTrigger aria-label="Breakdown dimension" className="w-32">
@@ -746,27 +732,13 @@ function UsageSection({ machine, filters }: { machine: string; filters: UsageFil
   );
 }
 
-function CostSection({ machine, filters }: { machine: string; filters: UsageFilters }) {
-  const options = useDebouncedOptions(filters);
-  const [report, setReport] = useState<UsageCostReport | null>(null);
-  const [error, setError] = useState<UsageErrorInfo | null>(null);
+export interface CostSectionData {
+  report: UsageCostReport | null;
+  error: UsageErrorInfo | null;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchUsageCost(machine, options)
-      .then((next) => {
-        if (!cancelled) {
-          setReport(next);
-          setError(null);
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeUsageError(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine, options]);
+function CostSectionView({ data }: { data: CostSectionData }) {
+  const { report, error } = data;
 
   const loading = report === null && error === null;
   const cost = report?.cost ?? null;
@@ -880,27 +852,13 @@ function CostSection({ machine, filters }: { machine: string; filters: UsageFilt
   );
 }
 
-function DivergenceSection({ machine, filters }: { machine: string; filters: UsageFilters }) {
-  const options = useDebouncedOptions(filters);
-  const [report, setReport] = useState<UsageDivergenceReport | null>(null);
-  const [error, setError] = useState<UsageErrorInfo | null>(null);
+export interface DivergenceSectionData {
+  report: UsageDivergenceReport | null;
+  error: UsageErrorInfo | null;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchUsageDivergence(machine, options)
-      .then((next) => {
-        if (!cancelled) {
-          setReport(next);
-          setError(null);
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeUsageError(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine, options]);
+function DivergenceSectionView({ data }: { data: DivergenceSectionData }) {
+  const { report, error } = data;
 
   const loading = report === null && error === null;
 
@@ -999,41 +957,37 @@ function DivergenceSection({ machine, filters }: { machine: string; filters: Usa
 
 /* -------------------------------- surface ------------------------------ */
 
-export function UsageSurface({ machine }: { machine: string }) {
-  const state = useUsageState(machine);
-  const [cap, setCap] = useState<UsageCapability | null | undefined>(undefined);
-  const [refreshing, setRefreshing] = useState(false);
-  const [filters, setFilters] = useState<UsageFilters>({
-    provider: "",
-    from: "",
-    to: "",
-  });
+/** Props the pure view needs — the container resolves them from the
+ * store + capability fetch + section fetches; `UsageSurfaceFixture`
+ * injects them directly for story evidence (issue #939). */
+export interface UsageSurfaceViewProps {
+  state: UsageMachineState;
+  capability: UsageCapability | null;
+  refreshing: boolean;
+  onRefresh: () => void;
+  filters: UsageFilters;
+  onFiltersChange: (next: UsageFilters) => void;
+  usage: UsageSectionData;
+  cost: CostSectionData;
+  divergence: DivergenceSectionData;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    setCap(undefined);
-    usageCapability(machine).then((next) => {
-      if (!cancelled) setCap(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine]);
-
-  // The store refreshes on bridge traffic; a manual refresh covers the
-  // case where the surface opened before the first resolution.
-  useEffect(() => {
-    if (state.status.kind === "loading") void refreshUsage(machine);
-  }, [machine, state.status.kind]);
-
-  const indexSource = cap?.sources.find((s) => s.id === "conversations-index");
+export function UsageSurfaceView({
+  state,
+  capability,
+  refreshing,
+  onRefresh,
+  filters,
+  onFiltersChange,
+  usage,
+  cost,
+  divergence,
+}: UsageSurfaceViewProps) {
+  const indexSource = capability?.sources.find(
+    (s) => s.id === "conversations-index",
+  );
   const indexUnavailable =
-    cap !== null && cap !== undefined && indexSource?.status !== "available";
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    void refreshUsage(machine).finally(() => setRefreshing(false));
-  }, [machine]);
+    capability !== null && indexSource?.status !== "available";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -1048,7 +1002,7 @@ export function UsageSurface({ machine }: { machine: string }) {
           <Button
             size="xs"
             variant="ghost"
-            onClick={refresh}
+            onClick={onRefresh}
             disabled={refreshing}
             aria-label="Refresh usage"
           >
@@ -1092,14 +1046,169 @@ export function UsageSurface({ machine }: { machine: string }) {
 
         {state.status.kind === "ready" || state.quota !== null ? (
           <div className="flex flex-col gap-6">
-            <QuotaSection machine={machine} />
-            <FilterBar filters={filters} onChange={setFilters} />
-            <UsageSection machine={machine} filters={filters} />
-            <CostSection machine={machine} filters={filters} />
-            <DivergenceSection machine={machine} filters={filters} />
+            <QuotaSection state={state} />
+            <FilterBar filters={filters} onChange={onFiltersChange} />
+            <UsageSectionView data={usage} />
+            <CostSectionView data={cost} />
+            <DivergenceSectionView data={divergence} />
           </div>
         ) : null}
       </DialogPanel>
     </div>
+  );
+}
+
+export function UsageSurface({ machine }: { machine: string }) {
+  const state = useUsageState(machine);
+  const [cap, setCap] = useState<UsageCapability | null | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filters, setFilters] = useState<UsageFilters>({
+    provider: "",
+    from: "",
+    to: "",
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    setCap(undefined);
+    usageCapability(machine).then((next) => {
+      if (!cancelled) setCap(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine]);
+
+  // The store refreshes on bridge traffic; a manual refresh covers the
+  // case where the surface opened before the first resolution.
+  useEffect(() => {
+    if (state.status.kind === "loading") void refreshUsage(machine);
+  }, [machine, state.status.kind]);
+
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshUsage(machine).finally(() => setRefreshing(false));
+  }, [machine]);
+
+  // The index-dependent sections keep their own fetch lifecycles; the
+  // view receives their settled data through the same props the
+  // fixture injects. The wrappers own report/error/dimension state.
+  return (
+    <UsageSurfaceWithSections
+      state={state}
+      capability={cap ?? null}
+      refreshing={refreshing}
+      onRefresh={refresh}
+      filters={filters}
+      onFiltersChange={setFilters}
+      machine={machine}
+    />
+  );
+}
+
+/** Container half of the section wiring: owns the three fetch effects
+ * so `UsageSurfaceView` stays prop-driven for the fixture. */
+function UsageSurfaceWithSections({
+  machine,
+  ...viewProps
+}: Omit<UsageSurfaceViewProps, "usage" | "cost" | "divergence"> & {
+  machine: string;
+}) {
+  const options = useDebouncedOptions(viewProps.filters);
+  const [usageReport, setUsageReport] = useState<UsageReport | null>(null);
+  const [usageError, setUsageError] = useState<UsageErrorInfo | null>(null);
+  const [dimension, setDimension] = useState<UsageBreakdownDimension>(
+    "by_provider",
+  );
+  const [costReport, setCostReport] = useState<UsageCostReport | null>(null);
+  const [costError, setCostError] = useState<UsageErrorInfo | null>(null);
+  const [divergenceReport, setDivergenceReport] =
+    useState<UsageDivergenceReport | null>(null);
+  const [divergenceError, setDivergenceError] =
+    useState<UsageErrorInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchUsageReport(machine, options)
+      .then((next) => {
+        if (!cancelled) {
+          setUsageReport(next);
+          setUsageError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setUsageError(describeUsageError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine, options]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchUsageCost(machine, options)
+      .then((next) => {
+        if (!cancelled) {
+          setCostReport(next);
+          setCostError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setCostError(describeUsageError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine, options]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchUsageDivergence(machine, options)
+      .then((next) => {
+        if (!cancelled) {
+          setDivergenceReport(next);
+          setDivergenceError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setDivergenceError(describeUsageError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine, options]);
+
+  return (
+    <UsageSurfaceView
+      {...viewProps}
+      usage={{
+        report: usageReport,
+        error: usageError,
+        dimension,
+        onDimensionChange: setDimension,
+      }}
+      cost={{ report: costReport, error: costError }}
+      divergence={{ report: divergenceReport, error: divergenceError }}
+    />
+  );
+}
+
+/** Story fixture (issue #939): mounts the real `UsageSurfaceView`
+ * with prop-driven store/capability/section state — bridge,
+ * `plugin_call` fetches and the debounce are bypassed. `commands`/
+ * `mutationCommands` are Sets in the model but arrive as JSON arrays;
+ * `commands` is unused by the view (kept for type parity). */
+export function UsageSurfaceFixture(props: UsageSurfaceViewProps) {
+  const [filters, setFilters] = useState<UsageFilters>(props.filters);
+  const [dimension, setDimension] = useState<UsageBreakdownDimension>(
+    props.usage.dimension,
+  );
+  return (
+    <UsageSurfaceView
+      {...props}
+      filters={filters}
+      onFiltersChange={setFilters}
+      usage={{ ...props.usage, dimension, onDimensionChange: setDimension }}
+    />
   );
 }

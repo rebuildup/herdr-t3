@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5c3526ad",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -54,7 +54,7 @@
         "count": null
       },
       "delivered": true,
-      "matched": 1,
+      "matched": 2,
       "then": {
         "role": [
           {
@@ -367,8 +367,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.334708,
-    "method": "ctx.frame-median-of-11"
+    "frame_ms": 0.33995800000000004,
+    "method": "ctx.frame-median-of-7"
   },
   "captures": {
     "initial": "surfaces.projects__ready-empty__dark.png"
