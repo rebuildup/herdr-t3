@@ -92,7 +92,7 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 7.065,
+        "mean_abs_diff": 7.162,
         "changed_fraction": 0.0236,
         "size": "2880x1800",
         "heatmap": "surface.usage__index-unavailable__light.diff.png",
