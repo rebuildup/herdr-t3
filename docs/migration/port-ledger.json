@@ -939,7 +939,7 @@
      "crates/state-projections/src/lib.rs",
      "src/shell/WorkspaceSidebar.tsx"
     ],
-    "source_sha": "PENDING",
+    "source_sha": "74210ca742d640562c1cd878a4d2c25c9cd0c5fb",
     "status": "ported",
     "comparison": {
      "status": "pending",
