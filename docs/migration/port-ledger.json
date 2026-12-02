@@ -982,7 +982,40 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/components/pane_grid.rs",
+     "crates/state-projections/src/lib.rs",
+     "src/shell/WorkspaceCanvas.tsx"
+    ],
+    "source_sha": "5133a8948d0855b780f3ed296a17c70423fa2b63",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   },
+   "diffs": [
+    {
+     "id": "ui.panegrid.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "PaneGridFixture builds prop-driven PaneInfo/PaneLayoutSnapshot inputs and calls the shared paneCanvasView projection (bridge, drag/resize via useResizeDrag/observeResize, zoom, pane attach and context menus bypassed). CPUI renders all canvas session states and live panes as fixed-size offset cells (CPUI has no absolute positioning; percent-inset frames approximated) with PaneFrameEmphasis hairline borders and a Role::TextInput canvas per terminal interior. Live-pane pixel content is a placeholder fill — real terminal pixels come from TerminalSurface (#938) mounted by the #940 application. Pane focus/select, drag-reorder, resize handles, zoom controls and all rpc dispatch are unported (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/components/pane_grid.rs",
+     "recorded_at": "2026-12-04"
+    },
+    {
+     "id": "ui.panegrid.geometry-residuals",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "surface.pane-grid stale/no-workspaces/disabled cases FAIL geometry by ~7-13px on status/button text widths and one 18px y offset — the known #936 SF Pro font-advance fallback cascade, same root cause as ui.tabstrip. All other axes PASS on both themes (asset/token/structure/pixel/semantic/performance; stale interaction PASS via click delivery parity).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-04"
+    }
+   ]
   },
   {
    "capability": "ui.command-palette",

@@ -1807,3 +1807,112 @@ pub fn canvas_view_model(input: &Map<String, Value>) -> Result<Value, String> {
         })).collect::<Vec<_>>(),
     }))
 }
+
+/* --------------------- canvas session state (#421) -------------------- */
+
+/// `MACHINE_STALE_STATUSES` from `src/shell/view.ts` — machines whose
+/// held data cannot be current. Shared by the go-to filter and the
+/// canvas session-state resolver (issue #421).
+pub const MACHINE_STALE_STATUSES: [&str; 6] = [
+    "offline",
+    "unreachable",
+    "error",
+    "disabled",
+    "auth_required",
+    "incompatible",
+];
+
+/// `machineStale(info)` — status-string form (native hosts carry
+/// statuses as strings, not the TS `MachineStatus` enum).
+pub fn machine_stale(status: Option<&str>) -> bool {
+    status
+        .map(str::trim)
+        .is_some_and(|s| MACHINE_STALE_STATUSES.contains(&s))
+}
+
+/// `CanvasSessionState` — the `canvasState.ts` contract port (issue
+/// #421): loading, probe/summary-only, stale, down, disabled, error
+/// and genuinely-empty are distinct states with distinct
+/// presentations — never one "no workspaces" catch-all. State
+/// authority stays with herdr: this only decides what an
+/// already-fetched (or absent) snapshot may be presented as.
+///
+/// The TS resolver's `bridge` kind has no native analogue: the host
+/// *is* the bridge client, so transport failure surfaces through
+/// machine status/error instead of a separate connection flag.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CanvasSessionState {
+    /// Machine is hard-down but a snapshot is held: last-known data,
+    /// not live.
+    Stale,
+    /// Machine is hard-down and nothing is held.
+    Down,
+    /// Machine is disabled in herdr's registry.
+    Disabled,
+    /// Last connect/fetch for this machine failed; nothing live held.
+    Error(String),
+    /// A connect+fetch is in flight, or only a probe/summary snapshot
+    /// is held (summary upgrades to full detail on selection, issue
+    /// #585 — same `connecting` treatment as the TS probe flag).
+    Connecting,
+    /// Awaiting the first snapshot with no error/pending signal yet.
+    Loading,
+    /// A live (non-summary) snapshot is held — render the workspace.
+    Live,
+}
+
+/// Inputs for [`resolve_canvas_session`] — assembled by the view from
+/// the shell model + data source; kept renderer-free for tests.
+pub struct CanvasSessionInput<'a> {
+    /// A snapshot (live, summary or probe-grade) is held for the
+    /// selected machine.
+    pub snapshot_held: bool,
+    /// `snapshot_held && !summary && !probe` — only a full live
+    /// snapshot may render panes.
+    pub live: bool,
+    pub enabled: bool,
+    /// Machine status string (`MachineModel.status`); `None` reads as
+    /// unknown.
+    pub status: Option<&'a str>,
+    /// `machine_errors[machine]` — last connect/fetch failure detail.
+    pub machine_error: Option<&'a str>,
+    /// Connect+fetch in flight, or only a summary/probe snapshot held.
+    pub pending: bool,
+}
+
+/// `resolveCanvasSession` ordering rules, preserved:
+/// - disabled beats stale: a disabled machine's held snapshot is not
+///   "last-known live data" the user can reconnect into;
+/// - hard-down with held data is `Stale`; hard-down with nothing held
+///   is `Down` — both get the same restrained notice + Reconnect
+///   affordance, and held data is never rendered as live panes;
+/// - probe/summary snapshots never reach `Live`: they are list data,
+///   so a summary-only machine resolves to `Connecting` while its
+///   session is being brought up;
+/// - `error` beats `connecting`/`loading`: a failed fetch must
+///   surface instead of spinning forever.
+pub fn resolve_canvas_session(input: &CanvasSessionInput<'_>) -> CanvasSessionState {
+    if !input.enabled {
+        return CanvasSessionState::Disabled;
+    }
+    if machine_stale(input.status) {
+        return if input.snapshot_held {
+            CanvasSessionState::Stale
+        } else {
+            CanvasSessionState::Down
+        };
+    }
+    if input.live {
+        return CanvasSessionState::Live;
+    }
+    if let Some(message) = input.machine_error {
+        return CanvasSessionState::Error(message.to_string());
+    }
+    if input.pending {
+        return CanvasSessionState::Connecting;
+    }
+    if matches!(input.status, Some("connecting") | Some("reconnecting")) {
+        return CanvasSessionState::Connecting;
+    }
+    CanvasSessionState::Loading
+}
