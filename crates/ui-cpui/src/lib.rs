@@ -14,6 +14,7 @@ pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
 pub mod project_scripts;
+pub mod projects;
 pub mod secrets;
 pub mod settings;
 pub mod shortcuts;

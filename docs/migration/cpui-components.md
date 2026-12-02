@@ -902,3 +902,46 @@ FAILs under the fault on both legs as required.
   `localStorage` persistence, health probe, machine connect/enable
   dispatch and restore-defaults side effects are #940 application
   scope.
+- **ProjectsSurface** (#939 `projects.registry`):
+  `src/components/ProjectsSurface.tsx` splits the container
+  (`ProjectsSurface` — capability probe, projects
+  list/show/repos/settings/discover fetches, update/flag/repos/
+  settings/register mutations, archived-filter + selection state)
+  from pure `ProjectsSurfaceView`/`ProjectsDetailView`/
+  `ProjectsDiscoverView`/`ProjectsRegisterView`; `ProjectsSurfaceFixture`
+  mounts the real views with prop-driven `cap`/`list`/`listError`/
+  `listLoading`/`showArchived`/`selectedId`/`detail`/`discover`/
+  `register` slots.
+  `crates/ui-cpui/src/projects.rs` ports the `projects.ts` state
+  layer (`herdr-plugins.projects/v1` capability document, `supports`/
+  `supportsMutation` tri-state gating — probing `None`, unavailable
+  `Some(false)`, ready set-membership over `commands`/
+  `mutation_commands`, argv builders); `components/projects_surface.rs`
+  renders the view — intro paragraph, the Projects section (Show
+  archived switch + Refresh `icon-sm` action, probing skeleton /
+  unsupported / loading / listError / empty / ready picker rows with
+  Pinned/Archived badges and `N repo(s)` counts), the selected
+  project's detail section (identity + flag buttons gated on the
+  mutation pairs, Rename gated on `update`, Repos with live
+  branch/remote/Dirty/Submodules tri-state lines and skipped rows,
+  Settings overrides with gated Set/Unset), the Discover section
+  (capability-gated, repo rows with registered-id or Register
+  button, skipped rows) and the Register form. Recorded diffs:
+  `cap` keeps its absent-vs-null tri-state via the raw manifest
+  value; `SurfaceSection`'s `action` slot emits the action cluster
+  inline; register-form `Input`s carry no `aria-label` so accessible
+  names fall back to `placeholder`, matching the Web `labelOf`
+  order; `Textarea` gets a dedicated `render_textarea` whose name
+  falls back to `textContent` (the value) per the same rule;
+  `SurfaceGroup`/`SurfaceRow` composites with custom classNames are
+  hand-rendered; Switch popups, `toLocaleString` and scroll clips
+  stay unported, same classes as sibling surfaces. geometry FAILs on
+  all 16 pairs are width-only #936 font-metrics residuals; pixel
+  FAIL on `ready__light` is marginal (`changed_fraction` 0.0204 vs
+  0.02); performance FAILs on the 4 probing/loading legs
+  (frame_ms ~4.9–6.5 vs the 3.0ms budget — skeleton/first-mount
+  residual class); structure/semantic/asset/token PASS on all pairs;
+  ready legs PASS interaction (Refresh click delivery parity). All
+  host wiring (`plugin_call` capability probe + fetches/mutations,
+  selection/archived state, `RightPanel` mount) is #940 application
+  scope. `surfaces.projects-registry`: 8 cases × 2 themes.

@@ -180,18 +180,8 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
-      "detail": {
-        "mean_abs_diff": 7.469,
-        "changed_fraction": 0.0302,
-        "size": "2880x1800",
-        "heatmap": "surface.handoffs__mutation-delegate__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.handoffs__mutation-delegate__dark.png / surface.handoffs__mutation-delegate__dark.png"
     },
     "semantic": {
       "status": "PASS",

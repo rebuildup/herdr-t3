@@ -75,6 +75,14 @@ fn size_spec(size: &str) -> SizeSpec {
             font: 12.0,
             gap: 0.0,
         },
+        // icon-sm → `size-8 sm:size-7` = 28px square at ≥sm.
+        "icon-sm" => SizeSpec {
+            h: 28.0,
+            w: Some(28.0),
+            px: 0.0,
+            font: 14.0,
+            gap: 0.0,
+        },
         "xs" => SizeSpec {
             h: 24.0,
             w: None,

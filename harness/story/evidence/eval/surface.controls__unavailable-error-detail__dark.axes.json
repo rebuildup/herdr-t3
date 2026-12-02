@@ -53,18 +53,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.653,
-        "changed_fraction": 0.0054,
-        "size": "2880x1800",
-        "heatmap": "surface.controls__unavailable-error-detail__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.controls__unavailable-error-detail__dark.png / surface.controls__unavailable-error-detail__dark.png"
     },
     "semantic": {
       "status": "PASS",
