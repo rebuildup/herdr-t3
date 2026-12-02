@@ -1,0 +1,121 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.artifacts",
+  "level": "surface",
+  "case": "ready-empty",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.artifacts__ready-empty__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.artifacts__ready-empty__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 8,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 8,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 18,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "button",
+            "label": "Register artifact\u2026",
+            "field": "w",
+            "web": 156.078125,
+            "cpui": 132.0,
+            "delta": 24.08,
+            "tol": 7.8
+          },
+          {
+            "role": "button",
+            "label": "Search",
+            "field": "w",
+            "web": 84.03125,
+            "cpui": 79.0,
+            "delta": 5.03,
+            "tol": 4.2
+          },
+          {
+            "role": "heading",
+            "label": "Integrity verify",
+            "field": "w",
+            "web": 105.25,
+            "cpui": 92.0,
+            "delta": 13.25,
+            "tol": 5.26
+          }
+        ],
+        "violation_count": 3
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 18,
+        "cpui_nodes": 18,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.artifacts__ready-empty__light.png / surface.artifacts__ready-empty__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 6,
+        "cpui_checks": 6,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.03199999999254942,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 2.4155420000000003,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 75.486,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

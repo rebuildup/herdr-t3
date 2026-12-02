@@ -47,6 +47,13 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("textbox"),
             has_icon: false,
         },
+        // The Web `Textarea` maps to the input port (`rows`/resize are
+        // recorded diffs — same convention as `dialogs.rs`).
+        ("src/components/ui/input.tsx", "Textarea") => ComponentDef {
+            render: input::render,
+            a11y_role: Some("textbox"),
+            has_icon: false,
+        },
         ("src/components/ui/spinner.tsx", "Spinner") => ComponentDef {
             render: spinner::render,
             a11y_role: Some("status"),
@@ -940,12 +947,40 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — artifacts plugin surface fixture
+        // (artifacts.surface).
+        ("src/components/ArtifactsSurface.tsx", "ArtifactsSurfaceFixture") => ComponentDef {
+            render: artifacts_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ArtifactsSurface.tsx", "ArtifactsGlyph") => ComponentDef {
+            render: artifacts_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ArtifactsSurface.tsx", "MutationDialogBody") => ComponentDef {
+            render: artifacts_surface::render_mutation_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ArtifactsSurface.tsx", "RegisterDialogBody") => ComponentDef {
+            render: artifacts_surface::render_register_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ArtifactsSurface.tsx", "GcDialogBody") => ComponentDef {
+            render: artifacts_surface::render_gc_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
 }
 
 pub mod agent_status;
+pub mod artifacts_surface;
 pub mod alert;
 pub mod automations_surface;
 pub mod autocomplete;

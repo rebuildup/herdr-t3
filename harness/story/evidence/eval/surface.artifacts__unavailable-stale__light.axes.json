@@ -1,0 +1,230 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.artifacts",
+  "level": "surface",
+  "case": "unavailable-stale",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.artifacts__unavailable-stale__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.artifacts__unavailable-stale__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 6,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 6,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 16,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "combobox",
+            "label": "all kinds",
+            "field": "y",
+            "web": 161,
+            "cpui": 127.0,
+            "delta": 34.0,
+            "tol": 8.05
+          },
+          {
+            "role": "textbox",
+            "label": "Pane filter",
+            "field": "y",
+            "web": 161,
+            "cpui": 126.0,
+            "delta": 35.0,
+            "tol": 8.05
+          },
+          {
+            "role": "combobox",
+            "label": "any creator",
+            "field": "y",
+            "web": 161,
+            "cpui": 127.0,
+            "delta": 34.0,
+            "tol": 8.05
+          },
+          {
+            "role": "heading",
+            "label": "Registry",
+            "field": "y",
+            "web": 204,
+            "cpui": 168.0,
+            "delta": 36.0,
+            "tol": 10.2
+          },
+          {
+            "role": "button",
+            "label": "Copy resolved path",
+            "field": "y",
+            "web": 269,
+            "cpui": 232.0,
+            "delta": 37.0,
+            "tol": 13.45
+          },
+          {
+            "role": "heading",
+            "label": "Search",
+            "field": "y",
+            "web": 362,
+            "cpui": 324.0,
+            "delta": 38.0,
+            "tol": 18.1
+          },
+          {
+            "role": "form",
+            "label": "fromtoSearch",
+            "field": "y",
+            "web": 384,
+            "cpui": 346.0,
+            "delta": 38.0,
+            "tol": 19.2
+          },
+          {
+            "role": "textbox",
+            "label": "Search artifacts",
+            "field": "y",
+            "web": 385,
+            "cpui": 347.0,
+            "delta": 38.0,
+            "tol": 19.25
+          },
+          {
+            "role": "textbox",
+            "label": "Since",
+            "field": "y",
+            "web": 385,
+            "cpui": 347.0,
+            "delta": 38.0,
+            "tol": 19.25
+          },
+          {
+            "role": "textbox",
+            "label": "Until",
+            "field": "y",
+            "web": 385,
+            "cpui": 347.0,
+            "delta": 38.0,
+            "tol": 19.25
+          },
+          {
+            "role": "button",
+            "label": "Search",
+            "field": "y",
+            "web": 384,
+            "cpui": 346.0,
+            "delta": 38.0,
+            "tol": 19.2
+          },
+          {
+            "role": "button",
+            "label": "Search",
+            "field": "w",
+            "web": 84.03125,
+            "cpui": 79.0,
+            "delta": 5.03,
+            "tol": 4.2
+          },
+          {
+            "role": "heading",
+            "label": "Integrity verify",
+            "field": "y",
+            "web": 432,
+            "cpui": 394.0,
+            "delta": 38.0,
+            "tol": 21.6
+          },
+          {
+            "role": "heading",
+            "label": "Integrity verify",
+            "field": "w",
+            "web": 105.25,
+            "cpui": 92.0,
+            "delta": 13.25,
+            "tol": 5.26
+          },
+          {
+            "role": "button",
+            "label": "Verify",
+            "field": "y",
+            "web": 428,
+            "cpui": 390.0,
+            "delta": 38.0,
+            "tol": 21.4
+          }
+        ],
+        "violation_count": 15
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 16,
+        "cpui_nodes": 16,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.artifacts__unavailable-stale__light.png / surface.artifacts__unavailable-stale__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 4,
+        "cpui_checks": 4,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.05600000000248353,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 3.273583,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 58.457,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 3.274ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}
