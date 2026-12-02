@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "62753bd",
+  "git_sha": "981a5d8",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -158,9 +158,9 @@
   },
   "actions": [],
   "observed": {
-    "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\nRefresh\nRefresh textgen\nGENERATE\nGenerate\nmutation\nruns the plugin's \ngenerate\n command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and \nnot retained\n by the plugin; copy it before generating again.\nthread_title\nauto\nmodel (optional)\nModel override\ntitle_hint *\ntitle_hint\ntitle_hint *\ncandidates\n1–5\ncandidates\ncwd (optional)\nWorking directory\ntimeout s (optional)\nTimeout seconds\nGenerate\nGenerate\nrequired: title_hint\nTASK REGISTRY\nTask registry\nthread_title\nShort thread title from the first prompt\nthreads\noutput: text (≤120 chars)\nrequires: title_hint\ninput fields: title_hint, candidates\ncommit_message\nConventional commit message from a diff\nopt-in\ngit\noutput: text (≤400 chars)\nrequires: diff\ninput fields: diff, context, commits\nbranch_name\nBranch name suggestion\ngit\noutput: text\nno required input\ninput fields: context\nPROVIDERS\nProviders\nagent\nclaude\nmanifest\nkind claude-code\nmodel claude-sonnet-4\nagent pane — no API spend\nagent\ncodex\ndisabled\nnot_in_manifests\nkind codex\nwarning: agent manifest missing\napi\nopenai\ncredential ok\nkind chat\nhttps://api.openai.com/v1\nmodel gpt-5\nlist price\napi\nanthropic\nno credential\nkind chat\nhttps://api.anthropic.com\ncli path: unsupported — cli path disabled by ADR-0017\nGUARDS\nGuards\nexpensiveTaskOptIn on\nquota check enabled\nblocks at ≥80% used\nvia openai\nagent manifests: manifests/v1\nGIT / FORGE CONTEXT\nGit / forge context\nresolved\nrebuildup.git\n/plugins/git\nvia PATH\ntasks: branch_name, commit_message, pr_content\nGIT CONTEXT PREVIEW\nGit context preview\nPreview\nPreview\nread-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider\nbranch_name\npane id (e.g. w1:p1)\nGit pane\ngit plugin root (optional)\nGit plugin root\nbranch_name\nCONFIG WARNINGS\nConfig warnings\napi generator 'openai' has no cost table — estimates use fallback pricing\ncontract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026-12-02T09:00:00Z",
-    "text_chars": 2426,
-    "node_count": 108,
+    "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\nRefresh\nRefresh textgen\nGENERATE\nGenerate\nmutation\nruns the plugin's \ngenerate\n command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and \nnot retained\n by the plugin; copy it before generating again.\nthread_title\nauto\nModel override\ntitle_hint *\ntitle_hint *\ncandidates\ncandidates\nWorking directory\nTimeout seconds\nGenerate\nGenerate\nrequired: title_hint\nTASK REGISTRY\nTask registry\nthread_title\nShort thread title from the first prompt\nthreads\noutput: text (≤120 chars)\nrequires: title_hint\ninput fields: title_hint, candidates\ncommit_message\nConventional commit message from a diff\nopt-in\ngit\noutput: text (≤400 chars)\nrequires: diff\ninput fields: diff, context, commits\nbranch_name\nBranch name suggestion\ngit\noutput: text\nno required input\ninput fields: context\nPROVIDERS\nProviders\nagent\nclaude\nmanifest\nkind claude-code\nmodel claude-sonnet-4\nagent pane — no API spend\nagent\ncodex\ndisabled\nnot_in_manifests\nkind codex\nwarning: agent manifest missing\napi\nopenai\ncredential ok\nkind chat\nhttps://api.openai.com/v1\nmodel gpt-5\nlist price\napi\nanthropic\nno credential\nkind chat\nhttps://api.anthropic.com\ncli path: unsupported — cli path disabled by ADR-0017\nGUARDS\nGuards\nexpensiveTaskOptIn on\nquota check enabled\nblocks at ≥80% used\nvia openai\nagent manifests: manifests/v1\nGIT / FORGE CONTEXT\nGit / forge context\nresolved\nrebuildup.git\n/plugins/git\nvia PATH\ntasks: branch_name, commit_message, pr_content\nGIT CONTEXT PREVIEW\nGit context preview\nPreview\nPreview\nread-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider\nbranch_name\nGit pane\nGit plugin root\nbranch_name\nCONFIG WARNINGS\nConfig warnings\napi generator 'openai' has no cost table — estimates use fallback pricing\ncontract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026-12-02T09:00:00Z",
+    "text_chars": 2308,
+    "node_count": 101,
     "nodes": [
       {
         "role": "label",
@@ -313,16 +313,6 @@
         }
       },
       {
-        "role": "label",
-        "label": "model (optional)",
-        "bounds": {
-          "x": 1249.0,
-          "y": 152.5,
-          "w": 96.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "Model override",
         "bounds": {
@@ -340,16 +330,6 @@
           "y": 188.5,
           "w": 49.0,
           "h": 13.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "title_hint",
-        "bounds": {
-          "x": 185.0,
-          "y": 186.5,
-          "w": 51.0,
-          "h": 17.0
         }
       },
       {
@@ -373,16 +353,6 @@
         }
       },
       {
-        "role": "label",
-        "label": "1–5",
-        "bounds": {
-          "x": 185.0,
-          "y": 218.5,
-          "w": 22.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "candidates",
         "bounds": {
@@ -393,16 +363,6 @@
         }
       },
       {
-        "role": "label",
-        "label": "cwd (optional)",
-        "bounds": {
-          "x": 65.0,
-          "y": 252.5,
-          "w": 84.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "Working directory",
         "bounds": {
@@ -410,16 +370,6 @@
           "y": 248.0,
           "w": 176.0,
           "h": 26.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "timeout s (optional)",
-        "bounds": {
-          "x": 247.0,
-          "y": 248.0,
-          "w": 110.0,
-          "h": 38.0
         }
       },
       {
@@ -1153,16 +1103,6 @@
         }
       },
       {
-        "role": "label",
-        "label": "pane id (e.g. w1:p1)",
-        "bounds": {
-          "x": 223.0,
-          "y": 1026.5,
-          "w": 111.0,
-          "h": 17.0
-        }
-      },
-      {
         "role": "textbox",
         "label": "Git pane",
         "bounds": {
@@ -1170,16 +1110,6 @@
           "y": 1022.0,
           "w": 144.0,
           "h": 26.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "git plugin root (optional)",
-        "bounds": {
-          "x": 373.0,
-          "y": 1026.5,
-          "w": 139.0,
-          "h": 17.0
         }
       },
       {
@@ -1278,7 +1208,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.7330830000000002,
+    "frame_ms": 1.686,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -11,7 +11,11 @@
 //! `tasks[0]`, required-input notes and the disabled Generate button
 //! render, and no result pane mounts. `SelectContent` popups are
 //! unmounted on the Web leg when closed, so only triggers + hidden
-//! input surrogates are emitted. `font-mono` paths/endpoints flatten
+//! input surrogates are emitted. Form inputs mount the real
+//! `ui.text_input`/`ui.textarea` widgets (`input::render`/
+//! `render_textarea`) with per-field editing state — the Web leg's
+//! controlled inputs; callbacks/dispatch stay #940 scope.
+//! `font-mono` paths/endpoints flatten
 //! into surrounding runs; `toLocaleString` on `generatedAt` is
 //! locale-bound (raw ISO rendered, recorded diff).
 
@@ -312,11 +316,7 @@ fn t2xs_line(ui: &mut Ui<'_>, s: &str, color: cpui::Color, cx: &MountCx) {
 
 /// Info/warning card — `rounded-md border border-border/60 px-2
 /// py-1.5` with `gap-0.5` children.
-fn info_card(
-    ui: &mut Ui<'_>,
-    cx: &mut MountCx,
-    build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
-) {
+fn info_card(ui: &mut Ui<'_>, cx: &mut MountCx, build: impl FnOnce(&mut Ui<'_>, &mut MountCx)) {
     let border = cx.tokens.border.alpha(0.6);
     ui.column()
         .w_fill()
@@ -411,8 +411,15 @@ fn closed_select(ui: &mut Ui<'_>, value: &str, class_name: &str, cx: &mut MountC
 
 /// `<Input size="sm">` inside a fixed/flex width wrapper — the Web
 /// `w-N`/`flex-1`/`min-w-N` classes. The wrapper owns the width; the
-/// input stack fills it.
-fn sized_input(ui: &mut Ui<'_>, class_name: &str, props: Value, cx: &mut MountCx) {
+/// input stack fills it. `textarea` selects the `<Textarea rows={4}>`
+/// path for `LONG_INPUT_FIELDS`.
+fn sized_input(
+    ui: &mut Ui<'_>,
+    class_name: &str,
+    mut props: Value,
+    textarea: bool,
+    cx: &mut MountCx,
+) {
     let mut w_fill = false;
     let mut fixed: Option<f32> = None;
     let mut min_w: Option<f32> = None;
@@ -441,8 +448,15 @@ fn sized_input(ui: &mut Ui<'_>, class_name: &str, props: Value, cx: &mut MountCx
     if let Some(mw) = min_w {
         col = col.min_w(mw);
     }
+    if textarea {
+        props["rows"] = json!(4);
+    }
     col.children(|ui| {
-        input::render_as(ui, &props, &[], cx, Role::TextInput, false);
+        if textarea {
+            input::render_textarea(ui, &props, &[], cx);
+        } else {
+            input::render(ui, &props, &[], cx);
+        }
     });
 }
 
@@ -734,7 +748,11 @@ fn guards_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
             );
             status_badge(
                 ui,
-                if guards.quota_enabled { "info" } else { "neutral" },
+                if guards.quota_enabled {
+                    "info"
+                } else {
+                    "neutral"
+                },
                 &format!(
                     "quota check {}",
                     if guards.quota_enabled {
@@ -759,11 +777,7 @@ fn guards_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
             }
             if let Some(manifests) = &cap.agent_manifests {
                 ui.row().h(16.0).items_center().children(|ui| {
-                    t2xs(
-                        ui,
-                        &format!("agent manifests: {manifests}"),
-                        muted70(cx),
-                    );
+                    t2xs(ui, &format!("agent manifests: {manifests}"), muted70(cx));
                 });
             }
         });
@@ -821,9 +835,7 @@ fn git_integration_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                     .unwrap_or_default();
                 t2xs_line(
                     ui,
-                    &format!(
-                        "git context unavailable{err}; git tasks fall back to manual input"
-                    ),
+                    &format!("git context unavailable{err}; git tasks fall back to manual input"),
                     cx.tokens.muted_foreground,
                     cx,
                 );
@@ -832,9 +844,9 @@ fn git_integration_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
     });
 }
 
-/// `LONG_INPUT_FIELDS` — bulk-text fields render a textarea on Web;
-/// recorded approximation: a single-line input stand-in (no textarea
-/// port yet, #940).
+/// `LONG_INPUT_FIELDS` — bulk-text fields render `<Textarea rows={4}>`
+/// on Web; the CPUI leg mounts the widget's `multiline(4)` arm via
+/// `input::render_textarea`.
 const LONG_INPUT_FIELDS: &[&str] = &[
     "diff",
     "context",
@@ -888,12 +900,14 @@ fn git_context_section(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                     ui,
                     "w-36",
                     json!({ "size": "sm", "placeholder": "pane id (e.g. w1:p1)", "aria-label": "Git pane" }),
+                    false,
                     cx,
                 );
                 sized_input(
                     ui,
                     "min-w-40 flex-1",
                     json!({ "size": "sm", "placeholder": "git plugin root (optional)", "aria-label": "Git plugin root" }),
+                    false,
                     cx,
                 );
             });
@@ -1097,6 +1111,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                 "placeholder": "model (optional)",
                                 "aria-label": "Model override"
                             }),
+                            false,
                             cx,
                         );
                     });
@@ -1127,12 +1142,13 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                                         "placeholder": "1–5",
                                                         "aria-label": label
                                                     }),
+                                                    false,
                                                     cx,
                                                 );
                                             });
                                     } else if LONG_INPUT_FIELDS.contains(&field.as_str()) {
-                                        // Textarea — approximated by a
-                                        // single-line input (recorded).
+                                        // `<Textarea rows={4}>` — the
+                                        // widget's multiline arm.
                                         ui.column().w_fill().gap(2.0).children(|ui| {
                                             field_label(ui, &label, false, cx);
                                             sized_input(
@@ -1143,6 +1159,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                                     "placeholder": field,
                                                     "aria-label": label
                                                 }),
+                                                true,
                                                 cx,
                                             );
                                         });
@@ -1161,6 +1178,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                                         "placeholder": field,
                                                         "aria-label": label
                                                     }),
+                                                    false,
                                                     cx,
                                                 );
                                             });
@@ -1181,6 +1199,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                     "placeholder": "git pane id (optional — collects diff/commits via rebuildup.git)",
                                     "aria-label": "Git pane"
                                 }),
+                                false,
                                 cx,
                             );
                             sized_input(
@@ -1191,6 +1210,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                     "placeholder": "git plugin root (optional)",
                                     "aria-label": "Git plugin root"
                                 }),
+                                false,
                                 cx,
                             );
                         });
@@ -1207,6 +1227,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                 "placeholder": "cwd (optional)",
                                 "aria-label": "Working directory"
                             }),
+                            false,
                             cx,
                         );
                         sized_input(
@@ -1217,6 +1238,7 @@ fn generate_section_full(ui: &mut Ui<'_>, cap: &Cap, cx: &mut MountCx) {
                                 "placeholder": "timeout s (optional)",
                                 "aria-label": "Timeout seconds"
                             }),
+                            false,
                             cx,
                         );
                         if let Some(task) = task {

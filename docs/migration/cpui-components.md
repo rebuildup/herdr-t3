@@ -26,7 +26,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/kbd.tsx` | `ui.kbd` | `crates/ui-cpui/src/components/kbd.rs` | `Kbd` variants `default/outline`; `KbdGroup` gap row |
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
-| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone; editing state lives in `MountCx.inputs` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
+| `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input`/`ui.textarea` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone applied with vendored `Ui::with_theme` (a `set_theme` scope settles every pass → `MAX_PASSES` rebuilds per frame; see `vendor/cpui/PATCH.md`); editing state lives in `MountCx.inputs` keyed by `(component_index, ordinal)` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
 | `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
@@ -141,7 +141,12 @@ tree into the same observed-state shape the Web runner produces,
   combobox path (`AutocompleteInput`) still renders the static
   surrogate — `ui.text_input` hardcodes `Role::TextInput`. IME
   contract alignment with `terminal.input-ime` remains open for the
-  application slice (#940).
+  application slice (#940). Per-widget theme scoping uses the vendored
+  `Ui::with_theme` (`vendor/cpui`): routing the size-rung theme clone
+  through `Ui::set_theme` marks the interface unsettled every pass, so
+  `Context::draw` rebuilt up to `MAX_PASSES` (4)× per frame — measured
+  ~9–25 ms/frame on `surfaces.textgen` ready-full vs ~1.7 ms with
+  `with_theme`, inside the 3 ms budget with real editable widgets.
 - **Overlay positioning**: Web popups are Base UI portals anchored to a
   trigger with collision avoidance, transforms and `dropdown-glass`
   surfaces. The static mount has no trigger, so dialogs/command render
@@ -365,9 +370,12 @@ FAILs under the fault on both legs as required.
   preview), and the contract footer. `refreshTextgen`'s async
   capability probe resolves before the story mounts (fixture awaits
   it), so the probe-transient skeleton never mounts statically.
-  Inputs render through `input::render_as` static surrogates (the
-  live widget pushed ready-full render past the 3ms performance
-  budget; semantics and bounds are identical). The Generate button
+  Inputs mount the real `ui.text_input`/`ui.textarea` widgets through
+  `input::render`/`render_textarea` (long fields — diff/context/commits
+  — get `rows=4` matching the Web `<Textarea rows={4}>`); editing,
+  IME, selection and clipboard come from cpui and per-widget size
+  rungs ride the vendored `Ui::with_theme` scope, keeping ready-full
+  at ~1.7 ms/frame inside the 3 ms budget. The Generate button
   stays disabled statically — `generate` requires both `commands`
   and `mutationCommands` allowlist entries plus a picked task.
   Selects are `closed_select` approximations (trigger only; popup
