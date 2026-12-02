@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Remove machine",
-            "field": "y",
-            "web": 338.75,
-            "cpui": 321.75,
-            "delta": 17.0,
-            "tol": 16.94
-          },
-          {
-            "role": "dialog",
-            "label": "Remove machine",
-            "field": "h",
-            "web": 222.5,
-            "cpui": 256.5,
-            "delta": 34.0,
-            "tol": 11.12
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 347.75,
-            "cpui": 329.75,
-            "delta": 18.0,
-            "tol": 17.39
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -83,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.72,
-        "changed_fraction": 0.0186,
+        "mean_abs_diff": 1.514,
+        "changed_fraction": 0.0067,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-remove__light.diff.png",
         "thresholds": {
@@ -116,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.532292,
+          "frame_ms": 0.180958,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 59.144,
+        "ratio": 20.106,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -127,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 8,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Add machine",
-            "field": "y",
-            "web": 288.75,
-            "cpui": 272.75,
-            "delta": 16.0,
-            "tol": 14.44
-          },
-          {
-            "role": "dialog",
-            "label": "Add machine",
-            "field": "h",
-            "web": 322.5,
-            "cpui": 354.5,
-            "delta": 32.0,
-            "tol": 16.12
-          },
-          {
-            "role": "heading",
-            "label": "Add machine",
-            "field": "y",
-            "web": 313.75,
-            "cpui": 296.75,
-            "delta": 17.0,
-            "tol": 15.69
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 297.75,
-            "cpui": 280.75,
-            "delta": 17.0,
-            "tol": 14.89
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -90,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 3.127,
-        "changed_fraction": 0.0238,
+        "mean_abs_diff": 1.595,
+        "changed_fraction": 0.0104,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-add__light.diff.png",
         "thresholds": {
@@ -125,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.179042,
+          "frame_ms": 0.175833,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 19.183,
+        "ratio": 18.839,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -136,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

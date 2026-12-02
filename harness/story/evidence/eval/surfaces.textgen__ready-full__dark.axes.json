@@ -33,58 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 24,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Refresh textgen",
-            "field": "w",
-            "web": 74.609375,
-            "cpui": 94.0,
-            "delta": 19.39,
-            "tol": 3.73
-          },
-          {
-            "role": "heading",
-            "label": "Generate",
-            "field": "w",
-            "web": 60.34375,
-            "cpui": 57.0,
-            "delta": 3.34,
-            "tol": 3.02
-          },
-          {
-            "role": "combobox",
-            "label": "auto",
-            "field": "w",
-            "web": 994,
-            "cpui": 160.0,
-            "delta": 834.0,
-            "tol": 49.7
-          },
-          {
-            "role": "textbox",
-            "label": "Model override",
-            "field": "x",
-            "web": 1240,
-            "cpui": 404.0,
-            "delta": 836.0,
-            "tol": 62.0
-          },
-          {
-            "role": "heading",
-            "label": "Git context preview",
-            "field": "w",
-            "web": 133.40625,
-            "cpui": 126.0,
-            "delta": 7.41,
-            "tol": 6.67
-          }
-        ],
-        "violation_count": 5
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -101,7 +55,7 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.311,
+        "mean_abs_diff": 5.318,
         "changed_fraction": 0.0444,
         "size": "2880x1800",
         "heatmap": "surfaces.textgen__ready-full__dark.diff.png",
@@ -134,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.6183750000000001,
+          "frame_ms": 1.642459,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 23.569,
+        "ratio": 23.919,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 6,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Send text",
-            "field": "y",
-            "web": 308.75,
-            "cpui": 328.75,
-            "delta": 20.0,
-            "tol": 15.44
-          },
-          {
-            "role": "dialog",
-            "label": "Send text",
-            "field": "h",
-            "web": 282.5,
-            "cpui": 242.5,
-            "delta": 40.0,
-            "tol": 14.12
-          },
-          {
-            "role": "heading",
-            "label": "Send text",
-            "field": "y",
-            "web": 333.75,
-            "cpui": 352.75,
-            "delta": 19.0,
-            "tol": 16.69
-          },
-          {
-            "role": "textbox",
-            "label": "Text to type into the pane\u2026",
-            "field": "y",
-            "web": 405.25,
-            "cpui": 456.25,
-            "delta": 51.0,
-            "tol": 20.26
-          },
-          {
-            "role": "textbox",
-            "label": "Text to type into the pane\u2026",
-            "field": "h",
-            "web": 94,
-            "cpui": 30.0,
-            "delta": 64.0,
-            "tol": 4.7
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 317.75,
-            "cpui": 336.75,
-            "delta": 19.0,
-            "tol": 15.89
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -110,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.205,
-        "changed_fraction": 0.0171,
+        "mean_abs_diff": 1.238,
+        "changed_fraction": 0.0072,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-message-plain__light.diff.png",
         "thresholds": {
@@ -143,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.11854200000000001,
+          "frame_ms": 0.114375,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.701,
+        "ratio": 12.254,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -154,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

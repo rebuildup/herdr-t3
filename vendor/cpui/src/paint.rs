@@ -270,8 +270,23 @@ fn decorate(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect) {
     if let Some(s) = style.shadow {
         // A shadow shows around the box only, whatever the box is filled with.
         let covered = Some(frame.covered(rect, radius));
+        // CSS spread contracts (negative) or expands (positive) the
+        // shadow shape before blurring; `Frame::shadow` has no spread
+        // parameter, so fold it into the shape rect and corner radius.
+        let spread = s.spread;
+        let shape = if spread == 0.0 {
+            rect
+        } else {
+            Rect::new(
+                rect.x - spread,
+                rect.y - spread,
+                (rect.w + 2.0 * spread).max(0.0),
+                (rect.h + 2.0 * spread).max(0.0),
+            )
+        };
+        let shape_radius = (radius + spread).max(0.0);
         frame.within(clip, |f| {
-            f.shadow(rect, radius, s.blur, s.offset, s.color, covered)
+            f.shadow(shape, shape_radius, s.blur, s.offset, s.color, covered)
         });
     }
     if let Some((w, color)) = style.ring {

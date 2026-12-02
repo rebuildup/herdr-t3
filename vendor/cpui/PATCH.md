@@ -68,6 +68,24 @@ This is a deliberate divergence from upstream's immediate-mode
 defaults rather than a bug fix, so it is hoxay-local and not reported
 upstream.
 
+Fourth addition — CSS `box-shadow` spread:
+
+`Shadow` gains `spread: f32` (`src/style.rs`); `Style::shadow` keeps
+its `(blur, offset, color)` signature with `spread = 0`, and
+`Style::shadow_spread(blur, offset, spread, color)` (forwarded on
+`Container` via the `styled!` macro in `src/ui/container.rs`) accepts
+a CSS spread radius. `decorate` (`src/paint.rs`) folds the spread
+into the shadow shape rect (inset by `-spread` on every side, size
+clamped at 0) and the corner radius (`radius + spread`, clamped at 0)
+before calling `Frame::shadow`, which has no spread parameter.
+`Style::mix` shadow interpolation blends spread through a dedicated
+`blend_shadow` helper.
+
+hoxay uses this for `dialog-glass`'s
+`box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%)` (light) /
+`0 24px 72px -20px rgb(0 0 0 / 90%)` (dark) in
+`crates/ui-cpui/src/components/dialog.rs`.
+
 Upstream report for the theme API:
 <https://github.com/DEEIX-AI/cpui/issues/72>.
 Remove the reported patches when upstream cpui ships equivalents;

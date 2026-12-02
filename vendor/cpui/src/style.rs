@@ -252,10 +252,14 @@ impl Edges {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shadow {
-    /// Spread distance.
+    /// Blur radius in pixels.
     pub blur: f32,
     /// Downward offset.
     pub offset: f32,
+    /// CSS `box-shadow` spread: positive grows the shadow shape,
+    /// negative shrinks it before blurring. `0.0` matches the
+    /// historical behavior.
+    pub spread: f32,
     /// Color.
     pub color: Color,
 }
@@ -1260,6 +1264,39 @@ impl Style {
         self.shadow = Some(Shadow {
             blur: blur.px(),
             offset: offset.px(),
+            spread: 0.0,
+            color,
+        });
+        self
+    }
+
+    /// Sets the drop shadow with a CSS `box-shadow` spread radius.
+    ///
+    /// `spread` expands (positive) or contracts (negative) the shadow
+    /// shape on every side before the blur is applied, matching
+    /// `box-shadow: <offset> <blur> <spread> <color>`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cpui::Style;
+    ///
+    /// use cpui::Color;
+    ///
+    /// let style = Style::column().shadow_spread(64.0, 24.0, -24.0, Color::hex(0x000000).alpha(0.65));
+    /// assert!(style.shadow.is_some());
+    /// ```
+    pub fn shadow_spread(
+        mut self,
+        blur: impl Length,
+        offset: impl Length,
+        spread: impl Length,
+        color: Color,
+    ) -> Style {
+        self.shadow = Some(Shadow {
+            blur: blur.px(),
+            offset: offset.px(),
+            spread: spread.px(),
             color,
         });
         self
@@ -1380,13 +1417,7 @@ impl Look {
             style.radius = base.radius + (to - base.radius) * t;
         }
         if let Some(to) = self.shadow {
-            let from = base.shadow.map(|s| (s.blur, s.offset, s.color));
-            let to = to.map(|s| (s.blur, s.offset, s.color));
-            style.shadow = blend_pair(from, to, t).map(|(blur, offset, color)| Shadow {
-                blur,
-                offset,
-                color,
-            });
+            style.shadow = blend_shadow(base.shadow, to, t);
         }
         if let Some(to) = self.ring {
             style.ring = blend_line(base.ring, to, t);
@@ -1501,6 +1532,27 @@ fn blend_line(
     let from = from.map(|(w, c)| (w, 0.0, c));
     let to = to.map(|(w, c)| (w, 0.0, c));
     blend_pair(from, to, t).map(|(w, _, c)| (w, c))
+}
+
+fn blend_shadow(from: Option<Shadow>, to: Option<Shadow>, t: f32) -> Option<Shadow> {
+    let lerp = |a: f32, b: f32| a + (b - a) * t;
+    match (from, to) {
+        (None, None) => None,
+        (Some(a), Some(b)) => Some(Shadow {
+            blur: lerp(a.blur, b.blur),
+            offset: lerp(a.offset, b.offset),
+            spread: lerp(a.spread, b.spread),
+            color: a.color.mix(b.color, t),
+        }),
+        (None, Some(b)) => Some(Shadow {
+            color: b.color.alpha(b.color.a * t),
+            ..b
+        }),
+        (Some(a), None) => Some(Shadow {
+            color: a.color.alpha(a.color.a * (1.0 - t)),
+            ..a
+        }),
+    }
 }
 
 /// A missing end takes the other's values with a transparent color.

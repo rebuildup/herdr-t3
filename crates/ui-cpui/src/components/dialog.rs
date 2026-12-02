@@ -139,6 +139,16 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
                             .rounded(16.0)
                             .border(1.0, t.border)
                             .bg(t.popover)
+                            // `dialog-glass` box-shadow: light
+                            // `0 24px 64px -24px black/65%`, dark
+                            // `0 24px 72px -20px black/90%` (the dark
+                            // inset top highlight has no cpui equivalent).
+                            .shadow_spread(
+                                if cx.dark { 72.0 } else { 64.0 },
+                                24.0,
+                                if cx.dark { -20.0 } else { -24.0 },
+                                cpui::Color::hex(0x000000).alpha(if cx.dark { 0.9 } else { 0.65 }),
+                            )
                             .children(|ui| {
                                 ui.stack().w_fill().children(|ui| {
                                     ui.column().w_fill().children(|ui| {

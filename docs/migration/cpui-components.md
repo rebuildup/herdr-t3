@@ -27,7 +27,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
 | `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input`/`ui.textarea` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone applied with vendored `Ui::with_theme` (a `set_theme` scope settles every pass → `MAX_PASSES` rebuilds per frame; see `vendor/cpui/PATCH.md`); editing state lives in `MountCx.inputs` keyed by `(component_index, ordinal)` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
-| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
+| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)`; `dialog-glass` box-shadow ported via vendored `Style::shadow_spread` (light `0 24px 64px -24px black/65%`, dark `0 24px 72px -20px black/90%`; dark inset top highlight unported) |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
 | `src/components/ui/sheet.tsx` | `ui.sheet` | `crates/ui-cpui/src/components/sheet.rs` | `side` variants; `variant="inset"` floating panel; `role=dialog` labelled by sheet/dialog title; hairline borders approximated with 1px divs (no per-side border API) |
@@ -392,7 +392,11 @@ FAILs under the fault on both legs as required.
   stays disabled statically — `generate` requires both `commands`
   and `mutationCommands` allowlist entries plus a picked task.
   Selects are `closed_select` approximations (trigger only; popup
-  interaction is #940). Residual geometry FAILs are shrink-wrap
-  heading widths and pixel changed_fraction on the text-dense
-  ready-full cases — the `opsz` fix closed most font-metric deltas;
-  what remains is `trak` tracking (~1–2%) plus non-font layout diffs.
+  interaction is #940). Residual pixel FAILs are confined to the
+  text-dense `ready-full` surfaces (machines/mcp/secrets/textgen,
+  changed_fraction 0.0205–0.0444 vs the 0.02 threshold): the `opsz`
+  fix closed most font-metric deltas and geometry/structure are clean,
+  so what remains is `trak` tracking (~1–2% advance) plus swash-vs-
+  CoreText antialiasing on every glyph edge — concentrated row-band
+  diffs on wrapped description lines are the recorded single-line
+  text approximation, not layout errors.

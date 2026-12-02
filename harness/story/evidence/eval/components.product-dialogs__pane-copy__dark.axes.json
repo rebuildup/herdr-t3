@@ -33,193 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 9,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "x",
-            "web": 384,
-            "cpui": 464.0,
-            "delta": 80.0,
-            "tol": 19.2
-          },
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "y",
-            "web": 297.75,
-            "cpui": 250.75,
-            "delta": 47.0,
-            "tol": 14.89
-          },
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "w",
-            "web": 672,
-            "cpui": 512.0,
-            "delta": 160.0,
-            "tol": 33.6
-          },
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "h",
-            "web": 304.5,
-            "cpui": 398.5,
-            "delta": 94.0,
-            "tol": 15.23
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "x",
-            "web": 409,
-            "cpui": 488.0,
-            "delta": 79.0,
-            "tol": 20.45
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "y",
-            "web": 322.75,
-            "cpui": 274.75,
-            "delta": 48.0,
-            "tol": 16.14
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "w",
-            "web": 622,
-            "cpui": 464.0,
-            "delta": 158.0,
-            "tol": 31.1
-          },
-          {
-            "role": "switch",
-            "label": "Strip display chrome",
-            "field": "x",
-            "web": 1005,
-            "cpui": 926.0,
-            "delta": 79.0,
-            "tol": 50.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 385,
-            "cpui": 4.0,
-            "delta": 381.0,
-            "tol": 19.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 298.75,
-            "cpui": 4.0,
-            "delta": 294.75,
-            "tol": 14.94
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "x",
-            "web": 410,
-            "cpui": 488.0,
-            "delta": 78.0,
-            "tol": 20.5
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "y",
-            "web": 489.25,
-            "cpui": 534.25,
-            "delta": 45.0,
-            "tol": 24.46
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "w",
-            "web": 305,
-            "cpui": 22.0,
-            "delta": 283.0,
-            "tol": 15.25
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "h",
-            "web": 26,
-            "cpui": 30.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "x",
-            "web": 725,
-            "cpui": 518.0,
-            "delta": 207.0,
-            "tol": 36.25
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "y",
-            "web": 489.25,
-            "cpui": 534.25,
-            "delta": 45.0,
-            "tol": 24.46
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "w",
-            "web": 305,
-            "cpui": 22.0,
-            "delta": 283.0,
-            "tol": 15.25
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "h",
-            "web": 26,
-            "cpui": 30.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "x",
-            "web": 911.5625,
-            "cpui": 835.0,
-            "delta": 76.56,
-            "tol": 45.58
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 557.25,
-            "cpui": 605.25,
-            "delta": 48.0,
-            "tol": 27.86
-          }
-        ],
-        "violation_count": 24
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -236,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 4.229,
-        "changed_fraction": 0.014,
+        "mean_abs_diff": 3.09,
+        "changed_fraction": 0.009,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-copy__dark.diff.png",
         "thresholds": {
@@ -269,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.30925,
+          "frame_ms": 0.303417,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 34.361,
+        "ratio": 33.713,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -280,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }
