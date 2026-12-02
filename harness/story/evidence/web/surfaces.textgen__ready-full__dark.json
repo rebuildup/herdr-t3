@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -155,7 +155,39 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Model override"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 10,
+            "matched": 10,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.textgen__ready-full__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh textgen"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\n\nRefresh\nGENERATE\nmutation\n\nruns the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and not retained by the plugin; copy it before generating again.\n\nthread_title\nauto\ntitle_hint *\ncandidates\nGenerate\n\nrequired: title_hint\n\nTASK REGISTRY\nthread_title\nShort thread title from the first prompt\nthreads\noutput: text (≤120 chars)\nrequires: title_hint\n\ninput fields: title_hint, candidates\n\ncommit_message\nConventional commit message from a diff\nopt-in\ngit\noutput: text (≤400 chars)\nrequires: diff\n\ninput fields: diff, context, commits\n\nbranch_name\nBranch name suggestion\ngit\noutput: text\nno required input\n\ninput fields: context\n\nPROVIDERS\nagent\nclaude\nmanifest\nkind claude-code\nmodel claude-sonnet-4\nagent pane — no API spend\nagent\ncodex\ndisabled\nnot_in_manifests\nkind codex\n\nwarning: agent manifest missing\n\napi\nopenai\ncredential ok\nkind chat\nhttps://api.openai.com/v1\nmodel gpt-5\nlist price\napi\nanthropic\nno credential\nkind chat\nhttps://api.anthropic.com\n\ncli path: unsupported — cli path disabled by ADR-0017\n\nGUARDS\nexpensiveTaskOptIn on\nquota check enabled\nblocks at ≥80% used\nvia openai\nagent manifests: manifests/v1\nGIT / FORGE CONTEXT\nresolved\nrebuildup.git\n/plugins/git\nvia PATH\ntasks: branch_name, commit_message, pr_content\nGIT CONTEXT PREVIEW\nPreview\n\nread-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider\n\nbranch_name\nCONFIG WARNINGS\n\napi generator 'openai' has no cost table — estimates use fallback pricing\n\ncontract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026/12/2 18:00:00",
     "text_chars": 2062,
@@ -1937,9 +1969,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06866666664679845,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.18033333333519597,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "surfaces.textgen__ready-full__dark.png"

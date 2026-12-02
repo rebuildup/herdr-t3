@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -44,7 +44,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "New tab",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Tab 4\nTab 4\nClose tab\nNew tab",
     "text_chars": 29,
@@ -126,8 +141,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.042416,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.051834,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surface.tab-strip__single-tab__light.png"

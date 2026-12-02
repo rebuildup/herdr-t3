@@ -131,7 +131,19 @@
           "Settings",
           "Main content area"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": { "role": "textbox", "label": "Search" },
+          "params": { "text": "story-typed" },
+          "then": { "role": [{ "role": "textbox", "count": 1 }] }
+        },
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Sessions" }
+        }
+      ]
     }
   ]
 }

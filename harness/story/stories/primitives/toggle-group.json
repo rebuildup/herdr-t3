@@ -84,7 +84,13 @@
             "count": 5
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Day" }
+        }
+      ]
     }
   ]
 }

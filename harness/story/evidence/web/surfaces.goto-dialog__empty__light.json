@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,7 +43,17 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "combobox",
+        "label": "Go to workspace, tab or pane — status: blocked/working/idle/done"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "No matches.\n\nNavigate\nEnter\nJump\nEsc\nClose",
     "text_chars": 42,
@@ -505,9 +515,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.008666666696468988,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.019333333332712452,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "surfaces.goto-dialog__empty__light.png"

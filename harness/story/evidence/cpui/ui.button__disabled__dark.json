@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -112,8 +112,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.018833000000000003,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.032792,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.button__disabled__dark.png"

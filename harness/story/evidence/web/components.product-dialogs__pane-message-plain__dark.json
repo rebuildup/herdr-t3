@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -56,7 +56,39 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Text to type into the pane…"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "components.product-dialogs__pane-message-plain__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Send text\n\nTyped into w1:t1:p2 through pane.send_text + enter.\n\nCancel\nSend",
     "text_chars": 75,
@@ -328,9 +360,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333323399225,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.668000000000006
+    "frame_ms": 0.02066666666728755,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "components.product-dialogs__pane-message-plain__dark.png"

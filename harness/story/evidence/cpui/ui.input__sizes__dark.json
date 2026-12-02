@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,34 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "large",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 4,
+            "matched": 4,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "ui.input__sizes__dark__post-0.png"
+    }
+  ],
   "observed": {
     "text": "compact\nsmall\ndefault\nlarge",
     "text_chars": 27,
@@ -110,8 +137,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.034416999999999996,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.046375,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.input__sizes__dark.png"

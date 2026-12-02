@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,48 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Search conversations",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.conversations__ready-empty__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh conversations",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Conversations\nConversations\nIndexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state.\nRefresh conversations\nSearch conversations\nSearch\nSearch\nSearch\nNo indexed sessions\nRun Index now to scan provider transcripts.",
     "text_chars": 375,
@@ -178,8 +219,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.30287499999999995,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.286792,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.conversations__ready-empty__light.png"

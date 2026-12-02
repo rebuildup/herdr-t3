@@ -197,7 +197,19 @@
      "api generator 'openai' has no cost table",
      "contract herdr-plugins.textgen/v1"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "type",
+     "target": { "role": "textbox", "label": "Model override" },
+     "params": { "text": "story-typed" },
+     "then": { "role": [{ "role": "textbox", "count": 10 }] }
+    },
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh textgen" }
+    }
+   ]
   },
   {
    "id": "ready-minimal",
@@ -225,7 +237,13 @@
      "no providers advertised",
      "contract herdr-plugins.textgen/v1"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh textgen" }
+    }
+   ]
   },
   {
    "id": "gated-off",
@@ -266,7 +284,13 @@
      "thread_title",
      "no required input"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh textgen" }
+    }
+   ]
   },
   {
    "id": "unavailable",
@@ -284,7 +308,13 @@
      "Text generation from the rebuildup.textgen plugin",
      "textgen plugin disabled — rebuildup.textgen"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh textgen" }
+    }
+   ]
   }
  ]
 }

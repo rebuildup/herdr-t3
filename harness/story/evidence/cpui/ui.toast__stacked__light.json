@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -55,7 +55,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss notification",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 3,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Third notice\nThird notice\nAlso collapsed\nThird notice\nSecond notice\nSecond notice\nCollapsed behind\nSecond notice\nFirst notice\nFirst notice\nNewest on top\nFirst notice\nDismiss notification\nDismiss notification\nDismiss notification",
     "text_chars": 228,
@@ -247,8 +262,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.16629200000000002,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.21325,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.toast__stacked__light.png"

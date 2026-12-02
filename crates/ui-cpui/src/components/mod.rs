@@ -118,7 +118,8 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles") => ComponentDef {
+        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles")
+        | ("src/components/ThemeModeTiles.tsx", "ThemeModeTilesFixture") => ComponentDef {
             render: theme_tiles::render_tiles,
             a11y_role: None,
             has_icon: false,
@@ -731,17 +732,20 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: true,
         },
         // issue #937 — product dialogs (static prop-driven render).
-        ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
+        ("src/components/RenameDialog.tsx", "RenameDialog")
+        | ("src/components/RenameDialog.tsx", "RenameDialogFixture") => ComponentDef {
             render: dialogs::render_rename,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/MachineDialog.tsx", "MachineDialog") => ComponentDef {
+        ("src/components/MachineDialog.tsx", "MachineDialog")
+        | ("src/components/MachineDialog.tsx", "MachineDialogFixture") => ComponentDef {
             render: dialogs::render_machine,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog") => ComponentDef {
+        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog")
+        | ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialogFixture") => ComponentDef {
             render: dialogs::render_details,
             a11y_role: None,
             has_icon: false,
@@ -757,12 +761,14 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: false,
         },
 
-        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog") => ComponentDef {
+        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog")
+        | ("src/components/PaneMessageDialog.tsx", "PaneMessageDialogFixture") => ComponentDef {
             render: dialogs::render_message,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog") => ComponentDef {
+        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog")
+        | ("src/components/PaneCopyDialog.tsx", "PaneCopyDialogFixture") => ComponentDef {
             render: dialogs::render_copy,
             a11y_role: None,
             has_icon: false,

@@ -98,3 +98,11 @@ export function PaneMessageDialog({
     </Dialog>
   );
 }
+
+/// Story-only wrapper: injects a no-op `onClose` so manifest-driven
+/// interactions exercise the real close path without a host.
+export function PaneMessageDialogFixture(
+  props: Omit<Parameters<typeof PaneMessageDialog>[0], "onClose">,
+) {
+  return <PaneMessageDialog {...props} onClose={() => {}} />;
+}

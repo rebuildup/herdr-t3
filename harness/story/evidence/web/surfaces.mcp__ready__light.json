@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -147,7 +147,17 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh mcp"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "MCP diagnostics from the rebuildup.mcp plugin — the local stdio MCP server that exposes herdr sessions and sibling plugin contracts to outside MCP clients. Read-only: serve is never spawned and MCP tools are never invoked here; access levels are negotiated per client at serve time.\n\nRefresh\nSESSION TARGET\nresolved via --session flag\nsession main\n~/.config/herdr/herdr.sock\nreachable\nlive session main\n\nexplicit flag > HERDR_SESSION > default session\n\nnegotiated for this probe: read-only — each MCP client negotiates its own level via --access-level at serve time\n\nACCESS LEVELS\nread-only (default)\nsupervised\nfull\n\nread-only answers queries; supervised adds confirmed mutations; full allows everything the client asks\n\nt3 mapping:\nread-only → plan\nsupervised → default\nfull → yolo\nTOOL TABLE (3 tools — served inside `mcp serve`, never invoked here)\nherdr_sessions_list\nread-only\nimplemented\n\n→ api.snapshot\n\nherdr_pane_read\nread-only\nimplemented\n\n→ pane.read\n\nherdr_agent_prompt\nsupervised\nnot_implemented\nSIBLING PLUGIN AVAILABILITY\nrebuildup.machines\navailable\nvia plugin_list\nherdr-plugins.machines/v1\nrebuildup.usage\nunavailable\nplugin disabled on this host\nDIAGNOSTICS\nsurfaces:\nread: stable\nmutation: not_implemented\nevents: stable\n\nremote: excluded (tracking herdrdev/herdr#6199) — remote MCP serving lands with the remote attach slice\n\nstate file is written only by `mcp serve` clients\n\nupstream gaps:\n\nherdrdev/herdr#6199 — remote session targeting excluded in v1\n\nerror codes: usage, machine_not_found, session_unreachable\n\ncontract herdr-plugins.mcp/v1 (stable) · plugin rebuildup.mcp v0.9.0",
     "text_chars": 1606,
@@ -1119,9 +1129,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.04566666667660078,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.1263333333345751,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "surfaces.mcp__ready__light.png"

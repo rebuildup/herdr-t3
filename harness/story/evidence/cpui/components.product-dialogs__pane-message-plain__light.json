@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,7 +63,48 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Text to type into the pane…",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "components.product-dialogs__pane-message-plain__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Send text\nSend text\nTyped into w1:t1:p2 through pane.send_text + enter.\nText to type into the pane…\nCancel\nCancel\nSend\nSend\nClose\nSend text",
     "text_chars": 141,
@@ -205,8 +246,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.118584,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.11541699999999999,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.product-dialogs__pane-message-plain__light.png"

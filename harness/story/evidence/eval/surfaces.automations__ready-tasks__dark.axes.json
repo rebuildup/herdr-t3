@@ -55,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.25,
-        "changed_fraction": 0.0101,
+        "mean_abs_diff": 0.843,
+        "changed_fraction": 0.0077,
         "size": "2880x1800",
         "heatmap": "surfaces.automations__ready-tasks__dark.diff.png",
         "thresholds": {
@@ -76,28 +76,45 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "PASS",
+      "detail": {
+        "web": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.025,
-          "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.049333333332712455,
+          "method": "forced-reflow-blockmedian-of-5x300",
+          "raf_median_ms": 16.700000000000045
         },
         "cpui": {
-          "frame_ms": 0.501292,
-          "method": "ctx.frame-median-of-7"
+          "frame_ms": 1.0830410000000001,
+          "method": "ctx.frame-median-of-11"
         },
-        "ratio": 20.052,
+        "ratio": 21.954,
         "budgets": {
-          "web_ms": 0.1,
+          "web_ms": 0.25,
           "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "PASS"
 }

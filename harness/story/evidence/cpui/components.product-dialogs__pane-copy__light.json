@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -79,7 +79,48 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Copy range start pattern",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 3,
+            "matched": 3,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "components.product-dialogs__pane-copy__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 2,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Copy pane output\nCopy pane output\nPick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.\nterminal surface not mounted\ntranscript unavailable: bridge not connected\nCustom range patterns (regex, matched against kept scrollback)\nclean copy\nStrip display chrome\nCopy range start pattern\nCopy range end pattern\nClose\nClose\nCopy\nCopy\nClose\nCopy pane output",
     "text_chars": 430,
@@ -291,8 +332,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.29674999999999996,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.295791,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.product-dialogs__pane-copy__light.png"

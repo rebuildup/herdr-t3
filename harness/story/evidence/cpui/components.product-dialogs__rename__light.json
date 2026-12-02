@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,7 +63,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Rename workspace\nRename workspace\nShown in the workspace list and tab strip.\nauth-refactor\nCancel\nCancel\nRename\nRename\nClose\nRename workspace",
     "text_chars": 141,
@@ -205,8 +220,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.11695900000000001,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.117625,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.product-dialogs__rename__light.png"

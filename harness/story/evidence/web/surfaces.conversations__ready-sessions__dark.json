@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -111,7 +111,39 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Search conversations"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.conversations__ready-sessions__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh conversations"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Conversations\n\nIndexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state.\n\nSearch\nclaude\nabc123\n/Users/x/work/hoxay\n42 events\nlast —\nw1:p3\ncodex\ndef456\nunknown cwd\n7 events\nlast —\nw1:p9\nstale: index older than transcript\nerror: scan failed\ntranscript missing\nopencode\nghi789\n/tmp/proj\n? events\nlast —\nw2:p1\nmissing",
     "text_chars": 473,
@@ -933,9 +965,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.025666666676600773,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.05566666666728755,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "surfaces.conversations__ready-sessions__dark.png"

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 2,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Search panes…\nSearch panes…\nDismiss\nPanes\neditor — zed\neditor — zed\nshell — zsh\nshell — zsh\nPanes\nPaneseditor — zedshell — zsh\nDismiss",
     "text_chars": 150,
@@ -213,8 +228,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.08174999999999999,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.085459,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.autocomplete__list__light.png"

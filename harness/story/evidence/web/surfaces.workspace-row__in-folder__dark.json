@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -27,7 +27,17 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "release-0-9-01t · 2p"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "release-0-9-0\n1t · 2p",
     "text_chars": 21,
@@ -279,9 +289,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.011999999980131786,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.011666666666666667,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "surfaces.workspace-row__in-folder__dark.png"

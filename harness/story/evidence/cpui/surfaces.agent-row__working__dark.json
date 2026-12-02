@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -40,7 +40,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "hoxay · Editor · This Maccargo test --workspacep2working",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "hoxay · Editor · This Mac\ncargo test --workspace\np2\nhoxay · Editor · This Maccargo test --workspacep2working\nhoxay\ncodex\nneeds review\nhoxaycodexneeds reviewidle",
     "text_chars": 164,
@@ -162,8 +177,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.343291,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.6638339999999999,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.agent-row__working__dark.png"

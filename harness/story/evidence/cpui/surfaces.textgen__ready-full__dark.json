@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -156,7 +156,48 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Model override",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 10,
+            "matched": 10,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.textgen__ready-full__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh textgen",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\nRefresh\nRefresh textgen\nGENERATE\nGenerate\nmutation\nruns the plugin's \ngenerate\n command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and \nnot retained\n by the plugin; copy it before generating again.\nthread_title\nauto\nModel override\ntitle_hint *\ntitle_hint *\ncandidates\ncandidates\nWorking directory\nTimeout seconds\nGenerate\nGenerate\nrequired: title_hint\nTASK REGISTRY\nTask registry\nthread_title\nShort thread title from the first prompt\nthreads\noutput: text (≤120 chars)\nrequires: title_hint\ninput fields: title_hint, candidates\ncommit_message\nConventional commit message from a diff\nopt-in\ngit\noutput: text (≤400 chars)\nrequires: diff\ninput fields: diff, context, commits\nbranch_name\nBranch name suggestion\ngit\noutput: text\nno required input\ninput fields: context\nPROVIDERS\nProviders\nagent\nclaude\nmanifest\nkind claude-code\nmodel claude-sonnet-4\nagent pane — no API spend\nagent\ncodex\ndisabled\nnot_in_manifests\nkind codex\nwarning: agent manifest missing\napi\nopenai\ncredential ok\nkind chat\nhttps://api.openai.com/v1\nmodel gpt-5\nlist price\napi\nanthropic\nno credential\nkind chat\nhttps://api.anthropic.com\ncli path: unsupported — cli path disabled by ADR-0017\nGUARDS\nGuards\nexpensiveTaskOptIn on\nquota check enabled\nblocks at ≥80% used\nvia openai\nagent manifests: manifests/v1\nGIT / FORGE CONTEXT\nGit / forge context\nresolved\nrebuildup.git\n/plugins/git\nvia PATH\ntasks: branch_name, commit_message, pr_content\nGIT CONTEXT PREVIEW\nGit context preview\nPreview\nPreview\nread-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider\nbranch_name\nGit pane\nGit plugin root\nbranch_name\nCONFIG WARNINGS\nConfig warnings\napi generator 'openai' has no cost table — estimates use fallback pricing\ncontract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026-12-02T09:00:00Z",
     "text_chars": 2308,
@@ -1208,8 +1249,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.634875,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 2.0052920000000003,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.textgen__ready-full__dark.png"

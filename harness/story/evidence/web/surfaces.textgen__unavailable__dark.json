@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -27,7 +27,17 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh textgen"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\n\nRefresh\n\ntextgen plugin disabled — rebuildup.textgen",
     "text_chars": 436,
@@ -219,8 +229,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.011999999980131786,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.026999999998758236,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

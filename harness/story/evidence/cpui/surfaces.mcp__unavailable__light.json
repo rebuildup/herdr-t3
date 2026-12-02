@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh mcp",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "MCP diagnostics from the rebuildup.mcp plugin — the local stdio MCP server that exposes herdr sessions and sibling plugin contracts to outside MCP clients. Read-only: serve is never spawned and MCP tools are never invoked here; access levels are negotiated per client at serve time.\nRefresh\nRefresh mcp\nmcp plugin not installed",
     "text_chars": 329,
@@ -110,8 +125,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.208375,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.35770799999999997,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.mcp__unavailable__light.png"

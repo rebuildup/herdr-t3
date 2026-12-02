@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -100,7 +100,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Probe all",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 4,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.\nProbe all\nProbe all\nRefresh\nRefresh machines\nSAVED MACHINES (3 ON THIS HOST)\nSaved machines (3 on this host)\nMacBook Pro\nselected\nProbe\nProbe\nmbp\n→ rebui@mbp.tailnet\nsession main\nok\nprobed 2026-12-02T00:00:00Z\nherdr 0.9.0\nprotocol 1\nreachable\nplugin surface\nsupported\nrebuildup.machines@0.9.0\nrebuildup.usage@0.8.1\nHetzner VPS\nProbe\nProbe\nvps\n→ deploy@100.64.0.2\nnever probed by this plugin — run Probe to check reachability\nold-box\ndisabled\nProbe\nProbe\nold-box\nunreachable\nprobed 2026-12-01T12:00:00Z\nunreachable\nplugin surface\nunsupported\nremote api snapshot timed out\n[ssh] connection timed out\nCONTRACT NOTES\nContract notes\nread-only inventory — lifecycle stays with `herdr machine …`\ncontract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0 · list reported 2026-12-02T00:00:00Z\nstate: ~/.config/herdr/machines.json",
     "text_chars": 1099,
@@ -602,8 +617,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.752167,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 1.145875,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.machines__ready__light.png"

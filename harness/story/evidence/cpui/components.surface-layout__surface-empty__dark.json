@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,7 +43,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Add machine",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "No machines\nAdd an SSH endpoint to see it here.\nAdd machine\nAdd machine",
     "text_chars": 71,
@@ -125,8 +140,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06579199999999999,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.064584,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.surface-layout__surface-empty__dark.png"

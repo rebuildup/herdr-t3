@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -95,7 +95,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 2,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Working pane details\nWorking pane details\nInternal identifiers and diagnostics for w1:t1:p1.\nworkspace\nw1\ntab\nt1\npane\nw1:t1:p1\nterminal\nterm-9\nlabel\nshell\nagent\nclaude\ncwd\n/repo\nscroll\n3 rows above bottom\nPROCESS\nprocess info unavailable: bridge not connected\nAGENT STATE\nno explanation available\nClose\nClose\nClose\nWorking pane details",
     "text_chars": 335,
@@ -407,8 +422,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.264542,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.268167,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.product-dialogs__pane-details__light.png"

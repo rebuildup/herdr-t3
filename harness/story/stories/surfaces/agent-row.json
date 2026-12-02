@@ -96,7 +96,13 @@
           "hoxay",
           "needs review"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "hoxay \u00b7 Editor \u00b7 This Maccargo test --workspacep2working" }
+        }
+      ]
     },
     {
       "id": "snoozed",
@@ -133,7 +139,13 @@
       },
       "expect": {
         "text": ["docs-site · Writing", "update onboarding docs", "p1"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "docs-site \u00b7 Writingupdate onboarding docsp1done" }
+        }
+      ]
     }
   ]
 }

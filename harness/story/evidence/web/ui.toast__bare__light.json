@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,7 +39,17 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss notification"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Workspace archived",
     "text_chars": 18,
@@ -221,8 +231,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.0076666667064030965,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.021333333331470687,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.700000000000045
   },
   "captures": {

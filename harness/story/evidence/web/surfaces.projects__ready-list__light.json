@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -87,7 +87,39 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "path/to/repo"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 4,
+            "matched": 4,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.projects__ready-list__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh projects"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Project registry on local via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.\n\nProjects\nShow archived\nhoxay\nhoxay\nPinned\n1 repo\ndotfiles\ndotfiles\nArchived\n2 repos\nscratch experiments\nscratch\n0 repos\nDiscover\n\nGit repositories found in session panes that are not yet registered.\n\nRegister project\nRepo path\nTitle\nId\nRegister",
     "text_chars": 358,
@@ -839,8 +871,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.03633333330353101,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.052999999998137357,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Muted section",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Muted section\nMuted section\nEmphasized\nEmphasized\nAccent\nAccent\nWarning\nWarning",
     "text_chars": 79,
@@ -150,8 +165,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.10975,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.083917,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.collapsible-header__tones__dark.png"

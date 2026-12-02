@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -148,7 +148,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh mcp",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "MCP diagnostics from the rebuildup.mcp plugin — the local stdio MCP server that exposes herdr sessions and sibling plugin contracts to outside MCP clients. Read-only: serve is never spawned and MCP tools are never invoked here; access levels are negotiated per client at serve time.\nRefresh\nRefresh mcp\nSESSION TARGET\nSession target\nresolved via\n--session flag\nsession main\n~/.config/herdr/herdr.sock\nreachable\nlive session main\nexplicit flag > HERDR_SESSION > default session\nnegotiated for this probe:\nread-only\n— each MCP client negotiates its own level via --access-level at serve time\nACCESS LEVELS\nAccess levels\nread-only (default)\nsupervised\nfull\nread-only answers queries; supervised adds confirmed mutations; full allows everything the client asks\nt3 mapping:\nread-only → plan\nsupervised → default\nfull → yolo\nTOOL TABLE (3 TOOLS — SERVED INSIDE `MCP SERVE`, NEVER INVOKED HERE)\nTool table (3 tools — served inside `mcp serve`, never invoked here)\nherdr_sessions_list\nread-only\nimplemented\n→ api.snapshot\nherdr_pane_read\nread-only\nimplemented\n→ pane.read\nherdr_agent_prompt\nsupervised\nnot_implemented\nSIBLING PLUGIN AVAILABILITY\nSibling plugin availability\nrebuildup.machines\navailable\nvia plugin_list\nherdr-plugins.machines/v1\nrebuildup.usage\nunavailable\nplugin disabled on this host\nDIAGNOSTICS\nDiagnostics\nsurfaces:\nread: stable\nmutation: not_implemented\nevents: stable\nremote: excluded (tracking herdrdev/herdr#6199) — remote MCP serving lands with the remote attach slice\nstate file is written only by `mcp serve` clients\nupstream gaps:\nherdrdev/herdr#6199 — remote session targeting excluded in v1\nerror codes: usage, machine_not_found, session_unreachable\ncontract herdr-plugins.mcp/v1 (stable) · plugin rebuildup.mcp v0.9.0",
     "text_chars": 1763,
@@ -780,8 +795,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.239875,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 1.407416,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.mcp__ready__dark.png"

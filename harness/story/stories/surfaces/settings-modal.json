@@ -25,7 +25,17 @@
           "Notification position",
           "Top right"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "hover",
+          "target": { "role": "textbox", "label": "Search settings" }
+        },
+        {
+          "action": "hover",
+          "target": { "role": "button", "label": "Close" }
+        }
+      ]
     }
   ]
 }

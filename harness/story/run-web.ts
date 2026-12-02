@@ -186,6 +186,14 @@ async function run() {
   const vite = await startVite();
   const profile = join(tmpdir(), `hoxay-story-cdp-${process.pid}`);
   const cdp: CdpClient = await connectCdp({ port: CDP_PORT, profileDir: profile });
+  // Case isolation: components persist UI settings in localStorage
+  // (e.g. PaneCopyDialog pattern fields via setTerminalSettings), and
+  // manifest `type` actions legitimately mutate them. Without a reset,
+  // state leaks from a case into later cases/themes — the CPUI leg
+  // mounts every case fresh, so the Web leg must match.
+  await cdp.addInitScript(
+    "try{localStorage.clear()}catch(e){}try{sessionStorage.clear()}catch(e){}",
+  );
   mkdirSync(OUT_DIR, { recursive: true });
 
   const stories: Story[] = [];

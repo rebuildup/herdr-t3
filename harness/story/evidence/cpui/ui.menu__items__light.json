@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -79,7 +79,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "menuitem",
+        "label": "New tab⌘T",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Session\nRename\nRename\nDuplicate\nDuplicate\nSession\nKill session\nKill session\nSessionRenameDuplicateKill session\nNew tab\n⌘T\nNew tab⌘T\nShow timestamps\nShow timestamps\nCompact\nCompact\nComfortable\nComfortable\nCompactComfortable\nNew tab⌘TShow timestampsCompactComfortable",
     "text_chars": 271,
@@ -331,8 +346,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.15575,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.137208,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.menu__items__light.png"

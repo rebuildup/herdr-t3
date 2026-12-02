@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,26 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "hover",
+      "target": {
+        "role": "textbox",
+        "label": "Search settings"
+      },
+      "delivered": true,
+      "matched": 1
+    },
+    {
+      "action": "hover",
+      "target": {
+        "role": "button",
+        "label": "Close"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "/\nGeneral\nAppearance\nConnections\nTerminal\nDiagnostics\nAbout\nSettings\n/\nGeneral\nRestore app defaults\nApplication\nLaunch at login\n\nAvailable in the desktop app.\n\nConfirm before closing workspace\n\nAsk before closing a workspace that still has panes.\n\nNotifications\nNotification position\n\nWhere in-app notices stack. Top positions stay clear of the window titlebar.\n\nTop right",
     "text_chars": 372,
@@ -1223,9 +1242,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333323399225,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.019333333332712452,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "surfaces.settings-modal__general__dark.png"

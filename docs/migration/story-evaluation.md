@@ -17,7 +17,7 @@ Both runners now emit, per story × case × theme record:
 | `observed.text` | rendered text content |
 | `tokens` | resolved design tokens: Web leg = CSS custom properties normalized to sRGB via a canvas pixel read-back (`#rrggbb` / `rgba(...)`); CPUI leg = `tokens_json()` mirroring `src/index.css` |
 | `assets` | `{icon, svg, img}` element counts under the story root |
-| `perf.frame_ms` | Web leg: mean cost of one forced style+layout recalc (`forced-reflow-mean-of-300`, deterministic — headless Chrome paces BeginFrames at the display interval and Chrome ≥132 removed `HeadlessExperimental.beginFrame`, so no unthrottled full-frame metric exists). CPUI leg: median wall time of `ctx.frame` over 7 warm frames (`ctx.frame-median-of-7`). `perf.raf_median_ms` (Web) is a vsync diagnostic only |
+| `perf.frame_ms` | Web leg: median of 5 block means of 300 forced style+layout recalcs each (`forced-reflow-blockmedian-of-5x300`, deterministic — headless Chrome paces BeginFrames at the display interval and Chrome ≥132 removed `HeadlessExperimental.beginFrame`, so no unthrottled full-frame metric exists). CPUI leg: median wall time of `ctx.frame` over 11 warm frames (`ctx.frame-median-of-11`). `perf.raf_median_ms` (Web) is a vsync diagnostic only |
 
 ## Axes
 
@@ -30,7 +30,7 @@ Both runners now emit, per story × case × theme record:
 | pixel | `captures.initial` PNGs | mean abs diff ≤ 8.0 and changed-pixel fraction ≤ 0.02 (the #802 `compare-evidence.py` recorded baseline); heatmap `.diff.png` written next to results |
 | semantic | every `ok`/`*_ok` leaf inside `expect` | all equal and true → PASS; mismatch or false → FAIL; no expect → UNVERIFIED |
 | interaction | `actions[]` signatures (action/delivered/matched/then_ok) | identical and all delivered → PASS; else FAIL; no actions → UNVERIFIED |
-| performance | `perf.frame_ms` + `perf.method` | both legs must emit; each leg gated on its own measured-baseline budget (Web 0.1ms, CPUI 3.0ms — derived from the 14-run seed distribution, see `evaluate-story-axes.py`); cross-leg ratio recorded for information only because the metrics cover different pipeline stages; missing → UNVERIFIED, over budget → FAIL |
+| performance | `perf.frame_ms` + `perf.method` | both legs must emit; each leg gated on its own measured-baseline budget (Web 0.25ms, CPUI 3.0ms — re-derived 2026-12-02 from the full 208-pair baseline: web median 0.021 / max 0.186, cpui median 0.115 / max 2.29; the original seed-14 derivation of web 0.1ms predated the surface stories, see `evaluate-story-axes.py`); cross-leg ratio recorded for information only because the metrics cover different pipeline stages; missing → UNVERIFIED, over budget → FAIL |
 
 Semantic roles exclude layout/text primitives (`div`, `span`, …) and
 AccessKit `Label` nodes (no DOM-role equivalent); text coverage stays with
@@ -80,17 +80,20 @@ path drift the same way as the GPUI leg; `--self-test` unchanged.
 
 ## Known limits (recorded, not hidden)
 
-- **Geometry FAILs are real and root-caused** (#936): CPUI text renders
-  in the platform generic sans-serif (Helvetica on macOS) because the
-  system SF Pro file is a variable font cpui-render 0.1.2 cannot load —
-  recorded as open diff `theme-tokens.font-metrics` in
-  `port-ledger.json`. Tolerances are first-pass recorded values;
-  widening them requires a `diffs[]` entry, not silent adjustment.
+- **Geometry FAILs are real and root-caused** (#936, corrected #939):
+  SFNS.ttf does load — vendored cpui-render now applies the opsz
+  variation axis per render size (advances match CTLine within ~1-2%);
+  the residual is the unapplied `trak` tracking table plus
+  swash-vs-CoreText antialiasing on glyph edges. Recorded as open diff
+  `theme-tokens.font-metrics` in `port-ledger.json`. Tolerances are
+  first-pass recorded values; widening them requires a `diffs[]`
+  entry, not silent adjustment.
 - **Pixel is coarse**: whole-image mean/changed-fraction; per-region and
-  font-rasterization-aware diffing is future work. `ui.alert__variants__dark`
-  FAILs it (changed_fraction 0.0224 vs 0.02) as a downstream effect of the
-  same font-metric diff — the 60-vs-68px alert height shifts every border
-  pixel while mean_abs_diff stays at 1.25.
+  font-rasterization-aware diffing is future work. The four current
+  FAILs — `surfaces.mcp__ready` and `surfaces.textgen__ready-full`
+  (changed_fraction 0.021–0.031 vs 0.02) — are the recorded
+  swash-vs-CoreText raster floor on text-dense surfaces, not layout
+  errors.
 - **Geometry pairing sanity (#936)**: duplicate `(role,label)` keys pair
   greedily in document order — verified stable because both legs emit
   nodes in the same order with identical multiplicity (e.g. 8×
@@ -99,14 +102,18 @@ path drift the same way as the GPUI leg; `--self-test` unchanged.
   touches non-semantic `div` nodes; two distinct semantic labels sharing
   a 120-char prefix would collide — no such case exists in the seed
   corpus, revisit if longer labels appear.
-- **Interaction** is UNVERIFIED for cases without `actions`; only
-  `ui.button__disabled` exercises it today.
+- **Interaction**: 134 pairs PASS / 0 FAIL / 74 UNVERIFIED (#939). The
+  UNVERIFIED pairs are static display primitives (badges, skeletons,
+  separators, icons, loading rows) with no interactive target on either
+  leg; `scripts/plan-story-actions.py` picked `click`/`type`/`hover`
+  targets only where both legs observe identical match counts.
 - **Performance** compares per-leg budgets, not a cross-leg ratio: the Web
   metric is DOM style+layout recalc while CPUI's is the full CPU frame
   pipeline, so they are not the same quantity. Budgets are regression
-  gates derived from the measured seed-story distribution (issue #936);
-  a real like-for-like frame metric needs an unthrottled frame source
-  (e.g. a CDP BeginFrame replacement or native-side timing).
+  gates derived from the measured baseline — re-derived from the full
+  208-pair suite on 2026-12-02 (issue #939); a real like-for-like frame
+  metric needs an unthrottled frame source (e.g. a CDP BeginFrame
+  replacement or native-side timing).
 - **Asset** currently only sees `svg.lucide`/`svg`/`img` counts; CPUI icon
   assets are counted per painted glyph (`MountCx::assets_icon`). Stories
   without icons PASS trivially — icon coverage per `icon-ledger.json` is

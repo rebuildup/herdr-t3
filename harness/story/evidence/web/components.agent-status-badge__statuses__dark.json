@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -1131,9 +1131,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009666666686534882,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.699999999999932
+    "frame_ms": 0.01900000000062088,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.700000000000045
   },
   "captures": {
     "initial": "components.agent-status-badge__statuses__dark.png"

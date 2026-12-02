@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Lg",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Xs\nXs\nSm\nSm\nDefault\nDefault\nLg\nLg\nCompact\nCompact\nSegmented\nSegmented",
     "text_chars": 69,
@@ -190,8 +205,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.076917,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.143625,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.toggle__sizes__light.png"

@@ -199,3 +199,11 @@ export function ThemeModeTiles({
     </div>
   );
 }
+
+/// Story-only wrapper: injects a no-op `onChange` so manifest-driven
+/// interactions exercise the real click path without a host.
+export function ThemeModeTilesFixture(
+  props: Omit<Parameters<typeof ThemeModeTiles>[0], "onChange">,
+) {
+  return <ThemeModeTiles {...props} onChange={() => {}} />;
+}

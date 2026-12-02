@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -79,7 +79,17 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "combobox",
+        "label": "Type a command or search workspaces…"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Actions\nNew workspace\nToggle sidebar\n⌘B\nOpen settings\nGo to workspace, tab or pane…\nAppearance\nAppearance: Dark\nAppearance: Light\nAppearance: System\nNavigate\nEnter\nSelect\nEsc\nClose",
     "text_chars": 180,
@@ -1101,8 +1111,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333323399225,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.014666666664804021,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

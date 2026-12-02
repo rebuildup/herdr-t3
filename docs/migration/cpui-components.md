@@ -397,7 +397,8 @@ FAILs under the fault on both legs as required.
   — get `rows=4` matching the Web `<Textarea rows={4}>`); editing,
   IME, selection and clipboard come from cpui and per-widget size
   rungs ride the vendored `Ui::with_theme` scope, keeping ready-full
-  at ~2.1 ms/frame inside the 3 ms budget (opsz tracking adds ~0.4 ms).
+  at ~1.6–2.0 ms/frame (median-of-11) inside the 3 ms budget
+  (opsz tracking adds ~0.4 ms).
   The Generate button
   stays disabled statically — `generate` requires both `commands`
   and `mutationCommands` allowlist entries plus a picked task.
@@ -410,3 +411,48 @@ FAILs under the fault on both legs as required.
   CoreText antialiasing on every glyph edge — concentrated row-band
   diffs on wrapped description lines are the recorded single-line
   text approximation, not layout errors.
+
+## Story harness & evaluator notes (interaction-axis expansion, #939)
+
+- **Manifest `actions`**: 67 of 104 cases now declare `actions`
+  (`click`/`type`/`hover`, some with `then` role-count assertions),
+  planned by `scripts/plan-story-actions.py` from observed node sets
+  that match identically on both legs. The remaining 37 cases are
+  static display primitives (badge/skeleton/separator/icons/
+  breadcrumbs/loading rows) with no interactive target on either leg —
+  their interaction axis stays honestly UNVERIFIED. Interaction axis:
+  134 PASS / 0 FAIL / 74 UNVERIFIED.
+- **Callback-prop fixtures**: product components whose handlers are
+  required props (`onClose`, `onChange`) crash or no-op differently
+  when a manifest click reaches them. Six story-only `*Fixture`
+  exports inject noop callbacks (`RenameDialogFixture`,
+  `MachineDialogFixture`, `PaneDetailsDialogFixture`,
+  `PaneMessageDialogFixture`, `PaneCopyDialogFixture`,
+  `ThemeModeTilesFixture`); the CPUI registry maps each fixture name
+  to the same `ComponentDef` so both legs render identical trees.
+- **Web runner isolation fixes** (`src/story-runner/main.tsx`,
+  `harness/story/`): the root is cached on `window` so a vite
+  re-evaluation cannot double-mount `#root` (was doubling every
+  observed node count and inflating the web perf metric); every
+  navigation clears `localStorage`/`sessionStorage` via a CDP
+  init-script because components persist UI settings there
+  (`PaneCopyDialog` pattern fields via `setTerminalSettings`) and a
+  `type` action's mutation was leaking into later cases/themes.
+- **Perf methodology**: CPUI leg warms up 4 frames and reports the
+  median of 11 `ctx.frame` calls (was 2/7) — text-heavy surfaces keep
+  shaping new glyph runs for several frames and scheduler noise was
+  producing 3.7–4.4 ms readings on `surfaces.textgen__ready-full`
+  that settled to ~1.6–2.0 ms. Web leg reports the median of 5
+  block-means of 300 forced relayouts (was a single mean) for the
+  same reason. The web budget is re-derived from the full 208-pair
+  baseline (median 0.021 ms, max 0.186 ms on
+  `surfaces.textgen__ready-full` — the seed-14 derivation of 0.1 ms
+  predated the surface stories) and widened 0.1 -> 0.25 ms; the cpui
+  budget stays 3.0 ms (full-suite max 2.29 ms).
+- **Residual FAILs** are the recorded raster diffs only:
+  `surfaces.mcp__ready` and `surfaces.textgen__ready-full` pixel
+  (changed_fraction 0.021–0.031 vs 0.02 — trak tracking +
+  swash-vs-CoreText antialiasing, see the TextGenSurface note above).
+  `ui.badge__status` pixel stays UNVERIFIED (capture missing on both
+  legs); `ui.skeleton__shapes` semantic stays UNVERIFIED (no expect
+  block on either leg).

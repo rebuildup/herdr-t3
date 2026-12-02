@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "hoxay2t · 3pThis Mac",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "hoxay\n2t · 3p\nThis Mac\nhoxay2t · 3pThis Mac\nhoxay\n1t · 1p\nThis Mac\nhoxay1t · 1pThis Mac",
     "text_chars": 91,
@@ -158,8 +173,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.196375,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.23591700000000002,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.workspace-row__active__dark.png"

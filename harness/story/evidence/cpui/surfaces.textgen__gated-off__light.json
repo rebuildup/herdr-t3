@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -44,7 +44,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh textgen",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\nRefresh\nRefresh textgen\nGENERATE\nGenerate\ngated off\nruns the plugin's \ngenerate\n command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and \nnot retained\n by the plugin; copy it before generating again.\ngenerate is not in this host's mutation_commands (or not allowlisted client-side)\nTASK REGISTRY\nTask registry\nthread_title\nthread_title\noutput: text\nno required input\nPROVIDERS\nProviders\nno providers advertised\ncontract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2",
     "text_chars": 940,
@@ -306,8 +321,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.601375,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.714792,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.textgen__gated-off__light.png"

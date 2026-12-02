@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -54,7 +54,39 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Search"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "ui.sidebar__default__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Sessions"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Sessions\nAgents\nRunner\nSettings\nMain content area",
     "text_chars": 49,
@@ -306,9 +338,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333323399225,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.699999999999932
+    "frame_ms": 0.020333333335195977,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.700000000000045
   },
   "captures": {
     "initial": "ui.sidebar__default__dark.png"

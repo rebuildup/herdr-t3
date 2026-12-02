@@ -37,7 +37,13 @@
           "Enter",
           "Esc"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "combobox", "label": "Type a command or search workspaces\u2026" }
+        }
+      ]
     }
   ]
 }

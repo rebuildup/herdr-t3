@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "8531e51",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,7 +39,17 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh projects"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Project registry on local via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.\n\nProjects\nShow archived\nNot supported by this plugin version\nDiscover\nProjects plugin unavailable\nInstall or enable rebuildup.projects on this host and reopen.",
     "text_chars": 272,
@@ -451,8 +461,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.017666666656732558,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.022666666666045786,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

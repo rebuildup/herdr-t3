@@ -89,7 +89,13 @@
           "herdr-plugins.machines/v1",
           "state: ~/.config/herdr/machines.json"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Probe all" }
+        }
+      ]
     },
     {
       "id": "unavailable",
@@ -103,7 +109,13 @@
       },
       "expect": {
         "text": ["machines plugin not installed", "Refresh"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Refresh machines" }
+        }
+      ]
     },
     {
       "id": "empty",
@@ -122,7 +134,13 @@
           "Saved machines",
           "(0 on this host)"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Refresh machines" }
+        }
+      ]
     }
   ]
 }

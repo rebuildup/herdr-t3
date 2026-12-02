@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh machines",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.\nRefresh\nRefresh machines\nmachines plugin not installed (showing last known list)\nSAVED MACHINES (0 ON THIS HOST)\nSaved machines (0 on this host)\nno saved machines — add them with herdr machine add …\ncontract herdr-plugins.machines/v1",
     "text_chars": 484,
@@ -150,8 +165,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.285042,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.5040830000000001,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.machines__unavailable__light.png"

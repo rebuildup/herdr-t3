@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -44,7 +44,48 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "path/to/repo",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 4,
+            "matched": 4,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.projects__ready-empty__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh projects",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Project registry on local via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.\nProjects\nProjects\nShow archived\nShow archived\nRefresh projects\nNo projects registered\nNo projects registered\nDiscover repos from session panes or register a repo path below.\nDiscover\nDiscover\nGit repositories found in session panes that are not yet registered.\nDiscover repositories\nRegister project\nRegister project\nRepo path\npath/to/repo\nTitle\noptional\nId\noptional\nRegister\nRegister",
     "text_chars": 499,
@@ -326,8 +367,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.362208,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.658292,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.projects__ready-empty__light.png"

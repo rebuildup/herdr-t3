@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -52,7 +52,36 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "hover",
+      "target": {
+        "role": "textbox",
+        "label": "Search settings",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    },
+    {
+      "action": "hover",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Search settings\n/\nGeneral\nGeneral\nAppearance\nAppearance\nConnections\nConnections\nTerminal\nTerminal\nDiagnostics\nDiagnostics\nAbout\nAbout\n/GeneralAppearanceConnectionsTerminalDiagnosticsAbout\nSettings\nSettings\n/\n/\nGeneral\nGeneral\nSettings/General\nSettings breadcrumb\nRestore app defaults\nRestore app defaults\nClose\nApplication\nApplication\nLaunch at login\nLaunch at login\nAvailable in the desktop app.\nLaunch at login\nConfirm before closing workspace\nConfirm before closing workspace\nAsk before closing a workspace that still has panes.\nConfirm before closing workspace\nNotifications\nNotifications\nNotification position\nNotification position\nWhere in-app notices stack. Top positions stay clear of the window titlebar.\nTop right\nTop right\nSettings",
     "text_chars": 742,
@@ -564,8 +593,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.446083,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.416083,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.settings-modal__general__dark.png"

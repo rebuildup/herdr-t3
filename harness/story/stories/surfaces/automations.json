@@ -122,7 +122,13 @@
      "0 runs",
      "install_failed"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh automations" }
+    }
+   ]
   },
   {
    "id": "ready-empty",
@@ -139,7 +145,13 @@
      "Automations",
      "No scheduled tasks"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh automations" }
+    }
+   ]
   },
   {
    "id": "unavailable",
@@ -157,7 +169,13 @@
      "Automations",
      "automations plugin disabled — rebuildup.automations"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh automations" }
+    }
+   ]
   }
  ]
 }

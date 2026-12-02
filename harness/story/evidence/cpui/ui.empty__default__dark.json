@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "New session",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "No sessions yet\nStart a herdr session to see it here.\nNew session\nNew session",
     "text_chars": 77,
@@ -110,8 +125,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.069875,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.075792,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.empty__default__dark.png"

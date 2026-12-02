@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -108,7 +108,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh automations",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Automations\nAutomations\nScheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.\nRefresh automations\nDaily review\nevery 1d\nclaude → workspace review\nnext —\n12 runs\n2 missed\nenabled\nos-scheduler\nDaily reviewevery 1dclaude → workspace reviewnext —12 runs2 missedenabledos-scheduler\ndriver: launchd com.rebuildup.automations.task-daily-review\nStandup digest\nMon Tue Wed Thu Fri at 09:30 (Asia/Tokyo)\npane w1:p2\nnext —\n3 runs\ndisabled\nwatch\nStandup digestMon Tue Wed Thu Fri at 09:30 (Asia/Tokyo)pane w1:p2next —3 runsdisabledwatch\ndriver: fs watch on ~/work/hoxay\nPR review on open\non pr.opened repo=hoxay\npane (unknown)\nnext —\n0 runs\nenabled\ninstall_failed\nPR review on openon pr.opened repo=hoxaypane (unknown)next —0 runsenabledinstall_failed",
     "text_chars": 870,
@@ -460,8 +475,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.625541,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.7595,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.automations__ready-tasks__light.png"

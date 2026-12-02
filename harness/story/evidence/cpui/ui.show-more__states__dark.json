@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Show 12 more",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Show 12 more\nShow 12 more\nShow less\nShow less",
     "text_chars": 45,
@@ -110,8 +125,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.049,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.041542,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.show-more__states__dark.png"

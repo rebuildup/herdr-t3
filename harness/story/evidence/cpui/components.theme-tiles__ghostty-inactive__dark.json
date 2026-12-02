@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Follow the system appearance",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "System\nFollow the system appearance\nLight\nUse light mode\nDark\nUse dark mode\nAppearance mode",
     "text_chars": 91,
@@ -163,8 +178,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.060625000000000005,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.094875,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.theme-tiles__ghostty-inactive__dark.png"

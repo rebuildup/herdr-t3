@@ -87,7 +87,19 @@
      "Title",
      "Id"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "type",
+     "target": { "role": "textbox", "label": "path/to/repo" },
+     "params": { "text": "story-typed" },
+     "then": { "role": [{ "role": "textbox", "count": 4 }] }
+    },
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh projects" }
+    }
+   ]
   },
   {
    "id": "ready-empty",
@@ -109,7 +121,19 @@
      "Discover",
      "Register project"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "type",
+     "target": { "role": "textbox", "label": "path/to/repo" },
+     "params": { "text": "story-typed" },
+     "then": { "role": [{ "role": "textbox", "count": 4 }] }
+    },
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh projects" }
+    }
+   ]
   },
   {
    "id": "list-error",
@@ -131,7 +155,19 @@
      "Discover",
      "Register project"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "type",
+     "target": { "role": "textbox", "label": "path/to/repo" },
+     "params": { "text": "story-typed" },
+     "then": { "role": [{ "role": "textbox", "count": 4 }] }
+    },
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh projects" }
+    }
+   ]
   },
   {
    "id": "unsupported",
@@ -153,7 +189,13 @@
      "Discover",
      "Not supported by this plugin version"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh projects" }
+    }
+   ]
   },
   {
    "id": "unavailable",
@@ -172,7 +214,13 @@
      "Discover",
      "Projects plugin unavailable"
     ]
-   }
+   },
+   "actions": [
+    {
+     "action": "click",
+     "target": { "role": "button", "label": "Refresh projects" }
+    }
+   ]
   }
  ]
 }

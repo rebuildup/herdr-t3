@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -80,7 +80,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "combobox",
+        "label": "Type a command or search workspaces…",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Type a command or search workspaces…\nType a command or search workspaces…\nActions\nNew workspace\nNew workspace\nToggle sidebar\n⌘B\nToggle sidebar⌘B\nOpen settings\nOpen settings\nGo to workspace, tab or pane…\nGo to workspace, tab or pane…\nActions\nAppearance\nAppearance: Dark\nAppearance: Dark\nAppearance: Light\nAppearance: Light\nAppearance: System\nAppearance: System\nAppearance\nActionsNew workspaceToggle sidebar⌘BOpen settingsGo to workspace, tab or pane…AppearanceAppearance: DarkAppearance: Ligh\nNavigate\nEnter\nSelect\nEsc\nClose\nCommand palette",
     "text_chars": 555,
@@ -412,8 +427,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.34254100000000004,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.348125,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.command-menu__open__dark.png"

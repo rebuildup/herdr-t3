@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -60,8 +60,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.007500000000000001,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.006584,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.agent-provider-icon__claude__dark.png"

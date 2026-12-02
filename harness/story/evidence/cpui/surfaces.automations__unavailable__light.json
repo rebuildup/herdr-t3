@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh automations",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Automations\nAutomations\nScheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.\nRefresh automations\nautomations plugin disabled — rebuildup.automations",
     "text_chars": 266,
@@ -120,8 +135,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.205542,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.19854200000000002,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.automations__unavailable__light.png"

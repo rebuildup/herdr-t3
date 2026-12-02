@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Day",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Day\nDay\nWeek\nWeek\nMonth\nMonth\nDayWeekMonth\nList\nList\nGrid\nGrid\nListGrid",
     "text_chars": 71,
@@ -190,8 +205,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.080459,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.08425,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.toggle-group__segmented__light.png"

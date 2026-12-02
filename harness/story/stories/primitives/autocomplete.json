@@ -83,7 +83,13 @@
           "editor \u2014 zed",
           "shell \u2014 zsh"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Dismiss" }
+        }
+      ]
     }
   ]
 }

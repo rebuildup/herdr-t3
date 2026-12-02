@@ -16,7 +16,13 @@
       },
       "expect": {
         "text": ["No matches.", "Navigate", "Jump", "Close", "Enter", "Esc"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "combobox", "label": "Go to workspace, tab or pane \u2014 status: blocked/working/idle/done" }
+        }
+      ]
     }
   ]
 }

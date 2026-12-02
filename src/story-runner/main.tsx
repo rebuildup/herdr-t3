@@ -224,11 +224,16 @@ function findMatches(match: { role?: string; label?: string; text?: string }): E
       const label = labelOf(el);
       const text = (el.textContent ?? "");
       const okRole = !match.role || role === match.role;
+      // Action/fault targeting: a non-empty target label must match a
+      // non-empty node label — otherwise every unlabeled surrogate
+      // ("" is a substring of everything) shadows the real control.
       const okLabel =
         match.label === undefined ||
-        label === match.label ||
-        label.includes(match.label) ||
-        match.label.includes(label);
+        match.label === "" ||
+        (label !== "" &&
+          (label === match.label ||
+            label.includes(match.label) ||
+            match.label.includes(label)));
       const okText = !match.text || text.includes(match.text);
       if (okRole && okLabel && okText) out.push(el);
     }
@@ -417,8 +422,9 @@ function collectAssets(): { icon: number; svg: number; img: number } {
  * HeadlessExperimental.beginFrame, so no unthrottled full-frame metric
  * exists. The deterministic metric is forced style+layout recalc: K
  * layout-invalidating mutations each followed by a geometry read, timed
- * as one block and divided by K (a single recalc is far below the
- * timer's resolution, so K=300 keeps per-iteration granularity ~µs).
+ * as blocks and divided by K (a single recalc is far below the
+ * timer's resolution, so K=300 keeps per-iteration granularity ~µs);
+ * the reported value is the median of 5 block means.
  * The rAF interval is recorded as a diagnostic — it stays ~16.6ms
  * vsync-locked. CPUI's frame_ms covers the full CPU frame pipeline, so
  * the evaluator gates each leg on its own measured-baseline budget
@@ -437,10 +443,19 @@ async function measureFrameMs(): Promise<{
     void getComputedStyle(root).color;
   };
   for (let i = 0; i < 5; i++) invalidate(); // warmup
+  // Median of 5 blocks: a single mean-of-300 lets one GC/style hitch
+  // decide the whole metric (observed 0.07–0.18ms run-to-run spread on
+  // the heaviest surface). Block medians match the CPUI leg's
+  // median-of-11 discipline.
   const K = 300;
-  const t0 = performance.now();
-  for (let i = 0; i < K; i++) invalidate();
-  const reflowMean = (performance.now() - t0) / K;
+  const reps: number[] = [];
+  for (let r = 0; r < 5; r++) {
+    const t0 = performance.now();
+    for (let i = 0; i < K; i++) invalidate();
+    reps.push((performance.now() - t0) / K);
+  }
+  reps.sort((a, b) => a - b);
+  const reflowMean = reps[2] ?? reps[reps.length - 1] ?? 0;
 
   const deltas: number[] = [];
   const r0 = performance.now();
@@ -459,7 +474,7 @@ async function measureFrameMs(): Promise<{
 
   return {
     frame_ms: reflowMean,
-    method: "forced-reflow-mean-of-300",
+    method: "forced-reflow-blockmedian-of-5x300",
     raf_median_ms: rafMedian,
   };
 }
@@ -583,7 +598,12 @@ function Runner() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+// Vite can re-evaluate this module without a full reload (dep
+// re-optimization, HMR). Reuse the existing root so a second evaluation
+// re-renders instead of mounting a duplicate tree on #root.
+const w = window as unknown as { __storyRoot?: ReturnType<typeof createRoot> };
+w.__storyRoot ??= createRoot(document.getElementById("root")!);
+w.__storyRoot.render(
   <StrictMode>
     <Runner />
   </StrictMode>,

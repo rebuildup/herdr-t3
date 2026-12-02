@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -67,7 +67,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Remove machine\nRemove machine\nRemoves the saved SSH endpoint from herdr's registry. Running sessions are disconnected; panes on that machine are not killed.\nRemove Workstation (me@host)?\nCancel\nCancel\nRemove\nRemove\nClose\nRemove machine",
     "text_chars": 235,
@@ -209,8 +224,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.184,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.18954200000000002,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "components.product-dialogs__machine-remove__light.png"

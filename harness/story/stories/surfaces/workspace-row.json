@@ -65,7 +65,13 @@
       },
       "expect": {
         "text": ["hoxay", "2t · 3p", "This Mac", "1t · 1p"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "hoxay2t \u00b7 3pThis Mac" }
+        }
+      ]
     },
     {
       "id": "in-folder",
@@ -96,7 +102,13 @@
       },
       "expect": {
         "text": ["release-0-9-0", "1t · 2p"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "release-0-9-01t \u00b7 2p" }
+        }
+      ]
     }
   ]
 }

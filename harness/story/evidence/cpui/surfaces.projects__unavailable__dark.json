@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -40,7 +40,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh projects",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Project registry on local via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.\nProjects\nProjects\nShow archived\nShow archived\nRefresh projects\nNot supported by this plugin version\nNot supported by this plugin version\nDiscover\nDiscover\nProjects plugin unavailable\nProjects plugin unavailable\nInstall or enable rebuildup.projects on this host and reopen.",
     "text_chars": 387,
@@ -222,8 +237,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.23762499999999998,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.397584,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.projects__unavailable__dark.png"

@@ -195,8 +195,22 @@ fn act(
     }
 }
 
+/// Action-target matching mirrors the Web runner's `findMatches`:
+/// a non-empty target label must match a non-empty node label, so
+/// unlabeled surrogates cannot shadow the real control.
 fn observe_match(n: &ui_cpui::observe::ObservedNode, m: &RoleExpect) -> bool {
-    observe::match_node(n, m)
+    if let Some(label) = &m.label {
+        if !label.is_empty() {
+            let l = n.label.as_str();
+            if l.is_empty() || !(l == label || l.contains(label) || label.contains(l)) {
+                return false;
+            }
+        }
+    }
+    if m.text.is_some() && !n.label.contains(m.text.as_deref().unwrap_or("")) {
+        return false;
+    }
+    n.role == m.role
 }
 
 fn write_png(path: &Path, pixels: &[u32], width: u32, height: u32) {
@@ -259,15 +273,18 @@ fn run_case(
     let mut ctx = Context::new(theme_obj);
     let mut off = Offscreen::new(vp.width, vp.height, vp.scale).expect("offscreen");
 
-    // Perf axis (issue #936): steady-state frame cost. Two warmup frames
-    // absorb first-paint/shader costs, then the median of 7 timed
-    // ctx.frame calls.
-    for _ in 0..2 {
+    // Perf axis (issue #936): steady-state frame cost. Warmup frames
+    // absorb first-paint/shader/glyph-cache costs — text-heavy surfaces
+    // keep shaping new runs for several frames — then the median of
+    // timed ctx.frame calls. Median-of-11 over median-of-7 because the
+    // heaviest real surface (textgen ready-full, 10 live text inputs)
+    // still shows multi-ms scheduler noise in debug builds.
+    for _ in 0..4 {
         ctx.frame(&mut off, &mut app);
     }
-    let mut frame_times: Vec<f64> = Vec::with_capacity(7);
+    let mut frame_times: Vec<f64> = Vec::with_capacity(11);
     let debug = std::env::var("DEBUG_FRAME").is_ok();
-    for _ in 0..7 {
+    for _ in 0..11 {
         let frame_t0 = std::time::Instant::now();
         let out = ctx.frame(&mut off, &mut app);
         frame_times.push(frame_t0.elapsed().as_secs_f64() * 1000.0);
@@ -279,7 +296,7 @@ fn run_case(
         }
     }
     frame_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let frame_ms = frame_times[3];
+    let frame_ms = frame_times[5];
     let nodes: Vec<(cpui::accesskit::NodeId, AccessNode)> = ctx.accessibility().nodes.clone();
     let obs = observe::observe(&nodes);
     if std::env::var("DEBUG_NODES").is_ok() {
@@ -373,7 +390,7 @@ fn run_case(
             "svg": app.cx.assets_svg,
             "img": app.cx.assets_img,
         },
-        "perf": { "frame_ms": frame_ms, "method": "ctx.frame-median-of-7" },
+        "perf": { "frame_ms": frame_ms, "method": "ctx.frame-median-of-11" },
         "captures": { "initial": format!("{tag}.png") },
     });
     std::fs::write(

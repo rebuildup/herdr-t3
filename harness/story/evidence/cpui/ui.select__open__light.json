@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "combobox",
+        "label": "Dark",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Dark\nDark\nDark\nDark\nLight\nLight\nSystem\nSystem\nDarkLightSystem",
     "text_chars": 61,
@@ -193,8 +208,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.081833,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.109292,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "ui.select__open__light.png"

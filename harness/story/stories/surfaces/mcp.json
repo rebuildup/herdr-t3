@@ -133,7 +133,13 @@
           "state file is written only",
           "contract herdr-plugins.mcp/v1 (stable)"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Refresh mcp" }
+        }
+      ]
     },
     {
       "id": "unavailable",
@@ -147,7 +153,13 @@
       },
       "expect": {
         "text": ["mcp plugin not installed", "Refresh"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Refresh mcp" }
+        }
+      ]
     },
     {
       "id": "capability-error",
@@ -165,7 +177,13 @@
           "capability failed: plugin_call timed out",
           "capability document unavailable on this host"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Refresh mcp" }
+        }
+      ]
     }
   ]
 }

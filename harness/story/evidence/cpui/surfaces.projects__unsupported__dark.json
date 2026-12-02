@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e3ee83ab",
+  "git_sha": "ecf67b4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -40,7 +40,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh projects",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Project registry on local via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.\nProjects\nProjects\nShow archived\nShow archived\nRefresh projects\nNot supported by this plugin version\nNot supported by this plugin version\nDiscover\nDiscover\nNot supported by this plugin version\nNot supported by this plugin version",
     "text_chars": 343,
@@ -212,8 +227,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.221416,
-    "method": "ctx.frame-median-of-7"
+    "frame_ms": 0.386042,
+    "method": "ctx.frame-median-of-11"
   },
   "captures": {
     "initial": "surfaces.projects__unsupported__dark.png"
