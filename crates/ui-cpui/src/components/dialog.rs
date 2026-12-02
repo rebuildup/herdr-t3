@@ -80,9 +80,9 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
         .and_then(Value::as_bool)
         .unwrap_or(true);
     let _ = prop_str(props, "variant"); // "media" variant is a recorded diff
-                                        // `className` max-w-* overrides the default `max-w-lg` (512px);
-                                        // Tailwind spacing scale: md 448 / lg 512 / xl 576 / 2xl 672 /
-                                        // 3xl 768 / 4xl 896 / 5xl 1024.
+    // `className` max-w-* overrides the default `max-w-lg` (512px);
+    // Tailwind spacing scale: md 448 / lg 512 / xl 576 / 2xl 672 /
+    // 3xl 768 / 4xl 896 / 5xl 1024.
     let width = prop_str(props, "className")
         .and_then(|c| {
             c.split_whitespace().find_map(|tok| {

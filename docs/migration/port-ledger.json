@@ -446,8 +446,8 @@
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
    ],
-   "source_sha": "ec6ad14ce9f73d8695d98e036f0b13a9d1208dbb",
-   "ported_at": "2026-11-30",
+   "source_sha": "5ccd6dbe8b933767aef889b31aa6c35a4986dc1b",
+   "ported_at": "2026-12-02",
    "comparison": {
     "status": "pending",
     "electron_sha": null,
@@ -455,7 +455,42 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "artifacts.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ArtifactsSurfaceFixture splits ArtifactsSurface into container + ArtifactsSurfaceView and mounts the real view with prop-driven status/report/reportError/cap/filters/searchFilters and the registry/search/verify fetch sections plus registerDialog/gcDialog/mutationDialog slots only; the artifacts.ts store, plugin_call export/search/verify/register/delete/deliver/gc fetches, mutation dispatch and RightPanel wiring are bypassed. crates/ui-cpui/src/artifacts.rs ports the state layer (REQUIRED_COMMANDS export/search/verify, ARTIFACTS_MUTATION_COMMANDS register/delete/deliver/gc, artifactsSupportsMutation allowlist intersect commands intersect mutation_commands when present, plugin rebuildup.artifacts contract herdr-plugins.artifacts/v1 pinned at hoxay-plugins); components/artifacts_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.switch/ui.dialog primitives, registered MutationDialogBody/RegisterDialogBody/GcDialogBody components for the serialized dialog forms, a Textarea def on the ui.input port, and the search <form role=form> carrier labelled by textContent. Live store refresh, plugin_call fetches, mutation dispatch and notice toasts are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/artifacts_surface.rs",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "artifacts.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.artifacts FAILs geometry on 50/54 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text — Integrity verify heading w, Search/Cancel/Preview/Deliver/Register/Delete button w residuals) plus the Select/Switch/Textarea 1x1 hidden-input surrogates parking at the mount origin while Web sr-only inputs land at the dialog content origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 32 legs are marginal (changed_fraction 0.032-0.046 vs the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, datetime-local validity approximated by a length check, SelectValue renders the raw value like the Web leg, the gc datetime Input w-full basis wraps the Dry-run row via flex_wrap + Sizing::Percent(1.0), action buttons unmount once a result/report/record lands. Marginal performance residuals on the heaviest legs (frame_ms 4.0-7.8 vs the 3.0ms budget — largest surface ported so far: three sections, mutation-gated rows, real ui.text_input widgets inside overlays; same residual class as handoffs.surface heaviest legs, larger magnitude).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/artifacts.rs",
+     "crates/ui-cpui/src/components/artifacts_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "src/components/ArtifactsSurface.tsx",
+     "harness/story/stories/surfaces/artifacts.json"
+    ],
+    "source_sha": "5ccd6dbe8b933767aef889b31aa6c35a4986dc1b",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "handoffs.surface",
@@ -526,8 +561,8 @@
    "gpui_paths": [
     "crates/herdr-ui/src/app_view.rs"
    ],
-   "source_sha": "ec6ad14ce9f73d8695d98e036f0b13a9d1208dbb",
-   "ported_at": "2026-11-30",
+   "source_sha": "8719cb0f8183543c24085c440aa7f8320fff238f",
+   "ported_at": "2026-12-02",
    "comparison": {
     "status": "pending",
     "electron_sha": null,
@@ -535,7 +570,43 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "controls.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ControlsSurfaceFixture splits ControlsSurface into container + ControlsSurfaceView and mounts the real view with prop-driven status/cap/agents/panes/selectedPaneId/outcome/busyAction and the commandDialog/interruptDialog/waitDialog/startDialog field slots only; the controls.ts store, plugin_call capability probe and command/wait/interrupt/start submissions and RightPanel wiring are bypassed. crates/ui-cpui/src/controls.rs ports the state layer (herdr-plugins.controls/v1 capability doc parsers — commands/mutation_commands/providers/dialogs/upstream_gaps, argv builders for agent.command/agent.wait/agent.interrupt/agent.start, classify_controls_error boundary reasons, ControlsStore status machine with 30s/10s probe TTLs); components/controls_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.switch/ui.dialog primitives, registered CommandDialogBody/InterruptDialogBody/WaitDialogBody/StartDialogBody components for the serialized dialog forms, and provider slash-command chips as inline buttons. Live store refresh, plugin_call submissions and RightPanel mount are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/controls_surface.rs",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "controls.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.controls FAILs geometry on 34/44 pairs — the #936 font-metrics cascade: the header paragraph wraps to two lines on Web but measures one line at cpui's narrower font (8px y-drift through the Agents section), Interrupt…/dialog-button w residuals, the DialogTitle leading-snug 27.5px vs 24px line box, and the ui.input/ui.select 1x1 hidden-input surrogates parking at the mount origin; structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 29 legs are marginal (changed_fraction just over the 0.02 threshold — cumulative y-drift + dialog glass/backdrop approximations). Recorded approximations: cap undefined (probing) and null (probe unavailable) collapse to one serde Option, SelectValue renders the raw value/sentinel on the Web leg so triggers show __default__/__none__/__custom__/pane ids verbatim and SelectTrigger's dropped aria-label falls back to that text, cap.dialogs iterates sorted (BTreeMap), the start form's max-h-80 scroll area caps at 320px and clips (scroll position/chrome unported), max-w-md vs max-w-lg dialog widths honored via the DialogContent className in dialog.rs. Performance FAILs on the 12 dialog legs (frame_ms 3.3-5.7 vs the 3.0ms budget — real ui.text_input widgets inside overlays; same residual class as the artifacts.surface heaviest legs).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/controls.rs",
+     "crates/ui-cpui/src/components/controls_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/components/dialog.rs",
+     "src/components/ControlsSurface.tsx",
+     "harness/story/stories/surfaces/controls.json"
+    ],
+    "source_sha": "8719cb0f8183543c24085c440aa7f8320fff238f",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "textgen.surface",

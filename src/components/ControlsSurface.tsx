@@ -72,6 +72,7 @@ import {
   useControlsState,
   waitControlsAgent,
   type ControlsCapability,
+  type ControlsMachineStatus,
   type ControlsOperationResult,
   type ControlsProvider,
   type ControlsUnavailableReason,
@@ -112,11 +113,11 @@ function agentStatus(
 
 /* ------------------------------ result view ---------------------------- */
 
-type LastOutcome =
+export type LastOutcome =
   | { kind: "ok"; result: ControlsOperationResult }
   | { kind: "error"; text: string };
 
-function ResultView({ outcome }: { outcome: LastOutcome }) {
+export function ControlsResultView({ outcome }: { outcome: LastOutcome }) {
   if (outcome.kind === "error") {
     return <p className="text-2xs text-destructive">operation failed: {outcome.text}</p>;
   }
@@ -191,7 +192,7 @@ function ResultView({ outcome }: { outcome: LastOutcome }) {
 
 /* ------------------------------ agent picker --------------------------- */
 
-function AgentRow({
+export function AgentRowView({
   agent,
   selected,
   onSelect,
@@ -308,38 +309,43 @@ function Field({
 
 /* ---- slash command dialog ---- */
 
-function CommandDialog({
-  machine,
-  agent,
-  provider,
-  open,
-  onClose,
-  onOutcome,
-}: {
-  machine: string;
+export interface CommandDialogViewProps {
   agent: AgentInfo;
   provider: ControlsProvider | null;
-  open: boolean;
+  command: string;
+  argsText: string;
+  wait: boolean;
+  until: string;
+  timeout: string;
+  busy: boolean;
+  error: string | null;
+  onCommandChange: (value: string) => void;
+  onArgsChange: (value: string) => void;
+  onWaitChange: (value: boolean) => void;
+  onUntilChange: (value: string) => void;
+  onTimeoutChange: (value: string) => void;
   onClose: () => void;
-  onOutcome: (outcome: LastOutcome) => void;
-}) {
-  const [command, setCommand] = useState("");
-  const [argsText, setArgsText] = useState("");
-  const [wait, setWait] = useState(false);
-  const [until, setUntil] = useState("__default__");
-  const [timeout, setTimeoutMs] = useState("");
-  const { busy, error, run } = useMutationRun(onOutcome);
+  onSubmit: () => void;
+}
 
-  useEffect(() => {
-    if (open) {
-      setCommand("");
-      setArgsText("");
-      setWait(false);
-      setUntil("__default__");
-      setTimeoutMs("");
-    }
-  }, [open]);
-
+export function CommandDialogView({
+  agent,
+  provider,
+  command,
+  argsText,
+  wait,
+  until,
+  timeout,
+  busy,
+  error,
+  onCommandChange,
+  onArgsChange,
+  onWaitChange,
+  onUntilChange,
+  onTimeoutChange,
+  onClose,
+  onSubmit,
+}: CommandDialogViewProps) {
   const valid = controlsSlashCommandValid(command);
   const known =
     provider !== null && command !== ""
@@ -348,26 +354,9 @@ function CommandDialog({
         )
       : undefined;
 
-  const submit = () => {
-    const args = argsText.trim() === "" ? [] : argsText.trim().split(/\s+/);
-    void run(async () => {
-      const result = await runControlsSlashCommand(machine, {
-        target: agent.pane_id,
-        command,
-        args,
-        wait,
-        waitUntil: waitUntilArg(until),
-        timeoutMs: optionalMs(timeout),
-        expect: controlsExpectFromAgent(agent),
-      });
-      onClose();
-      return result;
-    });
-  };
-
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -387,7 +376,7 @@ function CommandDialog({
             <Input
               size="sm"
               value={command}
-              onChange={(e) => setCommand(e.target.value)}
+              onChange={(e) => onCommandChange(e.target.value)}
               placeholder="/model"
               aria-label="Slash command"
             />
@@ -405,7 +394,7 @@ function CommandDialog({
                   key={c}
                   type="button"
                   className="rounded-sm border border-border/60 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground hover:bg-accent/40"
-                  onClick={() => setCommand(`/${c}`)}
+                  onClick={() => onCommandChange(`/${c}`)}
                 >
                   /{c}
                 </button>
@@ -431,7 +420,7 @@ function CommandDialog({
             <Input
               size="sm"
               value={argsText}
-              onChange={(e) => setArgsText(e.target.value)}
+              onChange={(e) => onArgsChange(e.target.value)}
               placeholder="optional args"
               aria-label="Command arguments"
             />
@@ -440,7 +429,7 @@ function CommandDialog({
             <Switch
               size="sm"
               checked={wait}
-              onCheckedChange={(v) => setWait(v === true)}
+              onCheckedChange={(v) => onWaitChange(v === true)}
               aria-label="Wait for status after submit"
             />
             <span className="text-2xs text-muted-foreground">
@@ -450,7 +439,7 @@ function CommandDialog({
           {wait ? (
             <div className="flex flex-col gap-1">
               <Field label="Wait until">
-                <Select value={until} onValueChange={setUntil}>
+                <Select value={until} onValueChange={onUntilChange}>
                   <SelectTrigger aria-label="Wait until status" className="w-56">
                     <SelectValue />
                   </SelectTrigger>
@@ -467,7 +456,7 @@ function CommandDialog({
                 <Input
                   size="sm"
                   value={timeout}
-                  onChange={(e) => setTimeoutMs(e.target.value)}
+                  onChange={(e) => onTimeoutChange(e.target.value)}
                   placeholder="optional"
                   inputMode="numeric"
                   aria-label="Wait timeout ms"
@@ -486,7 +475,7 @@ function CommandDialog({
           <Button
             size="sm"
             disabled={busy || !valid || command.trim() === ""}
-            onClick={submit}
+            onClick={onSubmit}
           >
             {busy ? "Sending…" : "Send command"}
           </Button>
@@ -496,38 +485,36 @@ function CommandDialog({
   );
 }
 
-/* ---- interrupt dialog ---- */
-
-function InterruptDialog({
+function CommandDialog({
   machine,
   agent,
-  open,
+  provider,
   onClose,
   onOutcome,
 }: {
   machine: string;
   agent: AgentInfo;
-  open: boolean;
+  provider: ControlsProvider | null;
   onClose: () => void;
   onOutcome: (outcome: LastOutcome) => void;
 }) {
-  const [keysText, setKeysText] = useState("");
+  const [command, setCommand] = useState("");
+  const [argsText, setArgsText] = useState("");
+  const [wait, setWait] = useState(false);
+  const [until, setUntil] = useState("__default__");
+  const [timeout, setTimeoutMs] = useState("");
   const { busy, error, run } = useMutationRun(onOutcome);
 
-  useEffect(() => {
-    if (open) setKeysText("");
-  }, [open]);
-
-  const keys = keysText
-    .split(/[,\s]+/)
-    .map((k) => k.trim())
-    .filter((k) => k !== "");
-
   const submit = () => {
+    const args = argsText.trim() === "" ? [] : argsText.trim().split(/\s+/);
     void run(async () => {
-      const result = await interruptControlsAgent(machine, {
+      const result = await runControlsSlashCommand(machine, {
         target: agent.pane_id,
-        keys,
+        command,
+        args,
+        wait,
+        waitUntil: waitUntilArg(until),
+        timeoutMs: optionalMs(timeout),
         expect: controlsExpectFromAgent(agent),
       });
       onClose();
@@ -536,8 +523,51 @@ function InterruptDialog({
   };
 
   return (
+    <CommandDialogView
+      agent={agent}
+      provider={provider}
+      command={command}
+      argsText={argsText}
+      wait={wait}
+      until={until}
+      timeout={timeout}
+      busy={busy}
+      error={error}
+      onCommandChange={setCommand}
+      onArgsChange={setArgsText}
+      onWaitChange={setWait}
+      onUntilChange={setUntil}
+      onTimeoutChange={setTimeoutMs}
+      onClose={onClose}
+      onSubmit={submit}
+    />
+  );
+}
+
+/* ---- interrupt dialog ---- */
+
+export interface InterruptDialogViewProps {
+  agent: AgentInfo;
+  keysText: string;
+  busy: boolean;
+  error: string | null;
+  onKeysChange: (value: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+}
+
+export function InterruptDialogView({
+  agent,
+  keysText,
+  busy,
+  error,
+  onKeysChange,
+  onClose,
+  onSubmit,
+}: InterruptDialogViewProps) {
+  return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -557,7 +587,7 @@ function InterruptDialog({
             <Input
               size="sm"
               value={keysText}
-              onChange={(e) => setKeysText(e.target.value)}
+              onChange={(e) => onKeysChange(e.target.value)}
               placeholder="esc"
               aria-label="Interrupt keys"
             />
@@ -570,7 +600,7 @@ function InterruptDialog({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="sm" variant="destructive" disabled={busy} onClick={submit}>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={onSubmit}>
             {busy ? "Sending keys…" : "Send keys"}
           </Button>
         </DialogFooter>
@@ -579,38 +609,30 @@ function InterruptDialog({
   );
 }
 
-/* ---- wait dialog (non-mutating) ---- */
-
-function WaitDialog({
+function InterruptDialog({
   machine,
   agent,
-  open,
   onClose,
   onOutcome,
 }: {
   machine: string;
   agent: AgentInfo;
-  open: boolean;
   onClose: () => void;
   onOutcome: (outcome: LastOutcome) => void;
 }) {
-  const [until, setUntil] = useState("__default__");
-  const [timeout, setTimeoutMs] = useState("");
+  const [keysText, setKeysText] = useState("");
   const { busy, error, run } = useMutationRun(onOutcome);
 
-  useEffect(() => {
-    if (open) {
-      setUntil("__default__");
-      setTimeoutMs("");
-    }
-  }, [open]);
+  const keys = keysText
+    .split(/[,\s]+/)
+    .map((k) => k.trim())
+    .filter((k) => k !== "");
 
   const submit = () => {
     void run(async () => {
-      const result = await waitControlsAgent(machine, {
+      const result = await interruptControlsAgent(machine, {
         target: agent.pane_id,
-        until: waitUntilArg(until),
-        timeoutMs: optionalMs(timeout),
+        keys,
         expect: controlsExpectFromAgent(agent),
       });
       onClose();
@@ -619,8 +641,46 @@ function WaitDialog({
   };
 
   return (
+    <InterruptDialogView
+      agent={agent}
+      keysText={keysText}
+      busy={busy}
+      error={error}
+      onKeysChange={setKeysText}
+      onClose={onClose}
+      onSubmit={submit}
+    />
+  );
+}
+
+/* ---- wait dialog (non-mutating) ---- */
+
+export interface WaitDialogViewProps {
+  agent: AgentInfo;
+  until: string;
+  timeout: string;
+  busy: boolean;
+  error: string | null;
+  onUntilChange: (value: string) => void;
+  onTimeoutChange: (value: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+}
+
+export function WaitDialogView({
+  agent,
+  until,
+  timeout,
+  busy,
+  error,
+  onUntilChange,
+  onTimeoutChange,
+  onClose,
+  onSubmit,
+}: WaitDialogViewProps) {
+  return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -635,7 +695,7 @@ function WaitDialog({
         </DialogHeader>
         <div className="flex flex-col gap-2">
           <Field label="Wait until">
-            <Select value={until} onValueChange={setUntil}>
+            <Select value={until} onValueChange={onUntilChange}>
               <SelectTrigger aria-label="Wait until status" className="w-56">
                 <SelectValue />
               </SelectTrigger>
@@ -652,7 +712,7 @@ function WaitDialog({
             <Input
               size="sm"
               value={timeout}
-              onChange={(e) => setTimeoutMs(e.target.value)}
+              onChange={(e) => onTimeoutChange(e.target.value)}
               placeholder="optional"
               inputMode="numeric"
               aria-label="Wait timeout ms"
@@ -666,12 +726,55 @@ function WaitDialog({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="sm" disabled={busy} onClick={submit}>
+          <Button size="sm" disabled={busy} onClick={onSubmit}>
             {busy ? "Waiting…" : "Wait"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function WaitDialog({
+  machine,
+  agent,
+  onClose,
+  onOutcome,
+}: {
+  machine: string;
+  agent: AgentInfo;
+  onClose: () => void;
+  onOutcome: (outcome: LastOutcome) => void;
+}) {
+  const [until, setUntil] = useState("__default__");
+  const [timeout, setTimeoutMs] = useState("");
+  const { busy, error, run } = useMutationRun(onOutcome);
+
+  const submit = () => {
+    void run(async () => {
+      const result = await waitControlsAgent(machine, {
+        target: agent.pane_id,
+        until: waitUntilArg(until),
+        timeoutMs: optionalMs(timeout),
+        expect: controlsExpectFromAgent(agent),
+      });
+      onClose();
+      return result;
+    });
+  };
+
+  return (
+    <WaitDialogView
+      agent={agent}
+      until={until}
+      timeout={timeout}
+      busy={busy}
+      error={error}
+      onUntilChange={setUntil}
+      onTimeoutChange={setTimeoutMs}
+      onClose={onClose}
+      onSubmit={submit}
+    />
   );
 }
 
@@ -687,37 +790,73 @@ function paneLabel(pane: PaneInfo): string {
   );
 }
 
-function StartDialog({
-  machine,
-  cap,
-  panes,
-  agents,
-  open,
-  onClose,
-  onOutcome,
-}: {
-  machine: string;
+export interface StartDialogViewProps {
   cap: ControlsCapability;
   panes: PaneInfo[];
   agents: AgentInfo[];
-  open: boolean;
+  paneId: string;
+  kind: string;
+  customKind: string;
+  name: string;
+  model: string;
+  reasoning: string;
+  permissionMode: string;
+  resumeValue: string;
+  resumeFrom: string;
+  timeoutMs: string;
+  wait: boolean;
+  until: string;
+  busy: boolean;
+  error: string | null;
+  onPaneIdChange: (value: string) => void;
+  onKindChange: (value: string) => void;
+  onCustomKindChange: (value: string) => void;
+  onNameChange: (value: string) => void;
+  onModelChange: (value: string) => void;
+  onReasoningChange: (value: string) => void;
+  onPermissionModeChange: (value: string) => void;
+  onResumeValueChange: (value: string) => void;
+  onResumeFromChange: (value: string) => void;
+  onTimeoutMsChange: (value: string) => void;
+  onWaitChange: (value: boolean) => void;
+  onUntilChange: (value: string) => void;
   onClose: () => void;
-  onOutcome: (outcome: LastOutcome) => void;
-}) {
-  const [paneId, setPaneId] = useState("");
-  const [kind, setKind] = useState("");
-  const [customKind, setCustomKind] = useState("");
-  const [name, setName] = useState("");
-  const [model, setModel] = useState("");
-  const [reasoning, setReasoning] = useState("");
-  const [permissionMode, setPermissionMode] = useState("");
-  const [resumeValue, setResumeValue] = useState("");
-  const [resumeFrom, setResumeFrom] = useState("");
-  const [timeoutMs, setTimeoutMs] = useState("");
-  const [wait, setWait] = useState(false);
-  const [until, setUntil] = useState("__default__");
-  const { busy, error, run } = useMutationRun(onOutcome);
+  onSubmit: () => void;
+}
 
+export function StartDialogView({
+  cap,
+  panes,
+  agents,
+  paneId,
+  kind,
+  customKind,
+  name,
+  model,
+  reasoning,
+  permissionMode,
+  resumeValue,
+  resumeFrom,
+  timeoutMs,
+  wait,
+  until,
+  busy,
+  error,
+  onPaneIdChange,
+  onKindChange,
+  onCustomKindChange,
+  onNameChange,
+  onModelChange,
+  onReasoningChange,
+  onPermissionModeChange,
+  onResumeValueChange,
+  onResumeFromChange,
+  onTimeoutMsChange,
+  onWaitChange,
+  onUntilChange,
+  onClose,
+  onSubmit,
+}: StartDialogViewProps) {
   const providerIds = useMemo(() => cap.providers.map((p) => p.id), [cap]);
   // `kind` holds a provider id, "__custom__", or "" (free-text path when
   // the capability table is empty). The effective kind resolves aliases
@@ -729,50 +868,12 @@ function StartDialog({
   );
   const launch = provider?.launch ?? null;
 
-  useEffect(() => {
-    if (open) {
-      setPaneId("");
-      setKind(providerIds[0] ?? "");
-      setCustomKind("");
-      setName("");
-      setModel("");
-      setReasoning("");
-      setPermissionMode("");
-      setResumeValue("");
-      setResumeFrom("");
-      setTimeoutMs("");
-      setWait(false);
-      setUntil("__default__");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset on open only
-  }, [open]);
-
   const bothResume = resumeValue.trim() !== "" && resumeFrom !== "";
   const canSubmit = paneId !== "" && agentKind !== "" && !bothResume;
 
-  const submit = () => {
-    void run(async () => {
-      const result = await startControlsAgent(machine, {
-        paneId,
-        agent: agentKind,
-        name: name.trim() === "" ? undefined : name.trim(),
-        model: model.trim() === "" ? undefined : model.trim(),
-        reasoning: reasoning.trim() === "" ? undefined : reasoning.trim(),
-        permissionMode: permissionMode === "" ? undefined : permissionMode,
-        resume: resumeValue.trim() === "" ? undefined : resumeValue.trim(),
-        resumeFrom: resumeFrom === "" ? undefined : resumeFrom,
-        timeoutMs: optionalMs(timeoutMs),
-        wait,
-        waitUntil: waitUntilArg(until),
-      });
-      onClose();
-      return result;
-    });
-  };
-
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -791,7 +892,7 @@ function StartDialog({
           <Field label="Pane" hint="must sit at its interactive shell prompt; herdr rejects busy panes">
             <Select
               value={paneId === "" ? "__none__" : paneId}
-              onValueChange={(v) => setPaneId(v === "__none__" ? "" : v)}
+              onValueChange={(v) => onPaneIdChange(v === "__none__" ? "" : v)}
             >
               <SelectTrigger aria-label="Target pane" className="w-full">
                 <SelectValue />
@@ -817,7 +918,7 @@ function StartDialog({
           <div className="flex gap-2">
             <Field label="Agent kind" className="flex-1">
               {providerIds.length > 0 ? (
-                <Select value={kind} onValueChange={(v) => { setKind(v); setCustomKind(""); }}>
+                <Select value={kind} onValueChange={(v) => { onKindChange(v); onCustomKindChange(""); }}>
                   <SelectTrigger aria-label="Agent kind" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -834,7 +935,7 @@ function StartDialog({
                 <Input
                   size="sm"
                   value={customKind}
-                  onChange={(e) => setCustomKind(e.target.value)}
+                  onChange={(e) => onCustomKindChange(e.target.value)}
                   placeholder="claude"
                   aria-label="Agent kind"
                 />
@@ -845,7 +946,7 @@ function StartDialog({
                 <Input
                   size="sm"
                   value={customKind}
-                  onChange={(e) => setCustomKind(e.target.value)}
+                  onChange={(e) => onCustomKindChange(e.target.value)}
                   placeholder="provider kind or alias"
                   aria-label="Custom agent kind"
                 />
@@ -856,7 +957,7 @@ function StartDialog({
             <Input
               size="sm"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => onNameChange(e.target.value)}
               placeholder="optional"
               aria-label="Agent name"
             />
@@ -871,7 +972,7 @@ function StartDialog({
                   <Input
                     size="sm"
                     value={model}
-                    onChange={(e) => setModel(e.target.value)}
+                    onChange={(e) => onModelChange(e.target.value)}
                     placeholder="optional"
                     aria-label="Model"
                   />
@@ -882,7 +983,7 @@ function StartDialog({
                   <Input
                     size="sm"
                     value={reasoning}
-                    onChange={(e) => setReasoning(e.target.value)}
+                    onChange={(e) => onReasoningChange(e.target.value)}
                     placeholder="optional"
                     aria-label="Reasoning level"
                   />
@@ -892,7 +993,7 @@ function StartDialog({
                 <Field label="Permission mode">
                   <Select
                     value={permissionMode === "" ? "__default__" : permissionMode}
-                    onValueChange={(v) => setPermissionMode(v === "__default__" ? "" : v)}
+                    onValueChange={(v) => onPermissionModeChange(v === "__default__" ? "" : v)}
                   >
                     <SelectTrigger aria-label="Permission mode" className="w-full">
                       <SelectValue />
@@ -932,13 +1033,13 @@ function StartDialog({
                 <Input
                   size="sm"
                   value={resumeValue}
-                  onChange={(e) => setResumeValue(e.target.value)}
+                  onChange={(e) => onResumeValueChange(e.target.value)}
                   placeholder="optional"
                   aria-label="Resume session value"
                 />
               </Field>
               <Field label="Or resume from agent" hint="reuses the target's reported agent_session">
-                <Select value={resumeFrom === "" ? "__none__" : resumeFrom} onValueChange={(v) => setResumeFrom(v === "__none__" ? "" : v)}>
+                <Select value={resumeFrom === "" ? "__none__" : resumeFrom} onValueChange={(v) => onResumeFromChange(v === "__none__" ? "" : v)}>
                   <SelectTrigger aria-label="Resume from agent" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -963,7 +1064,7 @@ function StartDialog({
             <Switch
               size="sm"
               checked={wait}
-              onCheckedChange={(v) => setWait(v === true)}
+              onCheckedChange={(v) => onWaitChange(v === true)}
               aria-label="Wait for agent after launch"
             />
             <span className="text-2xs text-muted-foreground">
@@ -972,7 +1073,7 @@ function StartDialog({
           </div>
           {wait ? (
             <Field label="Wait until">
-              <Select value={until} onValueChange={setUntil}>
+              <Select value={until} onValueChange={onUntilChange}>
                 <SelectTrigger aria-label="Post-launch wait until" className="w-56">
                   <SelectValue />
                 </SelectTrigger>
@@ -991,7 +1092,7 @@ function StartDialog({
             <Input
               size="sm"
               value={timeoutMs}
-              onChange={(e) => setTimeoutMs(e.target.value)}
+              onChange={(e) => onTimeoutMsChange(e.target.value)}
               placeholder="optional (upstream default 30000)"
               inputMode="numeric"
               aria-label="Launch timeout ms"
@@ -1005,7 +1106,7 @@ function StartDialog({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button size="sm" disabled={busy || !canSubmit} onClick={submit}>
+          <Button size="sm" disabled={busy || !canSubmit} onClick={onSubmit}>
             {busy ? "Launching…" : "Start agent"}
           </Button>
         </DialogFooter>
@@ -1014,7 +1115,338 @@ function StartDialog({
   );
 }
 
+function StartDialog({
+  machine,
+  cap,
+  panes,
+  agents,
+  onClose,
+  onOutcome,
+}: {
+  machine: string;
+  cap: ControlsCapability;
+  panes: PaneInfo[];
+  agents: AgentInfo[];
+  onClose: () => void;
+  onOutcome: (outcome: LastOutcome) => void;
+}) {
+  const providerIds = useMemo(() => cap.providers.map((p) => p.id), [cap]);
+  const [paneId, setPaneId] = useState("");
+  const [kind, setKind] = useState(providerIds[0] ?? "");
+  const [customKind, setCustomKind] = useState("");
+  const [name, setName] = useState("");
+  const [model, setModel] = useState("");
+  const [reasoning, setReasoning] = useState("");
+  const [permissionMode, setPermissionMode] = useState("");
+  const [resumeValue, setResumeValue] = useState("");
+  const [resumeFrom, setResumeFrom] = useState("");
+  const [timeoutMs, setTimeoutMs] = useState("");
+  const [wait, setWait] = useState(false);
+  const [until, setUntil] = useState("__default__");
+  const { busy, error, run } = useMutationRun(onOutcome);
+
+  const agentKind = kind === "__custom__" ? customKind.trim() : kind;
+
+  const submit = () => {
+    void run(async () => {
+      const result = await startControlsAgent(machine, {
+        paneId,
+        agent: agentKind,
+        name: name.trim() === "" ? undefined : name.trim(),
+        model: model.trim() === "" ? undefined : model.trim(),
+        reasoning: reasoning.trim() === "" ? undefined : reasoning.trim(),
+        permissionMode: permissionMode === "" ? undefined : permissionMode,
+        resume: resumeValue.trim() === "" ? undefined : resumeValue.trim(),
+        resumeFrom: resumeFrom === "" ? undefined : resumeFrom,
+        timeoutMs: optionalMs(timeoutMs),
+        wait,
+        waitUntil: waitUntilArg(until),
+      });
+      onClose();
+      return result;
+    });
+  };
+
+  return (
+    <StartDialogView
+      cap={cap}
+      panes={panes}
+      agents={agents}
+      paneId={paneId}
+      kind={kind}
+      customKind={customKind}
+      name={name}
+      model={model}
+      reasoning={reasoning}
+      permissionMode={permissionMode}
+      resumeValue={resumeValue}
+      resumeFrom={resumeFrom}
+      timeoutMs={timeoutMs}
+      wait={wait}
+      until={until}
+      busy={busy}
+      error={error}
+      onPaneIdChange={setPaneId}
+      onKindChange={setKind}
+      onCustomKindChange={setCustomKind}
+      onNameChange={setName}
+      onModelChange={setModel}
+      onReasoningChange={setReasoning}
+      onPermissionModeChange={setPermissionMode}
+      onResumeValueChange={setResumeValue}
+      onResumeFromChange={setResumeFrom}
+      onTimeoutMsChange={setTimeoutMs}
+      onWaitChange={setWait}
+      onUntilChange={setUntil}
+      onClose={onClose}
+      onSubmit={submit}
+    />
+  );
+}
+
 /* -------------------------------- surface ------------------------------ */
+
+export type ControlsDialogKind = "command" | "interrupt" | "wait" | "start";
+
+export interface ControlsSurfaceViewProps {
+  status: ControlsMachineStatus;
+  cap: ControlsCapability | null | undefined;
+  refreshing: boolean;
+  agents: AgentInfo[];
+  selectedAgent: AgentInfo | null;
+  outcome: LastOutcome | null;
+  busyAction: boolean;
+  commandDialog?: React.ReactNode;
+  interruptDialog?: React.ReactNode;
+  waitDialog?: React.ReactNode;
+  startDialog?: React.ReactNode;
+  onRefresh: () => void;
+  onSelectAgent: (paneId: string) => void;
+  onOpenDialog: (kind: ControlsDialogKind) => void;
+  onWaitNow: () => void;
+}
+
+export function ControlsSurfaceView({
+  status,
+  cap,
+  refreshing,
+  agents,
+  selectedAgent,
+  outcome,
+  busyAction,
+  commandDialog,
+  interruptDialog,
+  waitDialog,
+  startDialog,
+  onRefresh,
+  onSelectAgent,
+  onOpenDialog,
+  onWaitNow,
+}: ControlsSurfaceViewProps) {
+  const canCommand = controlsSupportsMutation(cap, "command");
+  const canInterrupt = controlsSupportsMutation(cap, "interrupt");
+  const canStart = controlsSupportsMutation(cap, "start");
+  const canWait = controlsSupports(cap, "wait");
+  const mutationsAdvertised =
+    cap != null &&
+    (cap.mutationCommands.has("command") ||
+      cap.mutationCommands.has("interrupt") ||
+      cap.mutationCommands.has("start"));
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-2xs text-muted-foreground">
+            Agent control operations from the rebuildup.controls plugin —
+            provider slash commands, PTY-level interrupt, status wait, and
+            agent launch with per-provider options. Only capabilities herdr
+            does not already provide are offered; send/rename/read stay on
+            the bridge RPCs.
+          </p>
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh controls"
+          >
+            <RefreshCwIcon className={refreshing ? "animate-spin" : undefined} />
+            Refresh
+          </Button>
+        </div>
+
+        {status.kind === "loading" ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            loading controls…
+          </p>
+        ) : status.kind === "unavailable" ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            {UNAVAILABLE_LABELS[status.reason]}
+            {status.detail ? ` — ${status.detail}` : ""}
+          </p>
+        ) : null}
+
+        {cap !== null && cap !== undefined ? (
+          <p className="text-2xs text-muted-foreground/70">
+            contract {cap.contract} v{cap.version}
+            {cap.mutationCommands.size > 0
+              ? ` · mutation_commands: ${[...cap.mutationCommands].join(", ")}`
+              : ""}
+            {cap.providers.length > 0
+              ? ` · ${cap.providers.length} providers`
+              : ""}
+          </p>
+        ) : null}
+
+        {status.kind === "ready" ? (
+          <div className="flex flex-col gap-4">
+            {cap === null ? (
+              <p className="text-2xs text-muted-foreground">
+                capability probe unavailable — operations stay gated off
+              </p>
+            ) : null}
+            {cap !== null && cap !== undefined && !mutationsAdvertised ? (
+              <p className="text-2xs text-muted-foreground">
+                this plugin build advertises no mutation commands — read-only
+                wait remains available
+              </p>
+            ) : null}
+
+            <section className="flex flex-col gap-1.5">
+              <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+                Agents
+              </h3>
+              {agents.length === 0 ? (
+                <p className="text-2xs text-muted-foreground">
+                  no agents in the snapshot — start one below or in a pane
+                </p>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  {agents.map((agent) => (
+                    <AgentRowView
+                      key={agent.pane_id}
+                      agent={agent}
+                      selected={selectedAgent?.pane_id === agent.pane_id}
+                      onSelect={() => onSelectAgent(agent.pane_id)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {selectedAgent !== null ? (
+              <section className="flex flex-col gap-1.5">
+                <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Operations — {controlsAgentLabel(selectedAgent)}
+                </h3>
+                {selectedAgent.agent_status === "blocked" ? (
+                  <p className="text-2xs text-warning">
+                    agent is blocked — prompt-based commands are rejected
+                    upstream (requires_interactive_input); use interrupt or the
+                    pane itself for the open dialog
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-1">
+                  {canCommand === true ? (
+                    <Button
+                      size="xs"
+                      variant="ghost-muted"
+                      onClick={() => onOpenDialog("command")}
+                    >
+                      <SendIcon />
+                      Slash command…
+                    </Button>
+                  ) : null}
+                  {canInterrupt === true ? (
+                    <Button
+                      size="xs"
+                      variant="ghost-muted"
+                      onClick={() => onOpenDialog("interrupt")}
+                    >
+                      <CircleStopIcon />
+                      Interrupt…
+                    </Button>
+                  ) : null}
+                  {canWait === true ? (
+                    <>
+                      <Button
+                        size="xs"
+                        variant="ghost-muted"
+                        onClick={onWaitNow}
+                        disabled={busyAction}
+                        title="agent.wait with upstream defaults (idle|done|blocked)"
+                      >
+                        <HourglassIcon className={busyAction ? "animate-pulse" : undefined} />
+                        Wait now
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost-muted"
+                        onClick={() => onOpenDialog("wait")}
+                      >
+                        <HourglassIcon />
+                        Wait…
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+                {canCommand !== true && canInterrupt !== true && canWait !== true ? (
+                  <p className="text-2xs text-muted-foreground">
+                    no operations offered — capability gating closed every
+                    command for this host
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
+            {canStart === true ? (
+              <section className="flex flex-col gap-1.5">
+                <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Launch
+                </h3>
+                <div>
+                  <Button
+                    size="xs"
+                    variant="ghost-muted"
+                    onClick={() => onOpenDialog("start")}
+                  >
+                    <PlayIcon />
+                    Start agent…
+                  </Button>
+                </div>
+                <p className="text-2xs text-muted-foreground/70">
+                  agent.start in an existing shell pane with the contract's
+                  per-provider launch options (model / reasoning /
+                  permission-mode / resume)
+                </p>
+              </section>
+            ) : null}
+
+            {cap !== null && cap !== undefined ? (
+              <p className="text-2xs text-muted-foreground/70">
+                structured dialogs (approval/question/attachments/goals):{" "}
+                {Object.entries(cap.dialogs)
+                  .map(([name, dialogStatus]) => `${name}=${dialogStatus}`)
+                  .join(", ") || "not advertised"}
+                {cap.upstreamGaps.length > 0
+                  ? ` · upstream gaps: ${cap.upstreamGaps.length}`
+                  : ""}
+              </p>
+            ) : null}
+
+            {outcome !== null ? <ControlsResultView outcome={outcome} /> : null}
+          </div>
+        ) : null}
+      </DialogPanel>
+
+      {commandDialog}
+      {interruptDialog}
+      {waitDialog}
+      {startDialog}
+    </div>
+  );
+}
 
 export function ControlsSurface({ machine }: { machine: string }) {
   const state = useControlsState(machine);
@@ -1025,9 +1457,7 @@ export function ControlsSurface({ machine }: { machine: string }) {
   const [cap, setCap] = useState<ControlsCapability | null | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPane, setSelectedPane] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"command" | "interrupt" | "wait" | "start" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<ControlsDialogKind | null>(null);
   const [outcome, setOutcome] = useState<LastOutcome | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
@@ -1057,16 +1487,6 @@ export function ControlsSurface({ machine }: { machine: string }) {
     agents.find((a) => a.pane_id === selectedPane) ?? agents[0] ?? null;
   const selectedProvider = controlsProvider(cap, selectedAgent?.agent ?? undefined);
 
-  const canCommand = controlsSupportsMutation(cap, "command");
-  const canInterrupt = controlsSupportsMutation(cap, "interrupt");
-  const canStart = controlsSupportsMutation(cap, "start");
-  const canWait = controlsSupports(cap, "wait");
-  const mutationsAdvertised =
-    cap != null &&
-    (cap.mutationCommands.has("command") ||
-      cap.mutationCommands.has("interrupt") ||
-      cap.mutationCommands.has("start"));
-
   const runWaitNow = () => {
     if (selectedAgent === null) return;
     setBusyAction(true);
@@ -1081,233 +1501,349 @@ export function ControlsSurface({ machine }: { machine: string }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-2xs text-muted-foreground">
-            Agent control operations from the rebuildup.controls plugin —
-            provider slash commands, PTY-level interrupt, status wait, and
-            agent launch with per-provider options. Only capabilities herdr
-            does not already provide are offered; send/rename/read stay on
-            the bridge RPCs.
-          </p>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={refresh}
-            disabled={refreshing}
-            aria-label="Refresh controls"
-          >
-            <RefreshCwIcon className={refreshing ? "animate-spin" : undefined} />
-            Refresh
-          </Button>
-        </div>
-
-        {state.status.kind === "loading" ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            loading controls…
-          </p>
-        ) : state.status.kind === "unavailable" ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            {UNAVAILABLE_LABELS[state.status.reason]}
-            {state.status.detail ? ` — ${state.status.detail}` : ""}
-          </p>
-        ) : null}
-
-        {cap !== null && cap !== undefined ? (
-          <p className="text-2xs text-muted-foreground/70">
-            contract {cap.contract} v{cap.version}
-            {cap.mutationCommands.size > 0
-              ? ` · mutation_commands: ${[...cap.mutationCommands].join(", ")}`
-              : ""}
-            {cap.providers.length > 0
-              ? ` · ${cap.providers.length} providers`
-              : ""}
-          </p>
-        ) : null}
-
-        {state.status.kind === "ready" ? (
-          <div className="flex flex-col gap-4">
-            {cap === null ? (
-              <p className="text-2xs text-muted-foreground">
-                capability probe unavailable — operations stay gated off
-              </p>
-            ) : null}
-            {cap !== null && cap !== undefined && !mutationsAdvertised ? (
-              <p className="text-2xs text-muted-foreground">
-                this plugin build advertises no mutation commands — read-only
-                wait remains available
-              </p>
-            ) : null}
-
-            <section className="flex flex-col gap-1.5">
-              <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-                Agents
-              </h3>
-              {agents.length === 0 ? (
-                <p className="text-2xs text-muted-foreground">
-                  no agents in the snapshot — start one below or in a pane
-                </p>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  {agents.map((agent) => (
-                    <AgentRow
-                      key={agent.pane_id}
-                      agent={agent}
-                      selected={selectedAgent?.pane_id === agent.pane_id}
-                      onSelect={() =>
-                        setSelectedPane((current) =>
-                          current === agent.pane_id ? null : agent.pane_id,
-                        )
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {selectedAgent !== null ? (
-              <section className="flex flex-col gap-1.5">
-                <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Operations — {controlsAgentLabel(selectedAgent)}
-                </h3>
-                {selectedAgent.agent_status === "blocked" ? (
-                  <p className="text-2xs text-warning">
-                    agent is blocked — prompt-based commands are rejected
-                    upstream (requires_interactive_input); use interrupt or the
-                    pane itself for the open dialog
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-1">
-                  {canCommand === true ? (
-                    <Button
-                      size="xs"
-                      variant="ghost-muted"
-                      onClick={() => setDialog("command")}
-                    >
-                      <SendIcon />
-                      Slash command…
-                    </Button>
-                  ) : null}
-                  {canInterrupt === true ? (
-                    <Button
-                      size="xs"
-                      variant="ghost-muted"
-                      onClick={() => setDialog("interrupt")}
-                    >
-                      <CircleStopIcon />
-                      Interrupt…
-                    </Button>
-                  ) : null}
-                  {canWait === true ? (
-                    <>
-                      <Button
-                        size="xs"
-                        variant="ghost-muted"
-                        onClick={runWaitNow}
-                        disabled={busyAction}
-                        title="agent.wait with upstream defaults (idle|done|blocked)"
-                      >
-                        <HourglassIcon className={busyAction ? "animate-pulse" : undefined} />
-                        Wait now
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost-muted"
-                        onClick={() => setDialog("wait")}
-                      >
-                        <HourglassIcon />
-                        Wait…
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
-                {canCommand !== true && canInterrupt !== true && canWait !== true ? (
-                  <p className="text-2xs text-muted-foreground">
-                    no operations offered — capability gating closed every
-                    command for this host
-                  </p>
-                ) : null}
-              </section>
-            ) : null}
-
-            {canStart === true ? (
-              <section className="flex flex-col gap-1.5">
-                <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Launch
-                </h3>
-                <div>
-                  <Button
-                    size="xs"
-                    variant="ghost-muted"
-                    onClick={() => setDialog("start")}
-                  >
-                    <PlayIcon />
-                    Start agent…
-                  </Button>
-                </div>
-                <p className="text-2xs text-muted-foreground/70">
-                  agent.start in an existing shell pane with the contract's
-                  per-provider launch options (model / reasoning /
-                  permission-mode / resume)
-                </p>
-              </section>
-            ) : null}
-
-            {cap !== null && cap !== undefined ? (
-              <p className="text-2xs text-muted-foreground/70">
-                structured dialogs (approval/question/attachments/goals):{" "}
-                {Object.entries(cap.dialogs)
-                  .map(([name, status]) => `${name}=${status}`)
-                  .join(", ") || "not advertised"}
-                {cap.upstreamGaps.length > 0
-                  ? ` · upstream gaps: ${cap.upstreamGaps.length}`
-                  : ""}
-              </p>
-            ) : null}
-
-            {outcome !== null ? <ResultView outcome={outcome} /> : null}
-          </div>
-        ) : null}
-      </DialogPanel>
-
-      {selectedAgent !== null ? (
-        <>
+    <ControlsSurfaceView
+      status={state.status}
+      cap={cap}
+      refreshing={refreshing}
+      agents={agents}
+      selectedAgent={selectedAgent}
+      outcome={outcome}
+      busyAction={busyAction}
+      onRefresh={refresh}
+      onSelectAgent={(paneId) =>
+        setSelectedPane((current) => (current === paneId ? null : paneId))
+      }
+      onOpenDialog={setDialog}
+      onWaitNow={runWaitNow}
+      commandDialog={
+        dialog === "command" && selectedAgent !== null ? (
           <CommandDialog
             machine={machine}
             agent={selectedAgent}
             provider={selectedProvider}
-            open={dialog === "command"}
             onClose={() => setDialog(null)}
             onOutcome={setOutcome}
           />
+        ) : null
+      }
+      interruptDialog={
+        dialog === "interrupt" && selectedAgent !== null ? (
           <InterruptDialog
             machine={machine}
             agent={selectedAgent}
-            open={dialog === "interrupt"}
             onClose={() => setDialog(null)}
             onOutcome={setOutcome}
           />
+        ) : null
+      }
+      waitDialog={
+        dialog === "wait" && selectedAgent !== null ? (
           <WaitDialog
             machine={machine}
             agent={selectedAgent}
-            open={dialog === "wait"}
             onClose={() => setDialog(null)}
             onOutcome={setOutcome}
           />
-        </>
-      ) : null}
-      {cap !== null && cap !== undefined ? (
-        <StartDialog
-          machine={machine}
-          cap={cap}
-          panes={panes}
-          agents={agents}
-          open={dialog === "start"}
-          onClose={() => setDialog(null)}
-          onOutcome={setOutcome}
-        />
-      ) : null}
-    </div>
+        ) : null
+      }
+      startDialog={
+        dialog === "start" && cap !== null && cap !== undefined ? (
+          <StartDialog
+            machine={machine}
+            cap={cap}
+            panes={panes}
+            agents={agents}
+            onClose={() => setDialog(null)}
+            onOutcome={setOutcome}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+/* ------------------------------ fixture -------------------------------- */
+
+/** Serializable capability fixture — `commands`/`mutationCommands` are
+ * Sets in the domain model; the fixture accepts arrays and normalizes. */
+export interface ControlsCapabilityFixture {
+  contractOk?: boolean;
+  contract?: string;
+  version?: string;
+  commands?: string[];
+  mutationCommands?: string[];
+  providers?: ControlsProvider[];
+  dialogs?: Record<string, string>;
+  upstreamGaps?: string[];
+  notes?: string[];
+}
+
+export interface CommandDialogFixture {
+  command?: string;
+  argsText?: string;
+  wait?: boolean;
+  until?: string;
+  timeout?: string;
+  busy?: boolean;
+  error?: string | null;
+}
+
+export interface InterruptDialogFixture {
+  keysText?: string;
+  busy?: boolean;
+  error?: string | null;
+}
+
+export interface WaitDialogFixture {
+  until?: string;
+  timeout?: string;
+  busy?: boolean;
+  error?: string | null;
+}
+
+export interface StartDialogFixture {
+  paneId?: string;
+  kind?: string;
+  customKind?: string;
+  name?: string;
+  model?: string;
+  reasoning?: string;
+  permissionMode?: string;
+  resumeValue?: string;
+  resumeFrom?: string;
+  timeoutMs?: string;
+  wait?: boolean;
+  until?: string;
+  busy?: boolean;
+  error?: string | null;
+}
+
+export interface ControlsSurfaceFixtureProps {
+  status?: ControlsMachineStatus;
+  cap?: ControlsCapabilityFixture | null;
+  refreshing?: boolean;
+  agents?: AgentInfo[];
+  panes?: PaneInfo[];
+  selectedPaneId?: string | null;
+  outcome?: LastOutcome | null;
+  busyAction?: boolean;
+  commandDialog?: CommandDialogFixture | null;
+  interruptDialog?: InterruptDialogFixture | null;
+  waitDialog?: WaitDialogFixture | null;
+  startDialog?: StartDialogFixture | null;
+}
+
+function capFromFixture(fix: ControlsCapabilityFixture): ControlsCapability {
+  return {
+    contractOk: fix.contractOk ?? true,
+    contract: fix.contract ?? "herdr-plugins.controls/v1",
+    version: fix.version ?? "0.9.0",
+    commands: new Set(fix.commands ?? []),
+    mutationCommands: new Set(fix.mutationCommands ?? []),
+    providers: fix.providers ?? [],
+    dialogs: fix.dialogs ?? {},
+    upstreamGaps: fix.upstreamGaps ?? [],
+    notes: fix.notes ?? [],
+  };
+}
+
+/**
+ * Fixture wrapper — mounts `ControlsSurfaceView` with canned slot
+ * state and local dialog field state so every view branch (loading,
+ * unavailable, probing cap, gated operations, all four dialogs,
+ * outcome card) renders without `plugin_call`.
+ */
+export function ControlsSurfaceFixture({
+  status = { kind: "ready", contract: "herdr-plugins.controls/v1", version: "0.9.0" },
+  cap,
+  refreshing = false,
+  agents = [],
+  panes = [],
+  selectedPaneId = null,
+  outcome = null,
+  busyAction = false,
+  commandDialog,
+  interruptDialog,
+  waitDialog,
+  startDialog,
+}: ControlsSurfaceFixtureProps) {
+  const capability =
+    cap === undefined ? undefined : cap === null ? null : capFromFixture(cap);
+
+  const [selectedPane, setSelectedPane] = useState<string | null>(selectedPaneId);
+  const selectedAgent =
+    agents.find((a) => a.pane_id === selectedPane) ?? agents[0] ?? null;
+  const selectedProvider = controlsProvider(
+    capability,
+    selectedAgent?.agent ?? undefined,
+  );
+
+  const [commandOpen, setCommandOpen] = useState(commandDialog != null);
+  const [commandFields, setCommandFields] = useState<CommandDialogFixture>(
+    commandDialog ?? {},
+  );
+  const [interruptOpen, setInterruptOpen] = useState(interruptDialog != null);
+  const [interruptFields, setInterruptFields] = useState<InterruptDialogFixture>(
+    interruptDialog ?? {},
+  );
+  const [waitOpen, setWaitOpen] = useState(waitDialog != null);
+  const [waitFields, setWaitFields] = useState<WaitDialogFixture>(
+    waitDialog ?? {},
+  );
+  const [startOpen, setStartOpen] = useState(startDialog != null);
+  const [startFields, setStartFields] = useState<StartDialogFixture>(
+    startDialog ?? {},
+  );
+
+  const onOpenDialog = (kind: ControlsDialogKind) => {
+    if (kind === "command") setCommandOpen(true);
+    else if (kind === "interrupt") setInterruptOpen(true);
+    else if (kind === "wait") setWaitOpen(true);
+    else setStartOpen(true);
+  };
+
+  return (
+    <ControlsSurfaceView
+      status={status}
+      cap={capability}
+      refreshing={refreshing}
+      agents={agents}
+      selectedAgent={selectedAgent}
+      outcome={outcome}
+      busyAction={busyAction}
+      onRefresh={() => {}}
+      onSelectAgent={(paneId) =>
+        setSelectedPane((current) => (current === paneId ? null : paneId))
+      }
+      onOpenDialog={onOpenDialog}
+      onWaitNow={() => {}}
+      commandDialog={
+        commandOpen && selectedAgent !== null ? (
+          <CommandDialogView
+            agent={selectedAgent}
+            provider={selectedProvider}
+            command={commandFields.command ?? ""}
+            argsText={commandFields.argsText ?? ""}
+            wait={commandFields.wait ?? false}
+            until={commandFields.until ?? "__default__"}
+            timeout={commandFields.timeout ?? ""}
+            busy={commandFields.busy ?? false}
+            error={commandFields.error ?? null}
+            onCommandChange={(value) =>
+              setCommandFields((prev) => ({ ...prev, command: value }))
+            }
+            onArgsChange={(value) =>
+              setCommandFields((prev) => ({ ...prev, argsText: value }))
+            }
+            onWaitChange={(value) =>
+              setCommandFields((prev) => ({ ...prev, wait: value }))
+            }
+            onUntilChange={(value) =>
+              setCommandFields((prev) => ({ ...prev, until: value }))
+            }
+            onTimeoutChange={(value) =>
+              setCommandFields((prev) => ({ ...prev, timeout: value }))
+            }
+            onClose={() => setCommandOpen(false)}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+      interruptDialog={
+        interruptOpen && selectedAgent !== null ? (
+          <InterruptDialogView
+            agent={selectedAgent}
+            keysText={interruptFields.keysText ?? ""}
+            busy={interruptFields.busy ?? false}
+            error={interruptFields.error ?? null}
+            onKeysChange={(value) =>
+              setInterruptFields((prev) => ({ ...prev, keysText: value }))
+            }
+            onClose={() => setInterruptOpen(false)}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+      waitDialog={
+        waitOpen && selectedAgent !== null ? (
+          <WaitDialogView
+            agent={selectedAgent}
+            until={waitFields.until ?? "__default__"}
+            timeout={waitFields.timeout ?? ""}
+            busy={waitFields.busy ?? false}
+            error={waitFields.error ?? null}
+            onUntilChange={(value) =>
+              setWaitFields((prev) => ({ ...prev, until: value }))
+            }
+            onTimeoutChange={(value) =>
+              setWaitFields((prev) => ({ ...prev, timeout: value }))
+            }
+            onClose={() => setWaitOpen(false)}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+      startDialog={
+        startOpen && capability !== null && capability !== undefined ? (
+          <StartDialogView
+            cap={capability}
+            panes={panes}
+            agents={agents}
+            paneId={startFields.paneId ?? ""}
+            kind={startFields.kind ?? ""}
+            customKind={startFields.customKind ?? ""}
+            name={startFields.name ?? ""}
+            model={startFields.model ?? ""}
+            reasoning={startFields.reasoning ?? ""}
+            permissionMode={startFields.permissionMode ?? ""}
+            resumeValue={startFields.resumeValue ?? ""}
+            resumeFrom={startFields.resumeFrom ?? ""}
+            timeoutMs={startFields.timeoutMs ?? ""}
+            wait={startFields.wait ?? false}
+            until={startFields.until ?? "__default__"}
+            busy={startFields.busy ?? false}
+            error={startFields.error ?? null}
+            onPaneIdChange={(value) =>
+              setStartFields((prev) => ({ ...prev, paneId: value }))
+            }
+            onKindChange={(value) =>
+              setStartFields((prev) => ({ ...prev, kind: value }))
+            }
+            onCustomKindChange={(value) =>
+              setStartFields((prev) => ({ ...prev, customKind: value }))
+            }
+            onNameChange={(value) =>
+              setStartFields((prev) => ({ ...prev, name: value }))
+            }
+            onModelChange={(value) =>
+              setStartFields((prev) => ({ ...prev, model: value }))
+            }
+            onReasoningChange={(value) =>
+              setStartFields((prev) => ({ ...prev, reasoning: value }))
+            }
+            onPermissionModeChange={(value) =>
+              setStartFields((prev) => ({ ...prev, permissionMode: value }))
+            }
+            onResumeValueChange={(value) =>
+              setStartFields((prev) => ({ ...prev, resumeValue: value }))
+            }
+            onResumeFromChange={(value) =>
+              setStartFields((prev) => ({ ...prev, resumeFrom: value }))
+            }
+            onTimeoutMsChange={(value) =>
+              setStartFields((prev) => ({ ...prev, timeoutMs: value }))
+            }
+            onWaitChange={(value) =>
+              setStartFields((prev) => ({ ...prev, wait: value }))
+            }
+            onUntilChange={(value) =>
+              setStartFields((prev) => ({ ...prev, until: value }))
+            }
+            onClose={() => setStartOpen(false)}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+    />
   );
 }

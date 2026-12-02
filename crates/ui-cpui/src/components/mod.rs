@@ -1024,12 +1024,72 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — artifacts plugin surface fixture
+        // (artifacts.surface).
+        ("src/components/ArtifactsSurface.tsx", "ArtifactsSurfaceFixture") => ComponentDef {
+            render: artifacts_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ArtifactsSurface.tsx", "ArtifactsGlyph") => ComponentDef {
+            render: artifacts_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ArtifactsSurface.tsx", "MutationDialogBody") => ComponentDef {
+            render: artifacts_surface::render_mutation_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ArtifactsSurface.tsx", "RegisterDialogBody") => ComponentDef {
+            render: artifacts_surface::render_register_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ArtifactsSurface.tsx", "GcDialogBody") => ComponentDef {
+            render: artifacts_surface::render_gc_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        // issue #939 — controls plugin surface fixture
+        // (controls.surface).
+        ("src/components/ControlsSurface.tsx", "ControlsSurfaceFixture") => ComponentDef {
+            render: controls_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ControlsSurface.tsx", "ControlsGlyph") => ComponentDef {
+            render: controls_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ControlsSurface.tsx", "CommandDialogBody") => ComponentDef {
+            render: controls_surface::render_command_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ControlsSurface.tsx", "InterruptDialogBody") => ComponentDef {
+            render: controls_surface::render_interrupt_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ControlsSurface.tsx", "WaitDialogBody") => ComponentDef {
+            render: controls_surface::render_wait_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/ControlsSurface.tsx", "StartDialogBody") => ComponentDef {
+            render: controls_surface::render_start_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
         _ => return None,
     };
     Some(def)
 }
 
 pub mod agent_status;
+pub mod artifacts_surface;
 pub mod alert;
 pub mod autocomplete;
 pub mod automations_surface;
@@ -1039,6 +1099,7 @@ pub mod button;
 pub mod collapsible;
 pub mod command;
 pub mod command_menu;
+pub mod controls_surface;
 pub mod conversations_surface;
 pub mod dialog;
 pub mod dialogs;

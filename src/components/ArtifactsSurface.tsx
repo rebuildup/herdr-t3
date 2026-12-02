@@ -33,7 +33,7 @@
  * client-side isolated rendering is a later concern, so HTML is
  * link/copy-only here.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   CopyIcon,
   EraserIcon,
@@ -87,6 +87,7 @@ import {
   type ArtifactsDeliverTargetKind,
   type ArtifactsExportReport,
   type ArtifactsGcReport,
+  type ArtifactsMachineStatus,
   type ArtifactsReadOptions,
   type ArtifactsSearchReport,
   type ArtifactsUnavailableReason,
@@ -195,16 +196,14 @@ function HonestFlags({ record }: { record: ArtifactRecord }) {
   );
 }
 
-function ArtifactRow({
+export function ArtifactRowView({
   record,
-  machine,
-  cap,
-  onMutated,
+  actions,
 }: {
   record: ArtifactRecord;
-  machine?: string;
-  cap?: ArtifactsCapability | null | undefined;
-  onMutated?: () => void;
+  /** Mutation action row slot — the container passes
+   * `<ArtifactActions …/>`, the fixture passes its own wiring. */
+  actions?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   const resolvedPath = record.storage.resolved_path;
@@ -277,21 +276,14 @@ function ArtifactRow({
           refs: {record.refs.join(", ")}
         </p>
       ) : null}
-      {machine !== undefined && onMutated !== undefined ? (
-        <ArtifactActions
-          machine={machine}
-          record={record}
-          cap={cap}
-          onMutated={onMutated}
-        />
-      ) : null}
+      {actions}
     </div>
   );
 }
 
 /* --------------------------- record mutations -------------------------- */
 
-type ArtifactRowAction = "deliver" | "delete";
+export type ArtifactRowAction = "deliver" | "delete";
 
 /** Compact target-identity block for the confirmation dialog. */
 function artifactIdentityLines(record: ArtifactRecord): string[] {
@@ -335,11 +327,11 @@ const ROW_ACTION_DESCRIPTIONS: Record<ArtifactRowAction, string> = {
     "Removes the index record permanently; state_copy payloads are deleted too, while path_ref external files are NEVER removed by the plugin. Records carrying refs (handoff/conversations/checkpoint back-references) refuse without --force — tick 'force' only when you accept breaking those references.",
 };
 
-type ArtifactMutationResult =
+export type ArtifactMutationResult =
   | { action: "deliver"; result: ArtifactsDeliverResult }
   | { action: "delete"; result: ArtifactsDeleteResult };
 
-function ArtifactMutationResultView({ result }: { result: ArtifactMutationResult }) {
+export function ArtifactMutationResultView({ result }: { result: ArtifactMutationResult }) {
   if (result.action === "deliver") {
     const r = result.result;
     return (
@@ -394,56 +386,49 @@ function ArtifactMutationResultView({ result }: { result: ArtifactMutationResult
  * plugin's own result document is rendered verbatim and `onMutated`
  * refetches — the surface never assumes the post-mutation state.
  */
-function ArtifactMutationDialog({
-  machine,
-  action,
-  record,
-  onClose,
-  onMutated,
-}: {
-  machine: string;
+export interface ArtifactMutationDialogViewProps {
   action: ArtifactRowAction;
   record: ArtifactRecord;
+  targetKind: ArtifactsDeliverTargetKind;
+  paneId: string;
+  note: string;
+  force: boolean;
+  busy: boolean;
+  error: string | null;
+  result: ArtifactMutationResult | null;
+  onTargetKindChange: (value: ArtifactsDeliverTargetKind) => void;
+  onPaneIdChange: (value: string) => void;
+  onNoteChange: (value: string) => void;
+  onForceChange: (checked: boolean) => void;
   onClose: () => void;
-  onMutated: () => void;
-}) {
-  const isDeliver = action === "deliver";
-  const [targetKind, setTargetKind] = useState<ArtifactsDeliverTargetKind>("agent");
-  const [paneId, setPaneId] = useState(record.owner.pane_id ?? "");
-  const [note, setNote] = useState("");
-  const [force, setForce] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ArtifactMutationResult | null>(null);
+  onSubmit: () => void;
+}
 
+/**
+ * Pure dialog view — all form/result state arrives as props so the
+ * fixture can mount any leg (default fields, busy, error, delivered /
+ * deleted result) without the `plugin_call` submit path.
+ */
+export function ArtifactMutationDialogView({
+  action,
+  record,
+  targetKind,
+  paneId,
+  note,
+  force,
+  busy,
+  error,
+  result,
+  onTargetKindChange,
+  onPaneIdChange,
+  onNoteChange,
+  onForceChange,
+  onClose,
+  onSubmit,
+}: ArtifactMutationDialogViewProps) {
+  const isDeliver = action === "deliver";
   const formValid = !isDeliver || paneId.trim() !== "";
   const referenced = record.refs.length > 0;
-
-  const submit = async () => {
-    if (busy || !formValid) return;
-    setBusy(true);
-    setError(null);
-    try {
-      if (isDeliver) {
-        const next = await deliverArtifact(machine, {
-          artifactId: record.artifact_id,
-          targetKind,
-          paneId,
-          note,
-        });
-        setResult({ action: "deliver", result: next });
-      } else {
-        const next = await deleteArtifact(machine, record.artifact_id, force);
-        setResult({ action: "delete", result: next });
-      }
-      // The registry changed plugin-side; refetch rather than assume.
-      onMutated();
-    } catch (e: unknown) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const close = () => {
     if (busy) return;
@@ -479,7 +464,7 @@ function ArtifactMutationDialog({
                   <Select
                     value={targetKind}
                     onValueChange={(value) =>
-                      setTargetKind(value === "pane" ? "pane" : "agent")
+                      onTargetKindChange(value === "pane" ? "pane" : "agent")
                     }
                   >
                     <SelectTrigger aria-label="Deliver target kind" className="w-32">
@@ -493,7 +478,7 @@ function ArtifactMutationDialog({
                   <Input
                     size="sm"
                     value={paneId}
-                    onChange={(e) => setPaneId(e.target.value)}
+                    onChange={(e) => onPaneIdChange(e.target.value)}
                     placeholder="target pane id (e.g. w1:p1)"
                     aria-label="Deliver target pane"
                     className="w-44"
@@ -508,7 +493,7 @@ function ArtifactMutationDialog({
                 <Input
                   size="sm"
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onChange={(e) => onNoteChange(e.target.value)}
                   placeholder="note (optional — appended to the delivered message)"
                   aria-label="Deliver note"
                 />
@@ -526,7 +511,7 @@ function ArtifactMutationDialog({
                       <Switch
                         size="sm"
                         checked={force}
-                        onCheckedChange={(checked) => setForce(checked === true)}
+                        onCheckedChange={(checked) => onForceChange(checked === true)}
                         aria-label="Force delete referenced artifact"
                       />
                       <span>
@@ -562,7 +547,7 @@ function ArtifactMutationDialog({
               size="sm"
               variant={action === "delete" ? "destructive" : "default"}
               disabled={busy || !formValid}
-              onClick={() => void submit()}
+              onClick={onSubmit}
             >
               {busy ? "Working…" : ROW_ACTION_CONFIRM[action]}
             </Button>
@@ -574,22 +559,115 @@ function ArtifactMutationDialog({
 }
 
 /**
+ * Container half of the per-record mutation dialog — owns the form
+ * fields and the `plugin_call` submit; renders the pure view.
+ */
+function ArtifactMutationDialog({
+  machine,
+  action,
+  record,
+  onClose,
+  onMutated,
+}: {
+  machine: string;
+  action: ArtifactRowAction;
+  record: ArtifactRecord;
+  onClose: () => void;
+  onMutated: () => void;
+}) {
+  const isDeliver = action === "deliver";
+  const [targetKind, setTargetKind] = useState<ArtifactsDeliverTargetKind>("agent");
+  const [paneId, setPaneId] = useState(record.owner.pane_id ?? "");
+  const [note, setNote] = useState("");
+  const [force, setForce] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ArtifactMutationResult | null>(null);
+
+  const submit = async () => {
+    if (busy || (isDeliver && paneId.trim() === "")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (isDeliver) {
+        const next = await deliverArtifact(machine, {
+          artifactId: record.artifact_id,
+          targetKind,
+          paneId,
+          note,
+        });
+        setResult({ action: "deliver", result: next });
+      } else {
+        const next = await deleteArtifact(machine, record.artifact_id, force);
+        setResult({ action: "delete", result: next });
+      }
+      // The registry changed plugin-side; refetch rather than assume.
+      onMutated();
+    } catch (e: unknown) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ArtifactMutationDialogView
+      action={action}
+      record={record}
+      targetKind={targetKind}
+      paneId={paneId}
+      note={note}
+      force={force}
+      busy={busy}
+      error={error}
+      result={result}
+      onTargetKindChange={setTargetKind}
+      onPaneIdChange={setPaneId}
+      onNoteChange={setNote}
+      onForceChange={setForce}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+    />
+  );
+}
+
+/**
  * Mutation action row for one artifact. Buttons render only when the
  * host capability allows the command; `cap === undefined` (probing) or
  * `null` (unavailable) hides everything.
  */
-function ArtifactActions({
-  machine,
-  record,
-  cap,
-  onMutated,
-}: {
+export interface ArtifactActionsViewProps {
   machine: string;
   record: ArtifactRecord;
   cap: ArtifactsCapability | null | undefined;
+  /** Lifted dialog state — `null` = closed. */
+  action: ArtifactRowAction | null;
+  onActionChange: (action: ArtifactRowAction | null) => void;
   onMutated: () => void;
-}) {
-  const [action, setAction] = useState<ArtifactRowAction | null>(null);
+  /** Dialog slot — the container renders `<ArtifactMutationDialog/>`,
+   * the fixture renders `<ArtifactMutationDialogView/>` with fixture
+   * state. Only consulted while `action` is set. */
+  renderDialog?: (args: {
+    action: ArtifactRowAction;
+    record: ArtifactRecord;
+    onClose: () => void;
+    onMutated: () => void;
+  }) => ReactNode;
+}
+
+/**
+ * Pure mutation action row — capability-gated buttons plus the dialog
+ * slot. `cap === undefined` (probing) or `null` (unavailable) hides
+ * everything.
+ */
+export function ArtifactActionsView({
+  record,
+  cap,
+  action,
+  onActionChange,
+  onMutated,
+  renderDialog,
+}: ArtifactActionsViewProps) {
   const canDeliver = artifactsSupportsMutation(cap, "deliver") === true;
   const canDelete = artifactsSupportsMutation(cap, "delete") === true;
 
@@ -602,7 +680,7 @@ function ArtifactActions({
           <Button
             size="xs"
             variant="ghost-muted"
-            onClick={() => setAction("deliver")}
+            onClick={() => onActionChange("deliver")}
           >
             <SendHorizontalIcon />
             Deliver…
@@ -612,23 +690,44 @@ function ArtifactActions({
           <Button
             size="xs"
             variant="ghost-destructive"
-            onClick={() => setAction("delete")}
+            onClick={() => onActionChange("delete")}
           >
             <Trash2Icon />
             Delete
           </Button>
         ) : null}
       </div>
-      {action !== null ? (
+      {action !== null && renderDialog !== undefined
+        ? renderDialog({ action, record, onClose: () => onActionChange(null), onMutated })
+        : null}
+    </div>
+  );
+}
+
+type ArtifactActionsProps = Omit<
+  ArtifactActionsViewProps,
+  "action" | "onActionChange" | "renderDialog"
+>;
+
+/** Container half — owns the per-row dialog open state and mounts the
+ * real submit dialog. */
+function ArtifactActions(props: ArtifactActionsProps) {
+  const [action, setAction] = useState<ArtifactRowAction | null>(null);
+  return (
+    <ArtifactActionsView
+      {...props}
+      action={action}
+      onActionChange={setAction}
+      renderDialog={({ action: a, record, onClose, onMutated }) => (
         <ArtifactMutationDialog
-          machine={machine}
-          action={action}
+          machine={props.machine}
+          action={a}
           record={record}
-          onClose={() => setAction(null)}
+          onClose={onClose}
           onMutated={onMutated}
         />
-      ) : null}
-    </div>
+      )}
+    />
   );
 }
 
@@ -641,55 +740,53 @@ function ArtifactActions({
  * inferred/defaulted plugin-side, never fabricated here. Refs are one
  * per line (`<plugin>:<kind>/<id>` convention).
  */
-function RegisterArtifactDialog({
-  machine,
-  kinds,
-  onClose,
-  onMutated,
-}: {
-  machine: string;
+export interface RegisterArtifactDialogViewProps {
   kinds: readonly string[];
+  path: string;
+  kind: string;
+  storage: string;
+  title: string;
+  paneId: string;
+  createdBy: string;
+  refs: string;
+  busy: boolean;
+  error: string | null;
+  record: ArtifactRecord | null;
+  onPathChange: (value: string) => void;
+  onKindChange: (value: string) => void;
+  onStorageChange: (value: string) => void;
+  onTitleChange: (value: string) => void;
+  onPaneIdChange: (value: string) => void;
+  onCreatedByChange: (value: string) => void;
+  onRefsChange: (value: string) => void;
   onClose: () => void;
-  onMutated: () => void;
-}) {
-  const [path, setPath] = useState("");
-  const [kind, setKind] = useState("");
-  const [storage, setStorage] = useState("");
-  const [title, setTitle] = useState("");
-  const [paneId, setPaneId] = useState("");
-  const [createdBy, setCreatedBy] = useState("");
-  const [refs, setRefs] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [record, setRecord] = useState<ArtifactRecord | null>(null);
+  onSubmit: () => void;
+}
 
+/** Pure register dialog view — form/result state arrives as props. */
+export function RegisterArtifactDialogView({
+  kinds,
+  path,
+  kind,
+  storage,
+  title,
+  paneId,
+  createdBy,
+  refs,
+  busy,
+  error,
+  record,
+  onPathChange,
+  onKindChange,
+  onStorageChange,
+  onTitleChange,
+  onPaneIdChange,
+  onCreatedByChange,
+  onRefsChange,
+  onClose,
+  onSubmit,
+}: RegisterArtifactDialogViewProps) {
   const formValid = path.trim() !== "";
-
-  const submit = async () => {
-    if (busy || !formValid) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await registerArtifact(machine, {
-        path,
-        ...(kind !== "" ? { kind } : {}),
-        ...(storage !== "" ? { storage } : {}),
-        ...(title.trim() !== "" ? { title } : {}),
-        ...(paneId.trim() !== "" ? { paneId } : {}),
-        ...(createdBy !== "" ? { createdBy } : {}),
-        refs: refs
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line !== ""),
-      });
-      setRecord(next);
-      onMutated();
-    } catch (e: unknown) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <Dialog
@@ -717,14 +814,14 @@ function RegisterArtifactDialog({
               <Input
                 size="sm"
                 value={path}
-                onChange={(e) => setPath(e.target.value)}
+                onChange={(e) => onPathChange(e.target.value)}
                 placeholder="/absolute/path/to/file"
                 aria-label="Artifact source path"
               />
               <span className="text-2xs text-muted-foreground">kind</span>
               <Select
                 value={kind === "" ? "__auto__" : kind}
-                onValueChange={(value) => setKind(value === "__auto__" ? "" : value)}
+                onValueChange={(value) => onKindChange(value === "__auto__" ? "" : value)}
               >
                 <SelectTrigger aria-label="Artifact kind" className="w-full">
                   <SelectValue>
@@ -744,7 +841,7 @@ function RegisterArtifactDialog({
               <Select
                 value={storage === "" ? "__default__" : storage}
                 onValueChange={(value) =>
-                  setStorage(value === "__default__" ? "" : value)
+                  onStorageChange(value === "__default__" ? "" : value)
                 }
               >
                 <SelectTrigger aria-label="Storage mode" className="w-full">
@@ -764,7 +861,7 @@ function RegisterArtifactDialog({
               <Input
                 size="sm"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => onTitleChange(e.target.value)}
                 placeholder="optional display name"
                 aria-label="Artifact title"
               />
@@ -772,7 +869,7 @@ function RegisterArtifactDialog({
               <Input
                 size="sm"
                 value={paneId}
-                onChange={(e) => setPaneId(e.target.value)}
+                onChange={(e) => onPaneIdChange(e.target.value)}
                 placeholder="owner pane id (e.g. w1:p1)"
                 aria-label="Owner pane"
               />
@@ -780,7 +877,7 @@ function RegisterArtifactDialog({
               <Select
                 value={createdBy === "" ? "__any__" : createdBy}
                 onValueChange={(value) =>
-                  setCreatedBy(value === "__any__" ? "" : value)
+                  onCreatedByChange(value === "__any__" ? "" : value)
                 }
               >
                 <SelectTrigger aria-label="Created by" className="w-full">
@@ -806,7 +903,7 @@ function RegisterArtifactDialog({
               </span>
               <Textarea
                 value={refs}
-                onChange={(e) => setRefs(e.target.value)}
+                onChange={(e) => onRefsChange(e.target.value)}
                 placeholder={"conversations:event/evt-1\nhandoff:record/h-1"}
                 aria-label="Artifact refs"
                 className="min-h-14"
@@ -855,7 +952,7 @@ function RegisterArtifactDialog({
             <Button
               size="sm"
               disabled={busy || !formValid}
-              onClick={() => void submit()}
+              onClick={onSubmit}
             >
               {busy ? "Working…" : "Register"}
             </Button>
@@ -863,6 +960,82 @@ function RegisterArtifactDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Container half of the register dialog — owns form fields and the
+ * `plugin_call` submit; renders the pure view. */
+function RegisterArtifactDialog({
+  machine,
+  kinds,
+  onClose,
+  onMutated,
+}: {
+  machine: string;
+  kinds: readonly string[];
+  onClose: () => void;
+  onMutated: () => void;
+}) {
+  const [path, setPath] = useState("");
+  const [kind, setKind] = useState("");
+  const [storage, setStorage] = useState("");
+  const [title, setTitle] = useState("");
+  const [paneId, setPaneId] = useState("");
+  const [createdBy, setCreatedBy] = useState("");
+  const [refs, setRefs] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [record, setRecord] = useState<ArtifactRecord | null>(null);
+
+  const submit = async () => {
+    if (busy || path.trim() === "") return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await registerArtifact(machine, {
+        path,
+        ...(kind !== "" ? { kind } : {}),
+        ...(storage !== "" ? { storage } : {}),
+        ...(title.trim() !== "" ? { title } : {}),
+        ...(paneId.trim() !== "" ? { paneId } : {}),
+        ...(createdBy !== "" ? { createdBy } : {}),
+        refs: refs
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line !== ""),
+      });
+      setRecord(next);
+      onMutated();
+    } catch (e: unknown) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <RegisterArtifactDialogView
+      kinds={kinds}
+      path={path}
+      kind={kind}
+      storage={storage}
+      title={title}
+      paneId={paneId}
+      createdBy={createdBy}
+      refs={refs}
+      busy={busy}
+      error={error}
+      record={record}
+      onPathChange={setPath}
+      onKindChange={setKind}
+      onStorageChange={setStorage}
+      onTitleChange={setTitle}
+      onPaneIdChange={setPaneId}
+      onCreatedByChange={setCreatedBy}
+      onRefsChange={setRefs}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+    />
   );
 }
 
@@ -874,43 +1047,34 @@ function RegisterArtifactDialog({
  * are rendered verbatim — referenced records are skipped, never
  * collected, and `path_ref` external files are never deleted.
  */
-function GcArtifactsDialog({
-  machine,
-  onClose,
-  onMutated,
-}: {
-  machine: string;
+export interface GcArtifactsDialogViewProps {
+  olderThan: string;
+  dryRun: boolean;
+  busy: boolean;
+  error: string | null;
+  report: ArtifactsGcReport | null;
+  onOlderThanChange: (value: string) => void;
+  onDryRunChange: (checked: boolean) => void;
   onClose: () => void;
-  onMutated: () => void;
-}) {
-  const [olderThan, setOlderThan] = useState("");
-  const [dryRun, setDryRun] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [report, setReport] = useState<ArtifactsGcReport | null>(null);
+  onSubmit: () => void;
+}
 
+/** Pure gc dialog view — form/report state arrives as props. */
+export function GcArtifactsDialogView({
+  olderThan,
+  dryRun,
+  busy,
+  error,
+  report,
+  onOlderThanChange,
+  onDryRunChange,
+  onClose,
+  onSubmit,
+}: GcArtifactsDialogViewProps) {
   const olderThanDate = olderThan === "" ? null : new Date(olderThan);
   const olderThanValid =
     olderThanDate !== null && !Number.isNaN(olderThanDate.getTime());
   const formValid = olderThanValid;
-
-  const submit = async () => {
-    if (busy || !formValid || olderThanDate === null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await gcArtifacts(machine, {
-        olderThan: olderThanDate.toISOString(),
-        dryRun,
-      });
-      setReport(next);
-      onMutated();
-    } catch (e: unknown) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <Dialog
@@ -938,7 +1102,7 @@ function GcArtifactsDialog({
                 size="sm"
                 type="datetime-local"
                 value={olderThan}
-                onChange={(e) => setOlderThan(e.target.value)}
+                onChange={(e) => onOlderThanChange(e.target.value)}
                 aria-label="Collect artifacts older than"
                 title="Collect artifacts older than (created_at strictly before)"
               />
@@ -946,7 +1110,7 @@ function GcArtifactsDialog({
                 <Switch
                   size="sm"
                   checked={dryRun}
-                  onCheckedChange={(checked) => setDryRun(checked === true)}
+                  onCheckedChange={(checked) => onDryRunChange(checked === true)}
                   aria-label="Dry run"
                 />
                 <span>dry run (evaluate only, no mutation)</span>
@@ -1032,7 +1196,7 @@ function GcArtifactsDialog({
               size="sm"
               variant={dryRun ? "default" : "destructive"}
               disabled={busy || !formValid}
-              onClick={() => void submit()}
+              onClick={onSubmit}
             >
               {busy ? "Working…" : dryRun ? "Preview" : "Collect"}
             </Button>
@@ -1043,9 +1207,62 @@ function GcArtifactsDialog({
   );
 }
 
+/** Container half of the gc dialog — owns form fields and the
+ * `plugin_call` submit; renders the pure view. */
+function GcArtifactsDialog({
+  machine,
+  onClose,
+  onMutated,
+}: {
+  machine: string;
+  onClose: () => void;
+  onMutated: () => void;
+}) {
+  const [olderThan, setOlderThan] = useState("");
+  const [dryRun, setDryRun] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<ArtifactsGcReport | null>(null);
+
+  const submit = async () => {
+    const olderThanDate = olderThan === "" ? null : new Date(olderThan);
+    if (busy || olderThanDate === null || Number.isNaN(olderThanDate.getTime())) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await gcArtifacts(machine, {
+        olderThan: olderThanDate.toISOString(),
+        dryRun,
+      });
+      setReport(next);
+      onMutated();
+    } catch (e: unknown) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <GcArtifactsDialogView
+      olderThan={olderThan}
+      dryRun={dryRun}
+      busy={busy}
+      error={error}
+      report={report}
+      onOlderThanChange={setOlderThan}
+      onDryRunChange={setDryRun}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+    />
+  );
+}
+
 /* --------------------------- honesty footer --------------------------- */
 
-function HonestyFooter({ report }: { report: ArtifactsExportReport | ArtifactsSearchReport | ArtifactsVerifyReport }) {
+export function HonestyFooter({ report }: { report: ArtifactsExportReport | ArtifactsSearchReport | ArtifactsVerifyReport }) {
   return (
     <div className="flex flex-col gap-0.5">
       {"complete" in report && report.complete === false ? (
@@ -1074,7 +1291,7 @@ function HonestyFooter({ report }: { report: ArtifactsExportReport | ArtifactsSe
 
 /* ------------------------------ filter bar ---------------------------- */
 
-interface ArtifactFilters {
+export interface ArtifactFilters {
   kind: string;
   paneId: string;
   createdBy: string;
@@ -1090,7 +1307,7 @@ function filtersToOptions(filters: ArtifactFilters): ArtifactsReadOptions {
   };
 }
 
-function FilterBar({
+export function FilterBar({
   filters,
   kinds,
   onChange,
@@ -1185,52 +1402,29 @@ const filtersActive = (filters: ArtifactFilters) =>
 
 /* ---------------------------- registry section ------------------------ */
 
-function RegistrySection({
-  machine,
-  filters,
-  cap,
-  refreshNonce,
-  onMutated,
-  canRegister,
-  onRegister,
-}: {
-  machine: string;
-  filters: ArtifactFilters;
-  cap: ArtifactsCapability | null | undefined;
-  /** Bumped after a mutation so the registry refetches. */
-  refreshNonce: number;
-  onMutated: () => void;
-  /** Empty registry is the normal first-run state — offer Register as
-   * the primary action there (issue #480). */
+export interface RegistryViewProps {
+  /** Any registry filter active → "(filtered)" heading suffix. */
+  active: boolean;
+  loading: boolean;
+  error: string | null;
+  report: ArtifactsExportReport | null;
   canRegister: boolean;
   onRegister: () => void;
-}) {
-  const options = useDebouncedOptions(filters);
-  const active = filtersActive(filters);
-  const [report, setReport] = useState<ArtifactsExportReport | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  /** Row action slot — container passes `<ArtifactActions/>`, the
+   * fixture passes its own dialog wiring. */
+  renderRowActions?: ((record: ArtifactRecord) => ReactNode) | undefined;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetchArtifactsExport(machine, options)
-      .then((next) => {
-        if (!cancelled) setReport(next);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(errorText(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refreshNonce is the explicit invalidation signal after a mutation; the fetch is keyed on machine + options
-  }, [machine, options, refreshNonce]);
-
+/** Pure registry section — report/loading/error arrive as props. */
+export function RegistryView({
+  active,
+  loading,
+  error,
+  report,
+  canRegister,
+  onRegister,
+  renderRowActions,
+}: RegistryViewProps) {
   return (
     <section className="flex flex-col gap-1.5">
       <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -1261,12 +1455,10 @@ function RegistrySection({
           ) : (
             <div className="flex flex-col gap-1">
               {report.artifacts.map((record) => (
-                <ArtifactRow
+                <ArtifactRowView
                   key={record.artifact_id}
                   record={record}
-                  machine={machine}
-                  cap={cap}
-                  onMutated={onMutated}
+                  actions={renderRowActions?.(record)}
                 />
               ))}
             </div>
@@ -1287,56 +1479,38 @@ function RegistrySection({
 
 /* ------------------------------- search -------------------------------- */
 
-interface SearchFilters extends ArtifactFilters {
+export interface SearchFilters extends ArtifactFilters {
   since: string;
   until: string;
 }
 
-function SearchSection({
-  machine,
-  filters,
-  onFiltersChange,
-  cap,
-  onMutated,
-}: {
-  machine: string;
+export interface SearchViewProps {
   filters: SearchFilters;
   onFiltersChange: (next: SearchFilters) => void;
-  cap: ArtifactsCapability | null | undefined;
-  onMutated: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [report, setReport] = useState<ArtifactsSearchReport | null>(null);
-  const [searched, setSearched] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  query: string;
+  onQueryChange: (value: string) => void;
+  loading: boolean;
+  error: string | null;
+  /** The submitted query echo — results render only once a search ran. */
+  searched: string | null;
+  report: ArtifactsSearchReport | null;
+  onSubmit: () => void;
+  renderRowActions?: ((record: ArtifactRecord) => ReactNode) | undefined;
+}
 
-  const runSearch = useCallback(() => {
-    const q = query.trim();
-    if (q === "" || loading) return;
-    setLoading(true);
-    setError(null);
-    const options: ArtifactsReadOptions & { since?: string; until?: string } = {
-      ...filtersToOptions(filters),
-    };
-    // datetime-local values are local instants; the contract takes ISO.
-    if (filters.since !== "") {
-      const date = new Date(filters.since);
-      if (!Number.isNaN(date.getTime())) options.since = date.toISOString();
-    }
-    if (filters.until !== "") {
-      const date = new Date(filters.until);
-      if (!Number.isNaN(date.getTime())) options.until = date.toISOString();
-    }
-    fetchArtifactsSearch(machine, q, options)
-      .then((next) => {
-        setReport(next);
-        setSearched(q);
-      })
-      .catch((e: unknown) => setError(errorText(e)))
-      .finally(() => setLoading(false));
-  }, [machine, query, filters, loading]);
-
+/** Pure search section — form/result state arrives as props. */
+export function SearchView({
+  filters,
+  onFiltersChange,
+  query,
+  onQueryChange,
+  loading,
+  error,
+  searched,
+  report,
+  onSubmit,
+  renderRowActions,
+}: SearchViewProps) {
   return (
     <section className="flex flex-col gap-1.5">
       <h3 className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -1346,14 +1520,14 @@ function SearchSection({
         className="flex flex-wrap items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          runSearch();
+          onSubmit();
         }}
       >
         <Input
           size="sm"
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Search artifact metadata…"
           aria-label="Search artifacts"
           className="min-w-40 flex-1"
@@ -1411,12 +1585,10 @@ function SearchSection({
                   : ""}
               </p>
               {report.artifacts.map((record) => (
-                <ArtifactRow
+                <ArtifactRowView
                   key={record.artifact_id}
                   record={record}
-                  machine={machine}
-                  cap={cap}
-                  onMutated={onMutated}
+                  actions={renderRowActions?.(record)}
                 />
               ))}
             </>
@@ -1430,21 +1602,15 @@ function SearchSection({
 
 /* ------------------------------- verify -------------------------------- */
 
-function VerifySection({ machine }: { machine: string }) {
-  const [report, setReport] = useState<ArtifactsVerifyReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export interface VerifyViewProps {
+  loading: boolean;
+  error: string | null;
+  report: ArtifactsVerifyReport | null;
+  onVerify: () => void;
+}
 
-  const runVerify = useCallback(() => {
-    if (loading) return;
-    setLoading(true);
-    setError(null);
-    fetchArtifactsVerify(machine)
-      .then(setReport)
-      .catch((e: unknown) => setError(errorText(e)))
-      .finally(() => setLoading(false));
-  }, [machine, loading]);
-
+/** Pure verify section — report/loading/error arrive as props. */
+export function VerifyView({ loading, error, report, onVerify }: VerifyViewProps) {
   return (
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -1454,7 +1620,7 @@ function VerifySection({ machine }: { machine: string }) {
         <Button
           size="xs"
           variant="ghost"
-          onClick={runVerify}
+          onClick={onVerify}
           disabled={loading}
           title="Re-check payload existence, sha256, size, mime and oversize flags (read-only; may hash every payload)"
         >
@@ -1542,6 +1708,194 @@ function VerifyRow({ result }: { result: ArtifactVerification }) {
 
 /* -------------------------------- surface ------------------------------ */
 
+export interface ArtifactsRegistrySlot {
+  active: boolean;
+  loading: boolean;
+  error: string | null;
+  report: ArtifactsExportReport | null;
+}
+
+export interface ArtifactsSearchSlot {
+  query: string;
+  loading: boolean;
+  error: string | null;
+  searched: string | null;
+  report: ArtifactsSearchReport | null;
+}
+
+export interface ArtifactsVerifySlot {
+  loading: boolean;
+  error: string | null;
+  report: ArtifactsVerifyReport | null;
+}
+
+export interface ArtifactsSurfaceViewProps {
+  status: ArtifactsMachineStatus;
+  /** Latest `export` report kept by the store — gates the sections and
+   * feeds the "(showing last known registry)" suffix. */
+  report: ArtifactsExportReport | null;
+  reportError: string | null;
+  refreshing: boolean;
+  filters: ArtifactFilters;
+  searchFilters: SearchFilters;
+  kinds: readonly string[];
+  canRegister: boolean;
+  canGc: boolean;
+  registry: ArtifactsRegistrySlot;
+  search: ArtifactsSearchSlot;
+  verify: ArtifactsVerifySlot;
+  onFiltersChange: (next: ArtifactFilters) => void;
+  onSearchFiltersChange: (next: SearchFilters) => void;
+  onSearchQueryChange: (value: string) => void;
+  onSearchSubmit: () => void;
+  onVerify: () => void;
+  onRefresh: () => void;
+  onRegister: () => void;
+  onGc: () => void;
+  /** Row action wiring — container passes `<ArtifactActions/>`, the
+   * fixture passes `ArtifactActionsView` + fixture dialog state. */
+  renderRowActions?: ((record: ArtifactRecord) => ReactNode) | undefined;
+  registerDialog?: ReactNode;
+  gcDialog?: ReactNode;
+}
+
+/** Pure surface view — every fetch/dialog state arrives as props. */
+export function ArtifactsSurfaceView({
+  status,
+  report,
+  reportError,
+  refreshing,
+  filters,
+  searchFilters,
+  kinds,
+  canRegister,
+  canGc,
+  registry,
+  search,
+  verify,
+  onFiltersChange,
+  onSearchFiltersChange,
+  onSearchQueryChange,
+  onSearchSubmit,
+  onVerify,
+  onRefresh,
+  onRegister,
+  onGc,
+  renderRowActions,
+  registerDialog,
+  gcDialog,
+}: ArtifactsSurfaceViewProps) {
+  const sectionsVisible = status.kind === "ready" || report !== null;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
+        {/* flex-wrap + ml-auto: in a narrow docked panel/sheet the
+            action row drops below the intro instead of clipping the
+            Refresh button past the right edge (issue #480). */}
+        <div className="flex flex-wrap items-start gap-2">
+          <p className="min-w-0 flex-1 basis-56 text-2xs text-muted-foreground">
+            Artifact registry from the rebuildup.artifacts plugin —
+            references to generated files (html/image/pdf/file/other)
+            with kind validation and integrity checks. Reads:
+            export/search/verify; mutations (register/delete/deliver/gc)
+            are offered per host capability behind confirmation dialogs.
+            Payloads are never rendered inline — resolved_path is shown
+            for external open.
+          </p>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {canRegister ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={onRegister}
+                title="Register an existing host file into the artifact registry"
+              >
+                <PackagePlusIcon />
+                Register…
+              </Button>
+            ) : null}
+            {canGc ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={onGc}
+                title="Collect unreferenced artifacts older than a cutoff (dry-run first)"
+              >
+                <EraserIcon />
+                GC…
+              </Button>
+            ) : null}
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={onRefresh}
+              disabled={refreshing}
+              aria-label="Refresh artifacts"
+            >
+              <RefreshIcon refreshing={refreshing} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {status.kind === "loading" ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            loading artifacts…
+          </p>
+        ) : status.kind === "unavailable" ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            {UNAVAILABLE_LABELS[status.reason]}
+            {status.detail ? ` — ${status.detail}` : ""}
+            {report !== null ? " (showing last known registry)" : ""}
+          </p>
+        ) : null}
+
+        {reportError !== null ? (
+          <p className="text-2xs text-destructive">export failed: {reportError}</p>
+        ) : null}
+
+        {sectionsVisible ? (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <FilterBar filters={filters} kinds={kinds} onChange={onFiltersChange} />
+            </div>
+            <RegistryView
+              active={registry.active}
+              loading={registry.loading}
+              error={registry.error}
+              report={registry.report}
+              canRegister={canRegister}
+              onRegister={onRegister}
+              renderRowActions={renderRowActions}
+            />
+            <SearchView
+              filters={searchFilters}
+              onFiltersChange={onSearchFiltersChange}
+              query={search.query}
+              onQueryChange={onSearchQueryChange}
+              loading={search.loading}
+              error={search.error}
+              searched={search.searched}
+              report={search.report}
+              onSubmit={onSearchSubmit}
+              renderRowActions={renderRowActions}
+            />
+            <VerifyView
+              loading={verify.loading}
+              error={verify.error}
+              report={verify.report}
+              onVerify={onVerify}
+            />
+          </div>
+        ) : null}
+      </DialogPanel>
+
+      {registerDialog}
+      {gcDialog}
+    </div>
+  );
+}
+
 export function ArtifactsSurface({ machine }: { machine: string }) {
   const state = useArtifactsState(machine);
   const [cap, setCap] = useState<ArtifactsCapability | null | undefined>(undefined);
@@ -1557,6 +1911,81 @@ export function ArtifactsSurface({ machine }: { machine: string }) {
   const [mutationNonce, setMutationNonce] = useState(0);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [gcOpen, setGcOpen] = useState(false);
+
+  // Registry fetch — debounced filter options, explicit nonce invalidation.
+  const registryOptions = useDebouncedOptions(filters);
+  const registryActive = filtersActive(filters);
+  const [registryReport, setRegistryReport] = useState<ArtifactsExportReport | null>(null);
+  const [registryLoading, setRegistryLoading] = useState(true);
+  const [registryError, setRegistryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setRegistryLoading(true);
+    setRegistryError(null);
+    fetchArtifactsExport(machine, registryOptions)
+      .then((next) => {
+        if (!cancelled) setRegistryReport(next);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setRegistryError(errorText(e));
+      })
+      .finally(() => {
+        if (!cancelled) setRegistryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- mutationNonce is the explicit invalidation signal after a mutation; the fetch is keyed on machine + options
+  }, [machine, registryOptions, mutationNonce]);
+
+  // Search state.
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchReport, setSearchReport] = useState<ArtifactsSearchReport | null>(null);
+  const [searchSearched, setSearchSearched] = useState<string | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  const runSearch = useCallback(() => {
+    const q = searchQuery.trim();
+    if (q === "" || searchLoading) return;
+    setSearchLoading(true);
+    setSearchError(null);
+    const options: ArtifactsReadOptions & { since?: string; until?: string } = {
+      ...filtersToOptions(searchFilters),
+    };
+    // datetime-local values are local instants; the contract takes ISO.
+    if (searchFilters.since !== "") {
+      const date = new Date(searchFilters.since);
+      if (!Number.isNaN(date.getTime())) options.since = date.toISOString();
+    }
+    if (searchFilters.until !== "") {
+      const date = new Date(searchFilters.until);
+      if (!Number.isNaN(date.getTime())) options.until = date.toISOString();
+    }
+    fetchArtifactsSearch(machine, q, options)
+      .then((next) => {
+        setSearchReport(next);
+        setSearchSearched(q);
+      })
+      .catch((e: unknown) => setSearchError(errorText(e)))
+      .finally(() => setSearchLoading(false));
+  }, [machine, searchQuery, searchFilters, searchLoading]);
+
+  // Verify state.
+  const [verifyReport, setVerifyReport] = useState<ArtifactsVerifyReport | null>(null);
+  const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+
+  const runVerify = useCallback(() => {
+    if (verifyLoading) return;
+    setVerifyLoading(true);
+    setVerifyError(null);
+    fetchArtifactsVerify(machine)
+      .then(setVerifyReport)
+      .catch((e: unknown) => setVerifyError(errorText(e)))
+      .finally(() => setVerifyLoading(false));
+  }, [machine, verifyLoading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1601,115 +2030,415 @@ export function ArtifactsSurface({ machine }: { machine: string }) {
     setSearchFilters((prev) => ({ ...prev, ...next }));
   }, []);
 
+  const onSearchFiltersChange = useCallback((next: SearchFilters) => {
+    setSearchFilters(next);
+    setFilters({
+      kind: next.kind,
+      paneId: next.paneId,
+      createdBy: next.createdBy,
+    });
+  }, []);
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
-        {/* flex-wrap + ml-auto: in a narrow docked panel/sheet the
-            action row drops below the intro instead of clipping the
-            Refresh button past the right edge (issue #480). */}
-        <div className="flex flex-wrap items-start gap-2">
-          <p className="min-w-0 flex-1 basis-56 text-2xs text-muted-foreground">
-            Artifact registry from the rebuildup.artifacts plugin —
-            references to generated files (html/image/pdf/file/other)
-            with kind validation and integrity checks. Reads:
-            export/search/verify; mutations (register/delete/deliver/gc)
-            are offered per host capability behind confirmation dialogs.
-            Payloads are never rendered inline — resolved_path is shown
-            for external open.
-          </p>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            {canRegister ? (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setRegisterOpen(true)}
-                title="Register an existing host file into the artifact registry"
-              >
-                <PackagePlusIcon />
-                Register…
-              </Button>
-            ) : null}
-            {canGc ? (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setGcOpen(true)}
-                title="Collect unreferenced artifacts older than a cutoff (dry-run first)"
-              >
-                <EraserIcon />
-                GC…
-              </Button>
-            ) : null}
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={refresh}
-              disabled={refreshing}
-              aria-label="Refresh artifacts"
-            >
-              <RefreshIcon refreshing={refreshing} />
-              Refresh
-            </Button>
-          </div>
-        </div>
-
-        {state.status.kind === "loading" ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            loading artifacts…
-          </p>
-        ) : state.status.kind === "unavailable" ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            {UNAVAILABLE_LABELS[state.status.reason]}
-            {state.status.detail ? ` — ${state.status.detail}` : ""}
-            {state.report !== null ? " (showing last known registry)" : ""}
-          </p>
-        ) : null}
-
-        {state.reportError !== null ? (
-          <p className="text-2xs text-destructive">export failed: {state.reportError}</p>
-        ) : null}
-
-        {state.status.kind === "ready" || state.report !== null ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <FilterBar filters={filters} kinds={kinds} onChange={onFiltersChange} />
-            </div>
-            <RegistrySection
-              machine={machine}
-              filters={filters}
-              cap={cap}
-              refreshNonce={mutationNonce}
-              onMutated={onMutated}
-              canRegister={canRegister}
-              onRegister={() => setRegisterOpen(true)}
-            />
-            <SearchSection
-              machine={machine}
-              filters={searchFilters}
-              onFiltersChange={setSearchFilters}
-              cap={cap}
-              onMutated={onMutated}
-            />
-            <VerifySection machine={machine} />
-          </div>
-        ) : null}
-      </DialogPanel>
-
-      {registerOpen ? (
-        <RegisterArtifactDialog
+    <ArtifactsSurfaceView
+      status={state.status}
+      report={state.report}
+      reportError={state.reportError}
+      refreshing={refreshing}
+      filters={filters}
+      searchFilters={searchFilters}
+      kinds={kinds}
+      canRegister={canRegister}
+      canGc={canGc}
+      registry={{
+        active: registryActive,
+        loading: registryLoading,
+        error: registryError,
+        report: registryReport,
+      }}
+      search={{
+        query: searchQuery,
+        loading: searchLoading,
+        error: searchError,
+        searched: searchSearched,
+        report: searchReport,
+      }}
+      verify={{
+        loading: verifyLoading,
+        error: verifyError,
+        report: verifyReport,
+      }}
+      onFiltersChange={onFiltersChange}
+      onSearchFiltersChange={onSearchFiltersChange}
+      onSearchQueryChange={setSearchQuery}
+      onSearchSubmit={runSearch}
+      onVerify={runVerify}
+      onRefresh={refresh}
+      onRegister={() => setRegisterOpen(true)}
+      onGc={() => setGcOpen(true)}
+      renderRowActions={(record) => (
+        <ArtifactActions
           machine={machine}
-          kinds={kinds}
-          onClose={() => setRegisterOpen(false)}
+          record={record}
+          cap={cap}
           onMutated={onMutated}
         />
-      ) : null}
-      {gcOpen ? (
-        <GcArtifactsDialog
-          machine={machine}
-          onClose={() => setGcOpen(false)}
-          onMutated={onMutated}
-        />
-      ) : null}
-    </div>
+      )}
+      registerDialog={
+        registerOpen ? (
+          <RegisterArtifactDialog
+            machine={machine}
+            kinds={kinds}
+            onClose={() => setRegisterOpen(false)}
+            onMutated={onMutated}
+          />
+        ) : null
+      }
+      gcDialog={
+        gcOpen ? (
+          <GcArtifactsDialog
+            machine={machine}
+            onClose={() => setGcOpen(false)}
+            onMutated={onMutated}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+/* ------------------------------- fixture ------------------------------ */
+
+/**
+ * JSON-friendly capability — `commands`/`mutationCommands` are `Set`s
+ * in the domain model, which cannot cross the story-manifest boundary.
+ */
+export interface ArtifactsCapabilityFixture {
+  contractOk: boolean;
+  contract: string;
+  version: string;
+  read_only: boolean;
+  commands: string[];
+  mutationCommands: string[];
+  kinds: string[];
+  storageModes: string[];
+}
+
+function capFromFixture(f: ArtifactsCapabilityFixture): ArtifactsCapability {
+  return {
+    contractOk: f.contractOk,
+    contract: f.contract,
+    version: f.version,
+    read_only: f.read_only,
+    commands: new Set(f.commands),
+    mutationCommands: new Set(f.mutationCommands),
+    kinds: f.kinds,
+    storageModes: f.storageModes,
+  };
+}
+
+/** Field-level preset for the register dialog; presence opens it. */
+export interface RegisterDialogFixture {
+  path?: string;
+  kind?: string;
+  storage?: string;
+  title?: string;
+  paneId?: string;
+  createdBy?: string;
+  refs?: string;
+  busy?: boolean;
+  error?: string | null;
+  record?: ArtifactRecord | null;
+}
+
+/** Field-level preset for the gc dialog; presence opens it. */
+export interface GcDialogFixture {
+  olderThan?: string;
+  dryRun?: boolean;
+  busy?: boolean;
+  error?: string | null;
+  report?: ArtifactsGcReport | null;
+}
+
+/** Field-level preset for a row mutation dialog; presence opens it on
+ * the given record/action. */
+export interface MutationDialogFixture {
+  action: ArtifactRowAction;
+  record: ArtifactRecord;
+  targetKind?: ArtifactsDeliverTargetKind;
+  paneId?: string;
+  note?: string;
+  force?: boolean;
+  busy?: boolean;
+  error?: string | null;
+  result?: ArtifactMutationResult | null;
+}
+
+export interface ArtifactsSurfaceFixtureProps {
+  status?: ArtifactsMachineStatus;
+  /** Latest `export` report kept by the store (last-known registry). */
+  report?: ArtifactsExportReport | null;
+  reportError?: string | null;
+  /** Capability probe result — `null` unavailable, absent = probing. */
+  cap?: ArtifactsCapabilityFixture | null;
+  refreshing?: boolean;
+  filters?: ArtifactFilters;
+  searchFilters?: SearchFilters;
+  registry?: Partial<ArtifactsRegistrySlot>;
+  search?: Partial<ArtifactsSearchSlot>;
+  verify?: Partial<ArtifactsVerifySlot>;
+  registerDialog?: RegisterDialogFixture | null;
+  gcDialog?: GcDialogFixture | null;
+  mutationDialog?: MutationDialogFixture | null;
+}
+
+/**
+ * Fixture wrapper — mounts `ArtifactsSurfaceView` with canned slot
+ * state and local dialog/form state so every view branch (loading,
+ * unavailable+stale, filtered registry, search results, verify report,
+ * all three dialogs) renders without `plugin_call`.
+ */
+export function ArtifactsSurfaceFixture({
+  status = { kind: "ready", contract: "herdr-plugins.artifacts/v1", version: "0.9.0" },
+  report = null,
+  reportError = null,
+  cap,
+  refreshing = false,
+  filters,
+  searchFilters,
+  registry,
+  search,
+  verify,
+  registerDialog,
+  gcDialog,
+  mutationDialog,
+}: ArtifactsSurfaceFixtureProps) {
+  const [filtersState, setFiltersState] = useState<ArtifactFilters>(
+    filters ?? { kind: "", paneId: "", createdBy: "" },
+  );
+  const [searchFiltersState, setSearchFiltersState] = useState<SearchFilters>(
+    searchFilters ?? { kind: "", paneId: "", createdBy: "", since: "", until: "" },
+  );
+  const [query, setQuery] = useState(search?.query ?? "");
+
+  const capability =
+    cap === undefined ? undefined : cap === null ? null : capFromFixture(cap);
+  const kinds =
+    capability !== null &&
+    capability !== undefined &&
+    capability.kinds.length > 0
+      ? capability.kinds
+      : FALLBACK_KINDS;
+  const canRegister = artifactsSupportsMutation(capability, "register") === true;
+  const canGc = artifactsSupportsMutation(capability, "gc") === true;
+
+  const [registerOpen, setRegisterOpen] = useState(registerDialog != null);
+  const [registerFields, setRegisterFields] = useState<RegisterDialogFixture>(
+    registerDialog ?? {},
+  );
+  const [gcOpen, setGcOpen] = useState(gcDialog != null);
+  const [gcFields, setGcFields] = useState<GcDialogFixture>(gcDialog ?? {});
+
+  const [rowDialog, setRowDialog] = useState<{
+    record: ArtifactRecord;
+    action: ArtifactRowAction;
+  } | null>(
+    mutationDialog != null
+      ? { record: mutationDialog.record, action: mutationDialog.action }
+      : null,
+  );
+  const [mutFields, setMutFields] = useState<MutationDialogFixture | null>(
+    mutationDialog ?? null,
+  );
+
+  const onFiltersChange = (next: ArtifactFilters) => {
+    setFiltersState(next);
+    setSearchFiltersState((prev) => ({ ...prev, ...next }));
+  };
+  const onSearchFiltersChange = (next: SearchFilters) => {
+    setSearchFiltersState(next);
+    setFiltersState({ kind: next.kind, paneId: next.paneId, createdBy: next.createdBy });
+  };
+
+  const registryActive =
+    filtersState.kind !== "" ||
+    filtersState.paneId.trim() !== "" ||
+    filtersState.createdBy !== "";
+
+  const renderRowActions = (record: ArtifactRecord) => (
+    <ArtifactActionsView
+      machine="fixture"
+      record={record}
+      cap={capability}
+      action={
+        rowDialog !== null &&
+        rowDialog.record.artifact_id === record.artifact_id
+          ? rowDialog.action
+          : null
+      }
+      onActionChange={(action) => {
+        if (action === null) {
+          setRowDialog(null);
+          setMutFields(null);
+          return;
+        }
+        setRowDialog({ record, action });
+        setMutFields(
+          mutationDialog != null &&
+            mutationDialog.record.artifact_id === record.artifact_id &&
+            mutationDialog.action === action
+            ? mutationDialog
+            : {
+                action,
+                record,
+                targetKind: "agent",
+                paneId: record.owner.pane_id ?? "",
+                note: "",
+                force: false,
+                busy: false,
+                error: null,
+                result: null,
+              },
+        );
+      }}
+      onMutated={() => {}}
+      renderDialog={({ action, record: dialogRecord, onClose }) =>
+        mutFields !== null ? (
+          <ArtifactMutationDialogView
+            action={action}
+            record={dialogRecord}
+            targetKind={mutFields.targetKind ?? "agent"}
+            paneId={mutFields.paneId ?? dialogRecord.owner.pane_id ?? ""}
+            note={mutFields.note ?? ""}
+            force={mutFields.force ?? false}
+            busy={mutFields.busy ?? false}
+            error={mutFields.error ?? null}
+            result={mutFields.result ?? null}
+            onTargetKindChange={(value) =>
+              setMutFields((prev) =>
+                prev === null ? prev : { ...prev, targetKind: value },
+              )
+            }
+            onPaneIdChange={(value) =>
+              setMutFields((prev) =>
+                prev === null ? prev : { ...prev, paneId: value },
+              )
+            }
+            onNoteChange={(value) =>
+              setMutFields((prev) =>
+                prev === null ? prev : { ...prev, note: value },
+              )
+            }
+            onForceChange={(checked) =>
+              setMutFields((prev) =>
+                prev === null ? prev : { ...prev, force: checked },
+              )
+            }
+            onClose={onClose}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+    />
+  );
+
+  return (
+    <ArtifactsSurfaceView
+      status={status}
+      report={report}
+      reportError={reportError}
+      refreshing={refreshing}
+      filters={filtersState}
+      searchFilters={searchFiltersState}
+      kinds={kinds}
+      canRegister={canRegister}
+      canGc={canGc}
+      registry={{
+        active: registryActive,
+        loading: registry?.loading ?? false,
+        error: registry?.error ?? null,
+        report: registry?.report ?? null,
+      }}
+      search={{
+        query,
+        loading: search?.loading ?? false,
+        error: search?.error ?? null,
+        searched: search?.searched ?? null,
+        report: search?.report ?? null,
+      }}
+      verify={{
+        loading: verify?.loading ?? false,
+        error: verify?.error ?? null,
+        report: verify?.report ?? null,
+      }}
+      onFiltersChange={onFiltersChange}
+      onSearchFiltersChange={onSearchFiltersChange}
+      onSearchQueryChange={setQuery}
+      onSearchSubmit={() => {}}
+      onVerify={() => {}}
+      onRefresh={() => {}}
+      onRegister={() => setRegisterOpen(true)}
+      onGc={() => setGcOpen(true)}
+      renderRowActions={renderRowActions}
+      registerDialog={
+        registerOpen ? (
+          <RegisterArtifactDialogView
+            kinds={kinds}
+            path={registerFields.path ?? ""}
+            kind={registerFields.kind ?? ""}
+            storage={registerFields.storage ?? ""}
+            title={registerFields.title ?? ""}
+            paneId={registerFields.paneId ?? ""}
+            createdBy={registerFields.createdBy ?? ""}
+            refs={registerFields.refs ?? ""}
+            busy={registerFields.busy ?? false}
+            error={registerFields.error ?? null}
+            record={registerFields.record ?? null}
+            onPathChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, path: value }))
+            }
+            onKindChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, kind: value }))
+            }
+            onStorageChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, storage: value }))
+            }
+            onTitleChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, title: value }))
+            }
+            onPaneIdChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, paneId: value }))
+            }
+            onCreatedByChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, createdBy: value }))
+            }
+            onRefsChange={(value) =>
+              setRegisterFields((prev) => ({ ...prev, refs: value }))
+            }
+            onClose={() => setRegisterOpen(false)}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+      gcDialog={
+        gcOpen ? (
+          <GcArtifactsDialogView
+            olderThan={gcFields.olderThan ?? ""}
+            dryRun={gcFields.dryRun ?? true}
+            busy={gcFields.busy ?? false}
+            error={gcFields.error ?? null}
+            report={gcFields.report ?? null}
+            onOlderThanChange={(value) =>
+              setGcFields((prev) => ({ ...prev, olderThan: value }))
+            }
+            onDryRunChange={(checked) =>
+              setGcFields((prev) => ({ ...prev, dryRun: checked }))
+            }
+            onClose={() => setGcOpen(false)}
+            onSubmit={() => {}}
+          />
+        ) : null
+      }
+    />
   );
 }

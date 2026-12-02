@@ -726,6 +726,138 @@ FAILs under the fault on both legs as required.
   the most text-dense surface; 95% of diff pixels sit on glyph edges
   and no translation reduces the diff.
 
+- **ArtifactsSurface** (#939 `artifacts.surface`):
+  `src/components/ArtifactsSurface.tsx` splits the container
+  (`ArtifactsSurface`, `useArtifactsState` store + capability probe +
+  registry/search/verify lazy fetch sections + register/gc/mutation
+  dialog dispatch) from a pure `ArtifactsSurfaceView`;
+  `ArtifactsSurfaceFixture` mounts the real view with prop-driven
+  `status`/`report`/`reportError`/`cap`/`filters`/`searchFilters` and
+  the `registry`/`search`/`verify`/`registerDialog`/`gcDialog`/
+  `mutationDialog` slots only. The three dialogs split the same way
+  (`ArtifactMutationDialogView`, `RegisterArtifactDialogView`,
+  `GcArtifactsDialogView` + container halves owning `plugin_call`
+  submits); `HonestyFooter`, `FilterBar`, `ArtifactFilters`/
+  `SearchFilters`, `RegistryView`/`SearchView`/`VerifyView` and
+  `ArtifactRowView`/`ArtifactActionsView` are exported pure views.
+  `crates/ui-cpui/src/artifacts.rs` ports the `artifacts.ts` state
+  layer (`ArtifactsCapability` contract `herdr-plugins.artifacts/v1`
+  pinned at hoxay-plugins, `REQUIRED_COMMANDS` = export/search/verify,
+  `ARTIFACTS_MUTATION_COMMANDS` = register/delete/deliver/gc,
+  `artifactsSupportsMutation` allowlist gating, argv builders for all
+  seven commands, doc parsers for the export/search/verify/gc report
+  shapes); `components/artifacts_surface.rs` renders the view —
+  `SurfacePanelHeader` + Register/GC/Refresh actions gated on
+  capability, filter bar (kind `Select`, pane `Input`, creator `Select`
+  — sync into `searchFilters` on the Web leg, prop-driven here), the
+  three sections (registry rows with honest flags
+  `missing_ref`/`owner_stale`/`oversize`/verbatim `warnings`,
+  `resolved_path` copy affordance, render-isolation note, mutation
+  row actions `Deliver…`/`Delete` gated per-record), search form
+  (`<form role=form>` labelled by textContent `fromtoSearch` + query
+  `ui.input` sm + from/to `datetime-local` Inputs at intrinsic ~186px
+  + submit Button secondary-when-disabled per #480), verify section
+  (ok/corrupt/missing StatusBadges + failed-checks lines + orphan
+  payload dir count), honesty footers (`N of total`, complete/
+  truncated, orphans, corrupt), and the three dialogs via the shared
+  `ui.dialog` port with registered `MutationDialogBody`/
+  `RegisterDialogBody`/`GcDialogBody` components for the serialized
+  form props (real `Dialog`/`DialogContent`/`DialogHeader`/
+  `DialogTitle`/`DialogDescription`/`DialogPanel`/`DialogFooter`
+  nodes; action buttons unmount once a result/report/record lands,
+  matching the Web `{result === null ? … : null}` conditionals).
+  `Textarea` registered as a `ui.input`-family def for the register
+  refs field. Recorded diffs: geometry FAILs on 50/54 pairs are the
+  #936 font-metrics cascade (`text-2xs`/`text-sm` web line boxes vs
+  cpui text — `Integrity verify` heading `w`, button `w` residuals
+  on Search/Cancel/Preview/Deliver/Register/Delete) plus the
+  `Select`/`Switch`/`Textarea` 1×1 hidden-input surrogates parking at
+  the mount origin (invisible nodes, geometry-only diff — Web sr-only
+  inputs land at the dialog content origin); structure/semantic/
+  asset/token PASS on all pairs; `formatTime` approximates
+  `toLocaleString` with an ISO slice and `datetime-local` validity is
+  approximated by a length check; `<SelectValue />` renders the raw
+  value on the Web leg (item labels only exist inside the closed
+  popup) so the deliver target-kind trigger shows `agent`/`pane`, not
+  the item text; the gc datetime Input's `w-full` basis wraps the
+  Dry-run Switch row via `flex_wrap` + `Sizing::Percent(1.0)`; pixel
+  FAILs on 32 legs are marginal (`changed_fraction` 0.032–0.046 vs
+  the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur
+  approximations already recorded for `ui.dialog`); performance FAILs
+  on the heaviest legs (frame_ms 4.0–7.8 vs the 3.0ms budget — the
+  largest surface ported so far: three sections, mutation-gated rows
+  and real `ui.text_input` widgets ×8+ inside overlays; same residual
+  class as the handoffs.surface heaviest legs, larger magnitude). All
+  host wiring (`plugin_call` export/search/verify/register/delete/
+  deliver/gc fetches and mutations, store refresh, `RightPanel` mount,
+  notice toasts) is #940 application scope.
+  `surface.artifacts`: 27 cases × 2 themes.
+- **ControlsSurface** (#939 `controls.surface`):
+  `src/components/ControlsSurface.tsx` splits the container
+  (`ControlsSurface`, `useControlsState` store + capability probe +
+  selected-agent state + command/interrupt/wait/start dialog dispatch)
+  from a pure `ControlsSurfaceView`; `ControlsSurfaceFixture` mounts
+  the real view with prop-driven `status`/`cap`/`agents`/`panes`/
+  `selectedPaneId`/`outcome`/`busyAction` and the four
+  `commandDialog`/`interruptDialog`/`waitDialog`/`startDialog` field
+  slots only. The four dialogs split the same way
+  (`CommandDialogView`/`InterruptDialogView`/`WaitDialogView`/
+  `StartDialogView` + container halves owning `plugin_call`
+  submits); `AgentRowView`, `ControlsResultView` and the
+  `ControlsGlyph` lucide-class icon set are exported pure views.
+  `crates/ui-cpui/src/controls.rs` ports the `controls.ts` state
+  layer (parsers for the `herdr-plugins.controls/v1` capability
+  document — `commands`/`mutation_commands`/`providers`/`dialogs`/
+  `upstream_gaps`, argv builders for `agent.command`/`agent.wait`/
+  `agent.interrupt`/`agent.start` including the wait-until and
+  timeout option shaping, `classify_controls_error` boundary
+  reasons, `ControlsStore` status machine with the 30s/10s
+  capability-probe TTLs, and the `ControlsDialogKind`/
+  `ControlsOutcome`/`ControlsRunState` view-state types);
+  `components/controls_surface.rs` renders the view — header
+  explainer + Refresh, unavailable/loading status lines, the
+  contract/capability footer (`mutation_commands` list, provider
+  count, structured-dialog table, upstream-gaps count), the Agents
+  section (selection rows with status badges, `seq`, `session`,
+  `launch pending`, `not interactive-ready`), the Operations
+  section gated per command (`Slash command…`/`Interrupt…`/
+  `Wait now`/`Wait…` — `controlsSupportsMutation` allowlist ∩
+  `mutation_commands` ∩ `commands`, `wait` read-only), the Launch
+  section (`Start agent…`), the blocked-agent warning, the
+  read-only/no-operations gating notes, the outcome card (waited/
+  pty_level/fragile/known-command badges, submitted text, keys,
+  provider note, launch argv, identity line) and all four dialogs
+  via the shared `ui.dialog` port with registered
+  `CommandDialogBody`/`InterruptDialogBody`/`WaitDialogBody`/
+  `StartDialogBody` components for the serialized form props
+  (provider slash-command chips as inline buttons, kind/permission/
+  resume/pane `Select`s, the start form's `max-h-80` scroll cap
+  clipped at 320px). Recorded diffs: `cap` `undefined` (probing)
+  and `null` (probe unavailable) collapse to one `Option` in the
+  serde envelope — the probing-only states are unreachable from
+  fixtures; `SelectValue` renders the raw value/sentinel on the
+  Web leg (item labels only exist inside the closed popup) so
+  triggers show `__default__`/`__none__`/`__custom__`/pane ids
+  verbatim and `SelectTrigger`'s dropped `aria-label` falls back
+  to that same text; `cap.dialogs` iterates sorted (BTreeMap);
+  geometry FAILs on 34/44 pairs are the #936 font-metrics cascade
+  (the header paragraph wraps to two lines on Web but measures
+  one line at cpui's narrower font — an 8px y-drift through the
+  Agents section — plus `Interrupt…`/dialog-button `w` residuals,
+  the `DialogTitle` `leading-snug` 27.5px vs 24px line box, and
+  the `ui.input`/`ui.select` 1×1 surrogates parking at the mount
+  origin) — structure/semantic/asset/token PASS on all pairs;
+  pixel FAILs on 29 legs are marginal (`changed_fraction` just
+  over the 0.02 threshold — cumulative y-drift + dialog
+  glass/backdrop approximations); performance FAILs on the 12
+  dialog legs (frame_ms 3.3–5.7 vs the 3.0ms budget — real
+  `ui.text_input` widgets inside overlays; same residual class
+  as the artifacts.surface heaviest legs). All host wiring
+  (`plugin_call` capability probe + command/wait/interrupt/start
+  submissions, store refresh, `RightPanel` mount) is #940
+  application scope.
+  `surface.controls`: 22 cases × 2 themes.
+
 ## Story harness & evaluator notes (interaction-axis expansion, #939)
 
 - **Manifest `actions`**: 65 cases across 38 files declare `actions`

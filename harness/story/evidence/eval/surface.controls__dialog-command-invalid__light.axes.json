@@ -1,0 +1,177 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.controls",
+  "level": "surface",
+  "case": "dialog-command-invalid",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.controls__dialog-command-invalid__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.controls__dialog-command-invalid__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 9,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 9,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 24,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Agents",
+            "field": "y",
+            "web": 128,
+            "cpui": 120.0,
+            "delta": 8.0,
+            "tol": 6.4
+          },
+          {
+            "role": "button",
+            "label": "fix-loginclaudeworkingw1:p1seq 41session",
+            "field": "y",
+            "web": 150,
+            "cpui": 142.0,
+            "delta": 8.0,
+            "tol": 7.5
+          },
+          {
+            "role": "button",
+            "label": "Interrupt\u2026",
+            "field": "w",
+            "web": 91.1875,
+            "cpui": 86.0,
+            "delta": 5.19,
+            "tol": 4.56
+          },
+          {
+            "role": "heading",
+            "label": "Send slash command",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "x",
+            "web": 497,
+            "cpui": 4.0,
+            "delta": 493.0,
+            "tol": 24.85
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 226.75,
+            "cpui": 4.0,
+            "delta": 222.75,
+            "tol": 11.34
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Send command",
+            "field": "w",
+            "web": 122.765625,
+            "cpui": 113.0,
+            "delta": 9.77,
+            "tol": 6.14
+          }
+        ],
+        "violation_count": 8
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 24,
+        "cpui_nodes": 24,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 4.774,
+        "changed_fraction": 0.035,
+        "size": "2880x1800",
+        "heatmap": "surface.controls__dialog-command-invalid__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.028333333333333332,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 4.042084,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 142.662,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 4.042ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}
