@@ -6,6 +6,7 @@
 //! diffs vs `src/` are recorded in `docs/migration/cpui-components.md`.
 
 pub mod components;
+pub mod git;
 pub mod host;
 pub mod inbox;
 pub mod machines;

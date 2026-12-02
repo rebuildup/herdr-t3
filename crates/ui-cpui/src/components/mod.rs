@@ -1042,6 +1042,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — git surface fixture.
+        ("src/components/GitSurface.tsx", "GitSurfaceFixture") => ComponentDef {
+            render: git_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -1064,6 +1070,7 @@ pub mod dialog;
 pub mod dialogs;
 pub mod empty;
 pub mod goto_picker;
+pub mod git_surface;
 pub mod handoffs_surface;
 pub mod input;
 pub mod kbd;
