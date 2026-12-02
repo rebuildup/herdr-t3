@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,9 +43,9 @@
         "label": "Conversations",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
+          "y": 48.0,
           "w": 97.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -63,9 +63,9 @@
         "label": "Indexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state.",
         "bounds": {
           "x": 48.0,
-          "y": 70.5,
+          "y": 70.0,
           "w": 1230.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -93,9 +93,9 @@
         "label": "Search",
         "bounds": {
           "x": 1328.0,
-          "y": 115.5,
+          "y": 114.0,
           "w": 47.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -125,7 +125,7 @@
           "x": 48.0,
           "y": 163.0,
           "w": 321.0,
-          "h": 15.0
+          "h": 16.0
         }
       }
     ]
@@ -164,7 +164,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.30079199999999995,
+    "frame_ms": 0.215166,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

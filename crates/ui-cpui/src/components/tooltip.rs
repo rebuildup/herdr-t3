@@ -38,9 +38,11 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
             .bg(t.popover)
             .children(|ui| {
                 ui.column().px(8.0).py(4.0).children(|ui| {
+                    let (size, lh) = if code { (11.0, 17.875) } else { (12.0, 16.5) };
                     let mut text = ui
                         .text(label.clone())
-                        .text_size(if code { 11.0 } else { 12.0 })
+                        .text_size(size)
+                        .line_height(lh)
                         .text_color(t.foreground);
                     if code {
                         text = text.mono();

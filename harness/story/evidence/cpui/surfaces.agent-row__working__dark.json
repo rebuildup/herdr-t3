@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,9 +51,9 @@
         "label": "hoxay · Editor · This Mac",
         "bounds": {
           "x": 62.0,
-          "y": 30.375,
+          "y": 30.0,
           "w": 127.0,
-          "h": 13.0
+          "h": 13.75
         }
       },
       {
@@ -61,9 +61,9 @@
         "label": "cargo test --workspace",
         "bounds": {
           "x": 62.0,
-          "y": 45.25,
+          "y": 43.75,
           "w": 155.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -71,9 +71,9 @@
         "label": "p2",
         "bounds": {
           "x": 70.0,
-          "y": 46.25,
+          "y": 45.75,
           "w": 15.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -91,9 +91,9 @@
         "label": "hoxay",
         "bounds": {
           "x": 62.0,
-          "y": 80.125,
+          "y": 79.75,
           "w": 31.0,
-          "h": 13.0
+          "h": 13.75
         }
       },
       {
@@ -101,9 +101,9 @@
         "label": "codex",
         "bounds": {
           "x": 62.0,
-          "y": 95.0,
+          "y": 93.5,
           "w": 40.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -111,9 +111,9 @@
         "label": "needs review",
         "bounds": {
           "x": 70.0,
-          "y": 96.0,
+          "y": 95.5,
           "w": 75.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -162,7 +162,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.324625,
+    "frame_ms": 0.259667,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

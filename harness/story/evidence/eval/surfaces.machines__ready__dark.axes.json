@@ -46,63 +46,9 @@
             "cpui": 84.0,
             "delta": 9.39,
             "tol": 3.73
-          },
-          {
-            "role": "heading",
-            "label": "Saved machines (3 on this host)",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Probe",
-            "field": "y",
-            "web": 110,
-            "cpui": 103.0,
-            "delta": 7.0,
-            "tol": 5.5
-          },
-          {
-            "role": "button",
-            "label": "Probe",
-            "field": "y",
-            "web": 228,
-            "cpui": 214.0,
-            "delta": 14.0,
-            "tol": 11.4
-          },
-          {
-            "role": "button",
-            "label": "Probe",
-            "field": "y",
-            "web": 312,
-            "cpui": 290.0,
-            "delta": 22.0,
-            "tol": 15.6
-          },
-          {
-            "role": "heading",
-            "label": "Contract notes",
-            "field": "y",
-            "web": 449,
-            "cpui": 418.0,
-            "delta": 31.0,
-            "tol": 22.45
-          },
-          {
-            "role": "heading",
-            "label": "Contract notes",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
           }
         ],
-        "violation_count": 7
+        "violation_count": 1
       }
     },
     "structure": {
@@ -119,8 +65,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.07,
-        "changed_fraction": 0.0237,
+        "mean_abs_diff": 2.732,
+        "changed_fraction": 0.0214,
         "size": "2880x1800",
         "heatmap": "surfaces.machines__ready__dark.diff.png",
         "thresholds": {
@@ -152,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.124667,
+          "frame_ms": 0.734541,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 32.133,
+        "ratio": 20.987,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

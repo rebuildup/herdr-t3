@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -49,7 +49,7 @@
           "x": 36.0,
           "y": 36.0,
           "w": 1276.0,
-          "h": 30.0
+          "h": 32.0
         }
       },
       {
@@ -77,9 +77,9 @@
         "label": "SAVED MACHINES (0 ON THIS HOST)",
         "bounds": {
           "x": 36.0,
-          "y": 78.0,
+          "y": 80.0,
           "w": 197.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -87,9 +87,9 @@
         "label": "Saved machines (0 on this host)",
         "bounds": {
           "x": 36.0,
-          "y": 78.0,
+          "y": 80.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -97,9 +97,9 @@
         "label": "no saved machines — add them with herdr machine add …",
         "bounds": {
           "x": 36.0,
-          "y": 97.0,
+          "y": 102.0,
           "w": 301.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -107,9 +107,9 @@
         "label": "contract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0",
         "bounds": {
           "x": 36.0,
-          "y": 122.0,
+          "y": 130.0,
           "w": 401.0,
-          "h": 13.0
+          "h": 16.0
         }
       }
     ]
@@ -148,7 +148,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.374625,
+    "frame_ms": 0.267833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -41,7 +41,7 @@
           "x": 36.0,
           "y": 36.0,
           "w": 1276.0,
-          "h": 30.0
+          "h": 32.0
         }
       },
       {
@@ -69,9 +69,9 @@
         "label": "mcp plugin not installed",
         "bounds": {
           "x": 652.0,
-          "y": 82.0,
+          "y": 84.0,
           "w": 136.0,
-          "h": 15.0
+          "h": 16.0
         }
       }
     ]
@@ -110,7 +110,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.293458,
+    "frame_ms": 0.214334,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

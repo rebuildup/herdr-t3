@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -106,9 +106,9 @@
         "label": "editor",
         "bounds": {
           "x": 59.0,
-          "y": 29.5,
+          "y": 28.0,
           "w": 39.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -136,9 +136,9 @@
         "label": "Refactor auth",
         "bounds": {
           "x": 160.0,
-          "y": 29.5,
+          "y": 28.0,
           "w": 92.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -166,9 +166,9 @@
         "label": "Deploy pipeline",
         "bounds": {
           "x": 314.0,
-          "y": 29.5,
+          "y": 28.0,
           "w": 102.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -237,7 +237,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.257708,
+    "frame_ms": 0.20583400000000002,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

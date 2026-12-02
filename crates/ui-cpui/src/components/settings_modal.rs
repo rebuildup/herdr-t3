@@ -446,6 +446,7 @@ fn settings_row(
                     drop(
                         ui.text(description.to_string())
                             .text_size(12.0)
+                            .line_height(18.0)
                             .text_color(t.muted_foreground),
                     );
                 });

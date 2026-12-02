@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,9 +39,9 @@
         "label": "Show 12 more",
         "bounds": {
           "x": 60.0,
-          "y": 25.5,
+          "y": 24.0,
           "w": 93.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -59,9 +59,9 @@
         "label": "Show less",
         "bounds": {
           "x": 60.0,
-          "y": 61.5,
+          "y": 60.0,
           "w": 66.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -110,7 +110,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.04775,
+    "frame_ms": 0.037375,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -46,18 +46,9 @@
             "cpui": 85.0,
             "delta": 29.64,
             "tol": 5.73
-          },
-          {
-            "role": "heading",
-            "label": "Connections",
-            "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
           }
         ],
-        "violation_count": 2
+        "violation_count": 1
       }
     },
     "structure": {
@@ -74,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.109,
-        "changed_fraction": 0.0008,
+        "mean_abs_diff": 0.04,
+        "changed_fraction": 0.0004,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__panel-header__dark.diff.png",
         "thresholds": {
@@ -107,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.04025,
+          "frame_ms": 0.030708,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 4.83,
+        "ratio": 3.685,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

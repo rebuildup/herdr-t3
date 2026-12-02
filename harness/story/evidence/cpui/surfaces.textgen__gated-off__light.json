@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -57,7 +57,7 @@
           "x": 48.0,
           "y": 48.0,
           "w": 1252.0,
-          "h": 30.0
+          "h": 32.0
         }
       },
       {
@@ -85,9 +85,9 @@
         "label": "GENERATE",
         "bounds": {
           "x": 48.0,
-          "y": 97.5,
+          "y": 96.0,
           "w": 57.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -105,9 +105,9 @@
         "label": "gated off",
         "bounds": {
           "x": 1345.0,
-          "y": 98.0,
+          "y": 99.0,
           "w": 44.0,
-          "h": 12.0
+          "h": 10.0
         }
       },
       {
@@ -115,9 +115,9 @@
         "label": "runs the plugin's ",
         "bounds": {
           "x": 48.0,
-          "y": 119.5,
+          "y": 118.0,
           "w": 90.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -125,9 +125,9 @@
         "label": "generate",
         "bounds": {
           "x": 138.0,
-          "y": 119.5,
+          "y": 118.0,
           "w": 55.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -135,9 +135,9 @@
         "label": " command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and ",
         "bounds": {
           "x": 193.0,
-          "y": 119.5,
+          "y": 118.0,
           "w": 714.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -145,9 +145,9 @@
         "label": "not retained",
         "bounds": {
           "x": 907.0,
-          "y": 119.5,
+          "y": 118.0,
           "w": 63.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -155,9 +155,9 @@
         "label": " by the plugin; copy it before generating again.",
         "bounds": {
           "x": 970.0,
-          "y": 119.5,
+          "y": 118.0,
           "w": 242.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -165,9 +165,9 @@
         "label": "generate is not in this host's mutation_commands (or not allowlisted client-side)",
         "bounds": {
           "x": 48.0,
-          "y": 141.5,
+          "y": 140.0,
           "w": 417.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -175,9 +175,9 @@
         "label": "TASK REGISTRY",
         "bounds": {
           "x": 48.0,
-          "y": 173.5,
+          "y": 172.0,
           "w": 84.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -195,9 +195,9 @@
         "label": "thread_title",
         "bounds": {
           "x": 56.0,
-          "y": 201.5,
+          "y": 200.0,
           "w": 60.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -205,9 +205,9 @@
         "label": "thread_title",
         "bounds": {
           "x": 124.0,
-          "y": 200.5,
+          "y": 200.0,
           "w": 68.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -215,9 +215,9 @@
         "label": "output: text",
         "bounds": {
           "x": 56.0,
-          "y": 219.5,
+          "y": 218.0,
           "w": 61.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -225,9 +225,9 @@
         "label": "no required input",
         "bounds": {
           "x": 129.0,
-          "y": 219.5,
+          "y": 218.0,
           "w": 89.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -235,9 +235,9 @@
         "label": "PROVIDERS",
         "bounds": {
           "x": 48.0,
-          "y": 257.5,
+          "y": 256.0,
           "w": 62.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -255,9 +255,9 @@
         "label": "no providers advertised",
         "bounds": {
           "x": 48.0,
-          "y": 279.5,
+          "y": 278.0,
           "w": 123.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -265,9 +265,9 @@
         "label": "contract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2",
         "bounds": {
           "x": 48.0,
-          "y": 311.5,
+          "y": 310.0,
           "w": 342.0,
-          "h": 13.0
+          "h": 16.0
         }
       }
     ]
@@ -306,7 +306,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.720583,
+    "frame_ms": 0.584416,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

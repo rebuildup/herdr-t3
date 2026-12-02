@@ -52,8 +52,8 @@
             "label": "Copy pane output",
             "field": "y",
             "web": 297.75,
-            "cpui": 267.5,
-            "delta": 30.25,
+            "cpui": 264.75,
+            "delta": 33.0,
             "tol": 14.89
           },
           {
@@ -70,8 +70,8 @@
             "label": "Copy pane output",
             "field": "h",
             "web": 304.5,
-            "cpui": 365.0,
-            "delta": 60.5,
+            "cpui": 370.5,
+            "delta": 66.0,
             "tol": 15.23
           },
           {
@@ -88,8 +88,8 @@
             "label": "Copy pane output",
             "field": "y",
             "web": 322.75,
-            "cpui": 291.5,
-            "delta": 31.25,
+            "cpui": 288.75,
+            "delta": 34.0,
             "tol": 16.14
           },
           {
@@ -100,15 +100,6 @@
             "cpui": 464.0,
             "delta": 158.0,
             "tol": 31.1
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
           },
           {
             "role": "switch",
@@ -151,8 +142,8 @@
             "label": "Copy range start pattern",
             "field": "y",
             "web": 489.25,
-            "cpui": 517.5,
-            "delta": 28.25,
+            "cpui": 520.25,
+            "delta": 31.0,
             "tol": 24.46
           },
           {
@@ -187,8 +178,8 @@
             "label": "Copy range end pattern",
             "field": "y",
             "web": 489.25,
-            "cpui": 517.5,
-            "delta": 28.25,
+            "cpui": 520.25,
+            "delta": 31.0,
             "tol": 24.46
           },
           {
@@ -217,9 +208,18 @@
             "cpui": 835.0,
             "delta": 76.56,
             "tol": 45.58
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "y",
+            "web": 557.25,
+            "cpui": 591.25,
+            "delta": 34.0,
+            "tol": 27.86
           }
         ],
-        "violation_count": 25
+        "violation_count": 24
       }
     },
     "structure": {
@@ -236,8 +236,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 3.773,
-        "changed_fraction": 0.013,
+        "mean_abs_diff": 3.831,
+        "changed_fraction": 0.0131,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-copy__dark.diff.png",
         "thresholds": {
@@ -269,10 +269,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.355125,
+          "frame_ms": 0.300042,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 38.049,
+        "ratio": 32.147,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

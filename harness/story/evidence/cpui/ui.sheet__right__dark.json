@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -68,7 +68,7 @@
           "x": 1016.0,
           "y": 24.0,
           "w": 127.0,
-          "h": 24.0
+          "h": 27.5
         }
       },
       {
@@ -78,7 +78,7 @@
           "x": 1016.0,
           "y": 24.0,
           "w": 400.0,
-          "h": 24.0
+          "h": 27.5
         }
       },
       {
@@ -86,9 +86,9 @@
         "label": "Session state and recent output.",
         "bounds": {
           "x": 1016.0,
-          "y": 56.0,
+          "y": 59.5,
           "w": 215.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -147,7 +147,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.078875,
+    "frame_ms": 0.064334,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

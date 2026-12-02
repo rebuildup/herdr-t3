@@ -15,12 +15,16 @@ impl Context {
         self.lines.clear();
         for i in 0..self.elements.len() {
             let Content::Text {
-                text, font, wrap, ..
+                text,
+                font,
+                wrap,
+                line_height,
+                ..
             } = &self.elements[i]
             else {
                 continue;
             };
-            let (range, face, wrap) = (text.clone(), *font, *wrap);
+            let (range, face, wrap, leading) = (text.clone(), *font, *wrap, *line_height);
             let node = &self.tree.nodes[i];
             let width = node.rect.w - node.style.padding.left - node.style.padding.right;
             let s = &self.strings[range.start as usize..range.end as usize];
@@ -50,9 +54,9 @@ impl Context {
                 lines.push((range.start + r.start as u32, range.start + r.end as u32))
             });
             let m = renderer.font_system().metrics(face);
-            let line = (m.ascent + m.descent).ceil();
-            self.tree.nodes[i].content.1 =
-                line + crate::wrap::line_advance(line, face.size) * (count - 1) as f32;
+            let line = leading.unwrap_or((m.ascent + m.descent).ceil());
+            let advance = leading.unwrap_or_else(|| crate::wrap::line_advance(line, face.size));
+            self.tree.nodes[i].content.1 = line + advance * (count - 1) as f32;
             if let Content::Text { lines, .. } = &mut self.elements[i] {
                 *lines = start..self.lines.len() as u32;
             }
@@ -194,7 +198,9 @@ impl Context {
         let last = rows.lines().len() - 1;
         let row = (((y - rows.top) / rows.advance).floor() as usize).min(last);
         let (a, b, dir, start) = rows.row(renderer, row);
-        let pos = renderer.font_system().index_at(rows.face, &self.strings[a..b], dir, x - start);
+        let pos = renderer
+            .font_system()
+            .index_at(rows.face, &self.strings[a..b], dir, x - start);
         a + pos - rows.start
     }
 
@@ -205,6 +211,7 @@ impl Context {
             font,
             lines,
             align,
+            line_height,
             ..
         } = &self.elements[node as usize]
         else {
@@ -213,7 +220,7 @@ impl Context {
         let face = *font;
         let n = &self.tree.nodes[node as usize];
         let m = renderer.font_system().metrics(face);
-        let line = (m.ascent + m.descent).ceil();
+        let line = line_height.unwrap_or((m.ascent + m.descent).ceil());
         Some(TextRows {
             strings: &self.strings,
             start: text.start as usize,
@@ -225,7 +232,7 @@ impl Context {
             top: n.rect.y + n.style.padding.top,
             inner: n.rect.w - n.style.padding.left - n.style.padding.right,
             line,
-            advance: crate::wrap::line_advance(line, face.size),
+            advance: line_height.unwrap_or_else(|| crate::wrap::line_advance(line, face.size)),
         })
     }
 }

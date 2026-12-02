@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -74,9 +74,9 @@
         "label": "Add machine",
         "bounds": {
           "x": 488.0,
-          "y": 299.5,
+          "y": 296.75,
           "w": 126.0,
-          "h": 24.0
+          "h": 27.5
         }
       },
       {
@@ -84,9 +84,9 @@
         "label": "Add machine",
         "bounds": {
           "x": 488.0,
-          "y": 299.5,
+          "y": 296.75,
           "w": 464.0,
-          "h": 24.0
+          "h": 27.5
         }
       },
       {
@@ -94,9 +94,9 @@
         "label": "Save an SSH endpoint in herdr's machine registry. herdr machine add may ask for approval in your terminal.",
         "bounds": {
           "x": 488.0,
-          "y": 331.5,
+          "y": 332.25,
           "w": 464.0,
-          "h": 38.0
+          "h": 40.0
         }
       },
       {
@@ -104,7 +104,7 @@
         "label": "Machine label",
         "bounds": {
           "x": 488.0,
-          "y": 417.5,
+          "y": 420.25,
           "w": 22.0,
           "h": 30.0
         }
@@ -114,7 +114,7 @@
         "label": "SSH target",
         "bounds": {
           "x": 488.0,
-          "y": 463.5,
+          "y": 466.25,
           "w": 22.0,
           "h": 30.0
         }
@@ -124,7 +124,7 @@
         "label": "Remote herdr session",
         "bounds": {
           "x": 488.0,
-          "y": 509.5,
+          "y": 512.25,
           "w": 22.0,
           "h": 30.0
         }
@@ -134,9 +134,9 @@
         "label": "Cancel",
         "bounds": {
           "x": 782.0,
-          "y": 586.0,
+          "y": 587.25,
           "w": 47.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -144,7 +144,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 773.0,
-          "y": 580.5,
+          "y": 583.25,
           "w": 65.0,
           "h": 28.0
         }
@@ -154,9 +154,9 @@
         "label": "Add machine",
         "bounds": {
           "x": 855.0,
-          "y": 586.0,
+          "y": 587.25,
           "w": 88.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -164,7 +164,7 @@
         "label": "Add machine",
         "bounds": {
           "x": 846.0,
-          "y": 580.5,
+          "y": 583.25,
           "w": 106.0,
           "h": 28.0
         }
@@ -174,7 +174,7 @@
         "label": "Close",
         "bounds": {
           "x": 936.0,
-          "y": 283.5,
+          "y": 280.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -184,9 +184,9 @@
         "label": "Add machine",
         "bounds": {
           "x": 464.0,
-          "y": 275.5,
+          "y": 272.75,
           "w": 512.0,
-          "h": 349.0
+          "h": 354.5
         }
       }
     ]
@@ -225,7 +225,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.21195799999999998,
+    "frame_ms": 0.180041,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

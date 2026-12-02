@@ -69,7 +69,6 @@ vendored `Cargo.toml` only gained an empty `[workspace]` table so the
 crate is not absorbed into the hoxay workspace. `Cargo.toml.orig` keeps
 the published manifest.
 
-Upstream report: pending — file against
-<https://github.com/DEEIX-AI/cpui> if this should ship upstream.
+Upstream report: <https://github.com/DEEIX-AI/cpui/issues/73>.
 Remove this patch when upstream cpui-render applies `opsz` per render
 size.

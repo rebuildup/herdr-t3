@@ -43,21 +43,12 @@
             "label": "Remove machine",
             "field": "h",
             "web": 222.5,
-            "cpui": 243.0,
-            "delta": 20.5,
+            "cpui": 248.5,
+            "delta": 26.0,
             "tol": 11.12
-          },
-          {
-            "role": "heading",
-            "label": "Remove machine",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
           }
         ],
-        "violation_count": 2
+        "violation_count": 1
       }
     },
     "structure": {
@@ -74,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.419,
-        "changed_fraction": 0.0083,
+        "mean_abs_diff": 2.501,
+        "changed_fraction": 0.0086,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-remove__dark.diff.png",
         "thresholds": {
@@ -107,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.2195,
+          "frame_ms": 0.188333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 24.389,
+        "ratio": 20.926,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

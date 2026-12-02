@@ -39,16 +39,43 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "listitem",
-            "label": "/",
+            "role": "navigation",
+            "label": "Workspace path",
             "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "list",
+            "label": "mbp/auth-refactor \u00b7 main",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "mbp",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "auth-refactor \u00b7 main",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
             "tol": 2.0
           }
         ],
-        "violation_count": 1
+        "violation_count": 4
       }
     },
     "structure": {
@@ -65,8 +92,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.064,
-        "changed_fraction": 0.0004,
+        "mean_abs_diff": 0.105,
+        "changed_fraction": 0.0006,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__default__light.diff.png",
         "thresholds": {
@@ -98,10 +125,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.065625,
+          "frame_ms": 0.054959,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.031,
+        "ratio": 5.888,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

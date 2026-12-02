@@ -18,6 +18,17 @@ pub fn text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
     drop(ui.text(s.to_string()).text_size(size).text_color(color));
 }
 
+/// [`text`] with an explicit CSS `line-height` in px, for Web sources
+/// that override the `text-*` default with `leading-*`.
+pub fn text_lh(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color, lh: f32) {
+    drop(
+        ui.text(s.to_string())
+            .text_size(size)
+            .line_height(lh)
+            .text_color(color),
+    );
+}
+
 /// Concatenate all descendant text of a node list (labels).
 pub fn label_of(children: &[Node]) -> String {
     children.iter().map(Node::text_content).collect()

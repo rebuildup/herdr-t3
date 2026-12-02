@@ -33,94 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "alert",
-            "label": "Default noticeNeutral information for th",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "InfoSomething useful happened.",
-            "field": "y",
-            "web": 108,
-            "cpui": 100.0,
-            "delta": 8.0,
-            "tol": 5.4
-          },
-          {
-            "role": "alert",
-            "label": "InfoSomething useful happened.",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "SuccessThe operation completed.",
-            "field": "y",
-            "web": 192,
-            "cpui": 176.0,
-            "delta": 16.0,
-            "tol": 9.6
-          },
-          {
-            "role": "alert",
-            "label": "SuccessThe operation completed.",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "WarningReview before continuing.",
-            "field": "y",
-            "web": 276,
-            "cpui": 252.0,
-            "delta": 24.0,
-            "tol": 13.8
-          },
-          {
-            "role": "alert",
-            "label": "WarningReview before continuing.",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          },
-          {
-            "role": "alert",
-            "label": "ErrorThe operation failed.Retry",
-            "field": "y",
-            "web": 360,
-            "cpui": 328.0,
-            "delta": 32.0,
-            "tol": 18.0
-          },
-          {
-            "role": "alert",
-            "label": "ErrorThe operation failed.Retry",
-            "field": "h",
-            "web": 68,
-            "cpui": 60.0,
-            "delta": 8.0,
-            "tol": 3.4
-          }
-        ],
-        "violation_count": 9
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -135,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.23,
-        "changed_fraction": 0.0222,
+        "mean_abs_diff": 0.855,
+        "changed_fraction": 0.0123,
         "size": "2880x1800",
         "heatmap": "ui.alert__variants__dark.diff.png",
         "thresholds": {
@@ -170,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.27608299999999997,
+          "frame_ms": 0.17141699999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 30.676,
+        "ratio": 19.046,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -181,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

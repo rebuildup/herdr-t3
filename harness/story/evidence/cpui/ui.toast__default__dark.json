@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -81,9 +81,9 @@
         "label": "Agent needs input",
         "bounds": {
           "x": 1094.0,
-          "y": 93.25,
+          "y": 93.0,
           "w": 290.0,
-          "h": 17.0
+          "h": 17.5
         }
       },
       {
@@ -101,9 +101,9 @@
         "label": "claude · refactor auth flow",
         "bounds": {
           "x": 1094.0,
-          "y": 110.75,
+          "y": 110.5,
           "w": 173.0,
-          "h": 17.0
+          "h": 17.5
         }
       },
       {
@@ -111,9 +111,9 @@
         "label": "my-app · mbp · main · 2m ago",
         "bounds": {
           "x": 1094.0,
-          "y": 135.5,
+          "y": 134.0,
           "w": 244.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -121,9 +121,9 @@
         "label": "Open",
         "bounds": {
           "x": 1351.0,
-          "y": 135.5,
+          "y": 134.0,
           "w": 28.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -192,7 +192,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.09674999999999999,
+    "frame_ms": 0.078292,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

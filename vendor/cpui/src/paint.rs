@@ -78,6 +78,7 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             ellipsis,
             align,
             selection,
+            line_height,
             ..
         } => {
             let face = *font;
@@ -98,7 +99,7 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             // Selection background of the line `s` at byte `a` of `strings`, top left `(x, top)`.
             let selected = (text.start + selection.start, text.start + selection.end);
             let m = frame.metrics(face);
-            let line = (m.ascent + m.descent).ceil();
+            let line = line_height.unwrap_or((m.ascent + m.descent).ceil());
             let highlight = |frame: &mut Frame<'_>, (a, s): (u32, &str), dir, x: f32, top: f32| {
                 let lo = selected.0.max(a) as usize - a as usize;
                 let hi = (selected.1.min(a + s.len() as u32)).saturating_sub(a) as usize;
@@ -131,7 +132,8 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
                     frame.text(face, (end, baseline), ell, *color, clip);
                 }
             } else {
-                let advance = crate::wrap::line_advance(line, face.size);
+                let advance =
+                    line_height.unwrap_or_else(|| crate::wrap::line_advance(line, face.size));
                 let mut baseline = baseline_of(frame, inner.y, &m, line);
                 for (i, &(a, b)) in lines.iter().enumerate() {
                     let s = &ctx.strings[a as usize..b as usize];

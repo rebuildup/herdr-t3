@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -53,9 +53,9 @@
         "label": "Workspace archived",
         "bounds": {
           "x": 1060.0,
-          "y": 93.25,
+          "y": 93.0,
           "w": 324.0,
-          "h": 17.0
+          "h": 17.5
         }
       },
       {
@@ -124,7 +124,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.051958,
+    "frame_ms": 0.035917000000000004,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

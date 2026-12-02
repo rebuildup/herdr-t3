@@ -43,21 +43,12 @@
             "label": "Rename workspace",
             "field": "h",
             "web": 214.5,
-            "cpui": 236.0,
-            "delta": 21.5,
+            "cpui": 242.5,
+            "delta": 28.0,
             "tol": 10.73
-          },
-          {
-            "role": "heading",
-            "label": "Rename workspace",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
           }
         ],
-        "violation_count": 2
+        "violation_count": 1
       }
     },
     "structure": {
@@ -74,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.953,
-        "changed_fraction": 0.0057,
+        "mean_abs_diff": 2.02,
+        "changed_fraction": 0.006,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__rename__dark.diff.png",
         "thresholds": {
@@ -107,10 +98,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.148166,
+          "frame_ms": 0.119792,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 14.817,
+        "ratio": 11.979,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

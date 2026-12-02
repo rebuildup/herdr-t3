@@ -30,6 +30,27 @@ crate's own test suite is not part of this workspace), and an empty
 `[workspace]` table was appended so the crate is not absorbed into the
 hoxay workspace. `Cargo.toml.orig` keeps the published manifest.
 
-Upstream report: <https://github.com/DEEIX-AI/cpui/issues/72>.
-Remove this patch when upstream cpui ships an equivalent scoped-theme
-API.
+Second addition — CSS `line-height` support for text:
+
+`Theme::text_leading: Option<fn(f32) -> Option<f32>>` (`src/theme.rs`)
+lets an app supply a per-font-size line box height, like a stylesheet's
+`line-height` for each `font-size`; `Element<Text>::line_height(px)`
+(`src/ui/text.rs`) overrides it per element. The resolved value is
+stored on `Content::Text` and honored by single-line layout
+(`Ui::text_node`), wrapped-line layout and hit-testing
+(`Context::wrap_texts`, `Context::text_rows`) and paint
+(`src/paint.rs`); `Ui::line_height` — used by cpui's own widgets for
+row/control metrics — resolves through the same hook. With no
+`line_height` and no theme hook, behavior is unchanged (natural
+ascent + descent, wrapped advance `max(1.5·size, line)`).
+
+hoxay uses this to reproduce Tailwind `text-*`/`leading-*` line boxes:
+`crates/ui-cpui/src/story_app.rs::cpui_theme` installs a px→line-height
+table for the `text-*` scale, and components set `line_height`
+explicitly where the Web source uses `leading-*`. Upstream report:
+<https://github.com/DEEIX-AI/cpui/issues/74> (filed with the opsz work;
+see `vendor/cpui-render/PATCH.md`).
+
+Upstream report for the theme API:
+<https://github.com/DEEIX-AI/cpui/issues/72>.
+Remove these patches when upstream cpui ships equivalents.

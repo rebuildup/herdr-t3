@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -90,9 +90,9 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 488.0,
-          "y": 291.5,
+          "y": 288.75,
           "w": 171.0,
-          "h": 24.0
+          "h": 27.5
         }
       },
       {
@@ -100,9 +100,9 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 488.0,
-          "y": 291.5,
+          "y": 288.75,
           "w": 464.0,
-          "h": 24.0
+          "h": 27.5
         }
       },
       {
@@ -110,9 +110,9 @@
         "label": "Pick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.",
         "bounds": {
           "x": 488.0,
-          "y": 323.5,
+          "y": 324.25,
           "w": 464.0,
-          "h": 38.0
+          "h": 40.0
         }
       },
       {
@@ -120,7 +120,7 @@
         "label": "terminal surface not mounted",
         "bounds": {
           "x": 488.0,
-          "y": 409.5,
+          "y": 412.25,
           "w": 181.0,
           "h": 16.0
         }
@@ -130,7 +130,7 @@
         "label": "transcript unavailable: bridge not connected",
         "bounds": {
           "x": 488.0,
-          "y": 433.5,
+          "y": 436.25,
           "w": 271.0,
           "h": 16.0
         }
@@ -140,7 +140,7 @@
         "label": "Custom range patterns (regex, matched against kept scrollback)",
         "bounds": {
           "x": 488.0,
-          "y": 465.5,
+          "y": 468.25,
           "w": 351.520751953125,
           "h": 36.0
         }
@@ -150,7 +150,7 @@
         "label": "clean copy",
         "bounds": {
           "x": 855.520751953125,
-          "y": 465.5,
+          "y": 468.25,
           "w": 62.479248046875,
           "h": 36.0
         }
@@ -160,7 +160,7 @@
         "label": "Strip display chrome",
         "bounds": {
           "x": 926.0,
-          "y": 465.5,
+          "y": 468.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -180,7 +180,7 @@
         "label": "Copy range start pattern",
         "bounds": {
           "x": 488.0,
-          "y": 517.5,
+          "y": 520.25,
           "w": 22.0,
           "h": 30.0
         }
@@ -190,7 +190,7 @@
         "label": "Copy range end pattern",
         "bounds": {
           "x": 518.0,
-          "y": 517.5,
+          "y": 520.25,
           "w": 22.0,
           "h": 30.0
         }
@@ -200,9 +200,9 @@
         "label": "Close",
         "bounds": {
           "x": 844.0,
-          "y": 594.0,
+          "y": 595.25,
           "w": 38.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -210,7 +210,7 @@
         "label": "Close",
         "bounds": {
           "x": 835.0,
-          "y": 588.5,
+          "y": 591.25,
           "w": 56.0,
           "h": 28.0
         }
@@ -220,9 +220,9 @@
         "label": "Copy",
         "bounds": {
           "x": 908.0,
-          "y": 594.0,
+          "y": 595.25,
           "w": 35.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -230,7 +230,7 @@
         "label": "Copy",
         "bounds": {
           "x": 899.0,
-          "y": 588.5,
+          "y": 591.25,
           "w": 53.0,
           "h": 28.0
         }
@@ -240,7 +240,7 @@
         "label": "Close",
         "bounds": {
           "x": 936.0,
-          "y": 275.5,
+          "y": 272.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -250,9 +250,9 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 464.0,
-          "y": 267.5,
+          "y": 264.75,
           "w": 512.0,
-          "h": 365.0
+          "h": 370.5
         }
       }
     ]
@@ -291,7 +291,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.358041,
+    "frame_ms": 0.293792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

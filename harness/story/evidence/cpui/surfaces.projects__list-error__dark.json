@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "991d3a3",
+  "git_sha": "6249ffb",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -55,9 +55,9 @@
         "label": "Project registry on local via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
+          "y": 48.0,
           "w": 714.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -65,9 +65,9 @@
         "label": "Projects",
         "bounds": {
           "x": 48.0,
-          "y": 85.5,
+          "y": 84.0,
           "w": 56.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -105,9 +105,9 @@
         "label": "Show archived",
         "bounds": {
           "x": 1273.0,
-          "y": 90.5,
+          "y": 90.0,
           "w": 83.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -125,9 +125,9 @@
         "label": "List failed",
         "bounds": {
           "x": 64.0,
-          "y": 131.5,
+          "y": 130.0,
           "w": 66.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -145,9 +145,9 @@
         "label": "plugin error — story: seeded list failure",
         "bounds": {
           "x": 64.0,
-          "y": 152.5,
+          "y": 152.0,
           "w": 219.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -155,9 +155,9 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 203.5,
+          "y": 202.0,
           "w": 59.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -175,9 +175,9 @@
         "label": "Git repositories found in session panes that are not yet registered.",
         "bounds": {
           "x": 48.0,
-          "y": 224.5,
+          "y": 224.0,
           "w": 374.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -195,9 +195,9 @@
         "label": "Register project",
         "bounds": {
           "x": 48.0,
-          "y": 265.5,
+          "y": 264.0,
           "w": 108.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -215,9 +215,9 @@
         "label": "Repo path",
         "bounds": {
           "x": 64.0,
-          "y": 302.5,
+          "y": 302.0,
           "w": 58.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -235,9 +235,9 @@
         "label": "Title",
         "bounds": {
           "x": 724.0640258789062,
-          "y": 302.5,
+          "y": 302.0,
           "w": 25.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -255,9 +255,9 @@
         "label": "Id",
         "bounds": {
           "x": 1053.5040283203125,
-          "y": 302.5,
+          "y": 302.0,
           "w": 11.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
@@ -275,9 +275,9 @@
         "label": "Register",
         "bounds": {
           "x": 73.0,
-          "y": 367.5,
+          "y": 366.0,
           "w": 57.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
@@ -326,7 +326,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.47325,
+    "frame_ms": 0.316,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

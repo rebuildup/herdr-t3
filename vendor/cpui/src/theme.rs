@@ -88,6 +88,10 @@ pub struct Theme {
     pub font_size_heading: f32,
     /// Titles.
     pub font_size_title: f32,
+    /// Optional line box height per font size, in logical pixels — a
+    /// stylesheet's `line-height` for each `font-size`. `None` entries
+    /// (or `None` here) use the font's natural ascent + descent.
+    pub text_leading: Option<fn(f32) -> Option<f32>>,
 
     /// Checkboxes, tags.
     pub radius_sm: f32,
@@ -235,6 +239,7 @@ impl Theme {
             font_size_sm,
             font_size_heading,
             font_size_title,
+            text_leading: None,
             radius_sm: 4.0,
             radius: 6.0,
             radius_lg: 10.0,

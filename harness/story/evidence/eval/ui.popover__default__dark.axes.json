@@ -43,39 +43,21 @@
             "label": "Notifications",
             "field": "h",
             "web": 96,
-            "cpui": 65.0,
-            "delta": 31.0,
+            "cpui": 62.0,
+            "delta": 34.0,
             "tol": 4.8
-          },
-          {
-            "role": "heading",
-            "label": "Notifications",
-            "field": "h",
-            "web": 14,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
           },
           {
             "role": "dialog",
             "label": "Filters",
             "field": "h",
             "web": 56,
-            "cpui": 49.0,
-            "delta": 7.0,
+            "cpui": 46.0,
+            "delta": 10.0,
             "tol": 2.8
-          },
-          {
-            "role": "heading",
-            "label": "Filters",
-            "field": "h",
-            "web": 14,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
           }
         ],
-        "violation_count": 4
+        "violation_count": 2
       }
     },
     "structure": {
@@ -92,7 +74,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.354,
+        "mean_abs_diff": 0.341,
         "changed_fraction": 0.0005,
         "size": "2880x1800",
         "heatmap": "ui.popover__default__dark.diff.png",
@@ -125,10 +107,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.11887500000000001,
+          "frame_ms": 0.080208,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.916,
+        "ratio": 6.016,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

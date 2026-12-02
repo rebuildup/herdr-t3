@@ -83,8 +83,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.976,
-        "changed_fraction": 0.0442,
+        "mean_abs_diff": 5.863,
+        "changed_fraction": 0.0438,
         "size": "2880x1800",
         "heatmap": "surfaces.textgen__ready-full__light.diff.png",
         "thresholds": {
@@ -116,10 +116,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.9685000000000001,
+          "frame_ms": 1.60425,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 25.565,
+        "ratio": 20.834,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

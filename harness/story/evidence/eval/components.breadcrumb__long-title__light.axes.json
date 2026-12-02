@@ -39,16 +39,43 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "listitem",
-            "label": "/",
+            "role": "navigation",
+            "label": "Workspace path",
             "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "list",
+            "label": "work-laptop-02/feature/very-long-workspa",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "work-laptop-02",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "feature/very-long-workspace-name-that-ov",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
             "tol": 2.0
           }
         ],
-        "violation_count": 1
+        "violation_count": 4
       }
     },
     "structure": {
@@ -65,8 +92,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.292,
-        "changed_fraction": 0.0018,
+        "mean_abs_diff": 0.491,
+        "changed_fraction": 0.0028,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__long-title__light.diff.png",
         "thresholds": {
@@ -98,10 +125,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.10337500000000001,
+          "frame_ms": 0.083084,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 11.076,
+        "ratio": 8.902,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

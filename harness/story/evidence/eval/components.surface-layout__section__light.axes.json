@@ -49,15 +49,6 @@
           },
           {
             "role": "heading",
-            "label": "Machines",
-            "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
             "label": "Workstation",
             "field": "w",
             "web": 1358,
@@ -67,33 +58,15 @@
           },
           {
             "role": "heading",
-            "label": "Workstation",
-            "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
             "label": "Backup",
             "field": "w",
             "web": 1358,
             "cpui": 51.0,
             "delta": 1307.0,
             "tol": 67.9
-          },
-          {
-            "role": "heading",
-            "label": "Backup",
-            "field": "h",
-            "web": 20,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
           }
         ],
-        "violation_count": 6
+        "violation_count": 3
       }
     },
     "structure": {
@@ -110,8 +83,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.493,
-        "changed_fraction": 0.0017,
+        "mean_abs_diff": 0.415,
+        "changed_fraction": 0.0013,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__section__light.diff.png",
         "thresholds": {
@@ -143,10 +116,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.11820800000000001,
+          "frame_ms": 0.096625,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.881,
+        "ratio": 6.442,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

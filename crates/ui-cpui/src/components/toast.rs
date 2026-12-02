@@ -609,6 +609,7 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                                         drop(
                                             ui.text(title)
                                                 .text_size(14.0 * scale)
+                                                .line_height(17.5 * scale)
                                                 .font_medium()
                                                 .text_color(color)
                                                 .w_fill(),
@@ -626,6 +627,7 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                                     drop(
                                         ui.text(desc)
                                             .text_size(14.0 * scale)
+                                            .line_height(17.5 * scale)
                                             .text_color(t.muted_foreground),
                                     );
                                 });

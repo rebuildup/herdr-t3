@@ -43,8 +43,8 @@
             "label": "Prompt agent",
             "field": "y",
             "web": 308.75,
-            "cpui": 332.0,
-            "delta": 23.25,
+            "cpui": 328.75,
+            "delta": 20.0,
             "tol": 15.44
           },
           {
@@ -52,8 +52,8 @@
             "label": "Prompt agent",
             "field": "h",
             "web": 282.5,
-            "cpui": 236.0,
-            "delta": 46.5,
+            "cpui": 242.5,
+            "delta": 40.0,
             "tol": 14.12
           },
           {
@@ -61,26 +61,17 @@
             "label": "Prompt agent",
             "field": "y",
             "web": 333.75,
-            "cpui": 356.0,
-            "delta": 22.25,
+            "cpui": 352.75,
+            "delta": 19.0,
             "tol": 16.69
-          },
-          {
-            "role": "heading",
-            "label": "Prompt agent",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
           },
           {
             "role": "textbox",
             "label": "Prompt for the agent\u2026",
             "field": "y",
             "web": 405.25,
-            "cpui": 453.0,
-            "delta": 47.75,
+            "cpui": 456.25,
+            "delta": 51.0,
             "tol": 20.26
           },
           {
@@ -97,12 +88,12 @@
             "label": "Close",
             "field": "y",
             "web": 317.75,
-            "cpui": 340.0,
-            "delta": 22.25,
+            "cpui": 336.75,
+            "delta": 19.0,
             "tol": 15.89
           }
         ],
-        "violation_count": 7
+        "violation_count": 6
       }
     },
     "structure": {
@@ -119,8 +110,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.255,
-        "changed_fraction": 0.0082,
+        "mean_abs_diff": 2.238,
+        "changed_fraction": 0.0079,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-message-agent__dark.diff.png",
         "thresholds": {
@@ -152,10 +143,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.14629199999999998,
+          "frame_ms": 0.121208,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 15.674,
+        "ratio": 12.987,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

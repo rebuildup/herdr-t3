@@ -33,6 +33,32 @@ impl App for StoryApp {
     }
 }
 
+/// Tailwind `text-*` line box heights in px — `index.css`
+/// `--text-*--line-height` plus the default scale — keyed by font size.
+/// Sizes without a Tailwind pairing return `None`, which falls back to
+/// the font's natural ascent + descent. Components whose Web source
+/// overrides with `leading-*` set `Element::line_height` explicitly.
+fn tailwind_leading(size: f32) -> Option<f32> {
+    const TABLE: [(f32, f32); 12] = [
+        (7.0, 7.0),   // text-5xs
+        (8.0, 8.0),   // text-4xs
+        (10.0, 14.0), // text-3xs
+        (11.0, 16.0), // text-2xs
+        (12.0, 16.0), // text-xs
+        (14.0, 20.0), // text-sm
+        (16.0, 24.0), // text-base
+        (18.0, 28.0), // text-lg
+        (20.0, 28.0), // text-xl
+        (24.0, 32.0), // text-2xl
+        (30.0, 36.0), // text-3xl
+        (36.0, 40.0), // text-4xl
+    ];
+    TABLE
+        .iter()
+        .find(|(s, _)| (size - s).abs() < 0.01)
+        .map(|(_, l)| *l)
+}
+
 /// cpui `Theme` derived from the same T3 tokens so framework widgets
 /// (focus ring, default text metrics) stay consistent with the
 /// component palette.
@@ -66,6 +92,7 @@ pub fn cpui_theme(dark: bool) -> cpui::Theme {
         warning: tok.warning,
         warning_foreground: tok.warning_foreground,
         ring: tok.primary,
+        text_leading: Some(tailwind_leading),
         ..base
     }
 }

@@ -89,8 +89,16 @@ tree into the same observed-state shape the Web runner produces,
   `opsz` per render size across shaping, advances, metrics and
   rasterization; measured advances match `CTLine` on the same font
   within ~1–2%. Residual: the `trak` tracking table is still
-  unapplied, and remaining geometry FAILs are dominated by non-font
-  causes (line-height, block-vs-shrink-wrap layout, control sizing).
+  unapplied.
+- **Line-height**: web `text-*` classes carry Tailwind
+  `--text-*--line-height` values that CPUI's natural
+  `ascent + descent` line box did not reproduce. Vendored `cpui`
+  (`vendor/cpui/PATCH.md`, upstream DEEIX-AI/cpui#74) adds
+  `Theme::text_leading` + `Element<Text>::line_height`; `cpui_theme`
+  installs the Tailwind px→line-height table and components set
+  explicit values where the Web source uses `leading-*`. Remaining
+  geometry FAILs are dominated by non-text causes (block-vs-
+  shrink-wrap width, control sizing, positioning).
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
 - **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;

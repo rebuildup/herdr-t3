@@ -26,7 +26,7 @@ use crate::mount::MountCx;
 use crate::tokens::RADIUS;
 
 use super::agent_status;
-use super::overlay::{prop_bool, prop_str, text};
+use super::overlay::{prop_bool, prop_str, text, text_lh};
 
 // ------------------------------------------------------------------
 // JSON prop accessors (manifest props are plain serde_json values).
@@ -268,7 +268,8 @@ pub fn render_workspace_row(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
                     .overflow_hidden()
                     .items_center()
                     .children(|ui| {
-                        text(ui, &title, 14.0, title_fg);
+                        // `leading-tight` → 17.5px line box at text-sm.
+                        text_lh(ui, &title, 14.0, title_fg, 17.5);
                     });
                 // Line 2: `text-2xs sidebar-muted-foreground` — branch,
                 // `Nt · Np` tabular, machine label.
@@ -410,7 +411,7 @@ pub fn render_agent_row(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: 
                     .overflow_hidden()
                     .items_center()
                     .children(|ui| {
-                        text(ui, &context_line, 11.0, muted);
+                        text_lh(ui, &context_line, 11.0, muted, 13.75);
                     });
                 // Line 2: `leading-tight` flex — children keep their own
                 // line boxes (text-sm 14px/20px, text-xs 12px/16px), so the
@@ -569,6 +570,7 @@ pub fn render_agent_hover_card(
                     drop(
                         ui.text(title.clone())
                             .text_size(12.0)
+                            .line_height(15.0)
                             .text_color(cx.tokens.foreground)
                             .font_weight(cpui::FontWeight::MEDIUM),
                     );
