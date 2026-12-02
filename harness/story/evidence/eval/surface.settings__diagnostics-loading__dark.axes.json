@@ -1,0 +1,172 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.settings",
+  "level": "surface",
+  "case": "diagnostics-loading",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.settings__diagnostics-loading__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.settings__diagnostics-loading__dark.json",
+  "axes": {
+    "asset": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "icon": 11,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 10,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {
+          "icon": {
+            "web": 11,
+            "cpui": 10
+          }
+        }
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 24,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "navigation",
+            "label": "Settings breadcrumb",
+            "field": "w",
+            "web": 160.640625,
+            "cpui": 151.0,
+            "delta": 9.64,
+            "tol": 8.03
+          },
+          {
+            "role": "list",
+            "label": "Settings/Diagnostics",
+            "field": "w",
+            "web": 160.640625,
+            "cpui": 151.0,
+            "delta": 9.64,
+            "tol": 8.03
+          },
+          {
+            "role": "listitem",
+            "label": "Settings",
+            "field": "w",
+            "web": 54.9375,
+            "cpui": 51.0,
+            "delta": 3.94,
+            "tol": 2.75
+          },
+          {
+            "role": "listitem",
+            "label": "Diagnostics",
+            "field": "w",
+            "web": 77.578125,
+            "cpui": 72.0,
+            "delta": 5.58,
+            "tol": 3.88
+          },
+          {
+            "role": "heading",
+            "label": "Diagnostics",
+            "field": "w",
+            "web": 89.3125,
+            "cpui": 84.0,
+            "delta": 5.31,
+            "tol": 4.47
+          },
+          {
+            "role": "button",
+            "label": "Refresh",
+            "field": "w",
+            "web": 86.984375,
+            "cpui": 80.0,
+            "delta": 6.98,
+            "tol": 4.35
+          },
+          {
+            "role": "button",
+            "label": "Copy report",
+            "field": "w",
+            "web": 98.71875,
+            "cpui": 90.0,
+            "delta": 8.72,
+            "tol": 4.94
+          }
+        ],
+        "violation_count": 7
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 24,
+        "cpui_nodes": 24,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 2.425,
+        "changed_fraction": 0.0161,
+        "size": "2880x1800",
+        "heatmap": "surface.settings__diagnostics-loading__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 6,
+        "cpui_checks": 6,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009333333348234494,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.569708,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 61.04,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

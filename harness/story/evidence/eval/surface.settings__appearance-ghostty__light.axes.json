@@ -1,0 +1,163 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.settings",
+  "level": "surface",
+  "case": "appearance-ghostty",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.settings__appearance-ghostty__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.settings__appearance-ghostty__light.json",
+  "axes": {
+    "asset": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "icon": 10,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 9,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {
+          "icon": {
+            "web": 10,
+            "cpui": 9
+          }
+        }
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 26,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "navigation",
+            "label": "Settings breadcrumb",
+            "field": "w",
+            "web": 162.65625,
+            "cpui": 153.0,
+            "delta": 9.66,
+            "tol": 8.13
+          },
+          {
+            "role": "list",
+            "label": "Settings/Appearance",
+            "field": "w",
+            "web": 162.65625,
+            "cpui": 153.0,
+            "delta": 9.66,
+            "tol": 8.13
+          },
+          {
+            "role": "listitem",
+            "label": "Settings",
+            "field": "w",
+            "web": 54.9375,
+            "cpui": 51.0,
+            "delta": 3.94,
+            "tol": 2.75
+          },
+          {
+            "role": "listitem",
+            "label": "Appearance",
+            "field": "w",
+            "web": 79.59375,
+            "cpui": 74.0,
+            "delta": 5.59,
+            "tol": 3.98
+          },
+          {
+            "role": "heading",
+            "label": "Theme",
+            "field": "w",
+            "web": 848,
+            "cpui": 50.0,
+            "delta": 798.0,
+            "tol": 42.4
+          },
+          {
+            "role": "heading",
+            "label": "Terminal",
+            "field": "w",
+            "web": 65.140625,
+            "cpui": 61.0,
+            "delta": 4.14,
+            "tol": 3.26
+          }
+        ],
+        "violation_count": 6
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 26,
+        "cpui_nodes": 26,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 4.779,
+        "changed_fraction": 0.0351,
+        "size": "2880x1800",
+        "heatmap": "surface.settings__appearance-ghostty__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 4,
+        "cpui_checks": 4,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009666666661699613,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.425333,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 44.0,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

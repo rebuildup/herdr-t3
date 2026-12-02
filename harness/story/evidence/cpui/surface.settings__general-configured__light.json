@@ -1,0 +1,559 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surface.settings",
+  "level": "surface",
+  "case": "general-configured",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "78e24740",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Start hoxay when you sign in.",
+        "ok": true
+      },
+      {
+        "want": "Bottom left",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Search\nSearch settings\n/\nGeneral\nGeneral\nAppearance\nAppearance\nConnections\nConnections\nTerminal\nTerminal\nDiagnostics\nDiagnostics\nAbout\nAbout\n/GeneralAppearanceConnectionsTerminalDiagnosticsAbout\nSettings\nSettings\n/\n/\nGeneral\nGeneral\nSettings/General\nSettings breadcrumb\nRestore app defaults\nRestore app defaults\nClose\nApplication\nApplication\nLaunch at login\nLaunch at login\nStart hoxay when you sign in.\nLaunch at login\nConfirm before closing workspace\nConfirm before closing workspace\nAsk before closing a workspace that still has panes.\nConfirm before closing workspace\nNotifications\nNotifications\nNotification position\nNotification position\nWhere in-app notices stack. Top positions stay clear of the window titlebar.\nBottom left\nBottom left\nSettings",
+    "text_chars": 753,
+    "node_count": 48,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Search",
+        "bounds": {
+          "x": 184.0,
+          "y": 56.0,
+          "w": 42.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Search settings",
+        "bounds": {
+          "x": 184.0,
+          "y": 54.0,
+          "w": 156.0,
+          "h": 21.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/",
+        "bounds": {
+          "x": 356.0,
+          "y": 56.5,
+          "w": 4.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "General",
+        "bounds": {
+          "x": 186.0,
+          "y": 95.5,
+          "w": 48.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "General",
+        "bounds": {
+          "x": 152.0,
+          "y": 88.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance",
+        "bounds": {
+          "x": 186.0,
+          "y": 131.5,
+          "w": 72.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Appearance",
+        "bounds": {
+          "x": 152.0,
+          "y": 124.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Connections",
+        "bounds": {
+          "x": 186.0,
+          "y": 167.5,
+          "w": 75.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Connections",
+        "bounds": {
+          "x": 152.0,
+          "y": 160.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Terminal",
+        "bounds": {
+          "x": 186.0,
+          "y": 203.5,
+          "w": 50.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Terminal",
+        "bounds": {
+          "x": 152.0,
+          "y": 196.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Diagnostics",
+        "bounds": {
+          "x": 186.0,
+          "y": 239.5,
+          "w": 70.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Diagnostics",
+        "bounds": {
+          "x": 152.0,
+          "y": 232.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "About",
+        "bounds": {
+          "x": 186.0,
+          "y": 275.5,
+          "w": 36.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "About",
+        "bounds": {
+          "x": 152.0,
+          "y": 268.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "navigation",
+        "label": "/GeneralAppearanceConnectionsTerminalDiagnosticsAbout",
+        "bounds": {
+          "x": 144.0,
+          "y": 40.0,
+          "w": 240.0,
+          "h": 820.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Settings",
+        "bounds": {
+          "x": 405.0,
+          "y": 55.5,
+          "w": 51.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "listitem",
+        "label": "Settings",
+        "bounds": {
+          "x": 405.0,
+          "y": 54.0,
+          "w": 51.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/",
+        "bounds": {
+          "x": 468.0,
+          "y": 55.5,
+          "w": 8.28515625,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "listitem",
+        "label": "/",
+        "bounds": {
+          "x": 468.0,
+          "y": 54.0,
+          "w": 4.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "General",
+        "bounds": {
+          "x": 484.0,
+          "y": 55.5,
+          "w": 48.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "listitem",
+        "label": "General",
+        "bounds": {
+          "x": 484.0,
+          "y": 54.0,
+          "w": 48.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "list",
+        "label": "Settings/General",
+        "bounds": {
+          "x": 405.0,
+          "y": 54.0,
+          "w": 127.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "navigation",
+        "label": "Settings breadcrumb",
+        "bounds": {
+          "x": 405.0,
+          "y": 54.0,
+          "w": 127.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Restore app defaults",
+        "bounds": {
+          "x": 1137.0,
+          "y": 56.0,
+          "w": 112.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Restore app defaults",
+        "bounds": {
+          "x": 1112.0,
+          "y": 52.0,
+          "w": 144.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close",
+        "bounds": {
+          "x": 1260.0,
+          "y": 50.0,
+          "w": 28.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Application",
+        "bounds": {
+          "x": 432.5,
+          "y": 117.5,
+          "w": 81.0,
+          "h": 19.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Application",
+        "bounds": {
+          "x": 432.5,
+          "y": 113.0,
+          "w": 81.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Launch at login",
+        "bounds": {
+          "x": 432.5,
+          "y": 164.5,
+          "w": 92.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Launch at login",
+        "bounds": {
+          "x": 432.5,
+          "y": 163.0,
+          "w": 770.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Start hoxay when you sign in.",
+        "bounds": {
+          "x": 432.5,
+          "y": 187.5,
+          "w": 145.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "switch",
+        "label": "Launch at login",
+        "bounds": {
+          "x": 1218.5,
+          "y": 174.0,
+          "w": 30.0,
+          "h": 18.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Confirm before closing workspace",
+        "bounds": {
+          "x": 432.5,
+          "y": 229.5,
+          "w": 205.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Confirm before closing workspace",
+        "bounds": {
+          "x": 432.5,
+          "y": 228.0,
+          "w": 770.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Ask before closing a workspace that still has panes.",
+        "bounds": {
+          "x": 432.5,
+          "y": 252.5,
+          "w": 255.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "switch",
+        "label": "Confirm before closing workspace",
+        "bounds": {
+          "x": 1218.5,
+          "y": 239.0,
+          "w": 30.0,
+          "h": 18.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Notifications",
+        "bounds": {
+          "x": 432.5,
+          "y": 316.5,
+          "w": 91.0,
+          "h": 19.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Notifications",
+        "bounds": {
+          "x": 432.5,
+          "y": 312.0,
+          "w": 91.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Notification position",
+        "bounds": {
+          "x": 432.5,
+          "y": 363.5,
+          "w": 121.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Notification position",
+        "bounds": {
+          "x": 432.5,
+          "y": 362.0,
+          "w": 656.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Where in-app notices stack. Top positions stay clear of the window titlebar.",
+        "bounds": {
+          "x": 432.5,
+          "y": 386.5,
+          "w": 371.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Bottom left",
+        "bounds": {
+          "x": 1112.5,
+          "y": 375.5,
+          "w": 51.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "Bottom left",
+        "bounds": {
+          "x": 1104.5,
+          "y": 370.0,
+          "w": 144.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Settings",
+        "bounds": {
+          "x": 144.0,
+          "y": 40.0,
+          "w": 1152.0,
+          "h": 820.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 10,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.44558400000000004,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surface.settings__general-configured__light.png"
+  }
+}

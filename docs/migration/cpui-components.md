@@ -811,3 +811,35 @@ FAILs under the fault on both legs as required.
   fetches, run/stop mutations, selection state, `RightPanel` mount)
   is #940 application scope. `surfaces.project-scripts`: 12 cases ×
   2 themes.
+- **SettingsModal** (#939 `settings.general` / `settings.terminal` /
+  `settings.launch-login`): `SettingsModal.tsx` splits into
+  `SettingsModalFixture` mounting the pure `SettingsModalView` —
+  section nav + search, header (breadcrumb, restore-defaults, close)
+  and the six section pages — over prop-driven `SettingsSectionState`
+  slices; the router, settings stores, health probe, machine dialog
+  wiring and `/`-shortcut focus are bypassed.
+  `crates/ui-cpui/src/settings.rs` ports the `settings.ts` state layer
+  (three typed sections on the same `herdr-t3:settings:*` storage
+  keys, per-field parse fallbacks, clamps, `differs_from_defaults`
+  parity, `SETTING_SEARCH` index, section routing); staged reference
+  port like the sibling state layers. `components/settings_modal.rs`
+  renders the modal chrome by hand (Base UI `DialogPrimitive` →
+  backdrop + centered `max-w-[72rem] max-h-[60rem]` popup with the
+  `w-60` sidebar nav), reusing registered `ui.button`/`ui.switch`/
+  `ui.input`/`ui.select`/`ui.kbd`/`ui.sidebar`/`status-badge`/
+  `ThemeModeTiles`/`MachineDialog` components and `SettingsGlyph`
+  for the lucide-class icons. Recorded approximations: select/menu/
+  tooltip popups stay closed (trigger-only), `sm:`/`max-sm:` gated
+  mobile chrome skipped at the 1440px viewport, `aria-label`-bearing
+  `SelectTrigger`/`SidebarInput` names resolved like the Web leg
+  (value text / explicit aria-label), `icon-micro`/`icon-tiny`/
+  `icon-sm` button sizes added, `SidebarInput` now prefers
+  `aria-label` over placeholder. `surface.settings`: 13 cases ×
+  2 themes; structure/semantic/token/performance PASS on all pairs;
+  asset FAIL is the hidden `SelectItem` check glyph (popup unmounted
+  — same class as usage/controls); geometry FAILs are #936
+  font-metrics width residuals on breadcrumb/heading runs; pixel
+  FAILs are the same font-advance cascade. Store subscriptions,
+  `localStorage` persistence, health probe, machine connect/enable
+  dispatch and restore-defaults side effects are #940 application
+  scope.

@@ -1,0 +1,217 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.settings",
+  "level": "surface",
+  "case": "connections-dialog",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.settings__connections-dialog__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.settings__connections-dialog__dark.json",
+  "axes": {
+    "asset": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "icon": 12,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 11,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {
+          "icon": {
+            "web": 12,
+            "cpui": 11
+          }
+        }
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 26,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "navigation",
+            "label": "Settings breadcrumb",
+            "field": "w",
+            "web": 166.1875,
+            "cpui": 156.0,
+            "delta": 10.19,
+            "tol": 8.31
+          },
+          {
+            "role": "list",
+            "label": "Settings/Connections",
+            "field": "w",
+            "web": 166.1875,
+            "cpui": 156.0,
+            "delta": 10.19,
+            "tol": 8.31
+          },
+          {
+            "role": "listitem",
+            "label": "Settings",
+            "field": "w",
+            "web": 54.9375,
+            "cpui": 51.0,
+            "delta": 3.94,
+            "tol": 2.75
+          },
+          {
+            "role": "listitem",
+            "label": "Connections",
+            "field": "w",
+            "web": 83.125,
+            "cpui": 77.0,
+            "delta": 6.12,
+            "tol": 4.16
+          },
+          {
+            "role": "heading",
+            "label": "Machines",
+            "field": "w",
+            "web": 72.671875,
+            "cpui": 69.0,
+            "delta": 3.67,
+            "tol": 3.63
+          },
+          {
+            "role": "dialog",
+            "label": "Add machine",
+            "field": "h",
+            "web": 322.5,
+            "cpui": 349.0,
+            "delta": 26.5,
+            "tol": 16.12
+          },
+          {
+            "role": "heading",
+            "label": "Add machine",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "textbox",
+            "label": "Machine label",
+            "field": "w",
+            "web": 460,
+            "cpui": 22.0,
+            "delta": 438.0,
+            "tol": 23.0
+          },
+          {
+            "role": "textbox",
+            "label": "SSH target",
+            "field": "w",
+            "web": 460,
+            "cpui": 22.0,
+            "delta": 438.0,
+            "tol": 23.0
+          },
+          {
+            "role": "textbox",
+            "label": "Remote herdr session",
+            "field": "w",
+            "web": 460,
+            "cpui": 22.0,
+            "delta": 438.0,
+            "tol": 23.0
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Add machine",
+            "field": "w",
+            "web": 105.953125,
+            "cpui": 98.0,
+            "delta": 7.95,
+            "tol": 5.3
+          }
+        ],
+        "violation_count": 12
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 26,
+        "cpui_nodes": 26,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 3.181,
+        "changed_fraction": 0.0107,
+        "size": "2880x1800",
+        "heatmap": "surface.settings__connections-dialog__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 4,
+        "cpui_checks": 4,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.010999999990065892,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 1.4855,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 135.045,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}
