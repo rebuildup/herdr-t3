@@ -70,6 +70,28 @@ fn named_instances_of_variable_fonts_are_selected_by_postscript_name() {
     assert_eq!(face.coords, regular.normalized_coords().collect::<Vec<_>>());
 }
 
+/// SF Pro's `trak` table tightens small text and loosens large text; CoreText adds the
+/// per-size value to every glyph advance. Sizes the table does not list interpolate.
+#[cfg(target_os = "macos")]
+#[test]
+fn trak_tracking_follows_the_size_table() {
+    let sf = FontFile::first("/System/Library/Fonts/SFNS.ttf");
+    let face = Face::open(&sf).expect("SFNS ships with macOS");
+    // Normal track at UI sizes is negative (tighter than the raw advances).
+    for size in [13.0, 14.0, 15.0, 16.0, 17.0] {
+        assert!(face.tracking(size) < 0.0, "size {size}");
+    }
+    // Interpolated between listed sizes, and the listed ends are exact.
+    assert!(face.tracking(16.5) < face.tracking(16.0));
+    assert!(face.tracking(24.0) > face.tracking(17.0));
+    // The table's largest sizes carry no tracking.
+    assert_eq!(face.tracking(100.0), 0.0);
+    // A font without `trak` tracks nothing.
+    let mono = FontFile::first("/System/Library/Fonts/SFNSMono.ttf");
+    let mono = Face::open(&mono).expect("SF Mono ships with macOS");
+    assert_eq!(mono.tracking(16.0), 0.0);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn hvgl_only_fonts_get_outlines_from_the_system() {

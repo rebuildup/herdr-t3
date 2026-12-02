@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ecf67b4e",
+  "git_sha": "5c3526ad",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -174,9 +174,9 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 779.0,
+          "x": 782.0,
           "y": 574.25,
-          "w": 47.0,
+          "w": 46.0,
           "h": 20.0
         }
       },
@@ -184,9 +184,9 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 770.0,
+          "x": 773.0,
           "y": 570.25,
-          "w": 65.0,
+          "w": 64.0,
           "h": 28.0
         }
       },
@@ -194,9 +194,9 @@
         "role": "label",
         "label": "Add machine",
         "bounds": {
-          "x": 853.0,
+          "x": 855.0,
           "y": 574.25,
-          "w": 88.0,
+          "w": 86.0,
           "h": 20.0
         }
       },
@@ -204,9 +204,9 @@
         "role": "button",
         "label": "Add machine",
         "bounds": {
-          "x": 843.0,
+          "x": 845.0,
           "y": 570.25,
-          "w": 108.0,
+          "w": 106.0,
           "h": 28.0
         }
       },
@@ -266,7 +266,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.1825,
+    "frame_ms": 0.18100000000000002,
     "method": "ctx.frame-median-of-11"
   },
   "captures": {

@@ -86,10 +86,13 @@ tree into the same observed-state shape the Web runner produces,
   **does** load; the gap was swash leaving the `opsz` variation axis at
   the font default (28) while CoreText pins it to the render size.
   Vendored `cpui-render` (`vendor/cpui-render/PATCH.md`) now applies
-  `opsz` per render size across shaping, advances, metrics and
-  rasterization; measured advances match `CTLine` on the same font
-  within ~1–2%. Residual: the `trak` tracking table is still
-  unapplied.
+  `opsz` per render size and the font's `trak` tracking table across
+  shaping, advances, metrics and rasterization; measured advances
+  match `CTLine` on the same font to ~0.001px. Vendored `cpui` wraps
+  text at the exact laid-out width (`vendor/cpui/PATCH.md`, sixth
+  addition) so borderline wraps match the web leg. Residual:
+  swash-vs-CoreText glyph antialiasing on the most text-dense
+  surfaces.
 - **Line-height**: web `text-*` classes carry Tailwind
   `--text-*--line-height` values that CPUI's natural
   `ascent + descent` line box did not reproduce. Vendored `cpui`
@@ -344,8 +347,8 @@ FAILs under the fault on both legs as required.
   hand-rolled inside ghost-xs buttons (`button::render` cannot host
   glyph children). Residual geometry FAILs on ready-full are
   shrink-wrap heading/button widths under `theme-tokens.font-metrics`;
-  pixel FAILs share the same root cause plus the single-line
-  description approximation (the web `<p>` wraps to two lines).
+  the single-line description approximation (the web `<p>` wraps to
+  two lines) is recorded but stays within the pixel threshold.
 - **ProjectsSurface** (#939): `surfaces.projects` mounts the real
   surface via `ProjectsSurfaceFixture`, which installs a story-only
   `seedProjectsPluginCallForStory` stub in `projects.ts` — every
@@ -403,14 +406,13 @@ FAILs under the fault on both legs as required.
   stays disabled statically — `generate` requires both `commands`
   and `mutationCommands` allowlist entries plus a picked task.
   Selects are `closed_select` approximations (trigger only; popup
-  interaction is #940). Residual pixel FAILs are confined to the
-  text-dense `ready-full` surfaces (machines/mcp/secrets/textgen,
-  changed_fraction 0.0205–0.0444 vs the 0.02 threshold): the `opsz`
-  fix closed most font-metric deltas and geometry/structure are clean,
-  so what remains is `trak` tracking (~1–2% advance) plus swash-vs-
-  CoreText antialiasing on every glyph edge — concentrated row-band
-  diffs on wrapped description lines are the recorded single-line
-  text approximation, not layout errors.
+  interaction is #940). `ready-full` pixel now PASSes: `opsz` + `trak`
+  tracking bring advances to CTLine parity (~0.001px) and exact-width
+  wrapping reproduces the web line breaks. The remaining pixel FAIL on
+  this surface class is `surfaces.mcp__ready` alone (changed_fraction
+  ~0.028 vs 0.02) — pure swash-vs-CoreText glyph-edge antialiasing on
+  the most text-dense surface; 95% of diff pixels sit on glyph edges
+  and no translation reduces the diff.
 
 ## Story harness & evaluator notes (interaction-axis expansion, #939)
 
@@ -450,9 +452,10 @@ FAILs under the fault on both legs as required.
   predated the surface stories) and widened 0.1 -> 0.25 ms; the cpui
   budget stays 3.0 ms (full-suite max 2.29 ms).
 - **Residual FAILs** are the recorded raster diffs only:
-  `surfaces.mcp__ready` and `surfaces.textgen__ready-full` pixel
-  (changed_fraction 0.021–0.031 vs 0.02 — trak tracking +
-  swash-vs-CoreText antialiasing, see the TextGenSurface note above).
+  `surfaces.mcp__ready` dark/light pixel (changed_fraction ~0.028 vs
+  0.02 — swash-vs-CoreText antialiasing after `opsz` + `trak` +
+  exact-width wrapping reached CTLine advance parity; see the
+  TextGenSurface note above).
   `ui.badge__status` pixel stays UNVERIFIED (capture missing on both
   legs); `ui.skeleton__shapes` semantic stays UNVERIFIED (no expect
   block on either leg).

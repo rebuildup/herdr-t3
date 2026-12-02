@@ -518,6 +518,7 @@ impl GlyphCache {
                     .glyph_metrics(&face.coords_for(size))
                     .scale(size)
                     .advance_width(glyph)
+                    + face.tracking(size)
             })
         });
         Resolved {

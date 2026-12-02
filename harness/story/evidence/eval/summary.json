@@ -22,8 +22,8 @@
       "PASS": 168
     },
     "pixel": {
-      "PASS": 204,
-      "FAIL": 4
+      "PASS": 206,
+      "FAIL": 2
     },
     "semantic": {
       "PASS": 206,
@@ -1664,13 +1664,13 @@
     },
     {
       "tag": "surfaces.textgen__ready-full__dark",
-      "overall": "FAIL",
+      "overall": "PASS",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
         "geometry": "PASS",
         "structure": "PASS",
-        "pixel": "FAIL",
+        "pixel": "PASS",
         "semantic": "PASS",
         "interaction": "PASS",
         "performance": "PASS"
@@ -1678,13 +1678,13 @@
     },
     {
       "tag": "surfaces.textgen__ready-full__light",
-      "overall": "FAIL",
+      "overall": "PASS",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
         "geometry": "PASS",
         "structure": "PASS",
-        "pixel": "FAIL",
+        "pixel": "PASS",
         "semantic": "PASS",
         "interaction": "PASS",
         "performance": "PASS"

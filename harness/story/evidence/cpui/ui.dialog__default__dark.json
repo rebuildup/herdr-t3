@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ecf67b4e",
+  "git_sha": "5c3526ad",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -118,9 +118,9 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 816.0,
+          "x": 818.0,
           "y": 492.25,
-          "w": 47.0,
+          "w": 46.0,
           "h": 20.0
         }
       },
@@ -128,9 +128,9 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 804.0,
+          "x": 806.0,
           "y": 486.25,
-          "w": 71.0,
+          "w": 70.0,
           "h": 32.0
         }
       },
@@ -138,9 +138,9 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 895.0,
+          "x": 896.0,
           "y": 492.25,
-          "w": 44.0,
+          "w": 43.0,
           "h": 20.0
         }
       },
@@ -148,9 +148,9 @@
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 883.0,
+          "x": 884.0,
           "y": 486.25,
-          "w": 68.0,
+          "w": 67.0,
           "h": 32.0
         }
       },
@@ -210,7 +210,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.10450000000000001,
+    "frame_ms": 0.104334,
     "method": "ctx.frame-median-of-11"
   },
   "captures": {

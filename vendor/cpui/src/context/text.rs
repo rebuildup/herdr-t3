@@ -30,12 +30,12 @@ impl Context {
             let s = &self.strings[range.start as usize..range.end as usize];
             let width_of = |t: &str| renderer.font_system().measure(face, t);
             if !wrap {
-                if node.content.0 <= width + 0.5 {
+                if node.content.0 <= width {
                     continue;
                 }
                 let cut = crate::wrap::truncate(
                     s,
-                    width + 0.5 - width_of(crate::wrap::ELLIPSIS),
+                    width - width_of(crate::wrap::ELLIPSIS),
                     width_of,
                 );
                 let start = self.lines.len() as u32;
@@ -50,7 +50,7 @@ impl Context {
             }
             let start = self.lines.len() as u32;
             let lines = &mut self.lines;
-            let count = crate::wrap::break_lines(s, width + 0.5, width_of, |r| {
+            let count = crate::wrap::break_lines(s, width, width_of, |r| {
                 lines.push((range.start + r.start as u32, range.start + r.end as u32))
             });
             let m = renderer.font_system().metrics(face);

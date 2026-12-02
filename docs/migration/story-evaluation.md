@@ -81,19 +81,26 @@ path drift the same way as the GPUI leg; `--self-test` unchanged.
 ## Known limits (recorded, not hidden)
 
 - **Geometry FAILs are real and root-caused** (#936, corrected #939):
-  SFNS.ttf does load — vendored cpui-render now applies the opsz
-  variation axis per render size (advances match CTLine within ~1-2%);
-  the residual is the unapplied `trak` tracking table plus
+  SFNS.ttf does load — vendored cpui-render applies the opsz variation
+  axis per render size and, since #939, the font's `trak` tracking
+  table; measured advances now match a CoreText `CTLine` of the same
+  font to ~0.001px (e.g. "Two agents finished their runs." @16px =
+  222.1484 both ways). Exact-width line breaking in vendored cpui
+  (`Context::wrap_texts`, PATCH.md sixth addition) removed the last
+  wrap divergence. Residual sub-pixel differences are
   swash-vs-CoreText antialiasing on glyph edges. Recorded as open diff
   `theme-tokens.font-metrics` in `port-ledger.json`. Tolerances are
   first-pass recorded values; widening them requires a `diffs[]`
   entry, not silent adjustment.
 - **Pixel is coarse**: whole-image mean/changed-fraction; per-region and
-  font-rasterization-aware diffing is future work. The four current
-  FAILs — `surfaces.mcp__ready` and `surfaces.textgen__ready-full`
-  (changed_fraction 0.021–0.031 vs 0.02) — are the recorded
-  swash-vs-CoreText raster floor on text-dense surfaces, not layout
-  errors.
+  font-rasterization-aware diffing is future work. The two current
+  FAILs — `surfaces.mcp__ready` dark/light (changed_fraction ~0.028 vs
+  0.02) — are the recorded swash-vs-CoreText raster floor on the most
+  text-dense surface, not layout errors; 95% of diff pixels sit on
+  glyph edges and no integer or fractional translation reduces the
+  diff, confirming rasterizer rather than positioning cause.
+  `surfaces.textgen__ready-full` moved to PASS once `trak` tracking
+  and exact-width wrapping landed.
 - **Geometry pairing sanity (#936)**: duplicate `(role,label)` keys pair
   greedily in document order — verified stable because both legs emit
   nodes in the same order with identical multiplicity (e.g. 8×

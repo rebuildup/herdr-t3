@@ -38,6 +38,9 @@ pub(crate) struct Face {
     /// rendered size, which swash leaves at the font default; without this, text renders
     /// narrower than the platform reference.
     opsz: Option<Opsz>,
+    /// The font's `trak` tracking table reduced to the entry nearest normal tracking:
+    /// per-size FUnit adjustments CoreText adds to every glyph advance (see [`Trak`]).
+    trak: Option<Trak>,
 }
 
 /// How to normalize an `opsz` user-space value for one face.
@@ -52,6 +55,116 @@ struct Opsz {
 }
 
 const OPSZ: swash::Tag = swash::tag_from_bytes(b"opsz");
+
+const TRAK: swash::Tag = swash::tag_from_bytes(b"trak");
+
+const HEAD: swash::Tag = swash::tag_from_bytes(b"head");
+
+/// The `trak` table's normal-tracking entry: point sizes and the FUnit tracking value at
+/// each. CoreText adds the interpolated value (in ems) times the point size to every
+/// glyph's advance; swash applies none of it.
+struct Trak {
+    /// Point sizes, ascending.
+    sizes: Vec<f32>,
+    /// Tracking FUnits at each size.
+    values: Vec<f32>,
+    /// Units per em, for FUnit→em conversion.
+    upem: f32,
+}
+
+impl Trak {
+    /// Parses the horizontal `trak` data of `font`, keeping the track entry closest to
+    /// normal (track 0). `None` without the table or with unusable data.
+    fn parse(font: &FontRef) -> Option<Trak> {
+        let data = font.table(TRAK)?;
+        let be16 = |at: usize| -> Option<u16> {
+            Some(u16::from_be_bytes([*data.get(at)?, *data.get(at + 1)?]))
+        };
+        let be32 = |at: usize| -> Option<u32> {
+            Some(u32::from_be_bytes([
+                *data.get(at)?,
+                *data.get(at + 1)?,
+                *data.get(at + 2)?,
+                *data.get(at + 3)?,
+            ]))
+        };
+        // Header: version(4) format(2) horizOffset(2) vertOffset(2) reserved(2);
+        // TrackData: nTracks(2) nSizes(2) sizeTableOffset(4); entries are
+        // track(4, Fixed) nameIndex(2) offset(2), all offsets from the table start.
+        let horiz = usize::from(be16(6)?);
+        if horiz == 0 {
+            return None;
+        }
+        let n_tracks = usize::from(be16(horiz)?);
+        let n_sizes = usize::from(be16(horiz + 2)?);
+        let size_off = be32(horiz + 4)? as usize;
+        if n_tracks == 0 || n_sizes == 0 {
+            return None;
+        }
+        let mut best: Option<(i64, usize)> = None;
+        for i in 0..n_tracks {
+            let at = horiz + 8 + i * 8;
+            let track = i64::from(be32(at)? as i32);
+            let values_off = usize::from(be16(at + 6)?);
+            if best.is_none_or(|(t, _)| track.abs() < t.abs()) {
+                best = Some((track.abs(), values_off));
+            }
+        }
+        let (_, values_off) = best?;
+        let mut sizes = Vec::with_capacity(n_sizes);
+        for i in 0..n_sizes {
+            let fixed = be32(size_off + i * 4)? as i32;
+            sizes.push(fixed as f32 / 65536.0);
+        }
+        let mut values = Vec::with_capacity(n_sizes);
+        for i in 0..n_sizes {
+            let at = values_off + i * 2;
+            let raw = be16(at)?;
+            values.push(f32::from(raw.cast_signed()));
+        }
+        let head = font.table(HEAD)?;
+        let upem = u16::from_be_bytes([*head.get(18)?, *head.get(19)?]) as f32;
+        (upem > 0.0).then_some(Trak {
+            sizes,
+            values,
+            upem,
+        })
+    }
+
+    /// Returns the tracking in logical pixels added to each glyph advance at `size`,
+    /// interpolating between the listed sizes and extrapolating past the ends (the
+    /// platform behaviour for unlisted sizes).
+    fn tracking(&self, size: f32) -> f32 {
+        if size <= 0.0 || self.sizes.is_empty() {
+            return 0.0;
+        }
+        if self.sizes.len() == 1 {
+            return self.values[0] * size / self.upem;
+        }
+        let value = match self.sizes.binary_search_by(|s| s.partial_cmp(&size).unwrap()) {
+            Ok(i) => self.values[i],
+            Err(0) => self.extrapolate(size, 0),
+            Err(i) if i == self.sizes.len() => self.extrapolate(size, i - 1),
+            Err(i) => {
+                let (x0, x1) = (self.sizes[i - 1], self.sizes[i]);
+                let (v0, v1) = (self.values[i - 1], self.values[i]);
+                v0 + (v1 - v0) * (size - x0) / (x1 - x0)
+            }
+        };
+        value * size / self.upem
+    }
+
+    /// Linear extrapolation from the two entries nearest an out-of-range `size`.
+    fn extrapolate(&self, size: f32, i: usize) -> f32 {
+        let j = if i == 0 { 1 } else { i - 1 };
+        let (x0, x1) = (self.sizes[j], self.sizes[i]);
+        let (v0, v1) = (self.values[j], self.values[i]);
+        if x1 == x0 {
+            return v0;
+        }
+        v0 + (v1 - v0) * (size - x0) / (x1 - x0)
+    }
+}
 
 /// Returns the `opsz` axis of `font`, or `None` for static fonts and fonts without one.
 fn opsz_axis(font: &FontRef, data: &Arc<FontData>, offset: u32, key: CacheKey) -> Option<Opsz> {
@@ -109,6 +222,12 @@ impl Face {
         self.opsz.as_ref().map_or(0, |opsz| (opsz.normalize)(size))
     }
 
+    /// Returns the `trak` tracking in logical pixels added to each glyph advance at `size`,
+    /// or 0 for fonts without the table.
+    pub(crate) fn tracking(&self, size: f32) -> f32 {
+        self.trak.as_ref().map_or(0.0, |trak| trak.tracking(size))
+    }
+
     /// Opens the font that `file` names (by PostScript name or index in a collection), with the
     /// weight of [`Self::coords`].
     ///
@@ -149,6 +268,7 @@ impl Face {
                 let (offset, key) = (found.font.offset, found.font.key);
                 return Some(Face {
                     opsz: opsz_axis(&found.font, &data, offset, key),
+                    trak: Trak::parse(&found.font),
                     data: data.clone(),
                     offset,
                     key,
@@ -183,6 +303,7 @@ impl Face {
 
         Some(Face {
             opsz: opsz_axis(&font, &data, offset, key),
+            trak: Trak::parse(&font),
             data,
             offset,
             key,

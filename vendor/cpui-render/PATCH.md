@@ -38,9 +38,34 @@ optically smaller (wider tracking, sturdier stems) below their default
 text measured ~10–15% narrower than the Web leg on shrink-wrap text.
 That gap drove most `geometry` FAILs across the story suite (tracked as
 `theme-tokens.font-metrics`, #936). With this patch, measured advances
-match a CoreText `CTLine` measurement of the same font within ~1–2%;
-the residual is the `trak` tracking table, which neither swash nor this
-patch applies.
+match a CoreText `CTLine` measurement of the same font within ~1–2%.
+
+## `trak` tracking (added for #939)
+
+`Face` also parses the font's `trak` table once at open
+(`Trak::parse` in `src/text/font/face.rs`): the horizontal `TrackData`,
+the track entry nearest normal (track 0 — SF Pro's entries are Tight /
+Normal / Loose), the per-size point table and the FUnit values. Sizes
+interpolate linearly and extrapolate past the ends, per Apple's spec;
+`unitsPerEm` comes from `head`.
+
+`Face::tracking(size)` returns the per-glyph advance adjustment in
+logical pixels (`FUnits × size / upem`). It is applied at the two
+advance choke points, matching CoreText's "same adjustment to every
+glyph":
+
+- `src/text/glyphs.rs` `glyph_advance` — the per-character measure /
+  caret / `fill_advances` path.
+- `src/text/line.rs` `place_clusters` — the shaped-word and complex
+  text path (`pen += advance * scale + track` per placed glyph).
+
+With `trak` applied, `surfaces.textgen__ready-full` pixel moves from
+FAIL (changed_fraction ~0.025) to PASS; `surfaces.mcp__ready` remains
+the recorded raster-floor FAIL (swash vs CoreText glyph antialiasing,
+not advance error). Sites intentionally untouched: `compute_metrics`
+`cell` (a standalone font metric, and `SFNSMono` has no `trak` anyway),
+`sequence_advance`'s emoji path (emoji fonts carry no `trak`), and the
+unit-space classification helpers listed below.
 
 Sites intentionally left on `face.coords` (font default `opsz`):
 size-independent unit-space ratios and classifications —
@@ -54,8 +79,8 @@ inside their existing tolerances.
 
 - `opsz` is fed the same `size` value the scaler uses (pixels). A
   CoreText cross-check (`CTLine` on SFNS.ttf) shows remaining deltas of
-  ~1–2%, consistent with the unapplied `trak` table rather than a
-  px→pt factor.
+  ~1–2%; with `trak` applied the story-suite text geometry matches the
+  Web leg, so no px→pt factor is needed.
 - `opsz_coord` rebuilds the swash `FontRef` and re-reads `fvar`/`avar`
   per call; it runs once per shaped word per frame. Measured cost on
   `surfaces.textgen` ready-full is ~2.1 ms/frame (budget 3.0), up from

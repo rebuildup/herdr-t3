@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ecf67b4e",
+  "git_sha": "5c3526ad",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -190,9 +190,9 @@
         "role": "label",
         "label": "clean copy",
         "bounds": {
-          "x": 941.0,
+          "x": 940.0,
           "y": 464.25,
-          "w": 56.0,
+          "w": 57.0,
           "h": 16.0
         }
       },
@@ -332,7 +332,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.295791,
+    "frame_ms": 0.28475,
     "method": "ctx.frame-median-of-11"
   },
   "captures": {

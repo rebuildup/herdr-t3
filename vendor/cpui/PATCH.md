@@ -112,3 +112,15 @@ border-inside-bounds model is self-consistent for its own widgets, and
 switching the default changes every bordered element's metrics. The
 patch only affects nodes whose `style.border` is set, so unbordered
 layout is bit-identical.
+
+Sixth addition — exact-width line breaking:
+
+`Context::wrap_texts` (`src/context/text.rs`) previously wrapped and
+ellipsized against `width + 0.5`, a half-pixel slack. With
+cpui-render's `trak` tracking applied (see `vendor/cpui-render/
+PATCH.md`), measured advances match CoreText to ~0.001px, so text that
+CoreText/Chromium wraps at the true content width stayed on one line
+here whenever its measure landed in `(width, width + 0.5]` — e.g.
+`ui.popover` "Two agents finished their runs." (222.148px in a 222px
+box). The slack is removed; wrapping and truncation now break at the
+laid-out width exactly, matching CSS line breaking.

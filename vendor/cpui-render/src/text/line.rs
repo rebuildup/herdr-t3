@@ -978,6 +978,8 @@ impl GlyphCache {
             ..
         } = placement;
         let offset = offset as u32;
+        // `trak` tracking: the same per-glyph adjustment CoreText adds to every advance.
+        let track = self.fonts.face(slot).map_or(0.0, |face| face.tracking(*size));
         for cluster in &fragment.clusters {
             let glyphs = &fragment.glyphs[cluster.glyphs.clone()];
             let base = cluster.base;
@@ -1011,7 +1013,7 @@ impl GlyphCache {
                     y: dy * scale,
                     base,
                 });
-                *pen += advance * scale;
+                *pen += advance * scale + track;
             }
             if !base.is_whitespace() {
                 *pen += wider;
