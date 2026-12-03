@@ -1,7 +1,5 @@
-//! Stall forensics for the CPUI product host (issue #1005) — the port
-//! of the GPUI probe `crates/herdr-ui/src/forensics.rs` (issue #715),
-//! itself the port of the Electron renderer probe
-//! `src/lib/diagProbe.ts` (issue #649).
+//! Stall forensics for the native GPUI host (issue #715) — the port of
+//! the Electron renderer probe `src/lib/diagProbe.ts` (issue #649).
 //!
 //! #649's packaged-app soak showed intermittent >10 s windows where a
 //! workspace switch never reflected. On the Electron path every *wait*
@@ -46,8 +44,8 @@
 //!
 //! ## Semantics mapping vs `diagProbe.ts`
 //!
-//! | diagProbe.ts (Electron)          | forensics.rs (CPUI)                           |
-//! |----------------------------------|------------------------------------------------|
+//! | diagProbe.ts (Electron)          | forensics.rs (GPUI)                          |
+//! |----------------------------------|----------------------------------------------|
 //! | `events` ring (256)              | `events` ring (`MAX_EVENTS` = 2048)          |
 //! | `pendingRpcs` map                | `pending_rpcs` (cap `MAX_PENDING_RPCS`)      |
 //! | `noteRpcSent`/`noteRpcSettled`   | `note_rpc_sent`/`note_rpc_settled`           |
@@ -56,26 +54,14 @@
 //! | `noteSnapshotPush`               | `note_snapshot_push` (`ready`/`snapshot`)    |
 //! | `noteRpcResult`                  | `note_rpc_result` (`rpc_result` frames)      |
 //! | `noteNavigate`                   | `note_navigate` (workspace/machine select)   |
-//! | 250 ms `setInterval` heartbeat   | 250 ms `ProductApp` tick; lag = tick gap - interval |
+//! | 250 ms `setInterval` heartbeat   | 250 ms `spawn_forensics` task; lag = tick gap - interval |
 //! | `event_loop_stall` (>1 s lag)    | `event_loop_stall` (same 1 s threshold)      |
 //! | `observe_snapshot_bound`         | N/A — no observe() RPC on the native path    |
-//! | `window.__herdrT3Diag.dump()`    | `dump_json` + `logs/diag.jsonl` dumps        |
+//! | `window.__herdrT3Diag.dump()`    | `AppView::forensics_diagnostics_json()` + `logs/diag.jsonl` dumps |
 //! | `herdrT3.diag()` → userData log  | `write_dump` → `<config>/logs/diag.jsonl`    |
 //! | (no analogue)                    | `pending_frames`: `subscribe_terminal` ledger, resolved by first `terminal_data`/`terminal_closed`/unsubscribe/detach |
 //! | (no analogue)                    | `frame_due`/`note_render`: notify→render latency for bridge-driven repaints (`frame_stall`) |
 //! | (no analogue)                    | `egress_pending`: AttachEgress queue depth sampled per heartbeat |
-//!
-//! CPUI-port note (issue #1005): the perf-gpui measurement legs
-//! (issues #791/#796 — `perf_driver.rs`/`perf_report.rs`, leg windows,
-//! resource sampling, `herdr-t3/perf-gpui` report) are GPUI-specific
-//! and intentionally NOT ported here. The [`PerfState`] counters they
-//! fed (`note_delivery_bytes`, `note_attach`/`note_detach`,
-//! `note_input`, `note_switch_begin`, leg windows, `perf_snapshot`)
-//! are kept verbatim: they are UI-framework-agnostic probe state and
-//! `bridge_host.rs` already feeds the delivery/detach counters, so a
-//! future CPUI perf leg can consume them without re-plumbing. Until
-//! then `perf_snapshot()` has no production caller — that is the
-//! documented omission, not dead weight.
 //!
 //! Timestamps are monotonic milliseconds since probe start (`t` /
 //! `uptimeMs`); `ts`/`now` are wall-clock unix ms derived from

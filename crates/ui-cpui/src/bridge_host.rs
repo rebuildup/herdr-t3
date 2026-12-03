@@ -1,18 +1,13 @@
-//! Bridge wiring for the CPUI product host (issue #1005) — the port
-//! of `crates/herdr-ui/src/bridge_host.rs` (issues #618/#646/#713/
-//! #715/#719). `ProductApp` owns one `BridgeHost`; the shell drains
-//! `poll()` on the UI tick and renders the real machine registry,
-//! session snapshots, capabilities and bridge errors — the same
-//! `ServerFrame` JSON the Electron/GPUI hosts consume.
+//! Bridge wiring for the product host (issue #618, SSH connect path
+//! issue #646).
 //!
 //! Owns a `herdr_bridge::client_session::SessionHub` configured with
 //! the production `ConnectFactory`: `local` sessions go through the
-//! herdr socket connectors (with the ADR-0039 `ensure_local_server`
-//! auto-start — hoxay ensures but never owns/stops the server), saved
-//! SSH machines through `herdr_bridge::ssh` (endpoint probing +
-//! `remote-api-bridge`/`remote-client-bridge` ssh transports). The hub
-//! routes `ClientFrame`s exactly like the TS `machine-manager`, and
-//! `ServerFrame` JSON arrives on a channel the view drains on its
+//! herdr socket connectors, saved SSH machines through
+//! `herdr_bridge::ssh` (endpoint probing + `remote-api-bridge`/
+//! `remote-client-bridge` ssh transports). The hub routes
+//! `ClientFrame`s exactly like the TS `machine-manager`, and
+//! `ServerFrame` JSON arrives on a channel the GPUI view drains on its
 //! poll tick.
 //!
 //! Scope honesty:
@@ -22,26 +17,12 @@
 //!   `error`) rather than pretending a session exists.
 //! - Terminal attach frames (`subscribe_terminal`, `terminal_data`,
 //!   `terminal_closed`) are decoded and tracked (closed-pane set feeds
-//!   the placeholder state) but no terminal surface consumes
-//!   [`BridgeHost::drain_terminal_inbound`] yet — real terminal
-//!   composition is issue #1006, the same boundary the GPUI host had
-//!   before its #620 `TerminalLink` consumer.
+//!   the placeholder state) but no `TerminalLink` consumer exists yet —
+//!   that is issue #620.
 //! - Mutating RPCs the shell issues (`workspace.focus`, `tab.focus`,
 //!   `pane.focus`, `machine_select`) go through the codec guard
 //!   (`decode_client_frame`) — the same acceptance set the WS ingress
 //!   applies.
-//! - Reconnect/draft invariant: nothing the user typed is ever sent
-//!   automatically after a disconnect. This slice has no terminal
-//!   input path at all — input lives view-side (#1006) and waits in a
-//!   draft until the user sends or discards it, matching the TS
-//!   `PaneTerminal` and GPUI `AttachEgress` semantics. The hub itself
-//!   only replays *attach-lifecycle* frames queued while a machine
-//!   connects (`pending` in `client_session.rs`); input frames are
-//!   never deferred or replayed.
-//! - `rpc_result` frames are queued for view-side consumers
-//!   ([`BridgeHost::drain_rpc_results`]); #1006 wires the worktree
-//!   branch index / plugin panel correlation. Until then
-//!   `ProductApp` keeps a bounded tail for diagnostics.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -127,7 +108,7 @@ fn push_bridge_frame(
                             .and_then(Value::as_str)
                             .unwrap_or("?");
                         eprintln!(
-                            "hoxay-cpui: bridge frame queue full for {timeout:?} — \
+                            "herdr-ui: bridge frame queue full for {timeout:?} — \
                              shedding {kind} frame ({n} shed total)"
                         );
                     }
@@ -143,14 +124,12 @@ fn push_bridge_frame(
 /// `LOCAL_MACHINE` in `client_session.rs` / `bridge-core.ts`.
 pub const LOCAL_MACHINE: &str = "local";
 
-/// `rpc_result` id prefixes that must NOT surface as machine errors —
-/// plugin-boundary requests (`plg-`, ADR-0011) and pane-link requests
-/// (`lnk-`, issue #751) fail as designed surface data, not machine
-/// ill-health. Mirrors `plugins::PLUGIN_ID_PREFIX` /
-/// `pane_terminal::LINK_ID_PREFIX` in `herdr-ui`; the owning CPUI
-/// modules land with the #1006 shell composition, so the wire
-/// constants live here until then.
+/// Plugin-call request id prefix — `herdr-ui/plugins.rs`
+/// `PLUGIN_ID_PREFIX` ("plg-"); kept as a literal so the host stays
+/// framework-independent.
 const PLUGIN_ID_PREFIX: &str = "plg-";
+/// Pane-link request id prefix — `herdr-ui/pane_terminal.rs`
+/// `LINK_ID_PREFIX` ("lnk-", issue #751).
 const LINK_ID_PREFIX: &str = "lnk-";
 
 /// Terminal-direction frames the view must consume (issue #641): the
