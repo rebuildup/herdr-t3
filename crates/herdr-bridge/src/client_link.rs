@@ -602,11 +602,18 @@ pub fn open_terminal_link(
                         if crate::trace_enabled() {
                             eprintln!("[trace] link.tx_frame len={}", bytes.len());
                         }
-                        if writer.write_all(&bytes).and_then(|()| writer.flush()).is_err() {
-                            if crate::trace_enabled() {
-                                eprintln!("[trace] link.tx_frame write failed");
+                        match writer.write_all(&bytes).and_then(|()| writer.flush()) {
+                            Ok(()) => {
+                                if crate::trace_enabled() {
+                                    eprintln!("[trace] link.tx_done len={}", bytes.len());
+                                }
                             }
-                            break;
+                            Err(_) => {
+                                if crate::trace_enabled() {
+                                    eprintln!("[trace] link.tx_frame write failed");
+                                }
+                                break;
+                            }
                         }
                     }
                     LinkCmd::Shutdown => break,
