@@ -1118,10 +1118,12 @@
     {
      "id": "terminal.attach.view-wiring",
      "kind": "behavioral",
-     "status": "open",
-     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Still open: pane.link.resolve hover probing + set_link_regions (issues #751/#1032) — attach.rs documents it as unported; link gesture/click-open unimplemented on the CPUI leg.",
+     "status": "resolved",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Pane links landed (#1032): 120 ms hover-probe debounce -> pane.link.resolve, lnk-res-/lnk-act- rpc_result correlation with the TS link.token staleness guard, set_link_regions install/clear, press->pane.focus + release-on-same-cell->pane.link.activate, OS-browser open via platform opener, pointer-capture retargeting so out-of-grid releases reach pointer_up (GPUI on_mouse_up_out parity), and the is-link pointer cursor via ui.set_cursor.",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-03",
+     "resolution": "Full #751 gesture ported to the CPUI leg in #1032: AttachChannel::link_resolve/link_activate emit lnk-res-/lnk-act- RPCs; TerminalHost debounces hover probes 120 ms per mount, correlates rpc_result frames routed through SurfaceDataHost::poll's lnk- passthrough, installs regions behind the link.token staleness guard, clears on probe-leave/resolve-miss/unmount, opens activate-result URLs through a platform opener (vendored cpui has no open_url), retargets pointer capture so out-of-grid releases end link gestures, and sets CursorIcon::Pointer while regions are active (the TS is-link affordance — ui.set_cursor is the vendored cursor API).",
+     "resolved_at": "2026-12-03"
     }
    ],
    "cpui": {
