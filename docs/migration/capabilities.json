@@ -202,7 +202,7 @@
    "title": "herdr-plugins.handoff/v1 handoff/delegation records",
    "spec": "docs/migration/contracts/plugin-handoff.md",
    "oracle": "conformance",
-   "summary": "Read-only handoff surface via plugin_call: capability/list/status/resume-info consumed @d23205af — list eager per machine (relationship kind, child_count, transfer_check staleness, execution target), status on-demand with --no-reconcile and owner-CLI ref resolution, resume-info provider table on demand; mutations are top-level commands gated off by an empty allowlist."
+   "summary": "Read-only handoff surface via plugin_call: capability/list/status/resume-info consumed @9427010 — list eager per machine (relationship kind, child_count, transfer_check staleness, execution target), status on-demand with --no-reconcile and owner-CLI ref resolution, resume-info provider table on demand; mutations are top-level commands gated off by an empty allowlist."
   },
   {
    "id": "plugin-controls",
@@ -677,7 +677,7 @@
      "herdr-plugins.conversations/v1 @d23205af",
      "herdr-plugins.usage/v1 @d23205af",
      "herdr-plugins.artifacts/v1 @d23205af",
-     "herdr-plugins.handoff/v1 @d23205af",
+     "herdr-plugins.handoff/v1 @9427010",
      "herdr-plugins.textgen/v1 @d23205af",
      "herdr-plugins.controls/v1 @d23205af"
     ],
@@ -1740,7 +1740,7 @@
     ],
     "os_gaps": [],
     "upstream_deps": [
-     "herdr-plugins.handoff/v1 @d23205af",
+     "herdr-plugins.handoff/v1 @9427010",
      "herdr-plugins.conversations/v1 @d23205af",
      "herdr-plugins.checkpoints/v1 @ae4f214",
      "bun on the plugin host"
