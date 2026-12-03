@@ -58,7 +58,7 @@ const CAPABILITY = {
 function inboxHost(extra: Array<{ match: (argv: string[]) => boolean; outcome: PluginExecOutcome }> = []) {
   return fakeHost([
     { match: (a) => a[0] === "herdr" && a.includes("plugin"), outcome: ok(PLUGIN_LIST) },
-    { match: (a) => a[3] === "capability", outcome: ok(CAPABILITY) },
+    { match: (a) => a[1] === "capability", outcome: ok(CAPABILITY) },
     ...extra,
   ]);
 }
@@ -153,10 +153,10 @@ describe("pluginChildEnv (issues #385/#402)", () => {
 });
 
 describe("PluginService.call", () => {
-  test("runs <plugin_root>/src/cli.ts <command> as argv and returns the JSON doc", async () => {
+  test("runs <plugin_root>/bin/<name> <command> as argv and returns the JSON doc", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: ok({ contract: "herdr-plugins.inbox/v1", command: "settle", ok: true }),
       },
     ]);
@@ -167,7 +167,7 @@ describe("PluginService.call", () => {
     });
     expect(doc["ok"]).toBe(true);
     const exec = host.calls.find((c) => c.includes("settle"));
-    expect(exec).toEqual(["bun", "run", "src/cli.ts", "settle", "w1:p1"]);
+    expect(exec).toEqual(["/plugins/inbox/bin/inbox", "settle", "w1:p1"]);
   });
 
   test("concurrent identical calls share one plugin exec; different args do not (issue #424)", async () => {
@@ -178,8 +178,8 @@ describe("PluginService.call", () => {
       async exec(argv: string[]): Promise<PluginExecOutcome> {
         calls.push([...argv]);
         if (argv[0] === "herdr") return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") return ok(CAPABILITY);
-        if (argv[3] === "list") {
+        if (argv[1] === "capability") return ok(CAPABILITY);
+        if (argv[1] === "list") {
           await gate;
           return ok({ contract: "herdr-plugins.inbox/v1", items: [] });
         }
@@ -197,7 +197,7 @@ describe("PluginService.call", () => {
     expect(d1).toEqual(d2);
     expect(d3).toEqual(d1);
     // Two `list` execs total: p1+p2 coalesced, p3's distinct args ran its own.
-    expect(calls.filter((c) => c[0] === "bun" && c[3] === "list")).toHaveLength(2);
+    expect(calls.filter((c) => c[1] === "list")).toHaveLength(2);
   });
 
   test("contract-declared mutations never merge, even when identical and concurrent", async () => {
@@ -208,8 +208,8 @@ describe("PluginService.call", () => {
       async exec(argv: string[]): Promise<PluginExecOutcome> {
         calls.push([...argv]);
         if (argv[0] === "herdr") return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") return ok(CAPABILITY);
-        if (argv[3] === "settle") {
+        if (argv[1] === "capability") return ok(CAPABILITY);
+        if (argv[1] === "settle") {
           await gate;
           return ok({ contract: "herdr-plugins.inbox/v1", command: "settle", ok: true });
         }
@@ -223,17 +223,17 @@ describe("PluginService.call", () => {
     const p2 = svc.call("local", { plugin: "rebuildup.inbox", command: "settle", args: ["w1:p1"] });
     release();
     await Promise.all([p1, p2]);
-    expect(calls.filter((c) => c[0] === "bun" && c[3] === "settle")).toHaveLength(2);
+    expect(calls.filter((c) => c[1] === "settle")).toHaveLength(2);
   });
 
   test("appends --session only when the host names a non-default session", async () => {
     const host = inboxHost([
-      { match: (a) => a[3] === "list", outcome: ok({ contract: "herdr-plugins.inbox/v1", items: [] }) },
+      { match: (a) => a[1] === "list", outcome: ok({ contract: "herdr-plugins.inbox/v1", items: [] }) },
     ]);
     host.pluginSession = "work";
     await serviceFor(host).call("local", { plugin: "rebuildup.inbox", command: "list" });
-    const exec = host.calls.find((c) => c[3] === "list");
-    expect(exec).toEqual(["bun", "run", "src/cli.ts", "list", "--session", "work"]);
+    const exec = host.calls.find((c) => c[1] === "list");
+    expect(exec).toEqual(["/plugins/inbox/bin/inbox", "list", "--session", "work"]);
   });
 
   test("not-installed / disabled / unsupported-command stay distinct", async () => {
@@ -252,7 +252,7 @@ describe("PluginService.call", () => {
   test("plugin contract error preserves the plugin's own code", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "snooze",
+        match: (a) => a[1] === "snooze",
         outcome: {
           code: 2,
           stdout: "",
@@ -273,7 +273,7 @@ describe("PluginService.call", () => {
   test("timeout and non-JSON stdout are contract failures, not empty results", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "restore",
+        match: (a) => a[1] === "restore",
         outcome: { code: null, stdout: "", stderr: "", timedOut: true },
       },
     ]);
@@ -282,7 +282,7 @@ describe("PluginService.call", () => {
     ).rejects.toMatchObject({ code: "plugin_timeout" });
 
     const host2 = inboxHost([
-      { match: (a) => a[3] === "restore", outcome: { code: 0, stdout: "not json", stderr: "", timedOut: false } },
+      { match: (a) => a[1] === "restore", outcome: { code: 0, stdout: "not json", stderr: "", timedOut: false } },
     ]);
     await expect(
       serviceFor(host2).call("local", { plugin: "rebuildup.inbox", command: "restore", args: ["w1:p1"] }),
@@ -292,7 +292,7 @@ describe("PluginService.call", () => {
   test("every exec kind scrubs ambient herdr targeting env (issues #228/#270)", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: ok({ contract: "herdr-plugins.inbox/v1", command: "settle", ok: true }),
       },
     ]);
@@ -321,7 +321,7 @@ describe("PluginService.call", () => {
   test("every exec kind scrubs ambient GIT_* repo/config/transport targeting env (issue #280)", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: ok({ contract: "herdr-plugins.inbox/v1", command: "settle", ok: true }),
       },
     ]);
@@ -443,14 +443,14 @@ describe("PluginService.call", () => {
         }),
       },
       {
-        match: (a) => a[3] === "capability",
+        match: (a) => a[1] === "capability",
         outcome: ok({
           contract: "herdr-plugins.git/v1",
           commands: ["capability", "status", "diff", "project"],
         }),
       },
       {
-        match: (a) => a[3] === "status",
+        match: (a) => a[1] === "status",
         outcome: {
           code: 1,
           stdout: "",
@@ -471,7 +471,7 @@ describe("PluginService.call", () => {
   test("contract error extras are forwarded as bounded fields (issue #257)", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "snooze",
+        match: (a) => a[1] === "snooze",
         outcome: {
           code: 1,
           stdout: "",
@@ -505,7 +505,7 @@ describe("PluginService.call", () => {
   test("checkpoints restore extras (panes, pre_restore_*) cross the bridge (#264)", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "restore",
+        match: (a) => a[1] === "restore",
         outcome: {
           code: 1,
           stdout: "",
@@ -532,7 +532,7 @@ describe("PluginService.call", () => {
 
     const host2 = inboxHost([
       {
-        match: (a) => a[3] === "restore",
+        match: (a) => a[1] === "restore",
         outcome: {
           code: 1,
           stdout: "",
@@ -579,7 +579,7 @@ describe("PluginService.call", () => {
     for (let i = 0; i < 40; i += 1) error[`target_${i}`] = `v${i}`;
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: {
           code: 1,
           stdout: "",
@@ -604,7 +604,7 @@ describe("PluginService.call", () => {
   test("legacy contract errors without extras carry no fields", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "restore",
+        match: (a) => a[1] === "restore",
         outcome: {
           code: 1,
           stdout: "",
@@ -645,7 +645,7 @@ describe("PluginService.call", () => {
     };
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: {
           code: 1,
           stdout: JSON.stringify(report),
@@ -690,7 +690,7 @@ describe("PluginService.call", () => {
     };
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: { code: 1, stdout: JSON.stringify(report), stderr: "", timedOut: false },
       },
     ]);
@@ -708,7 +708,7 @@ describe("PluginService.call", () => {
   test("non-zero exit with stdout doc that is NOT ok:false still throws", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "settle",
+        match: (a) => a[1] === "settle",
         outcome: {
           code: 1,
           stdout: JSON.stringify({ contract: "x/v1", ok: true, command: "settle" }),
@@ -729,7 +729,7 @@ describe("PluginService.call", () => {
   test("non-JSON stderr failures never produce fields", async () => {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "list",
+        match: (a) => a[1] === "list",
         outcome: { code: 1, stdout: "", stderr: "segfault-ish text", timedOut: false },
       },
     ]);
@@ -744,7 +744,7 @@ describe("PluginService.call", () => {
   test("capability documents without a contract are incompatible", async () => {
     const host = fakeHost([
       { match: (a) => a[0] === "herdr" && a.includes("plugin"), outcome: ok(PLUGIN_LIST) },
-      { match: (a) => a[3] === "capability", outcome: ok({ commands: ["list"] }) },
+      { match: (a) => a[1] === "capability", outcome: ok({ commands: ["list"] }) },
     ]);
     await expect(
       serviceFor(host).call("local", { plugin: "rebuildup.inbox", command: "list" }),
@@ -757,7 +757,7 @@ describe("PluginService.call", () => {
     const host = fakeHost([
       { match: (a) => a[0] === "herdr" && a.includes("plugin"), outcome: ok(PLUGIN_LIST) },
       {
-        match: (a) => a[3] === "capability",
+        match: (a) => a[1] === "capability",
         outcome: ok({ contract: "herdr-plugins.inbox/v1", commands: ["list"] }),
       },
     ]);
@@ -794,7 +794,7 @@ describe("PluginService.call", () => {
             },
           });
         }
-        if (argv[3] === "capability") {
+        if (argv[1] === "capability") {
           return ok({
             contract: "herdr-plugins.inbox/v1",
             version: capabilityVersion,
@@ -808,7 +808,7 @@ describe("PluginService.call", () => {
     const realNow = Date.now;
     try {
       await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
-      expect(calls.filter((c) => c[3] === "capability")).toHaveLength(1);
+      expect(calls.filter((c) => c[1] === "capability")).toHaveLength(1);
       // The plugin updated upstream: the discovery TTL (30s) has expired
       // but the capability TTL (60s) has not — a root-only cache key
       // would serve the stale v0.1.0 document here.
@@ -817,10 +817,10 @@ describe("PluginService.call", () => {
       const t0 = realNow();
       Date.now = () => t0 + 31_000;
       await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
-      expect(calls.filter((c) => c[3] === "capability")).toHaveLength(2);
+      expect(calls.filter((c) => c[1] === "capability")).toHaveLength(2);
       // The fresh document is now cached under the new version.
       await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
-      expect(calls.filter((c) => c[3] === "capability")).toHaveLength(2);
+      expect(calls.filter((c) => c[1] === "capability")).toHaveLength(2);
     } finally {
       Date.now = realNow;
     }
@@ -840,13 +840,13 @@ describe("PluginService probe failure caching (issue #339)", () => {
       async exec(argv: string[]): Promise<PluginExecOutcome> {
         calls.push([...argv]);
         if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") {
+        if (argv[1] === "capability") {
           if (!healed) {
             return { code: 127, stdout: "", stderr: "bun: command not found", timedOut: false };
           }
           return ok(CAPABILITY);
         }
-        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[1], ok: true });
       },
     };
     return host;
@@ -863,7 +863,7 @@ describe("PluginService probe failure caching (issue #339)", () => {
     expect(doc["ok"]).toBe(true);
     // discovery ran once (success is cached); capability probed twice —
     // the cold-start failure must not occupy the TTL window.
-    const capabilityCalls = host.calls.filter((c) => c[3] === "capability");
+    const capabilityCalls = host.calls.filter((c) => c[1] === "capability");
     expect(capabilityCalls).toHaveLength(2);
   });
 
@@ -883,8 +883,8 @@ describe("PluginService probe failure caching (issue #339)", () => {
           }
           return ok(PLUGIN_LIST);
         }
-        if (argv[3] === "capability") return ok(CAPABILITY);
-        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+        if (argv[1] === "capability") return ok(CAPABILITY);
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[1], ok: true });
       },
     };
     const svc = serviceFor(host);
@@ -906,13 +906,13 @@ describe("PluginService probe failure caching (issue #339)", () => {
     const host: PluginHost = {
       async exec(argv: string[]): Promise<PluginExecOutcome> {
         if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") {
+        if (argv[1] === "capability") {
           capabilityAttempts += 1;
           return capabilityAttempts === 1
             ? ok({ commands: ["list"] }) // cold-start noise: exit 0, no contract
             : ok(CAPABILITY);
         }
-        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[1], ok: true });
       },
     };
     const svc = serviceFor(host);
@@ -937,11 +937,11 @@ describe("PluginService probe failure caching (issue #339)", () => {
       },
       async exec(argv: string[]): Promise<PluginExecOutcome> {
         if (argv[0] === "herdr" && argv.includes("plugin")) return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") {
+        if (argv[1] === "capability") {
           capabilityAttempts += 1;
           return healed ? ok(CAPABILITY) : ok({ commands: ["list"] });
         }
-        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[3], ok: true });
+        return ok({ contract: "herdr-plugins.inbox/v1", command: argv[1], ok: true });
       },
     };
     const svc = serviceFor(host);
@@ -965,7 +965,7 @@ describe("plugin host session/socket targeting (issue #289)", () => {
   function socketHost() {
     const host = inboxHost([
       {
-        match: (a) => a[3] === "list",
+        match: (a) => a[1] === "list",
         outcome: ok({ contract: "herdr-plugins.inbox/v1", items: [] }),
       },
     ]);
@@ -985,8 +985,8 @@ describe("plugin host session/socket targeting (issue #289)", () => {
     expect(host.options[0]?.envSet).toEqual({ HERDR_SOCKET_PATH: SOCKET });
     expect(host.options[0]?.envRemove).toEqual(PLUGIN_ENV_SCRUB);
     // Plugin CLIs take the explicit --socket (beats env/default upstream).
-    expect(host.calls[1]).toEqual(["bun", "run", "src/cli.ts", "capability", "--socket", SOCKET]);
-    expect(host.calls[2]).toEqual(["bun", "run", "src/cli.ts", "list", "--socket", SOCKET]);
+    expect(host.calls[1]).toEqual(["/plugins/inbox/bin/inbox", "capability", "--socket", SOCKET]);
+    expect(host.calls[2]).toEqual(["/plugins/inbox/bin/inbox", "list", "--socket", SOCKET]);
     // Plugin-CLI execs need no env pin: --socket already wins over any
     // ambient HERDR_SOCKET_PATH/HERDR_SESSION.
     expect(host.options[1]?.envSet).toBeUndefined();
@@ -997,8 +997,8 @@ describe("plugin host session/socket targeting (issue #289)", () => {
     const host = socketHost();
     host.pluginSession = "work";
     await serviceFor(host).call("local", { plugin: "rebuildup.inbox", command: "list" });
-    const callArgv = host.calls.find((c) => c[0] === "bun" && c[3] === "list");
-    expect(callArgv).toEqual(["bun", "run", "src/cli.ts", "list", "--socket", SOCKET]);
+    const callArgv = host.calls.find((c) => c[1] === "list");
+    expect(callArgv).toEqual(["/plugins/inbox/bin/inbox", "list", "--socket", SOCKET]);
   });
 
   test("localPluginHost resolves HERDR_SOCKET as pluginSocket (the #289 scenario)", () => {
@@ -1091,16 +1091,16 @@ describe("localPluginHost exec bounds (issue #537)", () => {
 });
 
 describe("PluginService read-command cache (issue #424)", () => {
-  /** Count contract-command execs (`bun run src/cli.ts <cmd>`). */
+  /** Count contract-command execs (`<plugin_root>/bin/<name> <cmd>`). */
   function cliCalls(host: ReturnType<typeof inboxHost>, command: string): number {
     return host.calls.filter(
-      (argv) => argv[2] === "src/cli.ts" && argv[3] === command,
+      (argv) => argv[0]?.endsWith("/bin/inbox") && argv[1] === command,
     ).length;
   }
 
   test("a contract read is served from cache within the TTL", async () => {
     const host = inboxHost([
-      { match: (a) => a[3] === "list", outcome: ok({ items: [1, 2, 3] }) },
+      { match: (a) => a[1] === "list", outcome: ok({ items: [1, 2, 3] }) },
     ]);
     const svc = serviceFor(host);
     const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
@@ -1113,8 +1113,8 @@ describe("PluginService read-command cache (issue #424)", () => {
 
   test("a completed mutation purges the plugin's cached reads", async () => {
     const host = inboxHost([
-      { match: (a) => a[3] === "list", outcome: ok({ items: [] }) },
-      { match: (a) => a[3] === "settle", outcome: ok({ settled: true }) },
+      { match: (a) => a[1] === "list", outcome: ok({ items: [] }) },
+      { match: (a) => a[1] === "settle", outcome: ok({ settled: true }) },
     ]);
     const svc = serviceFor(host);
     await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
@@ -1127,7 +1127,7 @@ describe("PluginService read-command cache (issue #424)", () => {
 
   test("stdin payloads and plugins without mutation_commands never cache", async () => {
     const host = inboxHost([
-      { match: (a) => a[3] === "list", outcome: ok({ items: [] }) },
+      { match: (a) => a[1] === "list", outcome: ok({ items: [] }) },
     ]);
     const svc = serviceFor(host);
     const req = { plugin: "rebuildup.inbox", command: "list", stdin: "payload" };
@@ -1143,7 +1143,7 @@ describe("PluginService read-command cache (issue #424)", () => {
       async exec(argv) {
         liveCalls.push([...argv]);
         if (argv[0] === "herdr") return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") {
+        if (argv[1] === "capability") {
           return ok({ ...CAPABILITY, mutation_commands: [] });
         }
         n += 1;
@@ -1160,7 +1160,7 @@ describe("PluginService read-command cache (issue #424)", () => {
     const doc = await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
     expect(doc).toEqual({ items: ["fresh"] });
     const listExecs = () =>
-      liveCalls.filter((a) => a[2] === "src/cli.ts" && a[3] === "list").length;
+      liveCalls.filter((a) => a[0]?.endsWith("/bin/inbox") && a[1] === "list").length;
     expect(listExecs()).toBe(2);
     await svc.call("m", { plugin: "rebuildup.inbox", command: "list" });
     expect(listExecs()).toBe(2);
@@ -1176,8 +1176,8 @@ describe("PluginService exec concurrency bound (issue #538)", () => {
   };
 
   /**
-   * Host whose contract-command execs (`bun run src/cli.ts <cmd>`, i.e.
-   * argv[3] !== "capability") block on `gate` and count invocations;
+   * Host whose contract-command execs (`<plugin_root>/bin/<name> <cmd>`, i.e.
+   * argv[1] !== "capability") block on `gate` and count invocations;
    * discovery and capability probes answer immediately.
    */
   function gatedHost() {
@@ -1190,11 +1190,11 @@ describe("PluginService exec concurrency bound (issue #538)", () => {
       async exec(argv) {
         calls.push([...argv]);
         if (argv[0] === "herdr") return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") {
-          capabilityCalls.push(argv[3] as string);
+        if (argv[1] === "capability") {
+          capabilityCalls.push(argv[1] as string);
           return ok(TWO_COMMANDS);
         }
-        cliCalls.push(argv[3] as string);
+        cliCalls.push(argv[1] as string);
         await gate;
         return ok({ ok: true });
       },
@@ -1246,12 +1246,12 @@ describe("PluginService exec concurrency bound (issue #538)", () => {
       async exec(argv) {
         g.calls.push([...argv]);
         if (argv[0] === "herdr") return ok(PLUGIN_LIST);
-        if (argv[3] === "capability") {
+        if (argv[1] === "capability") {
           g.capabilityCalls.push("capability");
           await capGate;
           return ok(TWO_COMMANDS);
         }
-        g.cliCalls.push(argv[3] as string);
+        g.cliCalls.push(argv[1] as string);
         return ok({ ok: true });
       },
     };

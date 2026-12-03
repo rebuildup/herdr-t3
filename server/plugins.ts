@@ -3,7 +3,8 @@
  *
  * The bridge never proxies plugin sockets and never reads plugin state
  * files: every capability is consumed by executing the plugin's own CLI
- * (`bun run <plugin_root>/src/cli.ts <command>`) as argv **on the host
+ * (`<plugin_root>/bin/<name> <command>` — the native-binary contract
+ * layout, hoxay-plugins ADR-0035/0037) as argv **on the host
  * that owns the herdr session** — direct spawn locally, ssh on saved
  * machines. Discovery (`herdr plugin list --json`), capability
  * verification and the command call are separate steps so that
@@ -965,8 +966,7 @@ export class PluginService {
     }
 
     const host = await this.requireHost(machine);
-    const argv = ["bun", "run", "src/cli.ts", request.command, ...(request.args ?? [])];
-    argv.push(...pluginTargetArgs(host));
+    const argv = pluginCliArgv(entry.plugin_root, request.command, request.args ?? [], host);
     const callTimeoutMs = Math.min(Math.max(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, 500), MAX_TIMEOUT_MS);
     const exec = () =>
       this.execWithSlot(machine, callTimeoutMs, (timeoutMs) =>
@@ -1073,7 +1073,7 @@ export class PluginService {
           "plugin.exec",
           () =>
             host.exec(
-              ["bun", "run", "src/cli.ts", "capability", ...pluginTargetArgs(host)],
+              pluginCliArgv(pluginRoot, "capability", [], host),
               {
                 cwd: pluginRoot,
                 timeoutMs,
@@ -1140,4 +1140,18 @@ function pluginTargetArgs(host: PluginHost): string[] {
   if (host.pluginSocket !== undefined) return ["--socket", host.pluginSocket];
   if (host.pluginSession !== undefined) return ["--session", host.pluginSession];
   return [];
+}
+
+/**
+ * Contract CLI argv (issue #1061): `<plugin_root>/bin/<name>
+ * <command> [args] [--socket|--session]` — every published plugin is a
+ * native binary under `bin/` named after its plugin directory; the
+ * retired `src/cli.ts` layout no longer exists. Forward slashes are used
+ * because `plugin_root` may be a remote path executed through ssh from
+ * any client OS.
+ */
+function pluginCliArgv(pluginRoot: string, command: string, args: string[], host: PluginHost): string[] {
+  const root = pluginRoot.replace(/[\\/]+$/, "");
+  const name = root.split(/[\\/]/).pop() || "cli";
+  return [`${root}/bin/${name}`, command, ...args, ...pluginTargetArgs(host)];
 }
