@@ -85,7 +85,10 @@ function selfTest(): void {
     ],
     [
       "missing verdict fails",
-      good.replace("**Verdict: established.**", "Verdict dropped."),
+      // Strip every layer's verdict keyword — counting patterns, not
+      // sections, so a single replace would leave another layer's
+      // matching verdict in place.
+      good.replace(/\*\*Verdict: (established|PARTIAL|code-complete)/gi, "Verdict dropped"),
       false,
     ],
   ];
