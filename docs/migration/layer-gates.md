@@ -86,7 +86,7 @@ caller in `src/`).** Child issue: #1015.
 | Font resolution/metrics/shaping/CJK | **resolved on vendored line; residuals triaged** | #984 merged the vendored cpui stack (font candidates + `opsz`/`wght` axes); SF Pro variable font loads and `font_probe` guards `opsz` on macOS. 692-pair re-triage split geometry FAILs into font-advance residuals vs layout defects; **#1024 fixed the entire layout-defect class** (stretch/shrink-wrap, heading overlap, dialog `:has()` chrome, `sm:`-cascade font sizes, skeleton/empty-state geometry, textarea `min-h`) — geometry FAIL is now 4 pairs, all ~2.5–3px text-advance width deltas on small buttons (the remaining font-advance class, deferred to the cpui-render metrics investigation) |
 | Hit-testing / pointer | established | cpui pointer pipeline; vendored `Input` patch adds middle/secondary edges + held state + raw ctrl/alt (PATCH.md Fifteenth); `feed_pointer` sequences all buttons and drag-held buttons into `pointer_*`/`wheel`; live SGR encoding verification rides #938 evidence |
 | Keyboard / focus | established | chords dispatch wired (#1006); `FocusTarget` producer landed — `Ui::focused_text`/`focused_in_popup` probes + host terminal-focus flag guard the pane-focus chord with the Web editable/dialog/menu/palette semantics (one-frame lag, same as IME); host-side single-owner focus flag is the focus action; window blur = OS key-delivery boundary |
-| IME | **wired, device verification open** | vendored `CustomOptions::ime()` patch lets the focused `ui.custom` mount be the frame's IME target; commits/preedit flow through `input.text`/`preedit` → `feed_input`. Anchor is element-bounds (cell-grid caret refinement open); real-OS composition verification rides #938 evidence |
+| IME | **wired, device verification open** | vendored `CustomOptions::ime()` + `ime_caret` patches (PATCH.md eighth/seventeenth) let the focused `ui.custom` mount be the frame's IME target with a **cell-grid caret anchor** (`ImeAnchor` → `ime_caret`, one-frame lag); `feed_input` drives `composition_start`/`composition_end` and the host latches `ImeView`/`ImeViewHide` into a marked-text overlay drawn over the cell grid (#1037, GPUI `.ghostty-composition` parity). Commits/preedit flow through `input.text`/`preedit`; real-OS composition verification rides #938 evidence |
 | Clipboard | **established** | selection→`ui.copy_text` + platform paste chord → `paste_text` (`pane.send_input`, #434 bracketed-paste parity); `feed_keys` drops the chord's own key event |
 | Pointer capture | **established** | `HostRequest::PointerCapture` latches per mount; `ui.grab` re-asserted every frame until primary release (DOM parity) |
 
@@ -104,15 +104,16 @@ Child issue: L1c rendering/input foundation (PR #1021).
 | cell-grid render + input/IME/selection/mouse/attach code | established | `terminal-{core,render,surface}`, `terminal/attach.rs`; 12 `terminal.*` capabilities ledgered |
 | Real pty attach in product window | established | `TerminalHost` mounts per visible pane; live run verified subscribe → `terminal_data` inbound → `terminal_resize` on offscreen resize (9/9 checks, below) |
 | Isolated-session live evidence | **established** | `crates/ui-cpui/tests/terminal_live.rs` (`HERDR_UI_LIVE_SESSION`-gated, `pane_ops_live` precedent): real `ProductApp` + `Offscreen` + `inject_input` against an isolated herdr session's real PTY — attach lifecycle, cell-grid pixels (lit_px 1369, 924 FillText ops), click focus, keys→pty, paste via `pane.send_input`, primary-drag selection text, wheel scroll vs server `offset_from_bottom`, window resize→`terminal_resize`. Evidence: `docs/design/evidence/938-live/` (JSON + PNG + replayable `attach-stream.bin`). **Root-caused + fixed a real defect**: `GhosttyScene::render()` emits delta rows for retained canvases; cpui's `ui.custom` framebuffer clears each frame, so `TerminalSurface` now renders `render_full()` — every frame repaints the whole grid. Run: `HERDR_UI_LIVE_SESSION=<isolated> cargo test -p ui-cpui --test terminal_live` |
-| IME view/anchor host surface | open diff | `terminal.*` ledger diffs; IME device verification rides #938 |
-| Pointer capture / frame-clock bell-dot / clipboard sink | open diffs | `port-ledger.json` `terminal.scheduling.*`, host docs |
+| IME view/anchor host surface | **established (code); device check open** | marked-text overlay + cell-grid caret anchor ported (#1037); `terminal.input-ime.view-wiring` diff records the port — real-OS composition verification remains the open item |
+| Pointer capture / frame-clock bell-dot / clipboard sink / link gestures | established | pointer capture latch + `ui.grab` (#1016-era), OSC 52 + selection clipboard sink (#1031), bell-dot 900 ms indicator (#1031), `pane.link.resolve` hover probe → `set_link_regions` → click-open with is-link cursor (#1035) — all `terminal.*` diffs resolved |
 | Mirror panes | recorded not-started | `terminal.mirror` cpui leg is `not-started` + open diff `terminal.mirror.no-consumer`: no UI consumes `pane.read` mirror render on any leg (`herdr-parity.md`); the never-rebuild-from-read invariant holds by construction until a real non-attachable-pane scenario defines the contract |
 
 **Verdict: PARTIAL — core path established.** The attach → render → input →
-selection → scroll → resize loop is proven on a real PTY in the product
-window path. Remaining for full establishment: IME composition on a real OS
-input method, pointer capture, frame-clock bell-dot, clipboard sink and
-mirror panes (`terminal.*` open diffs above). Gate owner: **#938**.
+selection → scroll → resize loop plus link gestures, clipboard, bell-dot and
+the IME composition surface are proven on a real PTY in the product window
+path. Remaining for full establishment: IME composition verified on a real OS
+input method (hardware) and the mirror-pane contract (no consumer exists on
+any leg — maintainer disposition). Gate owner: **#938**.
 
 ## L2–L5 — frozen
 
