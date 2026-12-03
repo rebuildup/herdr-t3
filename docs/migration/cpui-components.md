@@ -870,6 +870,46 @@ FAILs under the fault on both legs as required.
   fetches, run/stop mutations, selection state, `RightPanel` mount)
   is #940 application scope. `surfaces.project-scripts`: 12 cases ×
   2 themes.
+- **GitSurface** (#939 `git.surface`):
+  `src/shell/git.ts` ports to `crates/ui-cpui/src/git.rs` — the
+  `herdr-plugins.git/v1` document parsers (`status`/`files`/`log`/
+  `compare`/`capability`/`mutation` with the contract field optional
+  and `pane_id` required, camelCase PR projection parsing for
+  `prStatus`/`prList`/`prView`/`prCreate`),
+  `classify_git_error`/`classify_forge_error` boundary mapping,
+  argv builders, `supports`/`supports_mutation` tri-state gating and
+  the `GitStore` per-machine status machine. `GitSurface.tsx` splits
+  into view/container/fixture with an injectable `GitSurfaceIo` so
+  every branch (capability probing/unavailable, repo errors, per-
+  section files/diff/log/compare/remote/fetch/push/stage/unstage/
+  commit/branch/upstream/pr result|error|pending specs) renders the
+  real view tree; `components/git_surface.rs` renders all six
+  sections (Changes file groups + scope toggle + diff body, Commit,
+  History, Compare, Sync branch/upstream/remote blocks, PRs two-
+  column list+detail) and keeps real fixture interaction state in
+  `MountCx.git` — the manifest asserts post-click notices
+  ("unstaged all changes", "fetch completed") and PR detail
+  selection, so clicks mutate state unlike sibling evidence-only
+  fixtures. Recorded approximations: `Textarea` maps to a real
+  `ui.textarea` (3 rows ≈ `min-h-16`; intrinsic height 68 vs 64px —
+  recorded rather than degraded to the static surrogate because the
+  commit action types into it); compact `Input font="mono"` loses
+  mono on `ui.text_input`; `SelectTrigger` drops `aria-label` so the
+  combobox name resolves to the value text like the Web observed
+  tree; `Switch` separates the proper `aria-label` from the
+  lowercase visible `Label` text; hidden Base UI checkbox inputs
+  park at the window origin via `ui.overlay`; the forge section is
+  a hand-rolled two-column row needing `items_start` for Web top
+  alignment; semantic canvases must live inside `ui.stack()` with
+  their visual row or `Sizing::FILL` collapses to zero width.
+  geometry FAILs on 30/32 pairs are the #936 font-metrics cascade
+  (all violations w/x; lone non-w/x residual is the textarea h);
+  structure/semantic/asset/token/pixel PASS on all verifiable pairs
+  (no-pane legs UNVERIFIED — empty tree both legs); interaction PASS
+  on the 4 action legs, UNVERIFIED on static legs by design;
+  performance PASS on all pairs. All host wiring (`plugin_call`
+  fetches/mutations, capability probe, `RightPanel` mount) is #940
+  application scope. `surface.git`: 16 cases × 2 themes.
 - **SettingsModal** (#939 `settings.general` / `settings.terminal` /
   `settings.launch-login`): `SettingsModal.tsx` splits into
   `SettingsModalFixture` mounting the pure `SettingsModalView` —

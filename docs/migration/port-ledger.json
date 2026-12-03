@@ -128,7 +128,44 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "git.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "GitSurfaceFixture splits GitSurface into view/container/fixture and mounts the real view with every fetch/mutation slot prop-driven via an injectable GitSurfaceIo (status tri-state, cap fixture normalized to the capability document, per-section files/diff/log/compare/remote/fetch/push/unstage/stage/commit/branchCreate/branchSwitch/upstream/prStatus/prList/prView/prCreate result|error|pending specs); the git.ts plugin_call status/files/diff/log/compare/remote/forge fetches, useGitMutation submissions, capability probe and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/git.rs ports the state layer (snake_case status/files/log/compare/capability/mutation doc parsers with the contract field optional and pane_id required, camelCase PR projection parsing, classify_git_error/classify_forge_error boundary mapping, argv builders, supports/supports_mutation tri-state gating, GitStore per-machine status machine). components/git_surface.rs renders the view and keeps real fixture interaction state in MountCx.git (React useState stand-in) because the manifest asserts post-click mutation notices and PR detail selection — unlike sibling fixtures whose clicks are evidence-only. Recorded approximations: Textarea maps to a real ui.textarea (3 rows ≈ min-h-16, intrinsic height 68 vs 64px — 4px residual, recorded rather than degraded to the static surrogate because the commit action types into it); SelectTrigger drops aria-label so the combobox name resolves to the value text like the Web observed tree; Switch aria-label (proper name) is separated from the lowercase visible Label text; hidden Base UI checkbox inputs park at the window origin via overlay; Tooltip/title popups, select popups, flex-wrap, truncate and scroll clips are unported; mono font on compact Inputs is not expressible on ui.text_input.",
+     "evidence": "crates/ui-cpui/src/components/git_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "git.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.git FAILs geometry on 30/32 pairs — the #936 font-metrics cascade (heading/button/row w residuals plus cumulative x drift; all violations are w/x fields after the two-column forge grid and hidden-input parking fixes; the only non-w/x residual is the Commit message textarea h 68 vs 64 intrinsic ui.textarea height). structure/semantic/asset/token PASS on all verifiable pairs (no-pane legs UNVERIFIED — empty tree both legs); pixel PASS 32/32; interaction PASS on the 4 action legs (changes-mutation unstage notice, commit type+focus, sync fetch notice, pr View selection) and UNVERIFIED on static legs by design; performance PASS on all pairs after the canvas-stack and items_start fixes.",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/git.rs",
+     "crates/ui-cpui/src/components/git_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "crates/ui-cpui/src/mount.rs",
+     "src/components/GitSurface.tsx",
+     "harness/story/stories/surfaces/git.json"
+    ],
+    "source_sha": "19e471e329f6a5155a6717645ba0aee825ff82bb",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "projects.registry",

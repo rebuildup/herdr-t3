@@ -1,0 +1,221 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.git",
+  "level": "surface",
+  "case": "changes-loading",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.git__changes-loading__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.git__changes-loading__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 10,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Repository",
+            "field": "w",
+            "web": 57.796875,
+            "cpui": 45.0,
+            "delta": 12.8,
+            "tol": 2.89
+          },
+          {
+            "role": "group",
+            "label": "Git surface sections",
+            "field": "w",
+            "web": 421.71875,
+            "cpui": 349.0,
+            "delta": 72.72,
+            "tol": 21.09
+          },
+          {
+            "role": "button",
+            "label": "Changes",
+            "field": "w",
+            "web": 80.171875,
+            "cpui": 66.0,
+            "delta": 14.17,
+            "tol": 4.01
+          },
+          {
+            "role": "button",
+            "label": "Commit",
+            "field": "x",
+            "web": 132.171875,
+            "cpui": 118.0,
+            "delta": 14.17,
+            "tol": 6.61
+          },
+          {
+            "role": "button",
+            "label": "Commit",
+            "field": "w",
+            "web": 73.546875,
+            "cpui": 60.0,
+            "delta": 13.55,
+            "tol": 3.68
+          },
+          {
+            "role": "button",
+            "label": "History",
+            "field": "x",
+            "web": 207.71875,
+            "cpui": 180.0,
+            "delta": 27.72,
+            "tol": 10.39
+          },
+          {
+            "role": "button",
+            "label": "History",
+            "field": "w",
+            "web": 69.828125,
+            "cpui": 56.0,
+            "delta": 13.83,
+            "tol": 3.49
+          },
+          {
+            "role": "button",
+            "label": "Compare",
+            "field": "x",
+            "web": 279.546875,
+            "cpui": 238.0,
+            "delta": 41.55,
+            "tol": 13.98
+          },
+          {
+            "role": "button",
+            "label": "Compare",
+            "field": "w",
+            "web": 82.109375,
+            "cpui": 67.0,
+            "delta": 15.11,
+            "tol": 4.11
+          },
+          {
+            "role": "button",
+            "label": "Sync",
+            "field": "x",
+            "web": 363.65625,
+            "cpui": 307.0,
+            "delta": 56.66,
+            "tol": 18.18
+          },
+          {
+            "role": "button",
+            "label": "Sync",
+            "field": "w",
+            "web": 54.703125,
+            "cpui": 46.0,
+            "delta": 8.7,
+            "tol": 2.74
+          },
+          {
+            "role": "button",
+            "label": "PRs",
+            "field": "x",
+            "web": 420.359375,
+            "cpui": 355.0,
+            "delta": 65.36,
+            "tol": 21.02
+          },
+          {
+            "role": "button",
+            "label": "PRs",
+            "field": "w",
+            "web": 47.359375,
+            "cpui": 40.0,
+            "delta": 7.36,
+            "tol": 2.37
+          }
+        ],
+        "violation_count": 13
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 10,
+        "cpui_nodes": 10,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.867,
+        "changed_fraction": 0.004,
+        "size": "2880x1800",
+        "heatmap": "surface.git__changes-loading__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 5,
+        "cpui_checks": 5,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.021666666666666667,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 2.9697500000000003,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 137.065,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}
