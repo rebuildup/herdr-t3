@@ -1119,9 +1119,9 @@
      "id": "terminal.attach.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach: subscribe/egress/input/mouse/wheel/scroll/resize/paste/closed feeds, bounded outbox ledger, 10 fixture tests). SessionHub routing, the mounted view consuming feed_*/pump(), link-resolve hover regions and live isolated-pane evidence remain for the application slice (#940).",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Still open: pane.link.resolve hover probing + set_link_regions (issues #751/#1032) — attach.rs documents it as unported; link gesture/click-open unimplemented on the CPUI leg.",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-03"
     }
    ],
    "cpui": {
@@ -1234,9 +1234,9 @@
      "id": "terminal.input-ime.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist; cpui has no OS-IME surface yet — requests surface through AttachPump::requests for the view to act on (#940).",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist. The OS-IME surface landed in L1c: vendored CustomOptions::ime() makes the focused ui.custom mount the frame's IME target; commits/preedit flow through input.text/preedit -> feed_input. Still open: real-device composition verification and cell-grid caret anchor refinement (anchor is element bounds).",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-03"
     }
    ],
    "cpui": {
@@ -1346,10 +1346,12 @@
     {
      "id": "terminal.clipboard.host-sink",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "SelectionCommit reaches an injected write_clipboard sink and paste_text emits the mode-aware pane.send_input RPC; the platform clipboard binding and OSC52 write path are view/app scope (#940).",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-02",
+     "resolution": "Platform clipboard binding landed in L1c (selection commit -> ui.copy_text; paste chord -> paste_text/pane.send_input). OSC 52 write path now wired: session_options sets on_clipboard_write, decoding the first text/* mime into AttachSessionParts.clip_writes; TerminalHost drains it into pending_clipboard -> ui.copy_text each frame (PaneTerminal onClipboardWrite parity).",
+     "resolved_at": "2026-12-03"
     }
    ],
    "cpui": {
@@ -1464,10 +1466,12 @@
     {
      "id": "terminal.scheduling.frame-clock",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "tick_frame(now_ms)/paint_frame drive fx+blink+repaint; the CPUI TerminalHost now pumps sync+tick_frame+paint_frame once per frame per visible mount (issue #1006). Still open: the bell-dot drain — AttachSessionParts.bells counts BELs but nothing renders the 900 ms bell indicator yet.",
-     "evidence": "crates/ui-cpui/src/terminal/surface.rs",
-     "recorded_at": "2026-12-02"
+     "evidence": "crates/ui-cpui/src/terminal_host.rs",
+     "recorded_at": "2026-12-02",
+     "resolution": "Bell-dot drain implemented: Mounted keeps the engine on_bell AtomicU64 counter; the per-frame pump diffs it (each delta re-arms a 900 ms window, PaneTerminal onBell parity) and requests repaint while lit; TerminalHost::paint draws an 8px rounded primary dot at (8,8) inside the mount rect (left-2/top-2 h-2 w-2 rounded-full bg-primary). Pixel-level verification rides the #938 live-evidence/RC path.",
+     "resolved_at": "2026-12-03"
     }
    ],
    "cpui": {

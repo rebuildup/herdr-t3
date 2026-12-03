@@ -281,6 +281,9 @@ pub struct AttachSessionParts {
     /// BEL counter (`on_bell`) — the view turns non-zero counts into
     /// the 900 ms bell dot (issue #752).
     pub bells: Arc<AtomicU64>,
+    /// OSC 52 clipboard writes (`on_clipboard_write`) — decoded
+    /// `text/*` payloads queued for the host's platform clipboard.
+    pub clip_writes: Arc<Mutex<Vec<String>>>,
 }
 
 /// Build the `SessionOptions` for one attach-bound pane — port of
@@ -290,8 +293,10 @@ pub struct AttachSessionParts {
 pub fn session_options(scrollback_lines: u32) -> (SessionOptions, AttachSessionParts) {
     let replies: Arc<Mutex<VecDeque<Vec<u8>>>> = Arc::new(Mutex::new(VecDeque::new()));
     let bells = Arc::new(AtomicU64::new(0));
+    let clip_writes: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let replies_cb = Arc::clone(&replies);
     let bells_cb = Arc::clone(&bells);
+    let clip_cb = Arc::clone(&clip_writes);
     let mut options = SessionOptions {
         scrollback_lines: Some(scrollback_lines),
         ..SessionOptions::default()
@@ -304,7 +309,30 @@ pub fn session_options(scrollback_lines: u32) -> (SessionOptions, AttachSessionP
         bells_cb.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }));
-    (options, AttachSessionParts { replies, bells })
+    // OSC 52 — `PaneTerminal`'s `onClipboardWrite`: first `text/*`
+    // mime wins, decoded and handed to the host clipboard. Writes
+    // with no text part are dropped like the TS `.find` miss.
+    options.callbacks.on_clipboard_write = Some(Box::new(move |effect| {
+        if let Some(content) = effect
+            .contents
+            .iter()
+            .find(|c| c.mime.starts_with("text/"))
+        {
+            clip_cb
+                .lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&content.data).into_owned());
+        }
+        Ok(())
+    }));
+    (
+        options,
+        AttachSessionParts {
+            replies,
+            bells,
+            clip_writes,
+        },
+    )
 }
 
 /// What one [`TerminalAttach::pump`] produced for the view: repaint

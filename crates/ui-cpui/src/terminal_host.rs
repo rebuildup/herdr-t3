@@ -35,6 +35,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -131,6 +132,18 @@ struct Mounted {
     /// replay the real attach stream offline when the painted grid
     /// disagrees with `pane.read`.
     data_log: Vec<u8>,
+    /// BEL counter shared with the engine's `on_bell` callback
+    /// (issue #752) — a count delta rings the 900 ms bell dot.
+    bells: Arc<AtomicU64>,
+    /// Last consumed bell count.
+    bell_seen: u64,
+    /// Frame-clock ms until which the bell dot stays lit.
+    bell_until: f64,
+    /// Bell dot visible this frame — `paint` draws it.
+    bell_on: bool,
+    /// OSC 52 clipboard writes queued by the engine's
+    /// `on_clipboard_write` — drained into `pending_clipboard`.
+    clip_writes: Arc<Mutex<Vec<String>>>,
 }
 
 /// Diagnostics view of one mounted pane — see
@@ -470,6 +483,11 @@ impl TerminalHost {
                 saw_esu: false,
                 data_frames: 0,
                 data_log: Vec::new(),
+                bells: parts.bells,
+                bell_seen: 0,
+                bell_until: 0.0,
+                bell_on: false,
+                clip_writes: parts.clip_writes,
             },
         );
         self.tags.insert(tag, pane_key);
@@ -673,6 +691,7 @@ impl TerminalHost {
         // 5. per-mount pump
         self.pending_requests.clear();
         let mut repaint = false;
+        let pending_clip = Arc::clone(&self.pending_clipboard);
         for (pane_key, m) in self.mounts.iter_mut() {
             m.attach.sync();
             if let Err(e) = m.attach.surface.tick_frame(now_ms) {
@@ -680,6 +699,22 @@ impl TerminalHost {
             }
             let pump = m.attach.pump();
             repaint |= pump.repaint || pump.blink_arm_ms.is_some();
+            // BEL → 900 ms dot (PaneTerminal `onBell` parity, #752):
+            // each count delta re-arms the window; the dot needs a
+            // repaint every frame while lit.
+            let bells = m.bells.load(Ordering::Relaxed);
+            if bells != m.bell_seen {
+                m.bell_seen = bells;
+                m.bell_until = now_ms + 900.0;
+            }
+            m.bell_on = now_ms < m.bell_until;
+            repaint |= m.bell_on;
+            // OSC 52 writes ride the same platform-clipboard drain as
+            // selection commits (`ui.copy_text`, step 6).
+            pending_clip
+                .lock()
+                .unwrap()
+                .append(&mut m.clip_writes.lock().unwrap());
             for req in pump.requests {
                 if matches!(req, HostRequest::Focus) {
                     self.focused = Some(pane_key.clone());
@@ -803,6 +838,13 @@ impl TerminalHost {
             .unwrap_or(14.4);
         if let Err(e) = m.attach.surface.paint_frame(frame, base, cell_h) {
             m.last_surface_error = Some(e);
+        }
+        // Bell dot — `absolute left-2 top-2 h-2 w-2 rounded-full
+        // bg-primary` (PaneTerminal), 900 ms per BEL.
+        if m.bell_on {
+            let dot = Rect::new(rect.x + 8.0, rect.y + 8.0, 8.0, 8.0);
+            let primary = crate::tokens::tokens(self.theme_dark.unwrap_or(true)).primary;
+            frame.rounded(dot, 4.0, primary);
         }
     }
 }
