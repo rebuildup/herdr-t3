@@ -270,3 +270,15 @@ composition caret instead of the mount's top-left.
 `CustomOptions` drops its `Eq` derive: `Rect` holds `f32` and cannot
 be `Eq`. `PartialEq`/`Copy`/`Default` are unchanged; nothing in the
 workspace relied on `Eq`.
+
+Eighteenth addition — window-active query (hoxay #954):
+
+`cpui_render::Renderer` stores the `set_foreground`/`set_occluded`
+flags and exposes `is_active()` (`foreground && !occluded`); `Ui`
+gains `window_active()` delegating to it (`src/ui.rs`). The flags
+were previously write-only side effects (Apple idle-buffer
+purgeable), so app code had no way to observe window focus or
+occlusion. hoxay's toast auto-dismiss port needs the web's
+`document.visibilityState === "visible" && document.hasFocus()`
+analogue to pause `dismissAfterVisibleMs` budgets while the window
+is unfocused or fully covered.

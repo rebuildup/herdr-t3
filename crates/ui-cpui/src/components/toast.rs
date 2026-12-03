@@ -550,7 +550,7 @@ pub(crate) fn render_toast_entries(
     mut entries: Vec<ToastEntry>,
     position: &str,
     cx: &mut MountCx,
-) {
+) -> Vec<(String, Rect)> {
     for e in &mut entries {
         e.height = Some(estimate_height(e));
     }
@@ -578,6 +578,11 @@ pub(crate) fn render_toast_entries(
     // Web leg's DOM order (newest first) for the identical
     // "Dismiss notification" keys; visually the orbs sit at card
     // corners where overlap is negligible.
+    //
+    // Returns each card's transformed bounds (front-to-back) so the
+    // live host can hit-test `Ui::pointer` for the `hoveredToasts`
+    // pause set (issue #954); the static fixture ignores the return.
+    let mut card_rects: Vec<(String, Rect)> = Vec::with_capacity(count);
     let mut orb_specs = Vec::with_capacity(count);
     for item in layout.items.iter().rev() {
         let idx = item.visible_index;
@@ -608,6 +613,10 @@ pub(crate) fn render_toast_entries(
         // Collapsed-behind cards clamp to the frontmost height; the
         // front toast sizes to its content (`h-auto` on the Web leg).
         let fixed_h = if hide_content { Some(h) } else { None };
+        card_rects.push((
+            item.toast.id.clone(),
+            Rect::new(x, y, w, h),
+        ));
         ui.overlay(Place::At(x, y)).children(|ui| {
             render_card(ui, item.toast, hide_content, w, fixed_h, scale, cx);
         });
@@ -652,6 +661,11 @@ pub(crate) fn render_toast_entries(
             });
         }
     }
+
+    // Collected back-to-front; return front-to-back so the first
+    // containing rect is the topmost (frontmost) card.
+    card_rects.reverse();
+    card_rects
 }
 
 /// One `Toast.Root` card: `dropdown-glass` surface (`--popover` +
@@ -826,6 +840,7 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                                         action_chip(
                                             ui,
                                             entry.action_label.as_deref().unwrap_or(""),
+                                            &entry.id,
                                             cx,
                                             scale,
                                         );
@@ -849,7 +864,7 @@ const TRANSPARENT: Color = Color {
 /// `Toast.Action` chip — `buttonVariants({size:"micro",variant:"secondary"})`:
 /// h-5, px-5(1.5-1 spacing calc ≈ 5px), gap-1, text-[11px], rounded-sm
 /// (4px), `bg-secondary text-secondary-foreground`, `ml-auto`.
-fn action_chip(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx, scale: f32) {
+fn action_chip(ui: &mut Ui<'_>, label: &str, toast_id: &str, cx: &mut MountCx, scale: f32) {
     let t = cx.tokens;
     ui.stack().children(|ui| {
         ui.row()
@@ -874,11 +889,17 @@ fn action_chip(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx, scale: f32) {
                 );
             });
         // Semantic carrier over the chip bounds (same stack+canvas
-        // pattern as `overlay::surface`).
-        ui.canvas(Sizing::FILL, Sizing::FILL)
+        // pattern as `overlay::surface`) — also the click target for
+        // the live host's action dispatch (issue #954).
+        let chip = ui
+            .canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Button)
             .aria_label(label.to_string())
             .paint(|_| {});
+        if chip.clicked() {
+            cx.ending_toasts.insert(toast_id.to_string());
+            cx.events.push(format!("click:toast-action:{toast_id}"));
+        }
     });
 }
 
