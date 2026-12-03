@@ -46,17 +46,18 @@ Contract: `docs/design/cpui-window.md` (issue #1014). Smoke evidence:
 | Real CPUI window opens | yes | `hoxay-cpui` bin, `product_app.rs`; smoke: firstFrame ~81 ms, bridge.ready ~123 ms (darwin-arm64) |
 | Window metrics = Electron contract | yes | `Options`: 1440×900, min 960×600, title `hoxay`, resizable, `Appearance::System` (`desktop/main.ts` parity) |
 | Startup ordering | yes | smoke asserts `app.init`→`window.open`→`view.firstFrame`→`bridge.*` marks |
-| Native frame / titlebar / client-area contract | **partial — ADR-0042 implemented** | cpui vendored + patched (`vendor/cpui`, ADR-0042): `TitleBarStyle` + `Container::window_drag()`. macOS `hiddenInset` at (16,19) + drag regions on the 52 px strips + traffic-light re-place on resize/theme established; Windows `hidden`+overlay remains the open leg |
-| Window operations (min/max/zoom/fullscreen, resize) | partial | native decorations provide ops; resize reaches `ui.window_size()` per frame (framework `Resized`→`renderer.resize`); min-size enforced by `Options` |
+| Native frame / titlebar / client-area contract | **partial — ADR-0042 implemented both OS legs** | cpui vendored + patched (`vendor/cpui`, ADR-0042): `TitleBarStyle` + `Container::window_drag()` + `Ui::{minimize_window,toggle_maximized,is_maximized}`. macOS `hiddenInset` at (16,19) + drag regions + chrome re-sync established. Windows `HiddenOverlay`: `WS_CAPTION` removal with retained thick-frame resize/snap, DWM glass + caption/text colors, app-drawn caption buttons on the header drag strip — compile-verified on `x86_64-pc-windows-msvc`, runtime verification pending Windows hardware |
+| Window operations (min/max/zoom/fullscreen, resize) | partial | macOS native decorations; Windows caption buttons drive the new `FrameOutput` minimize/toggle-maximize pipeline + `Ui::close_window`; resize reaches `ui.window_size()` per frame; min-size enforced by `Options` |
 | Focus / lifecycle events | partial | `App::close_requested` default-allow = Electron parity (no app-quit confirm); focus/blur not exposed to `App` by cpui — open only if a contract needs it |
 | Reveal timing / menu bar | divergence (recorded) | no `show:false`-until-ready equivalent (no async page load); cpui has no app menu to auto-hide |
 | DPI / scale | partial | logical-px layout + `Ui::scale_factor()` established; smoke asserts real `scale_factor` (2.0 Retina, darwin-arm64); Windows leg is #1007 |
 
 **Verdict: PARTIAL — window opens with ordered startup evidence, the
-metrics contract holds, and the macOS titlebar/drag contract is now
-implemented via the vendored cpui patch (ADR-0042); the Windows
-`hidden`+overlay leg, traffic-light zoom re-centering, and DPI/scale
-per-OS contract remain open.** Child issue: #1014.
+metrics contract holds, and the titlebar/drag/controls contract is now
+implemented on both OS legs via the vendored cpui patch (ADR-0042);
+remaining open items are Windows runtime verification (no Windows
+hardware available), traffic-light zoom re-centering, and the
+DPI/scale per-OS contract (#1007).** Child issue: #1014.
 
 ## L1b — Layout Engine
 
