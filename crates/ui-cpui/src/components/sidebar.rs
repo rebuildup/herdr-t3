@@ -315,7 +315,12 @@ pub fn render_sidebar_inset(ui: &mut Ui<'_>, _props: &Value, children: &[Node], 
 pub fn render_sidebar_input(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
     let t = cx.tokens;
     let placeholder = prop_str(props, "placeholder").unwrap_or("").to_string();
-    let label = placeholder.clone();
+    // Web leg: an explicit `aria-label` wins the accessible name over
+    // the placeholder-derived label.
+    let label = prop_str(props, "aria-label")
+        .or_else(|| prop_str(props, "ariaLabel"))
+        .unwrap_or(placeholder.as_str())
+        .to_string();
     surface(ui, Role::TextInput, &label, true, false, |ui| {
         ui.row()
             .w_fill()

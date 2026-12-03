@@ -33,12 +33,121 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 10,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "list",
+            "label": "SessionsAgentsRunner",
+            "field": "h",
+            "web": 100,
+            "cpui": 68.0,
+            "delta": 32.0,
+            "tol": 5.0
+          },
+          {
+            "role": "listitem",
+            "label": "AgentsRunner",
+            "field": "h",
+            "web": 64,
+            "cpui": 32.0,
+            "delta": 32.0,
+            "tol": 3.2
+          },
+          {
+            "role": "list",
+            "label": "Runner",
+            "field": "x",
+            "web": 39,
+            "cpui": 24.0,
+            "delta": 15.0,
+            "tol": 4.0
+          },
+          {
+            "role": "list",
+            "label": "Runner",
+            "field": "y",
+            "web": 132,
+            "cpui": 97.0,
+            "delta": 35.0,
+            "tol": 6.6
+          },
+          {
+            "role": "list",
+            "label": "Runner",
+            "field": "w",
+            "web": 228,
+            "cpui": 256.0,
+            "delta": 28.0,
+            "tol": 11.4
+          },
+          {
+            "role": "listitem",
+            "label": "Runner",
+            "field": "x",
+            "web": 50,
+            "cpui": 35.0,
+            "delta": 15.0,
+            "tol": 4.0
+          },
+          {
+            "role": "listitem",
+            "label": "Runner",
+            "field": "y",
+            "web": 134,
+            "cpui": 99.0,
+            "delta": 35.0,
+            "tol": 6.7
+          },
+          {
+            "role": "listitem",
+            "label": "Runner",
+            "field": "w",
+            "web": 207,
+            "cpui": 231.0,
+            "delta": 24.0,
+            "tol": 10.35
+          },
+          {
+            "role": "link",
+            "label": "Runner",
+            "field": "x",
+            "web": 49,
+            "cpui": 35.0,
+            "delta": 14.0,
+            "tol": 4.0
+          },
+          {
+            "role": "link",
+            "label": "Runner",
+            "field": "y",
+            "web": 134,
+            "cpui": 99.0,
+            "delta": 35.0,
+            "tol": 6.7
+          },
+          {
+            "role": "link",
+            "label": "Runner",
+            "field": "w",
+            "web": 207,
+            "cpui": 231.0,
+            "delta": 24.0,
+            "tol": 10.35
+          },
+          {
+            "role": "button",
+            "label": "Settings",
+            "field": "y",
+            "web": 169,
+            "cpui": 142.0,
+            "delta": 27.0,
+            "tol": 8.45
+          }
+        ],
+        "violation_count": 12
       }
     },
     "structure": {
@@ -55,8 +164,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.344,
-        "changed_fraction": 0.0015,
+        "mean_abs_diff": 1.412,
+        "changed_fraction": 0.0018,
         "size": "2880x1800",
         "heatmap": "ui.sidebar__default__light.diff.png",
         "thresholds": {
@@ -76,57 +185,28 @@
       }
     },
     "interaction": {
-      "status": "PASS",
-      "detail": {
-        "web": [
-          {
-            "action": "type",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": "PASS"
-          },
-          {
-            "action": "click",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": null
-          }
-        ],
-        "cpui": [
-          {
-            "action": "type",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": "PASS"
-          },
-          {
-            "action": "click",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": null
-          }
-        ]
-      }
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.00933333333581686,
-          "method": "forced-reflow-blockmedian-of-5x300",
+          "frame_ms": 0.010666666676600774,
+          "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.015375000000000002,
+          "frame_ms": 0.087334,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.647,
+        "ratio": 8.188,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "PASS"
+  "overall": "FAIL"
 }

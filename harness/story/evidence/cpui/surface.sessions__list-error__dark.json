@@ -12,40 +12,140 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "ad349173",
   "inject_fault": null,
-  "verdict": "FAIL",
+  "verdict": "PASS",
   "expect": {
     "text": [
       {
         "want": "refresh failed: timed out",
-        "ok": false
+        "ok": true
       },
       {
         "want": "rebuildup.sessions list timed out",
-        "ok": false
+        "ok": true
       },
       {
-        "want": "ses_01J5XKQ8Z",
-        "ok": false
+        "want": "ses_01J5XKQ8…",
+        "ok": true
       }
     ],
-    "text_ok": false
+    "text_ok": true
   },
   "actions": [],
   "observed": {
-    "text": "⚠ unmapped component src/components/SessionsSurface.tsx#SessionsSurfaceFixture",
-    "text_chars": 80,
-    "node_count": 1,
+    "text": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowlisted close/fork mutations; bindings link native sessions, executions record where the logical session ran.\nRefresh\nRefresh sessions\nrefresh failed: timed out — rebuildup.sessions list timed out\nactive\nses_01J5XKQ8…\nadopt\n2b/3e · herdr\n—\nactiveses_01J5XKQ8…adopt2b/3e · herdr—\ncontract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
+    "text_chars": 480,
+    "node_count": 11,
     "nodes": [
       {
         "role": "label",
-        "label": "⚠ unmapped component src/components/SessionsSurface.tsx#SessionsSurfaceFixture",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowlisted close/fork mutations; bindings link native sessions, executions record where the logical session ran.",
         "bounds": {
-          "x": 24.0,
-          "y": 24.0,
-          "w": 1392.0,
+          "x": 36.0,
+          "y": 37.5,
+          "w": 1030.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Refresh",
+        "bounds": {
+          "x": 1355.0,
+          "y": 40.0,
+          "w": 42.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh sessions",
+        "bounds": {
+          "x": 1330.0,
+          "y": 36.0,
+          "w": 74.0,
           "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "refresh failed: timed out — rebuildup.sessions list timed out",
+        "bounds": {
+          "x": 44.0,
+          "y": 65.5,
+          "w": 267.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "active",
+        "bounds": {
+          "x": 47.0,
+          "y": 98.0,
+          "w": 26.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "ses_01J5XKQ8…",
+        "bounds": {
+          "x": 84.0,
+          "y": 97.5,
+          "w": 89.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "adopt",
+        "bounds": {
+          "x": 181.0,
+          "y": 97.5,
+          "w": 27.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "2b/3e · herdr",
+        "bounds": {
+          "x": 216.0,
+          "y": 97.5,
+          "w": 59.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "—",
+        "bounds": {
+          "x": 283.0,
+          "y": 97.5,
+          "w": 10.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr—",
+        "bounds": {
+          "x": 36.0,
+          "y": 90.0,
+          "w": 1368.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "contract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
+        "bounds": {
+          "x": 36.0,
+          "y": 133.5,
+          "w": 305.0,
+          "h": 13.0
         }
       }
     ]
@@ -79,12 +179,12 @@
     "radius": "8px"
   },
   "assets": {
-    "icon": 0,
+    "icon": 1,
     "svg": 0,
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.002959,
+    "frame_ms": 0.272333,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

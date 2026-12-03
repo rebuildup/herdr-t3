@@ -33,12 +33,31 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 6,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Conversations",
+            "field": "w",
+            "web": 1229.46875,
+            "cpui": 1074.0,
+            "delta": 155.47,
+            "tol": 61.47
+          },
+          {
+            "role": "button",
+            "label": "Search",
+            "field": "w",
+            "web": 84.03125,
+            "cpui": 79.0,
+            "delta": 5.03,
+            "tol": 4.2
+          }
+        ],
+        "violation_count": 2
       }
     },
     "structure": {
@@ -53,18 +72,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.661,
-        "changed_fraction": 0.0054,
-        "size": "2880x1800",
-        "heatmap": "surface.conversations__history-failed__light.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.conversations__history-failed__light.png / surface.conversations__history-failed__light.png"
     },
     "semantic": {
       "status": "PASS",
@@ -83,21 +92,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.017999999995032948,
-          "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.031333333334575095,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.020665999999999997,
+          "frame_ms": 1.589209,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.148,
+        "ratio": 50.719,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

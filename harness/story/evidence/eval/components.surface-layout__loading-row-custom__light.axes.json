@@ -33,12 +33,40 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 1,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "status",
+            "label": "Fetching machines\u2026",
+            "field": "x",
+            "web": 40,
+            "cpui": 24.0,
+            "delta": 16.0,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Fetching machines\u2026",
+            "field": "y",
+            "web": 34,
+            "cpui": 24.0,
+            "delta": 10.0,
+            "tol": 4.0
+          },
+          {
+            "role": "status",
+            "label": "Fetching machines\u2026",
+            "field": "h",
+            "web": 20,
+            "cpui": 40.0,
+            "delta": 20.0,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 3
       }
     },
     "structure": {
@@ -55,8 +83,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.032,
-        "changed_fraction": 0.0003,
+        "mean_abs_diff": 0.071,
+        "changed_fraction": 0.0004,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__loading-row-custom__light.diff.png",
         "thresholds": {
@@ -83,21 +111,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.008333333333333333,
-          "method": "forced-reflow-blockmedian-of-5x300",
+          "frame_ms": 0.01,
+          "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.001333,
+          "frame_ms": 0.020584,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 6.252,
+        "ratio": 2.058,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c9c3cf66",
+  "git_sha": "e553792d",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,28 +35,28 @@
         "label": "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
         "bounds": {
           "x": 48.0,
-          "y": 48.0,
-          "w": 1042.0,
-          "h": 20.0
+          "y": 49.5,
+          "w": 927.0,
+          "h": 17.0
         }
       },
       {
         "role": "label",
         "label": "Checking plugin capabilities…",
         "bounds": {
-          "x": 65.0,
-          "y": 95.0,
-          "w": 192.0,
-          "h": 20.0
+          "x": 64.0,
+          "y": 95.5,
+          "w": 172.0,
+          "h": 17.0
         }
       },
       {
         "role": "status",
         "label": "Checking plugin capabilities…",
         "bounds": {
-          "x": 65.0,
-          "y": 95.0,
-          "w": 1310.0,
+          "x": 64.0,
+          "y": 94.0,
+          "w": 1312.0,
           "h": 20.0
         }
       }
@@ -96,7 +96,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.007709000000000001,
+    "frame_ms": 0.131167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

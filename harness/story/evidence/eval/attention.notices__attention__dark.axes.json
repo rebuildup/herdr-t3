@@ -33,12 +33,31 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 4,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Agent needs input",
+            "field": "x",
+            "web": 1160.7816162109375,
+            "cpui": 1094.0,
+            "delta": 66.78,
+            "tol": 58.04
+          },
+          {
+            "role": "button",
+            "label": "Open",
+            "field": "w",
+            "web": 40.625,
+            "cpui": 36.0,
+            "delta": 4.62,
+            "tol": 2.03
+          }
+        ],
+        "violation_count": 2
       }
     },
     "structure": {
@@ -53,18 +72,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.2,
-        "changed_fraction": 0.0012,
-        "size": "2880x1800",
-        "heatmap": "attention.notices__attention__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: attention.notices__attention__dark.png / attention.notices__attention__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -100,21 +109,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.007999999995032946,
-          "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.700000000000045
+          "frame_ms": 0.009000000009934107,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.011125,
+          "frame_ms": 0.24779100000000004,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.391,
+        "ratio": 27.532,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "PASS"
+  "overall": "FAIL"
 }

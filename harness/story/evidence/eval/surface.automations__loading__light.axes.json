@@ -33,12 +33,22 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 3,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Automations",
+            "field": "w",
+            "web": 959.3125,
+            "cpui": 839.0,
+            "delta": 120.31,
+            "tol": 47.97
+          }
+        ],
+        "violation_count": 1
       }
     },
     "structure": {
@@ -53,18 +63,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.2,
-        "changed_fraction": 0.0019,
-        "size": "2880x1800",
-        "heatmap": "surface.automations__loading__light.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.automations__loading__light.png / surface.automations__loading__light.png"
     },
     "semantic": {
       "status": "PASS",
@@ -80,24 +80,25 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 0.014333333323399226,
-          "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.03199999999875824,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.152417,
+          "frame_ms": 5.295958,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.634,
+        "ratio": 165.499,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
-        }
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 5.296ms > 3.0ms"
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

@@ -1,0 +1,275 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.textgen",
+  "level": "surface",
+  "case": "generate-confirm-dialog",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.textgen__generate-confirm-dialog__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.textgen__generate-confirm-dialog__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 33,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Generate",
+            "field": "w",
+            "web": 60.34375,
+            "cpui": 54.0,
+            "delta": 6.34,
+            "tol": 3.02
+          },
+          {
+            "role": "textbox",
+            "label": "pr_context",
+            "field": "h",
+            "web": 94,
+            "cpui": 30.0,
+            "delta": 64.0,
+            "tol": 4.7
+          },
+          {
+            "role": "textbox",
+            "label": "instructions",
+            "field": "y",
+            "web": 356,
+            "cpui": 284.0,
+            "delta": 72.0,
+            "tol": 17.8
+          },
+          {
+            "role": "textbox",
+            "label": "instructions",
+            "field": "h",
+            "web": 94,
+            "cpui": 30.0,
+            "delta": 64.0,
+            "tol": 4.7
+          },
+          {
+            "role": "textbox",
+            "label": "Git pane",
+            "field": "y",
+            "web": 459,
+            "cpui": 322.0,
+            "delta": 137.0,
+            "tol": 22.95
+          },
+          {
+            "role": "textbox",
+            "label": "Git plugin root",
+            "field": "y",
+            "web": 459,
+            "cpui": 322.0,
+            "delta": 137.0,
+            "tol": 22.95
+          },
+          {
+            "role": "textbox",
+            "label": "Working directory",
+            "field": "y",
+            "web": 495,
+            "cpui": 356.0,
+            "delta": 139.0,
+            "tol": 24.75
+          },
+          {
+            "role": "textbox",
+            "label": "Timeout seconds",
+            "field": "y",
+            "web": 495,
+            "cpui": 356.0,
+            "delta": 139.0,
+            "tol": 24.75
+          },
+          {
+            "role": "switch",
+            "label": "Allow expensive task",
+            "field": "y",
+            "web": 500,
+            "cpui": 361.0,
+            "delta": 139.0,
+            "tol": 25.0
+          },
+          {
+            "role": "button",
+            "label": "Generate",
+            "field": "y",
+            "web": 496,
+            "cpui": 357.0,
+            "delta": 139.0,
+            "tol": 24.8
+          },
+          {
+            "role": "heading",
+            "label": "Task registry",
+            "field": "y",
+            "web": 571,
+            "cpui": 430.0,
+            "delta": 141.0,
+            "tol": 28.55
+          },
+          {
+            "role": "heading",
+            "label": "Providers",
+            "field": "y",
+            "web": 885,
+            "cpui": 736.0,
+            "delta": 149.0,
+            "tol": 44.25
+          },
+          {
+            "role": "heading",
+            "label": "Guards",
+            "field": "y",
+            "web": 1095,
+            "cpui": 940.0,
+            "delta": 155.0,
+            "tol": 54.75
+          },
+          {
+            "role": "heading",
+            "label": "Git / forge context",
+            "field": "y",
+            "web": 1149,
+            "cpui": 994.0,
+            "delta": 155.0,
+            "tol": 57.45
+          },
+          {
+            "role": "heading",
+            "label": "Git context preview",
+            "field": "y",
+            "web": 1239,
+            "cpui": 1082.0,
+            "delta": 157.0,
+            "tol": 61.95
+          },
+          {
+            "role": "heading",
+            "label": "Git context preview",
+            "field": "w",
+            "web": 133.40625,
+            "cpui": 117.0,
+            "delta": 16.41,
+            "tol": 6.67
+          },
+          {
+            "role": "button",
+            "label": "Preview",
+            "field": "y",
+            "web": 1235,
+            "cpui": 1078.0,
+            "delta": 157.0,
+            "tol": 61.75
+          },
+          {
+            "role": "form",
+            "label": "branch_name",
+            "field": "y",
+            "web": 1287,
+            "cpui": 1130.0,
+            "delta": 157.0,
+            "tol": 64.35
+          },
+          {
+            "role": "combobox",
+            "label": "branch_name",
+            "field": "y",
+            "web": 1288,
+            "cpui": 1131.0,
+            "delta": 157.0,
+            "tol": 64.4
+          },
+          {
+            "role": "textbox",
+            "label": "Git pane",
+            "field": "y",
+            "web": 1288,
+            "cpui": 1130.0,
+            "delta": 158.0,
+            "tol": 64.4
+          }
+        ],
+        "violation_count": 24
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 33,
+        "cpui_nodes": 33,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.textgen__generate-confirm-dialog__dark.png / surface.textgen__generate-confirm-dialog__dark.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 7,
+        "cpui_checks": 7,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.09333333333333334,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 8.792834,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 94.209,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 8.793ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}

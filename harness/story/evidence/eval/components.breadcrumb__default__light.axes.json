@@ -33,12 +33,67 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "navigation",
+            "label": "Workspace path",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "list",
+            "label": "mbp/auth-refactor \u00b7 main",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "mbp",
+            "field": "w",
+            "web": 29.515625,
+            "cpui": 27.0,
+            "delta": 2.52,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "mbp",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          },
+          {
+            "role": "listitem",
+            "label": "auth-refactor \u00b7 main",
+            "field": "w",
+            "web": 131.953125,
+            "cpui": 115.0,
+            "delta": 16.95,
+            "tol": 6.6
+          },
+          {
+            "role": "listitem",
+            "label": "auth-refactor \u00b7 main",
+            "field": "h",
+            "web": 21.859375,
+            "cpui": 25.0,
+            "delta": 3.14,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 6
       }
     },
     "structure": {
@@ -55,8 +110,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.089,
-        "changed_fraction": 0.0005,
+        "mean_abs_diff": 0.12,
+        "changed_fraction": 0.0007,
         "size": "2880x1800",
         "heatmap": "components.breadcrumb__default__light.diff.png",
         "thresholds": {
@@ -83,21 +138,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.008333333333333333,
-          "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.010333333338300388,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.600000000000023
         },
         "cpui": {
-          "frame_ms": 0.003166,
+          "frame_ms": 0.056,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.632,
+        "ratio": 5.419,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

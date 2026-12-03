@@ -33,12 +33,49 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "button",
+            "label": "XS",
+            "field": "w",
+            "web": 32.078125,
+            "cpui": 30.0,
+            "delta": 2.08,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "SM",
+            "field": "w",
+            "web": 41.1875,
+            "cpui": 39.0,
+            "delta": 2.19,
+            "tol": 2.06
+          },
+          {
+            "role": "button",
+            "label": "MD",
+            "field": "w",
+            "web": 46.359375,
+            "cpui": 44.0,
+            "delta": 2.36,
+            "tol": 2.32
+          },
+          {
+            "role": "button",
+            "label": "XL",
+            "field": "w",
+            "web": 51.734375,
+            "cpui": 49.0,
+            "delta": 2.73,
+            "tol": 2.59
+          }
+        ],
+        "violation_count": 4
       }
     },
     "structure": {
@@ -53,18 +90,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.107,
-        "changed_fraction": 0.001,
-        "size": "2880x1800",
-        "heatmap": "ui.button__sizes__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: ui.button__sizes__dark.png / ui.button__sizes__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -76,45 +103,28 @@
       }
     },
     "interaction": {
-      "status": "PASS",
-      "detail": {
-        "web": [
-          {
-            "action": "click",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": null
-          }
-        ],
-        "cpui": [
-          {
-            "action": "click",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": null
-          }
-        ]
-      }
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009666666661699613,
-          "method": "forced-reflow-blockmedian-of-5x300",
+          "frame_ms": 0.011000000014901161,
+          "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.003042,
+          "frame_ms": 0.055708,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.178,
+        "ratio": 5.064,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "PASS"
+  "overall": "FAIL"
 }

@@ -1,0 +1,93 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.textgen",
+  "level": "surface",
+  "case": "unavailable-not-installed",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.textgen__unavailable-not-installed__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.textgen__unavailable-not-installed__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "PASS",
+      "detail": {
+        "pairs": 1,
+        "unmatched_web": 0,
+        "violations": [],
+        "violation_count": 0
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 1,
+        "cpui_nodes": 1,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.textgen__unavailable-not-installed__dark.png / surface.textgen__unavailable-not-installed__dark.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.013000000019868214,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.362125,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 27.856,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "UNVERIFIED"
+}

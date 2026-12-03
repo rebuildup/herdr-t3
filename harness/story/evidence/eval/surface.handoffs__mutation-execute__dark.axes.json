@@ -33,12 +33,103 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 31,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Records",
+            "field": "w",
+            "web": 55.421875,
+            "cpui": 50.0,
+            "delta": 5.42,
+            "tol": 2.77
+          },
+          {
+            "role": "button",
+            "label": "h-001",
+            "field": "x",
+            "web": 124.390625,
+            "cpui": 112.0,
+            "delta": 12.39,
+            "tol": 6.22
+          },
+          {
+            "role": "heading",
+            "label": "Provider resume capability",
+            "field": "w",
+            "web": 180.140625,
+            "cpui": 158.0,
+            "delta": 22.14,
+            "tol": 9.01
+          },
+          {
+            "role": "heading",
+            "label": "Execute handoff?",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "x",
+            "web": 465,
+            "cpui": 4.0,
+            "delta": 461.0,
+            "tol": 23.25
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 149.75,
+            "cpui": 4.0,
+            "delta": 145.75,
+            "tol": 7.49
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "x",
+            "web": 465,
+            "cpui": 4.0,
+            "delta": 461.0,
+            "tol": 23.25
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 149.75,
+            "cpui": 4.0,
+            "delta": 145.75,
+            "tol": 7.49
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 65.359375,
+            "cpui": 61.0,
+            "delta": 4.36,
+            "tol": 3.27
+          },
+          {
+            "role": "button",
+            "label": "Execute",
+            "field": "w",
+            "web": 72.5,
+            "cpui": 67.0,
+            "delta": 5.5,
+            "tol": 3.62
+          }
+        ],
+        "violation_count": 10
       }
     },
     "structure": {
@@ -53,18 +144,8 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
-      "detail": {
-        "mean_abs_diff": 2.828,
-        "changed_fraction": 0.0215,
-        "size": "2880x1800",
-        "heatmap": "surface.handoffs__mutation-execute__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.handoffs__mutation-execute__dark.png / surface.handoffs__mutation-execute__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -80,22 +161,23 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 0.060666666676600776,
-          "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.08166666666666667,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.14508300000000002,
+          "frame_ms": 8.182917,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.391,
+        "ratio": 100.199,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
-        }
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 8.183ms > 3.0ms"
       }
     }
   },

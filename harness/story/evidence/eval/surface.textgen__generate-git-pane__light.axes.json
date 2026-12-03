@@ -1,0 +1,257 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.textgen",
+  "level": "surface",
+  "case": "generate-git-pane",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.textgen__generate-git-pane__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.textgen__generate-git-pane__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 6,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 6,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 25,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Generate",
+            "field": "w",
+            "web": 60.34375,
+            "cpui": 54.0,
+            "delta": 6.34,
+            "tol": 3.02
+          },
+          {
+            "role": "textbox",
+            "label": "conventions",
+            "field": "h",
+            "web": 94,
+            "cpui": 30.0,
+            "delta": 64.0,
+            "tol": 4.7
+          },
+          {
+            "role": "textbox",
+            "label": "Git pane",
+            "field": "y",
+            "web": 341,
+            "cpui": 268.0,
+            "delta": 73.0,
+            "tol": 17.05
+          },
+          {
+            "role": "textbox",
+            "label": "Git plugin root",
+            "field": "y",
+            "web": 341,
+            "cpui": 268.0,
+            "delta": 73.0,
+            "tol": 17.05
+          },
+          {
+            "role": "textbox",
+            "label": "Working directory",
+            "field": "y",
+            "web": 377,
+            "cpui": 302.0,
+            "delta": 75.0,
+            "tol": 18.85
+          },
+          {
+            "role": "textbox",
+            "label": "Timeout seconds",
+            "field": "y",
+            "web": 377,
+            "cpui": 302.0,
+            "delta": 75.0,
+            "tol": 18.85
+          },
+          {
+            "role": "button",
+            "label": "Generate",
+            "field": "y",
+            "web": 378,
+            "cpui": 303.0,
+            "delta": 75.0,
+            "tol": 18.9
+          },
+          {
+            "role": "heading",
+            "label": "Task registry",
+            "field": "y",
+            "web": 429,
+            "cpui": 352.0,
+            "delta": 77.0,
+            "tol": 21.45
+          },
+          {
+            "role": "heading",
+            "label": "Providers",
+            "field": "y",
+            "web": 743,
+            "cpui": 658.0,
+            "delta": 85.0,
+            "tol": 37.15
+          },
+          {
+            "role": "heading",
+            "label": "Guards",
+            "field": "y",
+            "web": 953,
+            "cpui": 862.0,
+            "delta": 91.0,
+            "tol": 47.65
+          },
+          {
+            "role": "heading",
+            "label": "Git / forge context",
+            "field": "y",
+            "web": 1007,
+            "cpui": 916.0,
+            "delta": 91.0,
+            "tol": 50.35
+          },
+          {
+            "role": "heading",
+            "label": "Git context preview",
+            "field": "y",
+            "web": 1097,
+            "cpui": 1004.0,
+            "delta": 93.0,
+            "tol": 54.85
+          },
+          {
+            "role": "heading",
+            "label": "Git context preview",
+            "field": "w",
+            "web": 133.40625,
+            "cpui": 117.0,
+            "delta": 16.41,
+            "tol": 6.67
+          },
+          {
+            "role": "button",
+            "label": "Preview",
+            "field": "y",
+            "web": 1093,
+            "cpui": 1000.0,
+            "delta": 93.0,
+            "tol": 54.65
+          },
+          {
+            "role": "form",
+            "label": "branch_name",
+            "field": "y",
+            "web": 1145,
+            "cpui": 1052.0,
+            "delta": 93.0,
+            "tol": 57.25
+          },
+          {
+            "role": "combobox",
+            "label": "branch_name",
+            "field": "y",
+            "web": 1146,
+            "cpui": 1053.0,
+            "delta": 93.0,
+            "tol": 57.3
+          },
+          {
+            "role": "textbox",
+            "label": "Git pane",
+            "field": "y",
+            "web": 1146,
+            "cpui": 1052.0,
+            "delta": 94.0,
+            "tol": 57.3
+          },
+          {
+            "role": "textbox",
+            "label": "Git plugin root",
+            "field": "y",
+            "web": 1146,
+            "cpui": 1052.0,
+            "delta": 94.0,
+            "tol": 57.3
+          }
+        ],
+        "violation_count": 18
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 25,
+        "cpui_nodes": 25,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.textgen__generate-git-pane__light.png / surface.textgen__generate-git-pane__light.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 4,
+        "cpui_checks": 4,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.08033333333830038,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 6.780708,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 84.407,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 6.781ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}

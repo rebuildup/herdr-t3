@@ -19,6 +19,7 @@
  * toast store (`pushNotice`).
  */
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { FolderSearchIcon, RefreshCwIcon } from "lucide-react";
 
 import { StatusBadge } from "./ui/status-badge";
@@ -156,19 +157,57 @@ function ProjectRow({
 
 /* ------------------------------ detail -------------------------------- */
 
-function DetailSection({
-  machine,
-  project,
-  cap,
-  refreshKey,
-  onChanged,
-}: {
-  machine: string;
-  project: Project;
+export interface ProjectsDetailViewProps {
   cap: ProjectsCapability | null | undefined;
-  refreshKey: number;
-  onChanged: () => void;
-}) {
+  project: Project;
+  repos: ProjectReposResult | null;
+  reposError: string | null;
+  reposLoading: boolean;
+  settings: ProjectSettingsResult | null;
+  settingsError: string | null;
+  settingsLoading: boolean;
+  titleDraft: string;
+  repoPaths: string;
+  settingKey: string;
+  settingValue: string;
+  busy: boolean;
+  onTitleDraftChange: (value: string) => void;
+  onRepoPathsChange: (value: string) => void;
+  onSettingKeyChange: (value: string) => void;
+  onSettingValueChange: (value: string) => void;
+  onRename: () => void;
+  onFlag: (flag: "pin" | "unpin" | "archive" | "unarchive", label: string) => void;
+  onAddRepos: () => void;
+  onRemoveRepos: () => void;
+  onSetSetting: () => void;
+  onUnsetSetting: (key: string) => void;
+}
+
+export function ProjectsDetailView({
+  cap,
+  project,
+  repos,
+  reposError,
+  reposLoading,
+  settings,
+  settingsError,
+  settingsLoading,
+  titleDraft,
+  repoPaths,
+  settingKey,
+  settingValue,
+  busy,
+  onTitleDraftChange,
+  onRepoPathsChange,
+  onSettingKeyChange,
+  onSettingValueChange,
+  onRename,
+  onFlag,
+  onAddRepos,
+  onRemoveRepos,
+  onSetSetting,
+  onUnsetSetting,
+}: ProjectsDetailViewProps) {
   const reposSupported = projectsSupports(cap, "repos");
   const settingsSupported = projectsSupports(cap, "settings");
   const canUpdate = projectsSupportsMutation(cap, "update");
@@ -176,65 +215,10 @@ function DetailSection({
   const canReposMutation = (entry: string) => projectsSupportsMutation(cap, entry);
   const canSettingsMutation = (entry: string) => projectsSupportsMutation(cap, entry);
 
-  const [repos, setRepos] = useState<ProjectReposResult | null>(null);
-  const [reposError, setReposError] = useState<string | null>(null);
-  const [reposLoading, setReposLoading] = useState(false);
-  const [settings, setSettings] = useState<ProjectSettingsResult | null>(null);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [settingsLoading, setSettingsLoading] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(project.title);
-  const [repoPaths, setRepoPaths] = useState("");
-  const [settingKey, setSettingKey] = useState("");
-  const [settingValue, setSettingValue] = useState("");
-  const mutations = useProjectsMutation();
-
-  useEffect(() => {
-    setTitleDraft(project.title);
-  }, [project.id, project.title]);
-
-  const loadRepos = useCallback(() => {
-    setReposLoading(true);
-    setReposError(null);
-    fetchProjectRepos(machine, project.id)
-      .then(setRepos)
-      .catch((err: unknown) => {
-        setRepos(null);
-        setReposError(projectsErrorText(err));
-      })
-      .finally(() => setReposLoading(false));
-  }, [machine, project.id]);
-
-  const loadSettings = useCallback(() => {
-    setSettingsLoading(true);
-    setSettingsError(null);
-    fetchProjectSettings(machine, project.id)
-      .then(setSettings)
-      .catch((err: unknown) => {
-        setSettings(null);
-        setSettingsError(projectsErrorText(err));
-      })
-      .finally(() => setSettingsLoading(false));
-  }, [machine, project.id]);
-
-  useEffect(() => {
-    setRepos(null);
-    setSettings(null);
-    if (reposSupported === true) loadRepos();
-    if (settingsSupported === true) loadSettings();
-  }, [loadRepos, loadSettings, reposSupported, settingsSupported, refreshKey]);
-
   const parsedRepoPaths = repoPaths
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-
-  const mutate = (action: () => Promise<string | void>) => {
-    void mutations.run(async () => {
-      const note = await action();
-      onChanged();
-      return note;
-    });
-  };
 
   const flagButton = (flag: "pin" | "unpin" | "archive" | "unarchive", label: string) => {
     if (canFlag(flag) !== true) return null;
@@ -243,13 +227,8 @@ function DetailSection({
         key={flag}
         size="xs"
         variant="secondary"
-        disabled={mutations.busy}
-        onClick={() =>
-          mutate(async () => {
-            await setProjectFlag(machine, flag, project.id);
-            return `${label} ${project.id}`;
-          })
-        }
+        disabled={busy}
+        onClick={() => onFlag(flag, label)}
       >
         {label}
       </Button>
@@ -282,7 +261,7 @@ function DetailSection({
                   Title
                   <Input
                     value={titleDraft}
-                    onChange={(e) => setTitleDraft(e.currentTarget.value)}
+                    onChange={(e) => onTitleDraftChange(e.currentTarget.value)}
                     placeholder={project.title}
                   />
                 </label>
@@ -290,16 +269,11 @@ function DetailSection({
                   size="sm"
                   variant="secondary"
                   disabled={
-                    mutations.busy ||
+                    busy ||
                     titleDraft.trim() === "" ||
                     titleDraft.trim() === project.title
                   }
-                  onClick={() =>
-                    mutate(async () => {
-                      await updateProject(machine, project.id, { title: titleDraft.trim() });
-                      return `Renamed to "${titleDraft.trim()}"`;
-                    })
-                  }
+                  onClick={onRename}
                 >
                   Rename
                 </Button>
@@ -368,7 +342,7 @@ function DetailSection({
                     Repo paths (one per line)
                     <Textarea
                       value={repoPaths}
-                      onChange={(e) => setRepoPaths(e.currentTarget.value)}
+                      onChange={(e) => onRepoPathsChange(e.currentTarget.value)}
                       placeholder={"path/to/repo\npath/to/other-checkout"}
                       rows={2}
                     />
@@ -378,13 +352,8 @@ function DetailSection({
                       <Button
                         size="xs"
                         variant="secondary"
-                        disabled={mutations.busy || parsedRepoPaths.length === 0}
-                        onClick={() =>
-                          mutate(async () => {
-                            const r = await addProjectRepos(machine, project.id, parsedRepoPaths);
-                            return `Added repos to ${r.project.id}`;
-                          })
-                        }
+                        disabled={busy || parsedRepoPaths.length === 0}
+                        onClick={onAddRepos}
                       >
                         Add repos
                       </Button>
@@ -393,13 +362,8 @@ function DetailSection({
                       <Button
                         size="xs"
                         variant="secondary"
-                        disabled={mutations.busy || parsedRepoPaths.length === 0}
-                        onClick={() =>
-                          mutate(async () => {
-                            const r = await removeProjectRepos(machine, project.id, parsedRepoPaths);
-                            return `Removed repos from ${r.project.id}`;
-                          })
-                        }
+                        disabled={busy || parsedRepoPaths.length === 0}
+                        onClick={onRemoveRepos}
                       >
                         Remove repos
                       </Button>
@@ -448,13 +412,8 @@ function DetailSection({
                     <Button
                       size="xs"
                       variant="ghost"
-                      disabled={mutations.busy}
-                      onClick={() =>
-                        mutate(async () => {
-                          await unsetProjectSetting(machine, project.id, key);
-                          return `Unset ${key}`;
-                        })
-                      }
+                      disabled={busy}
+                      onClick={() => onUnsetSetting(key)}
                     >
                       Unset
                     </Button>
@@ -472,7 +431,7 @@ function DetailSection({
                   Key
                   <Input
                     value={settingKey}
-                    onChange={(e) => setSettingKey(e.currentTarget.value)}
+                    onChange={(e) => onSettingKeyChange(e.currentTarget.value)}
                     placeholder="display.title"
                   />
                 </label>
@@ -480,21 +439,16 @@ function DetailSection({
                   Value
                   <Input
                     value={settingValue}
-                    onChange={(e) => setSettingValue(e.currentTarget.value)}
+                    onChange={(e) => onSettingValueChange(e.currentTarget.value)}
                   />
                 </label>
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={
-                    mutations.busy || settingKey.trim() === "" || settingValue.trim() === ""
+                    busy || settingKey.trim() === "" || settingValue.trim() === ""
                   }
-                  onClick={() =>
-                    mutate(async () => {
-                      await setProjectSetting(machine, project.id, settingKey.trim(), settingValue);
-                      return `Set ${settingKey.trim()}`;
-                    })
-                  }
+                  onClick={onSetSetting}
                 >
                   Set
                 </Button>
@@ -507,37 +461,162 @@ function DetailSection({
   );
 }
 
-/* ----------------------------- discover ------------------------------- */
-
-function DiscoverSection({
+function DetailSection({
   machine,
+  project,
   cap,
-  onRegistered,
+  refreshKey,
+  onChanged,
 }: {
   machine: string;
+  project: Project;
   cap: ProjectsCapability | null | undefined;
-  onRegistered: (projectId: string) => void;
+  refreshKey: number;
+  onChanged: () => void;
 }) {
+  const reposSupported = projectsSupports(cap, "repos");
+  const settingsSupported = projectsSupports(cap, "settings");
+
+  const [repos, setRepos] = useState<ProjectReposResult | null>(null);
+  const [reposError, setReposError] = useState<string | null>(null);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [settings, setSettings] = useState<ProjectSettingsResult | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(project.title);
+  const [repoPaths, setRepoPaths] = useState("");
+  const [settingKey, setSettingKey] = useState("");
+  const [settingValue, setSettingValue] = useState("");
+  const mutations = useProjectsMutation();
+
+  useEffect(() => {
+    setTitleDraft(project.title);
+  }, [project.id, project.title]);
+
+  const loadRepos = useCallback(() => {
+    setReposLoading(true);
+    setReposError(null);
+    fetchProjectRepos(machine, project.id)
+      .then(setRepos)
+      .catch((err: unknown) => {
+        setRepos(null);
+        setReposError(projectsErrorText(err));
+      })
+      .finally(() => setReposLoading(false));
+  }, [machine, project.id]);
+
+  const loadSettings = useCallback(() => {
+    setSettingsLoading(true);
+    setSettingsError(null);
+    fetchProjectSettings(machine, project.id)
+      .then(setSettings)
+      .catch((err: unknown) => {
+        setSettings(null);
+        setSettingsError(projectsErrorText(err));
+      })
+      .finally(() => setSettingsLoading(false));
+  }, [machine, project.id]);
+
+  useEffect(() => {
+    setRepos(null);
+    setSettings(null);
+    if (reposSupported === true) loadRepos();
+    if (settingsSupported === true) loadSettings();
+  }, [loadRepos, loadSettings, reposSupported, settingsSupported, refreshKey]);
+
+  const parsedRepoPaths = repoPaths
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+
+  const mutate = (action: () => Promise<string | void>) => {
+    void mutations.run(async () => {
+      const note = await action();
+      onChanged();
+      return note;
+    });
+  };
+
+  return (
+    <ProjectsDetailView
+      cap={cap}
+      project={project}
+      repos={repos}
+      reposError={reposError}
+      reposLoading={reposLoading}
+      settings={settings}
+      settingsError={settingsError}
+      settingsLoading={settingsLoading}
+      titleDraft={titleDraft}
+      repoPaths={repoPaths}
+      settingKey={settingKey}
+      settingValue={settingValue}
+      busy={mutations.busy}
+      onTitleDraftChange={setTitleDraft}
+      onRepoPathsChange={setRepoPaths}
+      onSettingKeyChange={setSettingKey}
+      onSettingValueChange={setSettingValue}
+      onRename={() =>
+        mutate(async () => {
+          await updateProject(machine, project.id, { title: titleDraft.trim() });
+          return `Renamed to "${titleDraft.trim()}"`;
+        })
+      }
+      onFlag={(flag, label) =>
+        mutate(async () => {
+          await setProjectFlag(machine, flag, project.id);
+          return `${label} ${project.id}`;
+        })
+      }
+      onAddRepos={() =>
+        mutate(async () => {
+          const r = await addProjectRepos(machine, project.id, parsedRepoPaths);
+          return `Added repos to ${r.project.id}`;
+        })
+      }
+      onRemoveRepos={() =>
+        mutate(async () => {
+          const r = await removeProjectRepos(machine, project.id, parsedRepoPaths);
+          return `Removed repos from ${r.project.id}`;
+        })
+      }
+      onSetSetting={() =>
+        mutate(async () => {
+          await setProjectSetting(machine, project.id, settingKey.trim(), settingValue);
+          return `Set ${settingKey.trim()}`;
+        })
+      }
+      onUnsetSetting={(key) =>
+        mutate(async () => {
+          await unsetProjectSetting(machine, project.id, key);
+          return `Unset ${key}`;
+        })
+      }
+    />
+  );
+}
+
+/* ----------------------------- discover ------------------------------- */
+
+export interface ProjectsDiscoverViewProps {
+  cap: ProjectsCapability | null | undefined;
+  result: ProjectsDiscoverResult | null;
+  loading: boolean;
+  busyRoot: string | null;
+  onLoad: () => void;
+  onRegisterRepo: (root: string) => void;
+}
+
+export function ProjectsDiscoverView({
+  cap,
+  result,
+  loading,
+  busyRoot,
+  onLoad,
+  onRegisterRepo,
+}: ProjectsDiscoverViewProps) {
   const supported = projectsSupports(cap, "discover");
   const canRegister = projectsSupportsMutation(cap, "register");
-  const [result, setResult] = useState<ProjectsDiscoverResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [busyRoot, setBusyRoot] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    fetchProjectsDiscover(machine)
-      .then(setResult)
-      .catch((err: unknown) => {
-        setResult(null);
-        pushNotice({
-          kind: "error",
-          title: "Discover failed",
-          body: projectsErrorText(err),
-        });
-      })
-      .finally(() => setLoading(false));
-  }, [machine]);
 
   if (cap === null) {
     return (
@@ -577,7 +656,7 @@ function DiscoverSection({
           size="icon-sm"
           variant="secondary"
           disabled={loading}
-          onClick={load}
+          onClick={onLoad}
           aria-label={
             result === null ? "Discover repositories" : "Refresh discovery results"
           }
@@ -618,26 +697,7 @@ function DiscoverSection({
                   size="xs"
                   variant="ghost"
                   disabled={busyRoot !== null}
-                  onClick={() => {
-                    setBusyRoot(repo.root);
-                    void registerProject(machine, { path: repo.root })
-                      .then((r) => {
-                        pushNotice({
-                          kind: "info",
-                          title: `Registered "${r.project.title}"`,
-                        });
-                        onRegistered(r.project.id);
-                        load();
-                      })
-                      .catch((err: unknown) =>
-                        pushNotice({
-                          kind: "error",
-                          title: "Register failed",
-                          body: projectsErrorText(err),
-                        }),
-                      )
-                      .finally(() => setBusyRoot(null));
-                  }}
+                  onClick={() => onRegisterRepo(repo.root)}
                 >
                   Register
                 </Button>
@@ -657,9 +717,7 @@ function DiscoverSection({
   );
 }
 
-/* ----------------------------- register ------------------------------- */
-
-function RegisterSection({
+function DiscoverSection({
   machine,
   cap,
   onRegistered,
@@ -668,11 +726,82 @@ function RegisterSection({
   cap: ProjectsCapability | null | undefined;
   onRegistered: (projectId: string) => void;
 }) {
+  const [result, setResult] = useState<ProjectsDiscoverResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busyRoot, setBusyRoot] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    fetchProjectsDiscover(machine)
+      .then(setResult)
+      .catch((err: unknown) => {
+        setResult(null);
+        pushNotice({
+          kind: "error",
+          title: "Discover failed",
+          body: projectsErrorText(err),
+        });
+      })
+      .finally(() => setLoading(false));
+  }, [machine]);
+
+  return (
+    <ProjectsDiscoverView
+      cap={cap}
+      result={result}
+      loading={loading}
+      busyRoot={busyRoot}
+      onLoad={load}
+      onRegisterRepo={(root) => {
+        setBusyRoot(root);
+        void registerProject(machine, { path: root })
+          .then((r) => {
+            pushNotice({
+              kind: "info",
+              title: `Registered "${r.project.title}"`,
+            });
+            onRegistered(r.project.id);
+            load();
+          })
+          .catch((err: unknown) =>
+            pushNotice({
+              kind: "error",
+              title: "Register failed",
+              body: projectsErrorText(err),
+            }),
+          )
+          .finally(() => setBusyRoot(null));
+      }}
+    />
+  );
+}
+
+/* ----------------------------- register ------------------------------- */
+
+export interface ProjectsRegisterViewProps {
+  cap: ProjectsCapability | null | undefined;
+  path: string;
+  title: string;
+  id: string;
+  busy: boolean;
+  onPathChange: (value: string) => void;
+  onTitleChange: (value: string) => void;
+  onIdChange: (value: string) => void;
+  onRegister: () => void;
+}
+
+export function ProjectsRegisterView({
+  cap,
+  path,
+  title,
+  id,
+  busy,
+  onPathChange,
+  onTitleChange,
+  onIdChange,
+  onRegister,
+}: ProjectsRegisterViewProps) {
   const canRegister = projectsSupportsMutation(cap, "register");
-  const [path, setPath] = useState("");
-  const [title, setTitle] = useState("");
-  const [id, setId] = useState("");
-  const [busy, setBusy] = useState(false);
 
   if (canRegister !== true) return null;
 
@@ -688,7 +817,7 @@ function RegisterSection({
               Repo path
               <Input
                 value={path}
-                onChange={(e) => setPath(e.currentTarget.value)}
+                onChange={(e) => onPathChange(e.currentTarget.value)}
                 placeholder="path/to/repo"
               />
             </label>
@@ -696,7 +825,7 @@ function RegisterSection({
               Title
               <Input
                 value={title}
-                onChange={(e) => setTitle(e.currentTarget.value)}
+                onChange={(e) => onTitleChange(e.currentTarget.value)}
                 placeholder="optional"
               />
             </label>
@@ -704,7 +833,7 @@ function RegisterSection({
               Id
               <Input
                 value={id}
-                onChange={(e) => setId(e.currentTarget.value)}
+                onChange={(e) => onIdChange(e.currentTarget.value)}
                 placeholder="optional"
               />
             </label>
@@ -714,32 +843,7 @@ function RegisterSection({
               size="sm"
               variant="secondary"
               disabled={busy || path.trim() === ""}
-              onClick={() => {
-                setBusy(true);
-                void registerProject(machine, {
-                  path: path.trim(),
-                  ...(title.trim() !== "" ? { title: title.trim() } : {}),
-                  ...(id.trim() !== "" ? { id: id.trim() } : {}),
-                })
-                  .then((r) => {
-                    pushNotice({
-                      kind: "info",
-                      title: `Registered "${r.project.title}"`,
-                    });
-                    setPath("");
-                    setTitle("");
-                    setId("");
-                    onRegistered(r.project.id);
-                  })
-                  .catch((err: unknown) =>
-                    pushNotice({
-                      kind: "error",
-                      title: "Register failed",
-                      body: projectsErrorText(err),
-                    }),
-                  )
-                  .finally(() => setBusy(false));
-              }}
+              onClick={onRegister}
             >
               Register
             </Button>
@@ -750,7 +854,168 @@ function RegisterSection({
   );
 }
 
+function RegisterSection({
+  machine,
+  cap,
+  onRegistered,
+}: {
+  machine: string;
+  cap: ProjectsCapability | null | undefined;
+  onRegistered: (projectId: string) => void;
+}) {
+  const [path, setPath] = useState("");
+  const [title, setTitle] = useState("");
+  const [id, setId] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <ProjectsRegisterView
+      cap={cap}
+      path={path}
+      title={title}
+      id={id}
+      busy={busy}
+      onPathChange={setPath}
+      onTitleChange={setTitle}
+      onIdChange={setId}
+      onRegister={() => {
+        setBusy(true);
+        void registerProject(machine, {
+          path: path.trim(),
+          ...(title.trim() !== "" ? { title: title.trim() } : {}),
+          ...(id.trim() !== "" ? { id: id.trim() } : {}),
+        })
+          .then((r) => {
+            pushNotice({
+              kind: "info",
+              title: `Registered "${r.project.title}"`,
+            });
+            setPath("");
+            setTitle("");
+            setId("");
+            onRegistered(r.project.id);
+          })
+          .catch((err: unknown) =>
+            pushNotice({
+              kind: "error",
+              title: "Register failed",
+              body: projectsErrorText(err),
+            }),
+          )
+          .finally(() => setBusy(false));
+      }}
+    />
+  );
+}
+
 /* ------------------------------ surface ------------------------------- */
+
+export interface ProjectsSurfaceViewProps {
+  machine: string;
+  cap: ProjectsCapability | null | undefined;
+  list: ProjectsListResult | null;
+  listError: string | null;
+  listLoading: boolean;
+  showArchived: boolean;
+  selectedId: string | null;
+  onShowArchivedChange: (value: boolean) => void;
+  onRefreshList: () => void;
+  onSelectProject: (id: string) => void;
+  detailSection: ReactNode;
+  discoverSection: ReactNode;
+  registerSection: ReactNode;
+}
+
+/**
+ * Projects registry surface view — pure render over prop-driven
+ * section state; the container mounts the fetching section
+ * containers, the fixture mounts the pure section views.
+ */
+export function ProjectsSurfaceView({
+  machine,
+  cap,
+  list,
+  listError,
+  listLoading,
+  showArchived,
+  selectedId,
+  onShowArchivedChange,
+  onRefreshList,
+  onSelectProject,
+  detailSection,
+  discoverSection,
+  registerSection,
+}: ProjectsSurfaceViewProps) {
+  const listSupported = projectsSupports(cap, "list");
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
+        <p className="text-sm text-muted-foreground">
+          Project registry on {machine} via the host's projects plugin —
+          multi-repo grouping, pin/archive, settings overrides.
+        </p>
+        <div className="flex flex-col gap-6">
+          <SurfaceSection
+            title="Projects"
+            action={
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Switch checked={showArchived} onCheckedChange={onShowArchivedChange} />
+                  Show archived
+                </label>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Refresh projects"
+                  onClick={onRefreshList}
+                >
+                  <RefreshCwIcon className="size-3.5" />
+                </Button>
+              </div>
+            }
+          >
+            {listSupported === null ? (
+              <SurfaceSkeletonRows />
+            ) : listSupported === false ? (
+              <SurfaceGroup>
+                <SurfaceRow title="Not supported by this plugin version" />
+              </SurfaceGroup>
+            ) : listLoading && list === null ? (
+              <SurfaceSkeletonRows />
+            ) : listError !== null ? (
+              <SurfaceGroup>
+                <SurfaceRow title="List failed" description={listError} />
+              </SurfaceGroup>
+            ) : list !== null && list.projects.length === 0 ? (
+              <SurfaceGroup>
+                <SurfaceRow
+                  title="No projects registered"
+                  description="Discover repos from session panes or register a repo path below."
+                />
+              </SurfaceGroup>
+            ) : (
+              <SurfaceGroup>
+                {list?.projects.map((project) => (
+                  <ProjectRow
+                    key={project.id}
+                    project={project}
+                    selected={selectedId === project.id}
+                    onSelect={() => onSelectProject(project.id)}
+                  />
+                ))}
+              </SurfaceGroup>
+            )}
+          </SurfaceSection>
+
+          {detailSection}
+          {discoverSection}
+          {registerSection}
+        </div>
+      </DialogPanel>
+    </div>
+  );
+}
 
 /**
  * Projects registry surface. `machine` is the owning host — the registry
@@ -803,99 +1068,216 @@ export function ProjectsSurface({
 
   const selected = list?.projects.find((p) => p.id === selectedId) ?? null;
   const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const onRegistered = useCallback((id: string) => {
+    setSelectedId(id);
+    bump();
+  }, [bump]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <DialogPanel scrollAreaClassName="min-h-0 flex-1">
-        <p className="text-sm text-muted-foreground">
-          Project registry on {machine} via the host's projects plugin —
-          multi-repo grouping, pin/archive, settings overrides.
-        </p>
-        <div className="flex flex-col gap-6">
-          <SurfaceSection
-            title="Projects"
-            action={
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Switch checked={showArchived} onCheckedChange={setShowArchived} />
-                  Show archived
-                </label>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Refresh projects"
-                  onClick={bump}
-                >
-                  <RefreshCwIcon className="size-3.5" />
-                </Button>
-              </div>
-            }
-          >
-            {listSupported === null ? (
-              <SurfaceSkeletonRows />
-            ) : listSupported === false ? (
-              <SurfaceGroup>
-                <SurfaceRow title="Not supported by this plugin version" />
-              </SurfaceGroup>
-            ) : listLoading && list === null ? (
-              <SurfaceSkeletonRows />
-            ) : listError !== null ? (
-              <SurfaceGroup>
-                <SurfaceRow title="List failed" description={listError} />
-              </SurfaceGroup>
-            ) : list !== null && list.projects.length === 0 ? (
-              <SurfaceGroup>
-                <SurfaceRow
-                  title="No projects registered"
-                  description="Discover repos from session panes or register a repo path below."
-                />
-              </SurfaceGroup>
-            ) : (
-              <SurfaceGroup>
-                {list?.projects.map((project) => (
-                  <ProjectRow
-                    key={project.id}
-                    project={project}
-                    selected={selectedId === project.id}
-                    onSelect={() => setSelectedId(project.id)}
-                  />
-                ))}
-              </SurfaceGroup>
-            )}
+    <ProjectsSurfaceView
+      machine={machine}
+      cap={cap}
+      list={list}
+      listError={listError}
+      listLoading={listLoading}
+      showArchived={showArchived}
+      selectedId={selectedId}
+      onShowArchivedChange={setShowArchived}
+      onRefreshList={bump}
+      onSelectProject={setSelectedId}
+      detailSection={
+        selected !== null ? (
+          <SurfaceSection title={selected.title}>
+            <DetailSection
+              machine={machine}
+              project={selected}
+              cap={cap}
+              refreshKey={refreshKey}
+              onChanged={bump}
+            />
           </SurfaceSection>
+        ) : null
+      }
+      discoverSection={
+        <DiscoverSection machine={machine} cap={cap} onRegistered={onRegistered} />
+      }
+      registerSection={
+        <RegisterSection machine={machine} cap={cap} onRegistered={onRegistered} />
+      }
+    />
+  );
+}
 
-          {selected !== null ? (
-            <SurfaceSection title={selected.title}>
-              <DetailSection
-                machine={machine}
-                project={selected}
-                cap={cap}
-                refreshKey={refreshKey}
-                onChanged={bump}
-              />
-            </SurfaceSection>
-          ) : null}
+/* ------------------------------ fixture -------------------------------- */
 
-          <DiscoverSection
-            machine={machine}
-            cap={cap}
-            onRegistered={(id) => {
-              setSelectedId(id);
-              bump();
-            }}
-          />
+/** Serializable capability fixture — `commands`/`mutationCommands`
+ *  arrive as arrays and rebuild the `Set`s the view gates on. */
+export interface ProjectsCapabilityFixture {
+  contractOk?: boolean;
+  contract?: string;
+  commands?: string[];
+  mutationCommands?: string[];
+  readOnly?: boolean;
+}
 
-          <RegisterSection
-            machine={machine}
-            cap={cap}
-            onRegistered={(id) => {
-              setSelectedId(id);
-              bump();
-            }}
-          />
-        </div>
-      </DialogPanel>
-    </div>
+export interface ProjectsDetailFixture {
+  project: Project;
+  repos?: ProjectReposResult | null;
+  reposError?: string | null;
+  reposLoading?: boolean;
+  settings?: ProjectSettingsResult | null;
+  settingsError?: string | null;
+  settingsLoading?: boolean;
+  titleDraft?: string;
+  repoPaths?: string;
+  settingKey?: string;
+  settingValue?: string;
+  busy?: boolean;
+}
+
+export interface ProjectsDiscoverFixture {
+  result?: ProjectsDiscoverResult | null;
+  loading?: boolean;
+  busyRoot?: string | null;
+}
+
+export interface ProjectsRegisterFixture {
+  path?: string;
+  title?: string;
+  id?: string;
+  busy?: boolean;
+}
+
+export interface ProjectsSurfaceFixtureProps {
+  machine?: string;
+  /** `undefined` = capability probe in flight; `null` = boundary failure. */
+  cap?: ProjectsCapabilityFixture | null;
+  list?: ProjectsListResult | null;
+  listError?: string | null;
+  listLoading?: boolean;
+  showArchived?: boolean;
+  selectedId?: string | null;
+  detail?: ProjectsDetailFixture | null;
+  discover?: ProjectsDiscoverFixture | null;
+  register?: ProjectsRegisterFixture | null;
+}
+
+function capFromFixture(fix: ProjectsCapabilityFixture): ProjectsCapability {
+  return {
+    contractOk: fix.contractOk ?? true,
+    contract: fix.contract ?? "herdr-plugins.projects/v1",
+    commands: new Set(fix.commands ?? []),
+    mutationCommands: new Set(fix.mutationCommands ?? []),
+    readOnly: fix.readOnly ?? false,
+  };
+}
+
+/**
+ * Fixture wrapper — mounts `ProjectsSurfaceView` with prop-driven
+ * list/detail/discover/register state and local selection/form state
+ * so every view branch (capability probe, unsupported plugin, list
+ * loading/error/empty/ready, project detail with repos+settings,
+ * discover results, register form) renders without `plugin_call`.
+ */
+export function ProjectsSurfaceFixture({
+  machine = "local",
+  cap,
+  list = null,
+  listError = null,
+  listLoading = false,
+  showArchived = false,
+  selectedId: selectedIdProp = null,
+  detail = null,
+  discover = null,
+  register = null,
+}: ProjectsSurfaceFixtureProps) {
+  const capability =
+    cap === undefined ? undefined : cap === null ? null : capFromFixture(cap);
+
+  const [showArchivedState, setShowArchivedState] = useState(showArchived);
+  const [selectedId, setSelectedId] = useState<string | null>(selectedIdProp);
+
+  const [titleDraft, setTitleDraft] = useState(detail?.titleDraft ?? detail?.project.title ?? "");
+  const [repoPaths, setRepoPaths] = useState(detail?.repoPaths ?? "");
+  const [settingKey, setSettingKey] = useState(detail?.settingKey ?? "");
+  const [settingValue, setSettingValue] = useState(detail?.settingValue ?? "");
+
+  const [regPath, setRegPath] = useState(register?.path ?? "");
+  const [regTitle, setRegTitle] = useState(register?.title ?? "");
+  const [regId, setRegId] = useState(register?.id ?? "");
+
+  const selectedProject =
+    (list?.projects ?? []).find((p) => p.id === selectedId) ??
+    (detail?.project.id === selectedId ? detail.project : null);
+
+  const detailSection =
+    selectedProject !== null && detail !== null ? (
+      <SurfaceSection title={selectedProject.title}>
+        <ProjectsDetailView
+          cap={capability}
+          project={selectedProject}
+          repos={detail.repos ?? null}
+          reposError={detail.reposError ?? null}
+          reposLoading={detail.reposLoading ?? false}
+          settings={detail.settings ?? null}
+          settingsError={detail.settingsError ?? null}
+          settingsLoading={detail.settingsLoading ?? false}
+          titleDraft={titleDraft}
+          repoPaths={repoPaths}
+          settingKey={settingKey}
+          settingValue={settingValue}
+          busy={detail.busy ?? false}
+          onTitleDraftChange={setTitleDraft}
+          onRepoPathsChange={setRepoPaths}
+          onSettingKeyChange={setSettingKey}
+          onSettingValueChange={setSettingValue}
+          onRename={() => {}}
+          onFlag={() => {}}
+          onAddRepos={() => {}}
+          onRemoveRepos={() => {}}
+          onSetSetting={() => {}}
+          onUnsetSetting={() => {}}
+        />
+      </SurfaceSection>
+    ) : null;
+
+  return (
+    <ProjectsSurfaceView
+      machine={machine}
+      cap={capability}
+      list={list}
+      listError={listError}
+      listLoading={listLoading}
+      showArchived={showArchivedState}
+      selectedId={selectedId}
+      onShowArchivedChange={setShowArchivedState}
+      onRefreshList={() => {}}
+      onSelectProject={setSelectedId}
+      detailSection={detailSection}
+      discoverSection={
+        <ProjectsDiscoverView
+          cap={capability}
+          result={discover?.result ?? null}
+          loading={discover?.loading ?? false}
+          busyRoot={discover?.busyRoot ?? null}
+          onLoad={() => {}}
+          onRegisterRepo={() => {}}
+        />
+      }
+      registerSection={
+        <ProjectsRegisterView
+          cap={capability}
+          path={regPath}
+          title={regTitle}
+          id={regId}
+          busy={register?.busy ?? false}
+          onPathChange={setRegPath}
+          onTitleChange={setRegTitle}
+          onIdChange={setRegId}
+          onRegister={() => {}}
+        />
+      }
+    />
   );
 }
 

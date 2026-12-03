@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "131b1a4e",
+  "git_sha": "ad349173",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -25,13 +25,13 @@
   },
   "actions": [],
   "observed": {
-    "text": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindings link native sessions; executions record where the logical session ran.\n\nRefresh\n\nno logical sessions recorded on this host\n\ncontract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
-    "text_chars": 315,
+    "text": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowlisted close/fork mutations; bindings link native sessions, executions record where the logical session ran.\n\nRefresh\n\nno logical sessions recorded on this host\n\ncontract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
+    "text_chars": 349,
     "node_count": 15,
     "nodes": [
       {
         "role": "div",
-        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindin",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowl",
         "bounds": {
           "x": 0,
           "y": 0,
@@ -41,7 +41,7 @@
       },
       {
         "role": "div",
-        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindin",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowl",
         "bounds": {
           "x": 0,
           "y": 0,
@@ -51,7 +51,7 @@
       },
       {
         "role": "div",
-        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindin",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowl",
         "bounds": {
           "x": 24,
           "y": 24,
@@ -61,7 +61,7 @@
       },
       {
         "role": "div",
-        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindin",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowl",
         "bounds": {
           "x": 24,
           "y": 24,
@@ -71,7 +71,7 @@
       },
       {
         "role": "div",
-        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindin",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowl",
         "bounds": {
           "x": 36,
           "y": 36,
@@ -81,11 +81,11 @@
       },
       {
         "role": "p",
-        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Read-only: bindin",
+        "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowl",
         "bounds": {
           "x": 36,
           "y": 36,
-          "w": 1018.78125,
+          "w": 1191.1875,
           "h": 16
         }
       },
@@ -215,8 +215,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.012666666669150194,
-    "method": "forced-reflow-blockmedian-of-5x300",
+    "frame_ms": 0.011999999980131786,
+    "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

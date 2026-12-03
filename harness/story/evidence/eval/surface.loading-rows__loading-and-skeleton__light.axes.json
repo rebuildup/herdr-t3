@@ -33,12 +33,40 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 3,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "status",
+            "label": "Loading git status",
+            "field": "w",
+            "web": 60,
+            "cpui": 1392.0,
+            "delta": 1332.0,
+            "tol": 3.0
+          },
+          {
+            "role": "status",
+            "label": "Loading pull requests",
+            "field": "w",
+            "web": 60,
+            "cpui": 1392.0,
+            "delta": 1332.0,
+            "tol": 3.0
+          },
+          {
+            "role": "status",
+            "label": "Loading",
+            "field": "w",
+            "web": 52,
+            "cpui": 1392.0,
+            "delta": 1340.0,
+            "tol": 2.6
+          }
+        ],
+        "violation_count": 3
       }
     },
     "structure": {
@@ -55,7 +83,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.06,
+        "mean_abs_diff": 2.317,
         "changed_fraction": 0.0,
         "size": "2880x1800",
         "heatmap": "surface.loading-rows__loading-and-skeleton__light.diff.png",
@@ -80,24 +108,25 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 0.01,
-          "method": "forced-reflow-blockmedian-of-5x300",
+          "frame_ms": 0.012333333318432171,
+          "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.003417,
+          "frame_ms": 8.402291,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.927,
+        "ratio": 681.267,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
-        }
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "cpui 8.402ms > 3.0ms"
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

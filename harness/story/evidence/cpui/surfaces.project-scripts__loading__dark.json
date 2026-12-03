@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c9c3cf66",
+  "git_sha": "e553792d",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,9 +43,9 @@
         "label": "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
         "bounds": {
           "x": 48.0,
-          "y": 48.0,
-          "w": 1042.0,
-          "h": 20.0
+          "y": 49.5,
+          "w": 927.0,
+          "h": 17.0
         }
       },
       {
@@ -53,9 +53,9 @@
         "label": "Projects",
         "bounds": {
           "x": 48.0,
-          "y": 84.0,
-          "w": 55.0,
-          "h": 20.0
+          "y": 85.5,
+          "w": 50.0,
+          "h": 17.0
         }
       },
       {
@@ -64,7 +64,7 @@
         "bounds": {
           "x": 48.0,
           "y": 84.0,
-          "w": 55.0,
+          "w": 50.0,
           "h": 20.0
         }
       },
@@ -85,26 +85,26 @@
           "x": 48.0,
           "y": 116.0,
           "w": 664.0,
-          "h": 94.0
+          "h": 92.0
         }
       },
       {
         "role": "label",
         "label": "Select a project to list its scripts",
         "bounds": {
-          "x": 762.0,
-          "y": 95.0,
-          "w": 212.0,
-          "h": 20.0
+          "x": 761.0,
+          "y": 95.5,
+          "w": 189.0,
+          "h": 17.0
         }
       },
       {
         "role": "heading",
         "label": "Select a project to list its scripts",
         "bounds": {
-          "x": 762.0,
-          "y": 95.0,
-          "w": 613.0,
+          "x": 761.0,
+          "y": 94.0,
+          "w": 615.0,
           "h": 20.0
         }
       },
@@ -113,9 +113,9 @@
         "label": "Runs",
         "bounds": {
           "x": 48.0,
-          "y": 226.0,
-          "w": 34.0,
-          "h": 20.0
+          "y": 225.5,
+          "w": 31.0,
+          "h": 17.0
         }
       },
       {
@@ -123,8 +123,8 @@
         "label": "Runs",
         "bounds": {
           "x": 48.0,
-          "y": 226.0,
-          "w": 34.0,
+          "y": 224.0,
+          "w": 31.0,
           "h": 20.0
         }
       },
@@ -133,9 +133,9 @@
         "label": "Loading",
         "bounds": {
           "x": 48.0,
-          "y": 254.0,
+          "y": 252.0,
           "w": 1344.0,
-          "h": 94.0
+          "h": 92.0
         }
       }
     ]
@@ -174,7 +174,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.254417,
+    "frame_ms": 6.724833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

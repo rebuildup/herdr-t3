@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c9c3cf66",
+  "git_sha": "e553792d",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,9 +39,9 @@
         "label": "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
         "bounds": {
           "x": 48.0,
-          "y": 48.0,
-          "w": 1042.0,
-          "h": 20.0
+          "y": 49.5,
+          "w": 927.0,
+          "h": 17.0
         }
       },
       {
@@ -49,9 +49,9 @@
         "label": "Projects",
         "bounds": {
           "x": 48.0,
-          "y": 84.0,
-          "w": 55.0,
-          "h": 20.0
+          "y": 85.5,
+          "w": 50.0,
+          "h": 17.0
         }
       },
       {
@@ -60,7 +60,7 @@
         "bounds": {
           "x": 48.0,
           "y": 84.0,
-          "w": 55.0,
+          "w": 50.0,
           "h": 20.0
         }
       },
@@ -78,19 +78,19 @@
         "role": "label",
         "label": "No projects registered",
         "bounds": {
-          "x": 65.0,
-          "y": 127.0,
-          "w": 148.0,
-          "h": 20.0
+          "x": 64.0,
+          "y": 127.5,
+          "w": 133.0,
+          "h": 17.0
         }
       },
       {
         "role": "heading",
         "label": "No projects registered",
         "bounds": {
-          "x": 65.0,
-          "y": 127.0,
-          "w": 630.0,
+          "x": 64.0,
+          "y": 126.0,
+          "w": 632.0,
           "h": 20.0
         }
       },
@@ -98,29 +98,29 @@
         "role": "label",
         "label": "Register a repo below or discover repos from session panes.",
         "bounds": {
-          "x": 65.0,
-          "y": 149.0,
-          "w": 341.0,
-          "h": 16.0
+          "x": 64.0,
+          "y": 148.5,
+          "w": 297.0,
+          "h": 15.0
         }
       },
       {
         "role": "label",
         "label": "No projects registered",
         "bounds": {
-          "x": 762.0,
-          "y": 95.0,
-          "w": 148.0,
-          "h": 20.0
+          "x": 761.0,
+          "y": 95.5,
+          "w": 133.0,
+          "h": 17.0
         }
       },
       {
         "role": "heading",
         "label": "No projects registered",
         "bounds": {
-          "x": 762.0,
-          "y": 95.0,
-          "w": 613.0,
+          "x": 761.0,
+          "y": 94.0,
+          "w": 615.0,
           "h": 20.0
         }
       },
@@ -129,9 +129,9 @@
         "label": "Runs",
         "bounds": {
           "x": 48.0,
-          "y": 192.0,
-          "w": 34.0,
-          "h": 20.0
+          "y": 191.5,
+          "w": 31.0,
+          "h": 17.0
         }
       },
       {
@@ -139,8 +139,8 @@
         "label": "Runs",
         "bounds": {
           "x": 48.0,
-          "y": 192.0,
-          "w": 34.0,
+          "y": 190.0,
+          "w": 31.0,
           "h": 20.0
         }
       },
@@ -149,7 +149,7 @@
         "label": "Refresh runs",
         "bounds": {
           "x": 1368.0,
-          "y": 192.0,
+          "y": 190.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -158,19 +158,19 @@
         "role": "label",
         "label": "No script runs recorded",
         "bounds": {
-          "x": 65.0,
-          "y": 235.0,
-          "w": 157.0,
-          "h": 20.0
+          "x": 64.0,
+          "y": 233.5,
+          "w": 141.0,
+          "h": 17.0
         }
       },
       {
         "role": "heading",
         "label": "No script runs recorded",
         "bounds": {
-          "x": 65.0,
-          "y": 235.0,
-          "w": 1310.0,
+          "x": 64.0,
+          "y": 232.0,
+          "w": 1312.0,
           "h": 20.0
         }
       }
@@ -210,7 +210,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.016292,
+    "frame_ms": 0.286042,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

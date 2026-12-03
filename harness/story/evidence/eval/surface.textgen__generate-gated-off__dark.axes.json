@@ -1,0 +1,103 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.textgen",
+  "level": "surface",
+  "case": "generate-gated-off",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.textgen__generate-gated-off__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.textgen__generate-gated-off__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 4,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Generate",
+            "field": "w",
+            "web": 60.34375,
+            "cpui": 54.0,
+            "delta": 6.34,
+            "tol": 3.02
+          }
+        ],
+        "violation_count": 1
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 4,
+        "cpui_nodes": 4,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.textgen__generate-gated-off__dark.png / surface.textgen__generate-gated-off__dark.png"
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 6,
+        "cpui_checks": 6,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.022999999995032945,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.729459,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 31.716,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

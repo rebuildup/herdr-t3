@@ -1,426 +1,421 @@
-//! CPUI port of `src/components/ProjectScriptsSurface.tsx` (issue #939)
-//! — `projects.scripts` slice, mounted through
-//! `ProjectScriptsSurfaceFixture`.
+//! CPUI fixture-driven port of `src/components/ProjectScriptsSurface.tsx`
+//! (issue #939, program #908 — `projects.scripts`).
 //!
-//! The real surface fetches capability/projects/scripts/runs/logs
-//! through `plugin_call` in effects; the fixture injects every slot as
-//! props, so this port reads the same fixture props directly — the
-//! CPUI leg has no bridge/plugin store yet (#940). Selection, repo
-//! pick and shell keep local toggle state on the Web fixture; the
-//! static mount renders the seeded selection only (recorded diff).
+//! The Web surface splits into `ProjectScriptsSurface` (container:
+//! capability probe, projects/scripts/runs/logs fetches, run/stop
+//! mutations, selection state) and the pure
+//! `ProjectScriptsSurfaceView` + `ProjectScriptsSurfaceFixture` story
+//! entry point. This module ports the view: intro paragraph, the
+//! capability gate (`cap === null` → unavailable group, `undefined` →
+//! probing row), the Projects picker section with refresh action, the
+//! ScriptsPane (project header, repo/shell selects, script rows with
+//! inert auto-flag metadata and gated Run buttons), and the RunsPane
+//! (run rows, RunDetail with stop gating and the log block).
 //!
-//! Approximations (recorded): `DialogPanel` = `p-6 space-y-4` padded
-//! column; `grid sm:grid-cols-2` = two `Sizing::FILL` columns with the
-//! right column's `border-l`/`pl-4` as a 1px hairline + 16px inset;
-//! `<pre>` log/command blocks wrap via normal text layout (`max-h`
-//! scroll clamps unexercised); `toLocaleString` timestamps keep
-//! timestamps null → `—` on both legs; Select popups stay closed;
-//! Tooltip popups stay closed (AutoFlags/repo root render trigger
-//! text only); `tabular-nums` flattens; `text-2xs` = 11px.
+//! Fixture props are the view's own prop envelope in camelCase; nested
+//! domain objects keep the TS field names — `ProjectSummary`/
+//! `ProjectScriptsListResult`/`ScriptRun`/result envelopes stay
+//! snake_case while `ProjectScript`'s own fields stay camelCase
+//! (`runOnWorktreeCreate`, `asyncRun`, `previewUrl`,
+//! `autoOpenPreview`), the same convention as
+//! `controls_surface`/`handoffs_surface`.
+//!
+//! Recorded approximations:
+//! - `cap` is read from the raw manifest value: absent → probing
+//!   (`undefined`), `null` → unavailable, object → ready — the only
+//!   place presence-vs-null is distinguishable.
+//! - `selectedProjectId` is likewise tri-state: absent → auto-select
+//!   the first project (the Web fixture's `useState` initializer),
+//!   `null` → none selected, string → pinned.
+//! - `repoRoot` absent/`null` both fall through to the Web
+//!   `repoRoot ?? repos[0]?.root` display fallback; explicit strings
+//!   render verbatim even when not a member root.
+//! - `SurfaceGroup`/`SurfaceRow` composites that carry custom
+//!   classNames (script rows `flex items-start gap-2`, the RunDetail
+//!   group `p-3 gap-3`, the sm:grid-cols-2 wrapper, the sm:border-l
+//!   right column) are hand-rendered with the same box metrics;
+//!   divide-y hairlines are 1px rows.
+//! - `SurfaceSection`'s `action` slot is not modeled by the manifest;
+//!   sections with a refresh action emit `SurfacePanelHeader` nodes
+//!   whose children are the action buttons (the registered renderer's
+//!   actions slot).
+//! - `Tooltip` popups (single-repo root, AutoFlags explanation) are
+//!   interaction scope (#940) — only the trigger text renders.
+//! - `tabular-nums`, `toLocaleString` (`formatTime` → ISO
+//!   `YYYY-MM-DD HH:MM` slice), select popups and `max-h-*` scroll
+//!   clips are unported, same classes as the artifacts/controls
+//!   ports.
 
 use cpui::accesskit::Role;
-use cpui::{Sizing, Ui};
+use cpui::{IconName, Key, Rect, Sizing, Ui};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::overlay::type_line_height;
 use crate::manifest::Node;
 use crate::mount::{render_node, MountCx};
+use crate::tokens::{Tokens, RADIUS_XL};
 
-use super::badge;
-use super::button;
-use super::overlay::{surface, text};
+const UI_BADGE: &str = "src/components/ui/status-badge.tsx";
+const UI_BUTTON: &str = "src/components/ui/button.tsx";
+const UI_REFRESH_ICON: &str = "src/components/ui/refresh-icon.tsx";
+const UI_SELECT: &str = "src/components/ui/select.tsx";
+const LAYOUT: &str = "src/components/surfaceLayout.tsx";
 
-// ------------------------------------------------------------------
-// prop helpers / fixture model
-// ------------------------------------------------------------------
+const DESC: &str = "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.";
 
-fn jget<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    v.get(key)
+const UNSUPPORTED_TEXT: &str = "not supported by this plugin version";
+
+const SCRIPT_SOURCE_LABELS: [(&str, &str); 4] = [
+    ("override", "override"),
+    ("env-default", "env default"),
+    ("t3.json", "t3.json"),
+    ("builtin", "builtin"),
+];
+
+const SHELL_SOURCE_LABELS: [(&str, &str); 3] = [
+    ("flag", "explicit (--shell)"),
+    ("process_info", "detected from pane"),
+    ("host_default", "host default (auto-detected)"),
+];
+
+/* ------------------------------- props -------------------------------- */
+
+/// `ProjectScriptsSurfaceFixture` prop envelope (camelCase). `cap`
+/// and `selectedProjectId` are intentionally absent — they are read
+/// from the raw manifest value in `render_fixture` because serde
+/// cannot distinguish absent from explicit `null`.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct FixtureProps {
+    projects: ProjectsSlotProps,
+    repo_root: Option<String>,
+    shell: String,
+    scripts: ScriptsSlotProps,
+    runs: RunsSlotProps,
+    selected_run_id: Option<String>,
+    run_logs: RunLogsSlotProps,
+    stop_busy: bool,
 }
 
-fn jstr<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
+/// `cap` envelope — `commands`/`mutationCommands` arrive as arrays
+/// (the domain `Set`s cannot cross JSON).
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CapFixture {
+    #[allow(dead_code)]
+    contract_ok: bool,
+    #[allow(dead_code)]
+    contract: String,
+    commands: Vec<String>,
+    mutation_commands: Vec<String>,
+    #[allow(dead_code)]
+    read_only: bool,
 }
 
-fn jbool(v: &Value, key: &str) -> bool {
-    v.get(key).and_then(Value::as_bool).unwrap_or(false)
-}
-
-fn jarr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key)
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
-}
-
-fn opt_str(v: Option<&Value>) -> Option<String> {
-    v.and_then(|x| {
-        if x.is_null() {
-            None
-        } else {
-            x.as_str().map(str::to_string)
-        }
-    })
-}
-
-fn opt_i64(v: Option<&Value>) -> Option<i64> {
-    v.and_then(Value::as_i64)
-}
-
-/// Capability probe tri-state: absent key → `undefined` (probing),
-/// explicit null → boundary unavailable, object → ready.
-enum Cap {
+/// `ProjectsCapability` tri-state — probing (`undefined`),
+/// unavailable (`null`), ready (object). Owned so `CapFixture` can
+/// move out of the parsed manifest value.
+#[derive(Debug)]
+enum CapState {
     Probing,
     Unavailable,
-    Ready {
-        commands: Vec<String>,
-        mutation_commands: Vec<String>,
-    },
+    Ready(CapFixture),
 }
 
-impl Cap {
-    /// `supports(cap, command)` — top-level command words.
-    fn supports(&self, command: &str) -> Option<bool> {
+impl CapState {
+    fn cap(&self) -> Option<&CapFixture> {
         match self {
-            Cap::Probing => None,
-            Cap::Unavailable => Some(false),
-            Cap::Ready { commands, .. } => Some(commands.iter().any(|c| c == command)),
-        }
-    }
-    /// `supportsMutation(cap, "scripts run")` — command+subcommand pairs.
-    fn supports_mutation(&self, entry: &str) -> Option<bool> {
-        match self {
-            Cap::Probing => None,
-            Cap::Unavailable => Some(false),
-            Cap::Ready {
-                mutation_commands, ..
-            } => Some(mutation_commands.iter().any(|c| c == entry)),
+            Self::Ready(c) => Some(c),
+            _ => None,
         }
     }
 }
 
-#[derive(Clone)]
-struct Project {
-    id: String,
-    title: String,
-    repos: Vec<String>,
-    pinned: bool,
+/// `selectedProjectId` tri-state — auto (absent), none (`null`),
+/// pinned (string).
+#[derive(Debug)]
+enum ProjectSelection {
+    Auto,
+    None,
+    Id(String),
 }
 
-struct ProjectsSlot {
-    result: Option<Vec<Project>>,
+/// `ProjectsSlot` — `{result, loading, error}`.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ProjectsSlotProps {
+    result: Option<ProjectsListResultProps>,
     loading: bool,
     error: Option<String>,
 }
 
-#[derive(Clone)]
-struct Script {
+/// `ScriptsSlot` + the fixture's `busyName` extension.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ScriptsSlotProps {
+    result: Option<ProjectScriptsListResultProps>,
+    loading: bool,
+    error: Option<String>,
+    busy_name: Option<String>,
+}
+
+/// `RunsSlot` — `{runs, loading, error}`.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RunsSlotProps {
+    runs: Option<Vec<ScriptRunProps>>,
+    loading: bool,
+    error: Option<String>,
+}
+
+/// `RunLogsSlot` — `{result, loading, error}`.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RunLogsSlotProps {
+    result: Option<ScriptLogsResultProps>,
+    loading: bool,
+    error: Option<String>,
+}
+
+/* --------------------------- domain objects --------------------------- */
+
+/// `ProjectRepoRef` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct RepoRefProps {
+    root: String,
+    remote: Option<String>,
+}
+
+/// `ProjectSummary` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct ProjectSummaryProps {
+    id: String,
+    title: String,
+    repos: Vec<RepoRefProps>,
+    pinned: bool,
+    archived: bool,
+}
+
+/// `ProjectsListResult` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct ProjectsListResultProps {
+    projects: Vec<ProjectSummaryProps>,
+    generated_at: Option<String>,
+}
+
+/// `ProjectScript` — camelCase TS fields (`runOnWorktreeCreate`,
+/// `asyncRun`, `previewUrl`, `autoOpenPreview`).
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ProjectScriptProps {
+    id: String,
     name: String,
     command: String,
-    source: String,
+    icon: Option<String>,
     run_on_worktree_create: bool,
     run_on_settle: bool,
     stop_on_settle: bool,
     async_run: bool,
+    preview_url: Option<String>,
+    auto_open_preview: bool,
+    source: String,
 }
 
-struct ScriptsSlot {
-    result: Option<Vec<Script>>,
-    loading: bool,
-    error: Option<String>,
-}
-
-#[derive(Clone)]
-struct ScriptRun {
-    run_id: String,
-    /// `script.name ?? script.id ?? run_id` fallback chain resolved
-    /// per use site — kept as parts.
-    script_name: Option<String>,
-    script_id: Option<String>,
-    result: String,
-    exit_code: Option<i64>,
+/// `ProjectScriptsListResult` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct ProjectScriptsListResultProps {
+    project_id: Option<String>,
     repo_root: Option<String>,
+    scripts: Vec<ProjectScriptProps>,
+    generated_at: Option<String>,
+}
+
+/// `ScriptRunScriptRef` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct RunScriptRefProps {
+    id: Option<String>,
+    name: Option<String>,
+    command: Option<String>,
+    source: Option<String>,
+}
+
+/// `ScriptRunRepoRef` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct RunRepoRefProps {
+    root: Option<String>,
+    remote: Option<String>,
+}
+
+/// `ScriptRun` — snake_case TS fields (schema v2 + #67 shell fields).
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct ScriptRunProps {
+    run_id: String,
+    project_id: Option<String>,
+    script: Option<RunScriptRefProps>,
+    repo: Option<RunRepoRefProps>,
+    pane_id: Option<String>,
+    workspace_id: Option<String>,
+    tab_id: Option<String>,
     cwd: Option<String>,
+    command_line: Option<String>,
+    script_path: Option<String>,
     started_at: Option<String>,
     finished_at: Option<String>,
+    exit_code: Option<f64>,
+    result: String,
+    host: Option<String>,
+    session_key: Option<String>,
     stop_requested_at: Option<String>,
     shell_family: Option<String>,
     shell_source: Option<String>,
-    host: Option<String>,
-    session_key: Option<String>,
-    command_line: Option<String>,
+    log_path: Option<String>,
     error: Option<String>,
 }
 
-struct RunsSlot {
-    runs: Option<Vec<ScriptRun>>,
-    loading: bool,
-    error: Option<String>,
-}
-
-struct LogsSlot {
-    /// `ScriptLogsResult.log` — null/empty both render the
-    /// "No log captured" line.
+/// `ScriptLogsResult` — snake_case TS fields.
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct ScriptLogsResultProps {
+    run_id: String,
+    run: Option<ScriptRunProps>,
+    log_path: Option<String>,
     log: Option<String>,
-    loading: bool,
-    error: Option<String>,
+    generated_at: Option<String>,
 }
 
-struct Model {
-    cap: Cap,
-    projects: ProjectsSlot,
-    /// Fixture-resolved selection (auto-first / explicit / none).
-    selected_project: Option<Project>,
-    repo_root: Option<String>,
-    shell: String,
-    scripts: ScriptsSlot,
-    busy_name: Option<String>,
-    runs: RunsSlot,
-    selected_run: Option<ScriptRun>,
-    run_logs: LogsSlot,
-    stop_busy: bool,
-}
+/* ------------------------------ small helpers ------------------------- */
 
-fn parse_run(v: &Value) -> ScriptRun {
-    let script = jget(v, "script");
-    let repo = jget(v, "repo");
-    ScriptRun {
-        run_id: jstr(v, "run_id").unwrap_or("").to_string(),
-        script_name: script.and_then(|s| jstr(s, "name")).map(str::to_string),
-        script_id: script.and_then(|s| jstr(s, "id")).map(str::to_string),
-        result: jstr(v, "result").unwrap_or("unknown").to_string(),
-        exit_code: opt_i64(jget(v, "exit_code")),
-        repo_root: repo.and_then(|r| jstr(r, "root")).map(str::to_string),
-        cwd: opt_str(jget(v, "cwd")),
-        started_at: opt_str(jget(v, "started_at")),
-        finished_at: opt_str(jget(v, "finished_at")),
-        stop_requested_at: opt_str(jget(v, "stop_requested_at")),
-        shell_family: opt_str(jget(v, "shell_family")),
-        shell_source: opt_str(jget(v, "shell_source")),
-        host: opt_str(jget(v, "host")),
-        session_key: opt_str(jget(v, "session_key")),
-        command_line: opt_str(jget(v, "command_line")),
-        error: opt_str(jget(v, "error")),
+fn text_node(s: &str) -> Node {
+    Node::Text {
+        text: s.to_string(),
     }
 }
 
-fn parse_model(props: &Value) -> Model {
-    let cap = match jget(props, "cap") {
-        None => Cap::Probing,
-        Some(v) if v.is_null() => Cap::Unavailable,
-        Some(v) => Cap::Ready {
-            commands: jarr(v, "commands")
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect(),
-            mutation_commands: jarr(v, "mutationCommands")
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect(),
-        },
-    };
+fn component(path: &str, name: &str, props: Value, children: Vec<Node>) -> Node {
+    Node::Component {
+        component: format!("{path}#{name}"),
+        props: Some(props),
+        children,
+    }
+}
 
-    // projects slot
-    let projects_slot = jget(props, "projects").cloned().unwrap_or(Value::Null);
-    let projects_result = jget(&projects_slot, "result")
-        .filter(|v| !v.is_null())
-        .map(|v| {
-            jarr(v, "projects")
-                .iter()
-                .map(|p| {
-                    let id = jstr(p, "id").unwrap_or("").to_string();
-                    Project {
-                        id: id.clone(),
-                        title: jstr(p, "title").unwrap_or(&id).to_string(),
-                        repos: jarr(p, "repos")
-                            .iter()
-                            .filter_map(|r| jstr(r, "root").map(str::to_string))
-                            .collect(),
-                        pinned: jbool(p, "pinned"),
-                    }
-                })
-                .collect::<Vec<_>>()
+fn layout_node(name: &str, props: Value, children: Vec<Node>) -> Node {
+    component(LAYOUT, name, props, children)
+}
+
+fn badge_node(status: &str, label: &str) -> Node {
+    component(
+        UI_BADGE,
+        "StatusBadge",
+        json!({ "status": status, "size": "sm" }),
+        vec![text_node(label)],
+    )
+}
+
+/// Styled text run — size/color/medium/mono/truncate knobs. Always
+/// single-line (`truncate` is cpui's only nowrap); wrapped in its
+/// Tailwind line box since cpui font metrics under-size the rungs.
+fn styled_text(
+    ui: &mut Ui<'_>,
+    s: &str,
+    size: f32,
+    color: cpui::Color,
+    medium: bool,
+    mono: bool,
+    truncate: bool,
+) {
+    ui.column()
+        .min_h(type_line_height(size))
+        .justify_center()
+        .children(|ui| {
+            let mut el = ui.text(s.to_string()).text_size(size).text_color(color);
+            if medium {
+                el = el.font_medium();
+            }
+            if mono {
+                el = el.mono();
+            }
+            if truncate {
+                el = el.truncate();
+            }
+            drop(el);
         });
-    let projects = ProjectsSlot {
-        result: projects_result.clone(),
-        loading: jbool(&projects_slot, "loading"),
-        error: opt_str(jget(&projects_slot, "error")),
-    };
+}
 
-    // Fixture selection rules (ProjectScriptsSurfaceFixture):
-    // absent key → first project; explicit null → none; string → that id.
-    let first_id = projects
-        .result
-        .as_ref()
-        .and_then(|ps| ps.first())
-        .map(|p| p.id.clone());
-    let selected_id = match jget(props, "selectedProjectId") {
-        None => first_id,
-        Some(v) if v.is_null() => None,
-        Some(v) => v.as_str().map(str::to_string),
-    };
-    let selected_project = projects
-        .result
-        .as_ref()
-        .and_then(|ps| ps.iter().find(|p| Some(&p.id) == selected_id.as_ref()))
-        .map(|p| Project {
-            id: p.id.clone(),
-            title: p.title.clone(),
-            repos: p.repos.clone(),
-            pinned: p.pinned,
-        });
-
-    // repoRoot: absent → first member root; explicit (incl. null) honored.
-    let repo_root = match jget(props, "repoRoot") {
-        None => selected_project
-            .as_ref()
-            .and_then(|p| p.repos.first().cloned()),
-        Some(v) => opt_str(Some(v)),
-    };
-    let shell = jstr(props, "shell").unwrap_or("auto").to_string();
-
-    // scripts slot
-    let scripts_slot = jget(props, "scripts").cloned().unwrap_or(Value::Null);
-    let scripts = ScriptsSlot {
-        result: jget(&scripts_slot, "result")
-            .filter(|v| !v.is_null())
-            .map(|v| {
-                jarr(v, "scripts")
-                    .iter()
-                    .map(|s| Script {
-                        name: jstr(s, "name").unwrap_or("").to_string(),
-                        command: jstr(s, "command").unwrap_or("").to_string(),
-                        source: jstr(s, "source").unwrap_or("").to_string(),
-                        run_on_worktree_create: jbool(s, "runOnWorktreeCreate"),
-                        run_on_settle: jbool(s, "runOnSettle"),
-                        stop_on_settle: jbool(s, "stopOnSettle"),
-                        async_run: jbool(s, "asyncRun"),
-                    })
-                    .collect()
-            }),
-        loading: jbool(&scripts_slot, "loading"),
-        error: opt_str(jget(&scripts_slot, "error")),
-    };
-    let busy_name = jget(props, "scripts").and_then(|s| opt_str(jget(s, "busyName")));
-
-    // runs slot — `{runs: ScriptRun[] | null, loading, error}`; the
-    // array sits directly under `runs` (no `result` wrapper).
-    let runs_slot = jget(props, "runs").cloned().unwrap_or(Value::Null);
-    let runs_vec: Option<Vec<ScriptRun>> =
-        jget(&runs_slot, "runs").filter(|v| !v.is_null()).map(|v| {
-            v.as_array()
-                .map(|a| a.iter().map(parse_run).collect())
-                .unwrap_or_default()
-        });
-    let runs = RunsSlot {
-        runs: runs_vec.clone(),
-        loading: jbool(&runs_slot, "loading"),
-        error: opt_str(jget(&runs_slot, "error")),
-    };
-
-    // selected run: explicit selectedRunId resolved against the runs list
-    // (Web `runs?.find(r => r.run_id === selectedRunId)`).
-    let selected_run_id = match jget(props, "selectedRunId") {
-        Some(v) if !v.is_null() => v.as_str().map(str::to_string),
-        _ => None,
-    };
-    let selected_run = selected_run_id.and_then(|id| {
-        runs_vec
-            .as_ref()
-            .and_then(|rs| rs.iter().find(|r| r.run_id == id))
-            .map(|r| ScriptRun {
-                run_id: r.run_id.clone(),
-                script_name: r.script_name.clone(),
-                script_id: r.script_id.clone(),
-                result: r.result.clone(),
-                exit_code: r.exit_code,
-                repo_root: r.repo_root.clone(),
-                cwd: r.cwd.clone(),
-                started_at: r.started_at.clone(),
-                finished_at: r.finished_at.clone(),
-                stop_requested_at: r.stop_requested_at.clone(),
-                shell_family: r.shell_family.clone(),
-                shell_source: r.shell_source.clone(),
-                host: r.host.clone(),
-                session_key: r.session_key.clone(),
-                command_line: r.command_line.clone(),
-                error: r.error.clone(),
-            })
+/// Painted lucide-class glyph inside hand-rendered rows — bumps
+/// `assets_icon` like the registered glyph components (issue #939
+/// asset axis).
+fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, color: cpui::Color) {
+    cx.assets_icon += 1;
+    let index = cx.component_index;
+    let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
+    ui.canvas(size, size).paint(move |p| {
+        if suppressed {
+            return;
+        }
+        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
     });
-
-    // logs slot
-    let logs_slot = jget(props, "runLogs").cloned().unwrap_or(Value::Null);
-    let run_logs = LogsSlot {
-        log: jget(&logs_slot, "result")
-            .filter(|v| !v.is_null())
-            .and_then(|r| opt_str(jget(r, "log"))),
-        loading: jbool(&logs_slot, "loading"),
-        error: opt_str(jget(&logs_slot, "error")),
-    };
-
-    Model {
-        cap,
-        projects,
-        selected_project,
-        repo_root,
-        shell,
-        scripts,
-        busy_name,
-        runs,
-        selected_run,
-        run_logs,
-        stop_busy: jbool(props, "stopBusy"),
-    }
 }
 
-// ------------------------------------------------------------------
-// label maps / helpers (verbatim from the TSX)
-// ------------------------------------------------------------------
-
-const UNSUPPORTED_TEXT: &str = "not supported by this plugin version";
-
-fn script_source_label(source: &str) -> &str {
-    match source {
-        "override" => "override",
-        "env-default" => "env default",
-        "t3.json" => "t3.json",
-        "builtin" => "builtin",
-        other => other,
-    }
+/// Semantic button surface for composite picker rows — full-size
+/// canvas carries `Role::Button` + the DOM `textContent` label and
+/// records `click:{label}` (evidence-only; the fixture toggle is a
+/// noop). Mirrors `controls_surface::row_button`.
+fn row_button(
+    ui: &mut Ui<'_>,
+    cx: &mut MountCx,
+    label: &str,
+    build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
+) {
+    ui.stack().w_fill().children(|ui| {
+        build(ui, cx);
+        let canvas = ui
+            .canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Button)
+            .aria_label(label.to_string())
+            .keys(&[Key::Space, Key::Enter])
+            .paint(|_| {});
+        if canvas.clicked()
+            || ui.key_pressed_on(&canvas, Key::Space)
+            || ui.key_pressed_on(&canvas, Key::Enter)
+        {
+            cx.events.push(format!("click:{label}"));
+        }
+    });
 }
 
-fn shell_source_label(source: &str) -> &str {
-    match source {
-        "flag" => "explicit (--shell)",
-        "process_info" => "detected from pane",
-        "host_default" => "host default (auto-detected)",
-        other => other,
-    }
+/* --------------------------- domain helpers --------------------------- */
+
+/// `supports` — probing/unavailable cap → `None`; ready cap checks
+/// the top-level `commands` set.
+fn supports(cap: &CapState, command: &str) -> Option<bool> {
+    Some(cap.cap()?.commands.iter().any(|c| c == command))
 }
 
-/// `resultStatus` → StatusBadge status (verbatim).
-fn result_status(result: &str) -> &'static str {
-    match result {
-        "success" => "ok",
-        "failed" => "error",
-        "running" | "stopping" | "stop_unconfirmed" => "warning",
-        _ => "neutral",
-    }
+/// `supportsMutation` — probing/unavailable cap → `None`; checks the
+/// command+subcommand pair in `mutation_commands` (projects has NO
+/// local allowlist — the pair itself is the gate).
+fn supports_mutation(cap: &CapState, command: &str) -> Option<bool> {
+    Some(cap.cap()?.mutation_commands.iter().any(|c| c == command))
 }
 
-/// `isActiveScriptRunResult` — the v2 reconcilable set.
-fn is_active_result(result: &str) -> bool {
-    matches!(result, "running" | "stopping" | "stop_unconfirmed")
-}
-
-/// Web `formatTime` — null → `—`; `toLocaleString` has no CPUI
-/// analogue and fixtures keep timestamps null. ISO-slice fallback is
-/// the recorded approximation (same as automations/conversations).
+/// `formatTime` — `null`/`""` → `—`; otherwise `toLocaleString`,
+/// approximated as the ISO `YYYY-MM-DD HH:MM` slice.
 fn format_time(iso: Option<&str>) -> String {
     let Some(iso) = iso else {
         return "—".to_string();
     };
+    if iso.is_empty() {
+        return "—".to_string();
+    }
     let b = iso.as_bytes();
     if b.len() >= 16
         && b[4] == b'-'
@@ -433,412 +428,40 @@ fn format_time(iso: Option<&str>) -> String {
     iso.to_string()
 }
 
-fn run_display_name(run: &ScriptRun) -> String {
-    run.script_name
-        .clone()
-        .or_else(|| run.script_id.clone())
-        .unwrap_or_else(|| run.run_id.clone())
-}
-
-// ------------------------------------------------------------------
-// painters (same conventions as projects_surface.rs / surface.rs)
-// ------------------------------------------------------------------
-
-fn muted_text(ui: &mut Ui<'_>, s: &str, cx: &MountCx) {
-    text(ui, s, 12.0, cx.tokens.muted_foreground);
-}
-
-fn fg_text(ui: &mut Ui<'_>, s: &str, size: f32, medium: bool, cx: &MountCx) {
-    ui.column()
-        .min_h(super::overlay::type_line_height(size))
-        .justify_center()
-        .children(|ui| {
-            let mut el = ui
-                .text(s.to_string())
-                .text_size(size)
-                .text_color(cx.tokens.foreground);
-            if medium {
-                el = el.font_medium();
-            }
-            drop(el);
-        });
-}
-
-/// Single-line truncating styled run — the Web `truncate` spans
-/// (name/command/id lines). Wrapped in the Tailwind line box.
-fn styled_text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color, medium: bool, mono: bool) {
-    ui.column()
-        .min_h(super::overlay::type_line_height(size))
-        .justify_center()
-        .children(|ui| {
-            let mut el = ui
-                .text(s.to_string())
-                .text_size(size)
-                .text_color(color)
-                .truncate();
-            if medium {
-                el = el.font_medium();
-            }
-            if mono {
-                el = el.mono();
-            }
-            drop(el);
-        });
-}
-
-fn status_badge(ui: &mut Ui<'_>, status: &str, label: &str, cx: &mut MountCx) {
-    let props = json!({ "status": status, "size": "sm" });
-    let children = [Node::Text {
-        text: label.to_string(),
-    }];
-    badge::render_status(ui, &props, &children, cx);
-}
-
-/// `SurfacePanelHeader` title — `h2.text-sm.font-medium` (14px/20px).
-fn panel_heading(ui: &mut Ui<'_>, title: &str, cx: &MountCx) {
-    surface(ui, Role::Heading, title, true, false, |ui| {
-        ui.row().w_fill().h(20.0).items_center().children(|ui| {
-            fg_text(ui, title, 14.0, true, cx);
-        });
-    });
-}
-
-/// Section header row: shrink-to-content title column + right-aligned
-/// action slot (SurfacePanelHeader actions).
-fn section_header(
-    ui: &mut Ui<'_>,
-    title: &str,
-    cx: &mut MountCx,
-    actions: impl FnOnce(&mut Ui<'_>, &mut MountCx),
-) {
-    ui.row()
-        .w_fill()
-        .items_start()
-        .justify_between()
-        .gap(8.0)
-        .children(|ui| {
-            ui.column().min_w(0.0).children(|ui| {
-                panel_heading(ui, title, cx);
-            });
-            ui.row()
-                .items_center()
-                .gap(4.0)
-                .children(|ui| actions(ui, cx));
-        });
-}
-
-/// `SurfaceSection` — `flex flex-col gap-2` (8px) over header + body.
-fn section(ui: &mut Ui<'_>, cx: &mut MountCx, build: impl FnOnce(&mut Ui<'_>, &mut MountCx)) {
-    ui.column().w_fill().gap(8.0).children(|ui| build(ui, cx));
-}
-
-/// `SurfaceGroup` chrome for opaque single-purpose bodies (capability
-/// messages, error/empty rows) — `rounded-xl border border-border/60
-/// bg-card/40`. Multi-row groups go through `group_rows` for the
-/// divide-y hairlines.
-fn group(ui: &mut Ui<'_>, cx: &mut MountCx, build: impl FnOnce(&mut Ui<'_>, &mut MountCx)) {
-    let border = cx.tokens.border.alpha(0.6);
-    let card = cx.tokens.card.alpha(0.4);
-    ui.column()
-        .w_fill()
-        .rounded(12.0)
-        .border(1.0, border)
-        .bg(card)
-        .children(|ui| build(ui, cx));
-}
-
-/// `SurfaceGroup` with explicit row list — emits divide-y hairlines
-/// (`divide-border/50`) between rows when `divided`.
-fn group_rows<F>(ui: &mut Ui<'_>, divided: bool, count: usize, cx: &mut MountCx, mut row: F)
-where
-    F: FnMut(&mut Ui<'_>, &mut MountCx, usize),
-{
-    let border = cx.tokens.border.alpha(0.6);
-    let card = cx.tokens.card.alpha(0.4);
-    ui.column()
-        .w_fill()
-        .rounded(12.0)
-        .border(1.0, border)
-        .bg(card)
-        .children(|ui| {
-            for i in 0..count {
-                if divided && i > 0 {
-                    hairline(ui, cx);
-                }
-                row(ui, cx, i);
-            }
-        });
-}
-
-fn hairline(ui: &mut Ui<'_>, cx: &MountCx) {
-    ui.row()
-        .w_fill()
-        .h(1.0)
-        .bg(cx.tokens.border.alpha(0.5))
-        .children(|_| {});
-}
-
-/// `SurfaceRow` — `px-3 py-2.5 sm:px-4` (px16 py10) title/description
-/// header over children.
-fn surface_row(ui: &mut Ui<'_>, title: Option<&str>, desc: Option<&str>, cx: &mut MountCx) {
-    ui.column()
-        .w_fill()
-        .px(16.0)
-        .py(10.0)
-        .gap(2.0)
-        .children(|ui| {
-            if let Some(t) = title {
-                surface(ui, Role::Heading, t, true, false, |ui| {
-                    ui.row().w_fill().h(20.0).items_center().children(|ui| {
-                        fg_text(ui, t, 14.0, true, cx);
-                    });
-                });
-            }
-            if let Some(d) = desc {
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    muted_text(ui, d, cx);
-                });
-            }
-        });
-}
-
-/// `SurfaceSkeletonRows` chrome — `SurfaceGroup divided={false}` +
-/// `flex flex-col gap-2.5 p-3` with 4 skeleton lines, `role=status`
-/// aria "Loading". Reuses the registered component for exact chrome.
-fn skeleton_rows(ui: &mut Ui<'_>, cx: &mut MountCx) {
-    let node = Node::Component {
-        component: "src/components/surfaceLayout.tsx#SurfaceSkeletonRows".to_string(),
-        props: Some(json!({})),
-        children: vec![],
-    };
-    render_node(ui, &node, cx, false);
-}
-
-/// `SurfaceLoadingRow` — muted `role="status"` line inside a
-/// SurfaceRow; text via children.
-fn loading_row(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx) {
-    let node = Node::Component {
-        component: "src/components/surfaceLayout.tsx#SurfaceLoadingRow".to_string(),
-        props: Some(json!({})),
-        children: vec![Node::Text {
-            text: label.to_string(),
-        }],
-    };
-    render_node(ui, &node, cx, false);
-}
-
-fn icon_node(refreshing: bool) -> Node {
-    Node::Component {
-        component: "src/components/ui/refresh-icon.tsx#RefreshIcon".to_string(),
-        props: Some(json!({ "size": "sm", "refreshing": refreshing })),
-        children: vec![],
+/// `resultStatus` → `StatusBadgeStatus` (verbatim).
+fn result_status(result: &str) -> &'static str {
+    match result {
+        "success" => "ok",
+        "failed" => "error",
+        "running" | "stopping" | "stop_unconfirmed" => "warning",
+        _ => "neutral",
     }
 }
 
-/// `Button size="icon-xs" variant="ghost" aria-label=…` with a
-/// RefreshIcon child — 24px square at sm, 14px glyph.
-fn refresh_button(ui: &mut Ui<'_>, aria: &str, refreshing: bool, cx: &mut MountCx) {
-    button::render(
-        ui,
-        &json!({ "size": "icon-xs", "variant": "ghost", "aria-label": aria }),
-        &[icon_node(refreshing)],
-        cx,
-    );
+/// `isActiveScriptRunResult` — `running`/`stopping`/
+/// `stop_unconfirmed` stay reconcilable.
+fn is_active_result(result: &str) -> bool {
+    matches!(result, "running" | "stopping" | "stop_unconfirmed")
 }
 
-/// Closed `Select` — `Select > SelectTrigger > SelectValue`; the
-/// popup stays unmounted on both legs. The Web `SelectTrigger`
-/// wrapper drops `aria-label`, so the combobox name falls back to the
-/// SelectValue text (the raw value — items are unmounted when closed).
-/// `display:flex` makes the trigger fill the label column.
-fn select_node(_aria: &str, value: &str) -> Node {
-    Node::Component {
-        component: "src/components/ui/select.tsx#Select".to_string(),
-        props: Some(json!({ "value": value })),
-        children: vec![Node::Component {
-            component: "src/components/ui/select.tsx#SelectTrigger".to_string(),
-            props: Some(json!({ "fill": true })),
-            children: vec![Node::Component {
-                component: "src/components/ui/select.tsx#SelectValue".to_string(),
-                props: Some(json!({})),
-                children: vec![Node::Text {
-                    text: value.to_string(),
-                }],
-            }],
-        }],
-    }
+fn script_source_label(source: &str) -> &str {
+    SCRIPT_SOURCE_LABELS
+        .iter()
+        .find(|(k, _)| *k == source)
+        .map(|(_, v)| *v)
+        .unwrap_or(source)
 }
 
-/// `label.flex.flex-col.gap-1.text-xs.text-muted-foreground` — muted
-/// 12px label line over a select trigger.
-fn labeled_select(ui: &mut Ui<'_>, label: &str, node: &Node, cx: &mut MountCx) {
-    ui.column().w_fill().gap(4.0).children(|ui| {
-        ui.row().h(16.0).items_center().children(|ui| {
-            muted_text(ui, label, cx);
-        });
-        render_node(ui, node, cx, false);
-    });
+fn shell_source_label(source: &str) -> &str {
+    SHELL_SOURCE_LABELS
+        .iter()
+        .find(|(k, _)| *k == source)
+        .map(|(_, v)| *v)
+        .unwrap_or(source)
 }
 
-// ------------------------------------------------------------------
-// capability gate (CapabilityMessage)
-// ------------------------------------------------------------------
-
-/// `CapabilityMessage` — cap null → unavailable row; supported null →
-/// probing row; supported false → unsupported row; else nothing.
-fn capability_message(
-    ui: &mut Ui<'_>,
-    cap: &Cap,
-    supported: Option<bool>,
-    command: Option<&str>,
-    cx: &mut MountCx,
-) {
-    match cap {
-        Cap::Unavailable => {
-            group(ui, cx, |ui, cx| {
-                surface_row(
-                    ui,
-                    Some("Projects plugin unavailable"),
-                    Some("Install or enable rebuildup.projects on this host and reopen."),
-                    cx,
-                );
-            });
-        }
-        Cap::Probing => {
-            group(ui, cx, |ui, cx| {
-                loading_row(ui, "Checking plugin capabilities…", cx);
-            });
-        }
-        Cap::Ready { .. } => match supported {
-            None => {
-                group(ui, cx, |ui, cx| {
-                    loading_row(ui, "Checking plugin capabilities…", cx);
-                });
-            }
-            Some(false) => {
-                let desc = command.map(|c| format!("({c})"));
-                group(ui, cx, |ui, cx| {
-                    surface_row(ui, Some(UNSUPPORTED_TEXT), desc.as_deref(), cx);
-                });
-            }
-            Some(true) => {}
-        },
-    }
-}
-
-// ------------------------------------------------------------------
-// projects column (left)
-// ------------------------------------------------------------------
-
-fn project_row(ui: &mut Ui<'_>, project: &Project, selected: bool, cx: &mut MountCx) {
-    // `<button class="flex w-full items-center gap-2 px-3 py-2.5
-    // sm:px-4 [selected:bg-accent]">` — aria label = textContent:
-    // title + "{id} · N repo{s}" + "Pinned".
-    let n = project.repos.len();
-    let mut label = format!(
-        "{}{} · {} repo{}",
-        project.title,
-        project.id,
-        n,
-        if n == 1 { "" } else { "s" }
-    );
-    if project.pinned {
-        label.push_str("Pinned");
-    }
-    let accent = cx.tokens.accent;
-    surface(ui, Role::Button, &label, true, false, |ui| {
-        let mut row = ui.row().w_fill().items_center().gap(8.0).px(16.0).py(10.0);
-        if selected {
-            row = row.bg(accent);
-        }
-        row.children(|ui| {
-            ui.column().min_w(0.0).w(Sizing::FILL).children(|ui| {
-                ui.row().w_fill().h(20.0).items_center().children(|ui| {
-                    fg_text(ui, &project.title, 14.0, true, cx);
-                });
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    styled_text(
-                        ui,
-                        &format!(
-                            "{} · {} repo{}",
-                            project.id,
-                            n,
-                            if n == 1 { "" } else { "s" }
-                        ),
-                        12.0,
-                        cx.tokens.muted_foreground,
-                        false,
-                        true,
-                    );
-                });
-            });
-            if project.pinned {
-                status_badge(ui, "neutral", "Pinned", cx);
-            }
-        });
-    });
-}
-
-fn projects_section_body(
-    ui: &mut Ui<'_>,
-    model: &Model,
-    selected_id: Option<&str>,
-    cx: &mut MountCx,
-) {
-    let supported = model.cap.supports("list");
-    let slot = &model.projects;
-    if supported == Some(false) {
-        group(ui, cx, |ui, cx| {
-            surface_row(ui, Some(UNSUPPORTED_TEXT), Some("(list)"), cx);
-        });
-        return;
-    }
-    if slot.loading && slot.result.is_none() {
-        skeleton_rows(ui, cx);
-        return;
-    }
-    if let Some(err) = &slot.error {
-        group(ui, cx, |ui, cx| {
-            surface_row(ui, Some("Projects unavailable"), Some(err), cx);
-        });
-        return;
-    }
-    let Some(projects) = &slot.result else {
-        group(ui, cx, |_, _| {});
-        return;
-    };
-    if projects.is_empty() {
-        group(ui, cx, |ui, cx| {
-            surface_row(
-                ui,
-                Some("No projects registered"),
-                Some("Register a repo below or discover repos from session panes."),
-                cx,
-            );
-        });
-        return;
-    }
-    // `SurfaceGroup` default divided → hairlines between rows.
-    group_rows(ui, true, projects.len(), cx, |ui, cx, i| {
-        let p = &projects[i];
-        project_row(ui, p, selected_id == Some(p.id.as_str()), cx);
-    });
-}
-
-fn projects_column(ui: &mut Ui<'_>, model: &Model, selected_id: Option<&str>, cx: &mut MountCx) {
-    section(ui, cx, |ui, cx| {
-        section_header(ui, "Projects", cx, |ui, cx| {
-            refresh_button(ui, "Refresh projects", model.projects.loading, cx);
-        });
-        projects_section_body(ui, model, selected_id, cx);
-    });
-}
-
-// ------------------------------------------------------------------
-// scripts column (right)
-// ------------------------------------------------------------------
-
-fn auto_flags_text(script: &Script) -> Option<String> {
+/// `AutoFlags` text — `Auto: {flags} · not wired` or `None`.
+fn auto_flags_text(script: &ProjectScriptProps) -> Option<String> {
     let mut flags: Vec<&str> = Vec::new();
     if script.run_on_worktree_create {
         flags.push("worktree create");
@@ -859,595 +482,1127 @@ fn auto_flags_text(script: &Script) -> Option<String> {
     }
 }
 
-fn script_row(
+/// `exit_code` display — integer formatting (`exit 0`, never
+/// `exit 0.0`).
+fn exit_label(code: f64) -> String {
+    if code.fract() == 0.0 {
+        format!("exit {}", code as i64)
+    } else {
+        format!("exit {code}")
+    }
+}
+
+/// `run.script?.name ?? run.script?.id ?? run.run_id` — run picker
+/// row fallback.
+fn run_script_label(run: &ScriptRunProps) -> String {
+    run.script
+        .as_ref()
+        .and_then(|s| s.name.clone().or_else(|| s.id.clone()))
+        .unwrap_or_else(|| run.run_id.clone())
+}
+
+/// `run.script?.name ?? run.script?.id ?? "—"` — RunDetail `Script`
+/// field fallback.
+fn detail_script_label(run: &ScriptRunProps) -> String {
+    run.script
+        .as_ref()
+        .and_then(|s| s.name.clone().or_else(|| s.id.clone()))
+        .unwrap_or_else(|| "—".to_string())
+}
+
+/// `run.repo?.root ?? run.cwd ?? run.run_id` — run picker row
+/// fallback.
+fn run_repo_label(run: &ScriptRunProps) -> String {
+    run.repo
+        .as_ref()
+        .and_then(|r| r.root.clone())
+        .or_else(|| run.cwd.clone())
+        .unwrap_or_else(|| run.run_id.clone())
+}
+
+/// `run.repo?.root ?? run.cwd ?? "—"` — RunDetail `Repo` field
+/// fallback.
+fn detail_repo_label(run: &ScriptRunProps) -> String {
+    run.repo
+        .as_ref()
+        .and_then(|r| r.root.clone())
+        .or_else(|| run.cwd.clone())
+        .unwrap_or_else(|| "—".to_string())
+}
+
+/* ------------------------------ surface bits -------------------------- */
+
+/// `SurfaceGroup` box — `rounded-xl border border-border/60
+/// bg-card/40`. Hand-rendered so composite button rows can be direct
+/// children; `pad`/`gap` cover the RunDetail `p-3 gap-3` override.
+fn group_box(ui: &mut Ui<'_>, t: Tokens, pad: f32, gap: f32, build: impl FnOnce(&mut Ui<'_>)) {
+    ui.column()
+        .w_fill()
+        .rounded(RADIUS_XL)
+        .border(1.0, t.border.alpha(0.6))
+        .bg(t.card.alpha(0.4))
+        .when(pad > 0.0, |el| el.p(pad))
+        .when(gap > 0.0, |el| el.gap(gap))
+        .children(build);
+}
+
+/// Divide-y hairline between hand-rendered group rows
+/// (`divide-border/50`).
+fn hairline(ui: &mut Ui<'_>, t: Tokens) {
+    ui.row()
+        .w_fill()
+        .h(1.0)
+        .bg(t.border.alpha(0.5))
+        .children(|_| {});
+}
+
+/// `CapabilityMessage` — cap-null → unavailable row; supported-null →
+/// probing row; supported-false → unsupported row; else nothing.
+fn capability_message(
     ui: &mut Ui<'_>,
-    script: &Script,
-    project: &Project,
-    busy: bool,
-    can_run: bool,
+    cap: &CapState,
+    supported: Option<bool>,
+    command: Option<&str>,
     cx: &mut MountCx,
 ) {
-    // `SurfaceRow className="flex items-start gap-2"` — px16 py10 row
-    // whose content is a flex row (gap8, items-start).
-    ui.column().w_fill().px(16.0).py(10.0).children(|ui| {
-        ui.row().w_fill().items_start().gap(8.0).children(|ui| {
-            ui.column().min_w(0.0).w(Sizing::FILL).children(|ui| {
-                // name row `flex items-center gap-1.5`
-                ui.row().w_fill().items_center().gap(6.0).children(|ui| {
-                    styled_text(ui, &script.name, 14.0, cx.tokens.foreground, true, false);
-                    if !script.source.is_empty() {
-                        styled_text(
-                            ui,
-                            script_source_label(&script.source),
-                            11.0,
-                            cx.tokens.muted_foreground,
-                            false,
-                            false,
-                        );
-                    }
-                });
-                // command `font-mono text-xs` (12px/16px)
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    styled_text(
-                        ui,
-                        &script.command,
-                        12.0,
-                        cx.tokens.muted_foreground,
-                        false,
-                        true,
-                    );
-                });
-                if let Some(flags) = auto_flags_text(script) {
-                    ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                        muted_text(ui, &flags, cx);
-                    });
-                }
-            });
-            if can_run {
-                // `<Button size="xs" variant="secondary"
-                // disabled={busy || repos.length === 0}>`
-                button::render(
-                    ui,
-                    &json!({
-                        "size": "xs",
-                        "variant": "secondary",
-                        "disabled": busy || project.repos.is_empty(),
+    if matches!(cap, CapState::Unavailable) {
+        render_node(
+            ui,
+            &layout_node(
+                "SurfaceGroup",
+                json!({}),
+                vec![layout_node(
+                    "SurfaceRow",
+                    json!({
+                        "title": "Projects plugin unavailable",
+                        "description": "Install or enable rebuildup.projects on this host and reopen.",
                     }),
-                    &[Node::Text {
-                        text: if busy {
-                            "Running…".to_string()
-                        } else {
-                            "Run".to_string()
-                        },
-                    }],
-                    cx,
+                    vec![],
+                )],
+            ),
+            cx,
+            false,
+        );
+        return;
+    }
+    match supported {
+        None => {
+            render_node(
+                ui,
+                &layout_node(
+                    "SurfaceGroup",
+                    json!({}),
+                    vec![layout_node(
+                        "SurfaceLoadingRow",
+                        json!({}),
+                        vec![text_node("Checking plugin capabilities…")],
+                    )],
+                ),
+                cx,
+                false,
+            );
+        }
+        Some(false) => {
+            let description = command.map(|c| format!("({c})")).unwrap_or_default();
+            render_node(
+                ui,
+                &layout_node(
+                    "SurfaceGroup",
+                    json!({}),
+                    vec![layout_node(
+                        "SurfaceRow",
+                        json!({
+                            "title": UNSUPPORTED_TEXT,
+                            "description": description,
+                        }),
+                        vec![],
+                    )],
+                ),
+                cx,
+                false,
+            );
+        }
+        Some(true) => {}
+    }
+}
+
+/// Refresh `icon-xs` ghost button node — `RefreshIcon` child.
+fn refresh_button_node(aria_label: &str, refreshing: bool) -> Node {
+    component(
+        UI_BUTTON,
+        "Button",
+        json!({
+            "size": "icon-xs",
+            "variant": "ghost",
+            "disabled": refreshing,
+            "aria-label": aria_label,
+        }),
+        vec![component(
+            UI_REFRESH_ICON,
+            "RefreshIcon",
+            json!({ "refreshing": refreshing, "size": "sm" }),
+            vec![],
+        )],
+    )
+}
+
+/// `SurfaceSkeletonRows` node (default 3 rows).
+fn skeleton_rows_node() -> Node {
+    layout_node("SurfaceSkeletonRows", json!({ "rows": 3 }), vec![])
+}
+
+/// `SurfaceGroup` > single `SurfaceRow` (title + optional description).
+fn message_group_node(title: &str, description: Option<&str>) -> Node {
+    let mut props = json!({ "title": title });
+    if let Some(d) = description {
+        props["description"] = json!(d);
+    }
+    layout_node(
+        "SurfaceGroup",
+        json!({}),
+        vec![layout_node("SurfaceRow", props, vec![])],
+    )
+}
+
+/* ---------------------------- picker rows ----------------------------- */
+
+/// DOM `textContent` of a project picker `<button>` — title +
+/// `id · N repo(s)` + optional `Pinned`, concatenated without
+/// separators (JSX whitespace-only lines are stripped).
+fn project_row_label(project: &ProjectSummaryProps) -> String {
+    let mut label = project.title.clone();
+    label.push_str(&format!(
+        "{} · {} repo{}",
+        project.id,
+        project.repos.len(),
+        if project.repos.len() == 1 { "" } else { "s" }
+    ));
+    if project.pinned {
+        label.push_str("Pinned");
+    }
+    label
+}
+
+/// One project picker row — `flex w-full items-center gap-2 px-3
+/// py-2.5 text-left` + `bg-accent` when selected.
+fn project_row(ui: &mut Ui<'_>, project: &ProjectSummaryProps, selected: bool, cx: &mut MountCx) {
+    let t = cx.tokens;
+    let label = project_row_label(project);
+    row_button(ui, cx, &label, |ui, cx| {
+        let mut row = ui.row().w_fill().items_center().gap(8.0).px(16.0).py(10.0);
+        if selected {
+            row = row.bg(t.accent);
+        }
+        row.children(|ui| {
+            // `min-w-0 flex-1` — title + id/repo-count lines.
+            ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                styled_text(ui, &project.title, 14.0, t.foreground, true, false, true);
+                styled_text(
+                    ui,
+                    &format!(
+                        "{} · {} repo{}",
+                        project.id,
+                        project.repos.len(),
+                        if project.repos.len() == 1 { "" } else { "s" }
+                    ),
+                    12.0,
+                    t.muted_foreground,
+                    false,
+                    true,
+                    true,
+                );
+            });
+            if project.pinned {
+                render_node(ui, &badge_node("neutral", "Pinned"), cx, false);
+            }
+        });
+    });
+}
+
+/// DOM `textContent` of a run picker `<button>` — result badge +
+/// script label + `repo · started` + optional `exit N`.
+fn run_row_label(run: &ScriptRunProps) -> String {
+    let mut label = run.result.clone();
+    label.push_str(&run_script_label(run));
+    label.push_str(&format!(
+        "{} · {}",
+        run_repo_label(run),
+        format_time(run.started_at.as_deref())
+    ));
+    if let Some(code) = run.exit_code {
+        label.push_str(&exit_label(code));
+    }
+    label
+}
+
+/// One run picker row — `flex w-full items-center gap-2 px-3 py-2.5
+/// text-left` + `bg-accent` when selected.
+fn run_row(ui: &mut Ui<'_>, run: &ScriptRunProps, selected: bool, cx: &mut MountCx) {
+    let t = cx.tokens;
+    let label = run_row_label(run);
+    row_button(ui, cx, &label, |ui, cx| {
+        let mut row = ui.row().w_fill().items_center().gap(8.0).px(16.0).py(10.0);
+        if selected {
+            row = row.bg(t.accent);
+        }
+        row.children(|ui| {
+            render_node(
+                ui,
+                &badge_node(result_status(&run.result), &run.result),
+                cx,
+                false,
+            );
+            // `min-w-0 flex-1` — name + `repo · started` lines.
+            ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                styled_text(
+                    ui,
+                    &run_script_label(run),
+                    14.0,
+                    t.foreground,
+                    false,
+                    false,
+                    true,
+                );
+                styled_text(
+                    ui,
+                    &format!(
+                        "{} · {}",
+                        run_repo_label(run),
+                        format_time(run.started_at.as_deref())
+                    ),
+                    12.0,
+                    t.muted_foreground,
+                    false,
+                    true,
+                    true,
+                );
+            });
+            if let Some(code) = run.exit_code {
+                styled_text(
+                    ui,
+                    &exit_label(code),
+                    12.0,
+                    t.muted_foreground,
+                    false,
+                    false,
+                    false,
                 );
             }
         });
     });
 }
 
-fn scripts_pane(ui: &mut Ui<'_>, model: &Model, cx: &mut MountCx) {
-    let Some(project) = &model.selected_project else {
-        // Right column empty states.
-        let empty = model
-            .projects
-            .result
-            .as_ref()
-            .map(|ps| ps.is_empty())
-            .unwrap_or(false);
-        group(ui, cx, |ui, cx| {
-            if empty {
-                surface_row(ui, Some("No projects registered"), None, cx);
-            } else {
-                surface_row(ui, Some("Select a project to list its scripts"), None, cx);
-            }
-        });
-        return;
-    };
+/// Closed `Select` node — trigger + value display. `fill` mirrors the
+/// stretched trigger inside the flex-col labels. The Web trigger's
+/// accessible name is the select `value` (Base UI drops the wrapper
+/// `aria-label`), while `SelectValue` shows the item label — the
+/// `aria-label` prop carries the raw value for the combobox name.
+fn select_node(value: &str, display: &str) -> Node {
+    component(
+        UI_SELECT,
+        "Select",
+        json!({ "value": value }),
+        vec![component(
+            UI_SELECT,
+            "SelectTrigger",
+            json!({ "fill": true, "aria-label": value }),
+            vec![component(
+                UI_SELECT,
+                "SelectValue",
+                json!({}),
+                vec![text_node(display)],
+            )],
+        )],
+    )
+}
+
+/// `label.flex.flex-col.gap-1.text-xs.text-muted-foreground` —
+/// "Repo"/"Shell" field wrapper.
+fn field_label(
+    ui: &mut Ui<'_>,
+    label: &str,
+    cx: &mut MountCx,
+    build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
+) {
+    let t = cx.tokens;
+    ui.column().w_fill().gap(4.0).children(|ui| {
+        styled_text(ui, label, 12.0, t.muted_foreground, false, false, false);
+        build(ui, cx);
+    });
+}
+
+/* ---------------------------- scripts pane ---------------------------- */
+
+/// `ScriptsPane` — left column: project header, repo/shell selects,
+/// then the scripts group states.
+fn scripts_pane(
+    ui: &mut Ui<'_>,
+    cap: &CapState,
+    project: &ProjectSummaryProps,
+    repo_root: Option<&str>,
+    shell: &str,
+    scripts: &ScriptsSlotProps,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    let supported = supports(cap, "scripts");
+    let can_run = supports_mutation(cap, "scripts run");
 
     // `cap === null || supported === null || supported === false` →
-    // CapabilityMessage only (ScriptsPane early return).
-    let supported = model.cap.supports("scripts");
-    if supported != Some(true) {
-        capability_message(ui, &model.cap, supported, Some("scripts"), cx);
+    // CapabilityMessage. `supports` returns `None` for both probing
+    // and unavailable caps; the message distinguishes via `cap`.
+    if matches!(cap, CapState::Unavailable) || supported != Some(true) {
+        capability_message(ui, cap, supported, Some("scripts"), cx);
         return;
     }
 
     // `flex min-w-0 flex-col gap-3`.
     ui.column().w_fill().min_w(0.0).gap(12.0).children(|ui| {
-        // project header row
-        ui.row().w_fill().items_center().gap(8.0).children(|ui| {
-            ui.column().min_w(0.0).w(Sizing::FILL).children(|ui| {
-                ui.row().w_fill().h(20.0).items_center().children(|ui| {
-                    fg_text(ui, &project.title, 14.0, true, cx);
+        // Project header — `flex min-w-0 items-center gap-2`.
+        ui.row()
+            .w_fill()
+            .min_w(0.0)
+            .items_center()
+            .gap(8.0)
+            .children(|ui| {
+                ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                    styled_text(ui, &project.title, 14.0, t.foreground, true, false, true);
+                    styled_text(ui, &project.id, 12.0, t.muted_foreground, false, true, true);
                 });
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    styled_text(
-                        ui,
-                        &project.id,
-                        12.0,
-                        cx.tokens.muted_foreground,
-                        false,
-                        true,
-                    );
-                });
+                if project.pinned {
+                    render_node(ui, &badge_node("neutral", "Pinned"), cx, false);
+                }
             });
-            if project.pinned {
-                status_badge(ui, "neutral", "Pinned", cx);
-            }
-        });
 
-        // repo selector / mono root line
+        // Repo selector — multi-repo select, single-repo muted mono
+        // text (tooltip unported), none → nothing.
         if project.repos.len() > 1 {
-            let value = model
-                .repo_root
-                .clone()
-                .or_else(|| project.repos.first().cloned())
+            let value = repo_root
+                .map(str::to_string)
+                .or_else(|| project.repos.first().map(|r| r.root.clone()))
                 .unwrap_or_default();
-            labeled_select(ui, "Repo", &select_node("Project repo", &value), cx);
+            field_label(ui, "Repo", cx, |ui, cx| {
+                render_node(ui, &select_node(&value, &value), cx, false);
+            });
         } else if project.repos.len() == 1 {
-            // Tooltip trigger content only (popup closed): `truncate
-            // font-mono text-xs text-muted-foreground`.
-            ui.row().w_fill().h(16.0).items_center().children(|ui| {
+            styled_text(
+                ui,
+                project.repos[0].root.as_str(),
+                12.0,
+                t.muted_foreground,
+                false,
+                true,
+                true,
+            );
+        }
+
+        // Shell selector — only when `scripts run` is supported. The
+        // Web `<SelectValue />` renders the raw value, not the item
+        // label, so `auto` stays `auto` in the closed trigger.
+        if can_run == Some(true) {
+            field_label(ui, "Shell", cx, |ui, cx| {
+                render_node(ui, &select_node(shell, shell), cx, false);
+            });
+        }
+
+        // Scripts group states.
+        if project.repos.is_empty() {
+            render_node(
+                ui,
+                &message_group_node("This project has no repos", None),
+                cx,
+                false,
+            );
+        } else if scripts.loading && scripts.result.is_none() {
+            render_node(ui, &skeleton_rows_node(), cx, false);
+        } else if let Some(error) = &scripts.error {
+            render_node(
+                ui,
+                &message_group_node("Scripts unavailable", Some(error)),
+                cx,
+                false,
+            );
+        } else if let Some(result) = &scripts.result {
+            if result.scripts.is_empty() {
+                render_node(
+                    ui,
+                    &message_group_node(
+                        "No scripts resolved",
+                        Some("The plugin resolved no scripts for this project/repo."),
+                    ),
+                    cx,
+                    false,
+                );
+            } else {
+                // `SurfaceGroup` of `SurfaceRow flex items-start gap-2`
+                // script rows — hand-rendered (custom className).
+                group_box(ui, t, 0.0, 0.0, |ui| {
+                    for (i, script) in result.scripts.iter().enumerate() {
+                        if i > 0 {
+                            hairline(ui, t);
+                        }
+                        script_row(ui, script, project, scripts, can_run == Some(true), cx);
+                    }
+                });
+            }
+        }
+
+        // `canRun === false` → unsupported note group.
+        if can_run == Some(false) {
+            render_node(
+                ui,
+                &message_group_node(UNSUPPORTED_TEXT, Some("(scripts run)")),
+                cx,
+                false,
+            );
+        }
+    });
+}
+
+/// One script row — `SurfaceRow` with `flex items-start gap-2`:
+/// content column (`min-w-0 flex-1`) + gated Run `Button xs
+/// secondary`.
+fn script_row(
+    ui: &mut Ui<'_>,
+    script: &ProjectScriptProps,
+    project: &ProjectSummaryProps,
+    scripts: &ScriptsSlotProps,
+    can_run: bool,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    let busy = scripts.busy_name.as_deref() == Some(script.name.as_str());
+    ui.row()
+        .w_fill()
+        .items_start()
+        .gap(8.0)
+        .px(16.0)
+        .py(10.0)
+        .children(|ui| {
+            // `min-w-0 flex-1` content.
+            ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                // `flex items-center gap-1.5` — name + source label.
+                ui.row().items_center().gap(6.0).children(|ui| {
+                    styled_text(ui, &script.name, 14.0, t.foreground, true, false, true);
+                    if !script.source.is_empty() {
+                        styled_text(
+                            ui,
+                            script_source_label(&script.source),
+                            11.0,
+                            t.muted_foreground,
+                            false,
+                            false,
+                            false,
+                        );
+                    }
+                });
                 styled_text(
                     ui,
-                    &project.repos[0],
+                    &script.command,
                     12.0,
-                    cx.tokens.muted_foreground,
+                    t.muted_foreground,
                     false,
                     true,
+                    true,
                 );
-            });
-        }
-
-        // shell select only when `scripts run` is supported
-        if model.cap.supports_mutation("scripts run") == Some(true) {
-            labeled_select(ui, "Shell", &select_node("Script shell", &model.shell), cx);
-        }
-
-        // scripts list body — Web order: no-repos → loading → error →
-        // empty → list (result null renders an empty SurfaceGroup).
-        if project.repos.is_empty() {
-            group(ui, cx, |ui, cx| {
-                surface_row(ui, Some("This project has no repos"), None, cx);
-            });
-        } else if model.scripts.loading && model.scripts.result.is_none() {
-            skeleton_rows(ui, cx);
-        } else if let Some(err) = &model.scripts.error {
-            group(ui, cx, |ui, cx| {
-                surface_row(ui, Some("Scripts unavailable"), Some(err), cx);
-            });
-        } else {
-            match &model.scripts.result {
-                Some(scripts) if scripts.is_empty() => {
-                    group(ui, cx, |ui, cx| {
-                        surface_row(
-                            ui,
-                            Some("No scripts resolved"),
-                            Some("The plugin resolved no scripts for this project/repo."),
-                            cx,
-                        );
-                    });
+                if let Some(flags) = auto_flags_text(script) {
+                    styled_text(ui, &flags, 12.0, t.muted_foreground, false, false, false);
                 }
-                Some(scripts) => {
-                    let can_run = model.cap.supports_mutation("scripts run") == Some(true);
-                    group_rows(ui, true, scripts.len(), cx, |ui, cx, i| {
-                        let s = &scripts[i];
-                        let busy = model.busy_name.as_deref() == Some(s.name.as_str());
-                        script_row(ui, s, project, busy, can_run, cx);
-                    });
-                }
-                None => {
-                    group(ui, cx, |_, _| {});
-                }
+            });
+            if can_run {
+                let disabled = busy || project.repos.is_empty();
+                render_node(
+                    ui,
+                    &component(
+                        UI_BUTTON,
+                        "Button",
+                        json!({
+                            "size": "xs",
+                            "variant": "secondary",
+                            "disabled": disabled,
+                        }),
+                        vec![text_node(if busy { "Running…" } else { "Run" })],
+                    ),
+                    cx,
+                    false,
+                );
             }
-        }
-
-        // `canRun === false` footer — unsupported mutation row.
-        if model.cap.supports_mutation("scripts run") == Some(false) {
-            group(ui, cx, |ui, cx| {
-                surface_row(ui, Some(UNSUPPORTED_TEXT), Some("(scripts run)"), cx);
-            });
-        }
-    });
+        });
 }
 
-// ------------------------------------------------------------------
-// runs section
-// ------------------------------------------------------------------
+/* ------------------------------ run detail ---------------------------- */
 
-fn run_row(ui: &mut Ui<'_>, run: &ScriptRun, selected: bool, cx: &mut MountCx) {
-    // `<button class="flex w-full items-center gap-2 px-3 py-2.5
-    // sm:px-4 [selected:bg-accent]">` — label = textContent concat.
-    let mut label = run.result.clone();
-    label.push_str(&run_display_name(run));
-    label.push_str(&format!(
-        "{} · {}",
-        run.repo_root
-            .as_deref()
-            .or(run.cwd.as_deref())
-            .unwrap_or(&run.run_id),
-        format_time(run.started_at.as_deref())
-    ));
-    if let Some(code) = run.exit_code {
-        label.push_str(&format!("exit {code}"));
-    }
-    let accent = cx.tokens.accent;
-    surface(ui, Role::Button, &label, true, false, |ui| {
-        let mut row = ui.row().w_fill().items_center().gap(8.0).px(16.0).py(10.0);
-        if selected {
-            row = row.bg(accent);
-        }
-        row.children(|ui| {
-            status_badge(ui, result_status(&run.result), &run.result, cx);
-            ui.column().min_w(0.0).w(Sizing::FILL).children(|ui| {
-                ui.row().w_fill().h(20.0).items_center().children(|ui| {
-                    fg_text(ui, &run_display_name(run), 14.0, false, cx);
-                });
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    styled_text(
-                        ui,
-                        &format!(
-                            "{} · {}",
-                            run.repo_root
-                                .as_deref()
-                                .or(run.cwd.as_deref())
-                                .unwrap_or(&run.run_id),
-                            format_time(run.started_at.as_deref())
-                        ),
-                        12.0,
-                        cx.tokens.muted_foreground,
-                        false,
-                        true,
-                    );
-                });
-            });
-            if let Some(code) = run.exit_code {
-                ui.row().h(16.0).items_center().children(|ui| {
-                    styled_text(
-                        ui,
-                        &format!("exit {code}"),
-                        12.0,
-                        cx.tokens.muted_foreground,
-                        false,
-                        false,
-                    );
-                });
-            }
+/// `dl` row — `flex gap-2`: `dt w-16 shrink-0 text-muted-foreground`
+/// + `dd min-w-0 flex-1` (truncate unless noted).
+fn detail_row(
+    ui: &mut Ui<'_>,
+    label: &str,
+    value: &str,
+    mono: bool,
+    destructive: bool,
+    truncate: bool,
+    cx: &MountCx,
+) {
+    let t = cx.tokens;
+    ui.row().w_fill().gap(8.0).children(|ui| {
+        // `w-16 shrink-0` = 64px fixed label column.
+        ui.column().w(64.0).children(|ui| {
+            styled_text(ui, label, 12.0, t.muted_foreground, false, false, false);
+        });
+        ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+            styled_text(
+                ui,
+                value,
+                12.0,
+                if destructive {
+                    t.destructive
+                } else {
+                    t.foreground
+                },
+                false,
+                mono,
+                truncate,
+            );
         });
     });
 }
 
-/// `<pre>` log/command block — `rounded-md border border-border
-/// bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap break-all`.
-fn pre_block(ui: &mut Ui<'_>, content: &str, max_h: f32, cx: &MountCx) {
-    let t = cx.tokens;
+/// Bordered mono `<pre>` block — `max-h-*` clip (scroll unported).
+fn pre_block(ui: &mut Ui<'_>, t: Tokens, max_h: f32, text: &str) {
     ui.column()
         .w_fill()
         .max_h(max_h)
+        .overflow_hidden()
         .rounded(6.0)
         .border(1.0, t.border)
         .bg(t.muted.alpha(0.4))
         .p(8.0)
         .children(|ui| {
-            drop(
-                ui.text(content.to_string())
-                    .text_size(12.0)
-                    .text_color(t.foreground)
-                    .mono(),
-            );
+            styled_text(ui, text, 12.0, t.foreground, false, true, false);
         });
 }
 
-/// `dl` row — `dt.w-16.shrink-0.text-muted-foreground` + `dd` variants.
-fn detail_row(
+/// `RunDetail` — `SurfaceGroup divided={false}` + `flex flex-col
+/// gap-3 p-3` (hand-rendered box): header row (run_id + badge + exit
+/// + Stop), stopping notes, `dl` fields, command_line `<pre>`, and
+/// the Log block.
+fn run_detail(
     ui: &mut Ui<'_>,
-    term: &str,
-    value: &str,
-    mono: bool,
-    destructive: bool,
-    cx: &MountCx,
+    run: &ScriptRunProps,
+    can_stop: bool,
+    busy: bool,
+    logs: &RunLogsSlotProps,
+    cx: &mut MountCx,
 ) {
-    ui.row().w_fill().gap(8.0).children(|ui| {
-        ui.row().w(64.0).h(16.0).items_center().children(|ui| {
-            muted_text(ui, term, cx);
-        });
-        let color = if destructive {
-            cx.tokens.destructive
-        } else {
-            cx.tokens.foreground
-        };
+    let t = cx.tokens;
+    group_box(ui, t, 12.0, 12.0, |ui| {
+        // `flex flex-wrap items-center gap-2`.
         ui.row()
-            .min_w(0.0)
-            .w(Sizing::FILL)
-            .h(16.0)
+            .w_fill()
+            .flex_wrap()
             .items_center()
+            .gap(8.0)
             .children(|ui| {
-                styled_text(ui, value, 12.0, color, false, mono);
-            });
-    });
-}
-
-fn run_detail(ui: &mut Ui<'_>, run: &ScriptRun, can_stop: bool, model: &Model, cx: &mut MountCx) {
-    // `SurfaceGroup divided={false} className="flex flex-col gap-3 p-3"`
-    // — group chrome + 12px padding/gap column.
-    let border = cx.tokens.border.alpha(0.6);
-    let card = cx.tokens.card.alpha(0.4);
-    ui.column()
-        .w_fill()
-        .rounded(12.0)
-        .border(1.0, border)
-        .bg(card)
-        .p(12.0)
-        .gap(12.0)
-        .children(|ui| {
-            // header row `flex flex-wrap items-center gap-2`
-            ui.row().w_fill().items_center().gap(8.0).children(|ui| {
-                ui.row().h(16.0).items_center().children(|ui| {
+                styled_text(ui, &run.run_id, 12.0, t.foreground, false, true, true);
+                render_node(
+                    ui,
+                    &badge_node(result_status(&run.result), &run.result),
+                    cx,
+                    false,
+                );
+                if let Some(code) = run.exit_code {
                     styled_text(
                         ui,
-                        &run.run_id,
+                        &exit_label(code),
                         12.0,
-                        cx.tokens.foreground,
+                        t.muted_foreground,
                         false,
-                        true,
+                        false,
+                        false,
                     );
-                });
-                status_badge(ui, result_status(&run.result), &run.result, cx);
-                if let Some(code) = run.exit_code {
-                    ui.row().h(16.0).items_center().children(|ui| {
-                        styled_text(
-                            ui,
-                            &format!("exit {code}"),
-                            12.0,
-                            cx.tokens.muted_foreground,
-                            false,
-                            false,
-                        );
-                    });
                 }
                 if is_active_result(&run.result) && can_stop {
-                    button::render(
+                    render_node(
                         ui,
-                        &json!({ "size": "xs", "variant": "secondary", "disabled": model.stop_busy }),
-                        &[Node::Text {
-                            text: "Stop".to_string(),
-                        }],
+                        &component(
+                            UI_BUTTON,
+                            "Button",
+                            json!({
+                                "size": "xs",
+                                "variant": "secondary",
+                                "disabled": busy,
+                            }),
+                            vec![text_node("Stop")],
+                        ),
                         cx,
+                        false,
                     );
                 }
             });
 
-            // stopping / stop_unconfirmed note
-            if run.result == "stopping" || run.result == "stop_unconfirmed" {
-                let note = if run.result == "stopping" {
-                    "Stop requested — awaiting exit confirmation".to_string()
-                } else {
-                    "Stop requested but exit could not be confirmed — still reconciling".to_string()
-                };
-                let note = if run.stop_requested_at.is_some() {
-                    format!(
-                        "{} (since {})",
-                        note,
-                        format_time(run.stop_requested_at.as_deref())
-                    )
-                } else {
-                    note
-                };
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    muted_text(ui, &note, cx);
-                });
-            }
-
-            // `dl flex flex-col gap-1 text-xs`
-            ui.column().w_fill().gap(4.0).children(|ui| {
-                detail_row(
-                    ui,
-                    "Script",
-                    &run.script_name
-                        .clone()
-                        .or_else(|| run.script_id.clone())
-                        .unwrap_or_else(|| "—".to_string()),
-                    false,
-                    false,
-                    cx,
-                );
-                detail_row(
-                    ui,
-                    "Repo",
-                    &run.repo_root.clone().or_else(|| run.cwd.clone()).unwrap_or_else(|| "—".to_string()),
-                    true,
-                    false,
-                    cx,
-                );
-                detail_row(ui, "Started", &format_time(run.started_at.as_deref()), false, false, cx);
-                detail_row(ui, "Finished", &format_time(run.finished_at.as_deref()), false, false, cx);
-                if run.stop_requested_at.is_some() {
-                    detail_row(
-                        ui,
-                        "Stop req.",
-                        &format_time(run.stop_requested_at.as_deref()),
-                        false,
-                        false,
-                        cx,
-                    );
-                }
-                if let Some(family) = &run.shell_family {
-                    let shell_text = match &run.shell_source {
-                        Some(src) => format!("{family} · {}", shell_source_label(src)),
-                        None => family.clone(),
-                    };
-                    detail_row(ui, "Shell", &shell_text, false, false, cx);
-                }
-                if run.host.is_some() || run.session_key.is_some() {
-                    let host_text = match &run.session_key {
-                        Some(key) => format!("{} · {key}", run.host.as_deref().unwrap_or("—")),
-                        None => run.host.clone().unwrap_or_else(|| "—".to_string()),
-                    };
-                    detail_row(ui, "Host", &host_text, true, false, cx);
-                }
-                if let Some(err) = &run.error {
-                    detail_row(ui, "Error", err, false, true, cx);
-                }
-            });
-
-            // command_line pre (max-h-24 = 96px)
-            if let Some(cmd) = &run.command_line {
-                pre_block(ui, cmd, 96.0, cx);
-            }
-
-            // "Log" label + log states
-            ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                let t = ui
-                    .text("Log".to_string())
-                    .text_size(12.0)
-                    .text_color(cx.tokens.muted_foreground)
-                    .font_medium();
-                drop(t);
-            });
-            if model.run_logs.loading {
-                // `<p role="status">` — muted 12px status line.
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    surface(ui, Role::Status, "Loading log…", true, false, |ui| {
-                        muted_text(ui, "Loading log…", cx);
-                    });
-                });
-            } else if let Some(err) = &model.run_logs.error {
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    styled_text(
-                        ui,
-                        &format!("Log unavailable: {err}"),
-                        12.0,
-                        cx.tokens.destructive,
-                        false,
-                        false,
-                    );
-                });
-            } else if let Some(log) = &model.run_logs.log {
-                if !log.is_empty() {
-                    pre_block(ui, log, 192.0, cx);
-                } else {
-                    ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                        muted_text(ui, "No log captured for this run", cx);
-                    });
-                }
+        if run.result == "stopping" || run.result == "stop_unconfirmed" {
+            let mut line = if run.result == "stopping" {
+                "Stop requested — awaiting exit confirmation".to_string()
             } else {
-                ui.row().w_fill().h(16.0).items_center().children(|ui| {
-                    muted_text(ui, "No log captured for this run", cx);
-                });
+                "Stop requested but exit could not be confirmed — still reconciling".to_string()
+            };
+            if let Some(at) = run.stop_requested_at.as_deref() {
+                line.push_str(&format!(" (since {})", format_time(Some(at))));
             }
-        });
-}
-
-fn runs_section(ui: &mut Ui<'_>, model: &Model, selected_id: Option<&str>, cx: &mut MountCx) {
-    let supported = model.cap.supports("scripts");
-    // Early capability/loading/error returns render `SurfaceSection
-    // title="Runs"` WITHOUT the action slot.
-    if matches!(model.cap, Cap::Unavailable) || supported == Some(false) {
-        section(ui, cx, |ui, cx| {
-            section_header(ui, "Runs", cx, |_, _| {});
-            capability_message(ui, &model.cap, supported, Some("scripts"), cx);
-        });
-        return;
-    }
-    if model.runs.loading && model.runs.runs.is_none() {
-        section(ui, cx, |ui, cx| {
-            section_header(ui, "Runs", cx, |_, _| {});
-            skeleton_rows(ui, cx);
-        });
-        return;
-    }
-    if let Some(err) = &model.runs.error {
-        section(ui, cx, |ui, cx| {
-            section_header(ui, "Runs", cx, |_, _| {});
-            group(ui, cx, |ui, cx| {
-                surface_row(ui, Some("Runs unavailable"), Some(err), cx);
-            });
-        });
-        return;
-    }
-
-    section(ui, cx, |ui, cx| {
-        section_header(ui, "Runs", cx, |ui, cx| {
-            refresh_button(ui, "Refresh runs", model.runs.loading, cx);
-        });
-        match &model.runs.runs {
-            Some(runs) if runs.is_empty() => {
-                group(ui, cx, |ui, cx| {
-                    surface_row(ui, Some("No script runs recorded"), None, cx);
-                });
-            }
-            Some(runs) => {
-                group_rows(ui, true, runs.len(), cx, |ui, cx, i| {
-                    run_row(
-                        ui,
-                        &runs[i],
-                        selected_id == Some(runs[i].run_id.as_str()),
-                        cx,
-                    );
-                });
-            }
-            None => {
-                group(ui, cx, |_, _| {});
-            }
+            styled_text(ui, &line, 12.0, t.muted_foreground, false, false, false);
         }
-        // `canStop === false` footer.
-        if model.cap.supports_mutation("scripts stop") == Some(false) {
-            group(ui, cx, |ui, cx| {
-                surface_row(ui, Some(UNSUPPORTED_TEXT), Some("(scripts stop)"), cx);
-            });
-        }
-        if let Some(run) = &model.selected_run {
-            let can_stop = model.cap.supports_mutation("scripts stop") == Some(true);
-            run_detail(ui, run, can_stop, model, cx);
-        }
-    });
-}
 
-// ------------------------------------------------------------------
-// surface
-// ------------------------------------------------------------------
-
-pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
-    let model = parse_model(props);
-    let selected_id = model.selected_project.as_ref().map(|p| p.id.as_str());
-    let selected_run_id = model.selected_run.as_ref().map(|r| r.run_id.as_str());
-
-    // `DialogPanel scrollAreaClassName="min-h-0 flex-1"` — ScrollArea +
-    // `space-y-4 p-6` → padded column, 24px padding / 16px gaps.
-    ui.column().w_fill().gap(16.0).p(24.0).children(|ui| {
-        // header description — `text-sm text-muted-foreground`
-        ui.row().w_fill().h(20.0).items_center().children(|ui| {
-            text(
+        // `dl flex flex-col gap-1 text-xs`.
+        ui.column().w_fill().gap(4.0).children(|ui| {
+            detail_row(
                 ui,
-                "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
-                14.0,
-                cx.tokens.muted_foreground,
+                "Script",
+                &detail_script_label(run),
+                false,
+                false,
+                true,
+                cx,
             );
+            detail_row(ui, "Repo", &detail_repo_label(run), true, false, true, cx);
+            detail_row(
+                ui,
+                "Started",
+                &format_time(run.started_at.as_deref()),
+                false,
+                false,
+                false,
+                cx,
+            );
+            detail_row(
+                ui,
+                "Finished",
+                &format_time(run.finished_at.as_deref()),
+                false,
+                false,
+                false,
+                cx,
+            );
+            if run.stop_requested_at.is_some() {
+                detail_row(
+                    ui,
+                    "Stop req.",
+                    &format_time(run.stop_requested_at.as_deref()),
+                    false,
+                    false,
+                    false,
+                    cx,
+                );
+            }
+            if let Some(family) = run.shell_family.as_deref() {
+                let mut value = family.to_string();
+                if let Some(source) = run.shell_source.as_deref() {
+                    value.push_str(&format!(" · {}", shell_source_label(source)));
+                }
+                detail_row(ui, "Shell", &value, false, false, false, cx);
+            }
+            if run.host.is_some() || run.session_key.is_some() {
+                let mut value = run.host.clone().unwrap_or_else(|| "—".to_string());
+                if let Some(key) = run.session_key.as_deref() {
+                    value.push_str(&format!(" · {key}"));
+                }
+                detail_row(ui, "Host", &value, true, false, true, cx);
+            }
+            if let Some(error) = run.error.as_deref() {
+                detail_row(ui, "Error", error, false, true, false, cx);
+            }
         });
 
-        match &model.cap {
-            Cap::Unavailable | Cap::Probing => {
-                capability_message(ui, &model.cap, None, Some("list"), cx);
-            }
-            Cap::Ready { .. } => {
-                // `grid gap-4 sm:grid-cols-2` — two FILL columns,
-                // gap-4 = 16px; right column `border-l sm:pl-4`.
-                ui.row().w_fill().gap(16.0).items_start().children(|ui| {
-                    ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
-                        projects_column(ui, &model, selected_id, cx);
-                    });
-                    // right column: 1px border-l hairline + pl-4
-                    ui.row().w(Sizing::FILL).min_w(0.0).items_stretch().children(|ui| {
-                        ui.column().w(1.0).bg(cx.tokens.border);
-                        ui.column().w(Sizing::FILL).min_w(0.0).pl(16.0).children(|ui| {
-                            scripts_pane(ui, &model, cx);
-                        });
-                    });
-                });
-                runs_section(ui, &model, selected_run_id, cx);
+        // `command_line` pre — `max-h-24` (96px) clip.
+        if let Some(command_line) = run.command_line.as_deref() {
+            pre_block(ui, t, 96.0, command_line);
+        }
+
+        styled_text(ui, "Log", 12.0, t.muted_foreground, true, false, false);
+        if logs.loading {
+            styled_text(
+                ui,
+                "Loading log…",
+                12.0,
+                t.muted_foreground,
+                false,
+                false,
+                false,
+            );
+        } else if let Some(error) = &logs.error {
+            styled_text(
+                ui,
+                &format!("Log unavailable: {error}"),
+                12.0,
+                t.destructive,
+                false,
+                false,
+                false,
+            );
+        } else {
+            let log = logs
+                .result
+                .as_ref()
+                .and_then(|r| r.log.as_deref())
+                .filter(|l| !l.is_empty());
+            match log {
+                Some(log) => pre_block(ui, t, 192.0, log),
+                None => styled_text(
+                    ui,
+                    "No log captured for this run",
+                    12.0,
+                    t.muted_foreground,
+                    false,
+                    false,
+                    false,
+                ),
             }
         }
     });
+}
+
+/* ------------------------------ runs pane ----------------------------- */
+
+/// `RunsPane` — `SurfaceSection title="Runs"` with refresh action in
+/// the main branch; early-return branches render the section without
+/// the action (matching the Web markup).
+fn runs_pane(
+    ui: &mut Ui<'_>,
+    cap: &CapState,
+    runs: &RunsSlotProps,
+    selected_run_id: Option<&str>,
+    logs: &RunLogsSlotProps,
+    stop_busy: bool,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    let can_stop = supports_mutation(cap, "scripts stop");
+    let supported = supports(cap, "scripts");
+
+    // Early returns — `SurfaceSection title="Runs"` WITHOUT action.
+    if matches!(cap, CapState::Unavailable) || supported != Some(true) {
+        ui.column().w_fill().gap(8.0).children(|ui| {
+            render_node(
+                ui,
+                &layout_node("SurfacePanelHeader", json!({ "title": "Runs" }), vec![]),
+                cx,
+                false,
+            );
+            capability_message(ui, cap, supported, Some("scripts"), cx);
+        });
+        return;
+    }
+    if runs.loading && runs.runs.is_none() {
+        render_node(
+            ui,
+            &layout_node(
+                "SurfaceSection",
+                json!({ "title": "Runs" }),
+                vec![skeleton_rows_node()],
+            ),
+            cx,
+            false,
+        );
+        return;
+    }
+    if let Some(error) = &runs.error {
+        render_node(
+            ui,
+            &layout_node(
+                "SurfaceSection",
+                json!({ "title": "Runs" }),
+                vec![message_group_node("Runs unavailable", Some(error))],
+            ),
+            cx,
+            false,
+        );
+        return;
+    }
+
+    // Main branch — `SurfaceSection` with the refresh action.
+    ui.column().w_fill().gap(8.0).children(|ui| {
+        render_node(
+            ui,
+            &layout_node(
+                "SurfacePanelHeader",
+                json!({ "title": "Runs" }),
+                vec![refresh_button_node("Refresh runs", runs.loading)],
+            ),
+            cx,
+            false,
+        );
+
+        let run_list: &[ScriptRunProps] = runs.runs.as_deref().unwrap_or(&[]);
+        if runs.runs.is_some() && run_list.is_empty() {
+            render_node(
+                ui,
+                &message_group_node("No script runs recorded", None),
+                cx,
+                false,
+            );
+        } else {
+            // `runList === null` still renders the (empty) group —
+            // the Web `runList?.map` yields no rows.
+            group_box(ui, t, 0.0, 0.0, |ui| {
+                for (i, run) in run_list.iter().enumerate() {
+                    if i > 0 {
+                        hairline(ui, t);
+                    }
+                    run_row(ui, run, selected_run_id == Some(run.run_id.as_str()), cx);
+                }
+            });
+        }
+
+        if can_stop == Some(false) {
+            render_node(
+                ui,
+                &message_group_node(UNSUPPORTED_TEXT, Some("(scripts stop)")),
+                cx,
+                false,
+            );
+        }
+
+        if let Some(run) = run_list
+            .iter()
+            .find(|r| Some(r.run_id.as_str()) == selected_run_id)
+        {
+            run_detail(ui, run, can_stop == Some(true), stop_busy, logs, cx);
+        }
+    });
+}
+
+/* ------------------------------ surface view -------------------------- */
+
+fn render_view(
+    ui: &mut Ui<'_>,
+    props: &FixtureProps,
+    cap: &CapState,
+    selection: &ProjectSelection,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    let projects_supported = supports(cap, "list");
+
+    // `selectedProject` — auto resolves to the first project.
+    let projects_result = props.projects.result.as_ref();
+    let selected_project_id: Option<&str> = match selection {
+        ProjectSelection::Auto => projects_result
+            .and_then(|r| r.projects.first())
+            .map(|p| p.id.as_str()),
+        ProjectSelection::None => None,
+        ProjectSelection::Id(id) => Some(id.as_str()),
+    };
+    let selected_project = projects_result.and_then(|r| {
+        r.projects
+            .iter()
+            .find(|p| Some(p.id.as_str()) == selected_project_id)
+    });
+
+    // `flex h-full min-h-0 flex-col` > DialogPanel `p-6 space-y-4`.
+    ui.column().w_fill().h_fill().children(|ui| {
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .p(24.0)
+            .gap(16.0)
+            .children(|ui| {
+                // Intro paragraph — `text-sm text-muted-foreground`.
+                ui.column().w_fill().children(|ui| {
+                    styled_text(ui, DESC, 14.0, t.muted_foreground, false, false, false);
+                });
+
+                match cap {
+                    CapState::Unavailable => {
+                        capability_message(ui, cap, projects_supported, Some("list"), cx);
+                    }
+                    CapState::Probing => {
+                        render_node(
+                            ui,
+                            &layout_node(
+                                "SurfaceGroup",
+                                json!({}),
+                                vec![layout_node(
+                                    "SurfaceLoadingRow",
+                                    json!({}),
+                                    vec![text_node("Checking plugin capabilities…")],
+                                )],
+                            ),
+                            cx,
+                            false,
+                        );
+                    }
+                    CapState::Ready(_) => {
+                        // `grid gap-4 sm:grid-cols-2` — two fill columns,
+                        // both aligned to the grid start like Web.
+                        ui.row().w_fill().items_start().gap(16.0).children(|ui| {
+                            // Projects SurfaceSection (with action).
+                            ui.column().w(Sizing::FILL).min_w(0.0).gap(8.0).children(|ui| {
+                                render_node(
+                                    ui,
+                                    &layout_node(
+                                        "SurfacePanelHeader",
+                                        json!({ "title": "Projects" }),
+                                        vec![refresh_button_node(
+                                            "Refresh projects",
+                                            props.projects.loading,
+                                        )],
+                                    ),
+                                    cx,
+                                    false,
+                                );
+
+                                if projects_supported.is_none() {
+                                    render_node(ui, &skeleton_rows_node(), cx, false);
+                                } else if projects_supported == Some(false) {
+                                    render_node(
+                                        ui,
+                                        &message_group_node(UNSUPPORTED_TEXT, Some("(list)")),
+                                        cx,
+                                        false,
+                                    );
+                                } else if props.projects.loading && props.projects.result.is_none() {
+                                    render_node(ui, &skeleton_rows_node(), cx, false);
+                                } else if let Some(error) = &props.projects.error {
+                                    render_node(
+                                        ui,
+                                        &message_group_node("Projects unavailable", Some(error)),
+                                        cx,
+                                        false,
+                                    );
+                                } else if let Some(result) = projects_result {
+                                    if result.projects.is_empty() {
+                                        render_node(
+                                            ui,
+                                            &message_group_node(
+                                                "No projects registered",
+                                                Some("Register a repo below or discover repos from session panes."),
+                                            ),
+                                            cx,
+                                            false,
+                                        );
+                                    } else {
+                                        group_box(ui, t, 0.0, 0.0, |ui| {
+                                            for (i, project) in result.projects.iter().enumerate() {
+                                                if i > 0 {
+                                                    hairline(ui, t);
+                                                }
+                                                project_row(
+                                                    ui,
+                                                    project,
+                                                    selected_project_id == Some(project.id.as_str()),
+                                                    cx,
+                                                );
+                                            }
+                                        });
+                                    }
+                                }
+                            });
+
+                            // Right column — `border-l pl-4` on sm+.
+                            // No per-side border API: a 1px line
+                            // sibling + pl-4 reproduces the 17px
+                            // content offset.
+                            ui.row()
+                                .w(Sizing::FILL)
+                                .min_w(0.0)
+                                .h_fill()
+                                .items_start()
+                                .children(|ui| {
+                                    ui.column().w(1.0).h_fill().bg(t.border).children(|_| {});
+                                    ui.column()
+                                        .w(Sizing::FILL)
+                                        .min_w(0.0)
+                                        .pl(16.0)
+                                        .children(|ui| {
+                                            if let Some(project) = selected_project {
+                                                scripts_pane(
+                                                    ui,
+                                                    cap,
+                                                    project,
+                                                    props.repo_root.as_deref(),
+                                                    if props.shell.is_empty() {
+                                                        "auto"
+                                                    } else {
+                                                        &props.shell
+                                                    },
+                                                    &props.scripts,
+                                                    cx,
+                                                );
+                                            } else if projects_result
+                                                .is_some_and(|r| r.projects.is_empty())
+                                            {
+                                                render_node(
+                                                    ui,
+                                                    &message_group_node("No projects registered", None),
+                                                    cx,
+                                                    false,
+                                                );
+                                            } else {
+                                                render_node(
+                                                    ui,
+                                                    &message_group_node(
+                                                        "Select a project to list its scripts",
+                                                        None,
+                                                    ),
+                                                    cx,
+                                                    false,
+                                                );
+                                            }
+                                        });
+                                });
+                        });
+
+                        runs_pane(
+                            ui,
+                            cap,
+                            &props.runs,
+                            props.selected_run_id.as_deref(),
+                            &props.run_logs,
+                            props.stop_busy,
+                            cx,
+                        );
+                    }
+                }
+            });
+    });
+}
+
+/* ------------------------------ fixture -------------------------------- */
+
+/// `ProjectScriptsSurfaceFixture` — the story entry point. Every
+/// data slot is prop-driven; `cap`/`selectedProjectId` keep their
+/// absent-vs-null tri-state via the raw manifest value.
+pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let mut parsed: FixtureProps = serde_json::from_value(props.clone()).unwrap_or_default();
+    // `shell` defaults to "auto" (the Web fixture's `?? "auto"`).
+    if parsed.shell.is_empty() {
+        parsed.shell = "auto".to_string();
+    }
+    let cap = match props.get("cap") {
+        None => CapState::Probing,
+        Some(Value::Null) => CapState::Unavailable,
+        Some(v) => match serde_json::from_value::<CapFixture>(v.clone()) {
+            Ok(c) => CapState::Ready(c),
+            Err(_) => CapState::Unavailable,
+        },
+    };
+    let selection = match props.get("selectedProjectId") {
+        None => ProjectSelection::Auto,
+        Some(Value::Null) => ProjectSelection::None,
+        Some(v) => v
+            .as_str()
+            .map(|s| ProjectSelection::Id(s.to_string()))
+            .unwrap_or(ProjectSelection::None),
+    };
+    render_view(ui, &parsed, &cap, &selection, cx);
+}
+
+/// `ProjectScriptsGlyph` — lucide-class icon for fixture internals.
+/// Approximations: `refresh-cw`→`Refresh`.
+pub fn render_glyph(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let name = match props.get("icon").and_then(Value::as_str).unwrap_or("") {
+        "refresh-cw" => IconName::Refresh,
+        _ => IconName::Sparkle,
+    };
+    let size = props.get("size").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+    paint_glyph(ui, cx, name, size, cx.tokens.muted_foreground);
 }

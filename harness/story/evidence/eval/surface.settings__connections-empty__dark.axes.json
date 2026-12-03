@@ -1,0 +1,149 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.settings",
+  "level": "surface",
+  "case": "connections-empty",
+  "theme": "dark",
+  "web_evidence": "harness/story/evidence/web/surface.settings__connections-empty__dark.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.settings__connections-empty__dark.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 11,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 11,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 18,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "navigation",
+            "label": "Settings breadcrumb",
+            "field": "w",
+            "web": 166.1875,
+            "cpui": 156.0,
+            "delta": 10.19,
+            "tol": 8.31
+          },
+          {
+            "role": "list",
+            "label": "Settings/Connections",
+            "field": "w",
+            "web": 166.1875,
+            "cpui": 156.0,
+            "delta": 10.19,
+            "tol": 8.31
+          },
+          {
+            "role": "listitem",
+            "label": "Settings",
+            "field": "w",
+            "web": 54.9375,
+            "cpui": 51.0,
+            "delta": 3.94,
+            "tol": 2.75
+          },
+          {
+            "role": "listitem",
+            "label": "Connections",
+            "field": "w",
+            "web": 83.125,
+            "cpui": 77.0,
+            "delta": 6.12,
+            "tol": 4.16
+          },
+          {
+            "role": "heading",
+            "label": "Machines",
+            "field": "w",
+            "web": 72.671875,
+            "cpui": 69.0,
+            "delta": 3.67,
+            "tol": 3.63
+          }
+        ],
+        "violation_count": 5
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 18,
+        "cpui_nodes": 18,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.88,
+        "changed_fraction": 0.006,
+        "size": "2880x1800",
+        "heatmap": "surface.settings__connections-empty__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 2,
+        "cpui_checks": 2,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.00866666667163372,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.2765,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 31.904,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
+    }
+  },
+  "overall": "FAIL"
+}

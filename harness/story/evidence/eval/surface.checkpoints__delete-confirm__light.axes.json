@@ -1,0 +1,285 @@
+{
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "surface.checkpoints",
+  "level": "surface",
+  "case": "delete-confirm",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/surface.checkpoints__delete-confirm__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/surface.checkpoints__delete-confirm__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 7,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
+    },
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
+    },
+    "geometry": {
+      "status": "FAIL",
+      "detail": {
+        "pairs": 34,
+        "unmatched_web": 0,
+        "violations": [
+          {
+            "role": "heading",
+            "label": "New checkpoint",
+            "field": "w",
+            "web": 86.125,
+            "cpui": 77.0,
+            "delta": 9.12,
+            "tol": 4.31
+          },
+          {
+            "role": "button",
+            "label": "Capture checkpoint",
+            "field": "w",
+            "web": 129.703125,
+            "cpui": 116.0,
+            "delta": 13.7,
+            "tol": 6.49
+          },
+          {
+            "role": "heading",
+            "label": "Save group",
+            "field": "w",
+            "web": 60.1875,
+            "cpui": 54.0,
+            "delta": 6.19,
+            "tol": 3.01
+          },
+          {
+            "role": "button",
+            "label": "Save group",
+            "field": "w",
+            "web": 80.953125,
+            "cpui": 73.0,
+            "delta": 7.95,
+            "tol": 4.05
+          },
+          {
+            "role": "heading",
+            "label": "Checkpoints1",
+            "field": "w",
+            "web": 80.203125,
+            "cpui": 61.0,
+            "delta": 19.2,
+            "tol": 4.01
+          },
+          {
+            "role": "heading",
+            "label": "before refactor",
+            "field": "y",
+            "web": 88,
+            "cpui": 175.0,
+            "delta": 87.0,
+            "tol": 4.4
+          },
+          {
+            "role": "heading",
+            "label": "before refactor",
+            "field": "w",
+            "web": 80.6875,
+            "cpui": 70.0,
+            "delta": 10.69,
+            "tol": 4.03
+          },
+          {
+            "role": "button",
+            "label": "Restore\u2026",
+            "field": "y",
+            "web": 120,
+            "cpui": 207.0,
+            "delta": 87.0,
+            "tol": 6.0
+          },
+          {
+            "role": "button",
+            "label": "Restore\u2026",
+            "field": "w",
+            "web": 70.734375,
+            "cpui": 62.0,
+            "delta": 8.73,
+            "tol": 3.54
+          },
+          {
+            "role": "button",
+            "label": "Delete\u2026",
+            "field": "y",
+            "web": 120,
+            "cpui": 207.0,
+            "delta": 87.0,
+            "tol": 6.0
+          },
+          {
+            "role": "button",
+            "label": "Delete\u2026",
+            "field": "w",
+            "web": 63.671875,
+            "cpui": 55.0,
+            "delta": 8.67,
+            "tol": 3.18
+          },
+          {
+            "role": "heading",
+            "label": "Diff",
+            "field": "y",
+            "web": 423,
+            "cpui": 506.0,
+            "delta": 83.0,
+            "tol": 21.15
+          },
+          {
+            "role": "combobox",
+            "label": "cp-0001",
+            "field": "y",
+            "web": 475,
+            "cpui": 558.0,
+            "delta": 83.0,
+            "tol": 23.75
+          },
+          {
+            "role": "combobox",
+            "label": "HEAD",
+            "field": "y",
+            "web": 475,
+            "cpui": 558.0,
+            "delta": 83.0,
+            "tol": 23.75
+          },
+          {
+            "role": "button",
+            "label": "Compare",
+            "field": "y",
+            "web": 477,
+            "cpui": 558.0,
+            "delta": 81.0,
+            "tol": 23.85
+          },
+          {
+            "role": "button",
+            "label": "Compare",
+            "field": "w",
+            "web": 68.421875,
+            "cpui": 62.0,
+            "delta": 6.42,
+            "tol": 3.42
+          },
+          {
+            "role": "button",
+            "label": "Maintenance\u2026",
+            "field": "y",
+            "web": 715,
+            "cpui": 840.0,
+            "delta": 125.0,
+            "tol": 35.75
+          },
+          {
+            "role": "button",
+            "label": "Maintenance\u2026",
+            "field": "w",
+            "web": 116.59375,
+            "cpui": 105.0,
+            "delta": 11.59,
+            "tol": 5.83
+          },
+          {
+            "role": "dialog",
+            "label": "Delete checkpoint?",
+            "field": "y",
+            "web": 336.75,
+            "cpui": 354.0,
+            "delta": 17.25,
+            "tol": 16.84
+          },
+          {
+            "role": "dialog",
+            "label": "Delete checkpoint?",
+            "field": "h",
+            "web": 226.5,
+            "cpui": 192.0,
+            "delta": 34.5,
+            "tol": 11.33
+          }
+        ],
+        "violation_count": 23
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 34,
+        "cpui_nodes": 34,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 4.558,
+        "changed_fraction": 0.0292,
+        "size": "2880x1800",
+        "heatmap": "surface.checkpoints__delete-confirm__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 7,
+        "cpui_checks": 7,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "FAIL",
+      "detail": {
+        "web": {
+          "frame_ms": 0.10866666669646899,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.700000000000045
+        },
+        "cpui": {
+          "frame_ms": 11.398,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 104.89,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        },
+        "reason": "web 0.109ms > 0.1ms; cpui 11.398ms > 3.0ms"
+      }
+    }
+  },
+  "overall": "FAIL"
+}

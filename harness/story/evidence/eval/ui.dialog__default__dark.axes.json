@@ -33,12 +33,40 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Delete workspace",
+            "field": "h",
+            "web": 27.5,
+            "cpui": 24.0,
+            "delta": 3.5,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Cancel",
+            "field": "w",
+            "web": 69.359375,
+            "cpui": 65.0,
+            "delta": 4.36,
+            "tol": 3.47
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "w",
+            "web": 66.75,
+            "cpui": 62.0,
+            "delta": 4.75,
+            "tol": 3.34
+          }
+        ],
+        "violation_count": 3
       }
     },
     "structure": {
@@ -55,8 +83,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.269,
-        "changed_fraction": 0.0019,
+        "mean_abs_diff": 1.246,
+        "changed_fraction": 0.0034,
         "size": "2880x1800",
         "heatmap": "ui.dialog__default__dark.diff.png",
         "thresholds": {
@@ -76,45 +104,28 @@
       }
     },
     "interaction": {
-      "status": "PASS",
-      "detail": {
-        "web": [
-          {
-            "action": "click",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": null
-          }
-        ],
-        "cpui": [
-          {
-            "action": "click",
-            "delivered": true,
-            "matched": 1,
-            "then_ok": null
-          }
-        ]
-      }
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.009333333323399225,
-          "method": "forced-reflow-blockmedian-of-5x300",
+          "frame_ms": 0.010666666651765506,
+          "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.005791999999999999,
+          "frame_ms": 0.112708,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.611,
+        "ratio": 10.566,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "PASS"
+  "overall": "FAIL"
 }

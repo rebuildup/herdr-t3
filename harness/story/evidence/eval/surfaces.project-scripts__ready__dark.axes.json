@@ -33,12 +33,58 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 17,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Projects",
+            "field": "w",
+            "web": 54.265625,
+            "cpui": 50.0,
+            "delta": 4.27,
+            "tol": 2.71
+          },
+          {
+            "role": "button",
+            "label": "Run",
+            "field": "w",
+            "web": 38.359375,
+            "cpui": 35.0,
+            "delta": 3.36,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Run",
+            "field": "w",
+            "web": 38.359375,
+            "cpui": 35.0,
+            "delta": 3.36,
+            "tol": 2.0
+          },
+          {
+            "role": "button",
+            "label": "Run",
+            "field": "w",
+            "web": 38.359375,
+            "cpui": 35.0,
+            "delta": 3.36,
+            "tol": 2.0
+          },
+          {
+            "role": "heading",
+            "label": "Runs",
+            "field": "w",
+            "web": 33.015625,
+            "cpui": 31.0,
+            "delta": 2.02,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 5
       }
     },
     "structure": {
@@ -53,18 +99,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 2.086,
-        "changed_fraction": 0.0132,
-        "size": "2880x1800",
-        "heatmap": "surfaces.project-scripts__ready__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surfaces.project-scripts__ready__dark.png / surfaces.project-scripts__ready__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -112,21 +148,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.06933333332339922,
-          "method": "forced-reflow-blockmedian-of-5x300",
-          "raf_median_ms": 16.699999999999932
+          "frame_ms": 0.06566666667660077,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.700000000000045
         },
         "cpui": {
-          "frame_ms": 0.063,
+          "frame_ms": 0.6888340000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.101,
+        "ratio": 10.49,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "PASS"
+  "overall": "FAIL"
 }

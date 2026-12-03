@@ -47,6 +47,10 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: Some("textbox"),
             has_icon: false,
         },
+        // The Web `Textarea` maps to the input port (`rows`/resize are
+        // recorded diffs — same convention as `dialogs.rs`); its
+        // accessible name falls back to `textContent` (the value),
+        // unlike `<input>`'s `placeholder` fallback.
         ("src/components/ui/input.tsx", "Textarea") => ComponentDef {
             render: input::render_textarea,
             a11y_role: Some("textbox"),
@@ -118,8 +122,7 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles")
-        | ("src/components/ThemeModeTiles.tsx", "ThemeModeTilesFixture") => ComponentDef {
+        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles") => ComponentDef {
             render: theme_tiles::render_tiles,
             a11y_role: None,
             has_icon: false,
@@ -819,106 +822,30 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: false,
         },
         // issue #937 — product dialogs (static prop-driven render).
-        ("src/components/RenameDialog.tsx", "RenameDialog")
-        | ("src/components/RenameDialog.tsx", "RenameDialogFixture") => ComponentDef {
+        ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
             render: dialogs::render_rename,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/MachineDialog.tsx", "MachineDialog")
-        | ("src/components/MachineDialog.tsx", "MachineDialogFixture") => ComponentDef {
+        ("src/components/MachineDialog.tsx", "MachineDialog") => ComponentDef {
             render: dialogs::render_machine,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog")
-        | ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialogFixture") => ComponentDef {
+        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog") => ComponentDef {
             render: dialogs::render_details,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneDetailsDialog.tsx", "Field") => ComponentDef {
-            render: dialogs::render_field,
-            a11y_role: None,
-            has_icon: false,
-        },
-        ("src/components/PaneDetailsDialog.tsx", "DetailsSection") => ComponentDef {
-            render: dialogs::render_details_section,
-            a11y_role: None,
-            has_icon: false,
-        },
-
-        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog")
-        | ("src/components/PaneMessageDialog.tsx", "PaneMessageDialogFixture") => ComponentDef {
+        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog") => ComponentDef {
             render: dialogs::render_message,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog")
-        | ("src/components/PaneCopyDialog.tsx", "PaneCopyDialogFixture") => ComponentDef {
+        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog") => ComponentDef {
             render: dialogs::render_copy,
             a11y_role: None,
             has_icon: false,
-        },
-        ("src/components/PaneCopyDialog.tsx", "CopyDialogBody") => ComponentDef {
-            render: dialogs::render_copy_body,
-            a11y_role: None,
-            has_icon: false,
-        },
-        // issue #939 — shell chrome rows (static prop-driven render).
-        ("src/shell/WorkspaceRow.tsx", "WorkspaceRow") => ComponentDef {
-            render: shell_rows::render_workspace_row,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/shell/AgentRow.tsx", "AgentRow") => ComponentDef {
-            render: shell_rows::render_agent_row,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/shell/AgentHoverCard.tsx", "AgentHoverCard") => ComponentDef {
-            render: shell_rows::render_agent_hover_card,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/shell/GotoDialog.tsx", "GotoDialog") => ComponentDef {
-            render: goto_dialog::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/shell/CommandMenu.tsx", "CommandMenu") => ComponentDef {
-            render: command_menu::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/shell/SettingsModal.tsx", "SettingsModal") => ComponentDef {
-            render: settings_modal::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        // issue #939 — plugin surfaces (fixture-seeded states).
-        ("src/components/SecretsSurface.tsx", "SecretsSurfaceFixture") => ComponentDef {
-            render: secrets_surface::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        ("src/components/ProjectsSurface.tsx", "ProjectsSurfaceFixture") => ComponentDef {
-            render: projects_surface::render,
-            a11y_role: None,
-            has_icon: true,
-        },
-        // issue #939 — projects.scripts surface (fixture-seeded states).
-        ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsSurfaceFixture") => {
-            ComponentDef {
-                render: project_scripts_surface::render,
-                a11y_role: None,
-                has_icon: true,
-            }
-        }
-        ("src/components/TextGenSurface.tsx", "TextGenSurfaceFixture") => ComponentDef {
-            render: textgen_surface::render,
-            a11y_role: None,
-            has_icon: true,
         },
         // issue #939 — usage surface fixture (usage.surface).
         ("src/components/UsageSurface.tsx", "UsageSurfaceFixture") => ComponentDef {
@@ -995,13 +922,11 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
         },
         // issue #939 — conversations plugin surface fixture
         // (conversations.surface).
-        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => {
-            ComponentDef {
-                render: conversations_surface::render_fixture,
-                a11y_role: None,
-                has_icon: true,
-            }
-        }
+        ("src/components/ConversationsSurface.tsx", "ConversationsSurfaceFixture") => ComponentDef {
+            render: conversations_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         ("src/components/ConversationsSurface.tsx", "ConversationsGlyph") => ComponentDef {
             render: conversations_surface::render_glyph,
             a11y_role: None,
@@ -1051,6 +976,13 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — checkpoints plugin surface fixture
+        // (checkpoints.surface).
+        ("src/components/CheckpointsSurface.tsx", "CheckpointsSurfaceFixture") => ComponentDef {
+            render: checkpoints_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #939 — controls plugin surface fixture
         // (controls.surface).
         ("src/components/ControlsSurface.tsx", "ControlsSurfaceFixture") => ComponentDef {
@@ -1083,6 +1015,84 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — textgen plugin surface fixture
+        // (textgen.surface).
+        ("src/components/TextGenSurface.tsx", "TextGenSurfaceFixture") => ComponentDef {
+            render: textgen_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/TextGenSurface.tsx", "TextGenGlyph") => ComponentDef {
+            render: textgen_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — projects scripts surface fixture
+        // (projects.scripts).
+        ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsSurfaceFixture") => ComponentDef {
+            render: project_scripts_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ProjectScriptsSurface.tsx", "ProjectScriptsGlyph") => ComponentDef {
+            render: project_scripts_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — sessions plugin surface fixture
+        // (sessions.surface; contract herdr-plugins.session/v1).
+        ("src/components/SessionsSurface.tsx", "SessionsSurfaceFixture") => ComponentDef {
+            render: sessions_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/SessionsSurface.tsx", "SessionDialogBody") => ComponentDef {
+            render: sessions_surface::render_session_dialog_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        // issue #939 — projects registry surface fixture
+        // (projects.registry).
+        ("src/components/ProjectsSurface.tsx", "ProjectsSurfaceFixture") => ComponentDef {
+            render: projects_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/ProjectsSurface.tsx", "ProjectsGlyph") => ComponentDef {
+            render: projects_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — secrets plugin surface fixture
+        // (secrets.surface).
+        ("src/components/SecretsSurface.tsx", "SecretsSurfaceFixture") => ComponentDef {
+            render: secrets_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/components/SecretsSurface.tsx", "SecretsGlyph") => ComponentDef {
+            render: secrets_surface::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — settings modal fixture (settings.general /
+        // settings.terminal / settings.launch-login).
+        ("src/shell/SettingsModal.tsx", "SettingsModalFixture") => ComponentDef {
+            render: settings_modal::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/SettingsModal.tsx", "SettingsGlyph") => ComponentDef {
+            render: settings_modal::render_glyph,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // issue #939 — git surface fixture.
+        ("src/components/GitSurface.tsx", "GitSurfaceFixture") => ComponentDef {
+            render: git_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         _ => return None,
     };
     Some(def)
@@ -1091,11 +1101,12 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
 pub mod agent_status;
 pub mod artifacts_surface;
 pub mod alert;
-pub mod autocomplete;
 pub mod automations_surface;
+pub mod autocomplete;
 pub mod badge;
 pub mod breadcrumb;
 pub mod button;
+pub mod checkpoints_surface;
 pub mod collapsible;
 pub mod command;
 pub mod command_menu;
@@ -1104,8 +1115,8 @@ pub mod conversations_surface;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;
-pub mod goto_dialog;
 pub mod goto_picker;
+pub mod git_surface;
 pub mod handoffs_surface;
 pub mod input;
 pub mod kbd;
@@ -1124,9 +1135,9 @@ pub mod scroll_area;
 pub mod secrets_surface;
 pub mod select;
 pub mod separator;
+pub mod sessions_surface;
 pub mod settings_modal;
 pub mod sheet;
-pub mod shell_rows;
 pub mod show_more;
 pub mod sidebar;
 pub mod skeleton;

@@ -33,12 +33,31 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 3,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "heading",
+            "label": "Saved machines (0 on this host)",
+            "field": "y",
+            "web": 81,
+            "cpui": 72.0,
+            "delta": 9.0,
+            "tol": 4.05
+          },
+          {
+            "role": "heading",
+            "label": "Contract notes",
+            "field": "y",
+            "web": 132,
+            "cpui": 122.0,
+            "delta": 10.0,
+            "tol": 6.6
+          }
+        ],
+        "violation_count": 2
       }
     },
     "structure": {
@@ -53,18 +72,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 0.763,
-        "changed_fraction": 0.0063,
-        "size": "2880x1800",
-        "heatmap": "surface.machines__ready-empty__light.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.machines__ready-empty__light.png / surface.machines__ready-empty__light.png"
     },
     "semantic": {
       "status": "PASS",
@@ -83,21 +92,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.016333333340783913,
-          "method": "forced-reflow-blockmedian-of-5x300",
+          "frame_ms": 0.018333333333333333,
+          "method": "forced-reflow-mean-of-300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.021208,
+          "frame_ms": 0.380583,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.298,
+        "ratio": 20.759,
         "budgets": {
-          "web_ms": 0.25,
-          "cpui_ms": 2.0
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
         }
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

@@ -63,8 +63,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.artifacts__register-dialog-error__light.png / surface.artifacts__register-dialog-error__light.png"
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 5.975,
+        "changed_fraction": 0.0409,
+        "size": "2880x1800",
+        "heatmap": "surface.artifacts__register-dialog-error__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",

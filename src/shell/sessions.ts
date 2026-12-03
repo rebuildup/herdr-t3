@@ -5,9 +5,11 @@
  * `rebuildup.sessions` on each target host owns the harness/provider/
  * execution-independent logical session ledger through the
  * `herdr-plugins.session/v1` contract (hoxay-plugins
- * docs/contracts/session-v1.md). The plugin is READ-ONLY for this
- * surface: `capability`/`list`/`show` are consumed; every mutation
- * command stays gated behind an intentionally empty allowlist.
+ * docs/contracts/session-v1.md). Reads (`capability`/`list`/`show`)
+ * are always consumed; mutations are limited to the local
+ * SESSIONS_MUTATION_COMMANDS allowlist (`close`/`fork`), each gated by
+ * the plugin's advertised `mutation_commands` and CAS-guarded where
+ * the contract requires a revision (hoxay#990).
  *
  * `list` returns compact summary rows (id/status/counts); full
  * bindings/executions/external_refs require a per-session `show`,
@@ -42,14 +44,17 @@ const REQUIRED_COMMANDS = ["capability", "list", "show"] as const;
 const LIST_LIMIT = 500;
 
 /**
- * Mutation commands this surface may invoke. session-v1 exposes
- * create/adopt/bind/observe/continue-plan/fork/transfer/close as
- * mutations, but this surface is consumption-only — the allowlist
- * stays empty so `sessionsSupportsMutation` can never return true
- * until a mutation UI is deliberately added (same gating shape as
- * usage.ts).
+ * Mutation commands this surface may invoke (hoxay#990 / program #491).
+ * The safe human subset is `close` (terminal status, CAS-guarded,
+ * confirm dialog) and `fork` (mints a child session; the parent is not
+ * mutated). `create`/`adopt`/`bind`/`observe`/`transfer` stay agent/CLI
+ * side: the GUI has no honest runtime/surface context to record an
+ * execution or native binding, and adoption flows belong to the Agent
+ * Router. Every mutation still requires the plugin's advertised
+ * `mutation_commands` ∩ `commands` — `sessionsSupportsMutation` fails
+ * closed on older plugin builds.
  */
-export const SESSIONS_MUTATION_COMMANDS = [] as const;
+export const SESSIONS_MUTATION_COMMANDS = ["close", "fork"] as const;
 export type SessionsMutationCommand = (typeof SESSIONS_MUTATION_COMMANDS)[number];
 
 /** Boundary-level unavailability (ADR-0011 §10). */
@@ -73,6 +78,8 @@ export interface SessionsMachineState {
   total: number | null;
   /** Classified failure of the last list fetch; ready state stays usable. */
   listError: SessionsErrorInfo | null;
+  /** Last successful `capability` probe; null until one succeeds. */
+  capability: SessionsCapability | null;
 }
 
 /* ------------------------------ model -------------------------------- */
@@ -574,6 +581,33 @@ export function sessionShowArgs(sessionId: string): string[] {
   return ["show", sessionId];
 }
 
+/** `close <session-id> --expected-revision N [--note TEXT]` — CAS-guarded. */
+export function sessionsCloseArgs(
+  sessionId: string,
+  options: { expectedRevision: number; note?: string | undefined },
+): string[] {
+  const args = ["close", sessionId, "--expected-revision", String(options.expectedRevision)];
+  if (options.note !== undefined && options.note !== "") {
+    args.push("--note", options.note);
+  }
+  return args;
+}
+
+/** `fork <parent-id> [--relationship R] [--note TEXT]` — mints a child. */
+export function sessionsForkArgs(
+  parentId: string,
+  options: { relationship?: string | undefined; note?: string | undefined } = {},
+): string[] {
+  const args = ["fork", parentId];
+  if (options.relationship !== undefined && options.relationship !== "") {
+    args.push("--relationship", options.relationship);
+  }
+  if (options.note !== undefined && options.note !== "") {
+    args.push("--note", options.note);
+  }
+  return args;
+}
+
 /* ------------------------------ store --------------------------------- */
 
 const EMPTY: SessionsMachineState = {
@@ -581,6 +615,7 @@ const EMPTY: SessionsMachineState = {
   sessions: [],
   total: null,
   listError: null,
+  capability: null,
 };
 
 const states = new Map<string, SessionsMachineState>();
@@ -691,7 +726,7 @@ export async function refreshSessions(machine: string): Promise<void> {
   lastRefreshAt.set(machine, Date.now());
   const previous = states.get(machine);
   if (previous?.status.kind !== "ready") {
-    setState(machine, { status: { kind: "loading" }, sessions: [], total: null, listError: null });
+    setState(machine, { status: { kind: "loading" }, sessions: [], total: null, listError: null, capability: null });
   }
   const promise = (async () => {
     try {
@@ -703,6 +738,7 @@ export async function refreshSessions(machine: string): Promise<void> {
           sessions: [],
           total: null,
           listError: null,
+          capability: null,
         });
         return;
       }
@@ -712,6 +748,7 @@ export async function refreshSessions(machine: string): Promise<void> {
           sessions: [],
           total: null,
           listError: null,
+          capability: null,
         });
         return;
       }
@@ -724,6 +761,7 @@ export async function refreshSessions(machine: string): Promise<void> {
           sessions: [],
           total: null,
           listError: null,
+          capability: null,
         });
         return;
       }
@@ -746,6 +784,7 @@ export async function refreshSessions(machine: string): Promise<void> {
           sessions: [],
           total: null,
           listError: null,
+          capability: null,
         });
         return;
       }
@@ -755,6 +794,7 @@ export async function refreshSessions(machine: string): Promise<void> {
         sessions: keepSessions,
         total: previous?.status.kind === "ready" ? previous.total : null,
         listError: null,
+        capability: cap,
       });
       try {
         const listDoc = await pluginCall(machine, {
@@ -774,6 +814,7 @@ export async function refreshSessions(machine: string): Promise<void> {
             sessions: keepSessions,
             total: current?.total ?? null,
             listError: { summary: "request failed", detail: "malformed list document" },
+            capability: cap,
           });
           return;
         }
@@ -784,6 +825,7 @@ export async function refreshSessions(machine: string): Promise<void> {
           sessions: parsed.sessions,
           total: parsed.total,
           listError: null,
+          capability: cap,
         });
       } catch (listError) {
         const current = states.get(machine);
@@ -793,6 +835,7 @@ export async function refreshSessions(machine: string): Promise<void> {
           sessions: current?.sessions ?? keepSessions,
           total: current?.total ?? null,
           listError: describeSessionsError(listError),
+          capability: cap,
         });
       }
     } catch (error) {
@@ -802,6 +845,7 @@ export async function refreshSessions(machine: string): Promise<void> {
         sessions: [],
         total: null,
         listError: null,
+        capability: null,
       });
     }
   })().finally(() => {
@@ -852,6 +896,75 @@ export async function fetchSessionDetail(machine: string, sessionId: string): Pr
   });
   detailInflight.set(key, promise);
   return promise;
+}
+
+/* ---------------------------- mutations ------------------------------- */
+
+function sessionsBadOutput(command: string): Error {
+  const error = new Error(`sessions plugin returned an unrecognized ${command} document`);
+  (error as { code?: string }).code = "plugin_bad_output";
+  return error;
+}
+
+/**
+ * Run one allowlisted mutation command. Fails closed unless the local
+ * allowlist AND the plugin's advertised `mutation_commands` ∩ `commands`
+ * all agree — an older plugin build or a boundary failure throws before
+ * any argv leaves the process. Plugin contract errors (stale_revision,
+ * session_closed, binding_conflict, …) propagate verbatim as rejections.
+ */
+export async function runSessionsCommand(
+  machine: string,
+  command: SessionsMutationCommand,
+  args: string[] = [],
+): Promise<PluginCallResult> {
+  if (sessionsSupportsMutation(getSessionsState(machine).capability, command) !== true) {
+    throw new Error(`sessions mutation '${command}' is not supported on this host`);
+  }
+  const doc = await pluginCall(machine, {
+    plugin: SESSIONS_PLUGIN_ID,
+    command,
+    args,
+    timeout_ms: 15_000,
+  });
+  if (!contractAllowed(doc)) throw sessionsBadOutput(command);
+  return doc;
+}
+
+/** Drop a cached `show` detail so the next expand refetches fresh state. */
+export function invalidateSessionDetail(machine: string, sessionId: string): void {
+  details.delete(detailKey(machine, sessionId));
+  emitDetails();
+}
+
+/**
+ * `close` a logical session (terminal status). CAS-guarded by the
+ * caller-supplied revision; a `stale_revision` rejection means the
+ * record moved — the caller reloads and retries, never force-writes.
+ * On success the detail cache is dropped and the list refreshed.
+ */
+export async function closeSession(
+  machine: string,
+  sessionId: string,
+  options: { expectedRevision: number; note?: string | undefined },
+): Promise<void> {
+  await runSessionsCommand(machine, "close", sessionsCloseArgs(sessionId, options));
+  invalidateSessionDetail(machine, sessionId);
+  await refreshSessions(machine);
+}
+
+/**
+ * `fork` a child session off a parent. The parent record is not
+ * mutated; the list refresh surfaces the new child. No CAS — fork is a
+ * create-class operation on a NEW session id.
+ */
+export async function forkSession(
+  machine: string,
+  parentId: string,
+  options: { relationship?: string | undefined; note?: string | undefined } = {},
+): Promise<void> {
+  await runSessionsCommand(machine, "fork", sessionsForkArgs(parentId, options));
+  await refreshSessions(machine);
 }
 
 /* ------------------------- lifecycle wiring -------------------------- */

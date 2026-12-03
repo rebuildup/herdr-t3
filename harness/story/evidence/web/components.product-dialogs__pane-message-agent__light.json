@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "131b1a4e",
+  "git_sha": "711b41d6",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -56,39 +56,7 @@
     ],
     "role_ok": true
   },
-  "actions": [
-    {
-      "action": "type",
-      "target": {
-        "role": "textbox",
-        "label": "Prompt for the agent…"
-      },
-      "delivered": true,
-      "matched": 1,
-      "then": {
-        "role": [
-          {
-            "role": "textbox",
-            "count": 1,
-            "matched": 1,
-            "ok": true
-          }
-        ],
-        "role_ok": true
-      },
-      "then_ok": "PASS",
-      "capture": "components.product-dialogs__pane-message-agent__light__post-0.png"
-    },
-    {
-      "action": "click",
-      "target": {
-        "role": "button",
-        "label": "Close"
-      },
-      "delivered": true,
-      "matched": 1
-    }
-  ],
+  "actions": [],
   "observed": {
     "text": "Prompt agent\n\nSubmitted through agent.prompt to claude in w1:t1:p1.\n\nCancel\nSend prompt",
     "text_chars": 87,
@@ -360,8 +328,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009000000009934107,
-    "method": "forced-reflow-blockmedian-of-5x300",
+    "frame_ms": 0.009333333323399225,
+    "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

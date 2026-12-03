@@ -11,6 +11,8 @@ import {
   sessionDetailFromDoc,
   sessionShowArgs,
   sessionsCapabilityFromDoc,
+  sessionsCloseArgs,
+  sessionsForkArgs,
   sessionsListArgs,
   sessionsListFromDoc,
   sessionsSupports,
@@ -176,6 +178,11 @@ describe("gating", () => {
     commands: ["capability", "list", "show"],
     mutation_commands: ["create", "close"],
   });
+  const fullCap = sessionsCapabilityFromDoc({
+    contract: CONTRACT,
+    commands: ["capability", "list", "show", "close", "fork"],
+    mutation_commands: ["create", "close", "fork"],
+  });
 
   test("sessionsSupports reflects advertised commands", () => {
     expect(sessionsSupports(cap, "list")).toBe(true);
@@ -184,12 +191,29 @@ describe("gating", () => {
     expect(sessionsSupports(undefined, "list")).toBeNull();
   });
 
-  test("mutation gating is fail-closed: empty allowlist never allows", () => {
-    expect(SESSIONS_MUTATION_COMMANDS).toHaveLength(0);
+  test("mutation gating requires allowlist ∩ mutation_commands ∩ commands (#990)", () => {
+    expect(SESSIONS_MUTATION_COMMANDS).toEqual(["close", "fork"]);
+    // Advertised but not allowlisted → refused.
     expect(sessionsSupportsMutation(cap, "create")).toBe(false);
-    expect(sessionsSupportsMutation(cap, "close")).toBe(false);
-    expect(sessionsSupportsMutation(null, "create")).toBe(false);
-    expect(sessionsSupportsMutation(undefined, "create")).toBeNull();
+    // Allowlisted + mutation-advertised but missing from `commands` → refused.
+    const noCommands = sessionsCapabilityFromDoc({
+      contract: CONTRACT,
+      commands: ["capability", "list", "show"],
+      mutation_commands: ["close", "fork"],
+    });
+    expect(sessionsSupportsMutation(noCommands, "close")).toBe(false);
+    // Fully advertised → allowed.
+    expect(sessionsSupportsMutation(fullCap, "close")).toBe(true);
+    expect(sessionsSupportsMutation(fullCap, "fork")).toBe(true);
+    // Mutation-advertised but command missing → refused.
+    const partial = sessionsCapabilityFromDoc({
+      contract: CONTRACT,
+      commands: ["capability", "list", "show", "close"],
+      mutation_commands: ["close", "fork"],
+    });
+    expect(sessionsSupportsMutation(partial, "fork")).toBe(false);
+    expect(sessionsSupportsMutation(null, "close")).toBe(false);
+    expect(sessionsSupportsMutation(undefined, "close")).toBeNull();
   });
 });
 
@@ -207,6 +231,32 @@ describe("argv builders", () => {
 
   test("sessionShowArgs passes the id positionally", () => {
     expect(sessionShowArgs("ses_01JABC")).toEqual(["show", "ses_01JABC"]);
+  });
+
+  test("sessionsCloseArgs is CAS-guarded with optional note", () => {
+    expect(sessionsCloseArgs("ses_01JABC", { expectedRevision: 7 })).toEqual([
+      "close",
+      "ses_01JABC",
+      "--expected-revision",
+      "7",
+    ]);
+    expect(
+      sessionsCloseArgs("ses_01JABC", { expectedRevision: 7, note: "done" }),
+    ).toEqual([
+      "close",
+      "ses_01JABC",
+      "--expected-revision",
+      "7",
+      "--note",
+      "done",
+    ]);
+  });
+
+  test("sessionsForkArgs carries relationship and note", () => {
+    expect(sessionsForkArgs("ses_01JABC")).toEqual(["fork", "ses_01JABC"]);
+    expect(
+      sessionsForkArgs("ses_01JABC", { relationship: "branch", note: "alt path" }),
+    ).toEqual(["fork", "ses_01JABC", "--relationship", "branch", "--note", "alt path"]);
   });
 });
 

@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "131b1a4e",
+  "git_sha": "711b41d6",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -72,17 +72,7 @@
     ],
     "role_ok": true
   },
-  "actions": [
-    {
-      "action": "click",
-      "target": {
-        "role": "menuitem",
-        "label": "New tab⌘T"
-      },
-      "delivered": true,
-      "matched": 1
-    }
-  ],
+  "actions": [],
   "observed": {
     "text": "Session\nRename\nDuplicate\nKill session\nNew tab\n⌘T\nShow timestamps\nCompact\nComfortable",
     "text_chars": 84,
@@ -514,8 +504,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.012666666669150194,
-    "method": "forced-reflow-blockmedian-of-5x300",
+    "frame_ms": 0.01366666667163372,
+    "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

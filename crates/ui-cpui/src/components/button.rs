@@ -23,45 +23,58 @@ use crate::mount::{render_node, MountCx};
 use crate::tokens::{Tokens, RADIUS};
 
 #[derive(Clone, Copy)]
-pub(crate) struct ButtonLook {
-    pub(crate) bg: Option<cpui::Color>,
-    pub(crate) border: Option<cpui::Color>,
-    pub(crate) fg: cpui::Color,
-    pub(crate) hover_bg: Option<cpui::Color>,
-    pub(crate) active_bg: Option<cpui::Color>,
+struct ButtonLook {
+    bg: Option<cpui::Color>,
+    border: Option<cpui::Color>,
+    fg: cpui::Color,
+    hover_bg: Option<cpui::Color>,
+    active_bg: Option<cpui::Color>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct SizeSpec {
-    pub(crate) h: f32,
-    /// Fixed square width for `icon-*` sizes (`size-N` both axes);
-    /// `None` lets text buttons size to content.
-    pub(crate) w: Option<f32>,
-    pub(crate) px: f32,
-    pub(crate) font: f32,
-    /// `gap-*` between children: base `gap-2`, `xs`/`compact` `gap-1`,
-    /// `sm` rung `gap-1.5`.
-    pub(crate) gap: f32,
+struct SizeSpec {
+    h: f32,
+    /// Square width for `icon-*` sizes (`size-N`); `None` → `px` padding.
+    w: Option<f32>,
+    px: f32,
+    font: f32,
+    gap: f32,
 }
 
-pub(crate) fn size_spec(size: &str) -> SizeSpec {
-    // Icon sizes are `size-N` squares; the story viewport is ≥sm so the
-    // `sm:` (desktop) rung applies — same convention as the text rungs.
-    let icon = |w: f32| SizeSpec {
-        h: w,
-        w: Some(w),
-        px: 0.0,
-        font: 14.0,
-        gap: 8.0,
-    };
+fn size_spec(size: &str) -> SizeSpec {
     match size {
-        "icon-xs" => icon(24.0),
-        "icon-sm" | "icon-sm-pill" => icon(28.0),
-        "icon" => icon(32.0),
-        "icon-lg" => icon(36.0),
-        "icon-micro" => icon(20.0),
-        "icon-tiny" => icon(16.0),
-        "icon-xl" => icon(40.0),
+        // icon-micro → `size-5` = 20px square.
+        "icon-micro" => SizeSpec {
+            h: 20.0,
+            w: Some(20.0),
+            px: 0.0,
+            font: 12.0,
+            gap: 0.0,
+        },
+        // icon-tiny → `size-4` = 16px square.
+        "icon-tiny" => SizeSpec {
+            h: 16.0,
+            w: Some(16.0),
+            px: 0.0,
+            font: 12.0,
+            gap: 0.0,
+        },
+        // icon-sm → `size-8 sm:size-7` = 28px square at ≥sm.
+        "icon-sm" => SizeSpec {
+            h: 28.0,
+            w: Some(28.0),
+            px: 0.0,
+            font: 14.0,
+            gap: 0.0,
+        },
+        // icon-xs → `size-7 sm:size-6` = 24px square at ≥sm.
+        "icon-xs" => SizeSpec {
+            h: 24.0,
+            w: Some(24.0),
+            px: 0.0,
+            font: 12.0,
+            gap: 0.0,
+        },
         "xs" => SizeSpec {
             h: 24.0,
             w: None,
@@ -102,7 +115,7 @@ pub(crate) fn size_spec(size: &str) -> SizeSpec {
     }
 }
 
-pub(crate) fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
+fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
     use cpui::Color;
     let transparent = None;
     match variant {
@@ -183,32 +196,23 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let label: String = children.iter().map(Node::text_content).collect();
-    // Web leg: `aria-label` wins over the text content for the
-    // accessible name; the painted label stays the children text.
-    let acc_name = props
-        .get("ariaLabel")
-        .or_else(|| props.get("aria-label"))
+    // ARIA naming: `aria-label`/`ariaLabel` wins over content-derived
+    // text (the Web Button spreads props onto the element).
+    let a11y_label = props
+        .get("aria-label")
+        .or_else(|| props.get("ariaLabel"))
         .and_then(Value::as_str)
-        .unwrap_or(label.as_str())
+        .unwrap_or(&label)
         .to_string();
     let look = variant_look(variant, &cx.tokens, cx.dark);
     let spec = size_spec(size);
 
     ui.stack().disabled(disabled).children(|ui| {
-        let mut row = ui
-            .row()
-            .h(spec.h)
-            .px(spec.px)
-            .gap(spec.gap)
-            // Bare text/icon children inherit the rung's font size;
-            // the all-text branch overrides per element anyway.
-            .text_size(spec.font)
-            .rounded(RADIUS)
-            .items_center()
-            .justify_center();
-        if let Some(w) = spec.w {
-            row = row.w(w);
-        }
+        let mut row = ui.row().h(spec.h).rounded(RADIUS).items_center().justify_center();
+        row = match spec.w {
+            Some(w) => row.w(w),
+            None => row.px(spec.px).gap(spec.gap),
+        };
         if let Some(bg) = look.bg {
             row = row.bg(bg);
         }
@@ -226,11 +230,6 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
         if disabled {
             row = row.opacity(0.64);
         }
-        // `buttonVariants` `[&_svg]:-mx-0.5` — descendant icons lose
-        // 2px of layout margin on each side (cpui has no negative
-        // margins; icon painters read `MountCx::in_button_icon`).
-        let prev_in_button_icon = cx.in_button_icon;
-        cx.in_button_icon = true;
         let (_, response) = row.children_with_response(|ui| {
             if children.iter().all(|c| matches!(c, Node::Text { .. })) {
                 ui.text(label.clone())
@@ -239,23 +238,10 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
                     .font_medium();
             } else {
                 for child in children {
-                    match child {
-                        // `font-medium` is on the button element, so
-                        // mixed icon+label content keeps it too.
-                        Node::Text { text } => {
-                            drop(
-                                ui.text(text.clone())
-                                    .text_size(spec.font)
-                                    .text_color(look.fg)
-                                    .font_medium(),
-                            );
-                        }
-                        _ => render_node(ui, child, cx, false),
-                    }
+                    render_node(ui, child, cx, false);
                 }
             }
         });
-        cx.in_button_icon = prev_in_button_icon;
         if !disabled && response.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }
@@ -265,7 +251,7 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
             .canvas(Sizing::FILL, Sizing::FILL)
             .rounded(RADIUS)
             .aria_role(Role::Button)
-            .aria_label(acc_name)
+            .aria_label(a11y_label.clone())
             .keys(&[Key::Space, Key::Enter])
             .paint(|_| {});
         let activated = !disabled
@@ -273,7 +259,7 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
                 || ui.key_pressed_on(&canvas, Key::Space)
                 || ui.key_pressed_on(&canvas, Key::Enter));
         if activated {
-            cx.events.push(format!("click:{label}"));
+            cx.events.push(format!("click:{a11y_label}"));
         }
     });
 }

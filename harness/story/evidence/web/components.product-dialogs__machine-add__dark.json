@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "131b1a4e",
+  "git_sha": "711b41d6",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -56,39 +56,7 @@
     ],
     "role_ok": true
   },
-  "actions": [
-    {
-      "action": "type",
-      "target": {
-        "role": "textbox",
-        "label": "Machine label"
-      },
-      "delivered": true,
-      "matched": 1,
-      "then": {
-        "role": [
-          {
-            "role": "textbox",
-            "count": 3,
-            "matched": 3,
-            "ok": true
-          }
-        ],
-        "role_ok": true
-      },
-      "then_ok": "PASS",
-      "capture": "components.product-dialogs__machine-add__dark__post-0.png"
-    },
-    {
-      "action": "click",
-      "target": {
-        "role": "button",
-        "label": "Close"
-      },
-      "delivered": true,
-      "matched": 1
-    }
-  ],
+  "actions": [],
   "observed": {
     "text": "Add machine\n\nSave an SSH endpoint in herdr's machine registry. herdr machine add may ask for approval in your terminal.\n\nCancel\nAdd machine",
     "text_chars": 139,
@@ -420,8 +388,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.00866666667163372,
-    "method": "forced-reflow-blockmedian-of-5x300",
+    "frame_ms": 0.009666666661699613,
+    "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

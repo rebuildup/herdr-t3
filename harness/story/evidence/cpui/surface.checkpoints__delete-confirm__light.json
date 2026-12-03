@@ -1,0 +1,1048 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surface.checkpoints",
+  "level": "surface",
+  "case": "delete-confirm",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "110f30c7",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Delete checkpoint?",
+        "ok": true
+      },
+      {
+        "want": "Removes the checkpoint record",
+        "ok": true
+      },
+      {
+        "want": "Cancel",
+        "ok": true
+      },
+      {
+        "want": "Delete",
+        "ok": true
+      }
+    ],
+    "text_ok": true,
+    "role": [
+      {
+        "role": "dialog",
+        "label": null,
+        "text": null,
+        "count": 1,
+        "matched": 1,
+        "ok": true
+      }
+    ],
+    "role_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Worktree checkpoints from the rebuildup.checkpoints plugin — synthetic commits under hidden git refs. Capture never touches your index or staging area; restore previews changes first and always keeps a pre-restore checkpoint.\nNew checkpoint\nNew checkpoint\nTarget\nFocused pane (pane-1)\npane\ncaptures the work tree of the pane's repo\nLabel (optional)\ne.g. before refactor\nRecord as auto checkpoint false\nRecord as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.\nCapture checkpoint\nCapture checkpoint\nNew checkpointTargetFocused pane (pane-1)captures the work tree of the pane's repoLabel (optional)Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.Capture checkpoint\nSave group\nSave group\nRepo set\nAll session repos (live discovery)\ndiscover\ncaptures every repo resolved from live pane cwds; non-repo cwds are reported as skipped\nLabel (optional — applied to every captured entry)\ne.g. release prep\nSave group\nSave group\nSave groupRepo setAll session repos (live discovery)captures every repo resolved from live pane cwds; non-repo cwds are reported as skippedLabel (optional — applied to every captured entry)Save group\nCheckpoints\n1\nCheckpoints1\nRefresh checkpoints\nFilter checkpoints by repo path\nFilter checkpoints by group id\n100\n100\nbefore refactor\nhoxay · — · main\nbefore refactorhoxay · — · main\nCheckpoints1100before refactorhoxay · — · main\nbefore refactor\nbefore refactor\ncp-0001\nRestore…\nRestore…\nDelete…\nDelete…\nrepo\n/repo/hoxay\nref\nrefs/herdr-plugins/checkpoints/hoxay/cp-0001\nexists\ncommit\n0123456789abcdef0123456789abcdef01234567\nhead\nfedcba9876543210fedcba9876543210fedcba98 (main)\ncreated\n—\nkind\nmanual\nlabel\nbefore refactor\nStat\n src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++\nbefore refactorcp-0001Restore…Delete…repo/repo/hoxayrefrefs/herdr-plugins/checkpoints/hoxay/cp-0001existscommit0123456789abcdef0123456789abcdef01234567headfedcba9876543210fedcba9876543210fedcba98 (main)created—kindmanuallabelbefore refactorStat src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++\nDiff\nDiff\nA\nbefore refactor\ncp-0001\n→\nB\nHEAD\nHEAD\nCompare\nCompare\nDiffAbefore refactor→BHEADCompare\nMaintenance…\nMaintenance…\nDelete checkpoint?\nDelete checkpoint?\nRemoves the checkpoint record\n \"before refactor\"\n and its hidden ref \nrefs/herdr-plugins/checkpoints/hoxay/cp-0001\n. The worktree itself is untouched.\nCancel\nCancel\nDelete\nDelete\nClose\nDelete checkpoint?",
+    "text_chars": 2748,
+    "node_count": 95,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Worktree checkpoints from the rebuildup.checkpoints plugin — synthetic commits under hidden git refs. Capture never touches your index or staging area; restore previews changes first and always keeps a pre-restore checkpoint.",
+        "bounds": {
+          "x": 48.0,
+          "y": 48.0,
+          "w": 1132.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "New checkpoint",
+        "bounds": {
+          "x": 48.0,
+          "y": 88.5,
+          "w": 77.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "New checkpoint",
+        "bounds": {
+          "x": 48.0,
+          "y": 87.0,
+          "w": 77.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Target",
+        "bounds": {
+          "x": 48.0,
+          "y": 120.5,
+          "w": 30.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Focused pane (pane-1)",
+        "bounds": {
+          "x": 56.0,
+          "y": 144.5,
+          "w": 107.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "pane",
+        "bounds": {
+          "x": 48.0,
+          "y": 139.0,
+          "w": 328.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "captures the work tree of the pane's repo",
+        "bounds": {
+          "x": 384.0,
+          "y": 147.5,
+          "w": 204.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Label (optional)",
+        "bounds": {
+          "x": 48.0,
+          "y": 172.5,
+          "w": 74.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "e.g. before refactor",
+        "bounds": {
+          "x": 48.0,
+          "y": 191.0,
+          "w": 664.0,
+          "h": 26.0
+        }
+      },
+      {
+        "role": "switch",
+        "label": "Record as auto checkpoint",
+        "bounds": {
+          "x": 48.0,
+          "y": 233.5,
+          "w": 28.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.",
+        "bounds": {
+          "x": 84.0,
+          "y": 225.0,
+          "w": 628.0,
+          "h": 33.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Capture checkpoint",
+        "bounds": {
+          "x": 55.0,
+          "y": 270.5,
+          "w": 102.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Capture checkpoint",
+        "bounds": {
+          "x": 48.0,
+          "y": 266.0,
+          "w": 116.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "section",
+        "label": "New checkpointTargetFocused pane (pane-1)captures the work tree of the pane's repoLabel (optional)Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.Capture checkpoint",
+        "bounds": {
+          "x": 48.0,
+          "y": 290.0,
+          "w": 664.0,
+          "h": 0.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Save group",
+        "bounds": {
+          "x": 48.0,
+          "y": 328.5,
+          "w": 54.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Save group",
+        "bounds": {
+          "x": 48.0,
+          "y": 327.0,
+          "w": 54.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Repo set",
+        "bounds": {
+          "x": 48.0,
+          "y": 360.5,
+          "w": 42.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "All session repos (live discovery)",
+        "bounds": {
+          "x": 56.0,
+          "y": 384.5,
+          "w": 148.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "discover",
+        "bounds": {
+          "x": 48.0,
+          "y": 379.0,
+          "w": 328.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "captures every repo resolved from live pane cwds; non-repo cwds are reported as skipped",
+        "bounds": {
+          "x": 384.0,
+          "y": 370.0,
+          "w": 328.0,
+          "h": 33.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Label (optional — applied to every captured entry)",
+        "bounds": {
+          "x": 48.0,
+          "y": 412.5,
+          "w": 234.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "e.g. release prep",
+        "bounds": {
+          "x": 48.0,
+          "y": 431.0,
+          "w": 664.0,
+          "h": 26.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Save group",
+        "bounds": {
+          "x": 55.0,
+          "y": 469.5,
+          "w": 59.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Save group",
+        "bounds": {
+          "x": 48.0,
+          "y": 465.0,
+          "w": 73.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "section",
+        "label": "Save groupRepo setAll session repos (live discovery)captures every repo resolved from live pane cwds; non-repo cwds are reported as skippedLabel (optional — applied to every captured entry)Save group",
+        "bounds": {
+          "x": 48.0,
+          "y": 489.0,
+          "w": 664.0,
+          "h": 0.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Checkpoints",
+        "bounds": {
+          "x": 48.0,
+          "y": 527.5,
+          "w": 61.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "1",
+        "bounds": {
+          "x": 48.0,
+          "y": 527.5,
+          "w": 5.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Checkpoints1",
+        "bounds": {
+          "x": 48.0,
+          "y": 526.0,
+          "w": 61.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh checkpoints",
+        "bounds": {
+          "x": 688.0,
+          "y": 522.0,
+          "w": 24.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Filter checkpoints by repo path",
+        "bounds": {
+          "x": 48.0,
+          "y": 558.0,
+          "w": 664.0,
+          "h": 26.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Filter checkpoints by group id",
+        "bounds": {
+          "x": 48.0,
+          "y": 592.0,
+          "w": 144.0,
+          "h": 26.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "100",
+        "bounds": {
+          "x": 208.0,
+          "y": 598.5,
+          "w": 19.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "100",
+        "bounds": {
+          "x": 200.0,
+          "y": 593.0,
+          "w": 96.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "before refactor",
+        "bounds": {
+          "x": 54.0,
+          "y": 632.5,
+          "w": 76.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "hoxay · — · main",
+        "bounds": {
+          "x": 54.0,
+          "y": 649.5,
+          "w": 109.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "before refactorhoxay · — · main",
+        "bounds": {
+          "x": 48.0,
+          "y": 626.0,
+          "w": 664.0,
+          "h": 44.0
+        }
+      },
+      {
+        "role": "section",
+        "label": "Checkpoints1100before refactorhoxay · — · main",
+        "bounds": {
+          "x": 48.0,
+          "y": 670.0,
+          "w": 664.0,
+          "h": 0.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "before refactor",
+        "bounds": {
+          "x": 728.0,
+          "y": 176.5,
+          "w": 70.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "before refactor",
+        "bounds": {
+          "x": 728.0,
+          "y": 175.0,
+          "w": 70.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "cp-0001",
+        "bounds": {
+          "x": 728.0,
+          "y": 212.5,
+          "w": 48.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Restore…",
+        "bounds": {
+          "x": 1274.0,
+          "y": 211.5,
+          "w": 48.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Restore…",
+        "bounds": {
+          "x": 1267.0,
+          "y": 207.0,
+          "w": 62.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete…",
+        "bounds": {
+          "x": 1344.0,
+          "y": 211.5,
+          "w": 41.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Delete…",
+        "bounds": {
+          "x": 1337.0,
+          "y": 207.0,
+          "w": 55.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "repo",
+        "bounds": {
+          "x": 728.0,
+          "y": 239.5,
+          "w": 23.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/repo/hoxay",
+        "bounds": {
+          "x": 800.0,
+          "y": 239.5,
+          "w": 82.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "ref",
+        "bounds": {
+          "x": 728.0,
+          "y": 259.5,
+          "w": 14.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "refs/herdr-plugins/checkpoints/hoxay/cp-0001",
+        "bounds": {
+          "x": 800.0,
+          "y": 259.5,
+          "w": 327.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "exists",
+        "bounds": {
+          "x": 1136.0,
+          "y": 261.0,
+          "w": 26.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "commit",
+        "bounds": {
+          "x": 728.0,
+          "y": 279.5,
+          "w": 38.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "0123456789abcdef0123456789abcdef01234567",
+        "bounds": {
+          "x": 800.0,
+          "y": 279.5,
+          "w": 297.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "head",
+        "bounds": {
+          "x": 728.0,
+          "y": 299.5,
+          "w": 26.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "fedcba9876543210fedcba9876543210fedcba98 (main)",
+        "bounds": {
+          "x": 800.0,
+          "y": 299.5,
+          "w": 349.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "created",
+        "bounds": {
+          "x": 728.0,
+          "y": 319.5,
+          "w": 38.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "—",
+        "bounds": {
+          "x": 800.0,
+          "y": 319.5,
+          "w": 10.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "kind",
+        "bounds": {
+          "x": 728.0,
+          "y": 339.5,
+          "w": 22.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "manual",
+        "bounds": {
+          "x": 800.0,
+          "y": 340.5,
+          "w": 34.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "label",
+        "bounds": {
+          "x": 728.0,
+          "y": 359.5,
+          "w": 24.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "before refactor",
+        "bounds": {
+          "x": 800.0,
+          "y": 359.5,
+          "w": 73.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Stat",
+        "bounds": {
+          "x": 732.0,
+          "y": 391.5,
+          "w": 21.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": " src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++",
+        "bounds": {
+          "x": 736.0,
+          "y": 431.0,
+          "w": 313.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "section",
+        "label": "before refactorcp-0001Restore…Delete…repo/repo/hoxayrefrefs/herdr-plugins/checkpoints/hoxay/cp-0001existscommit0123456789abcdef0123456789abcdef01234567headfedcba9876543210fedcba9876543210fedcba98 (main)created—kindmanuallabelbefore refactorStat src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++",
+        "bounds": {
+          "x": 728.0,
+          "y": 469.0,
+          "w": 664.0,
+          "h": 0.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Diff",
+        "bounds": {
+          "x": 728.0,
+          "y": 507.5,
+          "w": 18.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Diff",
+        "bounds": {
+          "x": 728.0,
+          "y": 506.0,
+          "w": 18.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "A",
+        "bounds": {
+          "x": 728.0,
+          "y": 539.5,
+          "w": 8.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "before refactor",
+        "bounds": {
+          "x": 736.0,
+          "y": 563.5,
+          "w": 67.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "cp-0001",
+        "bounds": {
+          "x": 728.0,
+          "y": 558.0,
+          "w": 283.5,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "→",
+        "bounds": {
+          "x": 1019.5,
+          "y": 566.5,
+          "w": 11.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "B",
+        "bounds": {
+          "x": 1038.5,
+          "y": 539.5,
+          "w": 7.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "HEAD",
+        "bounds": {
+          "x": 1046.5,
+          "y": 563.5,
+          "w": 29.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "HEAD",
+        "bounds": {
+          "x": 1038.5,
+          "y": 558.0,
+          "w": 283.5,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Compare",
+        "bounds": {
+          "x": 1337.0,
+          "y": 562.5,
+          "w": 48.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Compare",
+        "bounds": {
+          "x": 1330.0,
+          "y": 558.0,
+          "w": 62.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "section",
+        "label": "DiffAbefore refactor→BHEADCompare",
+        "bounds": {
+          "x": 728.0,
+          "y": 582.0,
+          "w": 664.0,
+          "h": 0.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Maintenance…",
+        "bounds": {
+          "x": 49.0,
+          "y": 845.5,
+          "w": 87.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Maintenance…",
+        "bounds": {
+          "x": 40.0,
+          "y": 840.0,
+          "w": 105.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete checkpoint?",
+        "bounds": {
+          "x": 520.0,
+          "y": 378.0,
+          "w": 171.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Delete checkpoint?",
+        "bounds": {
+          "x": 520.0,
+          "y": 378.0,
+          "w": 400.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Removes the checkpoint record",
+        "bounds": {
+          "x": 520.0,
+          "y": 410.0,
+          "w": 185.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": " \"before refactor\"",
+        "bounds": {
+          "x": 705.0,
+          "y": 410.0,
+          "w": 99.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": " and its hidden ref ",
+        "bounds": {
+          "x": 804.0,
+          "y": 410.0,
+          "w": 107.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "refs/herdr-plugins/checkpoints/hoxay/cp-0001",
+        "bounds": {
+          "x": 520.0,
+          "y": 427.0,
+          "w": 381.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": ". The worktree itself is untouched.",
+        "bounds": {
+          "x": 520.0,
+          "y": 444.0,
+          "w": 195.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Cancel",
+        "bounds": {
+          "x": 802.0,
+          "y": 507.5,
+          "w": 43.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Cancel",
+        "bounds": {
+          "x": 793.0,
+          "y": 502.0,
+          "w": 61.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete",
+        "bounds": {
+          "x": 871.0,
+          "y": 507.5,
+          "w": 40.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Delete",
+        "bounds": {
+          "x": 862.0,
+          "y": 502.0,
+          "w": 58.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close",
+        "bounds": {
+          "x": 904.0,
+          "y": 362.0,
+          "w": 32.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Delete checkpoint?",
+        "bounds": {
+          "x": 496.0,
+          "y": 354.0,
+          "w": 448.0,
+          "h": 192.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 7,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 5.112667,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surface.checkpoints__delete-confirm__light.png"
+  }
+}
