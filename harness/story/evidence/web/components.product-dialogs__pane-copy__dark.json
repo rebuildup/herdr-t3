@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "711b41d6",
+  "git_sha": "7fd7eebe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -72,7 +72,39 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Copy range start pattern"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 3,
+            "matched": 3,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "components.product-dialogs__pane-copy__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close"
+      },
+      "delivered": true,
+      "matched": 2
+    }
+  ],
   "observed": {
     "text": "Copy pane output\n\nPick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.\n\nterminal surface not mounted\n\ntranscript unavailable: bridge not connected\n\nCustom range patterns (regex, matched against kept scrollback)\nclean copy\nClose\nCopy",
     "text_chars": 312,
@@ -494,8 +526,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.01,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.011333333353201549,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

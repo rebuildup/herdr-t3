@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "711b41d6",
+  "git_sha": "7fd7eebe",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -48,7 +48,17 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Agent details\n\nSession state and recent output.",
     "text_chars": 47,
@@ -250,8 +260,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.010999999990065892,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.010666666676600774,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {
