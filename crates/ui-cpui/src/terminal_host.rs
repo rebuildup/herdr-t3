@@ -928,7 +928,18 @@ impl TerminalHost {
         for url in std::mem::take(&mut self.link_open_urls) {
             open_url(&url);
         }
-        let _ = hovered_key;
+
+        // Pointer-cursor affordance (TS `is-link`): while the pointer
+        // rests on a mount with resolved link regions installed, show
+        // the pointer hand — `ui.set_cursor` is the vendored cpui
+        // cursor API, called every frame it applies (issue #1032).
+        if hovered_key
+            .as_deref()
+            .and_then(|k| self.mounts.get(k))
+            .is_some_and(|m| m.link_regions_active)
+        {
+            ui.set_cursor(cpui::CursorIcon::Pointer);
+        }
     }
 
     /// Route one `rpc_result` for the pane-link ids (issue #751) —
