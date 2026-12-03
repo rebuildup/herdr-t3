@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "b9bdfad8",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -340,7 +340,7 @@
         "role": "label",
         "label": "1",
         "bounds": {
-          "x": 48.0,
+          "x": 122.0,
           "y": 530.0,
           "w": 6.0,
           "h": 16.0
@@ -352,7 +352,7 @@
         "bounds": {
           "x": 48.0,
           "y": 530.0,
-          "w": 68.0,
+          "w": 80.0,
           "h": 16.0
         }
       },
@@ -671,7 +671,7 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 409.0,
-          "y": 133.0,
+          "y": 149.0,
           "w": 230.0,
           "h": 28.0
         }
@@ -681,7 +681,7 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 409.0,
-          "y": 133.0,
+          "y": 149.0,
           "w": 622.0,
           "h": 28.0
         }
@@ -691,7 +691,7 @@
         "label": "Bounded retention and orphan-ref cleanup from the rebuildup.checkpoints plugin. Every destructive run requires a fresh dry-run preview of the same parameters first.",
         "bounds": {
           "x": 409.0,
-          "y": 169.0,
+          "y": 185.0,
           "w": 622.0,
           "h": 40.0
         }
@@ -701,7 +701,7 @@
         "label": "Retention GC",
         "bounds": {
           "x": 409.0,
-          "y": 265.0,
+          "y": 249.0,
           "w": 71.0,
           "h": 16.0
         }
@@ -711,7 +711,7 @@
         "label": "Retention GC",
         "bounds": {
           "x": 409.0,
-          "y": 265.0,
+          "y": 249.0,
           "w": 71.0,
           "h": 16.0
         }
@@ -721,7 +721,7 @@
         "label": "Evicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).",
         "bounds": {
           "x": 409.0,
-          "y": 297.0,
+          "y": 281.0,
           "w": 622.0,
           "h": 32.0
         }
@@ -731,7 +731,7 @@
         "label": "Repo scope (optional — empty = every repo known to state)",
         "bounds": {
           "x": 409.0,
-          "y": 337.0,
+          "y": 321.0,
           "w": 622.0,
           "h": 16.0
         }
@@ -741,7 +741,7 @@
         "label": "path/inside/repo",
         "bounds": {
           "x": 409.0,
-          "y": 357.0,
+          "y": 341.0,
           "w": 622.0,
           "h": 26.0
         }
@@ -751,7 +751,7 @@
         "label": "Max count",
         "bounds": {
           "x": 409.0,
-          "y": 391.0,
+          "y": 375.0,
           "w": 307.0,
           "h": 16.0
         }
@@ -761,7 +761,7 @@
         "label": "50",
         "bounds": {
           "x": 409.0,
-          "y": 411.0,
+          "y": 395.0,
           "w": 307.0,
           "h": 26.0
         }
@@ -771,7 +771,7 @@
         "label": "Max age (days)",
         "bounds": {
           "x": 724.0,
-          "y": 391.0,
+          "y": 375.0,
           "w": 307.0,
           "h": 16.0
         }
@@ -781,7 +781,7 @@
         "label": "30",
         "bounds": {
           "x": 724.0,
-          "y": 411.0,
+          "y": 395.0,
           "w": 307.0,
           "h": 26.0
         }
@@ -791,7 +791,7 @@
         "label": "Pre-restore protect (days)",
         "bounds": {
           "x": 409.0,
-          "y": 445.0,
+          "y": 429.0,
           "w": 622.0,
           "h": 16.0
         }
@@ -801,7 +801,7 @@
         "label": "7",
         "bounds": {
           "x": 409.0,
-          "y": 465.0,
+          "y": 449.0,
           "w": 622.0,
           "h": 26.0
         }
@@ -811,7 +811,7 @@
         "label": "Preview (dry-run)",
         "bounds": {
           "x": 416.0,
-          "y": 503.0,
+          "y": 487.0,
           "w": 103.0,
           "h": 16.0
         }
@@ -821,7 +821,7 @@
         "label": "Preview (dry-run)",
         "bounds": {
           "x": 409.0,
-          "y": 499.0,
+          "y": 483.0,
           "w": 117.0,
           "h": 24.0
         }
@@ -831,7 +831,7 @@
         "label": "Run gc",
         "bounds": {
           "x": 542.0,
-          "y": 503.0,
+          "y": 487.0,
           "w": 40.0,
           "h": 16.0
         }
@@ -841,7 +841,7 @@
         "label": "Run gc",
         "bounds": {
           "x": 534.0,
-          "y": 499.0,
+          "y": 483.0,
           "w": 56.0,
           "h": 24.0
         }
@@ -851,7 +851,7 @@
         "label": "a dry-run preview is required before gc can run",
         "bounds": {
           "x": 598.0,
-          "y": 503.0,
+          "y": 487.0,
           "w": 248.0,
           "h": 16.0
         }
@@ -861,7 +861,7 @@
         "label": "Retention GCEvicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).Repo scope (optional — empty = every repo known to state)Max countMax age (days)Pre-restore protect (days)Preview (dry-run)Run gca dry-run preview is required before gc can run",
         "bounds": {
           "x": 409.0,
-          "y": 523.0,
+          "y": 507.0,
           "w": 622.0,
           "h": 0.0
         }
@@ -871,7 +871,7 @@
         "label": "Orphan ref prune",
         "bounds": {
           "x": 409.0,
-          "y": 556.0,
+          "y": 540.0,
           "w": 92.0,
           "h": 16.0
         }
@@ -881,7 +881,7 @@
         "label": "Orphan ref prune",
         "bounds": {
           "x": 409.0,
-          "y": 556.0,
+          "y": 540.0,
           "w": 92.0,
           "h": 16.0
         }
@@ -891,7 +891,7 @@
         "label": "Deletes hidden checkpoint refs that no state entry references. Empty repo scope scans every repo known to state.",
         "bounds": {
           "x": 409.0,
-          "y": 588.0,
+          "y": 572.0,
           "w": 622.0,
           "h": 32.0
         }
@@ -901,7 +901,7 @@
         "label": "Repo scope (optional)",
         "bounds": {
           "x": 409.0,
-          "y": 628.0,
+          "y": 612.0,
           "w": 622.0,
           "h": 16.0
         }
@@ -911,7 +911,7 @@
         "label": "path/inside/repo",
         "bounds": {
           "x": 409.0,
-          "y": 648.0,
+          "y": 632.0,
           "w": 622.0,
           "h": 26.0
         }
@@ -921,7 +921,7 @@
         "label": "Preview (dry-run)",
         "bounds": {
           "x": 416.0,
-          "y": 686.0,
+          "y": 670.0,
           "w": 103.0,
           "h": 16.0
         }
@@ -931,7 +931,7 @@
         "label": "Preview (dry-run)",
         "bounds": {
           "x": 409.0,
-          "y": 682.0,
+          "y": 666.0,
           "w": 117.0,
           "h": 24.0
         }
@@ -941,7 +941,7 @@
         "label": "Run prune",
         "bounds": {
           "x": 542.0,
-          "y": 686.0,
+          "y": 670.0,
           "w": 60.0,
           "h": 16.0
         }
@@ -951,7 +951,7 @@
         "label": "Run prune",
         "bounds": {
           "x": 534.0,
-          "y": 682.0,
+          "y": 666.0,
           "w": 76.0,
           "h": 24.0
         }
@@ -961,7 +961,7 @@
         "label": "a dry-run preview is required before prune can run",
         "bounds": {
           "x": 618.0,
-          "y": 686.0,
+          "y": 670.0,
           "w": 265.0,
           "h": 16.0
         }
@@ -971,7 +971,7 @@
         "label": "Orphan ref pruneDeletes hidden checkpoint refs that no state entry references. Empty repo scope scans every repo known to state.Repo scope (optional)Preview (dry-run)Run prunea dry-run preview is required before prune can run",
         "bounds": {
           "x": 409.0,
-          "y": 706.0,
+          "y": 690.0,
           "w": 622.0,
           "h": 0.0
         }
@@ -981,7 +981,7 @@
         "label": "Close",
         "bounds": {
           "x": 984.0,
-          "y": 751.0,
+          "y": 735.0,
           "w": 38.0,
           "h": 20.0
         }
@@ -991,7 +991,7 @@
         "label": "Close",
         "bounds": {
           "x": 975.0,
-          "y": 747.0,
+          "y": 731.0,
           "w": 56.0,
           "h": 28.0
         }
@@ -1001,7 +1001,7 @@
         "label": "Close",
         "bounds": {
           "x": 1015.0,
-          "y": 117.0,
+          "y": 133.0,
           "w": 32.0,
           "h": 32.0
         }
@@ -1011,9 +1011,9 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 384.0,
-          "y": 108.0,
+          "y": 124.0,
           "w": 672.0,
-          "h": 684.0
+          "h": 652.0
         }
       }
     ]
@@ -1052,7 +1052,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 5.533583,
+    "frame_ms": 0.362208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

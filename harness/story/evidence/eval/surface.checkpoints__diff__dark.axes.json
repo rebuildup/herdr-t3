@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 29,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Checkpoints1",
-            "field": "w",
-            "web": 80.203125,
-            "cpui": 68.0,
-            "delta": 12.2,
-            "tol": 4.01
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -97,7 +87,7 @@
       }
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.16466666663686436,
@@ -105,17 +95,16 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 3.4841249999999997,
+          "frame_ms": 0.247,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 21.159,
+        "ratio": 1.5,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 3.484ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

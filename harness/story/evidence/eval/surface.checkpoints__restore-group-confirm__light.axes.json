@@ -33,58 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 35,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Checkpoints1",
-            "field": "w",
-            "web": 80.203125,
-            "cpui": 68.0,
-            "delta": 12.2,
-            "tol": 4.01
-          },
-          {
-            "role": "dialog",
-            "label": "Restore checkpoint group?",
-            "field": "y",
-            "web": 282.75,
-            "cpui": 266.5,
-            "delta": 16.25,
-            "tol": 14.14
-          },
-          {
-            "role": "dialog",
-            "label": "Restore checkpoint group?",
-            "field": "h",
-            "web": 334.5,
-            "cpui": 367.0,
-            "delta": 32.5,
-            "tol": 16.73
-          },
-          {
-            "role": "heading",
-            "label": "Restore checkpoint group?",
-            "field": "y",
-            "web": 307.75,
-            "cpui": 291.5,
-            "delta": 16.25,
-            "tol": 15.39
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 291.75,
-            "cpui": 275.5,
-            "delta": 16.25,
-            "tol": 14.59
-          }
-        ],
-        "violation_count": 5
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -116,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.13933333332339923,
@@ -124,17 +78,16 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 5.0985830000000005,
+          "frame_ms": 0.353917,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 36.593,
+        "ratio": 2.54,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 5.099ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

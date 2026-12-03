@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 42,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Checkpoints1",
-            "field": "w",
-            "web": 80.203125,
-            "cpui": 68.0,
-            "delta": 12.2,
-            "tol": 4.01
-          },
-          {
-            "role": "dialog",
-            "label": "Checkpoint maintenance",
-            "field": "y",
-            "web": 120.25,
-            "cpui": 108.0,
-            "delta": 12.25,
-            "tol": 6.01
-          },
-          {
-            "role": "heading",
-            "label": "Checkpoint maintenance",
-            "field": "y",
-            "web": 145.25,
-            "cpui": 133.0,
-            "delta": 12.25,
-            "tol": 7.26
-          },
-          {
-            "role": "heading",
-            "label": "Retention GC",
-            "field": "y",
-            "web": 244.75,
-            "cpui": 265.0,
-            "delta": 20.25,
-            "tol": 12.24
-          },
-          {
-            "role": "textbox",
-            "label": "path/inside/repo",
-            "field": "y",
-            "web": 337.75,
-            "cpui": 357.0,
-            "delta": 19.25,
-            "tol": 16.89
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 129.25,
-            "cpui": 117.0,
-            "delta": 12.25,
-            "tol": 6.46
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -125,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.11399999996026357,
@@ -133,17 +78,16 @@
           "raf_median_ms": 16.700000000000045
         },
         "cpui": {
-          "frame_ms": 5.505625,
+          "frame_ms": 0.363917,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 48.295,
+        "ratio": 3.192,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 5.506ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

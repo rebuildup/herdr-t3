@@ -895,7 +895,8 @@ fn seg_group(
                             .when(*pressed, |r| r.bg(t.background))
                             .when(disabled, |r| r.opacity(0.64));
                         let (_, response) = stack.children_with_response(|ui| {
-                            txt(ui, label, 12.0, fg);
+                            // Toggle base class is `font-medium`.
+                            super::overlay::text_medium(ui, label, 12.0, fg);
                         });
                         if !disabled && response.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
@@ -1102,22 +1103,28 @@ fn details_section<A, B>(
                                     Some(n) => format!("{title}{n}"),
                                     None => title.to_string(),
                                 };
-                                let stack = ui.stack();
-                                stack.children(|ui| {
-                                    txt(
-                                        ui,
-                                        title,
-                                        10.0,
-                                        cx.tokens.muted_foreground,
-                                    );
-                                    if let Some(n) = count {
-                                        txt(
-                                            ui,
-                                            &n.to_string(),
-                                            10.0,
-                                            cx.tokens.muted_foreground,
-                                        );
-                                    }
+                                ui.stack().children(|ui| {
+                                    ui.row()
+                                        .items_baseline()
+                                        .gap(6.0)
+                                        .children(|ui| {
+                                            // `text-2xs font-medium` title,
+                                            // regular tabular count.
+                                            super::overlay::text_medium(
+                                                ui,
+                                                title,
+                                                11.0,
+                                                cx.tokens.muted_foreground,
+                                            );
+                                            if let Some(n) = count {
+                                                txt(
+                                                    ui,
+                                                    &n.to_string(),
+                                                    11.0,
+                                                    cx.tokens.muted_foreground,
+                                                );
+                                            }
+                                        });
                                     ui.canvas(Sizing::FILL, Sizing::FILL)
                                         .aria_role(Role::Heading)
                                         .aria_label(hlabel)

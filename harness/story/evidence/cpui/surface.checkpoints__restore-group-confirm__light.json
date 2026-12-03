@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "b9bdfad8",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -347,7 +347,7 @@
         "role": "label",
         "label": "1",
         "bounds": {
-          "x": 48.0,
+          "x": 122.0,
           "y": 530.0,
           "w": 6.0,
           "h": 16.0
@@ -359,7 +359,7 @@
         "bounds": {
           "x": 48.0,
           "y": 530.0,
-          "w": 68.0,
+          "w": 80.0,
           "h": 16.0
         }
       },
@@ -928,7 +928,7 @@
         "label": "Restore checkpoint group?",
         "bounds": {
           "x": 489.0,
-          "y": 291.5,
+          "y": 307.5,
           "w": 248.0,
           "h": 28.0
         }
@@ -938,7 +938,7 @@
         "label": "Restore checkpoint group?",
         "bounds": {
           "x": 489.0,
-          "y": 291.5,
+          "y": 307.5,
           "w": 462.0,
           "h": 28.0
         }
@@ -948,7 +948,7 @@
         "label": "Restores every checkpoint recorded under group ",
         "bounds": {
           "x": 489.0,
-          "y": 327.5,
+          "y": 343.5,
           "w": 321.0,
           "h": 20.0
         }
@@ -958,7 +958,7 @@
         "label": "grp-0001",
         "bounds": {
           "x": 810.0,
-          "y": 327.5,
+          "y": 343.5,
           "w": 68.0,
           "h": 20.0
         }
@@ -968,7 +968,7 @@
         "label": " — one repo at a time, each through the full restore pipeline. A pre-restore checkpoint is captured per repo before any mutation; untracked files absent from each checkpoint are permanently deleted. The plugin restores all state entries under this group id",
         "bounds": {
           "x": 489.0,
-          "y": 347.5,
+          "y": 363.5,
           "w": 462.0,
           "h": 80.0
         }
@@ -978,7 +978,7 @@
         "label": " (1 visible in the current list)",
         "bounds": {
           "x": 489.0,
-          "y": 427.5,
+          "y": 443.5,
           "w": 179.0,
           "h": 20.0
         }
@@ -988,7 +988,7 @@
         "label": ".",
         "bounds": {
           "x": 668.0,
-          "y": 427.5,
+          "y": 443.5,
           "w": 5.0,
           "h": 20.0
         }
@@ -998,7 +998,7 @@
         "label": "Member repos",
         "bounds": {
           "x": 493.0,
-          "y": 503.5,
+          "y": 487.5,
           "w": 82.0,
           "h": 16.0
         }
@@ -1008,7 +1008,7 @@
         "label": "/repo/hoxay",
         "bounds": {
           "x": 489.0,
-          "y": 531.5,
+          "y": 515.5,
           "w": 462.0,
           "h": 16.0
         }
@@ -1018,7 +1018,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 774.0,
-          "y": 592.5,
+          "y": 576.5,
           "w": 46.0,
           "h": 20.0
         }
@@ -1028,7 +1028,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 765.0,
-          "y": 588.5,
+          "y": 572.5,
           "w": 64.0,
           "h": 28.0
         }
@@ -1038,7 +1038,7 @@
         "label": "Restore group",
         "bounds": {
           "x": 847.0,
-          "y": 592.5,
+          "y": 576.5,
           "w": 94.0,
           "h": 20.0
         }
@@ -1048,7 +1048,7 @@
         "label": "Restore group",
         "bounds": {
           "x": 837.0,
-          "y": 588.5,
+          "y": 572.5,
           "w": 114.0,
           "h": 28.0
         }
@@ -1058,7 +1058,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 275.5,
+          "y": 291.5,
           "w": 32.0,
           "h": 32.0
         }
@@ -1068,9 +1068,9 @@
         "label": "Restore checkpoint group?",
         "bounds": {
           "x": 464.0,
-          "y": 266.5,
+          "y": 282.5,
           "w": 512.0,
-          "h": 367.0
+          "h": 335.0
         }
       }
     ]
@@ -1109,7 +1109,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 5.0985830000000005,
+    "frame_ms": 0.353917,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

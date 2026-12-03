@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "b9bdfad8",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -351,7 +351,7 @@
         "role": "label",
         "label": "1",
         "bounds": {
-          "x": 48.0,
+          "x": 122.0,
           "y": 530.0,
           "w": 6.0,
           "h": 16.0
@@ -363,7 +363,7 @@
         "bounds": {
           "x": 48.0,
           "y": 530.0,
-          "w": 68.0,
+          "w": 80.0,
           "h": 16.0
         }
       },
@@ -712,7 +712,7 @@
         "label": "Restore checkpoint?",
         "bounds": {
           "x": 489.0,
-          "y": 274.5,
+          "y": 290.5,
           "w": 189.0,
           "h": 28.0
         }
@@ -722,7 +722,7 @@
         "label": "Restore checkpoint?",
         "bounds": {
           "x": 489.0,
-          "y": 274.5,
+          "y": 290.5,
           "w": 462.0,
           "h": 28.0
         }
@@ -732,7 +732,7 @@
         "label": "Restores the worktree and index of ",
         "bounds": {
           "x": 489.0,
-          "y": 310.5,
+          "y": 326.5,
           "w": 229.0,
           "h": 20.0
         }
@@ -742,7 +742,7 @@
         "label": "/repo/hoxay",
         "bounds": {
           "x": 718.0,
-          "y": 310.5,
+          "y": 326.5,
           "w": 93.0,
           "h": 20.0
         }
@@ -752,7 +752,7 @@
         "label": " to checkpoint ",
         "bounds": {
           "x": 811.0,
-          "y": 310.5,
+          "y": 326.5,
           "w": 96.0,
           "h": 20.0
         }
@@ -762,7 +762,7 @@
         "label": "before refactor",
         "bounds": {
           "x": 489.0,
-          "y": 330.5,
+          "y": 346.5,
           "w": 127.0,
           "h": 20.0
         }
@@ -772,7 +772,7 @@
         "label": ". A pre-restore checkpoint is always captured first as the recovery path; untracked files absent from the checkpoint are permanently deleted.",
         "bounds": {
           "x": 489.0,
-          "y": 350.5,
+          "y": 366.5,
           "w": 462.0,
           "h": 40.0
         }
@@ -782,7 +782,7 @@
         "label": "Target worktree (optional — defaults to the checkpoint's repo root; another worktree of the same repository only)",
         "bounds": {
           "x": 489.0,
-          "y": 438.5,
+          "y": 422.5,
           "w": 462.0,
           "h": 32.0
         }
@@ -792,7 +792,7 @@
         "label": "/repo/hoxay",
         "bounds": {
           "x": 489.0,
-          "y": 474.5,
+          "y": 458.5,
           "w": 462.0,
           "h": 26.0
         }
@@ -802,7 +802,7 @@
         "label": "Refresh preview",
         "bounds": {
           "x": 496.0,
-          "y": 516.5,
+          "y": 500.5,
           "w": 94.0,
           "h": 16.0
         }
@@ -812,7 +812,7 @@
         "label": "Refresh preview",
         "bounds": {
           "x": 489.0,
-          "y": 512.5,
+          "y": 496.5,
           "w": 108.0,
           "h": 24.0
         }
@@ -822,7 +822,7 @@
         "label": "files to change:",
         "bounds": {
           "x": 489.0,
-          "y": 548.5,
+          "y": 532.5,
           "w": 87.0,
           "h": 16.0
         }
@@ -832,7 +832,7 @@
         "label": "2",
         "bounds": {
           "x": 584.0,
-          "y": 548.5,
+          "y": 532.5,
           "w": 8.0,
           "h": 16.0
         }
@@ -842,7 +842,7 @@
         "label": "untracked to delete:",
         "bounds": {
           "x": 600.0,
-          "y": 548.5,
+          "y": 532.5,
           "w": 114.0,
           "h": 16.0
         }
@@ -852,7 +852,7 @@
         "label": "0",
         "bounds": {
           "x": 722.0,
-          "y": 548.5,
+          "y": 532.5,
           "w": 8.0,
           "h": 16.0
         }
@@ -862,7 +862,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 817.0,
-          "y": 609.5,
+          "y": 593.5,
           "w": 46.0,
           "h": 20.0
         }
@@ -872,7 +872,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 808.0,
-          "y": 605.5,
+          "y": 589.5,
           "w": 64.0,
           "h": 28.0
         }
@@ -882,7 +882,7 @@
         "label": "Restore",
         "bounds": {
           "x": 890.0,
-          "y": 609.5,
+          "y": 593.5,
           "w": 51.0,
           "h": 20.0
         }
@@ -892,7 +892,7 @@
         "label": "Restore",
         "bounds": {
           "x": 880.0,
-          "y": 605.5,
+          "y": 589.5,
           "w": 71.0,
           "h": 28.0
         }
@@ -902,7 +902,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 258.5,
+          "y": 274.5,
           "w": 32.0,
           "h": 32.0
         }
@@ -912,9 +912,9 @@
         "label": "Restore checkpoint?",
         "bounds": {
           "x": 464.0,
-          "y": 249.5,
+          "y": 265.5,
           "w": 512.0,
-          "h": 401.0
+          "h": 369.0
         }
       },
       {
@@ -1123,7 +1123,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 5.015167,
+    "frame_ms": 0.351833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

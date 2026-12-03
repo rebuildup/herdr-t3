@@ -1495,26 +1495,30 @@ fn details_section<A, B>(
                                     Some(n) => format!("{title}{n}"),
                                     None => title.to_string(),
                                 };
-                                let stack = ui.stack();
-                                stack.children(|ui| {
-                                    tx(
-                                        ui,
-                                        None,
-                                        title,
-                                        11.0,
-                                        cx.tokens.muted_foreground,
-                                        Tx { medium: true, ..Tx::default() },
-                                    );
-                                    if let Some(n) = count {
-                                        tx(
-                                            ui,
-                                            None,
-                                            &n.to_string(),
-                                            11.0,
-                                            cx.tokens.muted_foreground,
-                                            Tx::default(),
-                                        );
-                                    }
+                                ui.stack().children(|ui| {
+                                    ui.row()
+                                        .items_baseline()
+                                        .gap(6.0)
+                                        .children(|ui| {
+                                            tx(
+                                                ui,
+                                                None,
+                                                title,
+                                                11.0,
+                                                cx.tokens.muted_foreground,
+                                                Tx { medium: true, ..Tx::default() },
+                                            );
+                                            if let Some(n) = count {
+                                                tx(
+                                                    ui,
+                                                    None,
+                                                    &n.to_string(),
+                                                    11.0,
+                                                    cx.tokens.muted_foreground,
+                                                    Tx::default(),
+                                                );
+                                            }
+                                        });
                                     ui.canvas(Sizing::FILL, Sizing::FILL)
                                         .aria_role(Role::Heading)
                                         .aria_label(hlabel)
@@ -2235,14 +2239,23 @@ fn dialog_shell(
 
 /// `DialogHeader` — `flex-col gap-2 p-6`: title (Role::Heading,
 /// 20px semibold) + description parts (mono flag per segment).
+/// Web drops bottom padding to `pb-3` when a `dialog-panel` sibling
+/// exists (`in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pb-3`).
 fn dialog_header(
     ui: &mut Ui<'_>,
     cx: &MountCx,
     title: &str,
     desc: &[(String, bool)],
+    has_panel: bool,
 ) {
     let t = cx.tokens;
-    ui.column().w_fill().gap(8.0).p(24.0).children(|ui| {
+    ui.column()
+        .w_fill()
+        .gap(8.0)
+        .px(24.0)
+        .pt(24.0)
+        .pb(if has_panel { 12.0 } else { 24.0 })
+        .children(|ui| {
         let hlabel = title.to_string();
         overlay_surface(ui, Role::Heading, &hlabel, true, false, |ui| {
             drop(
@@ -2265,15 +2278,23 @@ fn dialog_header(
     });
 }
 
-/// `DialogPanel` — scroll-area body `p-6 space-y-4` → column gap-16
-/// padded 24.
+/// `DialogPanel` — scroll-area body `p-6 space-y-4` → column gap-16.
+/// Web overrides `pt-1` when a `dialog-header` sibling exists and `pb-1`
+/// only when the footer lacks `border-t`; every current call site has a
+/// bordered footer, so bottom stays 24.
 fn dialog_panel<A>(ui: &mut Ui<'_>, cx: &mut MountCx, build: A)
 where
     A: FnOnce(&mut Ui<'_>, &mut MountCx),
 {
-    ui.column().w_fill().gap(16.0).p(24.0).children(|ui| {
-        build(ui, cx);
-    });
+    ui.column()
+        .w_fill()
+        .gap(16.0)
+        .px(24.0)
+        .pt(4.0)
+        .pb(24.0)
+        .children(|ui| {
+            build(ui, cx);
+        });
 }
 
 /// `DialogFooter` — `border-t bg-muted/72 py-4 px-6` + row
@@ -2361,7 +2382,7 @@ fn restore_dialog(ui: &mut Ui<'_>, cx: &mut MountCx, st: &Rc<RefCell<Checkpoints
     dialog_shell(ui, cx, 512.0, "Restore checkpoint?", |ui, cx| {
         let sn = Sink::default();
         let sn = &sn;
-        dialog_header(ui, cx, "Restore checkpoint?", &desc);
+        dialog_header(ui, cx, "Restore checkpoint?", &desc, true);
         dialog_panel(ui, cx, |ui, cx| {
             ui.column().w_fill().gap(12.0).children(|ui| {
                 // Target worktree override.
@@ -2649,7 +2670,7 @@ fn restore_group_dialog(ui: &mut Ui<'_>, cx: &mut MountCx, st: &Rc<RefCell<Check
     dialog_shell(ui, cx, 512.0, "Restore checkpoint group?", |ui, cx| {
         let sn = Sink::default();
         let sn = &sn;
-        dialog_header(ui, cx, "Restore checkpoint group?", &desc);
+        dialog_header(ui, cx, "Restore checkpoint group?", &desc, true);
         dialog_panel(ui, cx, |ui, cx| {
             ui.column().w_fill().gap(12.0).children(|ui| {
                 // Member repos.
@@ -3859,7 +3880,7 @@ fn maintenance_dialog(ui: &mut Ui<'_>, cx: &mut MountCx, st: &Rc<RefCell<Checkpo
     dialog_shell(ui, cx, 672.0, "Checkpoint maintenance", |ui, cx| {
         let sn = Sink::default();
         let sn = &sn;
-        dialog_header(ui, cx, "Checkpoint maintenance", &desc);
+        dialog_header(ui, cx, "Checkpoint maintenance", &desc, true);
         dialog_panel(ui, cx, |ui, cx| {
             ui.column().w_fill().gap(12.0).children(|ui| {
                 if can_gc {
@@ -3923,7 +3944,7 @@ fn delete_dialog(ui: &mut Ui<'_>, cx: &mut MountCx, st: &Rc<RefCell<CheckpointsF
     desc.push((". The worktree itself is untouched.".to_string(), false));
 
     dialog_shell(ui, cx, 448.0, "Delete checkpoint?", |ui, cx| {
-        dialog_header(ui, cx, "Delete checkpoint?", &desc);
+        dialog_header(ui, cx, "Delete checkpoint?", &desc, false);
         dialog_footer(ui, cx, |ui, cx| {
             btn(
                 ui, cx, st, None, "Cancel", "",

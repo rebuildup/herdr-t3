@@ -14,9 +14,9 @@
       "PASS": 692
     },
     "geometry": {
-      "PASS": 500,
+      "PASS": 520,
       "UNVERIFIED": 44,
-      "FAIL": 148
+      "FAIL": 128
     },
     "structure": {
       "PASS": 648,
@@ -37,8 +37,8 @@
       "FAIL": 28
     },
     "performance": {
-      "PASS": 487,
-      "FAIL": 205
+      "PASS": 521,
+      "FAIL": 171
     }
   },
   "results": [
@@ -1864,91 +1864,91 @@
     },
     {
       "tag": "surface.checkpoints__delete-confirm__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__delete-confirm__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__diff__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__diff__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__list-empty__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__list-empty__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__list-error__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -1957,12 +1957,12 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__list-error__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -1971,12 +1971,12 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__list-loading__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -1985,12 +1985,12 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__list-loading__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -1999,124 +1999,124 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__maintenance-gc-preview__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__maintenance-gc-preview__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__maintenance__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__maintenance__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__mutation-create__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__mutation-create__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__mutation-save__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__mutation-save__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__probing__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -2125,12 +2125,12 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__probing__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -2139,91 +2139,91 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__ready__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__ready__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__restore-confirm__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__restore-confirm__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__restore-group-confirm__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__restore-group-confirm__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -2256,7 +2256,7 @@
     },
     {
       "tag": "surface.checkpoints__unsupported__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -2265,12 +2265,12 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
       "tag": "surface.checkpoints__unsupported__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
@@ -2279,7 +2279,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -3497,7 +3497,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -3511,7 +3511,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -3721,7 +3721,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -3735,7 +3735,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -3805,7 +3805,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {
@@ -3819,7 +3819,7 @@
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
         "interaction": "PASS",
-        "performance": "FAIL"
+        "performance": "PASS"
       }
     },
     {

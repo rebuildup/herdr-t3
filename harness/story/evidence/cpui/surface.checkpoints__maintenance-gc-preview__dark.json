@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "b9bdfad8",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -378,7 +378,7 @@
         "role": "label",
         "label": "1",
         "bounds": {
-          "x": 48.0,
+          "x": 122.0,
           "y": 530.0,
           "w": 6.0,
           "h": 16.0
@@ -390,7 +390,7 @@
         "bounds": {
           "x": 48.0,
           "y": 530.0,
-          "w": 68.0,
+          "w": 80.0,
           "h": 16.0
         }
       },
@@ -709,7 +709,7 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 409.0,
-          "y": 224.5,
+          "y": 240.5,
           "w": 230.0,
           "h": 28.0
         }
@@ -719,7 +719,7 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 409.0,
-          "y": 224.5,
+          "y": 240.5,
           "w": 622.0,
           "h": 28.0
         }
@@ -729,7 +729,7 @@
         "label": "Bounded retention and orphan-ref cleanup from the rebuildup.checkpoints plugin. Every destructive run requires a fresh dry-run preview of the same parameters first.",
         "bounds": {
           "x": 409.0,
-          "y": 260.5,
+          "y": 276.5,
           "w": 622.0,
           "h": 40.0
         }
@@ -739,7 +739,7 @@
         "label": "Retention GC",
         "bounds": {
           "x": 409.0,
-          "y": 356.5,
+          "y": 340.5,
           "w": 71.0,
           "h": 16.0
         }
@@ -749,7 +749,7 @@
         "label": "Retention GC",
         "bounds": {
           "x": 409.0,
-          "y": 356.5,
+          "y": 340.5,
           "w": 71.0,
           "h": 16.0
         }
@@ -759,7 +759,7 @@
         "label": "Evicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).",
         "bounds": {
           "x": 409.0,
-          "y": 388.5,
+          "y": 372.5,
           "w": 622.0,
           "h": 32.0
         }
@@ -769,7 +769,7 @@
         "label": "Repo scope (optional — empty = every repo known to state)",
         "bounds": {
           "x": 409.0,
-          "y": 428.5,
+          "y": 412.5,
           "w": 622.0,
           "h": 16.0
         }
@@ -779,7 +779,7 @@
         "label": "path/inside/repo",
         "bounds": {
           "x": 409.0,
-          "y": 448.5,
+          "y": 432.5,
           "w": 622.0,
           "h": 26.0
         }
@@ -789,7 +789,7 @@
         "label": "Max count",
         "bounds": {
           "x": 409.0,
-          "y": 482.5,
+          "y": 466.5,
           "w": 307.0,
           "h": 16.0
         }
@@ -799,7 +799,7 @@
         "label": "50",
         "bounds": {
           "x": 409.0,
-          "y": 502.5,
+          "y": 486.5,
           "w": 307.0,
           "h": 26.0
         }
@@ -809,7 +809,7 @@
         "label": "Max age (days)",
         "bounds": {
           "x": 724.0,
-          "y": 482.5,
+          "y": 466.5,
           "w": 307.0,
           "h": 16.0
         }
@@ -819,7 +819,7 @@
         "label": "30",
         "bounds": {
           "x": 724.0,
-          "y": 502.5,
+          "y": 486.5,
           "w": 307.0,
           "h": 26.0
         }
@@ -829,7 +829,7 @@
         "label": "Pre-restore protect (days)",
         "bounds": {
           "x": 409.0,
-          "y": 536.5,
+          "y": 520.5,
           "w": 622.0,
           "h": 16.0
         }
@@ -839,7 +839,7 @@
         "label": "7",
         "bounds": {
           "x": 409.0,
-          "y": 556.5,
+          "y": 540.5,
           "w": 622.0,
           "h": 26.0
         }
@@ -849,7 +849,7 @@
         "label": "Preview (dry-run)",
         "bounds": {
           "x": 416.0,
-          "y": 594.5,
+          "y": 578.5,
           "w": 103.0,
           "h": 16.0
         }
@@ -859,7 +859,7 @@
         "label": "Preview (dry-run)",
         "bounds": {
           "x": 409.0,
-          "y": 590.5,
+          "y": 574.5,
           "w": 117.0,
           "h": 24.0
         }
@@ -869,7 +869,7 @@
         "label": "Run gc",
         "bounds": {
           "x": 542.0,
-          "y": 594.5,
+          "y": 578.5,
           "w": 40.0,
           "h": 16.0
         }
@@ -879,7 +879,7 @@
         "label": "Run gc",
         "bounds": {
           "x": 534.0,
-          "y": 590.5,
+          "y": 574.5,
           "w": 56.0,
           "h": 24.0
         }
@@ -889,7 +889,7 @@
         "label": "a dry-run preview is required before gc can run",
         "bounds": {
           "x": 598.0,
-          "y": 594.5,
+          "y": 578.5,
           "w": 248.0,
           "h": 16.0
         }
@@ -899,7 +899,7 @@
         "label": "Retention GCEvicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).Repo scope (optional — empty = every repo known to state)Max countMax age (days)Pre-restore protect (days)Preview (dry-run)Run gca dry-run preview is required before gc can run",
         "bounds": {
           "x": 409.0,
-          "y": 614.5,
+          "y": 598.5,
           "w": 622.0,
           "h": 0.0
         }
@@ -909,7 +909,7 @@
         "label": "Close",
         "bounds": {
           "x": 984.0,
-          "y": 659.5,
+          "y": 643.5,
           "w": 38.0,
           "h": 20.0
         }
@@ -919,7 +919,7 @@
         "label": "Close",
         "bounds": {
           "x": 975.0,
-          "y": 655.5,
+          "y": 639.5,
           "w": 56.0,
           "h": 28.0
         }
@@ -929,7 +929,7 @@
         "label": "Close",
         "bounds": {
           "x": 1015.0,
-          "y": 208.5,
+          "y": 224.5,
           "w": 32.0,
           "h": 32.0
         }
@@ -939,9 +939,9 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 384.0,
-          "y": 199.5,
+          "y": 215.5,
           "w": 672.0,
-          "h": 501.0
+          "h": 469.0
         }
       }
     ]
@@ -980,7 +980,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 4.986583,
+    "frame_ms": 0.34016599999999997,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
