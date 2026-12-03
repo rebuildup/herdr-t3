@@ -2,7 +2,7 @@
 
 Version: 1. Scope: consuming `herdr-plugins.session/v1` through
 `plugin_call` (ADR-0011 boundary, pinned at
-`rebuildup/hoxay-plugins@dadb4f3e18125cd2755dae9ecb3267a90faf9b60` on
+`rebuildup/hoxay-plugins@9427010ce823ffa57047945ba1f9f4205fe184f8` on
 `release-0-13-0`; the contract landed after the v0.9.0 pin used by the
 other plugin surfaces and is unreleased at this writing). Upstream
 spec: `hoxay-plugins/docs/contracts/session-v1.md` (program #472,

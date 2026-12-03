@@ -250,7 +250,7 @@
    "title": "herdr-plugins.session/v1 logical session ledger",
    "spec": "docs/migration/contracts/plugin-session.md",
    "oracle": "conformance",
-   "summary": "Read-only logical-session surface via plugin_call @dadb4f3 (release-0-13-0, post-v0.9.0): capability/list eager per machine (compact summaries + total), show lazy per expanded row (objective/parent/bindings/executions/external_refs + unchecked-liveness resolution); herdr.agent_session bindings resolve to live snapshot panes for Open-pane navigation, everything else renders read-only; empty mutation allowlist fails closed (create/adopt/bind/observe/continue-plan/fork/transfer/close never offered); list errors keep last-good rows with verbatim listError."
+   "summary": "Read-only logical-session surface via plugin_call @9427010 (release-0-13-0, post-v0.9.0): capability/list eager per machine (compact summaries + total), show lazy per expanded row (objective/parent/bindings/executions/external_refs + unchecked-liveness resolution); herdr.agent_session bindings resolve to live snapshot panes for Open-pane navigation, everything else renders read-only; empty mutation allowlist fails closed (create/adopt/bind/observe/continue-plan/fork/transfer/close never offered); list errors keep last-good rows with verbatim listError."
   }
  ],
  "capabilities": [
@@ -3907,12 +3907,12 @@
     "known_issues": [
      "read-only consumption — create/adopt/bind/observe/fork/transfer/close mutations are deliberately not offered (empty allowlist); a mutation UI is a separate ticket",
      "history and continue-plan commands are not consumed; show carries the rendered detail",
-     "plugin pinned at release-0-13-0 @dadb4f3 — session-v1 is unreleased (post-v0.9.0); older hosts report plugin_not_installed/incompatible honestly",
+     "plugin pinned at release-0-13-0 @9427010 — session-v1 is unreleased (post-v0.9.0); older hosts report plugin_not_installed/incompatible honestly",
      "reverse-lookup filters (--external/--binding) exist upstream for Agent Router/plugin consumers but are unused by this surface"
     ],
     "os_gaps": [],
     "upstream_deps": [
-     "herdr-plugins.session/v1 @dadb4f3 (release-0-13-0, unreleased post-v0.9.0)",
+     "herdr-plugins.session/v1 @9427010 (release-0-13-0, unreleased post-v0.9.0)",
      "rebuildup.sessions v0.1.0",
      "bun on the plugin host"
     ],
