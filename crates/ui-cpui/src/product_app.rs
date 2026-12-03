@@ -20,6 +20,8 @@ use crate::router::{Router, ShellRoute};
 /// surfaces (#1006).
 pub struct ProductApp {
     router: Router,
+    /// Shell composition state (#1006) — sidebar machine pick.
+    shell: crate::shell::ShellView,
     /// herdr-bridge host — started lazily on the first frame so
     /// `bridge.hostStart` lands after `window.open` in the startup
     /// marks (issue #609 ordering).
@@ -31,6 +33,7 @@ impl ProductApp {
     pub fn new() -> Self {
         ProductApp {
             router: Router::new_default(),
+            shell: crate::shell::ShellView::new(),
             bridge: None,
             first_frame: false,
         }
@@ -78,6 +81,7 @@ impl App for ProductApp {
             .unwrap_or(0);
         let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
+        let bridge = self.bridge.as_ref();
         ui.column()
             .fill()
             .bg(theme.background)
@@ -102,37 +106,22 @@ impl App for ProductApp {
                             .text_color(theme.muted_foreground);
                     });
 
-                // Body: sidebar + main canvas.
-                ui.row().w_fill().h_fill().children(|ui| {
-                    ui.column()
-                        .w(256.0)
-                        .h_fill()
-                        .p(12.0)
-                        .gap(8.0)
-                        .bg(theme.surface)
-                        .children(|ui| {
-                            ui.text("Machines")
-                                .text_sm()
-                                .text_color(theme.muted_foreground);
-                            ui.text(format!("{machines} machine(s)"))
+                // Body: composed shell (#1006) — sidebar + canvas driven
+                // by live bridge snapshots once the host is up; honest
+                // empty states before the first snapshot lands.
+                match bridge {
+                    Some(bridge) => {
+                        let _ = machines;
+                        self.shell.ui(ui, bridge, &mut self.router);
+                    }
+                    None => {
+                        ui.row().w_fill().h_fill().p(24.0).children(|ui| {
+                            ui.text("Starting bridge…")
                                 .text_sm()
                                 .text_color(theme.muted_foreground);
                         });
-
-                    ui.column()
-                        .w_fill()
-                        .h_fill()
-                        .p(24.0)
-                        .gap(12.0)
-                        .children(|ui| {
-                            ui.heading("Workspace");
-                            ui.text(
-                                "The herdr bridge connection lands in #1005; \
-                                 shell composition in #1006.",
-                            )
-                            .muted();
-                        });
-                });
+                    }
+                }
             });
     }
 }

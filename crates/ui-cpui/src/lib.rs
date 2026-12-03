@@ -26,6 +26,7 @@ pub mod projects;
 pub mod right_panel;
 pub mod router;
 pub mod secrets;
+pub mod shell;
 pub mod sessions;
 pub mod settings;
 pub mod shortcuts;
