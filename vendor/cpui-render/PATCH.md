@@ -97,3 +97,14 @@ the published manifest.
 Upstream report: <https://github.com/DEEIX-AI/cpui/issues/73>.
 Remove this patch when upstream cpui-render applies `opsz` per render
 size.
+
+## hoxay patch — `Renderer::is_active` window-state query (issue #954)
+
+`Renderer` stores the `set_foreground`/`set_occluded` flags (previously
+write-only side effects feeding Apple idle-buffer purgeable) and
+exposes `is_active()` = `foreground && !occluded`. cpui's `Ui`
+(`vendor/cpui`, eighteenth PATCH.md entry) delegates `window_active()`
+to it. hoxay's toast auto-dismiss port needs the web's
+`document.visibilityState === "visible" && document.hasFocus()`
+analogue to pause `dismissAfterVisibleMs` budgets while the window is
+unfocused or fully covered.
