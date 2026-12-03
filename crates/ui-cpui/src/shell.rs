@@ -245,6 +245,7 @@ impl ToastState {
         current_machine: &str,
         dark: bool,
         branches: &std::collections::HashMap<String, String>,
+        position: crate::settings::NotificationPosition,
     ) {
         self.ensure_cx(dark);
         self.observe(bridge, branches);
@@ -265,8 +266,12 @@ impl ToastState {
             self.cx.hovered_toasts.clear();
             return;
         }
-        let rects =
-            crate::components::toast::render_toast_entries(ui, entries, "top-right", &mut self.cx);
+        let rects = crate::components::toast::render_toast_entries(
+            ui,
+            entries,
+            position.as_str(),
+            &mut self.cx,
+        );
 
         // `hoveredToasts` — pointer over the frontmost containing card.
         // The orb sits a few px outside the card rect; hovering it does
@@ -340,6 +345,19 @@ impl ToastState {
             bridge.focus_pane(&action.machine, pane_id);
         }
     }
+}
+
+/// `useNotificationPosition` — the persisted notifications position,
+/// defaulting like `parseNotificationsSettings` when the key is absent
+/// or malformed (issue #954).
+fn toast_position(
+    storage: &crate::local_storage::LocalStorage,
+) -> crate::settings::NotificationPosition {
+    storage
+        .get_json(crate::settings::NOTIFICATIONS_KEY)
+        .and_then(|v| v.as_object().cloned())
+        .map(|m| crate::settings::parse_notifications_settings(&m).position)
+        .unwrap_or(crate::settings::NOTIFICATIONS_DEFAULTS.position)
 }
 
 impl ShellView {
@@ -547,6 +565,10 @@ impl ShellView {
 
         // Toast overlay last — window-absolute `Place::At` positions
         // land above every route, like the app-level `NoticeToasts`.
+        // The stack position is the persisted notifications setting
+        // (`useNotificationPosition` parity): read through the shared
+        // `LocalStorage` each frame so a settings write applies live.
+        let toast_position = toast_position(self.panel.store.storage());
         self.toasts.frame(
             ui,
             bridge,
@@ -554,6 +576,7 @@ impl ShellView {
             &machine,
             dark,
             self.worktrees.index(),
+            toast_position,
         );
     }
 
@@ -1343,4 +1366,34 @@ fn machines_surface(
         &[],
         &mut panel.cx,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local_storage::LocalStorage;
+    use crate::settings::NotificationPosition;
+    use serde_json::json;
+
+    /// `toast_position` — absent/malformed keys fall back to the
+    /// `parseNotificationsSettings` default; a persisted position wins.
+    #[test]
+    fn toast_position_defaults_and_reads_persisted() {
+        let mut s = LocalStorage::in_memory();
+        assert_eq!(toast_position(&s), NotificationPosition::TopRight);
+        s.set_json(
+            crate::settings::NOTIFICATIONS_KEY,
+            json!({ "position": "bottom-center" }),
+        );
+        assert_eq!(toast_position(&s), NotificationPosition::BottomCenter);
+        // Unknown vocabulary → default (parse parity).
+        s.set_json(
+            crate::settings::NOTIFICATIONS_KEY,
+            json!({ "position": "middle" }),
+        );
+        assert_eq!(toast_position(&s), NotificationPosition::TopRight);
+        // Non-object payload → default.
+        s.set_json(crate::settings::NOTIFICATIONS_KEY, json!("bogus"));
+        assert_eq!(toast_position(&s), NotificationPosition::TopRight);
+    }
 }
