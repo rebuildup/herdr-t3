@@ -118,6 +118,10 @@ pub struct FrameOutput {
     pub open_windows: Vec<(Window, Options)>,
     /// Close this window.
     pub close_window: bool,
+    /// Minimize this window (custom caption controls).
+    pub minimize_window: bool,
+    /// Toggle between maximized and restored (custom caption controls).
+    pub toggle_maximized: bool,
 }
 
 /// Interface state kept between frames.
@@ -226,6 +230,13 @@ pub struct Context {
     pub(crate) windows: Vec<Window>,
     pub(crate) open_windows: Vec<(Window, Options)>,
     pub(crate) close_window: bool,
+    /// Pending minimize request for the window layer.
+    pub(crate) minimize_window: bool,
+    /// Pending maximize toggle for the window layer.
+    pub(crate) toggle_maximized: bool,
+    /// Window maximized state as last seen by the window layer; read by
+    /// `Ui::is_maximized` so custom caption controls can pick a glyph.
+    pub(crate) window_maximized: bool,
     pub(crate) waker: Waker,
     /// Interactive widgets of this frame.
     pub(crate) widgets: Vec<(Id, u32)>,
@@ -418,6 +429,9 @@ impl Context {
             windows: vec![Window::MAIN],
             open_windows: Vec::new(),
             close_window: false,
+            minimize_window: false,
+            toggle_maximized: false,
+            window_maximized: false,
             waker: Waker::new(|| {}),
             widgets: Vec::new(),
             selectables: Vec::new(),
@@ -580,6 +594,8 @@ impl Context {
             file_dialog: self.file_dialog.take(),
             open_windows: std::mem::take(&mut self.open_windows),
             close_window: std::mem::take(&mut self.close_window),
+            minimize_window: std::mem::take(&mut self.minimize_window),
+            toggle_maximized: std::mem::take(&mut self.toggle_maximized),
         };
         self.input.end_frame();
         output

@@ -561,6 +561,55 @@ impl<'a> Ui<'a> {
         self.ctx.fullscreen = Some(fullscreen);
     }
 
+    /// Minimizes the window. Used by custom caption controls on
+    /// platforms where the frame is hidden (`TitleBarStyle::HiddenOverlay`
+    /// on Windows, `HiddenInset` on macOS); harmless on decorated frames.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// if ui.button("Minimize").clicked() {
+    ///     ui.minimize_window();
+    /// }
+    /// # });
+    /// ```
+    pub fn minimize_window(&mut self) {
+        self.ctx.minimize_window = true;
+    }
+
+    /// Toggles the window between maximized and restored. Used by custom
+    /// caption controls; see [`Ui::minimize_window`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// if ui.button("Maximize").clicked() {
+    ///     ui.toggle_maximized();
+    /// }
+    /// # });
+    /// ```
+    pub fn toggle_maximized(&mut self) {
+        self.ctx.toggle_maximized = true;
+    }
+
+    /// Whether the window is currently maximized, as last reported by the
+    /// window layer. Custom caption controls use it to pick a
+    /// maximize/restore glyph. Always `false` in offscreen contexts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let glyph = if ui.is_maximized() { "Restore" } else { "Maximize" };
+    /// ui.text(glyph);
+    /// # });
+    /// ```
+    pub fn is_maximized(&self) -> bool {
+        self.ctx.window_maximized
+    }
+
     /// Returns the files dropped onto the window this frame.
     ///
     /// # Examples

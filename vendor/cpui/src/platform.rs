@@ -312,9 +312,9 @@ pub(crate) fn apply_title_bar(window: &winit::window::Window, style: &crate::Tit
 pub(crate) fn sync_title_bar(window: &winit::window::Window, style: &crate::TitleBarStyle) {
     #[cfg(target_os = "macos")]
     apple::sync_title_bar(window, style);
-    // Windows re-apply lands with the caption-removal leg (ADR-0042);
-    // until then there is no mutable chrome state to re-sync.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    windows::sync_title_bar(window, style);
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = (window, style);
 }
 

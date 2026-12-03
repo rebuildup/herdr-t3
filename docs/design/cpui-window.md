@@ -46,19 +46,21 @@ the Electron `titleBarStyle`/`app-region` contract made native.
 | macOS `hiddenInset` + traffic lights at (16,19) | `Options::title_bar(HiddenInset{traffic_light_position:(16,19)})` → NSWindow `FullSizeContentView` + transparent titlebar + button repositioning (`vendor/cpui/src/platform/apple/title_bar.rs`); `hoxay-cpui` sets it under `cfg(macos)` | established (darwin; smoke re-run pending below) |
 | Drag regions (`-webkit-app-region: drag`) | `Container::window_drag()`; press inside the region with no widget claim calls `Window::drag_window()` during the mouse-down event. Wired on both 52 px header strips in `shell.rs` | established (darwin-verified build; behavior check pending) |
 | Traffic-light re-centering on zoom/theme | `platform::sync_title_bar` re-places the buttons on `Resized`/`ScaleFactorChanged`/`ThemeChanged` (Electron `syncMacosWindowButtons`/`syncWindowChrome` analogue) | established (darwin; re-place verified by code path, visual check pending) |
-| Windows `hidden` + `titleBarOverlay` | `HiddenOverlay` applies DWM immersive-dark + caption/text colors only; caption removal/overlay band/drag hit-test deferred (`vendor/cpui/src/platform/windows/title_bar.rs`). `hoxay-cpui` keeps `TitleBarStyle::Default` on Windows rather than shipping partial chrome | **open — deferred leg** |
-| Theme-change overlay color sync | `platform::sync_title_bar` fires on `ThemeChanged`; macOS re-places traffic lights, Windows DWM re-apply lands with the caption leg | partial (hook established; Windows arm pending) |
+| Windows `hidden` + `titleBarOverlay` | `HiddenOverlay` strips `WS_CAPTION` (keeps `WS_THICKFRAME`/`WS_SYSMENU` → resize borders + snap layouts survive) + `DwmExtendFrameIntoClientArea` -1 margins + DWM caption/text colors (`vendor/cpui/src/platform/windows/title_bar.rs`). Drag via existing `.window_drag()` regions (`drag_window` posts `WM_NCLBUTTONDOWN`/`HTCAPTION`); caption buttons are app-drawn in `shell.rs` (`Ui::minimize_window`/`toggle_maximized`/`is_maximized`/`close_window`). `hoxay-cpui` sets `HiddenOverlay{height:52}` under `cfg(windows)` | implemented — **compile-verified only** (macOS + `x86_64-pc-windows-msvc` `cargo check` clean; no Windows runtime evidence yet, see §6) |
+| Theme-change overlay color sync | `platform::sync_title_bar` fires on `ThemeChanged`; macOS re-places traffic lights, Windows re-applies the DWM attributes (`windows::sync_title_bar` — caption surgery is creation-time only) | established (code path; Windows runtime check pending) |
 
 `crates/ui-cpui/src/window_chrome.rs` computes the geometry half (topbar
 height, control insets, titlebar-content-left); its `OverlayGeometry`
-producer remains unpopulated on Windows until the deferred leg lands —
-on macOS the traffic-light position is now supplied natively.
+producer stays unpopulated — on Windows the overlay band is entirely
+client-drawn and `HiddenOverlay.height` is the app's own constant
+(`TOPBAR_HEIGHT`), so there is no OS-reported rect to feed it; on macOS
+the traffic-light position is supplied natively.
 
 ## 3. Window operations
 
 | Requirement | Electron | CPUI | Status |
 | --- | --- | --- | --- |
-| Minimize / maximize / zoom / fullscreen | native controls + menu accelerators | native decorations provide the same controls (standard frame) | established (mechanism differs per §2 decision) |
+| Minimize / maximize / zoom / fullscreen | native controls + menu accelerators | decorated frames: native controls; `HiddenOverlay` (Windows): app-drawn caption buttons → `Ui::minimize_window`/`toggle_maximized`/`is_maximized` + `Ui::close_window` (`FrameOutput` → `set_minimized`/`set_maximized`); `HiddenInset` (macOS): native traffic lights | established — mechanism differs per §2; Windows buttons compile-verified only |
 | Close | `win.close()`; last window exits app | `App::close_requested` default `true`; runner quits after last window (`runner.rs`) | established — Electron performs no app-quit confirmation, so default-allow is parity |
 | Resize propagation | renderer relayout on resize | winit `Resized`/`ScaleFactorChanged` → `renderer.resize()` + redraw (framework) | established at framework level; product reads `ui.window_size()` per frame |
 | Min-size enforcement | `minWidth/minHeight` | `Options::min_size` enforced by platform | established |

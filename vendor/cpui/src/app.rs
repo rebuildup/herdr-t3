@@ -174,10 +174,15 @@ pub enum TitleBarStyle {
         /// window's top-left, or `None` for the platform default inset.
         traffic_light_position: Option<(f32, f32)>,
     },
-    /// Windows `hidden` + `titleBarOverlay`: the caption is removed and
-    /// a `height` logical-px band keeps the native min/max/close
-    /// controls over the client area, tinted `color` with glyphs in
-    /// `symbol_color` (theme-synced by the app).
+    /// Windows `hidden` + `titleBarOverlay`: the caption is removed while
+    /// the resize frame and snap layouts are kept, a `height` logical-px
+    /// band at the top of the client area carries the window controls —
+    /// drawn by the app (`Ui::minimize_window`, `Ui::toggle_maximized`,
+    /// `Ui::is_maximized`, `Ui::close_window`) since Windows renders no
+    /// caption buttons once `WS_CAPTION` is gone — tinted `color` with
+    /// glyphs in `symbol_color` (theme-synced by the app). Drag comes
+    /// from `Container::window_drag` regions; see
+    /// `platform::windows::title_bar` for the Win32 mechanism.
     HiddenOverlay {
         /// Overlay band height in logical pixels.
         height: f32,

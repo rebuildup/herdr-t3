@@ -8,7 +8,7 @@ mod file_dialog;
 pub(crate) mod title_bar;
 
 pub(crate) use file_dialog::{raise as raise_file_dialog, show as show_file_dialog};
-pub(crate) use title_bar::apply_title_bar;
+pub(crate) use title_bar::{apply_title_bar, sync_title_bar};
 
 use windows_sys::Win32::Foundation::GlobalFree;
 use windows_sys::Win32::System::DataExchange::{

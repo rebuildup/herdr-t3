@@ -190,3 +190,22 @@ hoxay-local: the Electron-canonical chrome contract
 (`docs/design/cpui-window.md`) has no upstream equivalent, so this is
 a deliberate divergence pending an upstream report; the vendored
 crate makes it a reviewable patch surface rather than a fork.
+
+Twelfth addition — Windows hidden caption + window controls
+(ADR-0042): `Options::title_bar(TitleBarStyle::HiddenOverlay{..})`
+(`src/platform/windows/title_bar.rs`) strips `WS_CAPTION` via
+`SetWindowLongPtrW`/`SetWindowPos(SWP_FRAMECHANGED)` — keeping
+`WS_THICKFRAME`/`WS_SYSMENU`/min/max boxes so the invisible resize
+border and snap layouts survive, unlike `with_decorations(false)` —
+then `DwmExtendFrameIntoClientArea` with -1 margins ("sheet of glass")
+keeps the DWM frame, rounded corners and border hit-testing, and the
+existing `DWMWA_CAPTION_COLOR`/`DWMWA_TEXT_COLOR`/immersive-dark
+attributes theme what little non-client UI remains. winit owns the
+wndproc and exposes no `WM_NCHITTEST` hook, so drag reuses
+`Window::drag_window` (it posts `WM_NCLBUTTONDOWN`/`HTCAPTION`
+itself); caption buttons are app-drawn and reach the OS through new
+`Ui::minimize_window`/`Ui::toggle_maximized`/`Ui::is_maximized`
+(`Context` pending flags → `FrameOutput` → `set_minimized`/
+`set_maximized`, maximized state refreshed from `is_maximized()` each
+frame). `Ui::close_window` already existed. `HiddenInset` remains
+macOS-only (dark-mode sync on Windows).

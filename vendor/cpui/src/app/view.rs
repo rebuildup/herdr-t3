@@ -262,6 +262,10 @@ impl View {
         }
         #[cfg(target_arch = "wasm32")]
         let started = Instant::now();
+        let window = Arc::clone(&surface.window);
+        // Custom caption controls (`Ui::is_maximized`) read the state the
+        // OS reported since the last frame.
+        ctx.window_maximized = window.is_maximized();
         let mut output = ctx.draw(&mut surface.renderer, app);
         self.last_frame = Instant::now();
         #[cfg(target_arch = "wasm32")]
@@ -281,7 +285,6 @@ impl View {
                 output.drawn, output.damaged, output.repaint
             );
         }
-        let window = Arc::clone(&surface.window);
         if !self.shown {
             if startup {
                 shared.mark("first frame drawn");
@@ -304,6 +307,13 @@ impl View {
         }
         if let Some(fullscreen) = output.fullscreen {
             window.set_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)));
+        }
+        // Custom caption controls (hidden titlebar chrome, ADR-0042).
+        if output.minimize_window {
+            window.set_minimized(true);
+        }
+        if output.toggle_maximized {
+            window.set_maximized(!window.is_maximized());
         }
         // One file dialog per window at a time.
         if let Some((id, dialog)) = output.file_dialog.take()
