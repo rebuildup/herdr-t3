@@ -1236,9 +1236,9 @@
      "id": "terminal.input-ime.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist. The OS-IME surface landed in L1c: vendored CustomOptions::ime() makes the focused ui.custom mount the frame's IME target; commits/preedit flow through input.text/preedit -> feed_input. Still open: real-device composition verification and cell-grid caret anchor refinement (anchor is element bounds).",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist. The OS-IME surface landed in L1c: vendored CustomOptions::ime() makes the focused ui.custom mount the frame's IME target; commits/preedit flow through input.text/preedit -> feed_input. The cell-grid caret anchor landed (Seventeenth PATCH entry): CustomOptions::ime_caret carries the engine's ImeAnchor rect into element-local coordinates so the OS candidate window anchors at the caret cell, not the mount bounds. Still open: real-device composition verification (needs interactive OS IME input).",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-04"
     }
    ],
    "cpui": {

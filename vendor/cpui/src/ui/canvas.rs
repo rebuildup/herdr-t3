@@ -101,14 +101,18 @@ impl<'a> Ui<'a> {
         if options.ime {
             // hoxay patch: custom elements can be the IME target. The
             // caret defaults to the element's last-frame bounds —
-            // candidates open at its top-left until a caret override
-            // exists (canvas gets one from `Painter::ime_caret`).
-            let caret = self
-                .ctx
-                .full_rect_of(id)
-                .map(|r| Rect::new(0.0, 0.0, r.w, r.h))
-                .unwrap_or(Rect::default());
-            self.ctx.ime = Some(ImeTarget { id, node, caret });
+            // `CustomOptions::ime_caret` overrides it (the terminal
+            // host's cell-grid caret, issue #1032 follow-up).
+            let caret = options.ime_caret.or_else(|| {
+                self.ctx
+                    .full_rect_of(id)
+                    .map(|r| Rect::new(0.0, 0.0, r.w, r.h))
+            });
+            self.ctx.ime = Some(ImeTarget {
+                id,
+                node,
+                caret: caret.unwrap_or_default(),
+            });
         }
         response
     }

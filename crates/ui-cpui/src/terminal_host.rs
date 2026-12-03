@@ -46,7 +46,7 @@ use serde_json::Value;
 use terminal_core::ScreenRange;
 use terminal_render::TextMetrics;
 use terminal_surface::{
-    HostScrollInfo, LinkRegion, MeasureInput, SurfaceColors, SurfaceMetrics, SurfaceRect,
+    HostScrollInfo, LinkRegion, MeasureInput, RectJson, SurfaceColors, SurfaceMetrics, SurfaceRect,
 };
 
 use crate::bridge_host::{BridgeHost, RpcResultFrame, TerminalInbound};
@@ -235,6 +235,10 @@ struct Mounted {
     /// Resolved link regions are installed on the surface — cleared
     /// when the probe goes away (`clearLinkHover` parity).
     link_regions_active: bool,
+    /// Latest engine `ImeAnchor` rect (surface-local px) — feeds
+    /// `CustomOptions::ime_caret` so the OS candidate window anchors
+    /// at the caret cell, not the mount's top-left.
+    ime_anchor: Option<RectJson>,
 }
 
 /// Diagnostics view of one mounted pane — see
@@ -439,8 +443,26 @@ impl TerminalHost {
         // last `.ime()` element of the frame wins, and `self.focused`
         // is the previous frame's value (one frame of lag on focus
         // change, same as the paint-rect cache).
-        let options = if self.focused.as_deref() == Some(pane_key) {
-            cpui::CustomOptions::new().opaque().ime()
+        let focused = self.focused.as_deref() == Some(pane_key);
+        let options = if focused {
+            // Cell-grid caret anchor (Seventeenth PATCH entry): the
+            // engine's ImeAnchor rect is surface-local px — the custom
+            // element's origin is the grid origin, so it maps
+            // directly into element-local coordinates.
+            let mut o = cpui::CustomOptions::new().opaque().ime();
+            if let Some(a) = self
+                .mounts
+                .get(pane_key)
+                .and_then(|m| m.ime_anchor.as_ref())
+            {
+                o = o.ime_caret(cpui::Rect::new(
+                    a.left as f32,
+                    a.top as f32,
+                    a.width as f32,
+                    a.height as f32,
+                ));
+            }
+            o
         } else {
             cpui::CustomOptions::new().opaque()
         };
@@ -589,6 +611,7 @@ impl TerminalHost {
                 clip_writes: parts.clip_writes,
                 link_probe: None,
                 link_regions_active: false,
+                ime_anchor: None,
             },
         );
         self.tags.insert(tag, pane_key);
@@ -890,6 +913,9 @@ impl TerminalHost {
                     // Latch — the grab below re-asserts every frame
                     // until the primary button releases (DOM parity).
                     m.capture = true;
+                }
+                if let HostRequest::ImeAnchor { rect } = &req {
+                    m.ime_anchor = rect.clone();
                 }
                 self.pending_requests.push((pane_key.clone(), req));
             }

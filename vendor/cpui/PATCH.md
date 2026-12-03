@@ -254,3 +254,15 @@ layout clamps a fixed height upward). hoxay's ported `Textarea`
 callers pass `min-h-16` (64px); `ui.textarea`'s `multiline(3)`
 computes 68px at the story theme and there was no way to express the
 floor without changing the single-line inputs' `control_height`.
+
+Seventeenth addition — `CustomOptions::ime_caret` (hoxay #938 /
+`terminal.input-ime.view-wiring`): an `.ime()` custom element can now
+declare the input-method caret rect in element-local coordinates via
+`CustomOptions::ime_caret(Rect)`; `Ui::custom` uses it for the frame's
+`ImeTarget` instead of defaulting the candidate anchor to the
+element's last-frame bounds. Needed because the terminal host's
+engine emits a cell-grid caret (`SurfaceEffect::ImeAnchor` →
+`HostRequest::ImeAnchor`); without the override the OS candidate
+window anchors at the mount's top-left instead of the caret cell.
+`CustomOptions` loses its `Eq` derive — `Rect` is `f32`-based and has
+no `Eq`; `PartialEq` is unchanged.

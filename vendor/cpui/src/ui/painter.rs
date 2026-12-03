@@ -20,7 +20,7 @@ use crate::theme::Theme;
 /// ui.custom(0, 200, 120, CustomOptions::new().opaque().revision(version));
 /// # });
 /// ```
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CustomOptions {
     /// Whether painting fills the whole area opaquely, so the background fill is skipped.
     pub opaque: bool,
@@ -31,6 +31,10 @@ pub struct CustomOptions {
     /// see PATCH.md). Committed text and preedit arrive through
     /// `Input::text`/`Input::preedit` like any other element.
     pub ime: bool,
+    /// Caret rect in element-local coordinates for the input-method
+    /// candidate window (hoxay patch — see PATCH.md). `None` anchors
+    /// candidates at the element's bounds, the canvas default.
+    pub ime_caret: Option<Rect>,
 }
 
 impl CustomOptions {
@@ -96,6 +100,25 @@ impl CustomOptions {
     /// ```
     pub fn ime(mut self) -> CustomOptions {
         self.ime = true;
+        self
+    }
+
+    /// Overrides the input-method caret rect for an `.ime()` element
+    /// (hoxay patch): candidates anchor at `rect` in element-local
+    /// coordinates instead of the element's bounds. The rect carries
+    /// the same one-frame lag as the element bounds — pass last
+    /// frame's caret position.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use cpui::{CustomOptions, Rect};
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.custom(0, 200, 100, CustomOptions::new().ime().ime_caret(Rect::new(8.0, 4.0, 1.0, 16.0)));
+    /// # });
+    /// ```
+    pub fn ime_caret(mut self, rect: Rect) -> CustomOptions {
+        self.ime_caret = Some(rect);
         self
     }
 }
