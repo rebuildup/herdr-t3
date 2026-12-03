@@ -39,87 +39,6 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "textbox",
-            "label": "diff *",
-            "field": "h",
-            "web": 94,
-            "cpui": 30.0,
-            "delta": 64.0,
-            "tol": 4.7
-          },
-          {
-            "role": "textbox",
-            "label": "commits",
-            "field": "y",
-            "web": 322,
-            "cpui": 255.0,
-            "delta": 67.0,
-            "tol": 16.1
-          },
-          {
-            "role": "textbox",
-            "label": "commits",
-            "field": "h",
-            "web": 94,
-            "cpui": 30.0,
-            "delta": 64.0,
-            "tol": 4.7
-          },
-          {
-            "role": "textbox",
-            "label": "candidates",
-            "field": "y",
-            "web": 423,
-            "cpui": 291.0,
-            "delta": 132.0,
-            "tol": 21.15
-          },
-          {
-            "role": "textbox",
-            "label": "Git pane",
-            "field": "y",
-            "web": 459,
-            "cpui": 325.0,
-            "delta": 134.0,
-            "tol": 22.95
-          },
-          {
-            "role": "textbox",
-            "label": "Git plugin root",
-            "field": "y",
-            "web": 459,
-            "cpui": 325.0,
-            "delta": 134.0,
-            "tol": 22.95
-          },
-          {
-            "role": "textbox",
-            "label": "Working directory",
-            "field": "y",
-            "web": 495,
-            "cpui": 359.0,
-            "delta": 136.0,
-            "tol": 24.75
-          },
-          {
-            "role": "textbox",
-            "label": "Timeout seconds",
-            "field": "y",
-            "web": 495,
-            "cpui": 359.0,
-            "delta": 136.0,
-            "tol": 24.75
-          },
-          {
-            "role": "button",
-            "label": "Generate",
-            "field": "y",
-            "web": 496,
-            "cpui": 360.0,
-            "delta": 136.0,
-            "tol": 24.8
-          },
-          {
             "role": "button",
             "label": "Generate",
             "field": "w",
@@ -127,99 +46,9 @@
             "cpui": 88.0,
             "delta": 4.88,
             "tol": 4.16
-          },
-          {
-            "role": "heading",
-            "label": "Task registry",
-            "field": "y",
-            "web": 547,
-            "cpui": 410.0,
-            "delta": 137.0,
-            "tol": 27.35
-          },
-          {
-            "role": "heading",
-            "label": "Providers",
-            "field": "y",
-            "web": 861,
-            "cpui": 724.0,
-            "delta": 137.0,
-            "tol": 43.05
-          },
-          {
-            "role": "heading",
-            "label": "Guards",
-            "field": "y",
-            "web": 1071,
-            "cpui": 934.0,
-            "delta": 137.0,
-            "tol": 53.55
-          },
-          {
-            "role": "heading",
-            "label": "Git / forge context",
-            "field": "y",
-            "web": 1125,
-            "cpui": 988.0,
-            "delta": 137.0,
-            "tol": 56.25
-          },
-          {
-            "role": "heading",
-            "label": "Git context preview",
-            "field": "y",
-            "web": 1215,
-            "cpui": 1078.0,
-            "delta": 137.0,
-            "tol": 60.75
-          },
-          {
-            "role": "button",
-            "label": "Preview",
-            "field": "y",
-            "web": 1211,
-            "cpui": 1074.0,
-            "delta": 137.0,
-            "tol": 60.55
-          },
-          {
-            "role": "form",
-            "label": "branch_name",
-            "field": "y",
-            "web": 1263,
-            "cpui": 1126.0,
-            "delta": 137.0,
-            "tol": 63.15
-          },
-          {
-            "role": "combobox",
-            "label": "branch_name",
-            "field": "y",
-            "web": 1264,
-            "cpui": 1126.0,
-            "delta": 138.0,
-            "tol": 63.2
-          },
-          {
-            "role": "textbox",
-            "label": "Git pane",
-            "field": "y",
-            "web": 1264,
-            "cpui": 1126.0,
-            "delta": 138.0,
-            "tol": 63.2
-          },
-          {
-            "role": "textbox",
-            "label": "Git plugin root",
-            "field": "y",
-            "web": 1264,
-            "cpui": 1126.0,
-            "delta": 138.0,
-            "tol": 63.2
           }
         ],
-        "violation_count": 20
+        "violation_count": 1
       }
     },
     "structure": {
@@ -236,8 +65,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.995,
-        "changed_fraction": 0.0313,
+        "mean_abs_diff": 7.189,
+        "changed_fraction": 0.0259,
         "size": "2880x1800",
         "heatmap": "surface.textgen__generate-task-fields__dark.diff.png",
         "thresholds": {
@@ -261,7 +90,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.07733333331843217,
@@ -269,15 +98,14 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 6.5389159999999995,
+          "frame_ms": 0.657333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 84.555,
+        "ratio": 8.5,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 6.539ms > 2.0ms"
+        }
       }
     }
   },

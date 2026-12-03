@@ -782,6 +782,7 @@ fn detail_view(
                                                 json!({
                                                     "value": repo_paths,
                                                     "placeholder": "path/to/repo\npath/to/other-checkout",
+                                                    "rows": 2,
                                                 }),
                                                 vec![],
                                             ),
@@ -1332,7 +1333,6 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cap: &CapState, cx: &mut M
                                         UI_SWITCH,
                                         "Switch",
                                         json!({
-                                            "size": "sm",
                                             "checked": show_archived,
                                             "aria-label": "Show archived",
                                         }),

@@ -2290,6 +2290,7 @@ fn register_dialog_body(
                         "value": dialog.refs,
                         "placeholder": "conversations:event/evt-1\nhandoff:record/h-1",
                         "aria-label": "Artifact refs",
+                        "className": "min-h-14",
                     }),
                     vec![],
                 ),

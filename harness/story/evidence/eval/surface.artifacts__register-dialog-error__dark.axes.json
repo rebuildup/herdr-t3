@@ -33,94 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 32,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Register artifact?",
-            "field": "y",
-            "web": 151.75,
-            "cpui": 168.75,
-            "delta": 17.0,
-            "tol": 7.59
-          },
-          {
-            "role": "dialog",
-            "label": "Register artifact?",
-            "field": "h",
-            "web": 596.5,
-            "cpui": 562.5,
-            "delta": 34.0,
-            "tol": 29.83
-          },
-          {
-            "role": "heading",
-            "label": "Register artifact?",
-            "field": "y",
-            "web": 176.75,
-            "cpui": 193.75,
-            "delta": 17.0,
-            "tol": 8.84
-          },
-          {
-            "role": "textbox",
-            "label": "Artifact source path",
-            "field": "y",
-            "web": 309.25,
-            "cpui": 325.25,
-            "delta": 16.0,
-            "tol": 15.46
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 152.75,
-            "cpui": 169.75,
-            "delta": 17.0,
-            "tol": 7.64
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 152.75,
-            "cpui": 169.75,
-            "delta": 17.0,
-            "tol": 7.64
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 152.75,
-            "cpui": 169.75,
-            "delta": 17.0,
-            "tol": 7.64
-          },
-          {
-            "role": "textbox",
-            "label": "Artifact refs",
-            "field": "h",
-            "web": 56,
-            "cpui": 30.0,
-            "delta": 26.0,
-            "tol": 2.8
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "y",
-            "web": 160.75,
-            "cpui": 177.75,
-            "delta": 17.0,
-            "tol": 8.04
-          }
-        ],
-        "violation_count": 9
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -152,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.04,
@@ -160,17 +78,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 3.9332079999999996,
+          "frame_ms": 0.378666,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 98.33,
+        "ratio": 9.467,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 3.933ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

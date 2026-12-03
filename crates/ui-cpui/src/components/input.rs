@@ -136,6 +136,30 @@ pub fn render_textarea(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &
     render_inner(ui, props, cx, true);
 }
 
+/// Web `<Textarea>` height model (`ui/input.tsx`): `py-1.5` (12px
+/// vertical) + `text-sm` line-height 20px per `rows`, floored by
+/// `min-h-20` (80px) — a caller `min-h-*` class replaces the floor
+/// (tailwind-merge last-wins). `resize-y`/multiline editing remain
+/// recorded diffs; only the box height is reproduced.
+fn textarea_height(props: &Value) -> f32 {
+    let mut min_h = 80.0f32;
+    if let Some(class) = props.get("className").and_then(Value::as_str) {
+        for tok in class.split_whitespace() {
+            if let Some(v) = tok.strip_prefix("min-h-") {
+                if let Ok(n) = v.parse::<f32>() {
+                    min_h = n * 4.0;
+                }
+            }
+        }
+    }
+    let rows_h = props
+        .get("rows")
+        .and_then(Value::as_u64)
+        .map(|r| r as f32 * 20.0 + 14.0)
+        .unwrap_or(0.0);
+    min_h.max(rows_h)
+}
+
 fn render_inner(ui: &mut Ui<'_>, props: &Value, cx: &mut MountCx, textarea: bool) {
     let size = props
         .get("size")
@@ -161,7 +185,10 @@ fn render_inner(ui: &mut Ui<'_>, props: &Value, cx: &mut MountCx, textarea: bool
         .map(|v| v as usize);
 
     let t = cx.tokens;
-    let spec = size_spec(size);
+    let mut spec = size_spec(size);
+    if textarea {
+        spec.h = textarea_height(props);
+    }
 
     // Editing state persists across frames via MountCx (React-state
     // stand-in); seeded once from the `value` prop.

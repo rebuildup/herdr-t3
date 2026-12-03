@@ -33,121 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 30,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "switch",
-            "label": "Show archived",
-            "field": "w",
-            "web": 30,
-            "cpui": 26.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "/Users/me/web-app /Users/me/other",
-            "field": "h",
-            "web": 80,
-            "cpui": 30.0,
-            "delta": 50.0,
-            "tol": 4.0
-          },
-          {
-            "role": "button",
-            "label": "Add repos",
-            "field": "y",
-            "web": 794,
-            "cpui": 742.0,
-            "delta": 52.0,
-            "tol": 39.7
-          },
-          {
-            "role": "button",
-            "label": "Remove repos",
-            "field": "y",
-            "web": 794,
-            "cpui": 742.0,
-            "delta": 52.0,
-            "tol": 39.7
-          },
-          {
-            "role": "heading",
-            "label": "Settings",
-            "field": "y",
-            "web": 853,
-            "cpui": 801.0,
-            "delta": 52.0,
-            "tol": 42.65
-          },
-          {
-            "role": "button",
-            "label": "Unset",
-            "field": "y",
-            "web": 892,
-            "cpui": 840.0,
-            "delta": 52.0,
-            "tol": 44.6
-          },
-          {
-            "role": "button",
-            "label": "Unset",
-            "field": "y",
-            "web": 937,
-            "cpui": 885.0,
-            "delta": 52.0,
-            "tol": 46.85
-          },
-          {
-            "role": "textbox",
-            "label": "display.title",
-            "field": "y",
-            "web": 1012,
-            "cpui": 959.0,
-            "delta": 53.0,
-            "tol": 50.6
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 1012,
-            "cpui": 959.0,
-            "delta": 53.0,
-            "tol": 50.6
-          },
-          {
-            "role": "button",
-            "label": "Set",
-            "field": "y",
-            "web": 1015,
-            "cpui": 961.0,
-            "delta": 54.0,
-            "tol": 50.75
-          },
-          {
-            "role": "heading",
-            "label": "Discover",
-            "field": "y",
-            "web": 1078,
-            "cpui": 1024.0,
-            "delta": 54.0,
-            "tol": 53.9
-          },
-          {
-            "role": "button",
-            "label": "Refresh discovery results",
-            "field": "y",
-            "web": 1078,
-            "cpui": 1024.0,
-            "delta": 54.0,
-            "tol": 53.9
-          }
-        ],
-        "violation_count": 12
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -196,7 +87,7 @@
       }
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.08266666665673256,
@@ -204,17 +95,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 4.836583,
+          "frame_ms": 0.293709,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 58.507,
+        "ratio": 3.553,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 4.837ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -90,7 +90,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.0690000000099341,
@@ -98,15 +98,14 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 5.705875,
+          "frame_ms": 0.709125,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 82.694,
+        "ratio": 10.277,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 5.706ms > 2.0ms"
+        }
       }
     }
   },

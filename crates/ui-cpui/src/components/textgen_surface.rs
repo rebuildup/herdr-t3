@@ -664,6 +664,7 @@ fn textarea_node(value: &str, placeholder: &str, aria_label: &str) -> Node {
             "value": value,
             "placeholder": placeholder,
             "aria-label": aria_label,
+            "rows": 4,
         }),
         vec![],
     )

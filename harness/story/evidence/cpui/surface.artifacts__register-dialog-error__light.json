@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "c321c90e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -375,7 +375,7 @@
         "label": "Register artifact?",
         "bounds": {
           "x": 489.0,
-          "y": 193.75,
+          "y": 180.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -385,7 +385,7 @@
         "label": "Register artifact?",
         "bounds": {
           "x": 489.0,
-          "y": 193.75,
+          "y": 180.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -395,7 +395,7 @@
         "label": "Registers an existing file on this host into the artifact registry. state_copy (default) copies the payload into plugin state; path_ref stores only the resolved path. HTML payloads must open like a document — the plugin validates shape, never renders.",
         "bounds": {
           "x": 489.0,
-          "y": 229.25,
+          "y": 216.25,
           "w": 462.0,
           "h": 80.0
         }
@@ -405,7 +405,7 @@
         "label": "path",
         "bounds": {
           "x": 489.0,
-          "y": 330.25,
+          "y": 317.25,
           "w": 80.0,
           "h": 16.0
         }
@@ -415,7 +415,7 @@
         "label": "Artifact source path",
         "bounds": {
           "x": 575.0,
-          "y": 325.25,
+          "y": 312.25,
           "w": 376.0,
           "h": 26.0
         }
@@ -425,7 +425,7 @@
         "label": "kind",
         "bounds": {
           "x": 489.0,
-          "y": 362.25,
+          "y": 349.25,
           "w": 80.0,
           "h": 16.0
         }
@@ -435,7 +435,7 @@
         "label": "auto (infer)",
         "bounds": {
           "x": 584.0,
-          "y": 362.25,
+          "y": 349.25,
           "w": 59.0,
           "h": 16.0
         }
@@ -445,7 +445,7 @@
         "label": "auto (infer)",
         "bounds": {
           "x": 575.0,
-          "y": 357.25,
+          "y": 344.25,
           "w": 376.0,
           "h": 26.0
         }
@@ -455,7 +455,7 @@
         "label": "storage",
         "bounds": {
           "x": 489.0,
-          "y": 394.25,
+          "y": 381.25,
           "w": 80.0,
           "h": 16.0
         }
@@ -465,7 +465,7 @@
         "label": "default (state_copy)",
         "bounds": {
           "x": 584.0,
-          "y": 394.25,
+          "y": 381.25,
           "w": 106.0,
           "h": 16.0
         }
@@ -475,7 +475,7 @@
         "label": "default (state_copy)",
         "bounds": {
           "x": 575.0,
-          "y": 389.25,
+          "y": 376.25,
           "w": 376.0,
           "h": 26.0
         }
@@ -485,7 +485,7 @@
         "label": "title",
         "bounds": {
           "x": 489.0,
-          "y": 426.25,
+          "y": 413.25,
           "w": 80.0,
           "h": 16.0
         }
@@ -495,7 +495,7 @@
         "label": "Artifact title",
         "bounds": {
           "x": 575.0,
-          "y": 421.25,
+          "y": 408.25,
           "w": 376.0,
           "h": 26.0
         }
@@ -505,7 +505,7 @@
         "label": "pane",
         "bounds": {
           "x": 489.0,
-          "y": 458.25,
+          "y": 445.25,
           "w": 80.0,
           "h": 16.0
         }
@@ -515,7 +515,7 @@
         "label": "Owner pane",
         "bounds": {
           "x": 575.0,
-          "y": 453.25,
+          "y": 440.25,
           "w": 376.0,
           "h": 26.0
         }
@@ -525,7 +525,7 @@
         "label": "created by",
         "bounds": {
           "x": 489.0,
-          "y": 490.25,
+          "y": 477.25,
           "w": 80.0,
           "h": 16.0
         }
@@ -535,7 +535,7 @@
         "label": "plugin default",
         "bounds": {
           "x": 584.0,
-          "y": 490.25,
+          "y": 477.25,
           "w": 72.0,
           "h": 16.0
         }
@@ -545,7 +545,7 @@
         "label": "plugin default",
         "bounds": {
           "x": 575.0,
-          "y": 485.25,
+          "y": 472.25,
           "w": 376.0,
           "h": 26.0
         }
@@ -555,7 +555,7 @@
         "label": "refs (optional — one per line, e.g. conversations:event/evt-1; referenced records refuse delete/gc without force)",
         "bounds": {
           "x": 489.0,
-          "y": 523.25,
+          "y": 510.25,
           "w": 462.0,
           "h": 32.0
         }
@@ -565,9 +565,9 @@
         "label": "Artifact refs",
         "bounds": {
           "x": 489.0,
-          "y": 559.25,
+          "y": 546.25,
           "w": 462.0,
-          "h": 30.0
+          "h": 56.0
         }
       },
       {
@@ -575,7 +575,7 @@
         "label": "registers /tmp/out/report.html",
         "bounds": {
           "x": 489.0,
-          "y": 601.25,
+          "y": 614.25,
           "w": 156.0,
           "h": 16.0
         }
@@ -585,7 +585,7 @@
         "label": "register failed: path_not_found — no such file",
         "bounds": {
           "x": 489.0,
-          "y": 629.25,
+          "y": 642.25,
           "w": 462.0,
           "h": 16.0
         }
@@ -595,7 +595,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 813.0,
-          "y": 690.25,
+          "y": 703.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -605,7 +605,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 804.0,
-          "y": 686.25,
+          "y": 699.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -615,7 +615,7 @@
         "label": "Register",
         "bounds": {
           "x": 886.0,
-          "y": 690.25,
+          "y": 703.25,
           "w": 55.0,
           "h": 20.0
         }
@@ -625,7 +625,7 @@
         "label": "Register",
         "bounds": {
           "x": 876.0,
-          "y": 686.25,
+          "y": 699.25,
           "w": 75.0,
           "h": 28.0
         }
@@ -635,7 +635,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 169.75,
+          "y": 156.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -645,7 +645,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 169.75,
+          "y": 156.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -655,7 +655,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 169.75,
+          "y": 156.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -665,7 +665,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 177.75,
+          "y": 164.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -675,9 +675,9 @@
         "label": "Register artifact?",
         "bounds": {
           "x": 464.0,
-          "y": 168.75,
+          "y": 155.75,
           "w": 512.0,
-          "h": 562.5
+          "h": 588.5
         }
       }
     ]
@@ -716,7 +716,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 3.796833,
+    "frame_ms": 0.377667,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
