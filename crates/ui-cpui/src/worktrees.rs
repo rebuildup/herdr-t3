@@ -58,6 +58,13 @@ pub struct WorktreeIndex {
     pending: HashMap<String, PendingFetch>,
     /// machine → workspace branch inputs from the latest sync.
     inputs: HashMap<String, Vec<WorkspaceBranchInput>>,
+    /// `bridge.snapshot_seq()` at the last `sync` — the TS caller is a
+    /// `useEffect` on `bridge.snapshots`, so sync must be a no-op
+    /// between snapshot deliveries. Without this gate a *failing*
+    /// `worktree.list` (non-git cwd, unreachable machine) is retried
+    /// every frame forever — observed as a ~100/s RPC flood on
+    /// device-lab-win (issue #1047 forensics).
+    last_sync_seq: Option<u64>,
     /// `"{machine}\n{workspace_id}"` → branch (`branchIndex`).
     branch_index: HashMap<String, String>,
     next_id: u64,
@@ -70,9 +77,15 @@ impl WorktreeIndex {
 
     /// `syncWorktreeBranches` — store the snapshot projection, fetch
     /// `worktree.list` for every workspace whose repo is not freshly
-    /// cached, then rebuild the index. Called once per UI frame with
-    /// the live snapshots; internally a no-op between changes.
+    /// cached, then rebuild the index. The TS effect only re-runs when
+    /// `bridge.snapshots` changes; gate on `snapshot_seq` for the same
+    /// semantics (see `last_sync_seq`).
     pub fn sync(&mut self, bridge: &BridgeHost, snapshots: &HashMap<String, SessionSnapshot>) {
+        let seq = bridge.snapshot_seq();
+        if self.last_sync_seq == Some(seq) {
+            return;
+        }
+        self.last_sync_seq = Some(seq);
         let now = Instant::now();
         for (machine, snapshot) in snapshots {
             let workspaces = snapshot.workspaces.as_deref().unwrap_or(&[]);

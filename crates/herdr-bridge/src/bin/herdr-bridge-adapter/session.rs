@@ -706,6 +706,10 @@ pub fn start_session(
                     "machine": machine,
                 })
             }
+            // `terminal_link_stage` is attach forensics (#1047), not part
+            // of the TS wire contract — the differential harness must not
+            // record it or every attach scenario diverges from the TS leg.
+            OutboundFrame::LinkStage { .. } => return,
         };
         send_frames.lock().unwrap().push(wire);
     });

@@ -419,6 +419,12 @@ impl From<ServerEvent> for LinkEvent {
 pub struct LinkHandlers {
     pub on_event: Box<dyn Fn(LinkEvent) + Send>,
     pub on_close: Box<dyn Fn(String) + Send>,
+    /// Lifecycle stage marker (`connecting`, `connected`, `hello_sent`,
+    /// `welcomed`, `mode_sent`) for attach forensics — lets a stalled
+    /// handshake be told apart from a silent post-attach stream
+    /// (issue #1047). Optional; fires on the pump thread except
+    /// `connecting`, which fires on the caller's thread.
+    pub on_stage: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }
 
 /// A resolved attach link: the writable/observe mode is fixed for the
@@ -549,13 +555,32 @@ pub fn open_terminal_link(
 ) {
     // The pump thread owns the id for the life of the handshake.
     let terminal_id = terminal_id.to_string();
+    if crate::trace_enabled() {
+        eprintln!("[trace] link.open_terminal_link terminal={terminal_id} cols={} rows={} writable={}", options.cols, options.rows, options.writable);
+    }
+    let stage = handlers.on_stage.clone();
+    let mark = |s: &'static str| {
+        if let Some(cb) = &stage {
+            cb(s);
+        }
+    };
+    mark("connecting");
     let conn = match connector.connect() {
-        Ok(c) => c,
+        Ok(c) => {
+            if crate::trace_enabled() {
+                eprintln!("[trace] link.connect ok terminal={terminal_id}");
+            }
+            c
+        }
         Err(e) => {
+            if crate::trace_enabled() {
+                eprintln!("[trace] link.connect err terminal={terminal_id}: {e}");
+            }
             on_ready(Err(format!("cannot reach herdr client transport: {e}")));
             return;
         }
     };
+    mark("connected");
     let (events, mut writer, mut closer, reader) = conn.into_parts();
     let (tx, rx) = channel::<LinkCmd>();
     let closed = Arc::new(AtomicBool::new(false));
@@ -565,11 +590,30 @@ pub fn open_terminal_link(
     {
         let closed_w = closed.clone();
         std::thread::spawn(move || {
+            if crate::trace_enabled() {
+                eprintln!("[trace] link.writer_start");
+            }
             while let Ok(cmd) = rx.recv() {
+                if crate::trace_enabled() {
+                    eprintln!("[trace] link.writer_got_cmd");
+                }
                 match cmd {
                     LinkCmd::Frame(bytes) => {
-                        if writer.write_all(&bytes).and_then(|()| writer.flush()).is_err() {
-                            break;
+                        if crate::trace_enabled() {
+                            eprintln!("[trace] link.tx_frame len={}", bytes.len());
+                        }
+                        match writer.write_all(&bytes).and_then(|()| writer.flush()) {
+                            Ok(()) => {
+                                if crate::trace_enabled() {
+                                    eprintln!("[trace] link.tx_done len={}", bytes.len());
+                                }
+                            }
+                            Err(_) => {
+                                if crate::trace_enabled() {
+                                    eprintln!("[trace] link.tx_frame write failed");
+                                }
+                                break;
+                            }
                         }
                     }
                     LinkCmd::Shutdown => break,
@@ -599,10 +643,19 @@ pub fn open_terminal_link(
             }
         };
         let mut on_ready = Some(on_ready);
+        let mark_stage = |s: &'static str| {
+            if let Some(cb) = &handlers.on_stage {
+                cb(s);
+            }
+        };
 
         // The hello goes out as soon as the writer thread is up; the
         // channel preserves order ahead of the mode message.
-        let _ = tx.send(LinkCmd::Frame(frame(&terminal_hello(options.cols, options.rows))));
+        let send_res = tx.send(LinkCmd::Frame(frame(&terminal_hello(options.cols, options.rows))));
+        if crate::trace_enabled() {
+            eprintln!("[trace] link.hello_send ok={}", send_res.is_ok());
+        }
+        mark_stage("hello_sent");
 
         'outer: loop {
             if closed_p.load(Ordering::SeqCst) {
@@ -610,6 +663,12 @@ pub fn open_terminal_link(
             }
             match events.recv_timeout(Duration::from_millis(50)) {
                 Ok(ConnEvent::Data(chunk)) => {
+                    if crate::trace_enabled() {
+                        eprintln!(
+                            "[trace] link.rx_data welcomed={welcomed} len={} terminal={terminal_id}",
+                            chunk.len()
+                        );
+                    }
                     buffer.extend_from_slice(&chunk);
                     loop {
                         if buffer.len() < 4 {
@@ -640,6 +699,10 @@ pub fn open_terminal_link(
                                     ..
                                 } => {
                                     welcomed = true;
+                                    if crate::trace_enabled() {
+                                        eprintln!("[trace] link.welcome terminal={terminal_id} ansi={terminal_ansi} error={error:?}");
+                                    }
+                                    mark_stage("welcomed");
                                     if let Some(err) = error {
                                         finish_ready(
                                             Err(format!(
@@ -671,6 +734,10 @@ pub fn open_terminal_link(
                                         msg_observe_terminal(&terminal_id)
                                     };
                                     let _ = tx.send(LinkCmd::Frame(frame(&mode)));
+                                    if crate::trace_enabled() {
+                                        eprintln!("[trace] link.attach_mode_sent terminal={terminal_id} writable={}", options.writable);
+                                    }
+                                    mark_stage("mode_sent");
                                     let link: Arc<dyn TerminalLink> = Arc::new(SocketLink {
                                         tx: tx.clone(),
                                         closed: closed_p.clone(),
@@ -688,10 +755,22 @@ pub fn open_terminal_link(
                         if closed_p.load(Ordering::SeqCst) {
                             continue;
                         }
+                        if crate::trace_enabled() {
+                            if let ServerEvent::Terminal { .. } = &event {
+                                static ONCE: std::sync::atomic::AtomicBool =
+                                    std::sync::atomic::AtomicBool::new(false);
+                                if !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                                    eprintln!("[trace] link.first_terminal_event terminal={terminal_id}");
+                                }
+                            }
+                        }
                         (handlers.on_event)(event.into());
                     }
                 }
                 Ok(ConnEvent::Error(e)) => {
+                    if crate::trace_enabled() {
+                        eprintln!("[trace] link.conn_error welcomed={welcomed} terminal={terminal_id}: {e}");
+                    }
                     if !welcomed {
                         finish_ready(
                             Err(format!("herdr client socket error: {e}")),

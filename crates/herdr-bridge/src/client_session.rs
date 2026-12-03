@@ -415,6 +415,12 @@ impl ClientSession {
                         "reason": reason,
                         "machine": machine,
                     }),
+                    OutboundFrame::LinkStage { pane_id, stage } => json!({
+                        "type": "terminal_link_stage",
+                        "paneId": pane_id,
+                        "stage": stage,
+                        "machine": machine,
+                    }),
                 };
                 send(value);
             })
@@ -525,6 +531,11 @@ impl ClientSession {
                 writable,
                 ..
             } => {
+                if crate::trace_enabled() {
+                    eprintln!(
+                        "[trace] session.handle_frame SubscribeTerminal pane={pane_id} cols={cols:?} rows={rows:?} takeover={takeover:?} writable={writable:?}"
+                    );
+                }
                 let cols = num_u16(cols.as_ref()).unwrap_or(80);
                 let rows = num_u16(rows.as_ref()).unwrap_or(24);
                 let takeover = takeover.unwrap_or(false);
