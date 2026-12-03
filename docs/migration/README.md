@@ -18,6 +18,9 @@ ADR-0013, policy: `docs/design/migration-policy.md`). Tickets #235
   (issue #911, program #908) consumed by `harness/story/stories/*.json`
   and validated by `scripts/check-story-manifest.ts`; the component-level
   acceptance contract for the Web and CPUI story runners.
+- `layer-gates.md` — the #908 re-revision (2026-12-03) L0–L5 gate ledger:
+  per-layer audit, status verdicts, and the child-issue decomposition
+  that freezes #940 composition until L1a–d hold.
 
 ## Stage axis (migration progress, ordered)
 
