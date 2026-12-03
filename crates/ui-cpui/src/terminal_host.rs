@@ -43,7 +43,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cpui::{FontKind, FontSet, Frame, Rect, Response, Ui};
 use herdr_bridge::egress::ScrollInfo;
@@ -51,10 +51,14 @@ use protocol_codec::decode_client_frame;
 use serde_json::Value;
 use terminal_core::ScreenRange;
 use terminal_render::TextMetrics;
-use terminal_surface::{HostScrollInfo, MeasureInput, SurfaceColors, SurfaceMetrics, SurfaceRect};
+use terminal_surface::{
+    HostScrollInfo, LinkRegion, MeasureInput, SurfaceColors, SurfaceMetrics, SurfaceRect,
+};
 
-use crate::bridge_host::{BridgeHost, TerminalInbound};
-use crate::terminal::attach::{session_options, AttachChannel, AttachProbes, TerminalAttach};
+use crate::bridge_host::{BridgeHost, RpcResultFrame, TerminalInbound};
+use crate::terminal::attach::{
+    session_options, AttachChannel, AttachProbes, TerminalAttach, LINK_ACTIVATE_PREFIX,
+};
 use crate::terminal::metrics::CpuiTextMetrics;
 use crate::terminal::surface::{HostRequest, SurfaceConfig, TerminalSurface};
 
@@ -107,6 +111,87 @@ struct ImeViewState {
     top: f64,
     font: String,
     color: String,
+}
+
+/// Debounce state for the `pane.link.resolve` hover probe (issue
+/// #751) — the TS `PaneTerminal.tsx` 120 ms timer: the cell under the
+/// pointer and when it was first seen. `sent` latches once the RPC is
+/// on the wire so a still pointer does not re-resolve every tick; a
+/// cell change or a `None` probe resets it.
+#[derive(Debug, Clone, Copy)]
+struct LinkProbe {
+    col: i64,
+    row: i64,
+    since: Instant,
+    sent: bool,
+}
+
+/// `LINK_RESOLVE_DEBOUNCE` — `AppView`'s 120 ms (the TS `setTimeout`).
+const LINK_RESOLVE_DEBOUNCE: Duration = Duration::from_millis(120);
+
+/// `PaneIo::set_link_probe` parity — a repeat of the current cell keeps
+/// the running debounce; any other cell restarts it; `None` (pointer
+/// leave / suppressed input) clears it.
+fn set_link_probe(probe: &mut Option<LinkProbe>, cell: Option<(i64, i64)>) {
+    match cell {
+        Some((col, row)) if probe.is_some_and(|p| p.col == col && p.row == row) => {}
+        Some((col, row)) => {
+            *probe = Some(LinkProbe {
+                col,
+                row,
+                since: Instant::now(),
+                sent: false,
+            });
+        }
+        None => *probe = None,
+    }
+}
+
+/// `parse_link_regions` parity (`AppView`, issue #751) — the
+/// `pane.link.resolve` payload's `regions` array → viewport-row link
+/// regions for `SurfaceCore::set_link_regions`.
+fn parse_link_regions(payload: &Value) -> Vec<LinkRegion> {
+    payload
+        .get("regions")
+        .and_then(Value::as_array)
+        .map(|rs| {
+            rs.iter()
+                .filter_map(|r| {
+                    Some(LinkRegion {
+                        row: r.get("row")?.as_i64()?,
+                        start_col: r.get("start_col")?.as_i64()?,
+                        end_col: r.get("end_col")?.as_i64()?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `window.open(url)` / GPUI `App::open_url` parity (issue #751) —
+/// the vendored cpui exposes no URL-open API, so spawn the platform
+/// opener. Fire-and-forget: a failed open leaves the link inert like
+/// the TS `window.open` returning null.
+fn open_url(url: &str) {
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(url);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", "", url]);
+        c
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    let _ = cmd.spawn();
 }
 
 /// One mounted pane's attach, plus the view-side bookkeeping the
@@ -177,6 +262,12 @@ struct Mounted {
     /// (#1034) prove the overlay path executed, not just that state
     /// latched.
     ime_draws: u64,
+    /// Pane-link hover probe (issue #751) — the cell under the pointer
+    /// feeding the debounced `pane.link.resolve`.
+    link_probe: Option<LinkProbe>,
+    /// Resolved link regions are installed on the surface — cleared
+    /// when the probe goes away (`clearLinkHover` parity).
+    link_regions_active: bool,
 }
 
 /// Diagnostics view of one mounted pane — see
@@ -282,6 +373,12 @@ pub struct TerminalHost {
     /// `App::paint` dispatch count — live-evidence runs (#938) confirm
     /// the custom-tag paint path actually fires offscreen.
     paint_calls: u64,
+    /// `lnk-res-` id → `(pane_key, col, row)` — in-flight
+    /// `pane.link.resolve` correlation (issue #751).
+    link_resolve_pending: HashMap<String, (String, i64, i64)>,
+    /// URLs from `lnk-act-` results awaiting `open_url` — the poll
+    /// caller owns the platform open like GPUI's `link_open_urls`.
+    link_open_urls: Vec<String>,
     started: Instant,
 }
 
@@ -321,6 +418,8 @@ impl TerminalHost {
             theme_dark: None,
             forensics: None,
             paint_calls: 0,
+            link_resolve_pending: HashMap::new(),
+            link_open_urls: Vec::new(),
             started: Instant::now(),
         }
     }
@@ -546,6 +645,8 @@ impl TerminalHost {
                 ime_view: None,
                 ime_anchor: None,
                 ime_draws: 0,
+                link_probe: None,
+                link_regions_active: false,
             },
         );
         self.tags.insert(tag, pane_key);
@@ -558,8 +659,17 @@ impl TerminalHost {
     /// 3. subscribe newly visible mounts,
     /// 4. feed pointer/keys to the relevant surfaces,
     /// 5. `sync` + `tick_frame` + `pump` every mount,
-    /// 6. flush the clipboard queue through `ui.copy_text`.
-    pub fn frame(&mut self, ui: &mut Ui<'_>, bridge: &mut BridgeHost) {
+    /// 6. flush the clipboard queue through `ui.copy_text`,
+    /// 7. correlate `lnk-*` rpc_results (pane links, issue #751).
+    /// `link_results` arrives pre-drained from `SurfaceDataHost::poll`
+    /// — the surface pump owns the `rpc_result` channel and routes
+    /// link-prefixed frames here.
+    pub fn frame(
+        &mut self,
+        ui: &mut Ui<'_>,
+        bridge: &mut BridgeHost,
+        link_results: Vec<RpcResultFrame>,
+    ) {
         let now_ms = self.started.elapsed().as_secs_f64() * 1000.0;
 
         // Theme sync — `getTerminalSurfaceColors` re-read per render in
@@ -701,6 +811,17 @@ impl TerminalHost {
             input.pointer.map(|(x, y)| (f64::from(x), f64::from(y)))
         };
         let mut hovered_key: Option<String> = None;
+        // Pointer capture (L1c): a latched mount receives every pointer
+        // event until primary release — DOM retargeting parity, which
+        // is also what lets a link press released outside the grid
+        // reach `pointer_up` (the GPUI `on_mouse_up_out` path, issue
+        // #751). While one mount holds capture it is the exclusive
+        // pointer recipient.
+        let captured_key = self
+            .mounts
+            .iter()
+            .find(|(_, m)| m.capture)
+            .map(|(k, _)| k.clone());
         for (pane_key, m) in self.mounts.iter_mut() {
             let Some(rect) = m.rect else { continue };
             let surface_rect = SurfaceRect {
@@ -713,15 +834,30 @@ impl TerminalHost {
                     && y >= f64::from(rect.y)
                     && y < f64::from(rect.y + rect.h)
             });
+            let deliver = match &captured_key {
+                Some(captured) => pane_key == captured,
+                None => inside,
+            };
+            if deliver {
+                let _ = m.attach.surface.feed_pointer(&input, surface_rect);
+            }
             if inside {
                 hovered_key = Some(pane_key.clone());
                 if !m.pointer_inside {
                     m.pointer_inside = true;
                 }
-                let _ = m.attach.surface.feed_pointer(&input, surface_rect);
+                // pane-link hover probe (issue #751): the cell under
+                // the pointer feeds the debounced `pane.link.resolve`
+                // — the TS `on_link_probe` handler parity. `inside`
+                // implies `pointer` is `Some`.
+                if let Some((x, y)) = pointer {
+                    let cell = m.attach.surface.link_probe_cell(x, y, surface_rect);
+                    set_link_probe(&mut m.link_probe, cell);
+                }
             } else if m.pointer_inside {
                 m.pointer_inside = false;
                 let _ = m.attach.surface.pointer_leave();
+                m.link_probe = None;
             }
         }
         if let Some(focused) = self.focused.clone() {
@@ -741,6 +877,37 @@ impl TerminalHost {
                         let _ = m.attach.surface.feed_keys(input, &paste);
                     } else {
                         let _ = m.attach.surface.feed_input(input);
+                    }
+                }
+            }
+        }
+
+        // 4b. pane-link hover resolve (issue #751) — `sync_terminal_links`
+        // parity: fire the debounced `pane.link.resolve` once a probe
+        // cell has been stable for 120 ms, and clear installed regions
+        // when the probe goes away. Mounts outside the visible set
+        // cannot be hovered — their probes reset here too.
+        let mut link_changed = false;
+        for (pane_key, m) in self.mounts.iter_mut() {
+            if !visible.contains(pane_key) {
+                m.link_probe = None;
+            }
+            match m.link_probe {
+                None => {
+                    if m.link_regions_active {
+                        m.link_regions_active = false;
+                        let _ = m.attach.surface.set_link_regions(Vec::new());
+                        link_changed = true;
+                    }
+                }
+                Some(probe) => {
+                    if !probe.sent && probe.since.elapsed() >= LINK_RESOLVE_DEBOUNCE {
+                        let id = m.attach.link_resolve(probe.col, probe.row);
+                        if let Some(p) = m.link_probe.as_mut() {
+                            p.sent = true;
+                        }
+                        self.link_resolve_pending
+                            .insert(id, (pane_key.clone(), probe.col, probe.row));
                     }
                 }
             }
@@ -850,7 +1017,7 @@ impl TerminalHost {
                 }
             }
         }
-        if repaint {
+        if repaint || link_changed {
             ui.request_repaint();
         }
 
@@ -859,7 +1026,75 @@ impl TerminalHost {
         for text in texts {
             ui.copy_text(text);
         }
-        let _ = hovered_key;
+
+        // 7. pane-link rpc_result correlation (issue #751) — `lnk-res-`
+        // installs regions on the pane surface, `lnk-act-` queues the
+        // URL for the OS browser.
+        for result in &link_results {
+            if self.handle_link_result(result) {
+                ui.request_repaint();
+            }
+        }
+        for url in std::mem::take(&mut self.link_open_urls) {
+            open_url(&url);
+        }
+
+        // Pointer-cursor affordance (TS `is-link`): while the pointer
+        // rests on a mount with resolved link regions installed, show
+        // the pointer hand — `ui.set_cursor` is the vendored cpui
+        // cursor API, called every frame it applies (issue #1032).
+        if hovered_key
+            .as_deref()
+            .and_then(|k| self.mounts.get(k))
+            .is_some_and(|m| m.link_regions_active)
+        {
+            ui.set_cursor(cpui::CursorIcon::Pointer);
+        }
+    }
+
+    /// Route one `rpc_result` for the pane-link ids (issue #751) —
+    /// `AppView::handle_link_rpc_result` parity. Returns true when link
+    /// regions changed and a repaint is needed.
+    fn handle_link_result(&mut self, result: &RpcResultFrame) -> bool {
+        if let Some((pane_key, col, row)) = self.link_resolve_pending.remove(&result.id) {
+            if !result.ok {
+                return false;
+            }
+            let Some(payload) = result.result.as_ref() else {
+                return false;
+            };
+            // Staleness guard — the TS `link.token` check: regions only
+            // install while the probe cell that asked is still current.
+            let current = self.mounts.get(&pane_key).is_some_and(|m| {
+                m.link_probe
+                    .is_some_and(|p| p.col == col && p.row == row && p.sent)
+            });
+            let Some(m) = current
+                .then(|| self.mounts.get_mut(&pane_key))
+                .flatten()
+            else {
+                return false;
+            };
+            let regions = parse_link_regions(payload);
+            m.link_regions_active = !regions.is_empty();
+            let _ = m.attach.surface.set_link_regions(regions);
+            return true;
+        }
+        if result.id.starts_with(LINK_ACTIVATE_PREFIX) && result.ok {
+            // TS `onLinkPointerUp` → `window.open(url)`; the URL queues
+            // for the frame-end `open_url` drain.
+            if let Some(url) = result
+                .result
+                .as_ref()
+                .and_then(|r| r.get("url"))
+                .and_then(Value::as_str)
+            {
+                if !url.is_empty() {
+                    self.link_open_urls.push(url.to_string());
+                }
+            }
+        }
+        false
     }
 
     /// Click-to-focus + bridge focus for a pane cell.
@@ -1020,5 +1255,86 @@ mod tests {
         assert_ne!(dark.ansi, light.ansi);
         assert_eq!(dark.cursor_text, None);
         assert_eq!(light.cursor_text, None);
+    }
+
+    #[test]
+    fn link_probe_dedupes_restarts_and_clears() {
+        let mut probe = None;
+        set_link_probe(&mut probe, Some((3, 7)));
+        let first = probe.unwrap();
+        assert_eq!((first.col, first.row, first.sent), (3, 7, false));
+        // Same cell keeps the running debounce — `since` unchanged.
+        std::thread::sleep(Duration::from_millis(2));
+        set_link_probe(&mut probe, Some((3, 7)));
+        assert_eq!(probe.unwrap().since, first.since);
+        // A different cell restarts the debounce.
+        set_link_probe(&mut probe, Some((4, 7)));
+        let second = probe.unwrap();
+        assert!(second.since > first.since);
+        assert_eq!((second.col, second.row, second.sent), (4, 7, false));
+        // `None` (pointer leave) clears.
+        set_link_probe(&mut probe, None);
+        assert!(probe.is_none());
+    }
+
+    #[test]
+    fn parse_link_regions_reads_payload() {
+        let payload = serde_json::json!({
+            "regions": [
+                {"row": 2, "start_col": 0, "end_col": 9},
+                {"row": 5, "start_col": 3},
+                "junk",
+            ]
+        });
+        let regions = parse_link_regions(&payload);
+        assert_eq!(regions.len(), 1);
+        assert_eq!(
+            regions[0],
+            LinkRegion {
+                row: 2,
+                start_col: 0,
+                end_col: 9
+            }
+        );
+        assert!(parse_link_regions(&serde_json::json!({})).is_empty());
+        assert!(parse_link_regions(&serde_json::json!({"regions": "x"})).is_empty());
+    }
+
+    #[test]
+    fn link_rpc_results_correlate_and_queue_urls() {
+        let mut host = TerminalHost::new(cpui::FontSet::default());
+        // `lnk-act-` result → URL queued for `open_url`.
+        let act = RpcResultFrame {
+            id: "lnk-act-1".to_string(),
+            machine: "local".to_string(),
+            ok: true,
+            result: Some(serde_json::json!({"url": "https://example.com"})),
+            error: None,
+        };
+        assert!(!host.handle_link_result(&act));
+        assert_eq!(host.link_open_urls, vec!["https://example.com".to_string()]);
+        // Failed activate queues nothing.
+        let act_fail = RpcResultFrame {
+            id: "lnk-act-2".to_string(),
+            machine: "local".to_string(),
+            ok: false,
+            result: None,
+            error: Some(serde_json::json!({"code": "no_link"})),
+        };
+        assert!(!host.handle_link_result(&act_fail));
+        assert_eq!(host.link_open_urls.len(), 1);
+        // `lnk-res-` for an unmounted pane consumes the pending entry
+        // and reports no repaint.
+        host.link_resolve_pending
+            .insert("lnk-res-9".to_string(), ("ghost".to_string(), 1, 2));
+        let res = RpcResultFrame {
+            id: "lnk-res-9".to_string(),
+            machine: "local".to_string(),
+            ok: true,
+            result: Some(serde_json::json!({"regions": []})),
+            error: None,
+        };
+        assert!(!host.handle_link_result(&res));
+        assert!(host.link_resolve_pending.is_empty());
     }
 }

@@ -20,10 +20,9 @@
 //!
 //! Recorded gaps versus the GPUI leg (tracked on #938):
 //!
-//! - `pane.link.resolve` hover probing and `set_link_regions` are not
-//!   wired — `LinkPress`/`LinkActivate` emit their RPCs, but the
-//!   `rpc_result` → region install path needs the app's RPC router
-//!   (application slice, #940).
+//! - `pane.link.resolve`/`activate` RPCs and the press tail are wired
+//!   (issue #751); the hover-probe debounce, region install and URL
+//!   open live host-side in `terminal_host.rs`.
 //! - `HostAction::Scroll`/`SelectionChange` carry no host handler on
 //!   the GPUI leg either — they are drained and dropped here too.
 //! - Scroll/IME/focus `HostRequest`s are returned to the view in
@@ -49,7 +48,9 @@ const OUTBOX_MAX: usize = 512;
 /// `rpc` id prefixes — same wire vocabulary as `herdr-ui`'s
 /// `pane_terminal.rs` (`ui-*` for host RPCs, `lnk-*` exempted from
 /// `machine_errors` umbrella handling).
-const LINK_ACTIVATE_PREFIX: &str = "lnk-act-";
+const LINK_RESOLVE_PREFIX: &str = "lnk-res-";
+/// `pub(crate)` — `terminal_host` matches activate results on it.
+pub(crate) const LINK_ACTIVATE_PREFIX: &str = "lnk-act-";
 
 fn rpc_seq() -> u64 {
     static N: AtomicU64 = AtomicU64::new(0);
@@ -257,6 +258,23 @@ impl AttachChannel {
             "params": { "pane_id": self.pane_id },
             "machine": self.machine,
         }));
+    }
+
+    /// `pane.link.resolve` RPC — the debounced hover probe (issue
+    /// #751); the `rpc_result` payload's `regions` install on the
+    /// surface. `col`/`row` are visible-viewport cells
+    /// (`viewport_row` on the wire). Returns the wire id for host-side
+    /// `rpc_result` correlation.
+    fn link_resolve(&self, col: i64, row: i64) -> String {
+        let id = format!("{LINK_RESOLVE_PREFIX}{}", rpc_seq());
+        self.send_frame(json!({
+            "type": "rpc",
+            "id": id,
+            "method": "pane.link.resolve",
+            "params": { "pane_id": self.pane_id, "col": col, "viewport_row": row },
+            "machine": self.machine,
+        }));
+        id
     }
 
     /// `pane.link.activate` RPC — release-on-same-cell (issue #751).
@@ -647,6 +665,12 @@ impl TerminalAttach {
     /// server-side; the attach stream carries no DECSET state).
     pub fn paste_text(&mut self, text: &str) {
         self.channel.send_input_text(text);
+    }
+
+    /// `pane.link.resolve` hover probe — returns the wire id the host
+    /// correlates back through `rpc_result` (issue #751).
+    pub fn link_resolve(&mut self, col: i64, row: i64) -> String {
+        self.channel.link_resolve(col, row)
     }
 }
 

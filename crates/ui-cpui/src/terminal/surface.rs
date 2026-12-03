@@ -28,9 +28,9 @@ use terminal_render::{
     GhosttyScene, GhosttySceneOptions, SceneBackgroundImage, SceneFrame, SceneMetrics, SelectionFx,
 };
 use terminal_surface::{
-    CoreResult, HostScrollInfo, MeasureInput, MetricsJson, PointerInput, RangeJson, RectJson,
-    SessionProvider, SurfaceColors, SurfaceCore, SurfaceEffect, SurfaceMetrics, SurfaceRect,
-    WheelInput,
+    CoreResult, HostScrollInfo, LinkRegion, MeasureInput, MetricsJson, PointerInput, RangeJson,
+    RectJson, SessionProvider, SurfaceColors, SurfaceCore, SurfaceEffect, SurfaceMetrics,
+    SurfaceRect, WheelInput,
 };
 
 use super::input;
@@ -1011,6 +1011,26 @@ impl TerminalSurface {
 
     pub fn metrics(&self) -> Option<SurfaceMetrics> {
         self.core.metrics()
+    }
+
+    /// client point → visible-viewport `(col, row)` — the cell space
+    /// the `pane.link.*` RPCs address (issue #751). `None` outside the
+    /// grid or before the first measure.
+    pub fn link_probe_cell(
+        &self,
+        client_x: f64,
+        client_y: f64,
+        rect: SurfaceRect,
+    ) -> Option<(i64, i64)> {
+        self.core
+            .viewport_cell_at_client_point(client_x, client_y, rect)
+    }
+
+    /// Install the regions a `pane.link.resolve` result returned —
+    /// `[]` clears (pointer left / resolve found no link).
+    pub fn set_link_regions(&mut self, regions: Vec<LinkRegion>) -> Result<(), String> {
+        let r = self.core.set_link_regions(regions);
+        self.apply(r)
     }
 }
 

@@ -129,8 +129,9 @@ pub const LOCAL_MACHINE: &str = "local";
 /// framework-independent.
 const PLUGIN_ID_PREFIX: &str = "plg-";
 /// Pane-link request id prefix — `herdr-ui/pane_terminal.rs`
-/// `LINK_ID_PREFIX` ("lnk-", issue #751).
-const LINK_ID_PREFIX: &str = "lnk-";
+/// `LINK_ID_PREFIX` ("lnk-", issue #751). `pub(crate)` so
+/// `surface_data` can route link results to their owner.
+pub(crate) const LINK_ID_PREFIX: &str = "lnk-";
 
 /// Terminal-direction frames the view must consume (issue #641): the
 /// attach stream's client-bound half, drained by `AppView` each poll.
