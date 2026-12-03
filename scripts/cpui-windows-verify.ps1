@@ -186,15 +186,28 @@ if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
   $rz = CurrentClientRect
   $pz = CaptionPoints $rz
   ClickAt $pz.MaxX $pz.Y  # restore
-  Start-Sleep -Milliseconds 800
-  Check "caption_restore" (-not [Win32]::IsZoomed($hwnd)) "IsZoomed=$([Win32]::IsZoomed($hwnd)) after click at $($pz.MaxX),$($pz.Y) clientRect=($($rz.Left),$($rz.Top) $($rz.Right-$rz.Left)x$($rz.Bottom-$rz.Top))"
+  # Wait for the zoom animation to fully settle AND the window rect to
+  # stop changing before sampling button points — a mid-animation
+  # client rect yields clicks that land above the restored window.
+  $settled = $false
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Milliseconds 250
+    $a = CurrentRect; Start-Sleep -Milliseconds 120; $b = CurrentRect
+    if ((-not [Win32]::IsZoomed($hwnd)) -and $a.Left -eq $b.Left -and $a.Top -eq $b.Top -and $a.Right -eq $b.Right -and $a.Bottom -eq $b.Bottom) { $settled = $true; break }
+  }
+  Check "caption_restore" ((-not [Win32]::IsZoomed($hwnd)) -and $settled) "IsZoomed=$([Win32]::IsZoomed($hwnd)) settled=$settled after click at $($pz.MaxX),$($pz.Y) clientRect=($($rz.Left),$($rz.Top) $($rz.Right-$rz.Left)x$($rz.Bottom-$rz.Top))"
   $rn = CurrentClientRect
   $pn = CaptionPoints $rn
   ClickAt $pn.MinX $pn.Y
   Start-Sleep -Milliseconds 800
   Check "caption_minimize" ([Win32]::IsIconic($hwnd)) "IsIconic=$([Win32]::IsIconic($hwnd))"
   [Win32]::ShowWindow($hwnd, 9) | Out-Null  # SW_RESTORE
-  Start-Sleep -Milliseconds 600
+  Start-Sleep -Milliseconds 800
+  # settle after restore-from-minimize before sampling drag points
+  for ($i = 0; $i -lt 10; $i++) {
+    $a = CurrentRect; Start-Sleep -Milliseconds 150; $b = CurrentRect
+    if ($a.Left -eq $b.Left -and $a.Top -eq $b.Top) { break }
+  }
   # drag region: press inside the 52px header band on non-interactive
   # chrome. Candidate points sweep left-to-right; the first that moves
   # the window proves the app-drag path (a press on a tab pill would
@@ -203,12 +216,13 @@ if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
   $dragOk = $false; $dragDetail = "no attempt"
   $r0 = CurrentClientRect
   Note ("drag probe rect: {0},{1} {2}x{3}" -f $r0.Left, $r0.Top, ($r0.Right-$r0.Left), ($r0.Bottom-$r0.Top))
-  $candidates = @(
+  $probePoints = @(
     [int]($r0.Left + 130),   # sidebar brand header ("hoxay" row)
     [int]($r0.Left + 320),   # workspace breadcrumb zone
     [int](($r0.Left + $r0.Right) / 2) - 300
   )
-  foreach ($sx in $candidates) {
+  Note ("drag probe points: $($probePoints -join ',')")
+  foreach ($sx in $probePoints) {
     $sy = $r0.Top + 26
     $before = CurrentRect
     DragFrom $sx $sy 120 80
