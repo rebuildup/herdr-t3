@@ -186,3 +186,12 @@ jobs:
           name: hoxay-cpui-windows-x64
           path: native-dist/hoxay-cpui-windows-x64/
           retention-days: 14
+      # Same leg for the shipping GPUI flavor (issue #744): real-machine
+      # launch/attach verification needs the bundle on managed hardware,
+      # not just the windows-latest smoke.
+      - name: Upload GPUI Windows bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoxay-windows-x64
+          path: native-dist/hoxay-windows-x64/
+          retention-days: 14
