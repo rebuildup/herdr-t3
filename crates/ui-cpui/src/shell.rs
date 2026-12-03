@@ -540,6 +540,14 @@ impl ShellView {
             &scope,
             &mut self.panel.cx.events,
         );
+        // The drive ticks inside `ui()`, which only runs on painted
+        // frames — an occluded/headless window stops invalidating and
+        // the drive would stall forever. `request_repaint` keeps
+        // `view.animating` latched so the frame clock keeps ticking
+        // (env-gated; inert in normal runs).
+        if std::env::var("HOXAY_CPUI_SESSIONS_DRIVE").is_ok() {
+            ui.request_repaint();
+        }
         let dark = ui.theme().is_dark();
 
         // Region metrics for the pane-area pixel math (#1015 contract
