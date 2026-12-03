@@ -141,6 +141,9 @@ struct Mounted {
     bell_until: f64,
     /// Bell dot visible this frame — `paint` draws it.
     bell_on: bool,
+    /// OSC 52 clipboard writes queued by the engine's
+    /// `on_clipboard_write` — drained into `pending_clipboard`.
+    clip_writes: Arc<Mutex<Vec<String>>>,
 }
 
 /// Diagnostics view of one mounted pane — see
@@ -484,6 +487,7 @@ impl TerminalHost {
                 bell_seen: 0,
                 bell_until: 0.0,
                 bell_on: false,
+                clip_writes: parts.clip_writes,
             },
         );
         self.tags.insert(tag, pane_key);
@@ -687,6 +691,7 @@ impl TerminalHost {
         // 5. per-mount pump
         self.pending_requests.clear();
         let mut repaint = false;
+        let pending_clip = Arc::clone(&self.pending_clipboard);
         for (pane_key, m) in self.mounts.iter_mut() {
             m.attach.sync();
             if let Err(e) = m.attach.surface.tick_frame(now_ms) {
@@ -704,6 +709,12 @@ impl TerminalHost {
             }
             m.bell_on = now_ms < m.bell_until;
             repaint |= m.bell_on;
+            // OSC 52 writes ride the same platform-clipboard drain as
+            // selection commits (`ui.copy_text`, step 6).
+            pending_clip
+                .lock()
+                .unwrap()
+                .append(&mut m.clip_writes.lock().unwrap());
             for req in pump.requests {
                 if matches!(req, HostRequest::Focus) {
                     self.focused = Some(pane_key.clone());

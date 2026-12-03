@@ -1346,10 +1346,12 @@
     {
      "id": "terminal.clipboard.host-sink",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "SelectionCommit reaches an injected write_clipboard sink and paste_text emits the mode-aware pane.send_input RPC; the platform clipboard binding and OSC52 write path are view/app scope (#940).",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-02",
+     "resolution": "Platform clipboard binding landed in L1c (selection commit -> ui.copy_text; paste chord -> paste_text/pane.send_input). OSC 52 write path now wired: session_options sets on_clipboard_write, decoding the first text/* mime into AttachSessionParts.clip_writes; TerminalHost drains it into pending_clipboard -> ui.copy_text each frame (PaneTerminal onClipboardWrite parity).",
+     "resolved_at": "2026-12-03"
     }
    ],
    "cpui": {
