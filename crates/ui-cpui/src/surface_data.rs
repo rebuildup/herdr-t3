@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use herdr_bridge::plugins::{plugin_herdr_skew, PluginListEntry};
 use serde_json::{json, Map, Value};
 
-use crate::bridge_host::{BridgeHost, RpcResultFrame};
+use crate::bridge_host::{BridgeHost, RpcResultFrame, LINK_ID_PREFIX};
 use crate::machines::{
     capability_ok, classify_machines_error, error_text, machines_capability_from_doc,
     machines_list_args, machines_list_from_doc, machines_probe_args, machines_probe_from_doc,
@@ -79,9 +79,15 @@ impl SurfaceDataHost {
     /* ------------------------- per-frame pump ------------------------ */
 
     /// Drain rpc_results and advance surface state machines. Call once
-    /// per frame after `bridge.poll()`.
-    pub fn poll(&mut self, bridge: &mut BridgeHost) {
+    /// per frame after `bridge.poll()`. `lnk-`-prefixed frames (pane
+    /// links, issue #751) belong to `TerminalHost`, not surface stores —
+    /// they are moved to `link_results` untouched.
+    pub fn poll(&mut self, bridge: &mut BridgeHost, link_results: &mut Vec<RpcResultFrame>) {
         for frame in bridge.drain_rpc_results() {
+            if frame.id.starts_with(LINK_ID_PREFIX) {
+                link_results.push(frame);
+                continue;
+            }
             self.handle_rpc_result(&frame, bridge);
         }
     }

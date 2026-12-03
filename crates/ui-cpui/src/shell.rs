@@ -226,8 +226,11 @@ impl ShellView {
         let machine = self.effective_machine(bridge, &route).to_string();
         self.machine = machine.clone();
         // Surface data pump — rpc_result correlation advances each
-        // open surface's store before render reads it.
-        self.panel.data.poll(bridge);
+        // open surface's store before render reads it. `lnk-*` frames
+        // (pane links, issue #751) route through untouched to the
+        // terminal host's `frame` pass below.
+        let mut link_results = Vec::new();
+        self.panel.data.poll(bridge, &mut link_results);
         let snapshot = bridge.snapshots.get(&machine);
         let focused_workspace = snapshot
             .and_then(|s| s.focused_workspace_id.clone())
@@ -327,9 +330,9 @@ impl ShellView {
             self.settle_sidebar_width();
         }
         // Per-frame terminal pass: inbound feed, subscribe lifecycle,
-        // pointer/key routing, pump — after every mount_element ran so
-        // the visible set is fresh.
-        host.frame(ui, bridge);
+        // pointer/key routing, pump, link-result correlation — after
+        // every mount_element ran so the visible set is fresh.
+        host.frame(ui, bridge, link_results);
     }
 
     /// Effective machine: route machine → sidebar pick → first registry

@@ -1119,9 +1119,9 @@
      "id": "terminal.attach.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Still open: pane.link.resolve hover probing + set_link_regions (issues #751/#1032) — attach.rs documents it as unported; link gesture/click-open unimplemented on the CPUI leg.",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Pane links landed (#1032): 120 ms hover-probe debounce -> pane.link.resolve, lnk-res-/lnk-act- rpc_result correlation with the TS link.token staleness guard, set_link_regions install/clear, press->pane.focus + release-on-same-cell->pane.link.activate, OS-browser open via platform opener, and pointer-capture retargeting so out-of-grid releases reach pointer_up (GPUI on_mouse_up_out parity). Still open: the pointer-cursor affordance — vendored cpui exposes no per-element cursor API, so resolved link regions do not switch the cursor to pointer.",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-04"
     }
    ],
    "cpui": {
