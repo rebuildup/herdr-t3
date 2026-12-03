@@ -20,6 +20,7 @@ pub mod manifest;
 pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
+pub mod palette;
 pub mod product_app;
 pub mod project_scripts;
 pub mod projects;

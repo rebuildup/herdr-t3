@@ -1,15 +1,19 @@
 //! Product application shell root (issue #1003/#1004, parent #940).
 //!
 //! `ProductApp` is the `cpui::App` the `hoxay-cpui` binary drives: one
-//! native window hosting the hoxay shell skeleton. This slice owns the
-//! entry/window lifecycle, theme application, the startup marks and the
-//! shell router (`router.rs`, port of `src/shell/router.ts`); the
-//! herdr-bridge connection lands in #1005 and real shell composition in
-//! #1006.
+//! native window hosting the hoxay shell. This slice owns the
+//! entry/window lifecycle, theme application, the startup marks, the
+//! shell router (`router.rs`, port of `src/shell/router.ts`), the
+//! composed shell (`shell.rs`, #1006), live terminal mounts
+//! (`terminal_host.rs`, #1006) and the command palette overlay
+//! (`palette.rs`, #1006).
 //!
-//! The skeleton is honest about what exists: it renders the app-shell
-//! frame (topbar + sidebar + main) with empty states, never fixture
-//! data (#940 condition).
+//! Global chords follow `shortcuts.rs` (the ported `App.tsx` /
+//! `AppShell.tsx` predicates): ⌘K toggles the palette, ⌘B toggles the
+//! sidebar. Every keystroke lands in `input.shortcuts`, so app chords
+//! are detected by predicate — and while the palette is open or a
+//! chord matched, `TerminalHost::suppress_input` keeps keys/pointer
+//! from leaking into the focused terminal.
 
 use cpui::{App, Frame, Rect, Ui};
 
@@ -20,11 +24,14 @@ use crate::router::{Router, ShellRoute};
 /// surfaces (#1006).
 pub struct ProductApp {
     router: Router,
-    /// Shell composition state (#1006) — sidebar machine pick.
+    /// Shell composition state (#1006) — sidebar machine pick,
+    /// sidebar visibility.
     shell: crate::shell::ShellView,
     /// Live terminal mounts (#1006) — one `TerminalAttach` per visible
     /// pane, painted through `App::paint` on host-assigned tags.
     terminals: crate::terminal_host::TerminalHost,
+    /// Command palette overlay state (#1006).
+    palette: crate::palette::PaletteState,
     /// herdr-bridge host — started lazily on the first frame so
     /// `bridge.hostStart` lands after `window.open` in the startup
     /// marks (issue #609 ordering).
@@ -38,6 +45,7 @@ impl ProductApp {
             router: Router::new_default(),
             shell: crate::shell::ShellView::new(),
             terminals: crate::terminal_host::TerminalHost::new(cpui::FontSet::default()),
+            palette: crate::palette::PaletteState::new(),
             bridge: None,
             first_frame: false,
         }
@@ -89,49 +97,115 @@ impl App for ProductApp {
                 b.machines.len()
             })
             .unwrap_or(0);
+
+        // ---- global input: chords + palette keystrokes ---------------
+        // Snapshot the input fields so the `Ui` borrow ends before
+        // render. `input.shortcuts` carries every key press with its
+        // modifiers — chord predicates decide what the app owns.
+        let (shortcuts, keys, text) = {
+            let input = ui.input();
+            (
+                input.shortcuts.clone(),
+                input.keys.clone(),
+                input.text.clone(),
+            )
+        };
+        let mut app_chord = false;
+        for s in &shortcuts {
+            if crate::shortcuts::palette_chord(s.key, &s.mods) {
+                self.palette.toggle();
+                app_chord = true;
+            }
+            if crate::shortcuts::sidebar_chord(s.key, &s.mods) {
+                self.shell.toggle_sidebar();
+                app_chord = true;
+            }
+            if crate::shortcuts::pane_focus_chord(s.key, &s.mods).is_some()
+                || crate::shortcuts::find_chord(s.key, &s.mods)
+            {
+                // Pane-focus/find chords are ported predicates whose
+                // dispatch lands with the panegrid composition commit;
+                // matching them here keeps the keys out of the terminal
+                // exactly like the Electron capture-phase handlers.
+                app_chord = true;
+            }
+        }
+        self.palette.handle_input(&keys, &text);
+        self.terminals.suppress_input = self.palette.open || app_chord;
+
         let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
-        let bridge = self.bridge.as_mut();
-        ui.column()
-            .fill()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .children(|ui| {
-                // Topbar — 52px per `docs/design/app-shell.md` §1.3.
-                ui.row()
-                    .h(52.0)
-                    .w_fill()
-                    .px(16.0)
-                    .items_center()
-                    .justify_between()
-                    .children(|ui| {
-                        ui.row().gap(8.0).items_center().children(|ui| {
-                            ui.heading("hoxay");
-                            ui.text("CPUI candidate")
-                                .text_sm()
-                                .text_color(theme.muted_foreground);
-                        });
-                        ui.text(route_hash)
-                            .text_sm()
-                            .text_color(theme.muted_foreground);
-                    });
+        let mut bridge = self.bridge.as_mut();
 
-                // Body: composed shell (#1006) — sidebar + canvas driven
-                // by live bridge snapshots once the host is up; honest
-                // empty states before the first snapshot lands.
-                match bridge {
-                    Some(bridge) => {
-                        let _ = machines;
-                        self.shell.ui(ui, bridge, &mut self.router, &mut self.terminals);
-                    }
-                    None => {
-                        ui.row().w_fill().h_fill().p(24.0).children(|ui| {
-                            ui.text("Starting bridge…")
+        // Root stack: body first, palette overlay last so it paints
+        // and hit-tests on top.
+        ui.stack().fill().children(|ui| {
+            ui.column()
+                .fill()
+                .bg(theme.background)
+                .text_color(theme.foreground)
+                .children(|ui| {
+                    // Topbar — 52px per `docs/design/app-shell.md` §1.3.
+                    ui.row()
+                        .h(52.0)
+                        .w_fill()
+                        .px(16.0)
+                        .items_center()
+                        .justify_between()
+                        .children(|ui| {
+                            ui.row().gap(8.0).items_center().children(|ui| {
+                                ui.heading("hoxay");
+                                ui.text("CPUI candidate")
+                                    .text_sm()
+                                    .text_color(theme.muted_foreground);
+                            });
+                            ui.text(route_hash.clone())
                                 .text_sm()
                                 .text_color(theme.muted_foreground);
                         });
+
+                    // Body: composed shell (#1006) — sidebar + canvas
+                    // driven by live bridge snapshots once the host is
+                    // up; honest empty states before the first snapshot.
+                    match bridge.as_mut() {
+                        Some(bridge) => {
+                            let _ = machines;
+                            self.shell.ui(
+                                ui,
+                                *bridge,
+                                &mut self.router,
+                                &mut self.terminals,
+                            );
+                        }
+                        None => {
+                            ui.row().w_fill().h_fill().p(24.0).children(|ui| {
+                                ui.text("Starting bridge…")
+                                    .text_sm()
+                                    .text_color(theme.muted_foreground);
+                            });
+                        }
                     }
+                });
+
+            // Command palette overlay — actions come from the same
+            // live snapshot the sidebar renders.
+            if self.palette.open {
+                if let Some(bridge) = bridge.as_mut() {
+                    let machine = self.shell.machine().to_string();
+                    let snapshot = bridge.snapshots.get(&machine);
+                    let actions =
+                        crate::palette::PaletteState::actions(&machine, snapshot);
+                    crate::palette::palette_overlay(ui, &mut self.palette, &actions);
                 }
-            });
+            }
+        });
+
+        // Execute a picked palette action after render — navigate +
+        // bridge call, same pair the sidebar performs.
+        if let Some(action) = self.palette.take_pending() {
+            if let Some(bridge) = self.bridge.as_mut() {
+                crate::palette::run_action(&action, bridge, &mut self.router);
+            }
+        }
     }
 }

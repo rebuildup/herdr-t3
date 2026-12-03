@@ -71,6 +71,12 @@ pub struct TerminalHost {
     /// Host-side focused pane (click-to-focus); `None` = no terminal
     /// owns keys this frame.
     focused: Option<String>,
+    /// Set by the app each frame: an overlay (command palette) or a
+    /// matched app chord owns the keyboard, so terminal surfaces get
+    /// no `feed_input` this frame. Every keystroke lands in
+    /// `input.shortcuts`, so chord detection — not stream emptiness —
+    /// is the correct gate (issue #1006 input slice).
+    pub suppress_input: bool,
     /// Device pixel ratio learned from `Frame::scale()` in paint —
     /// `Ui` does not expose it during layout.
     dpr: f64,
@@ -99,6 +105,7 @@ impl TerminalHost {
             fonts,
             pending_clipboard: Arc::new(Mutex::new(Vec::new())),
             focused: None,
+            suppress_input: false,
             dpr: 1.0,
             metrics: None,
             advance_probe: None,
@@ -333,7 +340,14 @@ impl TerminalHost {
 
         // 4. input routing — pointer to hovered mounts, keys to focus
         let input = ui.input();
-        let pointer = input.pointer.map(|(x, y)| (f64::from(x), f64::from(y)));
+        let pointer = if self.suppress_input {
+            // An overlay (palette) or app chord owns input this frame:
+            // the scrim still reports hover geometrically, but the
+            // terminal must not see pointer/scroll/keys behind it.
+            None
+        } else {
+            input.pointer.map(|(x, y)| (f64::from(x), f64::from(y)))
+        };
         let mut hovered_key: Option<String> = None;
         for (pane_key, m) in self.mounts.iter_mut() {
             let Some(rect) = m.rect else { continue };
@@ -359,9 +373,9 @@ impl TerminalHost {
             }
         }
         if let Some(focused) = self.focused.clone() {
-            // App chords stay app-side: a frame that matched a shortcut
-            // is not terminal input.
-            if input.shortcuts.is_empty() {
+            // App overlays/chords own the keyboard this frame — the
+            // surface still sees pointer/scroll, just no keys/text.
+            if !self.suppress_input {
                 if let Some(m) = self.mounts.get_mut(&focused) {
                     let _ = m.attach.surface.feed_input(input);
                 }

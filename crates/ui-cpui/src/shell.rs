@@ -23,16 +23,35 @@ use crate::terminal_host::TerminalHost;
 /// `BridgeHost` + `Router`, so this stays small: the machine the user
 /// last picked in the sidebar (the route only carries machine+workspace
 /// once a workspace is selected).
-#[derive(Default)]
 pub struct ShellView {
     /// Sidebar machine pick — survives route changes that do not name a
     /// machine (e.g. `#/`). `None` = follow the route / first machine.
     picked_machine: Option<String>,
+    /// ⌘B sidebar visibility — the Electron `AppShell` toggle.
+    sidebar_open: bool,
+    /// Effective machine resolved on the last `ui` pass — the palette
+    /// reads it for workspace actions without re-deriving the route.
+    machine: String,
 }
 
 impl ShellView {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            picked_machine: None,
+            sidebar_open: true,
+            machine: "local".into(),
+        }
+    }
+
+    /// ⌘B chord — toggles the sidebar column (and its divider).
+    pub fn toggle_sidebar(&mut self) {
+        self.sidebar_open = !self.sidebar_open;
+    }
+
+    /// Effective machine from the last render — `"local"` until the
+    /// first `ui` pass resolves the registry.
+    pub fn machine(&self) -> &str {
+        &self.machine
     }
 
     /// Render the whole shell below the topbar.
@@ -53,13 +72,17 @@ impl ShellView {
             workspace_id: None,
         };
         let machine = self.effective_machine(bridge, &route).to_string();
+        self.machine = machine.clone();
         let snapshot = bridge.snapshots.get(&machine);
 
         ui.row().w_fill().h_fill().children(|ui| {
             let picked = &mut self.picked_machine;
-            sidebar(ui, bridge, &machine, picked, snapshot, router);
-            // Vertical divider between sidebar and canvas.
-            ui.column().w(1.0).h_fill().bg(theme.border);
+            let open = self.sidebar_open;
+            if open {
+                sidebar(ui, bridge, &machine, picked, snapshot, router);
+                // Vertical divider between sidebar and canvas.
+                ui.column().w(1.0).h_fill().bg(theme.border);
+            }
             if is_settings {
                 settings_panel(ui);
             } else {
@@ -90,6 +113,12 @@ impl ShellView {
             .first()
             .and_then(|m| m.id.clone())
             .unwrap_or_else(|| "local".into())
+    }
+}
+
+impl Default for ShellView {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
