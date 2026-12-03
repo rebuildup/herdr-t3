@@ -103,6 +103,17 @@ fn scoped_theme(ui: &Ui<'_>, t: &Tokens, spec: SizeSpec) -> cpui::Theme {
 }
 
 pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    render_inner(ui, props, cx, false);
+}
+
+/// Web `<Textarea>` — same control, but the runner's `labelOf` reads
+/// `textContent` (the element's value text) before `placeholder`, so
+/// a non-empty value is the accessible name.
+pub fn render_textarea(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    render_inner(ui, props, cx, true);
+}
+
+fn render_inner(ui: &mut Ui<'_>, props: &Value, cx: &mut MountCx, textarea: bool) {
     let size = props
         .get("size")
         .and_then(Value::as_str)
@@ -156,14 +167,22 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut Mount
             .when(read_only, |el| el.read_only())
             .when(is_password, |el| el.password())
             .when_some(max_length, |el, n| el.max_length(n));
-        // Web leg: `aria-label` wins over placeholder; values are not
-        // part of the input's accessible name.
+        // Web leg: `aria-label` wins; `<input>` names fall back to
+        // `placeholder` (empty `textContent`), `<textarea>` names fall
+        // back to its `textContent` — the value, or `placeholder` when
+        // empty.
+        let fallback = if textarea {
+            let v = props.get("value").and_then(Value::as_str).unwrap_or("");
+            if v.is_empty() { placeholder.as_str() } else { v }
+        } else {
+            placeholder.as_str()
+        };
         let acc_name = props
             .get("ariaLabel")
             .or_else(|| props.get("aria-label"))
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
-            .unwrap_or(placeholder.as_str());
+            .unwrap_or(fallback);
         let el = if acc_name.is_empty() {
             el
         } else {

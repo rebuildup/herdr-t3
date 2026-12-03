@@ -2,8 +2,10 @@
 
 Version: 2. Scope: consuming `herdr-plugins.handoff/v1` through
 `plugin_call` (ADR-0011 boundary, pinned at
-`rebuildup/hoxay-plugins@d23205af0cd2ff7dba25f72e1f3b872762a108ee` =
-tag `v0.9.0`). The plugin owns handoff/delegation records — payload
+`rebuildup/hoxay-plugins@9427010ce823ffa57047945ba1f9f4205fe184f8` =
+`release-0-13-0` head (handoff plugin v0.7.0; bumped for the
+`settle` command the Agent Router portable-transfer path requires,
+hoxay-plugins#494, contract stays `herdr-plugins.handoff/v1`)). The plugin owns handoff/delegation records — payload
 *references* (never transcript copies) bound to a source
 pane/agent generation, a `pending|ready|delivered|done|failed|
 superseded` lifecycle, execution targets, and derived lineage; this

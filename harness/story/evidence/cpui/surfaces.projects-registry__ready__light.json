@@ -1,0 +1,1030 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surfaces.projects-registry",
+  "level": "surface",
+  "case": "ready",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "cdaae986",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Web App",
+        "ok": true
+      },
+      {
+        "want": "web-app",
+        "ok": true
+      },
+      {
+        "want": "Pinned",
+        "ok": true
+      },
+      {
+        "want": "2 repos",
+        "ok": true
+      },
+      {
+        "want": "API",
+        "ok": true
+      },
+      {
+        "want": "Archived",
+        "ok": true
+      },
+      {
+        "want": "0 repos",
+        "ok": true
+      },
+      {
+        "want": "Rename",
+        "ok": true
+      },
+      {
+        "want": "Repos",
+        "ok": true
+      },
+      {
+        "want": "Settings",
+        "ok": true
+      },
+      {
+        "want": "Add repos",
+        "ok": true
+      },
+      {
+        "want": "Remove repos",
+        "ok": true
+      },
+      {
+        "want": "Repo paths (one per line)",
+        "ok": true
+      },
+      {
+        "want": "display.title",
+        "ok": true
+      },
+      {
+        "want": "editor.fontSize",
+        "ok": true
+      },
+      {
+        "want": "Unset",
+        "ok": true
+      },
+      {
+        "want": "/Users/me/web-app-old — skipped (not a git repository)",
+        "ok": true
+      },
+      {
+        "want": "Git repositories found in session panes",
+        "ok": true
+      },
+      {
+        "want": "github.com/acme/api · cwd /Users/me/api",
+        "ok": true
+      },
+      {
+        "want": "no remote · cwd /Users/me/side",
+        "ok": true
+      },
+      {
+        "want": "/Users/me/tmp — skipped (no git repository)",
+        "ok": true
+      },
+      {
+        "want": "Register project",
+        "ok": true
+      },
+      {
+        "want": "Repo path",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh projects",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "button",
+            "label": "Refresh projects",
+            "text": null,
+            "count": null,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.projects-registry__ready__light__post-0.png"
+    }
+  ],
+  "observed": {
+    "text": "Project registry on macbook via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.\nProjects\nProjects\nShow archived\nShow archived\nRefresh projects\nWeb App\nweb-app\nPinned\n2 repos\nWeb Appweb-appPinned2 repos\nAPI\napi\nArchived\n0 repos\nAPIapiArchived0 repos\nWeb App\nWeb App\nweb-app\nPinned\nUnpin\nUnpin\nArchive\nArchive\nRename\nRename\nTitle\nWeb App Web App\nRename\nRename\nRepos\nRepos\n/Users/me/web-app\nDirty\nSubmodules\nmain · github.com/acme/web-app\n/Users/me/web-app-docs\nbranch unknown · no remote · submodules unknown\n/Users/me/web-app-old — skipped (not a git repository)\nRepo paths (one per line)\n/Users/me/web-app\n/Users/me/other /Users/me/web-app\n/Users/me/other\nAdd repos\nAdd repos\nRemove repos\nRemove repos\nSettings\nSettings\ndisplay.title\nWeb App\nUnset\nUnset\neditor.fontSize\n14\nUnset\nUnset\nKey\ndisplay.title editor.fontSize\nValue\n14\nSet\nSet\nDiscover\nDiscover\nGit repositories found in session panes that are not yet registered.\nRefresh discovery results\n/Users/me/api\ngithub.com/acme/api · cwd /Users/me/api\napi\n/Users/me/side\nno remote · cwd /Users/me/side\nRegister\nRegister\n/Users/me/tmp — skipped (no git repository)\nRegister project\nRegister project\nRepo path\npath/to/repo /Users/me/new-repo\nTitle\noptional New Repo\nId\noptional new-repo\nRegister\nRegister",
+    "text_chars": 1299,
+    "node_count": 84,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Project registry on macbook via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.",
+        "bounds": {
+          "x": 48.0,
+          "y": 49.5,
+          "w": 647.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Projects",
+        "bounds": {
+          "x": 48.0,
+          "y": 85.5,
+          "w": 50.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Projects",
+        "bounds": {
+          "x": 48.0,
+          "y": 84.0,
+          "w": 50.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "switch",
+        "label": "Show archived",
+        "bounds": {
+          "x": 1248.0,
+          "y": 90.0,
+          "w": 26.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 4.0,
+          "y": 4.0,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Show archived",
+        "bounds": {
+          "x": 1282.0,
+          "y": 90.5,
+          "w": 74.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh projects",
+        "bounds": {
+          "x": 1364.0,
+          "y": 84.0,
+          "w": 28.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Web App",
+        "bounds": {
+          "x": 64.0,
+          "y": 131.5,
+          "w": 56.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "web-app",
+        "bounds": {
+          "x": 64.0,
+          "y": 150.5,
+          "w": 52.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Pinned",
+        "bounds": {
+          "x": 1297.0,
+          "y": 142.0,
+          "w": 30.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "2 repos",
+        "bounds": {
+          "x": 1338.0,
+          "y": 140.5,
+          "w": 38.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Web Appweb-appPinned2 repos",
+        "bounds": {
+          "x": 48.0,
+          "y": 120.0,
+          "w": 1344.0,
+          "h": 56.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "API",
+        "bounds": {
+          "x": 64.0,
+          "y": 188.5,
+          "w": 21.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "api",
+        "bounds": {
+          "x": 64.0,
+          "y": 207.5,
+          "w": 23.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Archived",
+        "bounds": {
+          "x": 1288.0,
+          "y": 199.0,
+          "w": 39.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "0 repos",
+        "bounds": {
+          "x": 1338.0,
+          "y": 197.5,
+          "w": 38.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "APIapiArchived0 repos",
+        "bounds": {
+          "x": 48.0,
+          "y": 177.0,
+          "w": 1344.0,
+          "h": 56.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Web App",
+        "bounds": {
+          "x": 48.0,
+          "y": 258.5,
+          "w": 56.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Web App",
+        "bounds": {
+          "x": 48.0,
+          "y": 257.0,
+          "w": 56.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "web-app",
+        "bounds": {
+          "x": 64.0,
+          "y": 300.5,
+          "w": 48.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Pinned",
+        "bounds": {
+          "x": 123.0,
+          "y": 301.0,
+          "w": 30.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Unpin",
+        "bounds": {
+          "x": 171.0,
+          "y": 299.5,
+          "w": 31.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Unpin",
+        "bounds": {
+          "x": 164.0,
+          "y": 295.0,
+          "w": 45.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Archive",
+        "bounds": {
+          "x": 224.0,
+          "y": 299.5,
+          "w": 40.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Archive",
+        "bounds": {
+          "x": 217.0,
+          "y": 295.0,
+          "w": 54.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Rename",
+        "bounds": {
+          "x": 48.0,
+          "y": 354.5,
+          "w": 50.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Rename",
+        "bounds": {
+          "x": 48.0,
+          "y": 353.0,
+          "w": 50.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Title",
+        "bounds": {
+          "x": 64.0,
+          "y": 391.5,
+          "w": 22.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Web App",
+        "bounds": {
+          "x": 64.0,
+          "y": 411.0,
+          "w": 1236.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Rename",
+        "bounds": {
+          "x": 1317.0,
+          "y": 418.5,
+          "w": 50.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Rename",
+        "bounds": {
+          "x": 1308.0,
+          "y": 413.0,
+          "w": 68.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Repos",
+        "bounds": {
+          "x": 48.0,
+          "y": 476.5,
+          "w": 39.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Repos",
+        "bounds": {
+          "x": 48.0,
+          "y": 475.0,
+          "w": 39.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/Users/me/web-app",
+        "bounds": {
+          "x": 64.0,
+          "y": 514.5,
+          "w": 148.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Dirty",
+        "bounds": {
+          "x": 1288.0,
+          "y": 517.0,
+          "w": 21.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Submodules",
+        "bounds": {
+          "x": 1318.0,
+          "y": 516.5,
+          "w": 58.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "main · github.com/acme/web-app",
+        "bounds": {
+          "x": 64.0,
+          "y": 535.5,
+          "w": 169.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/Users/me/web-app-docs",
+        "bounds": {
+          "x": 64.0,
+          "y": 573.5,
+          "w": 191.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "branch unknown · no remote · submodules unknown",
+        "bounds": {
+          "x": 64.0,
+          "y": 594.5,
+          "w": 260.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/Users/me/web-app-old — skipped (not a git repository)",
+        "bounds": {
+          "x": 64.0,
+          "y": 631.5,
+          "w": 401.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Repo paths (one per line)",
+        "bounds": {
+          "x": 64.0,
+          "y": 675.5,
+          "w": 125.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "/Users/me/web-app\n/Users/me/other",
+        "bounds": {
+          "x": 64.0,
+          "y": 695.0,
+          "w": 1312.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Add repos",
+        "bounds": {
+          "x": 71.0,
+          "y": 737.5,
+          "w": 53.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Add repos",
+        "bounds": {
+          "x": 64.0,
+          "y": 733.0,
+          "w": 67.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Remove repos",
+        "bounds": {
+          "x": 144.0,
+          "y": 737.5,
+          "w": 74.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Remove repos",
+        "bounds": {
+          "x": 137.0,
+          "y": 733.0,
+          "w": 88.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Settings",
+        "bounds": {
+          "x": 48.0,
+          "y": 792.5,
+          "w": 51.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Settings",
+        "bounds": {
+          "x": 48.0,
+          "y": 791.0,
+          "w": 51.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "display.title",
+        "bounds": {
+          "x": 64.0,
+          "y": 833.5,
+          "w": 97.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Web App",
+        "bounds": {
+          "x": 169.0,
+          "y": 832.5,
+          "w": 61.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Unset",
+        "bounds": {
+          "x": 1338.0,
+          "y": 833.5,
+          "w": 31.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Unset",
+        "bounds": {
+          "x": 1331.0,
+          "y": 829.0,
+          "w": 45.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "editor.fontSize",
+        "bounds": {
+          "x": 64.0,
+          "y": 878.5,
+          "w": 112.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "14",
+        "bounds": {
+          "x": 184.0,
+          "y": 877.5,
+          "w": 18.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Unset",
+        "bounds": {
+          "x": 1338.0,
+          "y": 878.5,
+          "w": 31.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Unset",
+        "bounds": {
+          "x": 1331.0,
+          "y": 874.0,
+          "w": 45.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Key",
+        "bounds": {
+          "x": 64.0,
+          "y": 926.5,
+          "w": 19.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "display.title",
+        "bounds": {
+          "x": 64.0,
+          "y": 946.0,
+          "w": 160.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Value",
+        "bounds": {
+          "x": 232.0,
+          "y": 926.5,
+          "w": 28.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 232.0,
+          "y": 946.0,
+          "w": 1097.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Set",
+        "bounds": {
+          "x": 1346.0,
+          "y": 953.5,
+          "w": 21.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Set",
+        "bounds": {
+          "x": 1337.0,
+          "y": 948.0,
+          "w": 39.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Discover",
+        "bounds": {
+          "x": 48.0,
+          "y": 1011.5,
+          "w": 53.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Discover",
+        "bounds": {
+          "x": 48.0,
+          "y": 1010.0,
+          "w": 324.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Git repositories found in session panes that are not yet registered.",
+        "bounds": {
+          "x": 48.0,
+          "y": 1032.5,
+          "w": 324.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh discovery results",
+        "bounds": {
+          "x": 1364.0,
+          "y": 1010.0,
+          "w": 28.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/Users/me/api",
+        "bounds": {
+          "x": 64.0,
+          "y": 1067.5,
+          "w": 113.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "github.com/acme/api · cwd /Users/me/api",
+        "bounds": {
+          "x": 64.0,
+          "y": 1086.5,
+          "w": 207.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "api",
+        "bounds": {
+          "x": 1355.0,
+          "y": 1077.5,
+          "w": 21.0,
+          "h": 13.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/Users/me/side",
+        "bounds": {
+          "x": 64.0,
+          "y": 1124.5,
+          "w": 122.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "no remote · cwd /Users/me/side",
+        "bounds": {
+          "x": 64.0,
+          "y": 1143.5,
+          "w": 158.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Register",
+        "bounds": {
+          "x": 1326.0,
+          "y": 1133.5,
+          "w": 43.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Register",
+        "bounds": {
+          "x": 1319.0,
+          "y": 1129.0,
+          "w": 57.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/Users/me/tmp — skipped (no git repository)",
+        "bounds": {
+          "x": 64.0,
+          "y": 1180.5,
+          "w": 221.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Register project",
+        "bounds": {
+          "x": 48.0,
+          "y": 1231.5,
+          "w": 95.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Register project",
+        "bounds": {
+          "x": 48.0,
+          "y": 1230.0,
+          "w": 95.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Repo path",
+        "bounds": {
+          "x": 64.0,
+          "y": 1268.5,
+          "w": 52.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "path/to/repo",
+        "bounds": {
+          "x": 64.0,
+          "y": 1288.0,
+          "w": 656.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Title",
+        "bounds": {
+          "x": 728.0,
+          "y": 1268.5,
+          "w": 22.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "optional",
+        "bounds": {
+          "x": 728.0,
+          "y": 1288.0,
+          "w": 328.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Id",
+        "bounds": {
+          "x": 1064.0,
+          "y": 1268.5,
+          "w": 10.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "optional",
+        "bounds": {
+          "x": 1064.0,
+          "y": 1288.0,
+          "w": 328.0,
+          "h": 30.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Register",
+        "bounds": {
+          "x": 73.0,
+          "y": 1339.5,
+          "w": 50.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Register",
+        "bounds": {
+          "x": 64.0,
+          "y": 1334.0,
+          "w": 68.0,
+          "h": 28.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 2,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 2.77425,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surfaces.projects-registry__ready__light.png"
+  }
+}

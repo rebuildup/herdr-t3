@@ -7,6 +7,7 @@
 
 pub mod checkpoints;
 pub mod components;
+pub mod git;
 pub mod host;
 pub mod inbox;
 pub mod machines;
@@ -14,9 +15,14 @@ pub mod manifest;
 pub mod motion_a11y;
 pub mod mount;
 pub mod observe;
+pub mod product_app;
 pub mod project_scripts;
+pub mod projects;
 pub mod secrets;
+pub mod sessions;
+pub mod settings;
 pub mod shortcuts;
+pub mod startup;
 pub mod story_app;
 pub mod terminal;
 pub mod tokens;

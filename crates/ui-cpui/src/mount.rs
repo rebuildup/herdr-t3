@@ -75,6 +75,13 @@ pub struct MountCx {
     /// like React state; the static mount has no transition clock so
     /// "ending" toasts keep rendering (issue #956).
     pub ending_toasts: std::collections::HashSet<String>,
+    /// `GitSurfaceFixture` interactive state per component-node index —
+    /// the static mount's stand-in for the fixture's `useState` slots
+    /// (section, selections, form fields, mutation outcomes). Unlike
+    /// sibling fixtures whose clicks are evidence-only noops, the git
+    /// story asserts post-click notices/detail (`then.text`), so the
+    /// state is real (issue #939).
+    pub git: HashMap<usize, std::rc::Rc<std::cell::RefCell<crate::components::git_surface::GitFixtureState>>>,
     /// `CheckpointsSurfaceFixture` state per component-node index —
     /// the fixture's `useState` slots (issue #939 checkpoints port).
     pub checkpoints:
@@ -105,6 +112,7 @@ impl MountCx {
             inflated: false,
             inputs: HashMap::new(),
             ending_toasts: std::collections::HashSet::new(),
+            git: HashMap::new(),
             checkpoints: HashMap::new(),
         }
     }

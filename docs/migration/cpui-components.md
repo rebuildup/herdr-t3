@@ -939,3 +939,171 @@ FAILs under the fault on both legs as required.
   best-of-N reruns: the story runner's StrictMode double-mount
   intermittently duplicates portaled dialogs; committed JSONs are
   `matched: 1` captures.
+- **SessionsSurface** (#939 `sessions.surface`; plugin contract
+  `herdr-plugins.session/v1`, issues #981 reads + #990 mutations):
+  `src/components/SessionsSurface.tsx` splits the container
+  (`SessionsSurface` — store subscription, refresh dispatch, expand
+  toggle) from a pure `SessionsSurfaceView`; `SessionsSurfaceFixture`
+  mounts the real view with prop-driven `machine`/`state`/
+  `expandedId`/`refreshing` plus fixture-only `details` (the lazy
+  `show` cache projection), `snapshot` (bridge `SessionSnapshot` for
+  `herdr.agent_session:` binding resolution) and `dialog` (pinned open
+  fork/close mutation dialog) slots — the shared manifest exercises
+  none of the expanded/dialog paths, so those props are CPUI-fixture
+  extensions that keep the port honest for #940 rather than story
+  simplifications. `crates/ui-cpui/src/sessions.rs` ports the
+  `sessions.ts` state layer (capability/list/show doc parsers with
+  the `herdr-plugins.session/` contract guard, boundary-code error
+  classification via the shared `pluginBoundaryReason` table,
+  `sessionsSupports`/`sessionsSupportsMutation` tri-state gating with
+  the local `close`/`fork` allowlist ∩ advertised
+  `mutation_commands` ∩ `commands`, `herdrAgentSessionFromBinding` +
+  `resolveSessionBindingTarget` agents-first/panes-fallback snapshot
+  resolution, the `list`/`show`/`close`/`fork` argv builders, and
+  `SessionsStore` — per-machine status machine where a `list` failure
+  keeps `ready` + `listError` + previous rows, inflight dedup,
+  `SNAPSHOT_REFRESH_MIN_MS` throttle, machine prune, and the lazy
+  `show` detail cache keyed `machine\nsession_id`; 12 unit tests),
+  and `components/sessions_surface.rs` renders the view — header
+  explainer + Refresh ghost-xs Button (`aria-label="Refresh sessions"`
+  precedence), loading/unavailable centered lines, the `listError`
+  box, empty/`N of M shown` copy, `SessionRow` composite buttons
+  (StatusBadge + `shortId` + origin/`parent` + `Nb/Me · runtime` +
+  time, raw textContent accessible name), the expanded
+  `DetailSection` (idle/loading/error/ready — objective, parent,
+  bindings with `Open pane`/`native session not found` resolution,
+  executions, external refs, capability-gated Fork/Close ghost-xs
+  buttons, rev footer) and the fork/close confirm `Dialog`s via the
+  shared `ui.dialog` port with a registered `SessionDialogBody`.
+  Manifest repair: the #981-authored `sessions.json` expectations
+  predated web-leg validation — `ses_01J5XKQ8Z`/`parent
+  ses_01J5XKQ8Z` never matched the real `shortId` truncation
+  (`ses_01J5XKQ8…`), and non-empty `updatedAt` fixtures made the row
+  accessible name embed a locale-dependent `toLocaleString` the CPUI
+  leg cannot reproduce (same constraint that keeps sibling fixtures
+  at `—`); both are corrected to the canonical rendered output
+  (`updatedAt: ""` → `—` both legs). Recorded diffs: `border-t` on
+  the detail container renders as a 1px divider sibling (cpui 0.1.2
+  has no per-side borders), `flex-wrap` rows render unwrapped,
+  `hover:`/`uppercase`/`tracking-wide`/spin cosmetics unported,
+  `formatTime` ISO-slice fallback. `surface.sessions`: 5 cases × 2
+  themes — all axes PASS (interaction UNVERIFIED on the 4 static
+  legs by design; the `ready` case's Refresh click verifies on both
+  legs). All host wiring (`plugin_call` refresh/list/show/close/fork
+  dispatch, store subscription, snapshot plumbing, `RightPanel`
+  mount) is #940 application scope.
+- **GitSurface** (#939 `git.surface`):
+  `src/shell/git.ts` ports to `crates/ui-cpui/src/git.rs` — the
+  `herdr-plugins.git/v1` document parsers (`status`/`files`/`log`/
+  `compare`/`capability`/`mutation` with the contract field optional
+  and `pane_id` required, camelCase PR projection parsing for
+  `prStatus`/`prList`/`prView`/`prCreate`),
+  `classify_git_error`/`classify_forge_error` boundary mapping,
+  argv builders, `supports`/`supports_mutation` tri-state gating and
+  the `GitStore` per-machine status machine. `GitSurface.tsx` splits
+  into view/container/fixture with an injectable `GitSurfaceIo` so
+  every branch (capability probing/unavailable, repo errors, per-
+  section files/diff/log/compare/remote/fetch/push/stage/unstage/
+  commit/branch/upstream/pr result|error|pending specs) renders the
+  real view tree; `components/git_surface.rs` renders all six
+  sections (Changes file groups + scope toggle + diff body, Commit,
+  History, Compare, Sync branch/upstream/remote blocks, PRs two-
+  column list+detail) and keeps real fixture interaction state in
+  `MountCx.git` — the manifest asserts post-click notices
+  ("unstaged all changes", "fetch completed") and PR detail
+  selection, so clicks mutate state unlike sibling evidence-only
+  fixtures. Recorded approximations: `Textarea` maps to a real
+  `ui.textarea` (3 rows ≈ `min-h-16`; intrinsic height 68 vs 64px —
+  recorded rather than degraded to the static surrogate because the
+  commit action types into it); compact `Input font="mono"` loses
+  mono on `ui.text_input`; `SelectTrigger` drops `aria-label` so the
+  combobox name resolves to the value text like the Web observed
+  tree; `Switch` separates the proper `aria-label` from the
+  lowercase visible `Label` text; hidden Base UI checkbox inputs
+  park at the window origin via `ui.overlay`; the forge section is
+  a hand-rolled two-column row needing `items_start` for Web top
+  alignment; semantic canvases must live inside `ui.stack()` with
+  their visual row or `Sizing::FILL` collapses to zero width.
+  geometry FAILs on 30/32 pairs are the #936 font-metrics cascade
+  (all violations w/x; lone non-w/x residual is the textarea h);
+  structure/semantic/asset/token/pixel PASS on all verifiable pairs
+  (no-pane legs UNVERIFIED — empty tree both legs); interaction PASS
+  on the 4 action legs, UNVERIFIED on static legs by design;
+  performance PASS on all pairs. All host wiring (`plugin_call`
+  fetches/mutations, capability probe, `RightPanel` mount) is #940
+  application scope. `surface.git`: 16 cases × 2 themes.
+- **SettingsModal** (#939 `settings.general` / `settings.terminal` /
+  `settings.launch-login`): `SettingsModal.tsx` splits into
+  `SettingsModalFixture` mounting the pure `SettingsModalView` —
+  section nav + search, header (breadcrumb, restore-defaults, close)
+  and the six section pages — over prop-driven `SettingsSectionState`
+  slices; the router, settings stores, health probe, machine dialog
+  wiring and `/`-shortcut focus are bypassed.
+  `crates/ui-cpui/src/settings.rs` ports the `settings.ts` state layer
+  (three typed sections on the same `herdr-t3:settings:*` storage
+  keys, per-field parse fallbacks, clamps, `differs_from_defaults`
+  parity, `SETTING_SEARCH` index, section routing); staged reference
+  port like the sibling state layers. `components/settings_modal.rs`
+  renders the modal chrome by hand (Base UI `DialogPrimitive` →
+  backdrop + centered `max-w-[72rem] max-h-[60rem]` popup with the
+  `w-60` sidebar nav), reusing registered `ui.button`/`ui.switch`/
+  `ui.input`/`ui.select`/`ui.kbd`/`ui.sidebar`/`status-badge`/
+  `ThemeModeTiles`/`MachineDialog` components and `SettingsGlyph`
+  for the lucide-class icons. Recorded approximations: select/menu/
+  tooltip popups stay closed (trigger-only), `sm:`/`max-sm:` gated
+  mobile chrome skipped at the 1440px viewport, `aria-label`-bearing
+  `SelectTrigger`/`SidebarInput` names resolved like the Web leg
+  (value text / explicit aria-label), `icon-micro`/`icon-tiny`/
+  `icon-sm` button sizes added, `SidebarInput` now prefers
+  `aria-label` over placeholder. `surface.settings`: 13 cases ×
+  2 themes; structure/semantic/token/performance PASS on all pairs;
+  asset FAIL is the hidden `SelectItem` check glyph (popup unmounted
+  — same class as usage/controls); geometry FAILs are #936
+  font-metrics width residuals on breadcrumb/heading runs; pixel
+  FAILs are the same font-advance cascade. Store subscriptions,
+  `localStorage` persistence, health probe, machine connect/enable
+  dispatch and restore-defaults side effects are #940 application
+  scope.
+- **ProjectsSurface** (#939 `projects.registry`):
+  `src/components/ProjectsSurface.tsx` splits the container
+  (`ProjectsSurface` — capability probe, projects
+  list/show/repos/settings/discover fetches, update/flag/repos/
+  settings/register mutations, archived-filter + selection state)
+  from pure `ProjectsSurfaceView`/`ProjectsDetailView`/
+  `ProjectsDiscoverView`/`ProjectsRegisterView`; `ProjectsSurfaceFixture`
+  mounts the real views with prop-driven `cap`/`list`/`listError`/
+  `listLoading`/`showArchived`/`selectedId`/`detail`/`discover`/
+  `register` slots.
+  `crates/ui-cpui/src/projects.rs` ports the `projects.ts` state
+  layer (`herdr-plugins.projects/v1` capability document, `supports`/
+  `supportsMutation` tri-state gating — probing `None`, unavailable
+  `Some(false)`, ready set-membership over `commands`/
+  `mutation_commands`, argv builders); `components/projects_surface.rs`
+  renders the view — intro paragraph, the Projects section (Show
+  archived switch + Refresh `icon-sm` action, probing skeleton /
+  unsupported / loading / listError / empty / ready picker rows with
+  Pinned/Archived badges and `N repo(s)` counts), the selected
+  project's detail section (identity + flag buttons gated on the
+  mutation pairs, Rename gated on `update`, Repos with live
+  branch/remote/Dirty/Submodules tri-state lines and skipped rows,
+  Settings overrides with gated Set/Unset), the Discover section
+  (capability-gated, repo rows with registered-id or Register
+  button, skipped rows) and the Register form. Recorded diffs:
+  `cap` keeps its absent-vs-null tri-state via the raw manifest
+  value; `SurfaceSection`'s `action` slot emits the action cluster
+  inline; register-form `Input`s carry no `aria-label` so accessible
+  names fall back to `placeholder`, matching the Web `labelOf`
+  order; `Textarea` gets a dedicated `render_textarea` whose name
+  falls back to `textContent` (the value) per the same rule;
+  `SurfaceGroup`/`SurfaceRow` composites with custom classNames are
+  hand-rendered; Switch popups, `toLocaleString` and scroll clips
+  stay unported, same classes as sibling surfaces. geometry FAILs on
+  all 16 pairs are width-only #936 font-metrics residuals; pixel
+  FAIL on `ready__light` is marginal (`changed_fraction` 0.0204 vs
+  0.02); performance FAILs on the 4 probing/loading legs
+  (frame_ms ~4.9–6.5 vs the 3.0ms budget — skeleton/first-mount
+  residual class); structure/semantic/asset/token PASS on all pairs;
+  ready legs PASS interaction (Refresh click delivery parity). All
+  host wiring (`plugin_call` capability probe + fetches/mutations,
+  selection/archived state, `RightPanel` mount) is #940 application
+  scope. `surfaces.projects-registry`: 8 cases × 2 themes.

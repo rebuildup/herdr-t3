@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLineIcon,
   ArrowUpFromLineIcon,
@@ -50,20 +50,77 @@ import {
   gitUnstage,
   gitUpstream,
   useGitStatus,
+  type GitBranchResult,
   type GitCapability,
+  type GitCommitResult,
   type GitCompareResult,
   type GitDiffResult,
+  type GitFetchResult,
   type GitFileEntry,
   type GitFilesResult,
   type GitLogCommit,
+  type GitLogResult,
+  type GitPrCreateResult,
   type GitPrListResult,
   type GitPrStatusResult,
   type GitPrView,
   type GitPrViewResult,
+  type GitPushResult,
   type GitRemoteResult,
+  type GitStageResult,
+  type GitStatusReport,
   type GitStatusState,
+  type GitUpstreamResult,
 } from "../shell/git";
 import type { PaneInfo } from "../../shared/protocol";
+
+/**
+ * Injectable plugin I/O for the surface (issue #939): every fetch and
+ * mutation the sections issue flows through this bag so the story
+ * fixture can mount the real view tree with prop-driven results while
+ * the product container binds the real `git.ts` functions. Keeping the
+ * calls behind `io` preserves every loading/error/empty/mutation
+ * branch — nothing is stubbed at the render layer.
+ */
+export interface GitSurfaceIo {
+  fetchGitDiff: typeof fetchGitDiff;
+  fetchGitFiles: typeof fetchGitFiles;
+  fetchGitLog: typeof fetchGitLog;
+  fetchGitCompare: typeof fetchGitCompare;
+  fetchGitPrStatus: typeof fetchGitPrStatus;
+  fetchGitPrList: typeof fetchGitPrList;
+  fetchGitPrView: typeof fetchGitPrView;
+  gitStage: typeof gitStage;
+  gitUnstage: typeof gitUnstage;
+  gitCommit: typeof gitCommit;
+  gitBranchCreate: typeof gitBranchCreate;
+  gitBranchSwitch: typeof gitBranchSwitch;
+  gitUpstream: typeof gitUpstream;
+  gitRemote: typeof gitRemote;
+  gitFetch: typeof gitFetch;
+  gitPush: typeof gitPush;
+  gitPrCreate: typeof gitPrCreate;
+}
+
+const REAL_GIT_IO: GitSurfaceIo = {
+  fetchGitDiff,
+  fetchGitFiles,
+  fetchGitLog,
+  fetchGitCompare,
+  fetchGitPrStatus,
+  fetchGitPrList,
+  fetchGitPrView,
+  gitStage,
+  gitUnstage,
+  gitCommit,
+  gitBranchCreate,
+  gitBranchSwitch,
+  gitUpstream,
+  gitRemote,
+  gitFetch,
+  gitPush,
+  gitPrCreate,
+};
 
 const UNAVAILABLE_LABELS: Record<string, string> = {
   not_installed: "git plugin not installed",
@@ -316,6 +373,7 @@ function DiffBody({
   paths,
   refreshKey,
   emptyLabel,
+  io,
 }: {
   machine: string;
   paneId: string;
@@ -323,6 +381,7 @@ function DiffBody({
   paths: string[] | undefined;
   refreshKey: number;
   emptyLabel: string;
+  io: GitSurfaceIo;
 }) {
   const [result, setResult] = useState<GitDiffResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -332,7 +391,7 @@ function DiffBody({
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetchGitDiff(machine, paneId, {
+    io.fetchGitDiff(machine, paneId, {
       staged,
       paths: pathsKey === "" ? undefined : pathsKey.split("\n"),
       maxBytes: 512 * 1024,
@@ -345,7 +404,7 @@ function DiffBody({
       .finally(() => setLoading(false));
     // pathsKey is the stable serialization of `paths`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, paneId, staged, pathsKey]);
+  }, [machine, paneId, staged, pathsKey, io]);
 
   useEffect(() => {
     setResult(null);
@@ -382,12 +441,14 @@ function ChangesSection({
   refreshKey,
   cap,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
   refreshKey: number;
   cap: GitCapability | null | undefined;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const supported = supports(cap, "files");
   const canStage = supportsMutation(cap, "stage");
@@ -402,14 +463,14 @@ function ChangesSection({
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetchGitFiles(machine, paneId)
+    io.fetchGitFiles(machine, paneId)
       .then(setResult)
       .catch((err: unknown) => {
         setResult(null);
         setError(gitErrorText(err));
       })
       .finally(() => setLoading(false));
-  }, [machine, paneId]);
+  }, [machine, paneId, io]);
 
   useEffect(() => {
     if (supported === true) load();
@@ -435,12 +496,12 @@ function ChangesSection({
 
   const stagePaths = (paths: string[]) =>
     mutations.run(async () => {
-      const r = await gitStage(machine, paneId, { paths });
+      const r = await io.gitStage(machine, paneId, { paths });
       return `staged ${r.paths.length} path${r.paths.length === 1 ? "" : "s"}`;
     });
   const unstagePaths = (paths: string[]) =>
     mutations.run(async () => {
-      const r = await gitUnstage(machine, paneId, { paths });
+      const r = await io.gitUnstage(machine, paneId, { paths });
       return `unstaged ${r.paths.length} path${r.paths.length === 1 ? "" : "s"}`;
     });
 
@@ -458,7 +519,7 @@ function ChangesSection({
                 disabled={mutations.busy}
                 onClick={() =>
                   void mutations.run(async () => {
-                    await gitStage(machine, paneId, { all: true });
+                    await io.gitStage(machine, paneId, { all: true });
                     return "staged all changes";
                   })
                 }
@@ -473,7 +534,7 @@ function ChangesSection({
                 disabled={mutations.busy}
                 onClick={() =>
                   void mutations.run(async () => {
-                    await gitUnstage(machine, paneId, { all: true });
+                    await io.gitUnstage(machine, paneId, { all: true });
                     return "unstaged all changes";
                   })
                 }
@@ -611,6 +672,7 @@ function ChangesSection({
           staged={staged}
           paths={diffPaths}
           refreshKey={refreshKey}
+          io={io}
           emptyLabel={
             selected === null
               ? `no ${staged ? "staged" : "unstaged"} changes`
@@ -635,11 +697,13 @@ function CommitSection({
   paneId,
   cap,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
   cap: GitCapability | null | undefined;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const supported = supportsMutation(cap, "commit");
   const [message, setMessage] = useState("");
@@ -677,7 +741,7 @@ function CommitSection({
           disabled={!canSubmit}
           onClick={() =>
             void mutations.run(async () => {
-              const r = await gitCommit(machine, paneId, {
+              const r = await io.gitCommit(machine, paneId, {
                 messages: [message],
                 allowEmpty,
               });
@@ -718,11 +782,13 @@ function HistorySection({
   paneId,
   refreshKey,
   cap,
+  io,
 }: {
   machine: string;
   paneId: string;
   refreshKey: number;
   cap: GitCapability | null | undefined;
+  io: GitSurfaceIo;
 }) {
   const supported = supports(cap, "log");
   const [limit, setLimit] = useState("50");
@@ -736,7 +802,7 @@ function HistorySection({
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetchGitLog(machine, paneId, { limit: Number(limit) || 50 })
+    io.fetchGitLog(machine, paneId, { limit: Number(limit) || 50 })
       .then((next) => {
         setCommits(next.commits);
         setHasMore(next.has_more);
@@ -749,7 +815,7 @@ function HistorySection({
         setError(gitErrorText(err));
       })
       .finally(() => setLoading(false));
-  }, [machine, paneId, limit]);
+  }, [machine, paneId, limit, io]);
 
   useEffect(() => {
     if (supported === true) load();
@@ -757,14 +823,14 @@ function HistorySection({
 
   const loadMore = useCallback(() => {
     setLoadingMore(true);
-    fetchGitLog(machine, paneId, { limit: Number(limit) || 50, skip: commits.length })
+    io.fetchGitLog(machine, paneId, { limit: Number(limit) || 50, skip: commits.length })
       .then((next) => {
         setCommits((prev) => [...prev, ...next.commits]);
         setHasMore(next.has_more);
       })
       .catch((err: unknown) => setError(gitErrorText(err)))
       .finally(() => setLoadingMore(false));
-  }, [machine, paneId, limit, commits.length]);
+  }, [machine, paneId, limit, commits.length, io]);
 
   if (cap === null || supported === null || supported === false) {
     return <CapabilityGate cap={cap} supported={supported} />;
@@ -823,11 +889,13 @@ function CompareSection({
   paneId,
   refreshKey,
   cap,
+  io,
 }: {
   machine: string;
   paneId: string;
   refreshKey: number;
   cap: GitCapability | null | undefined;
+  io: GitSurfaceIo;
 }) {
   const supported = supports(cap, "compare");
   const [base, setBase] = useState("");
@@ -840,7 +908,7 @@ function CompareSection({
   const run = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetchGitCompare(machine, paneId, {
+    io.fetchGitCompare(machine, paneId, {
       base: base.trim() === "" ? undefined : base.trim(),
       head: head.trim() === "" ? undefined : head.trim(),
       maxBytes: 256 * 1024,
@@ -855,7 +923,7 @@ function CompareSection({
         setError(gitErrorText(err));
       })
       .finally(() => setLoading(false));
-  }, [machine, paneId, base, head]);
+  }, [machine, paneId, base, head, io]);
 
   // Lazy-load on first open: compare against upstream by default.
   useEffect(() => {
@@ -972,11 +1040,13 @@ function BranchBlock({
   paneId,
   currentBranch,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
   currentBranch: string | null;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const [createName, setCreateName] = useState("");
   const [switchName, setSwitchName] = useState("");
@@ -1016,7 +1086,7 @@ function BranchBlock({
             disabled={busy || createName.trim() === ""}
             onClick={() =>
               void createMut.run(async () => {
-                const r = await gitBranchCreate(machine, paneId, createName.trim(), {
+                const r = await io.gitBranchCreate(machine, paneId, createName.trim(), {
                   switchTo: switchAfter,
                 });
                 setCreateName("");
@@ -1044,7 +1114,7 @@ function BranchBlock({
             disabled={busy || switchName.trim() === ""}
             onClick={() =>
               void switchMut.run(async () => {
-                const r = await gitBranchSwitch(machine, paneId, switchName.trim());
+                const r = await io.gitBranchSwitch(machine, paneId, switchName.trim());
                 setSwitchName("");
                 return `switched to ${r.name}`;
               })
@@ -1064,11 +1134,13 @@ function UpstreamBlock({
   paneId,
   currentUpstream,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
   currentUpstream: string | null;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const [ref, setRef] = useState("");
   const mutations = useGitMutation(onChanged);
@@ -1094,7 +1166,7 @@ function UpstreamBlock({
             disabled={mutations.busy || ref.trim() === ""}
             onClick={() =>
               void mutations.run(async () => {
-                const r = await gitUpstream(machine, paneId, ref.trim());
+                const r = await io.gitUpstream(machine, paneId, ref.trim());
                 setRef("");
                 return `upstream set to ${r.upstream}`;
               })
@@ -1116,6 +1188,7 @@ function RemoteSyncBlock({
   canFetch,
   canPush,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
@@ -1123,6 +1196,7 @@ function RemoteSyncBlock({
   canFetch: boolean;
   canPush: boolean;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const [remotes, setRemotes] = useState<GitRemoteResult | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -1142,7 +1216,7 @@ function RemoteSyncBlock({
     setLoaded(true);
     setListLoading(true);
     setListError(null);
-    gitRemote(machine, paneId)
+    io.gitRemote(machine, paneId)
       .then((r) => {
         setRemotes(r);
       })
@@ -1151,7 +1225,7 @@ function RemoteSyncBlock({
         setListError(gitErrorText(err));
       })
       .finally(() => setListLoading(false));
-  }, [canList, machine, paneId]);
+  }, [canList, machine, paneId, io]);
 
   // Lazy-load the remote list once the read command is known supported.
   useEffect(() => {
@@ -1243,7 +1317,7 @@ function RemoteSyncBlock({
                 disabled={fetchMut.busy}
                 onClick={() =>
                   void fetchMut.run(async () => {
-                    await gitFetch(machine, paneId, {
+                    await io.gitFetch(machine, paneId, {
                       remote: fetchRemote.trim() === "" ? undefined : fetchRemote.trim(),
                       prune,
                     });
@@ -1285,7 +1359,7 @@ function RemoteSyncBlock({
                 disabled={pushMut.busy}
                 onClick={() =>
                   void pushMut.run(async () => {
-                    await gitPush(machine, paneId, {
+                    await io.gitPush(machine, paneId, {
                       remote: pushRemote.trim() === "" ? undefined : pushRemote.trim(),
                       refspec: refspec.trim() === "" ? undefined : refspec.trim(),
                       setUpstream,
@@ -1332,12 +1406,14 @@ function SyncSection({
   state,
   cap,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
   state: GitStatusState;
   cap: GitCapability | null | undefined;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const branchSupported = supportsMutation(cap, "branch");
   const upstreamSupported = supportsMutation(cap, "upstream");
@@ -1359,6 +1435,7 @@ function SyncSection({
           paneId={paneId}
           currentBranch={currentBranch}
           onChanged={onChanged}
+          io={io}
         />
       ),
     },
@@ -1371,6 +1448,7 @@ function SyncSection({
           paneId={paneId}
           currentUpstream={currentUpstream}
           onChanged={onChanged}
+          io={io}
         />
       ),
     },
@@ -1390,6 +1468,7 @@ function SyncSection({
           canFetch={fetchSupported === true}
           canPush={pushSupported === true}
           onChanged={onChanged}
+          io={io}
         />
       ),
     },
@@ -1553,12 +1632,14 @@ function ForgeSection({
   cap,
   refreshKey,
   onChanged,
+  io,
 }: {
   machine: string;
   paneId: string;
   cap: GitCapability | null | undefined;
   refreshKey: number;
   onChanged: () => void;
+  io: GitSurfaceIo;
 }) {
   const readSupported = supports(cap, "pr");
   const createSupported = supportsMutation(cap, "pr");
@@ -1600,7 +1681,7 @@ function ForgeSection({
   const loadStatus = useCallback(() => {
     setStatusLoading(true);
     setStatusError(null);
-    fetchGitPrStatus(machine, paneId, { repo: repoArg() })
+    io.fetchGitPrStatus(machine, paneId, { repo: repoArg() })
       .then((r) => {
         setStatus(r);
         setStatusLoaded(true);
@@ -1613,12 +1694,12 @@ function ForgeSection({
       .finally(() => setStatusLoading(false));
     // repoArg reads the ref — repo edits do not retrigger loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, paneId]);
+  }, [machine, paneId, io]);
 
   const loadList = useCallback(() => {
     setListLoading(true);
     setListError(null);
-    fetchGitPrList(machine, paneId, {
+    io.fetchGitPrList(machine, paneId, {
       state: listState,
       head: headRef.current.trim() === "" ? undefined : headRef.current.trim(),
       repo: repoArg(),
@@ -1636,13 +1717,13 @@ function ForgeSection({
     // headFilter/repoArg read refs — text edits do not retrigger loads;
     // Enter or Reload applies the head filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, paneId, listState]);
+  }, [machine, paneId, listState, io]);
 
   const loadView = useCallback(
     (number: number) => {
       setViewLoading(true);
       setViewError(null);
-      fetchGitPrView(machine, paneId, number, { repo: repoArg() })
+      io.fetchGitPrView(machine, paneId, number, { repo: repoArg() })
         .then(setView)
         .catch((err: unknown) => {
           setView(null);
@@ -1652,7 +1733,7 @@ function ForgeSection({
       // repoArg reads a ref — repo edits do not retrigger view loads.
       // eslint-disable-next-line react-hooks/exhaustive-deps -- repoArg is ref-backed
     },
-    [machine, paneId],
+    [machine, paneId, io],
   );
 
   const loadAll = useCallback(() => {
@@ -1889,7 +1970,7 @@ function ForgeSection({
                     disabled={createMut.busy || title.trim() === ""}
                     onClick={() =>
                       void createMut.run(async () => {
-                        const r = await gitPrCreate(machine, paneId, {
+                        const r = await io.gitPrCreate(machine, paneId, {
                           title: title.trim(),
                           body: body === "" ? undefined : body,
                           draft,
@@ -1939,7 +2020,7 @@ function ForgeSection({
 
 /* -------------------------------- dialog ------------------------------- */
 
-type Section = "changes" | "commit" | "history" | "compare" | "sync" | "pr";
+export type Section = "changes" | "commit" | "history" | "compare" | "sync" | "pr";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "changes", label: "Changes" },
@@ -1965,19 +2046,41 @@ const SECTIONS: { id: Section; label: string }[] = [
  * `ThreadDetailsSection`/`DiffPanel` section + empty/loading treatments,
  * `ToggleGroup` segmented section switcher, `Surface*` primitives for
  * every empty/loading/error state.
+ *
+ * Issue #939: split into `GitSurfaceView` (prop-driven shell) +
+ * `GitSurface` (live container binding `useGitStatus`/`gitCapability` +
+ * `REAL_GIT_IO`) + `GitSurfaceFixture` (story fixture with a canned
+ * `GitSurfaceIo`). All plugin I/O flows through `GitSurfaceIo` so the
+ * fixture exercises the real section components and every
+ * loading/error/empty/mutation branch — nothing is stubbed at the
+ * render layer.
  */
-export function GitSurface({
-  pane,
-  machine,
+
+/**
+ * Presentational shell shared by the product container and the story
+ * fixture: intro line, Repository status section + refresh, the
+ * segmented section switcher and the active section's content. All
+ * data arrives via props; `sectionContent` is composed by the caller
+ * (live sections in `GitSurface`, fixture-io sections in
+ * `GitSurfaceFixture`).
+ */
+export function GitSurfaceView({
+  paneId,
+  status,
+  refreshing,
+  section,
+  onSectionChange,
+  onRefresh,
+  sectionContent,
 }: {
-  pane: PaneInfo | null;
-  machine: string;
+  paneId: string | null;
+  status: GitStatusState;
+  refreshing: boolean;
+  section: Section;
+  onSectionChange: (next: Section) => void;
+  onRefresh: () => void;
+  sectionContent: ReactNode;
 }) {
-  const paneId = pane?.pane_id ?? null;
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [section, setSection] = useState<Section>("changes");
-  const [cap, setCap] = useState<GitCapability | null | undefined>(undefined);
-  const status = useGitStatus(machine, paneId, { refreshKey });
   // Every section reads the same repository: when status already failed
   // (plugin unavailable, not a repo, bare repo, …) the tabs would only
   // re-report the same failure — disable them instead of offering
@@ -1985,25 +2088,14 @@ export function GitSurface({
   const sectionsDisabled =
     status.kind === "unavailable" || status.kind === "repo_error";
 
-  useEffect(() => {
-    let cancelled = false;
-    setCap(undefined);
-    gitCapability(machine).then((next) => {
-      if (!cancelled) setCap(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [machine]);
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <DialogPanel scrollAreaClassName="min-h-0 flex-1">
         <p className="text-xs text-muted-foreground">
-          Git status and history for {pane?.pane_id ?? "this pane"} via the host's git
+          Git status and history for {paneId ?? "this pane"} via the host's git
           plugin.
         </p>
-        {pane && paneId !== null ? (
+        {paneId !== null ? (
           <>
             <SurfaceDetailsSection
               title="Repository"
@@ -2012,9 +2104,9 @@ export function GitSurface({
                   size="icon-xs"
                   variant="ghost"
                   aria-label="Refresh git status"
-                  onClick={() => setRefreshKey((k) => k + 1)}
+                  onClick={onRefresh}
                 >
-                  <RefreshIcon refreshing={status.kind === "loading"} />
+                  <RefreshIcon refreshing={refreshing || status.kind === "loading"} />
                 </Button>
               }
             >
@@ -2033,7 +2125,7 @@ export function GitSurface({
                   next === "sync" ||
                   next === "pr"
                 ) {
-                  setSection(next);
+                  onSectionChange(next);
                 }
               }}
               aria-label="Git surface sections"
@@ -2047,51 +2139,7 @@ export function GitSurface({
             {/* Sections re-report the same repo/plugin failure the status
                 line already shows — skip them while status is broken so the
                 error does not render twice (issue #480 z5). */}
-            {!sectionsDisabled ? (
-            <div>
-              {section === "changes" ? (
-                <ChangesSection
-                  machine={machine}
-                  paneId={paneId}
-                  refreshKey={refreshKey}
-                  cap={cap}
-                  onChanged={() => setRefreshKey((k) => k + 1)}
-                />
-              ) : null}
-              {section === "commit" ? (
-                <CommitSection
-                  machine={machine}
-                  paneId={paneId}
-                  cap={cap}
-                  onChanged={() => setRefreshKey((k) => k + 1)}
-                />
-              ) : null}
-              {section === "history" ? (
-                <HistorySection machine={machine} paneId={paneId} refreshKey={refreshKey} cap={cap} />
-              ) : null}
-              {section === "compare" ? (
-                <CompareSection machine={machine} paneId={paneId} refreshKey={refreshKey} cap={cap} />
-              ) : null}
-              {section === "sync" ? (
-                <SyncSection
-                  machine={machine}
-                  paneId={paneId}
-                  state={status}
-                  cap={cap}
-                  onChanged={() => setRefreshKey((k) => k + 1)}
-                />
-              ) : null}
-              {section === "pr" ? (
-                <ForgeSection
-                  machine={machine}
-                  paneId={paneId}
-                  cap={cap}
-                  refreshKey={refreshKey}
-                  onChanged={() => setRefreshKey((k) => k + 1)}
-                />
-              ) : null}
-            </div>
-            ) : null}
+            {!sectionsDisabled ? sectionContent : null}
           </>
         ) : (
           <SurfaceEmpty
@@ -2101,5 +2149,477 @@ export function GitSurface({
         )}
       </DialogPanel>
     </div>
+  );
+}
+
+export function GitSurface({
+  pane,
+  machine,
+}: {
+  pane: PaneInfo | null;
+  machine: string;
+}) {
+  const paneId = pane?.pane_id ?? null;
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [section, setSection] = useState<Section>("changes");
+  const [cap, setCap] = useState<GitCapability | null | undefined>(undefined);
+  const status = useGitStatus(machine, paneId, { refreshKey });
+
+  useEffect(() => {
+    let cancelled = false;
+    setCap(undefined);
+    gitCapability(machine).then((next) => {
+      if (!cancelled) setCap(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [machine]);
+
+  const onChanged = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const io = REAL_GIT_IO;
+
+  const sectionContent = (
+    <div>
+      {section === "changes" ? (
+        <ChangesSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          refreshKey={refreshKey}
+          cap={cap}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+      {section === "commit" ? (
+        <CommitSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          cap={cap}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+      {section === "history" ? (
+        <HistorySection
+          machine={machine}
+          paneId={paneId ?? ""}
+          refreshKey={refreshKey}
+          cap={cap}
+          io={io}
+        />
+      ) : null}
+      {section === "compare" ? (
+        <CompareSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          refreshKey={refreshKey}
+          cap={cap}
+          io={io}
+        />
+      ) : null}
+      {section === "sync" ? (
+        <SyncSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          state={status}
+          cap={cap}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+      {section === "pr" ? (
+        <ForgeSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          cap={cap}
+          refreshKey={refreshKey}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+    </div>
+  );
+
+  return (
+    <GitSurfaceView
+      paneId={paneId}
+      status={status}
+      refreshing={status.kind === "loading"}
+      section={section}
+      onSectionChange={setSection}
+      onRefresh={() => setRefreshKey((k) => k + 1)}
+      sectionContent={sectionContent}
+    />
+  );
+}
+
+/* ------------------------------ fixture -------------------------------- */
+
+/** One canned plugin-call outcome for the fixture `io` bag. `pending`
+ * never settles (real loading branch); `error` rejects with a coded
+ * plugin error so `classifyGitError`/`classifyForgeError` run for real. */
+export interface GitFixtureCall<T = Record<string, unknown>> {
+  result?: T;
+  error?: { code: string; detail?: string };
+  pending?: boolean;
+}
+
+/** Serializable `GitSurfaceIo` — fetches carry their result types;
+ * mutations accept a partial record merged over the mutation base. */
+export interface GitSurfaceIoFixture {
+  diff?: GitFixtureCall<GitDiffResult>;
+  files?: GitFixtureCall<GitFilesResult>;
+  log?: GitFixtureCall<GitLogResult>;
+  compare?: GitFixtureCall<GitCompareResult>;
+  prStatus?: GitFixtureCall<GitPrStatusResult>;
+  prList?: GitFixtureCall<GitPrListResult>;
+  prView?: GitFixtureCall<GitPrViewResult>;
+  remote?: GitFixtureCall<GitRemoteResult>;
+  stage?: GitFixtureCall;
+  unstage?: GitFixtureCall;
+  commit?: GitFixtureCall;
+  branchCreate?: GitFixtureCall;
+  branchSwitch?: GitFixtureCall;
+  upstream?: GitFixtureCall;
+  fetch?: GitFixtureCall;
+  push?: GitFixtureCall;
+  prCreate?: GitFixtureCall;
+}
+
+/** Serializable capability fixture — `commands`/`mutationCommands` are
+ * Sets in the domain model; the fixture accepts arrays and normalizes. */
+export interface GitCapabilityFixture {
+  contractOk?: boolean;
+  contract?: string;
+  commands?: string[];
+  mutationCommands?: string[];
+  readOnly?: boolean;
+}
+
+export interface GitSurfaceFixtureProps {
+  /** `null` mounts the "No pane selected" branch; default `"pane-1"`. */
+  paneId?: string | null;
+  status?: GitStatusState;
+  /** `undefined` (absent) = still probing, `null` = plugin unavailable. */
+  cap?: GitCapabilityFixture | null;
+  refreshing?: boolean;
+  section?: Section;
+  io?: GitSurfaceIoFixture;
+}
+
+const FIXTURE_COMMANDS = ["files", "log", "compare", "remote", "pr"];
+const FIXTURE_MUTATIONS = [
+  "stage",
+  "unstage",
+  "commit",
+  "branch",
+  "upstream",
+  "fetch",
+  "push",
+  "pr",
+];
+
+function capFromFixture(fix: GitCapabilityFixture): GitCapability {
+  return {
+    contractOk: fix.contractOk ?? true,
+    contract: fix.contract ?? "herdr-plugins.git/v1",
+    commands: new Set(fix.commands ?? FIXTURE_COMMANDS),
+    mutationCommands: new Set(fix.mutationCommands ?? FIXTURE_MUTATIONS),
+    readOnly: fix.readOnly ?? false,
+  };
+}
+
+function defaultStatusReport(paneId: string): GitStatusReport {
+  return {
+    pane_id: paneId,
+    generated_at: null,
+    repo: {
+      root: "/repo/hoxay",
+      git_dir: "/repo/hoxay/.git",
+      git_common_dir: "/repo/hoxay/.git",
+      bare: false,
+    },
+    branch: {
+      name: "main",
+      detached: false,
+      upstream: "origin/main",
+      ahead: 2,
+      behind: 0,
+    },
+    changes: { staged: 1, unstaged: 2, untracked: 1, conflicted: 0 },
+    warnings: [],
+  };
+}
+
+const EMPTY_DIFF: GitDiffResult = {
+  format: "patch",
+  field: "output",
+  text: "",
+  staged: false,
+  truncated: false,
+  bytes: 0,
+};
+const EMPTY_FILES: GitFilesResult = {
+  files: [],
+  pathspec: [],
+  repo_root: null,
+  generated_at: null,
+};
+const EMPTY_LOG: GitLogResult = {
+  commits: [],
+  has_more: false,
+  limit: null,
+  skip: null,
+  repo_root: null,
+  generated_at: null,
+};
+const EMPTY_COMPARE: GitCompareResult = {
+  base: null,
+  head: null,
+  merge_base: null,
+  ahead: null,
+  behind: null,
+  files: [],
+  stat: null,
+  patch: null,
+  patch_truncated: false,
+  patch_bytes: null,
+  repo_root: null,
+  generated_at: null,
+};
+const EMPTY_PR_VIEW: GitPrView = {
+  number: 0,
+  title: "",
+  state: "OPEN",
+  isDraft: false,
+  author: { login: null },
+  headRefName: "",
+  baseRefName: "",
+  mergeable: null,
+  mergeStateStatus: null,
+  reviewDecision: null,
+  url: "",
+  body: "",
+  bodyTruncated: false,
+  additions: null,
+  deletions: null,
+  changedFiles: null,
+  createdAt: null,
+  updatedAt: null,
+  checks: [],
+  checksTruncated: false,
+  reviews: [],
+};
+
+function prBase(paneId: string) {
+  return { pane_id: paneId, repo_root: null, repo: null, generated_at: null };
+}
+
+function fixtureError(spec: { code: string; detail?: string }): Error & { code: string } {
+  const err = new Error(spec.detail ?? spec.code) as Error & { code: string };
+  err.code = spec.code;
+  return err;
+}
+
+function call<T>(spec: GitFixtureCall<T> | undefined, fallback: () => T): () => Promise<T> {
+  return () => {
+    if (spec?.pending === true) return new Promise<T>(() => {});
+    if (spec?.error !== undefined) return Promise.reject(fixtureError(spec.error));
+    return Promise.resolve(spec?.result ?? fallback());
+  };
+}
+
+/** Mutation specs merge caller fields over the contract base so a
+ * manifest only needs the fields the surface reads (`sha`, `name`, …). */
+function mutation<T>(
+  paneId: string,
+  command: string,
+  spec: GitFixtureCall | undefined,
+  extra: Record<string, unknown> = {},
+): () => Promise<T> {
+  return () => {
+    if (spec?.pending === true) return new Promise<T>(() => {});
+    if (spec?.error !== undefined) return Promise.reject(fixtureError(spec.error));
+    return Promise.resolve({
+      pane_id: paneId,
+      repo_root: null,
+      command,
+      ...extra,
+      ...(spec?.result ?? {}),
+    } as T);
+  };
+}
+
+function fixtureIo(paneId: string, spec: GitSurfaceIoFixture = {}): GitSurfaceIo {
+  return {
+    fetchGitDiff: call(spec.diff, () => EMPTY_DIFF),
+    fetchGitFiles: call(spec.files, () => EMPTY_FILES),
+    fetchGitLog: call(spec.log, () => EMPTY_LOG),
+    fetchGitCompare: call(spec.compare, () => EMPTY_COMPARE),
+    fetchGitPrStatus: call(spec.prStatus, () => ({
+      ...prBase(paneId),
+      action: "status",
+      branch: "main",
+      detached: false,
+      pr: null,
+    })),
+    fetchGitPrList: call(spec.prList, () => ({ ...prBase(paneId), action: "list", prs: [] })),
+    fetchGitPrView: call(spec.prView, () => ({
+      ...prBase(paneId),
+      action: "view",
+      pr: EMPTY_PR_VIEW,
+    })),
+    gitStage: mutation<GitStageResult>(paneId, "stage", spec.stage, {
+      all: false,
+      paths: [],
+      output: "",
+    }),
+    gitUnstage: mutation<GitStageResult>(paneId, "unstage", spec.unstage, {
+      all: false,
+      paths: [],
+      output: "",
+    }),
+    gitCommit: mutation<GitCommitResult>(paneId, "commit", spec.commit, {
+      sha: "",
+      summary: "",
+    }),
+    gitBranchCreate: mutation<GitBranchResult>(paneId, "branch", spec.branchCreate, {
+      action: "create",
+      name: "",
+      output: "",
+    }),
+    gitBranchSwitch: mutation<GitBranchResult>(paneId, "branch", spec.branchSwitch, {
+      action: "switch",
+      name: "",
+      output: "",
+    }),
+    gitUpstream: mutation<GitUpstreamResult>(paneId, "upstream", spec.upstream, {
+      upstream: "",
+      output: "",
+    }),
+    gitRemote: call(spec.remote, () => ({ pane_id: paneId, repo_root: null, remotes: [] })),
+    gitFetch: mutation<GitFetchResult>(paneId, "fetch", spec.fetch, {
+      remote: null,
+      prune: false,
+      output: "",
+    }),
+    gitPush: mutation<GitPushResult>(paneId, "push", spec.push, {
+      remote: null,
+      refspec: null,
+      set_upstream: false,
+      force_with_lease: false,
+      output: "",
+    }),
+    gitPrCreate: mutation<GitPrCreateResult>(paneId, "pr", spec.prCreate, {
+      action: "create",
+      url: "",
+      number: null,
+    }),
+  };
+}
+
+/**
+ * Fixture wrapper — mounts `GitSurfaceView` with prop-driven status /
+ * capability / section state and a fixture `GitSurfaceIo`, so every
+ * branch (probing, unavailable, repo error, per-section loading /
+ * error / empty / ready, and mutation flows) renders the real view
+ * tree without `plugin_call`. Local section/refresh state mirrors the
+ * product container.
+ */
+export function GitSurfaceFixture({
+  paneId: paneIdProp = "pane-1",
+  status: statusProp,
+  cap,
+  refreshing = false,
+  section: sectionProp = "changes",
+  io: ioSpec,
+}: GitSurfaceFixtureProps) {
+  const paneId = paneIdProp;
+  const capability = cap === undefined ? undefined : cap === null ? null : capFromFixture(cap);
+  const status: GitStatusState =
+    statusProp ??
+    (paneId === null
+      ? { kind: "loading" }
+      : { kind: "ready", status: defaultStatusReport(paneId) });
+
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [section, setSection] = useState<Section>(sectionProp);
+  const onChanged = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const io = useMemo(() => fixtureIo(paneId ?? "pane-1", ioSpec), [paneId, ioSpec]);
+  const machine = "fixture";
+
+  const sectionContent = (
+    <div>
+      {section === "changes" ? (
+        <ChangesSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          refreshKey={refreshKey}
+          cap={capability}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+      {section === "commit" ? (
+        <CommitSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          cap={capability}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+      {section === "history" ? (
+        <HistorySection
+          machine={machine}
+          paneId={paneId ?? ""}
+          refreshKey={refreshKey}
+          cap={capability}
+          io={io}
+        />
+      ) : null}
+      {section === "compare" ? (
+        <CompareSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          refreshKey={refreshKey}
+          cap={capability}
+          io={io}
+        />
+      ) : null}
+      {section === "sync" ? (
+        <SyncSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          state={status}
+          cap={capability}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+      {section === "pr" ? (
+        <ForgeSection
+          machine={machine}
+          paneId={paneId ?? ""}
+          cap={capability}
+          refreshKey={refreshKey}
+          onChanged={onChanged}
+          io={io}
+        />
+      ) : null}
+    </div>
+  );
+
+  return (
+    <GitSurfaceView
+      paneId={paneId}
+      status={status}
+      refreshing={refreshing}
+      section={section}
+      onSectionChange={setSection}
+      onRefresh={() => setRefreshKey((k) => k + 1)}
+      sectionContent={sectionContent}
+    />
   );
 }
