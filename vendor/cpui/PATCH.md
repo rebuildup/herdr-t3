@@ -302,3 +302,19 @@ procs are tracked per-`HWND` in a `Mutex<HashMap>` and restored on
 native resize borders, edge-snap and the system menu are unchanged.
 `windows-sys` gains the `Win32_Graphics_Gdi` feature for
 `MonitorFromRect`/`GetMonitorInfoW`/`MONITORINFO`.
+
+Twentieth addition — traffic-light placement fix (hoxay #938 L1a
+real-machine verification): `position_traffic_lights` measured the
+titlebar container against `[NSWindow frame].size.height` (the full
+window height) instead of the titlebar strip height, so the buttons
+were placed ~one window-height above the window — invisible in the
+AX tree at `window.top - (frame.h - titlebar.h)` and unreachable by
+synthetic clicks, while `AXPress` kept working and masked the defect.
+Ported GPUI 0.2.2's `move_traffic_light` algorithm verbatim in
+spirit: `titlebar_h = frame.h - contentLayoutRect.h`, per-button
+`setFrame:` preserving each button's own size, and inter-button
+spacing measured from the real frames (`min.origin.x -
+close.origin.x`) instead of a fixed pitch. Verified on macOS real
+hardware: AX frames now report on-screen positions (e.g. `zoom` at
+window + ~(61,18)) and a synthetic CGEvent click on the zoom button
+toggles window zoom.

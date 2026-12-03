@@ -22,8 +22,6 @@ const NS_WINDOW_TITLE_HIDDEN: isize = 1;
 const NS_WINDOW_TITLEBAR_SEPARATOR_STYLE_NONE: isize = 1;
 // NSWindowButton: close, miniaturize, zoom.
 const BUTTONS: [usize; 3] = [0, 1, 2];
-// Horizontal pitch between traffic-light buttons (logical px).
-const BUTTON_PITCH: f64 = 20.0;
 
 /// `NSPoint { x, y }`.
 #[repr(C)]
@@ -147,6 +145,13 @@ pub(crate) fn sync_title_bar(window: &Window, style: &TitleBarStyle) {
 /// top-left at (`x`, `y`) logical px from the window's top-left —
 /// Electron's `trafficLightPosition` semantics.
 ///
+/// The buttons live in the titlebar container, whose height is the
+/// window frame minus `contentLayoutRect` — NOT the full window
+/// height. Measuring against `frame` flings the buttons roughly one
+/// window-height above the window (verified on device: the AX frame
+/// lands at `window.top - (frame.h - titlebar.h)`, offscreen and
+/// unclickable). This mirrors GPUI's `move_traffic_light`.
+///
 /// # Safety
 ///
 /// `ns_window` is a live NSWindow on the main thread.
@@ -154,24 +159,41 @@ unsafe fn position_traffic_lights(ns_window: *mut AnyObject, x: f64, y: f64) {
     // SAFETY: caller guarantees a live NSWindow on the main thread.
     unsafe {
         let frame: NsRect = msg_send![ns_window, frame];
-        let fh = frame.size.h;
+        let content: NsRect = msg_send![ns_window, contentLayoutRect];
+        let titlebar_h = frame.size.h - content.size.h;
+
+        let mut frames = [NsRect {
+            origin: NsPoint { x: 0.0, y: 0.0 },
+            size: NsSize { w: 0.0, h: 0.0 },
+        }; 3];
+        let mut present = [false; 3];
         for (i, button_type) in BUTTONS.iter().enumerate() {
             let button: *mut AnyObject =
                 msg_send![ns_window, standardWindowButton: *button_type];
             if button.is_null() {
                 continue;
             }
-            let bframe: NsRect = msg_send![button, frame];
-            let bh = bframe.size.h;
-            // NSWindow button coords are bottom-left origin; the
-            // contract's y is the distance from the window's top edge
-            // to the top of the button.
-            let origin = NsPoint {
-                x: x + i as f64 * BUTTON_PITCH,
-                y: fh - y - bh,
-            };
-            // SAFETY: `setFrameOrigin:` takes an `NSPoint` by value.
-            let _: () = msg_send![button, setFrameOrigin: origin];
+            frames[i] = msg_send![button, frame];
+            present[i] = true;
+        }
+        if !present[0] || !present[1] || !present[2] {
+            return;
+        }
+        // Real inter-button spacing beats a fixed pitch across macOS
+        // versions (GPUI measures it the same way).
+        let spacing = frames[1].origin.x - frames[0].origin.x;
+        let origin_y = titlebar_h - y - frames[0].size.h;
+        for (i, button_type) in BUTTONS.iter().enumerate() {
+            let button: *mut AnyObject =
+                msg_send![ns_window, standardWindowButton: *button_type];
+            if button.is_null() {
+                continue;
+            }
+            let mut f = frames[i];
+            f.origin.x = x + i as f64 * spacing;
+            f.origin.y = origin_y;
+            // SAFETY: `setFrame:` takes an `NSRect` by value.
+            let _: () = msg_send![button, setFrame: f];
         }
     }
 }
