@@ -140,14 +140,25 @@ if ($hwnd -ne [IntPtr]::Zero) {
 # ---- interactive ops -----------------------------------------------------
 if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
   function CurrentRect { $x = New-Object Win32+RECT; [Win32]::GetWindowRect($hwnd, [ref]$x) | Out-Null; return $x }
+  function CurrentClientRect {
+    # The caption band lives in CLIENT coordinates — when maximized the
+    # NCCALCSIZE clamp makes client origin != window origin, so button
+    # hit-points must come from the client rect, not the window rect.
+    $cr = New-Object Win32+RECT; [Win32]::GetClientRect($hwnd, [ref]$cr) | Out-Null
+    $cp = New-Object Win32+POINT; $cp.X = 0; $cp.Y = 0
+    [Win32]::ClientToScreen($hwnd, [ref]$cp) | Out-Null
+    return [pscustomobject]@{ Left=$cp.X; Top=$cp.Y; Right=$cp.X + $cr.Right; Bottom=$cp.Y + $cr.Bottom }
+  }
   function CaptionPoints($rect) {
-    # caption buttons: 44x32 each at the band's right edge, order
-    # Minimize, ToggleMaximize, Close left-to-right (shell.rs caption_buttons)
+    # caption buttons: 44x32 each at the band's right edge inside
+    # px(12) padding, order Minimize, ToggleMaximize, Close
+    # left-to-right (shell.rs caption_buttons). Band is 52px tall,
+    # button vertically centered -> center Y = Top + 26.
     [pscustomobject]@{
       Y = $rect.Top + 26
-      CloseX = $rect.Right - 22
-      MaxX = $rect.Right - 66
-      MinX = $rect.Right - 110
+      CloseX = $rect.Right - 34
+      MaxX = $rect.Right - 78
+      MinX = $rect.Right - 122
     }
   }
   function ClickAt($x, $y) {
@@ -164,20 +175,20 @@ if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
     [Win32]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
     Start-Sleep -Milliseconds 600
   }
-  $r = $script:winRect0
+  $r = CurrentClientRect
   $p = CaptionPoints $r
   ClickAt $p.MaxX $p.Y
   Start-Sleep -Milliseconds 800
   $isZoomed = [Win32]::IsZoomed($hwnd)
   Check "caption_maximize" $isZoomed "IsZoomed=$isZoomed after click at $($p.MaxX),$($p.Y)"
-  # The band moves with the window — recompute points for the
-  # now-maximized rect before clicking restore.
-  $rz = CurrentRect
+  # The band moves with the client rect — recompute points for the
+  # now-maximized client area before clicking restore.
+  $rz = CurrentClientRect
   $pz = CaptionPoints $rz
   ClickAt $pz.MaxX $pz.Y  # restore
   Start-Sleep -Milliseconds 800
-  Check "caption_restore" (-not [Win32]::IsZoomed($hwnd)) "IsZoomed=$([Win32]::IsZoomed($hwnd)) after click at $($pz.MaxX),$($pz.Y) zoomRect=($($rz.Left),$($rz.Top) $($rz.Right-$rz.Left)x$($rz.Bottom-$rz.Top))"
-  $rn = CurrentRect
+  Check "caption_restore" (-not [Win32]::IsZoomed($hwnd)) "IsZoomed=$([Win32]::IsZoomed($hwnd)) after click at $($pz.MaxX),$($pz.Y) clientRect=($($rz.Left),$($rz.Top) $($rz.Right-$rz.Left)x$($rz.Bottom-$rz.Top))"
+  $rn = CurrentClientRect
   $pn = CaptionPoints $rn
   ClickAt $pn.MinX $pn.Y
   Start-Sleep -Milliseconds 800
@@ -190,7 +201,8 @@ if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
   # only focus it). The band starts at the window's top edge now that
   # the caption inset is gone.
   $dragOk = $false; $dragDetail = "no attempt"
-  $r0 = CurrentRect
+  $r0 = CurrentClientRect
+  Note ("drag probe rect: {0},{1} {2}x{3}" -f $r0.Left, $r0.Top, ($r0.Right-$r0.Left), ($r0.Bottom-$r0.Top))
   $candidates = @(
     [int]($r0.Left + 130),   # sidebar brand header ("hoxay" row)
     [int]($r0.Left + 320),   # workspace breadcrumb zone
@@ -207,6 +219,7 @@ if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
       break
     }
     $dragDetail = "press ($sx,$sy) no move: {$($after.Left),$($after.Top)}"
+    Note "drag attempt ($sx,$sy): $dragDetail"
   }
   Check "drag_region_move" $dragOk $dragDetail
 }
