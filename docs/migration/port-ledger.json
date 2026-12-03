@@ -1119,9 +1119,9 @@
      "id": "terminal.attach.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach: subscribe/egress/input/mouse/wheel/scroll/resize/paste/closed feeds, bounded outbox ledger, 10 fixture tests). SessionHub routing, the mounted view consuming feed_*/pump(), link-resolve hover regions and live isolated-pane evidence remain for the application slice (#940).",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Still open: pane.link.resolve hover probing + set_link_regions (issue #751) — attach.rs documents it as unported; link gesture/click-open unimplemented on the CPUI leg.",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-03"
     }
    ],
    "cpui": {
@@ -1234,9 +1234,9 @@
      "id": "terminal.input-ime.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist; cpui has no OS-IME surface yet — requests surface through AttachPump::requests for the view to act on (#940).",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist. The OS-IME surface landed in L1c: vendored CustomOptions::ime() makes the focused ui.custom mount the frame's IME target; commits/preedit flow through input.text/preedit -> feed_input. Still open: real-device composition verification and cell-grid caret anchor refinement (anchor is element bounds).",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-03"
     }
    ],
    "cpui": {
