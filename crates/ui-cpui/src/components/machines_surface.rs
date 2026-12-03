@@ -458,6 +458,10 @@ fn render_machine_row(
                                     "size": "xs",
                                     "variant": "ghost",
                                     "disabled": probing,
+                                    // Product hosts correlate the row
+                                    // probe to the saved-machine id;
+                                    // the accessible name is unchanged.
+                                    "eventId": machine.id.as_str(),
                                 }),
                                 vec![text_node(label)],
                             ),
