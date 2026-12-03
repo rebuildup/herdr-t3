@@ -21,7 +21,15 @@
       },
       "expect": {
         "role": [{ "role": "textbox", "count": 4 }]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": { "role": "textbox", "label": "large" },
+          "params": { "text": "story-typed" },
+          "then": { "role": [{ "role": "textbox", "count": 4 }] }
+        }
+      ]
     },
     {
       "id": "states",

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,7 +63,48 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Text to type into the pane…",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "components.product-dialogs__pane-message-plain__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Send text\nSend text\nTyped into w1:t1:p2 through pane.send_text + enter.\nText to type into the pane…\nCancel\nCancel\nSend\nSend\nClose\nSend text",
     "text_chars": 141,
@@ -73,59 +114,59 @@
         "role": "label",
         "label": "Send text",
         "bounds": {
-          "x": 488.0,
-          "y": 354.5,
-          "w": 85.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 336.25,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "heading",
         "label": "Send text",
         "bounds": {
-          "x": 488.0,
-          "y": 354.5,
-          "w": 464.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 336.25,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "label",
         "label": "Typed into w1:t1:p2 through pane.send_text + enter.",
         "bounds": {
-          "x": 488.0,
-          "y": 388.0,
-          "w": 300.0,
-          "h": 17.0
+          "x": 489.0,
+          "y": 371.75,
+          "w": 462.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "Text to type into the pane…",
         "bounds": {
-          "x": 488.0,
-          "y": 454.5,
-          "w": 464.0,
-          "h": 30.0
+          "x": 489.0,
+          "y": 407.75,
+          "w": 462.0,
+          "h": 95.0
         }
       },
       {
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 842.0,
-          "y": 531.0,
-          "w": 43.0,
-          "h": 17.0
+          "x": 834.0,
+          "y": 547.75,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 833.0,
-          "y": 525.5,
-          "w": 61.0,
+          "x": 825.0,
+          "y": 543.75,
+          "w": 64.0,
           "h": 28.0
         }
       },
@@ -133,19 +174,19 @@
         "role": "label",
         "label": "Send",
         "bounds": {
-          "x": 911.0,
-          "y": 531.0,
-          "w": 32.0,
-          "h": 17.0
+          "x": 907.0,
+          "y": 547.75,
+          "w": 34.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Send",
         "bounds": {
-          "x": 902.0,
-          "y": 525.5,
-          "w": 50.0,
+          "x": 897.0,
+          "y": 543.75,
+          "w": 54.0,
           "h": 28.0
         }
       },
@@ -153,8 +194,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 338.5,
+          "x": 935.0,
+          "y": 320.25,
           "w": 32.0,
           "h": 32.0
         }
@@ -164,9 +205,9 @@
         "label": "Send text",
         "bounds": {
           "x": 464.0,
-          "y": 330.5,
+          "y": 311.25,
           "w": 512.0,
-          "h": 239.0
+          "h": 277.5
         }
       }
     ]
@@ -205,7 +246,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.40462499999999996,
+    "frame_ms": 0.007583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

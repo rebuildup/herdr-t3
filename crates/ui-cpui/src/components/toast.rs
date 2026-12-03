@@ -549,7 +549,7 @@ pub(crate) fn render_toast_entries(
     for e in &entries {
         if e.priority_high {
             let label = format!("{}{}", e.title, e.description.as_deref().unwrap_or(""));
-            ui.overlay(Place::At(0.0, 0.0)).children(|ui| {
+            ui.overlay(Place::Exact(0.0, 0.0)).children(|ui| {
                 ui.canvas(1.0, 48.0)
                     .aria_role(Role::Alert)
                     .aria_label(label)
@@ -677,6 +677,7 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                                         drop(
                                             ui.text(title)
                                                 .text_size(14.0 * scale)
+                                                .line_height(17.5 * scale)
                                                 .font_medium()
                                                 .text_color(color)
                                                 .w_fill(),
@@ -694,6 +695,7 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                                     drop(
                                         ui.text(desc)
                                             .text_size(14.0 * scale)
+                                            .line_height(17.5 * scale)
                                             .text_color(t.muted_foreground),
                                     );
                                 });
@@ -771,6 +773,8 @@ fn action_chip(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx, scale: f32) {
                 drop(
                     ui.text(label.to_string())
                         .text_size(11.0 * scale)
+                        // `buttonVariants` base carries `font-medium`.
+                        .font_medium()
                         .text_color(t.secondary_foreground),
                 );
             });

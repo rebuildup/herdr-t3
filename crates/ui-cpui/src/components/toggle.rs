@@ -37,9 +37,11 @@ fn resolve(props: &Value, cx: &MountCx) -> (String, String) {
 /// Resolved (h, min_w, px, font, rounded) at sm: metrics.
 fn size_metrics(size: &str) -> (f32, f32, f32, f32, f32) {
     match size {
-        "compact" => (28.0, 28.0, 3.0, 12.0, 6.0),
+        // `text-xs` on compact/segmented loses the cascade to the base
+        // `sm:text-sm` at the 1440px story viewport — Web renders 14px.
+        "compact" => (28.0, 28.0, 3.0, 14.0, 6.0),
         "lg" => (36.0, 36.0, 9.0, 14.0, 8.0),
-        "segmented" => (24.0, 0.0, 10.0, 12.0, 6.0),
+        "segmented" => (24.0, 0.0, 10.0, 14.0, 6.0),
         "sm" => (28.0, 28.0, 5.0, 14.0, 8.0),
         "xs" => (24.0, 24.0, 3.0, 14.0, 6.0),
         _ => (32.0, 32.0, 7.0, 14.0, 8.0),

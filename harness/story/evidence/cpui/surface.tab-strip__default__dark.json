@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -106,9 +106,9 @@
         "label": "editor",
         "bounds": {
           "x": 59.0,
-          "y": 29.5,
-          "w": 34.0,
-          "h": 17.0
+          "y": 29.0,
+          "w": 38.0,
+          "h": 20.0
         }
       },
       {
@@ -116,8 +116,8 @@
         "label": "editor",
         "bounds": {
           "x": 37.0,
-          "y": 28.0,
-          "w": 56.0,
+          "y": 29.0,
+          "w": 60.0,
           "h": 20.0
         }
       },
@@ -125,8 +125,8 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 95.0,
-          "y": 26.0,
+          "x": 99.0,
+          "y": 27.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -135,48 +135,18 @@
         "role": "label",
         "label": "Refactor auth",
         "bounds": {
-          "x": 155.0,
-          "y": 29.5,
-          "w": 81.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Refactor auth",
-        "bounds": {
-          "x": 133.0,
-          "y": 28.0,
-          "w": 103.0,
-          "h": 20.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Close tab",
-        "bounds": {
-          "x": 238.0,
-          "y": 26.0,
-          "w": 24.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Deploy pipeline",
-        "bounds": {
-          "x": 298.0,
-          "y": 29.5,
+          "x": 160.0,
+          "y": 29.0,
           "w": 90.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
         "role": "button",
-        "label": "Deploy pipeline",
+        "label": "Refactor auth",
         "bounds": {
-          "x": 276.0,
-          "y": 28.0,
+          "x": 138.0,
+          "y": 29.0,
           "w": 112.0,
           "h": 20.0
         }
@@ -185,8 +155,38 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 390.0,
-          "y": 26.0,
+          "x": 252.0,
+          "y": 27.0,
+          "w": 24.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Deploy pipeline",
+        "bounds": {
+          "x": 313.0,
+          "y": 29.0,
+          "w": 100.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Deploy pipeline",
+        "bounds": {
+          "x": 291.0,
+          "y": 29.0,
+          "w": 122.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close tab",
+        "bounds": {
+          "x": 415.0,
+          "y": 27.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -195,8 +195,8 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 420.0,
-          "y": 24.0,
+          "x": 445.0,
+          "y": 25.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -237,7 +237,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.43970800000000004,
+    "frame_ms": 0.009625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

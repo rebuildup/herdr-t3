@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,7 +63,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Delete workspace\nDelete workspace\nThis removes the workspace and detaches its panes.\nCancel\nCancel\nDelete\nDelete\nClose\nDelete workspace",
     "text_chars": 135,
@@ -73,49 +88,49 @@
         "role": "label",
         "label": "Delete workspace",
         "bounds": {
-          "x": 488.0,
-          "y": 391.5,
-          "w": 159.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 389.75,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "heading",
         "label": "Delete workspace",
         "bounds": {
-          "x": 488.0,
-          "y": 391.5,
-          "w": 464.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 389.75,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "label",
         "label": "This removes the workspace and detaches its panes.",
         "bounds": {
-          "x": 488.0,
-          "y": 425.0,
-          "w": 307.0,
-          "h": 17.0
+          "x": 489.0,
+          "y": 425.25,
+          "w": 462.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 828.0,
-          "y": 492.0,
-          "w": 43.0,
-          "h": 17.0
+          "x": 818.0,
+          "y": 492.25,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 817.0,
-          "y": 484.5,
-          "w": 65.0,
+          "x": 806.0,
+          "y": 486.25,
+          "w": 70.0,
           "h": 32.0
         }
       },
@@ -123,19 +138,19 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 901.0,
-          "y": 492.0,
-          "w": 40.0,
-          "h": 17.0
+          "x": 896.0,
+          "y": 492.25,
+          "w": 43.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 890.0,
-          "y": 484.5,
-          "w": 62.0,
+          "x": 884.0,
+          "y": 486.25,
+          "w": 67.0,
           "h": 32.0
         }
       },
@@ -143,8 +158,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 375.5,
+          "x": 935.0,
+          "y": 373.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -154,9 +169,9 @@
         "label": "Delete workspace",
         "bounds": {
           "x": 464.0,
-          "y": 367.5,
+          "y": 364.75,
           "w": 512.0,
-          "h": 165.0
+          "h": 170.5
         }
       }
     ]
@@ -195,7 +210,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.10416600000000001,
+    "frame_ms": 0.00575,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

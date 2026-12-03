@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -59,7 +59,48 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Search",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "ui.sidebar__default__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Sessions",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Search\nSearch\nSessions\nSessions\nSessions\nAgents\nAgents\nRunner\nRunner\nRunner\nRunner\nAgentsRunner\nSessionsAgentsRunner\nSettings\nSettings\nMain content area",
     "text_chars": 152,
@@ -70,9 +111,9 @@
         "label": "Search",
         "bounds": {
           "x": 32.0,
-          "y": 34.0,
-          "w": 42.0,
-          "h": 17.0
+          "y": 32.5,
+          "w": 45.0,
+          "h": 20.0
         }
       },
       {
@@ -90,9 +131,9 @@
         "label": "Sessions",
         "bounds": {
           "x": 34.0,
-          "y": 68.5,
-          "w": 53.0,
-          "h": 17.0
+          "y": 67.0,
+          "w": 58.0,
+          "h": 20.0
         }
       },
       {
@@ -120,9 +161,9 @@
         "label": "Agents",
         "bounds": {
           "x": 34.0,
-          "y": 104.5,
-          "w": 42.0,
-          "h": 17.0
+          "y": 103.0,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
@@ -139,19 +180,19 @@
         "role": "label",
         "label": "Runner",
         "bounds": {
-          "x": 43.0,
-          "y": 104.5,
-          "w": 42.0,
-          "h": 17.0
+          "x": 58.0,
+          "y": 135.0,
+          "w": 47.0,
+          "h": 20.0
         }
       },
       {
         "role": "link",
         "label": "Runner",
         "bounds": {
-          "x": 35.0,
-          "y": 99.0,
-          "w": 231.0,
+          "x": 50.0,
+          "y": 131.0,
+          "w": 207.0,
           "h": 28.0
         }
       },
@@ -159,9 +200,9 @@
         "role": "listitem",
         "label": "Runner",
         "bounds": {
-          "x": 35.0,
-          "y": 99.0,
-          "w": 231.0,
+          "x": 50.0,
+          "y": 131.0,
+          "w": 207.0,
           "h": 28.0
         }
       },
@@ -169,9 +210,9 @@
         "role": "list",
         "label": "Runner",
         "bounds": {
-          "x": 24.0,
-          "y": 97.0,
-          "w": 256.0,
+          "x": 39.0,
+          "y": 129.0,
+          "w": 228.0,
           "h": 32.0
         }
       },
@@ -182,7 +223,7 @@
           "x": 24.0,
           "y": 97.0,
           "w": 256.0,
-          "h": 32.0
+          "h": 64.0
         }
       },
       {
@@ -192,7 +233,7 @@
           "x": 24.0,
           "y": 61.0,
           "w": 256.0,
-          "h": 68.0
+          "h": 100.0
         }
       },
       {
@@ -200,9 +241,9 @@
         "label": "Settings",
         "bounds": {
           "x": 42.0,
-          "y": 149.5,
-          "w": 49.0,
-          "h": 17.0
+          "y": 180.0,
+          "w": 54.0,
+          "h": 20.0
         }
       },
       {
@@ -210,7 +251,7 @@
         "label": "Settings",
         "bounds": {
           "x": 32.0,
-          "y": 142.0,
+          "y": 174.0,
           "w": 240.0,
           "h": 32.0
         }
@@ -221,8 +262,8 @@
         "bounds": {
           "x": 280.0,
           "y": 24.0,
-          "w": 97.0,
-          "h": 16.0
+          "w": 1136.0,
+          "h": 24.0
         }
       }
     ]
@@ -261,7 +302,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.09033300000000001,
+    "frame_ms": 0.006209,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

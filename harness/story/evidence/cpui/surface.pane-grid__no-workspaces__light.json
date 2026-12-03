@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -49,39 +49,39 @@
         "role": "label",
         "label": "No workspaces",
         "bounds": {
-          "x": 662.0,
-          "y": 65.5,
-          "w": 116.0,
-          "h": 21.0
+          "x": 658.5,
+          "y": 64.0,
+          "w": 123.0,
+          "h": 24.0
         }
       },
       {
         "role": "label",
         "label": "Local Mac has no workspaces in this herdr session.",
         "bounds": {
-          "x": 582.5,
-          "y": 93.0,
-          "w": 275.0,
-          "h": 16.0
+          "x": 565.0,
+          "y": 92.0,
+          "w": 310.0,
+          "h": 18.0
         }
       },
       {
         "role": "label",
         "label": "New workspace",
         "bounds": {
-          "x": 687.5,
-          "y": 132.0,
-          "w": 87.0,
-          "h": 16.0
+          "x": 676.5,
+          "y": 130.0,
+          "w": 105.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "New workspace",
         "bounds": {
-          "x": 656.5,
+          "x": 648.5,
           "y": 126.0,
-          "w": 127.0,
+          "w": 143.0,
           "h": 28.0
         }
       }
@@ -121,7 +121,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.08,
+    "frame_ms": 0.005625000000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

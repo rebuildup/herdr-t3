@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -120,19 +120,19 @@
         "role": "label",
         "label": "Type a command or search workspaces…",
         "bounds": {
-          "x": 468.0,
-          "y": 104.5,
-          "w": 239.0,
-          "h": 17.0
+          "x": 469.0,
+          "y": 104.0,
+          "w": 267.0,
+          "h": 20.0
         }
       },
       {
         "role": "combobox",
         "label": "Type a command or search workspaces…",
         "bounds": {
-          "x": 444.0,
-          "y": 96.0,
-          "w": 552.0,
+          "x": 445.0,
+          "y": 97.0,
+          "w": 550.0,
           "h": 34.0
         }
       },
@@ -140,29 +140,29 @@
         "role": "label",
         "label": "Actions",
         "bounds": {
-          "x": 448.0,
-          "y": 150.5,
-          "w": 38.0,
-          "h": 15.0
+          "x": 449.0,
+          "y": 151.0,
+          "w": 542.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "New workspace",
         "bounds": {
-          "x": 472.0,
-          "y": 179.5,
-          "w": 94.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 179.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "New workspace",
         "bounds": {
-          "x": 440.0,
-          "y": 172.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 173.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -170,29 +170,29 @@
         "role": "label",
         "label": "Toggle sidebar",
         "bounds": {
-          "x": 472.0,
-          "y": 211.5,
-          "w": 86.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 211.0,
+          "w": 491.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "⌘B",
         "bounds": {
-          "x": 973.0,
-          "y": 212.5,
+          "x": 972.0,
+          "y": 213.0,
           "w": 19.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "option",
         "label": "Toggle sidebar⌘B",
         "bounds": {
-          "x": 440.0,
-          "y": 204.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 205.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -200,19 +200,19 @@
         "role": "label",
         "label": "Open settings",
         "bounds": {
-          "x": 472.0,
-          "y": 243.5,
-          "w": 82.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 243.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "Open settings",
         "bounds": {
-          "x": 440.0,
-          "y": 236.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 237.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -220,19 +220,19 @@
         "role": "label",
         "label": "Go to workspace, tab or pane…",
         "bounds": {
-          "x": 472.0,
-          "y": 275.5,
-          "w": 178.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 275.0,
+          "w": 496.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "Go to workspace, tab or pane…",
         "bounds": {
-          "x": 440.0,
-          "y": 268.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 269.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -240,19 +240,19 @@
         "role": "label",
         "label": "Source Control",
         "bounds": {
-          "x": 472.0,
-          "y": 307.5,
-          "w": 88.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 307.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "Source Control",
         "bounds": {
-          "x": 440.0,
-          "y": 300.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 301.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -260,9 +260,9 @@
         "role": "group",
         "label": "Actions",
         "bounds": {
-          "x": 440.0,
-          "y": 144.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 145.0,
+          "w": 558.0,
           "h": 188.0
         }
       },
@@ -270,29 +270,29 @@
         "role": "label",
         "label": "Workspaces",
         "bounds": {
-          "x": 448.0,
-          "y": 344.5,
-          "w": 63.0,
-          "h": 15.0
+          "x": 449.0,
+          "y": 345.0,
+          "w": 542.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "hoxay — local",
         "bounds": {
-          "x": 472.0,
-          "y": 373.5,
-          "w": 80.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 373.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "hoxay — local",
         "bounds": {
-          "x": 440.0,
-          "y": 366.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 367.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -300,19 +300,19 @@
         "role": "label",
         "label": "dotfiles — local",
         "bounds": {
-          "x": 472.0,
-          "y": 405.5,
-          "w": 88.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 405.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "dotfiles — local",
         "bounds": {
-          "x": 440.0,
-          "y": 398.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 399.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -320,9 +320,9 @@
         "role": "group",
         "label": "Workspaces",
         "bounds": {
-          "x": 440.0,
-          "y": 338.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 339.0,
+          "w": 558.0,
           "h": 92.0
         }
       },
@@ -330,29 +330,29 @@
         "role": "label",
         "label": "Appearance",
         "bounds": {
-          "x": 448.0,
-          "y": 442.5,
-          "w": 62.0,
-          "h": 15.0
+          "x": 449.0,
+          "y": 443.0,
+          "w": 542.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Appearance: Dark",
         "bounds": {
-          "x": 472.0,
-          "y": 471.5,
-          "w": 105.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 471.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "Appearance: Dark",
         "bounds": {
-          "x": 440.0,
-          "y": 464.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 465.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -360,19 +360,19 @@
         "role": "label",
         "label": "Appearance: Light",
         "bounds": {
-          "x": 472.0,
-          "y": 503.5,
-          "w": 107.0,
-          "h": 17.0
+          "x": 473.0,
+          "y": 503.0,
+          "w": 518.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "Appearance: Light",
         "bounds": {
-          "x": 440.0,
-          "y": 496.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 497.0,
+          "w": 558.0,
           "h": 32.0
         }
       },
@@ -380,9 +380,9 @@
         "role": "group",
         "label": "Appearance",
         "bounds": {
-          "x": 440.0,
-          "y": 436.0,
-          "w": 560.0,
+          "x": 441.0,
+          "y": 437.0,
+          "w": 558.0,
           "h": 92.0
         }
       },
@@ -390,9 +390,9 @@
         "role": "listbox",
         "label": "ActionsNew workspaceToggle sidebar⌘BOpen settingsGo to workspace, tab or pane…Source ControlWorkspaceshoxay — localdotfiles — localAppearanceAppearance: DarkAppearance: Light",
         "bounds": {
-          "x": 432.0,
-          "y": 136.0,
-          "w": 576.0,
+          "x": 433.0,
+          "y": 137.0,
+          "w": 574.0,
           "h": 400.0
         }
       },
@@ -400,58 +400,58 @@
         "role": "label",
         "label": "Navigate",
         "bounds": {
-          "x": 480.0,
-          "y": 547.0,
-          "w": 54.0,
-          "h": 17.0
+          "x": 481.0,
+          "y": 548.0,
+          "w": 59.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Enter",
         "bounds": {
-          "x": 548.0,
-          "y": 549.5,
-          "w": 28.0,
-          "h": 15.0
+          "x": 555.0,
+          "y": 550.0,
+          "w": 31.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Select",
         "bounds": {
-          "x": 586.0,
-          "y": 548.5,
-          "w": 38.0,
-          "h": 17.0
+          "x": 597.0,
+          "y": 548.0,
+          "w": 42.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Esc",
         "bounds": {
-          "x": 638.0,
-          "y": 549.5,
-          "w": 19.0,
-          "h": 15.0
+          "x": 654.0,
+          "y": 550.0,
+          "w": 21.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 667.0,
-          "y": 548.5,
-          "w": 35.0,
-          "h": 17.0
+          "x": 686.0,
+          "y": 548.0,
+          "w": 38.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 432.0,
-          "y": 90.0,
+          "x": 433.0,
+          "y": 91.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -502,7 +502,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.465708,
+    "frame_ms": 0.0365,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

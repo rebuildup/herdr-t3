@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Records",
-            "field": "y",
-            "web": 165,
-            "cpui": 130.0,
-            "delta": 35.0,
-            "tol": 8.25
-          },
-          {
-            "role": "heading",
-            "label": "Records",
-            "field": "w",
-            "web": 55.421875,
-            "cpui": 50.0,
-            "delta": 5.42,
-            "tol": 2.77
-          },
-          {
-            "role": "combobox",
-            "label": "all",
-            "field": "y",
-            "web": 160,
-            "cpui": 126.0,
-            "delta": 34.0,
-            "tol": 8.0
-          },
-          {
-            "role": "button",
-            "label": "h-001readynative_resumefork2 childrencre",
-            "field": "y",
-            "web": 192,
-            "cpui": 156.0,
-            "delta": 36.0,
-            "tol": 9.6
-          },
-          {
-            "role": "button",
-            "label": "h-002deliveredportable_contextlineage:cu",
-            "field": "y",
-            "web": 246,
-            "cpui": 208.0,
-            "delta": 38.0,
-            "tol": 12.3
-          },
-          {
-            "role": "button",
-            "label": "h-003failed1 childunchecked: other_sessi",
-            "field": "y",
-            "web": 300,
-            "cpui": 260.0,
-            "delta": 40.0,
-            "tol": 15.0
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -108,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.handoffs__unavailable-stale__light.png / surface.handoffs__unavailable-stale__light.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.811,
+        "changed_fraction": 0.0069,
+        "size": "2880x1800",
+        "heatmap": "surface.handoffs__unavailable-stale__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -133,16 +88,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.677208,
+          "frame_ms": 0.043040999999999996,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 23.901,
+        "ratio": 1.519,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

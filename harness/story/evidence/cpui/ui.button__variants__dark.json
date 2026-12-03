@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -83,7 +83,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Default",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Default\nDefault\nSecondary\nSecondary\nOutline\nOutline\nGhost\nGhost\nDestructive\nDestructive",
     "text_chars": 87,
@@ -93,10 +108,10 @@
         "role": "label",
         "label": "Default",
         "bounds": {
-          "x": 35.0,
-          "y": 31.5,
-          "w": 44.0,
-          "h": 17.0
+          "x": 36.0,
+          "y": 30.0,
+          "w": 48.0,
+          "h": 20.0
         }
       },
       {
@@ -105,7 +120,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 66.0,
+          "w": 72.0,
           "h": 32.0
         }
       },
@@ -113,39 +128,39 @@
         "role": "label",
         "label": "Secondary",
         "bounds": {
-          "x": 117.0,
-          "y": 31.5,
-          "w": 66.0,
-          "h": 17.0
+          "x": 123.0,
+          "y": 30.0,
+          "w": 71.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Secondary",
         "bounds": {
-          "x": 106.0,
+          "x": 112.0,
           "y": 24.0,
-          "w": 88.0,
+          "w": 93.0,
           "h": 32.0
         }
       },
       {
         "role": "label",
+        "label": "Outline",
+        "bounds": {
+          "x": 233.0,
+          "y": 30.0,
+          "w": 48.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
         "label": "Outline",
         "bounds": {
           "x": 221.0,
-          "y": 31.5,
-          "w": 44.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Outline",
-        "bounds": {
-          "x": 210.0,
           "y": 24.0,
-          "w": 66.0,
+          "w": 72.0,
           "h": 32.0
         }
       },
@@ -153,19 +168,19 @@
         "role": "label",
         "label": "Ghost",
         "bounds": {
-          "x": 303.0,
-          "y": 31.5,
-          "w": 37.0,
-          "h": 17.0
+          "x": 320.0,
+          "y": 30.0,
+          "w": 40.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Ghost",
         "bounds": {
-          "x": 292.0,
+          "x": 309.0,
           "y": 24.0,
-          "w": 59.0,
+          "w": 62.0,
           "h": 32.0
         }
       },
@@ -173,19 +188,19 @@
         "role": "label",
         "label": "Destructive",
         "bounds": {
-          "x": 378.0,
-          "y": 31.5,
-          "w": 70.0,
-          "h": 17.0
+          "x": 399.0,
+          "y": 30.0,
+          "w": 77.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Destructive",
         "bounds": {
-          "x": 367.0,
+          "x": 387.0,
           "y": 24.0,
-          "w": 92.0,
+          "w": 101.0,
           "h": 32.0
         }
       }
@@ -225,7 +240,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.066958,
+    "frame_ms": 0.003834,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

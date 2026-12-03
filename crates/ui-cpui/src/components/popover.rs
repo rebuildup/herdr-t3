@@ -73,6 +73,7 @@ pub fn render_title(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut
             drop(
                 ui.text(label.clone())
                     .text_size(14.0)
+                    .line_height(14.0)
                     .font_semibold()
                     .text_color(color),
             );

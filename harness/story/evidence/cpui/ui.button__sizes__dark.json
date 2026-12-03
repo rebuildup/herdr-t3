@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "XL",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "XS\nXS\nSM\nSM\nMD\nMD\nLG\nLG\nXL\nXL",
     "text_chars": 29,
@@ -61,10 +76,10 @@
         "role": "label",
         "label": "XS",
         "bounds": {
-          "x": 31.0,
-          "y": 44.5,
-          "w": 16.0,
-          "h": 15.0
+          "x": 32.0,
+          "y": 44.0,
+          "w": 17.0,
+          "h": 16.0
         }
       },
       {
@@ -73,7 +88,7 @@
         "bounds": {
           "x": 24.0,
           "y": 40.0,
-          "w": 30.0,
+          "w": 33.0,
           "h": 24.0
         }
       },
@@ -81,19 +96,19 @@
         "role": "label",
         "label": "SM",
         "bounds": {
-          "x": 79.0,
-          "y": 41.5,
-          "w": 21.0,
-          "h": 17.0
+          "x": 83.0,
+          "y": 40.0,
+          "w": 22.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "SM",
         "bounds": {
-          "x": 70.0,
+          "x": 73.0,
           "y": 36.0,
-          "w": 39.0,
+          "w": 42.0,
           "h": 28.0
         }
       },
@@ -101,19 +116,19 @@
         "role": "label",
         "label": "MD",
         "bounds": {
-          "x": 136.0,
-          "y": 39.5,
-          "w": 22.0,
-          "h": 17.0
+          "x": 143.0,
+          "y": 38.0,
+          "w": 23.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "MD",
         "bounds": {
-          "x": 125.0,
+          "x": 131.0,
           "y": 32.0,
-          "w": 44.0,
+          "w": 47.0,
           "h": 32.0
         }
       },
@@ -121,19 +136,19 @@
         "role": "label",
         "label": "LG",
         "bounds": {
-          "x": 198.0,
-          "y": 37.5,
+          "x": 208.0,
+          "y": 36.0,
           "w": 18.0,
-          "h": 17.0
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "LG",
         "bounds": {
-          "x": 185.0,
+          "x": 194.0,
           "y": 28.0,
-          "w": 44.0,
+          "w": 46.0,
           "h": 36.0
         }
       },
@@ -141,19 +156,19 @@
         "role": "label",
         "label": "XL",
         "bounds": {
-          "x": 260.0,
-          "y": 34.5,
-          "w": 19.0,
-          "h": 19.0
+          "x": 272.0,
+          "y": 32.0,
+          "w": 20.0,
+          "h": 24.0
         }
       },
       {
         "role": "button",
         "label": "XL",
         "bounds": {
-          "x": 245.0,
+          "x": 256.0,
           "y": 24.0,
-          "w": 49.0,
+          "w": 52.0,
           "h": 40.0
         }
       }
@@ -193,7 +208,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.055708,
+    "frame_ms": 0.003042,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

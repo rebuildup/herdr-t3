@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -44,7 +44,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "New tab",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Tab 4\nTab 4\nClose tab\nNew tab",
     "text_chars": 29,
@@ -54,19 +69,19 @@
         "role": "label",
         "label": "Tab 4",
         "bounds": {
-          "x": 59.0,
-          "y": 29.5,
-          "w": 34.0,
-          "h": 17.0
+          "x": 60.0,
+          "y": 29.0,
+          "w": 37.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Tab 4",
         "bounds": {
-          "x": 37.0,
-          "y": 28.0,
-          "w": 56.0,
+          "x": 38.0,
+          "y": 29.0,
+          "w": 59.0,
           "h": 20.0
         }
       },
@@ -74,8 +89,8 @@
         "role": "button",
         "label": "Close tab",
         "bounds": {
-          "x": 95.0,
-          "y": 26.0,
+          "x": 99.0,
+          "y": 27.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -84,8 +99,8 @@
         "role": "button",
         "label": "New tab",
         "bounds": {
-          "x": 125.0,
-          "y": 24.0,
+          "x": 130.0,
+          "y": 25.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -126,7 +141,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.18525,
+    "frame_ms": 0.002417,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

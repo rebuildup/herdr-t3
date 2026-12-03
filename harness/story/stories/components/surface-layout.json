@@ -261,7 +261,13 @@
             "count": 0
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Add machine" }
+        }
+      ]
     },
     {
       "id": "mutation-error",

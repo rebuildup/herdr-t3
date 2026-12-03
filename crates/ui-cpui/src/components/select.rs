@@ -17,17 +17,53 @@ use crate::manifest::Node;
 use crate::mount::{render_node, MountCx};
 
 pub use super::dialog::render_passthrough;
-use super::overlay::{hidden, label_of, prop_bool, surface};
+use super::overlay::{hidden, label_of, prop_bool, surface, surface_fit};
 
-/// `Select` root — Base UI renders a visually-hidden form input;
-/// the static mount emits the same 1×1 surrogate at the window origin
-/// where the unanchored Web fallback lands.
+/// `Select` root — Base UI renders a visually-hidden form input.
+/// Inside a dialog popup the Web node is `position:absolute` against
+/// the `relative` popup → popup content origin; the popup emits it as
+/// a stack child (`popup_hidden_count`, same as `switch.rs`).
+/// Elsewhere it parks at the window origin like the Web `sr-only`
+/// fallback.
 pub fn render_root(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut MountCx) {
-    ui.overlay(Place::At(0.0, 0.0))
-        .children(|ui| hidden(ui, Role::TextInput, ""));
+    if cx.in_dialog_popup {
+        cx.popup_hidden_count += 1;
+    } else {
+        ui.overlay(Place::Exact(0.0, 0.0))
+            .children(|ui| hidden(ui, Role::TextInput, ""));
+    }
     for child in children {
         render_node(ui, child, cx, false);
     }
+}
+
+/// Tailwind width utilities on `SelectTrigger` (`w-44`, `w-40`,
+/// `min-w-40 flex-1`) — story surfaces size triggers explicitly; the
+/// base trigger is auto-width like the Web `inline-flex`.
+/// Returns `(fixed_px, fill, min_w_px)`.
+fn trigger_sizing(props: &Value) -> (Option<f32>, bool, Option<f32>) {
+    let class = props
+        .get("className")
+        .or_else(|| props.get("class_name"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let mut min_w = None;
+    let mut w = None;
+    let mut fill = false;
+    for tok in class.split_whitespace() {
+        if tok == "flex-1" {
+            fill = true;
+        } else if let Some(rest) = tok.strip_prefix("min-w-") {
+            if let Ok(n) = rest.parse::<f32>() {
+                min_w = Some(n * 4.0);
+            }
+        } else if let Some(rest) = tok.strip_prefix("w-") {
+            if let Ok(n) = rest.parse::<f32>() {
+                w = Some(n * 4.0);
+            }
+        }
+    }
+    (w, fill, min_w)
 }
 
 /// `SelectTrigger` — bordered row with value text + chevron glyph;
@@ -46,13 +82,22 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
         .unwrap_or_else(|| label_of(children));
 
     // `className="w-32"`-style fixed widths arrive as a `width` prop
-    // (manifest props carry no class parsing).
-    let width = props.get("width").and_then(Value::as_f64).map(|v| v as f32);
+    // (manifest props carry no class parsing); `className` itself is
+    // also honored for `w-*`/`min-w-*`/`flex-1` utilities.
+    let (cw, cfill, cmin_w) = trigger_sizing(props);
+    let width = props
+        .get("width")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .or(cw);
+    let min_w = cmin_w;
 
     // `fill` mirrors `className="w-full"` triggers — the stack must
     // stretch or the inner `w_fill` row collapses to content width.
-    let fill = prop_bool(props, "fill");
-    surface(ui, Role::ComboBox, &label, fill, false, |ui| {
+    // Otherwise the trigger shrink-wraps like the Web `inline-flex`
+    // button even inside stretch-aligned columns (`surface_fit`).
+    let fill = prop_bool(props, "fill") || cfill;
+    surface_fit(ui, Role::ComboBox, &label, fill, false, |ui| {
         let mut row = ui
             .row()
             .min_h(24.0)
@@ -67,9 +112,12 @@ pub fn render_trigger(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mu
         if let Some(w) = width {
             row = row.w(w);
         }
+        if let Some(mw) = min_w {
+            row = row.min_w(mw);
+        }
         // `className="w-full"` triggers (mutation-form selects) fill
         // their grid cell — manifest props carry `fill: true`.
-        if prop_bool(props, "fill") {
+        if fill {
             row = row.w_fill();
         }
         if disabled {
@@ -167,6 +215,9 @@ pub fn render_item(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut M
             .py(6.0)
             .gap(6.0)
             .rounded(4.0)
+            // Web item text is `text-sm` (14px) — bare children must
+            // not inherit the 16px root line box.
+            .text_size(14.0)
             .items_center();
         if disabled {
             row = row.opacity(0.64);

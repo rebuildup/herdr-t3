@@ -174,8 +174,12 @@ enum RunsViewProps {
     /// `runs === undefined || status === "loading"` slot.
     #[default]
     Loading,
-    Ready { runs: Vec<RunProps> },
-    Error { error: String },
+    Ready {
+        runs: Vec<RunProps>,
+    },
+    Error {
+        error: String,
+    },
     /// Unknown status reads as loading — the Web `undefined` slot.
     #[serde(other)]
     Other,
@@ -476,7 +480,15 @@ fn run_row(ui: &mut Ui<'_>, run: &RunProps, cx: &mut MountCx) {
                 render_node(ui, &badge_node("neutral", "derived"), cx, false);
             }
             // `shrink-0` trigger.
-            styled_text(ui, &run.trigger, 12.0, t.muted_foreground, false, false, false);
+            styled_text(
+                ui,
+                &run.trigger,
+                12.0,
+                t.muted_foreground,
+                false,
+                false,
+                false,
+            );
             // `min-w-0 flex-1 truncate` time span.
             let mut time = if run.scheduled_for.is_some() {
                 format!("for {}", format_time(run.scheduled_for.as_deref()))
@@ -543,7 +555,12 @@ fn task_runs(ui: &mut Ui<'_>, runs: Option<&RunsViewProps>, cx: &mut MountCx) {
             );
         }
         Some(RunsViewProps::Error { error }) => {
-            render_node(ui, &note_node(Some("error"), &format!("runs unavailable: {error}")), cx, false);
+            render_node(
+                ui,
+                &note_node(Some("error"), &format!("runs unavailable: {error}")),
+                cx,
+                false,
+            );
         }
         Some(RunsViewProps::Ready { runs }) => {
             if runs.is_empty() {
@@ -735,7 +752,15 @@ fn task_actions(
                     );
                 }
                 if busy {
-                    styled_text(ui, "working…", 12.0, t.muted_foreground, false, false, false);
+                    styled_text(
+                        ui,
+                        "working…",
+                        12.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
                 }
             });
             if let Some(kind) = pending_kind {
@@ -758,7 +783,10 @@ fn row_button(
     build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
 ) {
     ui.stack().w_fill().children(|ui| {
+        let prev_icon = cx.in_button_icon;
+        cx.in_button_icon = true;
         build(ui, cx);
+        cx.in_button_icon = prev_icon;
         let canvas = ui
             .canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Button)
@@ -781,11 +809,12 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(name, Rect::new(idx, 0.0, size, size), color);
     });
 }
 
@@ -818,7 +847,10 @@ fn task_row(
     );
 
     // DOM `textContent` of the disclosure button (no inserted spaces).
-    let mut button_label = format!("{}{}{}next {}{}", task.name, schedule, destination, next, runs_label);
+    let mut button_label = format!(
+        "{}{}{}next {}{}",
+        task.name, schedule, destination, next, runs_label
+    );
     if task.missed_total > 0 {
         button_label.push_str(&format!(
             "{} missed{}",
@@ -965,12 +997,7 @@ fn task_row(
 
             // `driver: {detail}` note — Tooltip trigger text; the
             // hover popup is interaction scope (#940).
-            if let Some(detail) = task
-                .driver
-                .detail
-                .as_deref()
-                .filter(|d| !d.is_empty())
-            {
+            if let Some(detail) = task.driver.detail.as_deref().filter(|d| !d.is_empty()) {
                 ui.column().w_fill().px(32.0).pb(4.0).children(|ui| {
                     styled_text(
                         ui,

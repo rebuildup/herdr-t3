@@ -39,13 +39,13 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "heading",
-            "label": "Generate",
+            "role": "button",
+            "label": "Refresh textgen",
             "field": "w",
-            "web": 60.34375,
-            "cpui": 54.0,
-            "delta": 6.34,
-            "tol": 3.02
+            "web": 74.609375,
+            "cpui": 88.0,
+            "delta": 13.39,
+            "tol": 3.73
           },
           {
             "role": "textbox",
@@ -61,8 +61,8 @@
             "label": "instructions",
             "field": "y",
             "web": 356,
-            "cpui": 284.0,
-            "delta": 72.0,
+            "cpui": 287.0,
+            "delta": 69.0,
             "tol": 17.8
           },
           {
@@ -79,8 +79,8 @@
             "label": "Git pane",
             "field": "y",
             "web": 459,
-            "cpui": 322.0,
-            "delta": 137.0,
+            "cpui": 325.0,
+            "delta": 134.0,
             "tol": 22.95
           },
           {
@@ -88,8 +88,8 @@
             "label": "Git plugin root",
             "field": "y",
             "web": 459,
-            "cpui": 322.0,
-            "delta": 137.0,
+            "cpui": 325.0,
+            "delta": 134.0,
             "tol": 22.95
           },
           {
@@ -97,8 +97,8 @@
             "label": "Working directory",
             "field": "y",
             "web": 495,
-            "cpui": 356.0,
-            "delta": 139.0,
+            "cpui": 359.0,
+            "delta": 136.0,
             "tol": 24.75
           },
           {
@@ -106,8 +106,8 @@
             "label": "Timeout seconds",
             "field": "y",
             "web": 495,
-            "cpui": 356.0,
-            "delta": 139.0,
+            "cpui": 359.0,
+            "delta": 136.0,
             "tol": 24.75
           },
           {
@@ -115,8 +115,8 @@
             "label": "Allow expensive task",
             "field": "y",
             "web": 500,
-            "cpui": 361.0,
-            "delta": 139.0,
+            "cpui": 364.0,
+            "delta": 136.0,
             "tol": 25.0
           },
           {
@@ -124,17 +124,26 @@
             "label": "Generate",
             "field": "y",
             "web": 496,
-            "cpui": 357.0,
-            "delta": 139.0,
+            "cpui": 360.0,
+            "delta": 136.0,
             "tol": 24.8
+          },
+          {
+            "role": "button",
+            "label": "Generate",
+            "field": "w",
+            "web": 83.125,
+            "cpui": 101.0,
+            "delta": 17.88,
+            "tol": 4.16
           },
           {
             "role": "heading",
             "label": "Task registry",
             "field": "y",
             "web": 571,
-            "cpui": 430.0,
-            "delta": 141.0,
+            "cpui": 434.0,
+            "delta": 137.0,
             "tol": 28.55
           },
           {
@@ -142,8 +151,8 @@
             "label": "Providers",
             "field": "y",
             "web": 885,
-            "cpui": 736.0,
-            "delta": 149.0,
+            "cpui": 748.0,
+            "delta": 137.0,
             "tol": 44.25
           },
           {
@@ -151,8 +160,8 @@
             "label": "Guards",
             "field": "y",
             "web": 1095,
-            "cpui": 940.0,
-            "delta": 155.0,
+            "cpui": 958.0,
+            "delta": 137.0,
             "tol": 54.75
           },
           {
@@ -160,8 +169,8 @@
             "label": "Git / forge context",
             "field": "y",
             "web": 1149,
-            "cpui": 994.0,
-            "delta": 155.0,
+            "cpui": 1012.0,
+            "delta": 137.0,
             "tol": 57.45
           },
           {
@@ -169,35 +178,35 @@
             "label": "Git context preview",
             "field": "y",
             "web": 1239,
-            "cpui": 1082.0,
-            "delta": 157.0,
+            "cpui": 1102.0,
+            "delta": 137.0,
             "tol": 61.95
-          },
-          {
-            "role": "heading",
-            "label": "Git context preview",
-            "field": "w",
-            "web": 133.40625,
-            "cpui": 117.0,
-            "delta": 16.41,
-            "tol": 6.67
           },
           {
             "role": "button",
             "label": "Preview",
             "field": "y",
             "web": 1235,
-            "cpui": 1078.0,
-            "delta": 157.0,
+            "cpui": 1098.0,
+            "delta": 137.0,
             "tol": 61.75
+          },
+          {
+            "role": "button",
+            "label": "Preview",
+            "field": "w",
+            "web": 75.546875,
+            "cpui": 89.0,
+            "delta": 13.45,
+            "tol": 3.78
           },
           {
             "role": "form",
             "label": "branch_name",
             "field": "y",
             "web": 1287,
-            "cpui": 1130.0,
-            "delta": 157.0,
+            "cpui": 1150.0,
+            "delta": 137.0,
             "tol": 64.35
           },
           {
@@ -205,21 +214,12 @@
             "label": "branch_name",
             "field": "y",
             "web": 1288,
-            "cpui": 1131.0,
-            "delta": 157.0,
-            "tol": 64.4
-          },
-          {
-            "role": "textbox",
-            "label": "Git pane",
-            "field": "y",
-            "web": 1288,
-            "cpui": 1130.0,
-            "delta": 158.0,
+            "cpui": 1150.0,
+            "delta": 138.0,
             "tol": 64.4
           }
         ],
-        "violation_count": 24
+        "violation_count": 22
       }
     },
     "structure": {
@@ -259,15 +259,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 8.233042,
+          "frame_ms": 9.787666,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 77.67,
+        "ratio": 92.336,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         },
-        "reason": "web 0.106ms > 0.1ms; cpui 8.233ms > 3.0ms"
+        "reason": "cpui 9.788ms > 2.0ms"
       }
     }
   },

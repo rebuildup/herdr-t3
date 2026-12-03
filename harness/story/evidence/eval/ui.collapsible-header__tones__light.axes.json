@@ -55,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.311,
-        "changed_fraction": 0.0008,
+        "mean_abs_diff": 0.302,
+        "changed_fraction": 0.0007,
         "size": "2880x1800",
         "heatmap": "ui.collapsible-header__tones__light.diff.png",
         "thresholds": {
@@ -76,28 +76,45 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "PASS",
+      "detail": {
+        "web": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.014333333348234495,
-          "method": "forced-reflow-mean-of-300",
+          "frame_ms": 0.012333333330849806,
+          "method": "forced-reflow-blockmedian-of-5x300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.06854199999999999,
+          "frame_ms": 0.004042,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 4.782,
+        "ratio": 3.051,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "PASS"
 }

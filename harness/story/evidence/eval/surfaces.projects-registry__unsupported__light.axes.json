@@ -39,15 +39,6 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "heading",
-            "label": "Projects",
-            "field": "w",
-            "web": 54.265625,
-            "cpui": 50.0,
-            "delta": 4.27,
-            "tol": 2.71
-          },
-          {
             "role": "switch",
             "label": "Show archived",
             "field": "w",
@@ -55,18 +46,9 @@
             "cpui": 26.0,
             "delta": 4.0,
             "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Discover",
-            "field": "w",
-            "web": 57.546875,
-            "cpui": 53.0,
-            "delta": 4.55,
-            "tol": 2.88
           }
         ],
-        "violation_count": 3
+        "violation_count": 1
       }
     },
     "structure": {
@@ -83,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.043,
-        "changed_fraction": 0.0057,
+        "mean_abs_diff": 0.372,
+        "changed_fraction": 0.003,
         "size": "2880x1800",
         "heatmap": "surfaces.projects-registry__unsupported__light.diff.png",
         "thresholds": {
@@ -111,18 +93,18 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.019333333348234494,
-          "method": "forced-reflow-mean-of-300",
+          "frame_ms": 0.017666666656732558,
+          "method": "forced-reflow-blockmedian-of-5x300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.208125,
+          "frame_ms": 0.213583,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.765,
+        "ratio": 12.09,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

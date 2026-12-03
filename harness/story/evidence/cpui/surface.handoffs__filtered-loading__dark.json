@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5d7135fd",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,17 +36,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1263.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh handoffs",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -65,9 +65,9 @@
         "label": "contract herdr-plugins.handoff/v1 v0.9.0 · execution: same_host_and_remote_saved_machines",
         "bounds": {
           "x": 48.0,
-          "y": 95.5,
-          "w": 438.0,
-          "h": 13.0
+          "y": 96.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -75,9 +75,9 @@
         "label": "RECORDS",
         "bounds": {
           "x": 48.0,
-          "y": 131.5,
-          "w": 50.0,
-          "h": 13.0
+          "y": 133.0,
+          "w": 54.0,
+          "h": 16.0
         }
       },
       {
@@ -85,8 +85,8 @@
         "label": "Records",
         "bounds": {
           "x": 48.0,
-          "y": 130.0,
-          "w": 50.0,
+          "y": 133.0,
+          "w": 54.0,
           "h": 16.0
         }
       },
@@ -94,8 +94,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -104,10 +104,10 @@
         "role": "label",
         "label": "ready",
         "bounds": {
-          "x": 1272.0,
-          "y": 131.5,
-          "w": 26.0,
-          "h": 13.0
+          "x": 1273.0,
+          "y": 133.0,
+          "w": 30.0,
+          "h": 16.0
         }
       },
       {
@@ -115,9 +115,9 @@
         "label": "ready",
         "bounds": {
           "x": 1264.0,
-          "y": 126.0,
+          "y": 128.0,
           "w": 128.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -125,9 +125,9 @@
         "label": "loading records…",
         "bounds": {
           "x": 48.0,
-          "y": 157.5,
-          "w": 77.0,
-          "h": 13.0
+          "y": 160.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -135,9 +135,9 @@
         "label": "PROVIDER RESUME CAPABILITY",
         "bounds": {
           "x": 48.0,
-          "y": 193.5,
-          "w": 158.0,
-          "h": 13.0
+          "y": 196.0,
+          "w": 173.0,
+          "h": 16.0
         }
       },
       {
@@ -145,8 +145,8 @@
         "label": "Provider resume capability",
         "bounds": {
           "x": 48.0,
-          "y": 192.0,
-          "w": 158.0,
+          "y": 196.0,
+          "w": 173.0,
           "h": 16.0
         }
       },
@@ -154,9 +154,9 @@
         "role": "label",
         "label": "Load",
         "bounds": {
-          "x": 1357.0,
-          "y": 192.0,
-          "w": 28.0,
+          "x": 1356.0,
+          "y": 196.0,
+          "w": 29.0,
           "h": 16.0
         }
       },
@@ -164,9 +164,9 @@
         "role": "button",
         "label": "Show resume info",
         "bounds": {
-          "x": 1332.0,
-          "y": 188.0,
-          "w": 60.0,
+          "x": 1335.0,
+          "y": 192.0,
+          "w": 57.0,
           "h": 24.0
         }
       }
@@ -206,7 +206,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.401125,
+    "frame_ms": 0.022041,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

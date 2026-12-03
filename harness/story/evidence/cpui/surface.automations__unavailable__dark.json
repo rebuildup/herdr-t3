@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "49302af6",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,9 +35,9 @@
         "label": "Automations",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 77.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 84.0,
+          "h": 20.0
         }
       },
       {
@@ -46,7 +46,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 839.0,
+          "w": 960.0,
           "h": 20.0
         }
       },
@@ -55,9 +55,9 @@
         "label": "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.",
         "bounds": {
           "x": 48.0,
-          "y": 70.5,
-          "w": 839.0,
-          "h": 15.0
+          "y": 70.0,
+          "w": 960.0,
+          "h": 16.0
         }
       },
       {
@@ -75,9 +75,9 @@
         "label": "automations host unreachable — plugin host unreachable",
         "bounds": {
           "x": 48.0,
-          "y": 102.5,
-          "w": 286.0,
-          "h": 15.0
+          "y": 102.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       }
     ]
@@ -116,7 +116,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.190708,
+    "frame_ms": 0.011250000000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

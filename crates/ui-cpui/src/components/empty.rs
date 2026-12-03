@@ -138,6 +138,7 @@ pub fn render_empty_title(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
             drop(
                 ui.text(label)
                     .text_size(font)
+                    .line_height(line)
                     .font_semibold()
                     .text_color(cx.tokens.foreground),
             );
@@ -173,6 +174,7 @@ pub fn render_empty_description(
                 drop(
                     ui.text(label)
                         .text_size(font)
+                        .line_height(line)
                         .text_color(cx.tokens.muted_foreground),
                 );
                 for child in children {

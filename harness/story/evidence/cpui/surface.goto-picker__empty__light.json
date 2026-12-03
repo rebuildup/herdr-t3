@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -53,19 +53,19 @@
         "role": "label",
         "label": "Go to workspace, tab or pane — status: blocked/working/idle/done",
         "bounds": {
-          "x": 468.0,
-          "y": 104.5,
-          "w": 384.0,
-          "h": 17.0
+          "x": 469.0,
+          "y": 104.0,
+          "w": 427.0,
+          "h": 20.0
         }
       },
       {
         "role": "combobox",
         "label": "Go to workspace, tab or pane — status: blocked/working/idle/done",
         "bounds": {
-          "x": 444.0,
-          "y": 96.0,
-          "w": 552.0,
+          "x": 445.0,
+          "y": 97.0,
+          "w": 550.0,
           "h": 34.0
         }
       },
@@ -73,19 +73,19 @@
         "role": "label",
         "label": "No matches.",
         "bounds": {
-          "x": 688.0,
-          "y": 168.5,
-          "w": 64.0,
-          "h": 15.0
+          "x": 684.0,
+          "y": 169.0,
+          "w": 72.0,
+          "h": 16.0
         }
       },
       {
         "role": "listbox",
         "label": "No matches.",
         "bounds": {
-          "x": 432.0,
-          "y": 136.0,
-          "w": 576.0,
+          "x": 433.0,
+          "y": 137.0,
+          "w": 574.0,
           "h": 80.0
         }
       },
@@ -93,58 +93,58 @@
         "role": "label",
         "label": "Navigate",
         "bounds": {
-          "x": 480.0,
-          "y": 227.0,
-          "w": 54.0,
-          "h": 17.0
+          "x": 481.0,
+          "y": 228.0,
+          "w": 59.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Enter",
         "bounds": {
-          "x": 546.0,
-          "y": 229.5,
-          "w": 28.0,
-          "h": 15.0
+          "x": 552.0,
+          "y": 230.0,
+          "w": 31.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Jump",
         "bounds": {
-          "x": 582.0,
-          "y": 228.5,
-          "w": 35.0,
-          "h": 17.0
+          "x": 591.0,
+          "y": 228.0,
+          "w": 37.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Esc",
         "bounds": {
-          "x": 629.0,
-          "y": 229.5,
-          "w": 19.0,
-          "h": 15.0
+          "x": 640.0,
+          "y": 230.0,
+          "w": 21.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 656.0,
-          "y": 228.5,
-          "w": 35.0,
-          "h": 17.0
+          "x": 669.0,
+          "y": 228.0,
+          "w": 38.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 432.0,
-          "y": 90.0,
+          "x": 433.0,
+          "y": 91.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -156,7 +156,7 @@
           "x": 432.0,
           "y": 90.0,
           "w": 576.0,
-          "h": 167.0
+          "h": 169.0
         }
       }
     ]
@@ -195,7 +195,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.17191700000000001,
+    "frame_ms": 0.009583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

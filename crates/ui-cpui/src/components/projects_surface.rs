@@ -1476,6 +1476,48 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
     render_view(ui, &parsed, &cap, cx);
 }
 
+/// `ProjectsSurfaceStoryFixture` — the legacy `surfaces.projects`
+/// seeded-fixture envelope (`capability`/`list.generatedAt`/
+/// `list.error`, camelCase) adapted onto the registry prop shape so
+/// both manifests share this renderer. The TS fixture seeds
+/// `plugin_call` docs: absent `capability` resolves to the default
+/// capability document (ready, full command set), `null` rejects
+/// every call (unavailable) and `list.error` rejects the `list` call
+/// with `plugin_error` — its message is `story: {error}` and
+/// `projectsErrorText` formats `plugin error — {message}`.
+pub fn render_story_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let mut adapted = props.clone();
+    if let Some(obj) = adapted.as_object_mut() {
+        let cap = match obj.remove("capability") {
+            None => json!({
+                "contractOk": true,
+                "contract": "herdr-plugins.projects/v1",
+                "commands": ["capability", "list", "show", "discover", "repos", "settings"],
+                "mutationCommands": [
+                    "update", "register", "pin", "unpin", "archive", "unarchive",
+                    "settings set", "settings unset", "repos add", "repos remove",
+                ],
+                "readOnly": false,
+            }),
+            Some(Value::Null) => Value::Null,
+            Some(v) => v,
+        };
+        obj.insert("cap".to_string(), cap);
+        if let Some(list) = obj.get_mut("list").and_then(Value::as_object_mut) {
+            if let Some(g) = list.remove("generatedAt") {
+                list.insert("generated_at".to_string(), g);
+            }
+            if let Some(e) = list.remove("error").and_then(|v| v.as_str().map(str::to_string)) {
+                obj.insert(
+                    "listError".to_string(),
+                    json!(format!("plugin error — story: {e}")),
+                );
+            }
+        }
+    }
+    render_fixture(ui, &adapted, &[], cx);
+}
+
 /// `ProjectsGlyph` — lucide-class icon for fixture internals.
 /// Approximations: `folder-search`→`Search`, `refresh-cw`→`Refresh`.
 pub fn render_glyph(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {

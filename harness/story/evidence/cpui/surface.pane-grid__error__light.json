@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -49,39 +49,39 @@
         "role": "label",
         "label": "Could not reach Office PC",
         "bounds": {
-          "x": 622.5,
-          "y": 65.5,
-          "w": 195.0,
-          "h": 21.0
+          "x": 617.0,
+          "y": 64.0,
+          "w": 206.0,
+          "h": 24.0
         }
       },
       {
         "role": "label",
         "label": "ssh handshake timed out",
         "bounds": {
-          "x": 652.0,
-          "y": 93.0,
-          "w": 136.0,
-          "h": 16.0
+          "x": 644.0,
+          "y": 92.0,
+          "w": 152.0,
+          "h": 18.0
         }
       },
       {
         "role": "label",
         "label": "Retry",
         "bounds": {
-          "x": 716.5,
-          "y": 132.0,
-          "w": 29.0,
-          "h": 16.0
+          "x": 711.0,
+          "y": 130.0,
+          "w": 36.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Retry",
         "bounds": {
-          "x": 685.5,
+          "x": 683.0,
           "y": 126.0,
-          "w": 69.0,
+          "w": 74.0,
           "h": 28.0
         }
       }
@@ -121,7 +121,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.09674999999999999,
+    "frame_ms": 0.005084,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

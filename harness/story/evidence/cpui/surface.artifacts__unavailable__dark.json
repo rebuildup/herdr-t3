@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "d0a2c060",
+  "git_sha": "5a9f35c3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,17 +36,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1263.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh artifacts",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -65,9 +65,9 @@
         "label": "artifacts plugin not installed — plugin binary missing",
         "bounds": {
           "x": 48.0,
-          "y": 94.5,
-          "w": 258.0,
-          "h": 15.0
+          "y": 96.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       }
     ]
@@ -106,7 +106,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.32529199999999997,
+    "frame_ms": 0.022583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

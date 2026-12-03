@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "603e13fd",
+  "git_sha": "f73931e7",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,27 +51,27 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1248.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
-          "y": 52.0,
-          "w": 42.0,
-          "h": 16.0
+          "x": 1329.0,
+          "y": 48.0,
+          "w": 56.0,
+          "h": 24.0
         }
       },
       {
         "role": "button",
         "label": "Refresh textgen",
         "bounds": {
-          "x": 1318.0,
+          "x": 1304.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 88.0,
           "h": 24.0
         }
       },
@@ -80,9 +80,9 @@
         "label": "GENERATE",
         "bounds": {
           "x": 48.0,
-          "y": 95.5,
-          "w": 54.0,
-          "h": 13.0
+          "y": 96.0,
+          "w": 59.0,
+          "h": 16.0
         }
       },
       {
@@ -90,8 +90,8 @@
         "label": "Generate",
         "bounds": {
           "x": 48.0,
-          "y": 94.0,
-          "w": 54.0,
+          "y": 96.0,
+          "w": 59.0,
           "h": 16.0
         }
       },
@@ -99,10 +99,10 @@
         "role": "label",
         "label": "gated off",
         "bounds": {
-          "x": 1350.0,
-          "y": 96.0,
-          "w": 39.0,
-          "h": 12.0
+          "x": 1342.0,
+          "y": 99.0,
+          "w": 46.0,
+          "h": 10.0
         }
       },
       {
@@ -110,9 +110,9 @@
         "label": "runs the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and not retained by the plugin; copy it before generating again.",
         "bounds": {
           "x": 48.0,
-          "y": 117.5,
-          "w": 1007.0,
-          "h": 13.0
+          "y": 118.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -120,9 +120,9 @@
         "label": "generate is not in this host's mutation_commands (or not allowlisted client-side)",
         "bounds": {
           "x": 48.0,
-          "y": 139.5,
-          "w": 365.0,
-          "h": 13.0
+          "y": 140.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -130,9 +130,9 @@
         "label": "TASK REGISTRY",
         "bounds": {
           "x": 48.0,
-          "y": 171.5,
-          "w": 78.0,
-          "h": 13.0
+          "y": 172.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
@@ -140,7 +140,7 @@
         "label": "Task registry",
         "bounds": {
           "x": 48.0,
-          "y": 170.0,
+          "y": 172.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -150,9 +150,9 @@
         "label": "no tasks advertised by this plugin build",
         "bounds": {
           "x": 48.0,
-          "y": 193.5,
-          "w": 177.0,
-          "h": 13.0
+          "y": 194.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -160,9 +160,9 @@
         "label": "PROVIDERS",
         "bounds": {
           "x": 48.0,
-          "y": 225.5,
-          "w": 58.0,
-          "h": 13.0
+          "y": 226.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -170,7 +170,7 @@
         "label": "Providers",
         "bounds": {
           "x": 48.0,
-          "y": 224.0,
+          "y": 226.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -180,9 +180,9 @@
         "label": "no providers advertised",
         "bounds": {
           "x": 48.0,
-          "y": 247.5,
-          "w": 108.0,
-          "h": 13.0
+          "y": 248.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -190,9 +190,9 @@
         "label": "contract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v0.9.0",
         "bounds": {
           "x": 48.0,
-          "y": 279.5,
-          "w": 301.0,
-          "h": 13.0
+          "y": 280.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       }
     ]
@@ -231,7 +231,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.736625,
+    "frame_ms": 0.970834,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

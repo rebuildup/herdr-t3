@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -62,80 +62,80 @@
         "role": "label",
         "label": "Default",
         "bounds": {
-          "x": 27.0,
-          "y": 25.5,
-          "w": 38.0,
-          "h": 15.0
+          "x": 28.0,
+          "y": 25.0,
+          "w": 42.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Secondary",
         "bounds": {
-          "x": 87.0,
-          "y": 25.5,
-          "w": 56.0,
-          "h": 15.0
+          "x": 94.0,
+          "y": 25.0,
+          "w": 62.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Destructive",
         "bounds": {
-          "x": 165.0,
-          "y": 25.5,
-          "w": 60.0,
-          "h": 15.0
+          "x": 180.0,
+          "y": 25.0,
+          "w": 67.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Outline",
         "bounds": {
-          "x": 247.0,
-          "y": 25.5,
-          "w": 38.0,
-          "h": 15.0
+          "x": 271.0,
+          "y": 25.0,
+          "w": 42.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Error",
         "bounds": {
-          "x": 307.0,
-          "y": 25.5,
-          "w": 25.0,
-          "h": 15.0
+          "x": 337.0,
+          "y": 25.0,
+          "w": 29.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Info",
         "bounds": {
-          "x": 354.0,
-          "y": 25.5,
-          "w": 20.0,
-          "h": 15.0
+          "x": 390.0,
+          "y": 25.0,
+          "w": 23.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Success",
         "bounds": {
-          "x": 396.0,
-          "y": 25.5,
-          "w": 45.0,
-          "h": 15.0
+          "x": 437.0,
+          "y": 25.0,
+          "w": 49.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Warning",
         "bounds": {
-          "x": 463.0,
-          "y": 25.5,
-          "w": 43.0,
-          "h": 15.0
+          "x": 510.0,
+          "y": 25.0,
+          "w": 48.0,
+          "h": 16.0
         }
       }
     ]
@@ -174,7 +174,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06870799999999999,
+    "frame_ms": 0.003875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

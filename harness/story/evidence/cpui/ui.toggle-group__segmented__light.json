@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Day",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Day\nDay\nWeek\nWeek\nMonth\nMonth\nDayWeekMonth\nList\nList\nGrid\nGrid\nListGrid",
     "text_chars": 71,
@@ -39,9 +54,9 @@
         "label": "Day",
         "bounds": {
           "x": 36.0,
-          "y": 30.5,
-          "w": 21.0,
-          "h": 15.0
+          "y": 28.0,
+          "w": 25.0,
+          "h": 20.0
         }
       },
       {
@@ -50,7 +65,7 @@
         "bounds": {
           "x": 26.0,
           "y": 26.0,
-          "w": 41.0,
+          "w": 45.0,
           "h": 24.0
         }
       },
@@ -58,19 +73,19 @@
         "role": "label",
         "label": "Week",
         "bounds": {
-          "x": 79.0,
-          "y": 30.5,
-          "w": 29.0,
-          "h": 15.0
+          "x": 83.0,
+          "y": 28.0,
+          "w": 36.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Week",
         "bounds": {
-          "x": 69.0,
+          "x": 73.0,
           "y": 26.0,
-          "w": 49.0,
+          "w": 56.0,
           "h": 24.0
         }
       },
@@ -78,19 +93,19 @@
         "role": "label",
         "label": "Month",
         "bounds": {
-          "x": 130.0,
-          "y": 30.5,
-          "w": 33.0,
-          "h": 15.0
+          "x": 141.0,
+          "y": 28.0,
+          "w": 42.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Month",
         "bounds": {
-          "x": 120.0,
+          "x": 131.0,
           "y": 26.0,
-          "w": 53.0,
+          "w": 62.0,
           "h": 24.0
         }
       },
@@ -100,7 +115,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 151.0,
+          "w": 171.0,
           "h": 28.0
         }
       },
@@ -109,9 +124,9 @@
         "label": "List",
         "bounds": {
           "x": 31.0,
-          "y": 75.5,
-          "w": 21.0,
-          "h": 17.0
+          "y": 74.0,
+          "w": 24.0,
+          "h": 20.0
         }
       },
       {
@@ -120,7 +135,7 @@
         "bounds": {
           "x": 24.0,
           "y": 68.0,
-          "w": 35.0,
+          "w": 38.0,
           "h": 32.0
         }
       },
@@ -128,19 +143,19 @@
         "role": "label",
         "label": "Grid",
         "bounds": {
-          "x": 68.0,
-          "y": 75.5,
-          "w": 25.0,
-          "h": 17.0
+          "x": 71.0,
+          "y": 74.0,
+          "w": 28.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Grid",
         "bounds": {
-          "x": 61.0,
+          "x": 64.0,
           "y": 68.0,
-          "w": 39.0,
+          "w": 42.0,
           "h": 32.0
         }
       },
@@ -150,7 +165,7 @@
         "bounds": {
           "x": 24.0,
           "y": 68.0,
-          "w": 76.0,
+          "w": 82.0,
           "h": 32.0
         }
       }
@@ -190,7 +205,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.071125,
+    "frame_ms": 0.004167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

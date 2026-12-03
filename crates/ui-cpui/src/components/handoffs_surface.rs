@@ -565,11 +565,12 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(name, Rect::new(idx, 0.0, size, size), color);
     });
 }
 
@@ -607,7 +608,10 @@ fn row_button(
     build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
 ) {
     ui.stack().w_fill().children(|ui| {
+        let prev_icon = cx.in_button_icon;
+        cx.in_button_icon = true;
         build(ui, cx);
+        cx.in_button_icon = prev_icon;
         let canvas = ui
             .canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Button)
@@ -632,7 +636,10 @@ fn inline_button(
     build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
 ) {
     ui.stack().children(|ui| {
+        let prev_icon = cx.in_button_icon;
+        cx.in_button_icon = true;
         build(ui, cx);
+        cx.in_button_icon = prev_icon;
         let canvas = ui
             .canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Button)
@@ -796,7 +803,15 @@ fn section_heading_fit(ui: &mut Ui<'_>, label: &str, cx: &MountCx) {
 /// Small muted paragraph — `text-2xs text-muted-foreground`.
 fn muted_line(ui: &mut Ui<'_>, s: &str, alpha: f32, cx: &MountCx) {
     let t = cx.tokens;
-    styled_text(ui, s, 11.0, t.muted_foreground.alpha(alpha), false, false, false);
+    styled_text(
+        ui,
+        s,
+        11.0,
+        t.muted_foreground.alpha(alpha),
+        false,
+        false,
+        false,
+    );
 }
 
 /* ------------------------------ check badges -------------------------- */
@@ -844,7 +859,11 @@ fn handoff_row_label(item: &ListItemProps) -> String {
         }
     }
     if item.child_count > 0 {
-        label.push_str(&format!("{} child{}", item.child_count, if item.child_count == 1 { "" } else { "ren" }));
+        label.push_str(&format!(
+            "{} child{}",
+            item.child_count,
+            if item.child_count == 1 { "" } else { "ren" }
+        ));
     }
     if item.transfer_check.state != "ok" {
         label.push_str(&item.transfer_check.state);
@@ -852,7 +871,10 @@ fn handoff_row_label(item: &ListItemProps) -> String {
             label.push_str(&format!(": {reason}"));
         }
     }
-    label.push_str(&format!("created {}", format_time(item.created_at.as_deref())));
+    label.push_str(&format!(
+        "created {}",
+        format_time(item.created_at.as_deref())
+    ));
     if let Some(pane) = item.transfer.as_ref().and_then(|t| t.pane_id.as_deref()) {
         label.push_str(&format!("src {pane}"));
     }
@@ -877,12 +899,7 @@ fn handoff_row_label(item: &ListItemProps) -> String {
 /// `HandoffRow` — `flex w-full min-w-0 flex-col gap-1 rounded-md
 /// border px-2 py-1.5 text-left`; selected → `border-primary/50
 /// bg-accent/30`, else `border-border/60`.
-fn handoff_row(
-    ui: &mut Ui<'_>,
-    item: &ListItemProps,
-    selected: bool,
-    cx: &mut MountCx,
-) {
+fn handoff_row(ui: &mut Ui<'_>, item: &ListItemProps, selected: bool, cx: &mut MountCx) {
     let t = cx.tokens;
     let label = handoff_row_label(item);
     row_button(ui, cx, &label, |ui, cx| {
@@ -894,46 +911,117 @@ fn handoff_row(
             .px(8.0)
             .py(6.0)
             .rounded(6.0)
-            .border(1.0, if selected { t.primary.alpha(0.5) } else { t.border.alpha(0.6) });
+            .border(
+                1.0,
+                if selected {
+                    t.primary.alpha(0.5)
+                } else {
+                    t.border.alpha(0.6)
+                },
+            );
         if selected {
             card = card.bg(t.accent.alpha(0.3));
         }
         card.children(|ui| {
             // `flex min-w-0 items-center gap-2`.
-            ui.row().w_fill().min_w(0.0).items_center().gap(8.0).children(|ui| {
-                // `min-w-0 flex-1 truncate font-mono text-2xs`.
-                ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
-                    styled_text(ui, &item.id, 11.0, t.foreground, false, true, true);
-                });
-                render_node(
-                    ui,
-                    &badge_node(handoff_status(&item.status), &item.status),
-                    cx,
-                    false,
-                );
-                if let Some(strategy) = &item.strategy {
-                    styled_text(ui, strategy, 11.0, t.muted_foreground, false, false, false);
-                }
-                if let Some(rel) = &item.relationship {
-                    let chip = if is_lineage_kind(&rel.kind) {
-                        rel.kind.clone()
-                    } else {
-                        format!("lineage:{}", rel.kind)
-                    };
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .items_center()
+                .gap(8.0)
+                .children(|ui| {
+                    // `min-w-0 flex-1 truncate font-mono text-2xs`.
+                    ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                        styled_text(ui, &item.id, 11.0, t.foreground, false, true, true);
+                    });
                     render_node(
                         ui,
-                        &outline_badge_node(&chip, Some(&format!("parent: {}", rel.parent_id))),
+                        &badge_node(handoff_status(&item.status), &item.status),
                         cx,
                         false,
                     );
-                }
-                if item.child_count > 0 {
+                    if let Some(strategy) = &item.strategy {
+                        styled_text(ui, strategy, 11.0, t.muted_foreground, false, false, false);
+                    }
+                    if let Some(rel) = &item.relationship {
+                        let chip = if is_lineage_kind(&rel.kind) {
+                            rel.kind.clone()
+                        } else {
+                            format!("lineage:{}", rel.kind)
+                        };
+                        render_node(
+                            ui,
+                            &outline_badge_node(&chip, Some(&format!("parent: {}", rel.parent_id))),
+                            cx,
+                            false,
+                        );
+                    }
+                    if item.child_count > 0 {
+                        styled_text(
+                            ui,
+                            &format!(
+                                "{} child{}",
+                                item.child_count,
+                                if item.child_count == 1 { "" } else { "ren" }
+                            ),
+                            11.0,
+                            t.muted_foreground,
+                            false,
+                            false,
+                            false,
+                        );
+                    }
+                    if let Some(node) = transfer_check_badge(&item.transfer_check) {
+                        render_node(ui, &node, cx, false);
+                    }
+                });
+            // `flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5
+            // text-2xs text-muted-foreground` — approximated as one row.
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .items_center()
+                .gap(12.0)
+                .children(|ui| {
+                    styled_text(
+                        ui,
+                        &format!("created {}", format_time(item.created_at.as_deref())),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
+                    if let Some(pane) = item.transfer.as_ref().and_then(|tr| tr.pane_id.as_deref())
+                    {
+                        styled_text(
+                            ui,
+                            &format!("src {pane}"),
+                            11.0,
+                            t.muted_foreground,
+                            false,
+                            true,
+                            false,
+                        );
+                    }
+                    if let Some(target) = item_target_label(item) {
+                        styled_text(
+                            ui,
+                            &format!("→ {target}"),
+                            11.0,
+                            t.muted_foreground,
+                            false,
+                            true,
+                            false,
+                        );
+                    }
                     styled_text(
                         ui,
                         &format!(
-                            "{} child{}",
-                            item.child_count,
-                            if item.child_count == 1 { "" } else { "ren" }
+                            "{} ref{}{}",
+                            item.ref_count,
+                            if item.ref_count == 1 { "" } else { "s" },
+                            if item.has_excerpt { " + excerpt" } else { "" }
                         ),
                         11.0,
                         t.muted_foreground,
@@ -941,59 +1029,18 @@ fn handoff_row(
                         false,
                         false,
                     );
-                }
-                if let Some(node) = transfer_check_badge(&item.transfer_check) {
-                    render_node(ui, &node, cx, false);
-                }
-            });
-            // `flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5
-            // text-2xs text-muted-foreground` — approximated as one row.
-            ui.row().w_fill().min_w(0.0).items_center().gap(12.0).children(|ui| {
-                styled_text(
-                    ui,
-                    &format!("created {}", format_time(item.created_at.as_deref())),
-                    11.0,
-                    t.muted_foreground,
-                    false,
-                    false,
-                    false,
-                );
-                if let Some(pane) = item
-                    .transfer
-                    .as_ref()
-                    .and_then(|tr| tr.pane_id.as_deref())
-                {
-                    styled_text(ui, &format!("src {pane}"), 11.0, t.muted_foreground, false, true, false);
-                }
-                if let Some(target) = item_target_label(item) {
-                    styled_text(ui, &format!("→ {target}"), 11.0, t.muted_foreground, false, true, false);
-                }
-                styled_text(
-                    ui,
-                    &format!(
-                        "{} ref{}{}",
-                        item.ref_count,
-                        if item.ref_count == 1 { "" } else { "s" },
-                        if item.has_excerpt { " + excerpt" } else { "" }
-                    ),
-                    11.0,
-                    t.muted_foreground,
-                    false,
-                    false,
-                    false,
-                );
-                if item.updated_at.is_some() && item.updated_at != item.created_at {
-                    styled_text(
-                        ui,
-                        &format!("updated {}", format_time(item.updated_at.as_deref())),
-                        11.0,
-                        t.muted_foreground,
-                        false,
-                        false,
-                        false,
-                    );
-                }
-            });
+                    if item.updated_at.is_some() && item.updated_at != item.created_at {
+                        styled_text(
+                            ui,
+                            &format!("updated {}", format_time(item.updated_at.as_deref())),
+                            11.0,
+                            t.muted_foreground,
+                            false,
+                            false,
+                            false,
+                        );
+                    }
+                });
         });
     });
 }
@@ -1003,22 +1050,35 @@ fn handoff_row(
 /// `CheckLine` — `w-20` muted label + state badge + truncated reason.
 fn check_line(ui: &mut Ui<'_>, label: &str, check: &CheckProps, cx: &mut MountCx) {
     let t = cx.tokens;
-    ui.row().w_fill().min_w(0.0).items_center().gap(8.0).children(|ui| {
-        ui.column().w(80.0).children(|ui| {
-            styled_text(ui, label, 11.0, t.muted_foreground.alpha(0.7), false, false, false);
-        });
-        render_node(
-            ui,
-            &badge_node(check_status(&check.state), &check.state),
-            cx,
-            false,
-        );
-        if let Some(reason) = &check.reason {
-            ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
-                styled_text(ui, reason, 11.0, t.muted_foreground, false, false, true);
+    ui.row()
+        .w_fill()
+        .min_w(0.0)
+        .items_center()
+        .gap(8.0)
+        .children(|ui| {
+            ui.column().w(80.0).children(|ui| {
+                styled_text(
+                    ui,
+                    label,
+                    11.0,
+                    t.muted_foreground.alpha(0.7),
+                    false,
+                    false,
+                    false,
+                );
             });
-        }
-    });
+            render_node(
+                ui,
+                &badge_node(check_status(&check.state), &check.state),
+                cx,
+                false,
+            );
+            if let Some(reason) = &check.reason {
+                ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                    styled_text(ui, reason, 11.0, t.muted_foreground, false, false, true);
+                });
+            }
+        });
 }
 
 /// `TargetCheckDetail` — `CheckLine` + `pl-20` detail row.
@@ -1053,13 +1113,41 @@ fn target_check_detail(ui: &mut Ui<'_>, check: &TargetCheckProps, cx: &mut Mount
                     );
                 }
                 if let Some(status) = &check.agent_status {
-                    styled_text(ui, &format!("agent: {status}"), 11.0, t.muted_foreground, false, false, false);
+                    styled_text(
+                        ui,
+                        &format!("agent: {status}"),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
                 }
                 if let Some(seq) = check.state_change_seq {
-                    styled_text(ui, &format!("seq {seq}"), 11.0, t.muted_foreground, false, false, false);
+                    styled_text(
+                        ui,
+                        &format!("seq {seq}"),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
                 }
-                if let Some(value) = check.agent_session.as_ref().and_then(|s| s.value.as_deref()) {
-                    styled_text(ui, &format!("session {value}"), 11.0, t.muted_foreground, false, true, false);
+                if let Some(value) = check
+                    .agent_session
+                    .as_ref()
+                    .and_then(|s| s.value.as_deref())
+                {
+                    styled_text(
+                        ui,
+                        &format!("session {value}"),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        true,
+                        false,
+                    );
                 }
             });
     });
@@ -1082,20 +1170,24 @@ fn ref_resolution_row(ui: &mut Ui<'_>, resolution: &RefResolutionProps, cx: &mut
                 cx,
                 false,
             );
-            ui.column().w(Sizing::FILL).min_w(0.0).gap(2.0).children(|ui| {
-                styled_text(
-                    ui,
-                    &ref_summary(&resolution.payload_ref),
-                    11.0,
-                    t.foreground,
-                    false,
-                    true,
-                    true,
-                );
-                if let Some(detail) = &resolution.detail {
-                    styled_text(ui, detail, 11.0, t.muted_foreground, false, false, true);
-                }
-            });
+            ui.column()
+                .w(Sizing::FILL)
+                .min_w(0.0)
+                .gap(2.0)
+                .children(|ui| {
+                    styled_text(
+                        ui,
+                        &ref_summary(&resolution.payload_ref),
+                        11.0,
+                        t.foreground,
+                        false,
+                        true,
+                        true,
+                    );
+                    if let Some(detail) = &resolution.detail {
+                        styled_text(ui, detail, 11.0, t.muted_foreground, false, false, true);
+                    }
+                });
         });
 }
 
@@ -1114,8 +1206,9 @@ fn payload_section(
             muted_line(ui, "no payload refs or excerpt", 1.0, cx);
         }
         if !record.payload.refs.is_empty() {
-            ui.column().w_fill().children(|ui| {
-                match &report.payload_resolution {
+            ui.column()
+                .w_fill()
+                .children(|ui| match &report.payload_resolution {
                     Some(resolutions) => {
                         for resolution in resolutions {
                             ref_resolution_row(ui, resolution, cx);
@@ -1145,8 +1238,7 @@ fn payload_section(
                                 });
                         }
                     }
-                }
-            });
+                });
         }
         if report.payload_resolution.is_none() {
             muted_line(ui, "ref resolution not requested for this read", 0.7, cx);
@@ -1181,7 +1273,11 @@ fn payload_section(
                         ui,
                         &format!(
                             "excerpt{}{}",
-                            if excerpt.truncated { " (truncated)" } else { "" },
+                            if excerpt.truncated {
+                                " (truncated)"
+                            } else {
+                                ""
+                            },
                             excerpt
                                 .source
                                 .as_deref()
@@ -1200,7 +1296,15 @@ fn payload_section(
             ui.column().w_fill().gap(2.0).children(|ui| {
                 muted_line(ui, "requirements", 0.7, cx);
                 for req in &record.payload.requirements {
-                    styled_text(ui, &format!("• {req}"), 11.0, t.foreground, false, false, false);
+                    styled_text(
+                        ui,
+                        &format!("• {req}"),
+                        11.0,
+                        t.foreground,
+                        false,
+                        false,
+                        false,
+                    );
                 }
             });
         }
@@ -1218,23 +1322,45 @@ fn execution_section(ui: &mut Ui<'_>, record: &RecordProps, cx: &mut MountCx) {
             return;
         };
         // `flex flex-wrap items-center gap-x-3 gap-y-0.5` — one row.
-        ui.row().w_fill().min_w(0.0).items_center().gap(12.0).children(|ui| {
-            let mut strategy = format!("strategy {}", exec.strategy_used.as_deref().unwrap_or("—"));
-            // The record-strategy parenthetical renders in a nested
-            // muted/70 span — approximated inline.
-            if let Some(record_strategy) = &record.strategy {
-                if Some(record_strategy) != exec.strategy_used.as_ref() {
-                    strategy.push_str(&format!(" (record: {record_strategy})"));
+        ui.row()
+            .w_fill()
+            .min_w(0.0)
+            .items_center()
+            .gap(12.0)
+            .children(|ui| {
+                let mut strategy =
+                    format!("strategy {}", exec.strategy_used.as_deref().unwrap_or("—"));
+                // The record-strategy parenthetical renders in a nested
+                // muted/70 span — approximated inline.
+                if let Some(record_strategy) = &record.strategy {
+                    if Some(record_strategy) != exec.strategy_used.as_ref() {
+                        strategy.push_str(&format!(" (record: {record_strategy})"));
+                    }
                 }
-            }
-            styled_text(ui, &strategy, 11.0, t.muted_foreground, false, false, false);
-            if let Some(provider) = &exec.provider_kind {
-                styled_text(ui, &format!("provider {provider}"), 11.0, t.muted_foreground, false, false, false);
-            }
-            if let Some(decided) = &exec.decided_at {
-                styled_text(ui, &format!("decided {}", format_time(Some(decided))), 11.0, t.muted_foreground, false, false, false);
-            }
-        });
+                styled_text(ui, &strategy, 11.0, t.muted_foreground, false, false, false);
+                if let Some(provider) = &exec.provider_kind {
+                    styled_text(
+                        ui,
+                        &format!("provider {provider}"),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
+                }
+                if let Some(decided) = &exec.decided_at {
+                    styled_text(
+                        ui,
+                        &format!("decided {}", format_time(Some(decided))),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
+                }
+            });
         if let Some(decision) = &exec.decision {
             muted_line(ui, decision, 1.0, cx);
         }
@@ -1249,7 +1375,11 @@ fn execution_section(ui: &mut Ui<'_>, record: &RecordProps, cx: &mut MountCx) {
                         .as_deref()
                         .map(|w| format!(" ws {w}"))
                         .unwrap_or_default(),
-                    if target.created { " (created)" } else { " (reused)" }
+                    if target.created {
+                        " (created)"
+                    } else {
+                        " (reused)"
+                    }
                 ),
                 11.0,
                 t.muted_foreground,
@@ -1343,7 +1473,11 @@ fn execution_section(ui: &mut Ui<'_>, record: &RecordProps, cx: &mut MountCx) {
                 ui,
                 &format!(
                     "remote {}{}{}{}",
-                    remote.label.as_deref().or(remote.machine_id.as_deref()).unwrap_or("?"),
+                    remote
+                        .label
+                        .as_deref()
+                        .or(remote.machine_id.as_deref())
+                        .unwrap_or("?"),
                     remote
                         .target
                         .as_deref()
@@ -1417,7 +1551,11 @@ fn mutation_identity_lines(record: &RecordProps) -> Vec<String> {
         if let Some(cwd) = &transfer.cwd {
             lines.push(format!("cwd {cwd}"));
         }
-        if let Some(value) = transfer.agent_session.as_ref().and_then(|s| s.value.as_deref()) {
+        if let Some(value) = transfer
+            .agent_session
+            .as_ref()
+            .and_then(|s| s.value.as_deref())
+        {
             lines.push(format!("agent_session {value}"));
         }
     }
@@ -1569,8 +1707,7 @@ pub fn render_mutation_dialog_body(
     _children: &[Node],
     cx: &mut MountCx,
 ) {
-    let parsed: MutationDialogBodyProps =
-        serde_json::from_value(props.clone()).unwrap_or_default();
+    let parsed: MutationDialogBodyProps = serde_json::from_value(props.clone()).unwrap_or_default();
     mutation_dialog_body(
         ui,
         &parsed.action,
@@ -1823,47 +1960,52 @@ fn handoff_actions(
 
     ui.column().w_fill().gap(4.0).children(|ui| {
         // `flex flex-wrap items-center gap-1`.
-        ui.row().w_fill().flex_wrap().items_center().gap(4.0).children(|ui| {
-            if can_execute {
-                render_node(
-                    ui,
-                    &component(
-                        UI_BUTTON,
-                        "Button",
-                        json!({ "size": "xs", "variant": "secondary" }),
-                        vec![glyph_node("play", 14.0), text_node("Execute")],
-                    ),
-                    cx,
-                    false,
-                );
-            }
-            if can_delegate {
-                render_node(
-                    ui,
-                    &component(
-                        UI_BUTTON,
-                        "Button",
-                        json!({ "size": "xs", "variant": "secondary" }),
-                        vec![glyph_node("git-fork", 14.0), text_node("Delegate")],
-                    ),
-                    cx,
-                    false,
-                );
-            }
-            if can_merge_back {
-                render_node(
-                    ui,
-                    &component(
-                        UI_BUTTON,
-                        "Button",
-                        json!({ "size": "xs", "variant": "secondary" }),
-                        vec![glyph_node("merge", 14.0), text_node("Merge back")],
-                    ),
-                    cx,
-                    false,
-                );
-            }
-        });
+        ui.row()
+            .w_fill()
+            .flex_wrap()
+            .items_center()
+            .gap(4.0)
+            .children(|ui| {
+                if can_execute {
+                    render_node(
+                        ui,
+                        &component(
+                            UI_BUTTON,
+                            "Button",
+                            json!({ "size": "xs", "variant": "secondary" }),
+                            vec![glyph_node("play", 14.0), text_node("Execute")],
+                        ),
+                        cx,
+                        false,
+                    );
+                }
+                if can_delegate {
+                    render_node(
+                        ui,
+                        &component(
+                            UI_BUTTON,
+                            "Button",
+                            json!({ "size": "xs", "variant": "secondary" }),
+                            vec![glyph_node("git-fork", 14.0), text_node("Delegate")],
+                        ),
+                        cx,
+                        false,
+                    );
+                }
+                if can_merge_back {
+                    render_node(
+                        ui,
+                        &component(
+                            UI_BUTTON,
+                            "Button",
+                            json!({ "size": "xs", "variant": "secondary" }),
+                            vec![glyph_node("merge", 14.0), text_node("Merge back")],
+                        ),
+                        cx,
+                        false,
+                    );
+                }
+            });
         if let Some(action) = action {
             if let Some(node) = mutation_dialog_node(action, record, transfer_check, cap) {
                 render_node(ui, &node, cx, false);
@@ -1890,9 +2032,7 @@ fn handoff_detail(
     if loading && report.is_none() {
         styled_text(
             ui,
-            &format!(
-                "loading status for {handoff_id}… (resolves payload refs via owner plugins)"
-            ),
+            &format!("loading status for {handoff_id}… (resolves payload refs via owner plugins)"),
             11.0,
             t.muted_foreground,
             false,
@@ -1930,41 +2070,51 @@ fn handoff_detail(
         .py(6.0)
         .children(|ui| {
             // Header row — id + status + strategy.
-            ui.row().w_fill().min_w(0.0).items_center().gap(8.0).children(|ui| {
-                ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
-                    styled_text(ui, &record.id, 11.0, t.foreground, false, true, true);
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .items_center()
+                .gap(8.0)
+                .children(|ui| {
+                    ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                        styled_text(ui, &record.id, 11.0, t.foreground, false, true, true);
+                    });
+                    render_node(
+                        ui,
+                        &badge_node(handoff_status(&record.status), &record.status),
+                        cx,
+                        false,
+                    );
+                    if let Some(strategy) = &record.strategy {
+                        styled_text(ui, strategy, 11.0, t.muted_foreground, false, false, false);
+                    }
                 });
-                render_node(
-                    ui,
-                    &badge_node(handoff_status(&record.status), &record.status),
-                    cx,
-                    false,
-                );
-                if let Some(strategy) = &record.strategy {
-                    styled_text(ui, strategy, 11.0, t.muted_foreground, false, false, false);
-                }
-            });
             // `flex flex-wrap gap-x-3 gap-y-0.5` — one row.
-            ui.row().w_fill().min_w(0.0).items_center().gap(12.0).children(|ui| {
-                styled_text(
-                    ui,
-                    &format!("created {}", format_time(record.created_at.as_deref())),
-                    11.0,
-                    t.muted_foreground,
-                    false,
-                    false,
-                    false,
-                );
-                styled_text(
-                    ui,
-                    &format!("updated {}", format_time(record.updated_at.as_deref())),
-                    11.0,
-                    t.muted_foreground,
-                    false,
-                    false,
-                    false,
-                );
-            });
+            ui.row()
+                .w_fill()
+                .min_w(0.0)
+                .items_center()
+                .gap(12.0)
+                .children(|ui| {
+                    styled_text(
+                        ui,
+                        &format!("created {}", format_time(record.created_at.as_deref())),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
+                    styled_text(
+                        ui,
+                        &format!("updated {}", format_time(record.updated_at.as_deref())),
+                        11.0,
+                        t.muted_foreground,
+                        false,
+                        false,
+                        false,
+                    );
+                });
 
             handoff_actions(ui, record, &report.transfer_check, cap, mutation_action, cx);
 
@@ -1972,27 +2122,76 @@ fn handoff_detail(
                 ui.column().w_fill().gap(2.0).children(|ui| {
                     section_heading(ui, "Source", cx);
                     // `flex flex-wrap gap-x-3 gap-y-0.5` — one row.
-                    ui.row().w_fill().min_w(0.0).items_center().gap(12.0).children(|ui| {
-                        if let Some(pane) = &transfer.pane_id {
-                            styled_text(ui, &format!("pane {pane}"), 11.0, t.muted_foreground, false, true, false);
-                        }
-                        if let Some(ws) = &transfer.workspace_id {
-                            styled_text(ui, &format!("ws {ws}"), 11.0, t.muted_foreground, false, true, false);
-                        }
-                        if let Some(host) = &transfer.host {
-                            styled_text(ui, &format!("host {host}"), 11.0, t.muted_foreground, false, false, false);
-                        }
-                        if let Some(session) = &transfer.herdr_session {
-                            styled_text(ui, &format!("session {session}"), 11.0, t.muted_foreground, false, false, false);
-                        }
-                        if let Some(provider) = &transfer.provider_kind {
-                            styled_text(ui, &format!("provider {provider}"), 11.0, t.muted_foreground, false, false, false);
-                        }
-                        if let Some(cwd) = &transfer.cwd {
-                            styled_text(ui, cwd, 11.0, t.muted_foreground, false, true, false);
-                        }
-                    });
-                    if let Some(value) = transfer.agent_session.as_ref().and_then(|s| s.value.as_deref()) {
+                    ui.row()
+                        .w_fill()
+                        .min_w(0.0)
+                        .items_center()
+                        .gap(12.0)
+                        .children(|ui| {
+                            if let Some(pane) = &transfer.pane_id {
+                                styled_text(
+                                    ui,
+                                    &format!("pane {pane}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            }
+                            if let Some(ws) = &transfer.workspace_id {
+                                styled_text(
+                                    ui,
+                                    &format!("ws {ws}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            }
+                            if let Some(host) = &transfer.host {
+                                styled_text(
+                                    ui,
+                                    &format!("host {host}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            }
+                            if let Some(session) = &transfer.herdr_session {
+                                styled_text(
+                                    ui,
+                                    &format!("session {session}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            }
+                            if let Some(provider) = &transfer.provider_kind {
+                                styled_text(
+                                    ui,
+                                    &format!("provider {provider}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            }
+                            if let Some(cwd) = &transfer.cwd {
+                                styled_text(ui, cwd, 11.0, t.muted_foreground, false, true, false);
+                            }
+                        });
+                    if let Some(value) = transfer
+                        .agent_session
+                        .as_ref()
+                        .and_then(|s| s.value.as_deref())
+                    {
                         styled_text(
                             ui,
                             &format!(
@@ -2015,20 +2214,57 @@ fn handoff_detail(
             if let Some(target) = &record.target {
                 ui.column().w_fill().gap(2.0).children(|ui| {
                     section_heading(ui, "Target intent", cx);
-                    ui.row().w_fill().min_w(0.0).items_center().gap(12.0).children(|ui| {
-                        if let Some(pane) = &target.pane_id {
-                            styled_text(ui, &format!("pane {pane}"), 11.0, t.muted_foreground, false, true, false);
-                        }
-                        if let Some(ws) = &target.workspace_id {
-                            styled_text(ui, &format!("ws {ws}"), 11.0, t.muted_foreground, false, true, false);
-                        }
-                        if let Some(hint) = &target.provider_hint {
-                            styled_text(ui, &format!("hint {hint}"), 11.0, t.muted_foreground, false, false, false);
-                        }
-                        if let Some(note) = &target.note {
-                            styled_text(ui, note, 11.0, t.muted_foreground, false, false, false);
-                        }
-                    });
+                    ui.row()
+                        .w_fill()
+                        .min_w(0.0)
+                        .items_center()
+                        .gap(12.0)
+                        .children(|ui| {
+                            if let Some(pane) = &target.pane_id {
+                                styled_text(
+                                    ui,
+                                    &format!("pane {pane}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            }
+                            if let Some(ws) = &target.workspace_id {
+                                styled_text(
+                                    ui,
+                                    &format!("ws {ws}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            }
+                            if let Some(hint) = &target.provider_hint {
+                                styled_text(
+                                    ui,
+                                    &format!("hint {hint}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            }
+                            if let Some(note) = &target.note {
+                                styled_text(
+                                    ui,
+                                    note,
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            }
+                        });
                 });
             }
 
@@ -2038,31 +2274,44 @@ fn handoff_detail(
                     // `{kind} · parent <button class="font-mono
                     // text-primary">{parent_id}</button>{` — ${note}`}`
                     // — inline link inside the muted paragraph.
-                    ui.row().w_fill().min_w(0.0).items_center().gap(0.0).children(|ui| {
-                        styled_text(
-                            ui,
-                            &format!("{} · parent ", rel.kind),
-                            11.0,
-                            t.muted_foreground,
-                            false,
-                            false,
-                            false,
-                        );
-                        inline_button(ui, cx, &rel.parent_id, |ui, _cx| {
-                            styled_text(ui, &rel.parent_id, 11.0, t.primary, false, true, false);
-                        });
-                        if let Some(note) = &rel.note {
+                    ui.row()
+                        .w_fill()
+                        .min_w(0.0)
+                        .items_center()
+                        .gap(0.0)
+                        .children(|ui| {
                             styled_text(
                                 ui,
-                                &format!(" — {note}"),
+                                &format!("{} · parent ", rel.kind),
                                 11.0,
                                 t.muted_foreground,
                                 false,
                                 false,
                                 false,
                             );
-                        }
-                    });
+                            inline_button(ui, cx, &rel.parent_id, |ui, _cx| {
+                                styled_text(
+                                    ui,
+                                    &rel.parent_id,
+                                    11.0,
+                                    t.primary,
+                                    false,
+                                    true,
+                                    false,
+                                );
+                            });
+                            if let Some(note) = &rel.note {
+                                styled_text(
+                                    ui,
+                                    &format!(" — {note}"),
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            }
+                        });
                     if let Some(lineage) = &report.lineage {
                         if !lineage.children.is_empty() {
                             ui.column().w_fill().pl(8.0).gap(2.0).children(|ui| {
@@ -2070,7 +2319,11 @@ fn handoff_detail(
                                     let child_label = format!(
                                         "{}{}{}",
                                         child.id,
-                                        child.kind.as_deref().map(|k| format!("{k}")).unwrap_or_default(),
+                                        child
+                                            .kind
+                                            .as_deref()
+                                            .map(|k| format!("{k}"))
+                                            .unwrap_or_default(),
                                         child
                                             .status
                                             .as_deref()
@@ -2084,11 +2337,29 @@ fn handoff_detail(
                                             .items_center()
                                             .gap(8.0)
                                             .children(|ui| {
-                                                ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
-                                                    styled_text(ui, &child.id, 11.0, t.foreground, false, true, true);
-                                                });
+                                                ui.column().w(Sizing::FILL).min_w(0.0).children(
+                                                    |ui| {
+                                                        styled_text(
+                                                            ui,
+                                                            &child.id,
+                                                            11.0,
+                                                            t.foreground,
+                                                            false,
+                                                            true,
+                                                            true,
+                                                        );
+                                                    },
+                                                );
                                                 if let Some(kind) = &child.kind {
-                                                    styled_text(ui, kind, 11.0, t.muted_foreground.alpha(0.7), false, false, false);
+                                                    styled_text(
+                                                        ui,
+                                                        kind,
+                                                        11.0,
+                                                        t.muted_foreground.alpha(0.7),
+                                                        false,
+                                                        false,
+                                                        false,
+                                                    );
                                                 }
                                                 if let Some(status) = &child.status {
                                                     render_node(
@@ -2104,7 +2375,15 @@ fn handoff_detail(
                             });
                         }
                         if lineage.parent_missing {
-                            styled_text(ui, "linked parent record is missing", 11.0, t.warning, false, false, false);
+                            styled_text(
+                                ui,
+                                "linked parent record is missing",
+                                11.0,
+                                t.warning,
+                                false,
+                                false,
+                                false,
+                            );
                         }
                     }
                 });
@@ -2117,49 +2396,70 @@ fn handoff_detail(
                     target_check_detail(ui, target_check, cx);
                 }
                 if let Some(remote_check) = &report.remote_check {
-                    ui.row().w_fill().min_w(0.0).items_center().gap(8.0).children(|ui| {
-                        ui.column().w(80.0).children(|ui| {
-                            styled_text(ui, "remote", 11.0, t.muted_foreground.alpha(0.7), false, false, false);
+                    ui.row()
+                        .w_fill()
+                        .min_w(0.0)
+                        .items_center()
+                        .gap(8.0)
+                        .children(|ui| {
+                            ui.column().w(80.0).children(|ui| {
+                                styled_text(
+                                    ui,
+                                    "remote",
+                                    11.0,
+                                    t.muted_foreground.alpha(0.7),
+                                    false,
+                                    false,
+                                    false,
+                                );
+                            });
+                            render_node(
+                                ui,
+                                &badge_node(check_status(&remote_check.state), &remote_check.state),
+                                cx,
+                                false,
+                            );
+                            // `[label ?? machine_id, target, session X,
+                            // reason, note].filter(nonempty).join(" · ")`.
+                            let mut parts: Vec<String> = Vec::new();
+                            if let Some(first) = remote_check
+                                .label
+                                .as_deref()
+                                .or(remote_check.machine_id.as_deref())
+                            {
+                                parts.push(first.to_string());
+                            }
+                            if let Some(target) = &remote_check.target {
+                                if !target.is_empty() {
+                                    parts.push(target.clone());
+                                }
+                            }
+                            if let Some(session) = &remote_check.session {
+                                parts.push(format!("session {session}"));
+                            }
+                            if let Some(reason) = &remote_check.reason {
+                                if !reason.is_empty() {
+                                    parts.push(reason.clone());
+                                }
+                            }
+                            if let Some(note) = &remote_check.note {
+                                if !note.is_empty() {
+                                    parts.push(note.clone());
+                                }
+                            }
+                            let line = parts.join(" · ");
+                            ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
+                                styled_text(
+                                    ui,
+                                    &line,
+                                    11.0,
+                                    t.muted_foreground,
+                                    false,
+                                    false,
+                                    true,
+                                );
+                            });
                         });
-                        render_node(
-                            ui,
-                            &badge_node(check_status(&remote_check.state), &remote_check.state),
-                            cx,
-                            false,
-                        );
-                        // `[label ?? machine_id, target, session X,
-                        // reason, note].filter(nonempty).join(" · ")`.
-                        let mut parts: Vec<String> = Vec::new();
-                        if let Some(first) = remote_check
-                            .label
-                            .as_deref()
-                            .or(remote_check.machine_id.as_deref())
-                        {
-                            parts.push(first.to_string());
-                        }
-                        if let Some(target) = &remote_check.target {
-                            if !target.is_empty() {
-                                parts.push(target.clone());
-                            }
-                        }
-                        if let Some(session) = &remote_check.session {
-                            parts.push(format!("session {session}"));
-                        }
-                        if let Some(reason) = &remote_check.reason {
-                            if !reason.is_empty() {
-                                parts.push(reason.clone());
-                            }
-                        }
-                        if let Some(note) = &remote_check.note {
-                            if !note.is_empty() {
-                                parts.push(note.clone());
-                            }
-                        }
-                        let line = parts.join(" · ");
-                        ui.column().w(Sizing::FILL).min_w(0.0).children(|ui| {
-                            styled_text(ui, &line, 11.0, t.muted_foreground, false, false, true);
-                        });
-                    });
                 }
             });
 
@@ -2190,11 +2490,7 @@ fn handoff_detail(
 
 /// `ResumeInfoView` — `flex flex-col gap-1.5` section with the
 /// Load/Hide toggle and the provider table when open.
-fn resume_info(
-    ui: &mut Ui<'_>,
-    resume: &ResumeProps,
-    cx: &mut MountCx,
-) {
+fn resume_info(ui: &mut Ui<'_>, resume: &ResumeProps, cx: &mut MountCx) {
     let t = cx.tokens;
     ui.column().w_fill().gap(6.0).children(|ui| {
         // `flex items-center justify-between gap-2`.
@@ -2385,9 +2681,28 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                 );
             });
 
+            // `<p className="py-4 text-center text-xs
+            // text-muted-foreground">` — 16px vertical padding, centered.
+            let status_line = |ui: &mut Ui<'_>, s: &str| {
+                ui.column()
+                    .w_fill()
+                    .py(16.0)
+                    .items_center()
+                    .children(|ui| {
+                        styled_text(
+                            ui,
+                            s,
+                            12.0,
+                            t.muted_foreground,
+                            false,
+                            false,
+                            false,
+                        );
+                    });
+            };
             match &state.status {
                 MachineStatusProps::Loading => {
-                    styled_text(ui, "loading handoffs…", 12.0, t.muted_foreground, false, false, false);
+                    status_line(ui, "loading handoffs…");
                 }
                 MachineStatusProps::Unavailable { reason, detail } => {
                     let mut line = unavailable_label(reason).to_string();
@@ -2397,7 +2712,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                     if state.list.is_some() {
                         line.push_str(" (showing last known records)");
                     }
-                    styled_text(ui, &line, 12.0, t.muted_foreground, false, false, false);
+                    status_line(ui, &line);
                 }
                 _ => {}
             }

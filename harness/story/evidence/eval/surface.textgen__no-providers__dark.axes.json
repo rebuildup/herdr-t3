@@ -39,22 +39,22 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "heading",
-            "label": "Generate",
+            "role": "button",
+            "label": "Refresh textgen",
             "field": "w",
-            "web": 60.34375,
-            "cpui": 54.0,
-            "delta": 6.34,
-            "tol": 3.02
+            "web": 74.609375,
+            "cpui": 88.0,
+            "delta": 13.39,
+            "tol": 3.73
           },
           {
-            "role": "heading",
-            "label": "Git context preview",
+            "role": "button",
+            "label": "Preview",
             "field": "w",
-            "web": 133.40625,
-            "cpui": 117.0,
-            "delta": 16.41,
-            "tol": 6.67
+            "web": 75.546875,
+            "cpui": 89.0,
+            "delta": 13.45,
+            "tol": 3.78
           }
         ],
         "violation_count": 2
@@ -97,15 +97,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 3.292792,
+          "frame_ms": 3.2807079999999997,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 110.993,
+        "ratio": 110.586,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         },
-        "reason": "cpui 3.293ms > 3.0ms"
+        "reason": "cpui 3.281ms > 2.0ms"
       }
     }
   },

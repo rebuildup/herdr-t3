@@ -92,9 +92,15 @@ pub fn match_node(n: &ObservedNode, m: &RoleExpect) -> bool {
         return false;
     }
     if let Some(label) = &m.label {
-        let l = n.label.as_str();
-        if !(l == label || l.contains(label) || label.contains(l)) {
-            return false;
+        // Mirror the Web runner's `findMatches`: a non-empty target
+        // label must match a non-empty node label — otherwise every
+        // unlabeled surrogate ("" is a substring of everything)
+        // shadows the real control and inflates `matched`.
+        if !label.is_empty() {
+            let l = n.label.as_str();
+            if l.is_empty() || !(l == label || l.contains(label) || label.contains(l)) {
+                return false;
+            }
         }
     }
     if let Some(text) = &m.text {

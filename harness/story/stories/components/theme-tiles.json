@@ -4,12 +4,12 @@
   "id": "components.theme-tiles",
   "title": "Components/ThemeModeTiles",
   "level": "component",
-  "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+  "component": "src/components/ThemeModeTiles.tsx#ThemeModeTilesFixture",
   "cases": [
     {
       "id": "system-active",
       "root": {
-        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTilesFixture",
         "props": {
           "mode": "system"
         }
@@ -30,12 +30,18 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Follow the system appearance" }
+        }
+      ]
     },
     {
       "id": "dark-active",
       "root": {
-        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTilesFixture",
         "props": {
           "mode": "dark"
         }
@@ -56,12 +62,18 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Use dark mode" }
+        }
+      ]
     },
     {
       "id": "ghostty-inactive",
       "root": {
-        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTiles",
+        "component": "src/components/ThemeModeTiles.tsx#ThemeModeTilesFixture",
         "props": {
           "mode": "ghostty"
         }
@@ -82,7 +94,13 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Follow the system appearance" }
+        }
+      ]
     }
   ]
 }

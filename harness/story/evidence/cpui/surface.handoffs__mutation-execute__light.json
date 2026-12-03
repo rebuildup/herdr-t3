@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5d7135fd",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -103,17 +103,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1263.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -121,9 +121,9 @@
         "role": "button",
         "label": "Refresh handoffs",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -132,9 +132,9 @@
         "label": "contract herdr-plugins.handoff/v1 v0.9.0 · execution: same_host_and_remote_saved_machines",
         "bounds": {
           "x": 48.0,
-          "y": 95.5,
-          "w": 438.0,
-          "h": 13.0
+          "y": 96.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -142,9 +142,9 @@
         "label": "RECORDS",
         "bounds": {
           "x": 48.0,
-          "y": 131.5,
-          "w": 50.0,
-          "h": 13.0
+          "y": 133.0,
+          "w": 54.0,
+          "h": 16.0
         }
       },
       {
@@ -152,8 +152,8 @@
         "label": "Records",
         "bounds": {
           "x": 48.0,
-          "y": 130.0,
-          "w": 50.0,
+          "y": 133.0,
+          "w": 54.0,
           "h": 16.0
         }
       },
@@ -161,8 +161,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -171,10 +171,10 @@
         "role": "label",
         "label": "all",
         "bounds": {
-          "x": 1272.0,
-          "y": 131.5,
-          "w": 11.0,
-          "h": 13.0
+          "x": 1273.0,
+          "y": 133.0,
+          "w": 12.0,
+          "h": 16.0
         }
       },
       {
@@ -182,9 +182,9 @@
         "label": "all",
         "bounds": {
           "x": 1264.0,
-          "y": 126.0,
+          "y": 128.0,
           "w": 128.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -192,9 +192,9 @@
         "label": "RECORD DETAIL",
         "bounds": {
           "x": 48.0,
-          "y": 167.5,
-          "w": 80.0,
-          "h": 13.0
+          "y": 170.0,
+          "w": 88.0,
+          "h": 16.0
         }
       },
       {
@@ -202,7 +202,7 @@
         "label": "Record detail",
         "bounds": {
           "x": 48.0,
-          "y": 166.0,
+          "y": 170.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -211,59 +211,59 @@
         "role": "label",
         "label": "h-010",
         "bounds": {
-          "x": 56.0,
-          "y": 195.5,
-          "w": 34.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 199.0,
+          "w": 1197.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "ready",
         "bounds": {
-          "x": 1280.0,
-          "y": 196.0,
-          "w": 25.0,
-          "h": 12.0
+          "x": 1266.0,
+          "y": 202.0,
+          "w": 28.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "native_resume",
         "bounds": {
-          "x": 1316.0,
-          "y": 195.5,
-          "w": 68.0,
-          "h": 13.0
+          "x": 1306.0,
+          "y": 199.0,
+          "w": 77.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "created —",
         "bounds": {
-          "x": 56.0,
-          "y": 223.5,
-          "w": 47.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 227.0,
+          "w": 53.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "updated —",
         "bounds": {
-          "x": 115.0,
-          "y": 223.5,
-          "w": 50.0,
-          "h": 13.0
+          "x": 122.0,
+          "y": 227.0,
+          "w": 57.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Execute",
         "bounds": {
-          "x": 81.0,
-          "y": 254.0,
-          "w": 44.0,
+          "x": 78.0,
+          "y": 259.0,
+          "w": 46.0,
           "h": 16.0
         }
       },
@@ -271,9 +271,9 @@
         "role": "button",
         "label": "Execute",
         "bounds": {
-          "x": 56.0,
-          "y": 250.0,
-          "w": 76.0,
+          "x": 57.0,
+          "y": 255.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -281,9 +281,9 @@
         "role": "label",
         "label": "Delegate",
         "bounds": {
-          "x": 161.0,
-          "y": 254.0,
-          "w": 49.0,
+          "x": 156.0,
+          "y": 259.0,
+          "w": 52.0,
           "h": 16.0
         }
       },
@@ -291,9 +291,9 @@
         "role": "button",
         "label": "Delegate",
         "bounds": {
-          "x": 136.0,
-          "y": 250.0,
-          "w": 81.0,
+          "x": 135.0,
+          "y": 255.0,
+          "w": 80.0,
           "h": 24.0
         }
       },
@@ -301,9 +301,9 @@
         "role": "label",
         "label": "Merge back",
         "bounds": {
-          "x": 246.0,
-          "y": 254.0,
-          "w": 65.0,
+          "x": 240.0,
+          "y": 259.0,
+          "w": 68.0,
           "h": 16.0
         }
       },
@@ -311,9 +311,9 @@
         "role": "button",
         "label": "Merge back",
         "bounds": {
-          "x": 221.0,
-          "y": 250.0,
-          "w": 97.0,
+          "x": 219.0,
+          "y": 255.0,
+          "w": 96.0,
           "h": 24.0
         }
       },
@@ -321,130 +321,120 @@
         "role": "label",
         "label": "Execute handoff?",
         "bounds": {
-          "x": 488.0,
-          "y": 174.5,
-          "w": 156.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 173.75,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "heading",
         "label": "Execute handoff?",
         "bounds": {
-          "x": 488.0,
-          "y": 174.5,
-          "w": 464.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 173.75,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "label",
         "label": "Runs the handoff end-to-end: staleness gate → strategy decision → target surface (optionally a remote saved machine) → agent.start → payload prompt → delivered. The record must be pending/ready with an ok transfer check; the plugin refuses stale sources before any mutation.",
         "bounds": {
-          "x": 488.0,
-          "y": 206.5,
-          "w": 464.0,
-          "h": 80.0
+          "x": 489.0,
+          "y": 209.25,
+          "w": 462.0,
+          "h": 100.0
         }
       },
       {
         "role": "label",
         "label": "record h-010 (ready)",
         "bounds": {
-          "x": 496.0,
-          "y": 342.0,
-          "w": 96.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 332.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "source: pane w1:t1:p2 · ws w1 · host local · session default",
         "bounds": {
-          "x": 496.0,
-          "y": 360.0,
-          "w": 260.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 350.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "provider claude",
         "bounds": {
-          "x": 496.0,
-          "y": 378.0,
-          "w": 71.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 368.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "cwd /repo/app",
         "bounds": {
-          "x": 496.0,
-          "y": 396.0,
-          "w": 67.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 386.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "agent_session sess-9",
         "bounds": {
-          "x": 496.0,
-          "y": 414.0,
-          "w": 102.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 404.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "lineage fork → parent h-001",
         "bounds": {
-          "x": 496.0,
-          "y": 432.0,
-          "w": 128.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 422.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Target surface",
         "bounds": {
-          "x": 488.0,
-          "y": 466.0,
-          "w": 65.0,
-          "h": 13.0
-        }
-      },
-      {
-        "role": "textbox",
-        "label": "",
-        "bounds": {
-          "x": 4.0,
-          "y": 4.0,
-          "w": 1.0,
-          "h": 1.0
+          "x": 489.0,
+          "y": 457.25,
+          "w": 227.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "auto",
         "bounds": {
-          "x": 496.0,
-          "y": 490.0,
-          "w": 21.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 482.25,
+          "w": 24.0,
+          "h": 16.0
         }
       },
       {
         "role": "combobox",
         "label": "auto",
         "bounds": {
-          "x": 488.0,
-          "y": 484.5,
-          "w": 228.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 477.25,
+          "w": 227.0,
+          "h": 26.0
         }
       },
       {
@@ -452,18 +442,18 @@
         "label": "Provider hint (optional)",
         "bounds": {
           "x": 724.0,
-          "y": 466.0,
-          "w": 104.0,
-          "h": 13.0
+          "y": 457.25,
+          "w": 227.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "claude",
         "bounds": {
-          "x": 724.0,
-          "y": 484.5,
-          "w": 228.0,
+          "x": 725.0,
+          "y": 478.25,
+          "w": 225.0,
           "h": 26.0
         }
       },
@@ -471,19 +461,19 @@
         "role": "label",
         "label": "Model (optional)",
         "bounds": {
-          "x": 488.0,
-          "y": 520.0,
-          "w": 76.0,
-          "h": 13.0
+          "x": 489.0,
+          "y": 513.25,
+          "w": 227.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "provider model flag value",
         "bounds": {
-          "x": 488.0,
-          "y": 538.5,
-          "w": 228.0,
+          "x": 490.0,
+          "y": 534.25,
+          "w": 225.0,
           "h": 26.0
         }
       },
@@ -492,18 +482,18 @@
         "label": "Wait for agent ms (optional)",
         "bounds": {
           "x": 724.0,
-          "y": 520.0,
-          "w": 126.0,
-          "h": 13.0
+          "y": 513.25,
+          "w": 227.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "e.g. 30000",
         "bounds": {
-          "x": 724.0,
-          "y": 538.5,
-          "w": 228.0,
+          "x": 725.0,
+          "y": 534.25,
+          "w": 225.0,
           "h": 26.0
         }
       },
@@ -511,19 +501,19 @@
         "role": "label",
         "label": "Remote machine (optional — saved herdr machine label or id on this host)",
         "bounds": {
-          "x": 488.0,
-          "y": 578.0,
-          "w": 335.0,
-          "h": 13.0
+          "x": 489.0,
+          "y": 573.25,
+          "w": 462.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "e.g. lab-box",
         "bounds": {
-          "x": 488.0,
-          "y": 596.5,
-          "w": 464.0,
+          "x": 490.0,
+          "y": 594.25,
+          "w": 460.0,
           "h": 26.0
         }
       },
@@ -531,49 +521,39 @@
         "role": "switch",
         "label": "Clean up created surface on failure",
         "bounds": {
-          "x": 488.0,
-          "y": 641.5,
+          "x": 489.0,
+          "y": 641.25,
           "w": 26.0,
           "h": 16.0
-        }
-      },
-      {
-        "role": "textbox",
-        "label": "",
-        "bounds": {
-          "x": 4.0,
-          "y": 4.0,
-          "w": 1.0,
-          "h": 1.0
         }
       },
       {
         "role": "label",
         "label": "Clean up the created surface on failure — only panes the plugin created are closed; reused panes are never closed",
         "bounds": {
-          "x": 522.0,
-          "y": 634.5,
-          "w": 430.0,
-          "h": 30.0
+          "x": 523.0,
+          "y": 633.25,
+          "w": 428.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 825.0,
-          "y": 711.0,
-          "w": 43.0,
-          "h": 17.0
+          "x": 815.0,
+          "y": 710.25,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 816.0,
-          "y": 705.5,
-          "w": 61.0,
+          "x": 806.0,
+          "y": 706.25,
+          "w": 64.0,
           "h": 28.0
         }
       },
@@ -581,28 +561,48 @@
         "role": "label",
         "label": "Execute",
         "bounds": {
-          "x": 894.0,
-          "y": 711.0,
-          "w": 49.0,
-          "h": 17.0
+          "x": 888.0,
+          "y": 710.25,
+          "w": 53.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Execute",
         "bounds": {
-          "x": 885.0,
-          "y": 705.5,
-          "w": 67.0,
+          "x": 878.0,
+          "y": 706.25,
+          "w": 73.0,
           "h": 28.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 465.0,
+          "y": 149.75,
+          "w": 1.0,
+          "h": 1.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 465.0,
+          "y": 149.75,
+          "w": 1.0,
+          "h": 1.0
         }
       },
       {
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 158.5,
+          "x": 935.0,
+          "y": 157.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -612,28 +612,28 @@
         "label": "Execute handoff?",
         "bounds": {
           "x": 464.0,
-          "y": 150.5,
+          "y": 148.75,
           "w": 512.0,
-          "h": 599.0
+          "h": 602.5
         }
       },
       {
         "role": "label",
         "label": "SOURCE",
         "bounds": {
-          "x": 56.0,
-          "y": 287.5,
-          "w": 44.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 291.0,
+          "w": 47.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Source",
         "bounds": {
-          "x": 56.0,
-          "y": 286.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 291.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -641,89 +641,89 @@
         "role": "label",
         "label": "pane w1:t1:p2",
         "bounds": {
-          "x": 56.0,
-          "y": 305.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 309.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "ws w1",
         "bounds": {
-          "x": 157.0,
-          "y": 305.5,
+          "x": 156.0,
+          "y": 309.0,
           "w": 34.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "host local",
         "bounds": {
-          "x": 203.0,
-          "y": 305.5,
-          "w": 44.0,
-          "h": 13.0
+          "x": 202.0,
+          "y": 309.0,
+          "w": 51.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "session default",
         "bounds": {
-          "x": 259.0,
-          "y": 305.5,
-          "w": 69.0,
-          "h": 13.0
+          "x": 265.0,
+          "y": 309.0,
+          "w": 80.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "provider claude",
         "bounds": {
-          "x": 340.0,
-          "y": 305.5,
-          "w": 71.0,
-          "h": 13.0
+          "x": 357.0,
+          "y": 309.0,
+          "w": 82.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "/repo/app",
         "bounds": {
-          "x": 423.0,
-          "y": 305.5,
-          "w": 62.0,
-          "h": 13.0
+          "x": 451.0,
+          "y": 309.0,
+          "w": 60.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "agent_session sess-9 · seq 42",
         "bounds": {
-          "x": 56.0,
-          "y": 323.5,
-          "w": 198.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 327.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "TARGET INTENT",
         "bounds": {
-          "x": 56.0,
-          "y": 351.5,
-          "w": 80.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 355.0,
+          "w": 88.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Target intent",
         "bounds": {
-          "x": 56.0,
-          "y": 350.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 355.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -731,49 +731,49 @@
         "role": "label",
         "label": "pane w1:t1:p9",
         "bounds": {
-          "x": 56.0,
-          "y": 369.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 373.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "hint claude",
         "bounds": {
-          "x": 157.0,
-          "y": 369.5,
-          "w": 51.0,
-          "h": 13.0
+          "x": 156.0,
+          "y": 373.0,
+          "w": 58.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "prefer pane",
         "bounds": {
-          "x": 220.0,
-          "y": 369.5,
-          "w": 52.0,
-          "h": 13.0
+          "x": 226.0,
+          "y": 373.0,
+          "w": 61.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "LINEAGE",
         "bounds": {
-          "x": 56.0,
-          "y": 397.5,
-          "w": 44.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 401.0,
+          "w": 48.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Lineage",
         "bounds": {
-          "x": 56.0,
-          "y": 396.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 401.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -781,28 +781,28 @@
         "role": "label",
         "label": "fork · parent ",
         "bounds": {
-          "x": 56.0,
-          "y": 415.5,
-          "w": 56.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 419.0,
+          "w": 68.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "h-001",
         "bounds": {
-          "x": 112.0,
-          "y": 415.5,
+          "x": 125.0,
+          "y": 419.0,
           "w": 34.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "h-001",
         "bounds": {
-          "x": 112.0,
-          "y": 414.0,
+          "x": 125.0,
+          "y": 419.0,
           "w": 34.0,
           "h": 16.0
         }
@@ -811,49 +811,49 @@
         "role": "label",
         "label": " — continued work",
         "bounds": {
-          "x": 146.0,
-          "y": 415.5,
-          "w": 85.0,
-          "h": 13.0
+          "x": 159.0,
+          "y": 419.0,
+          "w": 97.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "h-011",
         "bounds": {
-          "x": 64.0,
-          "y": 433.5,
-          "w": 34.0,
-          "h": 13.0
+          "x": 65.0,
+          "y": 437.0,
+          "w": 1189.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "merge_back",
         "bounds": {
-          "x": 1276.0,
-          "y": 433.5,
-          "w": 58.0,
-          "h": 13.0
+          "x": 1262.0,
+          "y": 437.0,
+          "w": 65.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "pending",
         "bounds": {
-          "x": 1345.0,
-          "y": 434.0,
-          "w": 36.0,
-          "h": 12.0
+          "x": 1339.0,
+          "y": 440.0,
+          "w": 40.0,
+          "h": 10.0
         }
       },
       {
         "role": "button",
         "label": "h-011merge_backpending",
         "bounds": {
-          "x": 64.0,
-          "y": 432.0,
-          "w": 1320.0,
+          "x": 65.0,
+          "y": 437.0,
+          "w": 1318.0,
           "h": 16.0
         }
       },
@@ -861,19 +861,19 @@
         "role": "label",
         "label": "CHECKS",
         "bounds": {
-          "x": 56.0,
-          "y": 461.5,
-          "w": 43.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 465.0,
+          "w": 46.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Checks",
         "bounds": {
-          "x": 56.0,
-          "y": 460.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 465.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -881,129 +881,129 @@
         "role": "label",
         "label": "transfer",
         "bounds": {
-          "x": 56.0,
-          "y": 479.5,
-          "w": 35.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 483.0,
+          "w": 80.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "ok",
         "bounds": {
-          "x": 147.0,
-          "y": 480.0,
-          "w": 11.0,
-          "h": 12.0
+          "x": 149.0,
+          "y": 486.0,
+          "w": 12.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "target",
         "bounds": {
-          "x": 56.0,
-          "y": 497.5,
-          "w": 27.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 501.0,
+          "w": 80.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "ok",
         "bounds": {
-          "x": 147.0,
-          "y": 498.0,
-          "w": 11.0,
-          "h": 12.0
+          "x": 149.0,
+          "y": 504.0,
+          "w": 12.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "pane present",
         "bounds": {
-          "x": 136.0,
-          "y": 515.5,
-          "w": 60.0,
-          "h": 13.0
+          "x": 137.0,
+          "y": 519.0,
+          "w": 69.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "agent: working",
         "bounds": {
-          "x": 208.0,
-          "y": 515.5,
-          "w": 68.0,
-          "h": 13.0
+          "x": 218.0,
+          "y": 519.0,
+          "w": 78.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "seq 43",
         "bounds": {
-          "x": 288.0,
-          "y": 515.5,
-          "w": 33.0,
-          "h": 13.0
+          "x": 308.0,
+          "y": 519.0,
+          "w": 37.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "session sess-9",
         "bounds": {
-          "x": 333.0,
-          "y": 515.5,
-          "w": 96.0,
-          "h": 13.0
+          "x": 357.0,
+          "y": 519.0,
+          "w": 93.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "remote",
         "bounds": {
-          "x": 56.0,
-          "y": 533.5,
-          "w": 33.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 537.0,
+          "w": 80.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "ok",
         "bounds": {
-          "x": 147.0,
-          "y": 534.0,
-          "w": 11.0,
-          "h": 12.0
+          "x": 149.0,
+          "y": 540.0,
+          "w": 12.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "lab-box · w1:t1:p9 · session default",
         "bounds": {
-          "x": 169.0,
-          "y": 533.5,
-          "w": 157.0,
-          "h": 13.0
+          "x": 173.0,
+          "y": 537.0,
+          "w": 1210.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "PAYLOAD",
         "bounds": {
-          "x": 56.0,
-          "y": 561.5,
-          "w": 48.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 565.0,
+          "w": 52.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Payload",
         "bounds": {
-          "x": 56.0,
-          "y": 560.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 565.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -1011,179 +1011,179 @@
         "role": "label",
         "label": "resolved",
         "bounds": {
-          "x": 65.0,
-          "y": 586.0,
-          "w": 37.0,
-          "h": 12.0
+          "x": 67.0,
+          "y": 592.0,
+          "w": 43.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "claude:sess-9",
         "bounds": {
-          "x": 113.0,
-          "y": 585.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 122.0,
+          "y": 589.0,
+          "w": 1255.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "missing_ref",
         "bounds": {
-          "x": 65.0,
-          "y": 610.0,
-          "w": 51.0,
-          "h": 12.0
+          "x": 67.0,
+          "y": 616.0,
+          "w": 58.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "checkpoint cp-7",
         "bounds": {
-          "x": 127.0,
-          "y": 609.5,
-          "w": 102.0,
-          "h": 13.0
+          "x": 137.0,
+          "y": 613.0,
+          "w": 1240.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "checkpoint expired",
         "bounds": {
-          "x": 127.0,
-          "y": 627.5,
-          "w": 88.0,
-          "h": 13.0
+          "x": 137.0,
+          "y": 631.0,
+          "w": 1240.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "external",
         "bounds": {
-          "x": 65.0,
-          "y": 652.0,
-          "w": 35.0,
-          "h": 12.0
+          "x": 67.0,
+          "y": 658.0,
+          "w": 40.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "issue: #42",
         "bounds": {
-          "x": 111.0,
-          "y": 651.5,
-          "w": 68.0,
-          "h": 13.0
+          "x": 119.0,
+          "y": 655.0,
+          "w": 1258.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "error",
         "bounds": {
-          "x": 65.0,
-          "y": 676.0,
-          "w": 21.0,
-          "h": 12.0
+          "x": 67.0,
+          "y": 682.0,
+          "w": 25.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "handoff h-002",
         "bounds": {
-          "x": 97.0,
-          "y": 675.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 104.0,
+          "y": 679.0,
+          "w": 1273.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "owner plugin unreachable",
         "bounds": {
-          "x": 97.0,
-          "y": 693.5,
-          "w": 119.0,
-          "h": 13.0
+          "x": 104.0,
+          "y": 697.0,
+          "w": 1273.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "1 missing ref — owner plugin confirmed absence (never an error)",
         "bounds": {
-          "x": 56.0,
-          "y": 717.5,
-          "w": 292.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 721.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "please continue the migration",
         "bounds": {
-          "x": 64.0,
-          "y": 743.5,
-          "w": 135.0,
-          "h": 13.0
+          "x": 66.0,
+          "y": 748.0,
+          "w": 1308.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "excerpt (truncated) · source: note",
         "bounds": {
-          "x": 64.0,
-          "y": 761.5,
-          "w": 151.0,
-          "h": 13.0
+          "x": 66.0,
+          "y": 766.0,
+          "w": 1308.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "requirements",
         "bounds": {
-          "x": 56.0,
-          "y": 787.5,
-          "w": 61.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 793.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "• bun test",
         "bounds": {
-          "x": 56.0,
-          "y": 805.5,
-          "w": 45.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 811.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "• no secrets",
         "bounds": {
-          "x": 56.0,
-          "y": 823.5,
-          "w": 55.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 829.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "EXECUTION",
         "bounds": {
-          "x": 56.0,
-          "y": 851.5,
-          "w": 60.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 857.0,
+          "w": 65.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Execution",
         "bounds": {
-          "x": 56.0,
-          "y": 850.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 857.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -1191,100 +1191,100 @@
         "role": "label",
         "label": "strategy native_resume",
         "bounds": {
-          "x": 56.0,
-          "y": 871.5,
-          "w": 108.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 877.0,
+          "w": 124.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "provider claude",
         "bounds": {
-          "x": 176.0,
-          "y": 871.5,
-          "w": 71.0,
-          "h": 13.0
+          "x": 193.0,
+          "y": 877.0,
+          "w": 82.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "resume preferred",
         "bounds": {
-          "x": 56.0,
-          "y": 891.5,
-          "w": 78.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 897.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "target w1:t1:p9 ws w1 (created)",
         "bounds": {
-          "x": 56.0,
-          "y": 911.5,
-          "w": 211.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 917.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "agent claude (cli) · working · w1:t1:p9",
         "bounds": {
-          "x": 56.0,
-          "y": 931.5,
-          "w": 168.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 937.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "prompt 1204 chars · waited",
         "bounds": {
-          "x": 56.0,
-          "y": 951.5,
-          "w": 125.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 957.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "observed agent_status working · pane present",
         "bounds": {
-          "x": 56.0,
-          "y": 971.5,
-          "w": 211.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 977.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "remote lab-box (w1:t1:p9) · session default",
         "bounds": {
-          "x": 56.0,
-          "y": 991.5,
-          "w": 194.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 997.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "worktree /repo/wt @ handoff/x",
         "bounds": {
-          "x": 56.0,
-          "y": 1011.5,
-          "w": 198.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 1017.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "status fetched — · /state/handoffs.json · read with --no-reconcile (no state writes)",
         "bounds": {
-          "x": 56.0,
-          "y": 1039.5,
-          "w": 369.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 1045.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
@@ -1292,9 +1292,9 @@
         "label": "PROVIDER RESUME CAPABILITY",
         "bounds": {
           "x": 48.0,
-          "y": 1081.5,
-          "w": 158.0,
-          "h": 13.0
+          "y": 1088.0,
+          "w": 173.0,
+          "h": 16.0
         }
       },
       {
@@ -1302,8 +1302,8 @@
         "label": "Provider resume capability",
         "bounds": {
           "x": 48.0,
-          "y": 1080.0,
-          "w": 158.0,
+          "y": 1088.0,
+          "w": 173.0,
           "h": 16.0
         }
       },
@@ -1311,9 +1311,9 @@
         "role": "label",
         "label": "Load",
         "bounds": {
-          "x": 1357.0,
-          "y": 1080.0,
-          "w": 28.0,
+          "x": 1356.0,
+          "y": 1088.0,
+          "w": 29.0,
           "h": 16.0
         }
       },
@@ -1321,9 +1321,9 @@
         "role": "button",
         "label": "Show resume info",
         "bounds": {
-          "x": 1332.0,
-          "y": 1076.0,
-          "w": 60.0,
+          "x": 1335.0,
+          "y": 1084.0,
+          "w": 57.0,
           "h": 24.0
         }
       }
@@ -1363,7 +1363,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 8.469707999999999,
+    "frame_ms": 0.145209,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

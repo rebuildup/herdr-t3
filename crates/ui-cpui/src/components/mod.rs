@@ -1058,6 +1058,14 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: true,
         },
+        // issue #939 — legacy `surfaces.projects` seeded-fixture
+        // envelope (capability/list.generatedAt props) adapted onto
+        // the registry renderer.
+        ("src/components/ProjectsSurface.tsx", "ProjectsSurfaceStoryFixture") => ComponentDef {
+            render: projects_surface::render_story_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         ("src/components/ProjectsSurface.tsx", "ProjectsGlyph") => ComponentDef {
             render: projects_surface::render_glyph,
             a11y_role: None,

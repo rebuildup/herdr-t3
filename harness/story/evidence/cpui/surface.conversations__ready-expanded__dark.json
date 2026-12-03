@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "183341df",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -83,9 +83,9 @@
         "label": "Conversations",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 88.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 95.0,
+          "h": 20.0
         }
       },
       {
@@ -94,7 +94,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1074.0,
+          "w": 1230.0,
           "h": 20.0
         }
       },
@@ -103,9 +103,9 @@
         "label": "Indexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state.",
         "bounds": {
           "x": 48.0,
-          "y": 70.5,
-          "w": 1074.0,
-          "h": 15.0
+          "y": 70.0,
+          "w": 1230.0,
+          "h": 16.0
         }
       },
       {
@@ -132,9 +132,9 @@
         "role": "textbox",
         "label": "Search conversations",
         "bounds": {
-          "x": 56.0,
+          "x": 57.0,
           "y": 111.0,
-          "w": 1243.0,
+          "w": 1237.0,
           "h": 26.0
         }
       },
@@ -142,19 +142,19 @@
         "role": "label",
         "label": "Search",
         "bounds": {
-          "x": 1336.0,
-          "y": 116.0,
-          "w": 39.0,
-          "h": 16.0
+          "x": 1328.0,
+          "y": 114.0,
+          "w": 47.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Search",
         "bounds": {
-          "x": 1305.0,
+          "x": 1301.0,
           "y": 110.0,
-          "w": 79.0,
+          "w": 83.0,
           "h": 28.0
         }
       },
@@ -172,69 +172,69 @@
         "role": "label",
         "label": "claude",
         "bounds": {
-          "x": 98.0,
-          "y": 173.556884765625,
-          "w": 31.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 173.056884765625,
+          "w": 35.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "sess-alpha",
         "bounds": {
-          "x": 137.0,
-          "y": 170.5,
-          "w": 67.0,
-          "h": 17.0
+          "x": 134.0,
+          "y": 170.0,
+          "w": 73.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "/repo/app",
         "bounds": {
-          "x": 98.0,
-          "y": 190.5,
-          "w": 45.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 190.0,
+          "w": 51.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "42 events",
         "bounds": {
-          "x": 151.0,
-          "y": 190.5,
-          "w": 46.0,
-          "h": 13.0
+          "x": 150.0,
+          "y": 190.0,
+          "w": 52.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 205.0,
-          "y": 190.5,
-          "w": 28.0,
-          "h": 13.0
+          "x": 210.0,
+          "y": 190.0,
+          "w": 32.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "w1:t1:p2",
         "bounds": {
-          "x": 241.0,
-          "y": 190.5,
-          "w": 38.0,
-          "h": 13.0
+          "x": 250.0,
+          "y": 190.0,
+          "w": 44.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "claudesess-alpha/repo/app42 eventslast —w1:t1:p2",
         "bounds": {
-          "x": 48.0,
-          "y": 163.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 164.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -242,10 +242,10 @@
         "role": "label",
         "label": "turn",
         "bounds": {
-          "x": 74.0,
-          "y": 216.5,
-          "w": 19.0,
-          "h": 13.0
+          "x": 71.0,
+          "y": 216.0,
+          "w": 22.0,
+          "h": 16.0
         }
       },
       {
@@ -253,38 +253,38 @@
         "label": "t1",
         "bounds": {
           "x": 101.0,
-          "y": 215.5,
-          "w": 9.0,
-          "h": 15.0
+          "y": 216.0,
+          "w": 10.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 118.0,
-          "y": 215.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 119.0,
+          "y": 216.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "turn boundary",
         "bounds": {
-          "x": 136.0,
-          "y": 215.5,
-          "w": 71.0,
-          "h": 15.0
+          "x": 138.0,
+          "y": 216.0,
+          "w": 1247.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "turnt1—turn boundary",
         "bounds": {
-          "x": 48.0,
-          "y": 211.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 212.0,
+          "w": 1342.0,
           "h": 24.0
         }
       },
@@ -292,49 +292,49 @@
         "role": "label",
         "label": "user_message",
         "bounds": {
-          "x": 74.0,
-          "y": 242.5,
-          "w": 68.0,
-          "h": 13.0
+          "x": 71.0,
+          "y": 242.0,
+          "w": 76.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "t1",
         "bounds": {
-          "x": 150.0,
-          "y": 241.5,
-          "w": 9.0,
-          "h": 15.0
+          "x": 155.0,
+          "y": 242.0,
+          "w": 10.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 167.0,
-          "y": 241.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 173.0,
+          "y": 242.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "fix the flaky retry test",
         "bounds": {
-          "x": 185.0,
-          "y": 241.5,
-          "w": 104.0,
-          "h": 15.0
+          "x": 192.0,
+          "y": 242.0,
+          "w": 1193.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "user_messaget1—fix the flaky retry test",
         "bounds": {
-          "x": 48.0,
-          "y": 237.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 238.0,
+          "w": 1342.0,
           "h": 24.0
         }
       },
@@ -342,59 +342,59 @@
         "role": "label",
         "label": "assistant_message",
         "bounds": {
-          "x": 74.0,
-          "y": 268.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 71.0,
+          "y": 268.0,
+          "w": 101.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "t1",
         "bounds": {
-          "x": 171.0,
-          "y": 267.5,
-          "w": 9.0,
-          "h": 15.0
+          "x": 180.0,
+          "y": 268.0,
+          "w": 10.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 188.0,
-          "y": 267.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 198.0,
+          "y": 268.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "I'll look at the retry backoff…",
         "bounds": {
-          "x": 206.0,
-          "y": 267.5,
-          "w": 138.0,
-          "h": 15.0
+          "x": 217.0,
+          "y": 268.0,
+          "w": 1065.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "claude-opus-4.5",
         "bounds": {
-          "x": 1300.0,
-          "y": 267.5,
-          "w": 86.0,
-          "h": 15.0
+          "x": 1290.0,
+          "y": 268.0,
+          "w": 95.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "assistant_messaget1—I'll look at the retry backoff…claude-opus-4.5",
         "bounds": {
-          "x": 48.0,
-          "y": 263.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 264.0,
+          "w": 1342.0,
           "h": 24.0
         }
       },
@@ -402,59 +402,59 @@
         "role": "label",
         "label": "tool_call",
         "bounds": {
-          "x": 74.0,
-          "y": 294.5,
-          "w": 39.0,
-          "h": 13.0
+          "x": 71.0,
+          "y": 294.0,
+          "w": 45.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "t2",
         "bounds": {
-          "x": 121.0,
-          "y": 293.5,
-          "w": 11.0,
-          "h": 15.0
+          "x": 124.0,
+          "y": 294.0,
+          "w": 12.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "sidechain",
         "bounds": {
-          "x": 143.0,
-          "y": 295.0,
-          "w": 42.0,
-          "h": 12.0
+          "x": 148.0,
+          "y": 297.0,
+          "w": 48.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 196.0,
-          "y": 293.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 208.0,
+          "y": 294.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "tool: Bash (toolu_01)",
         "bounds": {
-          "x": 214.0,
-          "y": 293.5,
-          "w": 103.0,
-          "h": 15.0
+          "x": 227.0,
+          "y": 294.0,
+          "w": 1158.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "tool_callt2sidechain—tool: Bash (toolu_01)",
         "bounds": {
-          "x": 48.0,
-          "y": 289.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 290.0,
+          "w": 1342.0,
           "h": 24.0
         }
       },
@@ -462,59 +462,59 @@
         "role": "label",
         "label": "tool_result",
         "bounds": {
-          "x": 74.0,
-          "y": 320.5,
-          "w": 49.0,
-          "h": 13.0
+          "x": 71.0,
+          "y": 320.0,
+          "w": 57.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "t2",
         "bounds": {
-          "x": 131.0,
-          "y": 319.5,
-          "w": 11.0,
-          "h": 15.0
+          "x": 136.0,
+          "y": 320.0,
+          "w": 12.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "error",
         "bounds": {
-          "x": 153.0,
-          "y": 321.0,
-          "w": 21.0,
-          "h": 12.0
+          "x": 160.0,
+          "y": 323.0,
+          "w": 25.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 185.0,
-          "y": 319.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 197.0,
+          "y": 320.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "tool: Bash (toolu_01)",
         "bounds": {
-          "x": 203.0,
-          "y": 319.5,
-          "w": 103.0,
-          "h": 15.0
+          "x": 216.0,
+          "y": 320.0,
+          "w": 1169.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "tool_resultt2error—tool: Bash (toolu_01)",
         "bounds": {
-          "x": 48.0,
-          "y": 315.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 316.0,
+          "w": 1342.0,
           "h": 24.0
         }
       },
@@ -522,49 +522,49 @@
         "role": "label",
         "label": "system",
         "bounds": {
-          "x": 54.0,
-          "y": 346.5,
-          "w": 34.0,
-          "h": 13.0
+          "x": 55.0,
+          "y": 346.0,
+          "w": 38.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 96.0,
-          "y": 345.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 101.0,
+          "y": 346.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "system: compact",
         "bounds": {
-          "x": 114.0,
-          "y": 345.5,
-          "w": 86.0,
-          "h": 15.0
+          "x": 120.0,
+          "y": 346.0,
+          "w": 1265.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Load more",
         "bounds": {
-          "x": 63.0,
-          "y": 375.5,
-          "w": 55.0,
-          "h": 15.0
+          "x": 64.0,
+          "y": 376.0,
+          "w": 61.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Load more",
         "bounds": {
-          "x": 56.0,
-          "y": 371.0,
-          "w": 69.0,
+          "x": 57.0,
+          "y": 372.0,
+          "w": 75.0,
           "h": 24.0
         }
       },
@@ -572,20 +572,20 @@
         "role": "label",
         "label": "6 events loaded",
         "bounds": {
-          "x": 133.0,
-          "y": 376.5,
-          "w": 74.0,
-          "h": 13.0
+          "x": 140.0,
+          "y": 376.0,
+          "w": 84.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "page notes: 2 malformed lines skipped, 1 duplicate dropped",
         "bounds": {
-          "x": 48.0,
-          "y": 401.5,
-          "w": 296.0,
-          "h": 15.0
+          "x": 49.0,
+          "y": 402.0,
+          "w": 1342.0,
+          "h": 16.0
         }
       }
     ]
@@ -624,7 +624,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 3.356792,
+    "frame_ms": 0.043415999999999996,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

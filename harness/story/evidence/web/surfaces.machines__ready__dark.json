@@ -1,0 +1,871 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "surfaces.machines",
+  "level": "surface",
+  "case": "ready",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "ecf67b4e",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Saved machines from the rebuildup.machines plugin",
+        "ok": true
+      },
+      {
+        "want": "Probe all",
+        "ok": true
+      },
+      {
+        "want": "Refresh",
+        "ok": true
+      },
+      {
+        "want": "Saved machines",
+        "ok": true
+      },
+      {
+        "want": "MacBook Pro",
+        "ok": true
+      },
+      {
+        "want": "mbp",
+        "ok": true
+      },
+      {
+        "want": "Hetzner VPS",
+        "ok": true
+      },
+      {
+        "want": "old-box",
+        "ok": true
+      },
+      {
+        "want": "selected",
+        "ok": true
+      },
+      {
+        "want": "disabled",
+        "ok": true
+      },
+      {
+        "want": "Probe",
+        "ok": true
+      },
+      {
+        "want": "ok",
+        "ok": true
+      },
+      {
+        "want": "unreachable",
+        "ok": true
+      },
+      {
+        "want": "plugin surface",
+        "ok": true
+      },
+      {
+        "want": "supported",
+        "ok": true
+      },
+      {
+        "want": "unsupported",
+        "ok": true
+      },
+      {
+        "want": "rebuildup.machines@0.9.0",
+        "ok": true
+      },
+      {
+        "want": "CONTRACT NOTES",
+        "ok": true
+      },
+      {
+        "want": "herdr-plugins.machines/v1",
+        "ok": true
+      },
+      {
+        "want": "state: ~/.config/herdr/machines.json",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Probe all"
+      },
+      "delivered": true,
+      "matched": 4
+    }
+  ],
+  "observed": {
+    "text": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, and remote plugin surface. Lifecycle stays with herdr machine …; probe is an explicit on-demand SSH check and can be slow.\n\nProbe all\nRefresh\nSAVED MACHINES (3 on this host)\nMacBook Pro\nselected\nProbe\nmbp\n→ rebui@mbp.tailnet\nsession main\nok\nprobed 2026/12/2 9:00:00\nherdr 0.9.0\nprotocol 1\nreachable\nplugin surface\nsupported\nrebuildup.machines@0.9.0\nrebuildup.usage@0.8.1\nHetzner VPS\nProbe\nvps\n→ deploy@100.64.0.2\n\nnever probed by this plugin — run Probe to check reachability\n\nold-box\ndisabled\nProbe\nold-box\nunreachable\nprobed 2026/12/1 21:00:00\nunreachable\nplugin surface\nunsupported\nremote api snapshot timed out\n\n[ssh] connection timed out\n\nCONTRACT NOTES\n\nread-only inventory — lifecycle stays with `herdr machine …`\n\ncontract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0 · list reported 2026/12/2 9:00:00\nstate: ~/.config/herdr/machines.json",
+    "text_chars": 990,
+    "node_count": 71,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, ",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, ",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, ",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 517
+        }
+      },
+      {
+        "role": "div",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, ",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 517
+        }
+      },
+      {
+        "role": "div",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, ",
+        "bounds": {
+          "x": 36,
+          "y": 36,
+          "w": 1368,
+          "h": 33
+        }
+      },
+      {
+        "role": "p",
+        "label": "Saved machines from the rebuildup.machines plugin — read-only inventory of reachability, remote herdr version/protocol, ",
+        "bounds": {
+          "x": 36,
+          "y": 36,
+          "w": 1214.828125,
+          "h": 33
+        }
+      },
+      {
+        "role": "code",
+        "label": "herdr machine …",
+        "bounds": {
+          "x": 923.90625,
+          "y": 38,
+          "w": 99.34375,
+          "h": 13
+        }
+      },
+      {
+        "role": "div",
+        "label": "Probe allRefresh",
+        "bounds": {
+          "x": 1258.828125,
+          "y": 36,
+          "w": 145.171875,
+          "h": 24
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe all",
+        "bounds": {
+          "x": 1258.828125,
+          "y": 36,
+          "w": 66.5625,
+          "h": 24
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh machines",
+        "bounds": {
+          "x": 1329.390625,
+          "y": 36,
+          "w": 74.609375,
+          "h": 24
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1335.390625,
+          "y": 41,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1337.140625,
+          "y": 42.75,
+          "w": 10.5,
+          "h": 5.25
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1344.7239990234375,
+          "y": 42.75,
+          "w": 2.9166259765625,
+          "h": 2.916667938232422
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1337.140625,
+          "y": 48,
+          "w": 10.5,
+          "h": 5.25
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1337.140625,
+          "y": 50.33333206176758,
+          "w": 2.9166259765625,
+          "h": 2.916667938232422
+        }
+      },
+      {
+        "role": "div",
+        "label": "Saved machines (3 on this host)MacBook ProselectedProbembp→ rebui@mbp.tailnetsession mainokprobed 2026/12/2 9:00:00herdr",
+        "bounds": {
+          "x": 36,
+          "y": 81,
+          "w": 1368,
+          "h": 448
+        }
+      },
+      {
+        "role": "section",
+        "label": "Saved machines (3 on this host)MacBook ProselectedProbembp→ rebui@mbp.tailnetsession mainokprobed 2026/12/2 9:00:00herdr",
+        "bounds": {
+          "x": 36,
+          "y": 81,
+          "w": 1368,
+          "h": 356
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Saved machines (3 on this host)",
+        "bounds": {
+          "x": 36,
+          "y": 81,
+          "w": 1368,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "(3 on this host)",
+        "bounds": {
+          "x": 141.96875,
+          "y": 82,
+          "w": 86.34375,
+          "h": 13
+        }
+      },
+      {
+        "role": "div",
+        "label": "MacBook ProselectedProbembp→ rebui@mbp.tailnetsession mainokprobed 2026/12/2 9:00:00herdr 0.9.0protocol 1reachableplugin",
+        "bounds": {
+          "x": 36,
+          "y": 103,
+          "w": 1368,
+          "h": 334
+        }
+      },
+      {
+        "role": "div",
+        "label": "MacBook ProselectedProbembp→ rebui@mbp.tailnetsession mainokprobed 2026/12/2 9:00:00herdr 0.9.0protocol 1reachableplugin",
+        "bounds": {
+          "x": 36,
+          "y": 103,
+          "w": 1368,
+          "h": 112
+        }
+      },
+      {
+        "role": "div",
+        "label": "MacBook ProselectedProbe",
+        "bounds": {
+          "x": 45,
+          "y": 110,
+          "w": 1350,
+          "h": 24
+        }
+      },
+      {
+        "role": "span",
+        "label": "MacBook Pro",
+        "bounds": {
+          "x": 45,
+          "y": 114,
+          "w": 1233.703125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "selected",
+        "bounds": {
+          "x": 1286.703125,
+          "y": 114,
+          "w": 50.203125,
+          "h": 16
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe",
+        "bounds": {
+          "x": 1344.90625,
+          "y": 110,
+          "w": 50.09375,
+          "h": 24
+        }
+      },
+      {
+        "role": "div",
+        "label": "mbp→ rebui@mbp.tailnetsession main",
+        "bounds": {
+          "x": 45,
+          "y": 138,
+          "w": 1350,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "mbp",
+        "bounds": {
+          "x": 45,
+          "y": 138,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "→ rebui@mbp.tailnet",
+        "bounds": {
+          "x": 76.875,
+          "y": 138,
+          "w": 108.84375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "session main",
+        "bounds": {
+          "x": 197.71875,
+          "y": 138,
+          "w": 67.75,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "okprobed 2026/12/2 9:00:00herdr 0.9.0protocol 1reachableplugin surfacesupportedrebuildup.machines@0.9.0rebuildup.usage@0",
+        "bounds": {
+          "x": 45,
+          "y": 158,
+          "w": 1350,
+          "h": 50
+        }
+      },
+      {
+        "role": "div",
+        "label": "okprobed 2026/12/2 9:00:00herdr 0.9.0protocol 1reachable",
+        "bounds": {
+          "x": 54,
+          "y": 165,
+          "w": 1332,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "ok",
+        "bounds": {
+          "x": 54,
+          "y": 165,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "probed 2026/12/2 9:00:00",
+        "bounds": {
+          "x": 85.875,
+          "y": 165,
+          "w": 138.328125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "herdr 0.9.0",
+        "bounds": {
+          "x": 236.203125,
+          "y": 165,
+          "w": 57.21875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "protocol 1",
+        "bounds": {
+          "x": 305.421875,
+          "y": 165,
+          "w": 51.953125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "reachable",
+        "bounds": {
+          "x": 369.375,
+          "y": 165,
+          "w": 51.484375,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "plugin surfacesupportedrebuildup.machines@0.9.0rebuildup.usage@0.8.1",
+        "bounds": {
+          "x": 54,
+          "y": 185,
+          "w": 1332,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "plugin surface",
+        "bounds": {
+          "x": 54,
+          "y": 185,
+          "w": 74.765625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "supported",
+        "bounds": {
+          "x": 140.765625,
+          "y": 185,
+          "w": 58.78125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "rebuildup.machines@0.9.0",
+        "bounds": {
+          "x": 211.546875,
+          "y": 185,
+          "w": 158.96875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "rebuildup.usage@0.8.1",
+        "bounds": {
+          "x": 382.515625,
+          "y": 185,
+          "w": 139.09375,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "Hetzner VPSProbevps→ deploy@100.64.0.2never probed by this plugin — run Probe to check reachability",
+        "bounds": {
+          "x": 36,
+          "y": 221,
+          "w": 1368,
+          "h": 78
+        }
+      },
+      {
+        "role": "div",
+        "label": "Hetzner VPSProbe",
+        "bounds": {
+          "x": 45,
+          "y": 228,
+          "w": 1350,
+          "h": 24
+        }
+      },
+      {
+        "role": "span",
+        "label": "Hetzner VPS",
+        "bounds": {
+          "x": 45,
+          "y": 232,
+          "w": 1291.90625,
+          "h": 16
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe",
+        "bounds": {
+          "x": 1344.90625,
+          "y": 228,
+          "w": 50.09375,
+          "h": 24
+        }
+      },
+      {
+        "role": "div",
+        "label": "vps→ deploy@100.64.0.2",
+        "bounds": {
+          "x": 45,
+          "y": 256,
+          "w": 1350,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "vps",
+        "bounds": {
+          "x": 45,
+          "y": 256,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "→ deploy@100.64.0.2",
+        "bounds": {
+          "x": 76.875,
+          "y": 256,
+          "w": 113.125,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "never probed by this plugin — run Probe to check reachability",
+        "bounds": {
+          "x": 45,
+          "y": 276,
+          "w": 1350,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "old-boxdisabledProbeold-boxunreachableprobed 2026/12/1 21:00:00unreachableplugin surfaceunsupportedremote api snapshot t",
+        "bounds": {
+          "x": 36,
+          "y": 305,
+          "w": 1368,
+          "h": 132
+        }
+      },
+      {
+        "role": "div",
+        "label": "old-boxdisabledProbe",
+        "bounds": {
+          "x": 45,
+          "y": 312,
+          "w": 1350,
+          "h": 24
+        }
+      },
+      {
+        "role": "span",
+        "label": "old-box",
+        "bounds": {
+          "x": 45,
+          "y": 316,
+          "w": 1234.0625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "disabled",
+        "bounds": {
+          "x": 1287.0625,
+          "y": 316,
+          "w": 49.84375,
+          "h": 16
+        }
+      },
+      {
+        "role": "button",
+        "label": "Probe",
+        "bounds": {
+          "x": 1344.90625,
+          "y": 312,
+          "w": 50.09375,
+          "h": 24
+        }
+      },
+      {
+        "role": "div",
+        "label": "old-box",
+        "bounds": {
+          "x": 45,
+          "y": 340,
+          "w": 1350,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "old-box",
+        "bounds": {
+          "x": 45,
+          "y": 340,
+          "w": 46.359375,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "unreachableprobed 2026/12/1 21:00:00unreachableplugin surfaceunsupportedremote api snapshot timed out[ssh] connection ti",
+        "bounds": {
+          "x": 45,
+          "y": 360,
+          "w": 1350,
+          "h": 70
+        }
+      },
+      {
+        "role": "div",
+        "label": "unreachableprobed 2026/12/1 21:00:00unreachable",
+        "bounds": {
+          "x": 54,
+          "y": 367,
+          "w": 1332,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "unreachable",
+        "bounds": {
+          "x": 54,
+          "y": 367,
+          "w": 68.671875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "probed 2026/12/1 21:00:00",
+        "bounds": {
+          "x": 134.671875,
+          "y": 367,
+          "w": 141.59375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "unreachable",
+        "bounds": {
+          "x": 288.265625,
+          "y": 367,
+          "w": 64.453125,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "plugin surfaceunsupportedremote api snapshot timed out",
+        "bounds": {
+          "x": 54,
+          "y": 387,
+          "w": 1332,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "plugin surface",
+        "bounds": {
+          "x": 54,
+          "y": 387,
+          "w": 74.765625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "unsupported",
+        "bounds": {
+          "x": 140.765625,
+          "y": 387,
+          "w": 70.984375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "remote api snapshot timed out",
+        "bounds": {
+          "x": 223.75,
+          "y": 387,
+          "w": 160.265625,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "[ssh] connection timed out",
+        "bounds": {
+          "x": 54,
+          "y": 407,
+          "w": 1332,
+          "h": 16
+        }
+      },
+      {
+        "role": "section",
+        "label": "Contract notesread-only inventory — lifecycle stays with `herdr machine …`",
+        "bounds": {
+          "x": 36,
+          "y": 449,
+          "w": 1368,
+          "h": 36
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Contract notes",
+        "bounds": {
+          "x": 36,
+          "y": 449,
+          "w": 1368,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "read-only inventory — lifecycle stays with `herdr machine …`",
+        "bounds": {
+          "x": 36,
+          "y": 469,
+          "w": 1368,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "contract herdr-plugins.machines/v1 (draft) · plugin rebuildup.machines v0.9.0 · list reported 2026/12/2 9:00:00state: ~/",
+        "bounds": {
+          "x": 36,
+          "y": 497,
+          "w": 1368,
+          "h": 32
+        }
+      },
+      {
+        "role": "span",
+        "label": "state: ~/.config/herdr/machines.json",
+        "bounds": {
+          "x": 36,
+          "y": 513,
+          "w": 1368,
+          "h": 16
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#000000",
+    "foreground": "#f5f5f5",
+    "card": "#111111",
+    "popover": "#111111",
+    "primary": "#346bf1",
+    "primary_foreground": "#ffffff",
+    "secondary": "rgba(255, 255, 255, 0.031)",
+    "secondary_foreground": "#f5f5f5",
+    "muted": "rgba(255, 255, 255, 0.031)",
+    "muted_foreground": "#a1a1a1",
+    "accent": "rgba(255, 255, 255, 0.039)",
+    "accent_foreground": "#f5f5f5",
+    "destructive": "#fb414a",
+    "destructive_foreground": "#ff6467",
+    "destructive_surface": "rgba(249, 62, 75, 0.161)",
+    "warning_surface": "rgba(255, 155, 0, 0.161)",
+    "info": "#2b7fff",
+    "info_foreground": "#50a2ff",
+    "success": "#00bc7d",
+    "success_foreground": "#00d492",
+    "warning": "#fe9a00",
+    "warning_foreground": "#ffb900",
+    "border": "rgba(255, 255, 255, 0.078)",
+    "input": "rgba(255, 255, 255, 0.11)",
+    "radius": "0.5rem",
+    "skeleton": "rgba(161, 161, 161, 0.15)"
+  },
+  "assets": {
+    "icon": 1,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.06966666666790843,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
+  },
+  "captures": {
+    "initial": "surfaces.machines__ready__dark.png"
+  }
+}

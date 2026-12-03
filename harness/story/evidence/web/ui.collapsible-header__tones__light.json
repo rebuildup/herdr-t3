@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -25,7 +25,17 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Muted section"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Muted section\nEmphasized\nAccent\nWarning",
     "text_chars": 39,
@@ -297,8 +307,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.014333333348234495,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.012333333330849806,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

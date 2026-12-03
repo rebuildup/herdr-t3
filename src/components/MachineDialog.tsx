@@ -175,3 +175,11 @@ export function MachineDialog({
     </Dialog>
   );
 }
+
+/// Story-only wrapper: injects a no-op `onClose` so manifest-driven
+/// interactions exercise the real close path without a host.
+export function MachineDialogFixture(
+  props: Omit<Parameters<typeof MachineDialog>[0], "onClose">,
+) {
+  return <MachineDialog {...props} onClose={() => {}} />;
+}

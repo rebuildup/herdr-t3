@@ -118,10 +118,11 @@ pub fn render_text(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx: &mut 
         cx.tokens.muted_foreground
     };
     // `supports-[text-box:trim-both_cap_alphabetic]:py-1.5` — Chrome
-    // trims the line box to cap+alphabetic then adds 6px vertical
-    // padding; CPUI has neither trim nor the box, so a small fixed
-    // pad approximates the resulting ~22px row height (recorded diff).
-    ui.row().min_w(0.0).py(2.5).children(|ui| {
+    // trims the line box to cap+alphabetic (~10px at text-sm) then adds
+    // 12px vertical padding → ~21.9px row. CPUI has neither trim nor
+    // the box, so padding the full 20px line box by ~1px lands within
+    // tolerance of the trimmed height (recorded diff).
+    ui.row().min_w(0.0).py(1.0).children(|ui| {
         text(ui, &label, 14.0, color);
     });
 }

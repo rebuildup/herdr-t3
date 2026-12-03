@@ -455,11 +455,42 @@ function badOutput(what: string): Error {
   return error;
 }
 
+/* ---------------------- story fixture seam (#939) --------------------- */
+
+/**
+ * Story-only `plugin_call` stub: story manifests seed canned command
+ * docs so surfaces render real chrome without a bridge. Consulted by
+ * `callProjects`/`projectsCapability` before `pluginCall`; the product
+ * shell never sets it. Clearing also drops the capability cache so a
+ * later story cannot observe a previous stub's probe.
+ */
+type StoryPluginCall = (
+  command: string,
+  args: string[],
+) => Promise<Record<string, unknown>>;
+
+const storyPluginCalls = new Map<string, StoryPluginCall>();
+
+export function seedProjectsPluginCallForStory(
+  machine: string,
+  fn: StoryPluginCall | null,
+): void {
+  if (fn === null) {
+    storyPluginCalls.delete(machine);
+  } else {
+    storyPluginCalls.set(machine, fn);
+  }
+  capabilityCache.delete(machine);
+  capabilityInflight.delete(machine);
+}
+
 async function callProjects(
   machine: string,
   command: string,
   args: string[] = [],
 ): Promise<Record<string, unknown>> {
+  const story = storyPluginCalls.get(machine);
+  if (story !== undefined) return story(command, args);
   return pluginCall(machine, {
     plugin: PROJECTS_PLUGIN_ID,
     command,
@@ -760,10 +791,9 @@ export function projectsCapability(machine: string): Promise<ProjectsCapability 
   if (running) return running;
   const promise = (async () => {
     try {
-      const doc = await pluginCall(machine, {
-        plugin: PROJECTS_PLUGIN_ID,
-        command: "capability",
-      });
+      // Same `capability` command `callProjects` issues — routed
+      // through it so the story stub covers the probe too.
+      const doc = await callProjects(machine, "capability");
       const cap = projectsCapabilityFromDoc(doc);
       capabilityCache.set(machine, { cap, at: Date.now() });
       return cap;

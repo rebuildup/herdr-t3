@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -42,7 +42,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss notification",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Workspace archived\nWorkspace archived\nWorkspace archived\nDismiss notification",
     "text_chars": 77,
@@ -52,19 +67,19 @@
         "role": "label",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1060.0,
-          "y": 93.25,
-          "w": 324.0,
-          "h": 17.0
+          "x": 1061.0,
+          "y": 94.0,
+          "w": 322.0,
+          "h": 17.5
         }
       },
       {
         "role": "heading",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1060.0,
-          "y": 93.0,
-          "w": 324.0,
+          "x": 1061.0,
+          "y": 94.0,
+          "w": 322.0,
           "h": 17.5
         }
       },
@@ -72,9 +87,9 @@
         "role": "dialog",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1048.0,
-          "y": 84.0,
-          "w": 360.0,
+          "x": 1049.0,
+          "y": 85.0,
+          "w": 358.0,
           "h": 35.5
         }
       },
@@ -124,7 +139,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.033917,
+    "frame_ms": 0.002125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
