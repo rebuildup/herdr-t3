@@ -153,37 +153,19 @@ impl App for ProductApp {
         self.palette.handle_input(&keys, &text);
         self.terminals.suppress_input = self.palette.open || app_chord;
 
-        let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
         let mut bridge = self.bridge.as_mut();
 
         // Root stack: body first, palette overlay last so it paints
-        // and hit-tests on top.
+        // and hit-tests on top. No full-width topbar — the contract's
+        // 52px header rows live inside the sidebar and content
+        // regions (`docs/design/cpui-app-shell-layout.md` §1).
         ui.stack().fill().children(|ui| {
             ui.column()
                 .fill()
                 .bg(theme.background)
                 .text_color(theme.foreground)
                 .children(|ui| {
-                    // Topbar — 52px per `docs/design/app-shell.md` §1.3.
-                    ui.row()
-                        .h(52.0)
-                        .w_fill()
-                        .px(16.0)
-                        .items_center()
-                        .justify_between()
-                        .children(|ui| {
-                            ui.row().gap(8.0).items_center().children(|ui| {
-                                ui.heading("hoxay");
-                                ui.text("CPUI candidate")
-                                    .text_sm()
-                                    .text_color(theme.muted_foreground);
-                            });
-                            ui.text(route_hash.clone())
-                                .text_sm()
-                                .text_color(theme.muted_foreground);
-                        });
-
                     // Body: composed shell (#1006) — sidebar + canvas
                     // driven by live bridge snapshots once the host is
                     // up; honest empty states before the first snapshot.

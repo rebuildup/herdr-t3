@@ -11,9 +11,10 @@
 //! status chrome and reserve the interior for the `TerminalAttach`
 //! mount that lands with the terminal slice of #1006.
 
-use cpui::{CursorIcon, Ui};
-use protocol_codec::{PaneInfo, SessionSnapshot, TabInfo, WorkspaceInfo};
+use cpui::{CursorIcon, Key, Ui};
+use protocol_codec::{SessionSnapshot, TabInfo, WorkspaceInfo};
 use serde_json::Number;
+use state_projections::{derive_workspace, pane_canvas_view};
 
 use crate::bridge_host::BridgeHost;
 use crate::mount::MountCx;
@@ -23,6 +24,24 @@ use crate::surface_data::SurfaceDataHost;
 use crate::terminal_host::TerminalHost;
 use crate::tokens::tokens;
 
+/* --------------------- shell region metrics (#1015) --------------------
+ * `docs/design/cpui-app-shell-layout.md` §2 — the CPUI contract values,
+ * mirrored from `src/shell/AppShell.tsx`, `RightPanel.tsx` and
+ * `src/index.css` (`--workspace-topbar-height: 52px`).
+ */
+const SIDEBAR_DEFAULT_WIDTH: f32 = 256.0; // 16rem
+const SIDEBAR_MIN_WIDTH: f32 = 208.0; // 13 * 16
+const MAIN_CONTENT_MIN_WIDTH: f32 = 640.0; // 40 * 16
+const HEADER_HEIGHT: f32 = 52.0; // --workspace-topbar-height
+const CANVAS_PAD: f32 = 8.0; // canvas `p-2`
+const PANEL_DEFAULT_WIDTH: f32 = 540.0;
+const PANEL_MIN_WIDTH: f32 = 360.0;
+const PANEL_MAX_FRACTION: f32 = 0.7;
+const PANEL_SIBLING_MIN_WIDTH: f32 = 360.0;
+const SIDEBAR_WIDTH_KEY: &str = "herdr-t3:sidebar-width";
+const SIDEBAR_OPEN_KEY: &str = "herdr-t3:sidebar-open";
+const PANEL_WIDTH_KEY: &str = "herdr-t3:right-panel-width";
+
 /// View-side shell state. Everything else is derived per frame from
 /// `BridgeHost` + `Router`, so this stays small: the machine the user
 /// last picked in the sidebar (the route only carries machine+workspace
@@ -31,8 +50,14 @@ pub struct ShellView {
     /// Sidebar machine pick — survives route changes that do not name a
     /// machine (e.g. `#/`). `None` = follow the route / first machine.
     picked_machine: Option<String>,
-    /// ⌘B sidebar visibility — the Electron `AppShell` toggle.
+    /// Sidebar visibility — the Electron `SidebarProvider` open flag,
+    /// persisted under `herdr-t3:sidebar-open`.
     sidebar_open: bool,
+    /// Resizable sidebar width in logical px (`herdr-t3:sidebar-width`).
+    sidebar_width: f32,
+    /// Last persisted width — writes happen when the value settles
+    /// (not mid-drag), mirroring the TS `onResize` → storage commit.
+    sidebar_width_saved: f32,
     /// Effective machine resolved on the last `ui` pass — the palette
     /// reads it for workspace actions without re-deriving the route.
     machine: String,
@@ -54,16 +79,39 @@ pub struct PanelState {
     cx: MountCx,
     cx_dark: bool,
     started: std::time::Instant,
+    /// Docked panel width (`herdr-t3:right-panel-width`) + last
+    /// persisted value; `panel_drag` tracks an in-flight edge drag.
+    panel_width: f32,
+    panel_width_saved: f32,
+    panel_drag: Option<PanelDrag>,
+}
+
+/// In-flight right-panel edge drag: pointer origin + width at grab.
+struct PanelDrag {
+    start_x: f32,
+    start_width: f32,
 }
 
 impl PanelState {
     fn new() -> Self {
+        let mut store = RightPanelStore::load(crate::local_storage::LocalStorage::load());
+        let storage = store.storage_mut();
+        let panel_width = storage
+            .get_json(PANEL_WIDTH_KEY)
+            .and_then(|v| v.as_f64())
+            .map(|v| v as f32)
+            .filter(|v| v.is_finite())
+            .map(|v| v.max(PANEL_MIN_WIDTH))
+            .unwrap_or(PANEL_DEFAULT_WIDTH);
         PanelState {
-            store: RightPanelStore::load(crate::local_storage::LocalStorage::load()),
+            store,
             data: SurfaceDataHost::new(),
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
             started: std::time::Instant::now(),
+            panel_width,
+            panel_width_saved: panel_width,
+            panel_drag: None,
         }
     }
 
@@ -77,21 +125,67 @@ impl PanelState {
             self.cx_dark = dark;
         }
     }
+
+    /// Persist the settled panel width — drag release / keyboard step
+    /// commit point, mirroring `RightPanel`'s pointer-up write.
+    fn settle_width(&mut self) {
+        if self.panel_width == self.panel_width_saved {
+            return;
+        }
+        self.store
+            .storage_mut()
+            .set_json(PANEL_WIDTH_KEY, serde_json::json!(self.panel_width));
+        self.panel_width_saved = self.panel_width;
+    }
 }
 
 impl ShellView {
     pub fn new() -> Self {
+        let mut panel = PanelState::new();
+        let storage = panel.store.storage_mut();
+        let sidebar_open = storage
+            .get_json(SIDEBAR_OPEN_KEY)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let sidebar_width = storage
+            .get_json(SIDEBAR_WIDTH_KEY)
+            .and_then(|v| v.as_f64())
+            .map(|v| v as f32)
+            .filter(|v| v.is_finite())
+            .map(|v| v.max(SIDEBAR_MIN_WIDTH))
+            .unwrap_or(SIDEBAR_DEFAULT_WIDTH);
         Self {
             picked_machine: None,
-            sidebar_open: true,
+            sidebar_open,
+            sidebar_width,
+            sidebar_width_saved: sidebar_width,
             machine: "local".into(),
-            panel: PanelState::new(),
+            panel,
         }
     }
 
-    /// ⌘B chord — toggles the sidebar column (and its divider).
+    /// ⌘B chord — toggles the sidebar column (and its divider),
+    /// persisted like the Electron `SidebarProvider` open flag.
     pub fn toggle_sidebar(&mut self) {
         self.sidebar_open = !self.sidebar_open;
+        self.panel
+            .store
+            .storage_mut()
+            .set_json(SIDEBAR_OPEN_KEY, serde_json::Value::Bool(self.sidebar_open));
+    }
+
+    /// Persist the settled sidebar width — called when no pointer
+    /// button is held so drags write once on release (TS `onResize`
+    /// commits on pointer-up).
+    fn settle_sidebar_width(&mut self) {
+        if self.sidebar_width == self.sidebar_width_saved {
+            return;
+        }
+        self.panel
+            .store
+            .storage_mut()
+            .set_json(SIDEBAR_WIDTH_KEY, serde_json::json!(self.sidebar_width));
+        self.sidebar_width_saved = self.sidebar_width;
     }
 
     /// Effective machine from the last render — `"local"` until the
@@ -118,10 +212,12 @@ impl ShellView {
         router: &mut Router,
         host: &mut TerminalHost,
     ) {
-        let theme = ui.theme();
-        let (route_machine, is_settings) = match router.route() {
-            ShellRoute::Workspace { machine, .. } => (machine.clone(), false),
-            ShellRoute::Settings { .. } => (None, true),
+        let (route_machine, route_workspace, is_settings) = match router.route() {
+            ShellRoute::Workspace {
+                machine,
+                workspace_id,
+            } => (machine.clone(), workspace_id.clone(), false),
+            ShellRoute::Settings { .. } => (None, None, true),
         };
         let route = ShellRoute::Workspace {
             machine: route_machine,
@@ -139,24 +235,97 @@ impl ShellView {
         let scope = scope_key(&machine, &focused_workspace);
         let dark = ui.theme().is_dark();
 
+        // Region metrics for the pane-area pixel math (#1015 contract
+        // §4): the engine has no percent-offset, so herdr's 0..1 frame
+        // fractions resolve against the canvas size derived from the
+        // window and the contract chrome widths — re-evaluated per
+        // frame, so resizes propagate with no stored state.
+        let (win_w, win_h) = ui.window_size();
+        let panel_open = {
+            let state = self.panel.store.get(&scope);
+            state.is_open && !state.surfaces.is_empty()
+        };
+        let sidebar_block = if self.sidebar_open {
+            self.sidebar_width + 1.0
+        } else {
+            0.0
+        };
+        // +1 border, +5 drag handle strip.
+        let panel_block = if panel_open {
+            self.panel.panel_width + 1.0 + 5.0
+        } else {
+            0.0
+        };
+        let content_w = (win_w - sidebar_block - panel_block).max(0.0);
+        // Content column = 52px header + 1px divider + canvas; the
+        // canvas pads 8px, so the frame area is what remains.
+        let frame_area_w = (content_w - 2.0 * CANVAS_PAD).max(0.0);
+        let frame_area_h = (win_h - HEADER_HEIGHT - 1.0 - 2.0 * CANVAS_PAD).max(0.0);
+        // Panel cap: `min(0.7 * window, row - 360)` floored, ≥ 360 —
+        // `panelMaxWidth` in RightPanel.tsx.
+        let row_w = win_w - sidebar_block;
+        let panel_max_w = ((win_w * PANEL_MAX_FRACTION).floor())
+            .min((row_w - PANEL_SIBLING_MIN_WIDTH).floor())
+            .max(PANEL_MIN_WIDTH);
+
+        let ShellView {
+            picked_machine,
+            sidebar_open,
+            sidebar_width,
+            panel,
+            ..
+        } = self;
         ui.row().w_fill().h_fill().children(|ui| {
-            let picked = &mut self.picked_machine;
-            let open = self.sidebar_open;
-            if open {
-                sidebar(ui, bridge, &machine, picked, snapshot, router);
-                // Vertical divider between sidebar and canvas.
-                ui.column().w(1.0).h_fill().bg(theme.border);
-            }
-            if is_settings {
-                settings_panel(ui);
+            if *sidebar_open {
+                // Engine-native rail: drag + arrow keys + a11y splitter,
+                // min 208 / max window-640 per the contract.
+                let max_w = (win_w - MAIN_CONTENT_MIN_WIDTH).max(SIDEBAR_MIN_WIDTH);
+                ui.resizable(sidebar_width)
+                    .min(SIDEBAR_MIN_WIDTH)
+                    .max(max_w)
+                    .first(|ui| {
+                        sidebar(ui, bridge, &machine, picked_machine, snapshot, router);
+                    })
+                    .second(|ui| {
+                        content_region(
+                            ui,
+                            bridge,
+                            host,
+                            panel,
+                            &machine,
+                            snapshot,
+                            &scope,
+                            route_workspace.as_deref(),
+                            is_settings,
+                            dark,
+                            panel_max_w,
+                            frame_area_w,
+                            frame_area_h,
+                        );
+                    });
             } else {
-                workspace_canvas(ui, &*bridge, &machine, snapshot, host);
+                content_region(
+                    ui,
+                    bridge,
+                    host,
+                    panel,
+                    &machine,
+                    snapshot,
+                    &scope,
+                    route_workspace.as_deref(),
+                    is_settings,
+                    dark,
+                    panel_max_w,
+                    frame_area_w,
+                    frame_area_h,
+                );
             }
-            // Docked right panel — sibling of the canvas column like
-            // the Electron `RightPanel` (surfaces are tabs, never
-            // modal; the terminal stays live).
-            right_panel(ui, &mut self.panel, bridge, &machine, &scope, dark);
         });
+        // Width writes settle once the pointer is released (or after a
+        // keyboard step) — the TS `onResize` commit point.
+        if !ui.input().down {
+            self.settle_sidebar_width();
+        }
         // Per-frame terminal pass: inbound feed, subscribe lifecycle,
         // pointer/key routing, pump — after every mount_element ran so
         // the visible set is fresh.
@@ -234,13 +403,24 @@ fn sidebar(
     router: &mut Router,
 ) {
     let theme = ui.theme();
+    // Width comes from the `ui.resizable` split (#1015); the column
+    // only fills it. 52px brand header aligns with the workspace
+    // header's top edge (contract §1/§3).
     ui.column()
-        .w(256.0)
+        .w_fill()
         .h_fill()
-        .p(12.0)
-        .gap(4.0)
         .bg(theme.surface)
         .children(|ui| {
+            ui.row()
+                .w_fill()
+                .h(HEADER_HEIGHT)
+                .px(12.0)
+                .items_center()
+                .children(|ui| {
+                    ui.heading("hoxay");
+                });
+            ui.column().w_fill().h(1.0).bg(theme.border);
+            ui.scroll().w_fill().h_fill().p(12.0).gap(4.0).children(|ui| {
             ui.text("Machines")
                 .text_sm()
                 .text_color(theme.muted_foreground);
@@ -289,6 +469,7 @@ fn sidebar(
             for ws in workspaces {
                 workspace_row(ui, bridge, machine, ws, router);
             }
+            });
         });
 }
 
@@ -330,6 +511,58 @@ fn workspace_row(
 
 /* ------------------------------ main canvas --------------------------- */
 
+/// Content region: workspace column (52px header + canvas) beside the
+/// docked right panel with its resize handle — the Electron
+/// `SidebarInset` + `RightPanel` row (issue #333: the panel docks
+/// beside the whole content column, header included).
+#[allow(clippy::too_many_arguments)]
+fn content_region(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    host: &mut TerminalHost,
+    panel: &mut PanelState,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+    scope: &str,
+    workspace_id: Option<&str>,
+    is_settings: bool,
+    dark: bool,
+    panel_max_w: f32,
+    frame_area_w: f32,
+    frame_area_h: f32,
+) {
+    ui.row().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().h_fill().children(|ui| {
+            if !is_settings {
+                workspace_header(ui, bridge, machine, snapshot);
+                let divider = ui.theme().border;
+                ui.column().w_fill().h(1.0).bg(divider);
+            }
+            if is_settings {
+                settings_panel(ui);
+            } else {
+                pane_grid(
+                    ui,
+                    bridge,
+                    machine,
+                    snapshot,
+                    host,
+                    workspace_id,
+                    frame_area_w,
+                    frame_area_h,
+                );
+            }
+        });
+        // Right panel: 5px edge-drag handle + the panel column, only
+        // while a surface is open (contract §2/§4).
+        let state = panel.store.get(scope);
+        if state.is_open && !state.surfaces.is_empty() {
+            panel_resize_handle(ui, panel, panel_max_w);
+            right_panel(ui, panel, bridge, machine, scope, dark);
+        }
+    });
+}
+
 fn settings_panel(ui: &mut Ui<'_>) {
     ui.column()
         .w_fill()
@@ -347,28 +580,10 @@ fn settings_panel(ui: &mut Ui<'_>) {
         });
 }
 
-fn workspace_canvas(
-    ui: &mut Ui<'_>,
-    bridge: &BridgeHost,
-    machine: &str,
-    snapshot: Option<&SessionSnapshot>,
-    host: &mut TerminalHost,
-) {
-    let theme = ui.theme();
-    ui.column().w_fill().h_fill().children(|ui| {
-        workspace_header(ui, bridge, machine, snapshot);
-        tabstrip(ui, bridge, machine, snapshot);
-        ui.column().w_fill().h(1.0).bg(theme.border);
-        pane_grid(ui, bridge, machine, snapshot, host);
-    });
-}
-
-/// Workspace content header — the Electron `WorkspaceHeader` 52px
-/// information content: breadcrumb (`machine › workspace`) and the
-/// focused pane's title/status. Drag-region chrome, the overflow
-/// action menu and zoom controls are surface/dialog scope; the
-/// tabstrip renders separately below (Electron nests it in this row,
-/// CPUI keeps it a sibling until pane actions land).
+/// Workspace content header — the Electron `WorkspaceHeader` 52px row:
+/// breadcrumb (`machine › workspace`), hairline, tab pills for the
+/// focused workspace's tabs, spacer, focused pane identity. Overflow
+/// actions and drag regions are later #1006 slices.
 fn workspace_header(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -420,9 +635,26 @@ fn workspace_header(
         .and_then(|p| p.agent_status.clone())
         .unwrap_or_default();
 
+    // Tab pills for the focused workspace — merged into the 52px
+    // header row like the Electron `WorkspaceHeader` + `TabStrip`
+    // (hairline separator, then pills; drag/rename/context-menu chrome
+    // is surface scope).
+    let focused_workspace = snapshot.and_then(|s| s.focused_workspace_id.clone());
+    let tabs: Vec<&TabInfo> = snapshot
+        .and_then(|s| s.tabs.as_ref())
+        .map(|t| {
+            t.iter()
+                .filter(|t| {
+                    focused_workspace.is_none()
+                        || t.workspace_id.as_deref() == focused_workspace.as_deref()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
     ui.row()
         .w_fill()
-        .h(40.0)
+        .h(HEADER_HEIGHT)
         .px(12.0)
         .gap(8.0)
         .items_center()
@@ -433,61 +665,9 @@ fn workspace_header(
                 ui.text("›").text_sm().text_color(theme.muted_foreground);
                 ui.text(ws_title).text_sm().font_medium();
             });
-            ui.spacer();
-            // Focused pane identity — the Electron header tooltip's
-            // static content (title + agent status).
-            if let Some(title) = pane_title {
-                ui.row().gap(6.0).items_center().children(|ui| {
-                    ui.text(title).text_sm().text_color(theme.muted_foreground);
-                    if !pane_status.is_empty() {
-                        ui.text(format!("· {pane_status}"))
-                            .text_sm()
-                            .text_color(theme.muted_foreground);
-                    }
-                });
-            }
-        });
-    ui.column().w_fill().h(1.0).bg(theme.border);
-}
-
-/// Tab pills for the focused workspace — the Electron `TabStrip`
-/// information content (drag/rename/context-menu chrome is surface
-/// scope, not composition).
-fn tabstrip(
-    ui: &mut Ui<'_>,
-    bridge: &BridgeHost,
-    machine: &str,
-    snapshot: Option<&SessionSnapshot>,
-) {
-    let theme = ui.theme();
-    let Some(snapshot) = snapshot else {
-        ui.row().p(12.0).children(|ui| {
-            ui.text("Connecting to herdr bridge…")
-                .text_sm()
-                .text_color(theme.muted_foreground);
-        });
-        return;
-    };
-    let focused_workspace = snapshot.focused_workspace_id.clone();
-    let tabs: Vec<&TabInfo> = snapshot
-        .tabs
-        .as_ref()
-        .map(|t| {
-            t.iter()
-                .filter(|t| {
-                    focused_workspace.is_none()
-                        || t.workspace_id.as_deref() == focused_workspace.as_deref()
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    ui.row()
-        .w_fill()
-        .h(36.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .children(|ui| {
+            // Hairline separating breadcrumb from the tab strip
+            // (issue #130).
+            ui.column().w(1.0).h(16.0).bg(theme.border);
             for tab in tabs {
                 let tab_id = tab.tab_id.clone().unwrap_or_default();
                 if tab_id.is_empty() {
@@ -511,36 +691,44 @@ fn tabstrip(
                     bridge.focus_tab(machine, &tab_id);
                 }
             }
+            ui.spacer();
+            // Focused pane identity — the Electron header tooltip's
+            // static content (title + agent status).
+            if let Some(title) = pane_title {
+                ui.row().gap(6.0).items_center().children(|ui| {
+                    ui.text(title).text_sm().text_color(theme.muted_foreground);
+                    if !pane_status.is_empty() {
+                        ui.text(format!("· {pane_status}"))
+                            .text_sm()
+                            .text_color(theme.muted_foreground);
+                    }
+                });
+            }
         });
 }
 
-/// Pane cells for the focused tab (or the whole workspace when no tab
-/// is focused). Real layout geometry (`layouts[].panes[].rect`) lands
-/// with the panegrid composition commit; cells here carry identity +
-/// status and reserve the interior for terminal attach.
+/// Pane frames for the active tab — herdr owns the layout: the shared
+/// `derive_workspace` + `pane_canvas_view` projections normalize
+/// `layouts[].panes[].rect` to 0..1 fractions (zoomed → focused pane
+/// full-bleed). The engine has no percent-offset, so fractions resolve
+/// against `frame_area` px — the canvas content box derived per frame
+/// from the window size and contract chrome (contract §4). Frames are
+/// `Direction::Stack` children at `offset(x, y)` with fixed px sizes.
 fn pane_grid(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
     machine: &str,
     snapshot: Option<&SessionSnapshot>,
     host: &mut TerminalHost,
+    workspace_id: Option<&str>,
+    frame_area_w: f32,
+    frame_area_h: f32,
 ) {
     let theme = ui.theme();
     let Some(snapshot) = snapshot else { return };
-    let focused_tab = snapshot.focused_tab_id.clone();
-    let panes: Vec<&PaneInfo> = snapshot
-        .panes
-        .as_ref()
-        .map(|p| {
-            p.iter()
-                .filter(|p| {
-                    focused_tab.is_none()
-                        || p.tab_id.as_deref() == focused_tab.as_deref()
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if panes.is_empty() {
+    let view = derive_workspace(Some(snapshot), workspace_id);
+    let canvas = pane_canvas_view(&view);
+    if canvas.panes.is_empty() {
         ui.row().p(24.0).children(|ui| {
             ui.text("No panes in this workspace")
                 .text_sm()
@@ -548,69 +736,87 @@ fn pane_grid(
         });
         return;
     }
-    ui.row()
+    ui.stack()
         .w_fill()
         .h_fill()
-        .flex_wrap()
-        .gap(8.0)
-        .p(12.0)
+        .p(CANVAS_PAD)
+        .overflow_hidden()
         .children(|ui| {
-            for pane in panes {
-                pane_cell(ui, bridge, machine, pane, host);
+            for pane_view in &canvas.panes {
+                let Some(frame) = pane_view.frame else {
+                    continue;
+                };
+                let w = (frame.width * frame_area_w as f64) as f32;
+                let h = (frame.height * frame_area_h as f64) as f32;
+                if w <= 0.0 || h <= 0.0 {
+                    continue;
+                }
+                pane_frame(
+                    ui,
+                    bridge,
+                    machine,
+                    pane_view,
+                    (frame.x * frame_area_w as f64) as f32,
+                    (frame.y * frame_area_h as f64) as f32,
+                    w,
+                    h,
+                    host,
+                );
             }
         });
 }
 
-fn pane_cell(
+/// One pane frame at its herdr rect — hairline emphasis border per
+/// `PaneFrameEmphasis` (interaction.md §1: focused gets the stronger
+/// hairline, never a full frame; single-pane/zoomed get none),
+/// `overflow-hidden`, terminal attach filling the interior.
+#[allow(clippy::too_many_arguments)]
+fn pane_frame(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
     machine: &str,
-    pane: &PaneInfo,
+    pane_view: &state_projections::CanvasPaneView<'_>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
     host: &mut TerminalHost,
 ) {
+    use state_projections::PaneFrameEmphasis as Emphasis;
     let theme = ui.theme();
+    let pane = pane_view.pane;
     let pane_id = pane.pane_id.clone().unwrap_or_default();
     if pane_id.is_empty() {
         return;
     }
-    let title = pane
-        .title
-        .clone()
-        .or_else(|| pane.label.clone())
-        .or_else(|| pane.terminal_title.clone())
-        .unwrap_or_else(|| pane_id.chars().take(8).collect());
-    let status = pane.agent_status.clone().unwrap_or_default();
-    let focused = pane.focused.unwrap_or(false);
     let cwd = pane.cwd.clone().unwrap_or_default();
 
     let pane_key = TerminalHost::pane_key(machine, &pane_id);
     host.ensure(bridge, machine, &pane_id);
     let dead = host.is_dead(&pane_key);
     let dead_reason = host.dead_reason(&pane_key);
+    let dark = ui.theme().is_dark();
+
+    // interaction.md §1 / issue #432 hairlines: none → border-0,
+    // focused → foreground/15 (dark /30), unfocused → border/40.
+    let hairline = match pane_view.emphasis {
+        Emphasis::None => None,
+        Emphasis::Focused => Some(
+            theme
+                .foreground
+                .alpha(if dark { 0.30 } else { 0.15 }),
+        ),
+        Emphasis::Unfocused => Some(theme.border.alpha(0.4)),
+    };
 
     let cell = ui
         .column()
-        .w(320.0)
-        .h(200.0)
-        .rounded(8.0)
-        .border(1.0, theme.border)
-        .when(focused, |c| c.border(1.0, theme.accent));
+        .w(w)
+        .h(h)
+        .offset(x, y)
+        .overflow_hidden()
+        .when_some(hairline, |c, color| c.border(1.0, color));
     let (_, response) = cell.children_with_response(|ui| {
-        ui.row()
-            .w_fill()
-            .px(8.0)
-            .py(6.0)
-            .gap(6.0)
-            .items_center()
-            .children(|ui| {
-                ui.text(title.clone()).text_sm().font_medium();
-                if !status.is_empty() {
-                    ui.text(format!("· {status}"))
-                        .text_sm()
-                        .text_color(theme.muted_foreground);
-                }
-            });
-        ui.column().w_fill().h(1.0).bg(theme.border);
         if dead {
             ui.column()
                 .w_fill()
@@ -634,30 +840,83 @@ fn pane_cell(
                 });
         } else {
             // The live terminal surface — painted via `App::paint`
-            // on the host-assigned custom tag.
-            ui.column()
-                .w_fill()
-                .h_fill()
-                .p(4.0)
-                .children(|ui| {
-                    let element = host.mount_element(ui, &pane_key);
-                    if element.clicked() {
-                        host.activate(bridge, machine, &pane_id);
-                    }
-                });
+            // on the host-assigned custom tag; its bounds drive
+            // `measure_host` → the attach-link pty resize.
+            ui.column().w_fill().h_fill().children(|ui| {
+                let element = host.mount_element(ui, &pane_key);
+                if element.clicked() {
+                    host.activate(bridge, machine, &pane_id);
+                }
+            });
         }
     });
-    if response.hovered() {
-        ui.set_cursor(CursorIcon::Pointer);
-    }
     if response.clicked() {
-        // Cell chrome (header/border) clicks focus the pane too — the
-        // custom element's own click already routed through `activate`.
         host.activate(bridge, machine, &pane_id);
     }
 }
 
 /* ------------------------------ right panel --------------------------- */
+
+/// Right-panel left-edge resize handle — the Electron
+/// `RightPanelResizeHandle` (`role=separator`): a 5px grab strip with
+/// a centered 1px line, horizontal-drag to resize (panel sits on the
+/// right, so dragging left grows it), ArrowLeft/Right ±16px
+/// (Shift ±48px) while focused. Width clamps to `[360, panel_max_w]`
+/// per the contract; the value persists on release.
+fn panel_resize_handle(ui: &mut Ui<'_>, panel: &mut PanelState, max_w: f32) {
+    let theme = ui.theme();
+    let ((), response) = ui
+        .column()
+        .w(5.0)
+        .h_fill()
+        .children_with_response(|ui| {
+            ui.column().w_fill().h_fill().justify_center().children(|ui| {
+                ui.column().w(1.0).h_fill().bg(theme.border);
+            });
+        });
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::ResizeHorizontal);
+    }
+    if response.clicked() {
+        ui.focus(&response);
+    }
+
+    // Drag: pointer origin + width at grab; grows as the pointer moves
+    // left (TS `startWidth + (startX - clientX)`).
+    if let Some(drag) = panel.panel_drag.as_mut() {
+        if ui.input().down {
+            if let Some((x, _)) = ui.input().pointer {
+                panel.panel_width = (drag.start_width + (drag.start_x - x))
+                    .clamp(PANEL_MIN_WIDTH, max_w);
+            }
+        } else {
+            panel.panel_drag = None;
+            panel.settle_width();
+        }
+    } else if response.pressed() {
+        if let Some((x, _)) = ui.input().pointer {
+            panel.panel_drag = Some(PanelDrag {
+                start_x: x,
+                start_width: panel.panel_width,
+            });
+        }
+    }
+
+    // Keyboard: ArrowLeft grows, ArrowRight shrinks (TS onHandleKeyDown).
+    if response.focused() {
+        let step = if ui.input().shift { 48.0 } else { 16.0 };
+        let keys = ui.input().keys.clone();
+        for key in keys {
+            let delta = match key {
+                Key::Left => step,
+                Key::Right => -step,
+                _ => continue,
+            };
+            panel.panel_width = (panel.panel_width + delta).clamp(PANEL_MIN_WIDTH, max_w);
+            panel.settle_width();
+        }
+    }
+}
 
 /// Docked right panel — the Electron `RightPanel` column: surface tabs
 /// (activate/close per tab) over the active surface's content. Only
@@ -689,7 +948,7 @@ fn right_panel(
         .cloned();
 
     ui.column()
-        .w(340.0)
+        .w(panel.panel_width)
         .h_fill()
         .bg(theme.surface)
         .children(|ui| {

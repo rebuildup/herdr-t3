@@ -246,6 +246,13 @@ impl RightPanelStore {
         RightPanelStore { by_scope, storage }
     }
 
+    /// Shared UI-state storage — shell regions (sidebar width/open,
+    /// panel width) persist through the same `LocalStorage` instance so
+    /// writers never clobber each other's keys (issue #1015).
+    pub fn storage_mut(&mut self) -> &mut LocalStorage {
+        &mut self.storage
+    }
+
     /// In-memory store for tests.
     pub fn in_memory() -> Self {
         Self::load(LocalStorage::in_memory())
