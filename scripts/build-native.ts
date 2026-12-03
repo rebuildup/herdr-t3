@@ -9,6 +9,12 @@
  *
  *   bun scripts/build-native.ts            # debug binary (fast, dev smoke)
  *   bun scripts/build-native.ts --release  # release binary (distribution)
+ *   bun scripts/build-native.ts --ui cpui  # CPUI candidate bundle (#1007)
+ *
+ * `--ui cpui` builds `ui-cpui`/`hoxay-cpui` into a *separate* bundle
+ * (`native-dist/hoxay-cpui.app` / `hoxay-cpui-windows-x64/`, bundle id
+ * `…herdr-t3.cpui`) so the GPUI product path stays the default — the
+ * switch waits for the ADR-0041 equivalence evidence (issue #1007).
  *
  * The bundle reuses `build/icon.icns` from scripts/generate-brand-icons.ts
  * and keeps bundle id `com.github.rebuildup.herdr-t3` — the appId rename
@@ -22,12 +28,26 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dir, "..");
 const PROFILE = process.argv.includes("--release") ? "--release" : "";
 const IS_WINDOWS = process.platform === "win32";
-// macOS bundles as hoxay.app; Windows ships a plain directory with
-// hoxay.exe — there is no bundle format to construct (issue #744).
+// `--ui cpui` selects the CPUI candidate; default stays the GPUI
+// product host (ADR-0041 §2 — no default switch before equivalence).
+const UI_FLAG = process.argv.indexOf("--ui");
+const UI = UI_FLAG >= 0 ? process.argv[UI_FLAG + 1] : "gpui";
+if (UI !== "gpui" && UI !== "cpui") {
+  throw new Error(`--ui must be "gpui" or "cpui", got "${UI}"`);
+}
+const IS_CPUI = UI === "cpui";
+// macOS bundles as hoxay.app / hoxay-cpui.app; Windows ships a plain
+// directory with the product exe — there is no bundle format to
+// construct (issue #744).
+const BUNDLE_NAME = IS_CPUI ? "hoxay-cpui" : "hoxay";
 const OUT = join(
   ROOT,
   "native-dist",
-  IS_WINDOWS ? "hoxay-windows-x64" : "hoxay.app",
+  IS_WINDOWS
+    ? IS_CPUI
+      ? "hoxay-cpui-windows-x64"
+      : "hoxay-windows-x64"
+    : `${BUNDLE_NAME}.app`,
 );
 const ICON = join(ROOT, "build", "icon.icns");
 
@@ -44,23 +64,34 @@ if (IS_WINDOWS) {
   execFileSync(ensureNative, [], { cwd: ROOT, stdio: "inherit" });
 }
 
-execFileSync("cargo", ["build", "-p", "herdr-ui", PROFILE].filter(Boolean), {
-  cwd: ROOT,
-  stdio: "inherit",
-});
+execFileSync(
+  "cargo",
+  ["build", "-p", IS_CPUI ? "ui-cpui" : "herdr-ui", PROFILE].filter(Boolean),
+  {
+    cwd: ROOT,
+    stdio: "inherit",
+  },
+);
 
-const binName = IS_WINDOWS ? "herdr-ui.exe" : "herdr-ui";
+const binName = IS_WINDOWS
+  ? IS_CPUI
+    ? "hoxay-cpui.exe"
+    : "herdr-ui.exe"
+  : IS_CPUI
+    ? "hoxay-cpui"
+    : "herdr-ui";
 const binSrc = join(ROOT, "target", PROFILE ? "release" : "debug", binName);
 if (!existsSync(binSrc)) throw new Error(`missing binary: ${binSrc}`);
 
 if (IS_WINDOWS) {
   mkdirSync(OUT, { recursive: true });
-  // Product executable name is `hoxay`; the cargo target stays
-  // `herdr-ui` (internal runtime name, brand-migration.md).
-  copyFileSync(binSrc, join(OUT, "hoxay.exe"));
+  // Product executable name is `hoxay` / `hoxay-cpui`; the cargo target
+  // stays `herdr-ui` / `ui-cpui` (internal runtime name,
+  // brand-migration.md).
+  copyFileSync(binSrc, join(OUT, `${BUNDLE_NAME}.exe`));
   writeFileSync(
     join(OUT, "VERSION.txt"),
-    `${pkg.version}\nwindows-x64\n${PROFILE ? "release" : "debug"}\n`,
+    `${pkg.version}\nwindows-x64\n${PROFILE ? "release" : "debug"}\nui=${UI}\n`,
   );
   console.log(`native bundle: ${OUT}`);
   process.exit(0);
@@ -70,10 +101,12 @@ const contents = join(OUT, "Contents");
 mkdirSync(join(contents, "MacOS"), { recursive: true });
 mkdirSync(join(contents, "Resources"), { recursive: true });
 
-// Product executable name is `hoxay`; the cargo target stays `herdr-ui`
-// (internal runtime name, brand-migration.md three-layer model).
-copyFileSync(binSrc, join(contents, "MacOS", "hoxay"));
-chmodSync(join(contents, "MacOS", "hoxay"), 0o755);
+// Product executable name is `hoxay` / `hoxay-cpui`; the cargo target
+// stays `herdr-ui` / `ui-cpui` (internal runtime name,
+// brand-migration.md three-layer model). The CPUI candidate gets a
+// distinct bundle id so it can sit beside the GPUI product app.
+copyFileSync(binSrc, join(contents, "MacOS", BUNDLE_NAME));
+chmodSync(join(contents, "MacOS", BUNDLE_NAME), 0o755);
 
 if (existsSync(ICON)) {
   copyFileSync(ICON, join(contents, "Resources", "icon.icns"));
@@ -86,10 +119,10 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
 \t<key>CFBundleDevelopmentRegion</key><string>en</string>
-\t<key>CFBundleExecutable</key><string>hoxay</string>
-\t<key>CFBundleIdentifier</key><string>com.github.rebuildup.herdr-t3</string>
-\t<key>CFBundleName</key><string>hoxay</string>
-\t<key>CFBundleDisplayName</key><string>hoxay</string>
+\t<key>CFBundleExecutable</key><string>${BUNDLE_NAME}</string>
+\t<key>CFBundleIdentifier</key><string>com.github.rebuildup.herdr-t3${IS_CPUI ? ".cpui" : ""}</string>
+\t<key>CFBundleName</key><string>${BUNDLE_NAME}</string>
+\t<key>CFBundleDisplayName</key><string>${BUNDLE_NAME}</string>
 \t<key>CFBundlePackageType</key><string>APPL</string>
 \t<key>CFBundleShortVersionString</key><string>${pkg.version}</string>
 \t<key>CFBundleVersion</key><string>${pkg.version}</string>
