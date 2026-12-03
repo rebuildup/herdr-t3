@@ -1,109 +1,103 @@
 {
- "format": "herdr-t3/story-eval",
- "version": 1,
- "story": "ui.context-menu",
- "level": "primitive",
- "case": "items",
- "theme": "light",
- "web_evidence": "harness/story/evidence/web/ui.context-menu__items__light.json",
- "cpui_evidence": "harness/story/evidence/cpui/ui.context-menu__items__light.json",
- "axes": {
-  "asset": {
-   "status": "PASS",
-   "detail": {
-    "web": {
-     "icon": 1,
-     "svg": 0,
-     "img": 0
+  "format": "herdr-t3/story-eval",
+  "version": 1,
+  "story": "ui.context-menu",
+  "level": "primitive",
+  "case": "items",
+  "theme": "light",
+  "web_evidence": "harness/story/evidence/web/ui.context-menu__items__light.json",
+  "cpui_evidence": "harness/story/evidence/cpui/ui.context-menu__items__light.json",
+  "axes": {
+    "asset": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "cpui": {
+          "icon": 1,
+          "svg": 0,
+          "img": 0
+        },
+        "diffs": {}
+      }
     },
-    "cpui": {
-     "icon": 1,
-     "svg": 0,
-     "img": 0
+    "token": {
+      "status": "PASS",
+      "detail": {
+        "compared": 26,
+        "diffs": [],
+        "unresolved": []
+      }
     },
-    "diffs": {}
-   }
-  },
-  "token": {
-   "status": "PASS",
-   "detail": {
-    "compared": 26,
-    "diffs": [],
-    "unresolved": []
-   }
-  },
-  "geometry": {
-   "status": "PASS",
-   "detail": {
-    "pairs": 4,
-    "unmatched_web": 1,
-    "violations": [],
-    "violation_count": 0
-   }
-  },
-  "structure": {
-   "status": "PASS",
-   "detail": {
-    "web_nodes": 5,
-    "cpui_nodes": 4,
-    "only_web": [
-     {
-      "role": "separator",
-      "label": ""
-     }
-    ],
-    "only_cpui": [],
-    "only_web_count": 1,
-    "only_cpui_count": 0,
-    "note": "fixed: MenuSeparator/ContextMenuSeparator now emit Role::Splitter (observes as ARIA separator)"
-   }
-  },
-  "pixel": {
-   "status": "PASS",
-   "detail": {
-    "mean_abs_diff": 0.275,
-    "changed_fraction": 0.0018,
-    "size": "2880x1800",
-    "heatmap": "ui.context-menu__items__light.diff.png",
-    "thresholds": {
-     "mean": 8.0,
-     "changed_fraction": 0.02,
-     "source": "compare-evidence.py (#802 baseline)"
+    "geometry": {
+      "status": "PASS",
+      "detail": {
+        "pairs": 5,
+        "unmatched_web": 0,
+        "violations": [],
+        "violation_count": 0
+      }
+    },
+    "structure": {
+      "status": "PASS",
+      "detail": {
+        "web_nodes": 5,
+        "cpui_nodes": 5,
+        "only_web": [],
+        "only_cpui": [],
+        "only_web_count": 0,
+        "only_cpui_count": 0
+      }
+    },
+    "pixel": {
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.275,
+        "changed_fraction": 0.0018,
+        "size": "2880x1800",
+        "heatmap": "ui.context-menu__items__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
+    },
+    "semantic": {
+      "status": "PASS",
+      "detail": {
+        "web_checks": 6,
+        "cpui_checks": 6,
+        "mismatches": [],
+        "false_checks": []
+      }
+    },
+    "interaction": {
+      "status": "UNVERIFIED",
+      "detail": "no actions declared"
+    },
+    "performance": {
+      "status": "PASS",
+      "detail": {
+        "web": {
+          "frame_ms": 0.009333333323399225,
+          "method": "forced-reflow-mean-of-300",
+          "raf_median_ms": 16.69999999999999
+        },
+        "cpui": {
+          "frame_ms": 0.049209,
+          "method": "ctx.frame-median-of-7"
+        },
+        "ratio": 5.272,
+        "budgets": {
+          "web_ms": 0.1,
+          "cpui_ms": 3.0
+        }
+      }
     }
-   }
   },
-  "semantic": {
-   "status": "PASS",
-   "detail": {
-    "web_checks": 6,
-    "cpui_checks": 6,
-    "mismatches": [],
-    "false_checks": []
-   }
-  },
-  "interaction": {
-   "status": "UNVERIFIED",
-   "detail": "no actions declared"
-  },
-  "performance": {
-   "status": "PASS",
-   "detail": {
-    "web": {
-     "frame_ms": 0.009333333323399225,
-     "method": "forced-reflow-mean-of-300",
-     "raf_median_ms": 16.69999999999999
-    },
-    "cpui": {
-     "frame_ms": 0.035457999999999996,
-     "method": "ctx.frame-median-of-7"
-    },
-    "ratio": 3.799,
-    "budgets": {
-     "web_ms": 0.1,
-     "cpui_ms": 3.0
-    }
-   }
-  }
- },
- "overall": "UNVERIFIED"
+  "overall": "UNVERIFIED"
 }

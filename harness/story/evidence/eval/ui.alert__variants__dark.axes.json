@@ -99,8 +99,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: ui.alert__variants__dark.png / ui.alert__variants__dark.png"
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 4.833,
+        "changed_fraction": 0.1372,
+        "size": "2880x1800",
+        "heatmap": "ui.alert__variants__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",

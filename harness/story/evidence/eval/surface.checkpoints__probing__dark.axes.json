@@ -55,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.622,
+        "mean_abs_diff": 0.599,
         "changed_fraction": 0.004,
         "size": "2880x1800",
         "heatmap": "surface.checkpoints__probing__dark.diff.png",
@@ -80,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.03,
@@ -88,17 +88,16 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 14.444084,
+          "frame_ms": 2.859833,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 481.469,
+        "ratio": 95.328,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
-        },
-        "reason": "cpui 14.444ms > 3.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

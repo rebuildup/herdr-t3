@@ -173,7 +173,7 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 4.63,
+        "mean_abs_diff": 4.663,
         "changed_fraction": 0.0237,
         "size": "2880x1800",
         "heatmap": "surface.checkpoints__list-loading__dark.diff.png",
@@ -206,15 +206,15 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 17.46575,
+          "frame_ms": 5.671542,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 143.162,
+        "ratio": 46.488,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
         },
-        "reason": "web 0.122ms > 0.1ms; cpui 17.466ms > 3.0ms"
+        "reason": "web 0.122ms > 0.1ms; cpui 5.672ms > 3.0ms"
       }
     }
   },

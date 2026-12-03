@@ -126,8 +126,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.controls__dialog-command-unknown__dark.png / surface.controls__dialog-command-unknown__dark.png"
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 4.537,
+        "changed_fraction": 0.022,
+        "size": "2880x1800",
+        "heatmap": "surface.controls__dialog-command-unknown__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
