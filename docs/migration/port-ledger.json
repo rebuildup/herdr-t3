@@ -2098,7 +2098,32 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "ui.icons.deferred-scope",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "docs/migration/cpui-icon-map.json resolves every #874 icon-ledger entry onto the CPUI leg: 66 icons render through per-surface lucide-key→IconName approximation arms or direct call-site substitutions (command_menu icon_name table, each surface's glyph match, git_surface icon_btn calls), 7 PascalCase names exist as cpui-icons 0.1.2 variants usable directly, spinner.rs paints the loader arc as a custom glyph (assets_icon bump), 6 non-lucide wrapper components map to agent_status/refresh_icon/spinner/ui.button compositions, 14 icons are deferred because their Electron usage lives in unported app-shell chrome (WorkspaceHeader/PaneContextCard/RightPanel/WorkspaceCanvas/WorktreesSurface — #940 application scope) or unmounted context-menu popups (AgentRow/TabStrip/WorkspaceRow Focus/Rename/Settle items — popups closed in both legs), and chevrons-up-down is not-observed (autocomplete trigger indicator absent from both legs' DOM, ui.autocomplete asset axis PASS). Zero unresolved gaps; per-surface pixel/asset evidence lives in each surface's story pairs.",
+     "evidence": "docs/migration/cpui-icon-map.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "docs/migration/cpui-icon-map.json",
+     "docs/migration/icon-ledger.json",
+     "crates/ui-cpui/src/components"
+    ],
+    "source_sha": "0900a7dffc8f563a97d636bf668261c4ed934684",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   }
  ]
 }
