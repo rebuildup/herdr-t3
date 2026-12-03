@@ -14,12 +14,15 @@
 //! lag), keys/text only to the pane the user clicked into — app
 //! shortcuts (`input.shortcuts`) are never forwarded.
 //!
-//! Known first-increment gaps (recorded for the #1006 evidence pass):
-//! IME anchor/view requests are collected but not yet applied (CPUI
-//! 0.1.2 IME needs a `.ime()` canvas, incompatible with the
-//! `ui.custom` + `App::paint` mount path) and pointer capture has no
-//! `ui.grab` wiring — neither GPUI host acts on them either; both are
-//! forwarded through `pending_requests` for the diagnostics pass.
+//! Input contract (L1c, `docs/design/cpui-rendering-input.md`):
+//! pointer capture latches on `HostRequest::PointerCapture` and
+//! re-asserts `ui.grab` every frame until primary release; the platform
+//! paste chord reroutes `input.text` through `paste_text` (the
+//! mode-aware `pane.send_input` channel) while `feed_keys` drops the
+//! chord's own key event. IME anchor/view requests are still collected
+//! but not applied — cpui 0.1.2 IME needs a `.ime()` canvas, which the
+//! `ui.custom` + `App::paint` mount cannot be; the overlay-canvas
+//! design in the contract doc is the planned resolution.
 //! `HostRequest::Focus` sets the host-side focus flag, which *is* the
 //! focus action in this input model (keys route by `focused`, there
 //! is no OS-level focus to move). Surface colors follow the active
@@ -99,6 +102,13 @@ struct Mounted {
     measured: Option<(f64, f64, f64)>,
     /// Pointer was inside `rect` last frame — drives leave synthesis.
     pointer_inside: bool,
+    /// Last `mount_element` response — `ui.grab` needs it while the
+    /// engine holds pointer capture (L1c contract).
+    response: Option<Response>,
+    /// Latched by `HostRequest::PointerCapture`, cleared on primary
+    /// release — DOM pointer-capture parity (`ui.grab` is per-frame,
+    /// so the host re-asserts it every frame while latched).
+    capture: bool,
 }
 
 /// The product terminal registry. Single-owner state like the rest of
@@ -148,6 +158,20 @@ pub struct TerminalHost {
 
 fn key(machine: &str, pane_id: &str) -> String {
     format!("{machine}\u{1f}{pane_id}")
+}
+
+/// The platform paste chord (Cmd on macOS, Ctrl elsewhere — cpui's
+/// `Mods::command`, which is `pub(crate)` so replicated here): returns
+/// the matching [`cpui::Shortcut`] so the host can drop its key event
+/// while rerouting `input.text` through the paste channel.
+fn paste_shortcut(input: &cpui::Input) -> Option<cpui::Shortcut> {
+    let apple = cfg!(any(target_os = "macos", target_os = "ios"));
+    input.shortcuts.iter().copied().find(|s| {
+        s.key == cpui::KeyCode::Char('v')
+            && if apple { s.mods.cmd } else { s.mods.ctrl }
+            && !s.mods.shift
+            && !s.mods.alt
+    })
 }
 
 impl TerminalHost {
@@ -217,6 +241,7 @@ impl TerminalHost {
         self.tags.insert(tag, pane_key.to_string());
         if let Some(m) = self.mounts.get_mut(pane_key) {
             m.tag = tag;
+            m.response = Some(response);
         }
         response
     }
@@ -332,6 +357,8 @@ impl TerminalHost {
                 rect: None,
                 measured: None,
                 pointer_inside: false,
+                response: None,
+                capture: false,
             },
         );
         self.tags.insert(tag, pane_key);
@@ -491,7 +518,19 @@ impl TerminalHost {
             // surface still sees pointer/scroll, just no keys/text.
             if !self.suppress_input {
                 if let Some(m) = self.mounts.get_mut(&focused) {
-                    let _ = m.attach.surface.feed_input(input);
+                    // Platform paste chord (L1c clipboard contract):
+                    // cpui merges clipboard text into `input.text`, so
+                    // reroute it through the mode-aware `pane.send_input`
+                    // channel (issue #434 bracketed-paste parity) and
+                    // feed the remaining key events minus the chord.
+                    if let Some(paste) = paste_shortcut(input) {
+                        if !input.text.is_empty() {
+                            m.attach.paste_text(&input.text);
+                        }
+                        let _ = m.attach.surface.feed_keys(input, &paste);
+                    } else {
+                        let _ = m.attach.surface.feed_input(input);
+                    }
                 }
             }
         }
@@ -508,7 +547,25 @@ impl TerminalHost {
                 if matches!(req, HostRequest::Focus) {
                     self.focused = Some(pane_key.clone());
                 }
+                if matches!(req, HostRequest::PointerCapture) {
+                    // Latch — the grab below re-asserts every frame
+                    // until the primary button releases (DOM parity).
+                    m.capture = true;
+                }
                 self.pending_requests.push((pane_key.clone(), req));
+            }
+        }
+        // Pointer capture (L1c): `ui.grab` is per-frame, so every
+        // latched mount re-asserts it; primary release ends capture.
+        let released = input.released;
+        for m in self.mounts.values_mut() {
+            if released {
+                m.capture = false;
+            }
+            if m.capture {
+                if let Some(response) = m.response {
+                    ui.grab(&response);
+                }
             }
         }
         if repaint {
