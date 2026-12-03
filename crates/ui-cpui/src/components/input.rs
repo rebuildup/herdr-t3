@@ -194,11 +194,16 @@ fn render_inner(ui: &mut Ui<'_>, props: &Value, cx: &mut MountCx, textarea: bool
     // stand-in); seeded once from the `value` prop.
     let state = next_input_state(cx, props);
 
-    let saved = ui.theme();
-    ui.set_theme(scoped_theme(ui, &t, spec));
-    let mut value = state.borrow_mut();
-    {
-        let el = ui.text_input(&mut value).placeholder(placeholder.as_str());
+    // `Ui::with_theme`, not `set_theme`: the latter routes through
+    // `Context::resolve_theme`, whose animated theme fade leaves
+    // `ctx.theme` blended toward the app theme — the widget then paints
+    // `theme.surface` (and every other scoped color) wrong on every
+    // frame. `with_theme` swaps `ctx.theme` directly for the mount only
+    // (vendor/cpui PATCH.md, first addition).
+    ui.with_theme(scoped_theme(ui, &t, spec), |ui| {
+        let mut value = state.borrow_mut();
+        {
+            let el = ui.text_input(&mut value).placeholder(placeholder.as_str());
         let el = el
             .when(disabled, |el| el.disabled(true))
             .when(read_only, |el| el.read_only())
@@ -228,9 +233,9 @@ fn render_inner(ui: &mut Ui<'_>, props: &Value, cx: &mut MountCx, textarea: bool
         // Element mounts (and `Widget::show` reads the scoped theme)
         // on drop.
         drop(el);
-    }
-    drop(value);
-    ui.set_theme(saved);
+        }
+        drop(value);
+    });
 }
 
 /// Shared control surface with an explicit AccessKit role — used by

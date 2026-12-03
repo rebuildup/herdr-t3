@@ -118,10 +118,15 @@ fn size_spec(size: &str) -> SizeSpec {
 fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
     use cpui::Color;
     let transparent = None;
+    // `buttonVariants` base carries `border` on EVERY variant —
+    // `border-transparent` for secondary/ghost/link still occupies
+    // 1px per side in the border-box, so the layout border is always
+    // present even when nothing is painted.
+    let clear = Some(Color::hex(0x000000).alpha(0.0));
     match variant {
         "secondary" => ButtonLook {
             bg: Some(t.secondary),
-            border: transparent,
+            border: clear,
             fg: t.secondary_foreground,
             hover_bg: Some(t.secondary.alpha(0.9)),
             active_bg: Some(t.secondary.alpha(0.8)),
@@ -148,7 +153,7 @@ fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
         // pixel diff (issue #939).
         "ghost" | "ghost-muted" | "ghost-destructive" => ButtonLook {
             bg: transparent,
-            border: transparent,
+            border: clear,
             fg: if variant == "ghost" {
                 t.foreground
             } else {
@@ -166,7 +171,7 @@ fn variant_look(variant: &str, t: &Tokens, dark: bool) -> ButtonLook {
         },
         "link" => ButtonLook {
             bg: transparent,
-            border: transparent,
+            border: clear,
             fg: t.primary,
             hover_bg: None,
             active_bg: None,

@@ -114,6 +114,26 @@ tree into the same observed-state shape the Web runner produces,
   the re-flowed bordered rows required per-surface fixes (mcp section
   heading→card gap `gap-1.5`, settings-modal combobox metrics,
   alert label size, textgen input wrapper) to keep geometry clean.
+- **Button border + weight** (#936): `buttonVariants`
+  (`src/components/ui/button.tsx`) puts `border font-medium` on the
+  base class, so EVERY variant carries a 1px border —
+  `border-transparent` for secondary/ghost/link still occupies layout
+  in the border-box — and labels render at weight 500. The ports now
+  mirror that: `components/button.rs` `variant_look` gives
+  secondary/ghost/link a fully transparent 1px border (the border is
+  always `.border(1.0, …)`), and `git_surface.rs`/`checkpoints_surface.rs`
+  `btn()` helpers do the same with `overlay::text_medium` labels. This
+  closed the residual `surface.git` sync/changes-ready geometry FAILs.
+- **Scoped widget themes**: widgets that need a one-off `Theme`
+  (text inputs inside dialogs, Switch) must use `Ui::with_theme`,
+  never `Ui::set_theme` — `set_theme` routes through
+  `Context::resolve_theme`'s animated fade and leaves `ctx.theme`
+  blended toward the app theme, so `ui.text_input` painted
+  `theme.surface` (and every scoped color) wrong on every frame.
+  `with_theme` swaps `ctx.theme` directly for the mount only
+  (`vendor/cpui/PATCH.md`, first addition); applied in
+  `components/input.rs` and the git/checkpoints surface field/area
+  inputs and Switch mounts.
 
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
