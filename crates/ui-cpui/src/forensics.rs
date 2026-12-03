@@ -352,6 +352,11 @@ pub struct Forensics {
     last_dump_at: Option<u64>,
     dumps_written: u64,
     dump_path: Option<PathBuf>,
+    /// Latest terminal-host diagnostics snapshot pushed by
+    /// `TerminalHost::frame` (issue #1047) — per-mount subscribe/data/
+    /// outbox state so stall dumps show whether frames ever left the
+    /// client and whether inbound data arrived.
+    terminal_diag: Option<Value>,
     /// perf-gpui measurement counters (issue #791) — see [`PerfState`].
     perf: PerfState,
 }
@@ -407,6 +412,7 @@ impl Forensics {
             last_dump_at: None,
             dumps_written: 0,
             dump_path,
+            terminal_diag: None,
             perf: PerfState::default(),
         }
     }
@@ -552,6 +558,14 @@ impl Forensics {
     /// and dump counters read this (nested map has no single `len`).
     fn pending_frame_count(&self) -> usize {
         self.pending_frames.values().map(HashMap::len).sum()
+    }
+
+    /// Store the latest terminal-host diagnostics snapshot (issue
+    /// #1047) — `TerminalHost::frame` pushes a compact per-mount
+    /// summary each pass; stall dumps then show subscribe/outbox/
+    /// inbound-data state without needing a live probe.
+    pub fn note_terminal_diag(&mut self, diag: Value) {
+        self.terminal_diag = Some(diag);
     }
 
     /// Register an attach-direction frame awaiting a wire reply —
@@ -1120,6 +1134,7 @@ impl Forensics {
                 "lastRenderLatencyMs": self.last_render_latency_ms,
                 "dueAgeMs": self.frame_due_since.map(|d| now.saturating_sub(d)),
             },
+            "terminals": self.terminal_diag.clone().unwrap_or(Value::Null),
             "egressPending": self.egress_pending,
             "egressPendingPeak": self.egress_pending_peak,
             "dumpsWritten": self.dumps_written,
