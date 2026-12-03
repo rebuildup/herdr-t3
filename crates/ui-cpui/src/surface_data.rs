@@ -11,10 +11,14 @@
 //! surface's state machine; sends go through `send_client_frame` /
 //! `plugin_call` with caller-chosen ids recorded in `pending`.
 //!
-//! Currently wired: `machines.surface` — the pattern the remaining 15
-//! surfaces follow (per-surface store + step enum + props builder).
+//! Currently wired: `machines.surface` and `sessions.surface` (issue
+//! #990 — the `sessions.ts` store chain, lazy `show` details, close/
+//! fork mutations with CAS + capability gating, lifecycle prune, and
+//! the `initSessions` machine-status wiring) — the pattern the
+//! remaining surfaces follow (per-surface store + step enum + props
+//! builder).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use herdr_bridge::plugins::{plugin_herdr_skew, PluginListEntry};
 use serde_json::{json, Map, Value};
@@ -26,6 +30,16 @@ use crate::machines::{
     MachinesMachineState, MachinesMachineStatus, MachinesStore, MachinesSurfaceState,
     MACHINES_PLUGIN_ID,
 };
+use crate::sessions::{
+    classify_sessions_error, describe_sessions_error, resolve_session_binding_target,
+    session_show_args, sessions_capability_from_doc,
+    sessions_close_args, sessions_fork_args, sessions_list_args, sessions_list_from_doc,
+    sessions_supports_mutation, SessionDetail, SessionDetailState,
+    SessionsDialog, SessionsMachineStatus, SessionsStore, SESSIONS_CONTRACT_PREFIX,
+    SESSIONS_PLUGIN_ID,
+};
+use crate::router::Router;
+use protocol_codec::SessionSnapshot;
 
 /// One in-flight bridge call awaiting its `rpc_result`.
 #[derive(Debug)]
@@ -40,6 +54,40 @@ enum PendingCall {
     MachinesProbeAll { machine: String },
     /// `probe <selector>` — one saved machine's live probe.
     MachinesRowProbe { machine: String, selector: String },
+    /// `plugin_list` step of the sessions refresh chain (#990).
+    SessionsPluginList { machine: String },
+    /// `capability` step — follows a successful plugin_list gate.
+    SessionsCapability { machine: String },
+    /// `list` step — terminal read of the sessions refresh chain.
+    SessionsList { machine: String },
+    /// Lazy `show` for one expanded session row.
+    SessionsShow {
+        machine: String,
+        session_id: String,
+    },
+    /// `close`/`fork` mutation awaiting its verdict — the dialog's
+    /// busy flag clears and success/error/conflict lands here.
+    SessionsMutation {
+        machine: String,
+        session_id: String,
+        command: &'static str,
+    },
+}
+
+/// Surface-local UI state for the sessions surface — the component's
+/// `useState` slots (`expandedId`, the pinned mutation dialog), keyed
+/// by right-panel scope so sibling scopes keep independent state.
+#[derive(Debug, Default)]
+pub struct SessionsUiState {
+    /// `expandedId` — the one expanded session row (`null` collapsed).
+    pub expanded_id: Option<String>,
+    /// `dialog` — `"fork" | "close" | null`; open only inside the
+    /// expanded detail on the Web leg.
+    pub dialog: Option<SessionsDialog>,
+    /// The surface's local `refreshing` useState — set by the manual
+    /// Refresh button, cleared when the chain settles (snapshot-push
+    /// refreshes do not raise it, matching the TS callback scope).
+    pub refreshing: bool,
 }
 
 /// Contract verdict carried between the capability and list steps —
@@ -64,6 +112,20 @@ pub struct SurfaceDataHost {
     /// request id → pending call.
     pending: HashMap<String, PendingCall>,
     next_id: u64,
+    /// Sessions store — the `sessions.ts` state layer (#990).
+    sessions: SessionsStore,
+    /// Sessions `capability`→`list` contract verdict stashed between
+    /// steps (the `MachinesFlow` analog).
+    sessions_flow: HashMap<String, (String, String)>,
+    /// Sessions surface UI state per right-panel scope.
+    sessions_ui: HashMap<String, SessionsUiState>,
+    /// Last seen `MachineInfo.status` per machine — the
+    /// `onMachineStatus` online-transition detector for the sessions
+    /// lifecycle wiring (`initSessions`).
+    sessions_status: HashMap<String, String>,
+    /// `now_ms` from the latest `poll` — mutation results need a
+    /// timestamp for the post-mutation `refreshSessions` stamp.
+    frame_now_ms: u64,
 }
 
 impl SurfaceDataHost {
@@ -83,7 +145,13 @@ impl SurfaceDataHost {
     /// (no matching `pending` entry — `lnk-` pane links, `wt-` worktree
     /// fetches, `ui-` fire-and-forget calls) pass through untouched for
     /// the other per-frame consumers to filter by prefix.
-    pub fn poll(&mut self, bridge: &mut BridgeHost, passthrough: &mut Vec<RpcResultFrame>) {
+    pub fn poll(
+        &mut self,
+        bridge: &mut BridgeHost,
+        passthrough: &mut Vec<RpcResultFrame>,
+        now_ms: u64,
+    ) {
+        self.frame_now_ms = now_ms;
         for frame in bridge.drain_rpc_results() {
             if !self.pending.contains_key(&frame.id) {
                 passthrough.push(frame);
@@ -233,6 +301,28 @@ impl SurfaceDataHost {
             }
             PendingCall::MachinesRowProbe { machine, selector } => {
                 self.machines_row_probe_result(&machine, &selector, frame, bridge);
+            }
+            PendingCall::SessionsPluginList { machine } => {
+                self.sessions_plugin_list_result(&machine, frame, bridge);
+            }
+            PendingCall::SessionsCapability { machine } => {
+                self.sessions_capability_result(&machine, frame, bridge);
+            }
+            PendingCall::SessionsList { machine } => {
+                self.sessions_list_result(&machine, frame);
+            }
+            PendingCall::SessionsShow {
+                machine,
+                session_id,
+            } => {
+                self.sessions_show_result(&machine, &session_id, frame);
+            }
+            PendingCall::SessionsMutation {
+                machine,
+                session_id,
+                command,
+            } => {
+                self.sessions_mutation_result(&machine, &session_id, command, frame, bridge);
             }
         }
     }
@@ -454,6 +544,659 @@ impl SurfaceDataHost {
         self.ensure_machines(bridge, machine, u64::MAX);
     }
 
+    /* ------------------- sessions surface (#990) --------------------- */
+
+    /// `scheduleRefresh` analog — the visible-surface pump: refresh
+    /// when due (`SNAPSHOT_REFRESH_MIN_MS`) and not already in flight,
+    /// then run the `plugin_list` → installed/enabled/skew gates →
+    /// `capability` → `list` chain. Snapshot pushes arrive far more
+    /// often than the throttle, so a per-frame call while the surface
+    /// is open approximates the 800 ms-debounced schedule.
+    pub fn ensure_sessions(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        if !self.sessions.refresh_due(machine, now_ms) || self.sessions.is_refreshing(machine)
+        {
+            return;
+        }
+        self.start_sessions_chain(bridge, machine, now_ms);
+    }
+
+    /// Direct `refreshSessions` — the mount effect, Refresh button and
+    /// post-mutation paths bypass the snapshot throttle (only the
+    /// `inflight` dedup applies, inside `begin_refresh`).
+    pub fn refresh_sessions_now(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        if self.sessions.is_refreshing(machine) {
+            return;
+        }
+        self.start_sessions_chain(bridge, machine, now_ms);
+    }
+
+    /// `refreshSessions` steps 1–3 kickoff — `begin_refresh` dedups
+    /// and stamps `last_refresh_at`, then the `plugin_list` gate frame.
+    fn start_sessions_chain(&mut self, bridge: &BridgeHost, machine: &str, now_ms: u64) {
+        if !self.sessions.begin_refresh(machine, now_ms) {
+            return;
+        }
+        let id = self.call_id("sessions-list");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SessionsPluginList {
+                machine: machine.to_string(),
+            },
+        );
+        let frame = json!({
+            "type": "plugin_list",
+            "id": id,
+            "machine": machine,
+        });
+        let _ = bridge.send_client_frame(frame);
+    }
+
+    /// `initSessions` lifecycle wiring — run once per frame: the
+    /// `onMachines` prune drops departed machines (and their detail
+    /// entries + flow verdicts + UI scopes), `onMachineStatus` drops
+    /// offline/disabled machines the same way, and an `online`
+    /// transition triggers an unthrottled `refreshSessions`.
+    pub fn sessions_sync_machines(&mut self, bridge: &BridgeHost, now_ms: u64) {
+        let mut keep = HashSet::new();
+        let mut online_now = Vec::new();
+        for m in &bridge.machines {
+            let Some(id) = m.id.clone() else { continue };
+            let status = m.status.clone().unwrap_or_default();
+            let departed_status =
+                matches!(status.as_str(), "offline" | "disabled");
+            if departed_status {
+                self.sessions_status.insert(id.clone(), status);
+                continue;
+            }
+            keep.insert(id.clone());
+            let prev = self.sessions_status.insert(id.clone(), status.clone());
+            if prev.as_deref() != Some(status.as_str()) && status == "online" {
+                online_now.push(id);
+            }
+        }
+        self.sessions.prune(&keep);
+        self.sessions_flow.retain(|m, _| keep.contains(m));
+        self.sessions_status.retain(|m, _| keep.contains(m));
+        self.sessions_ui.retain(|scope, _| {
+            scope
+                .split('\n')
+                .next()
+                .map(|m| keep.contains(m))
+                .unwrap_or(false)
+        });
+        for machine in online_now {
+            self.refresh_sessions_now(bridge, &machine, now_ms);
+        }
+    }
+
+    /// `fetchSessionDetail` — lazy `show` for the expanded row;
+    /// idempotent per machine+id via the store's inflight dedup, and
+    /// skipped entirely while a `ready`/`error` verdict is cached
+    /// (the next expand after `invalidate_detail` refetches).
+    pub fn ensure_session_detail(&mut self, bridge: &BridgeHost, machine: &str, session_id: &str) {
+        if matches!(
+            self.sessions.detail(machine, session_id),
+            Some(SessionDetailState::Ready { .. }) | Some(SessionDetailState::Error { .. })
+        ) {
+            return;
+        }
+        if !self.sessions.begin_detail(machine, session_id) {
+            return;
+        }
+        let id = self.call_id("sessions-show");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SessionsShow {
+                machine: machine.to_string(),
+                session_id: session_id.to_string(),
+            },
+        );
+        let _ = bridge.plugin_call(
+            machine,
+            SESSIONS_PLUGIN_ID,
+            "show",
+            session_show_args(session_id),
+            None,
+            Some(15_000),
+            &id,
+        );
+    }
+
+    /// Sessions surface-local state for `scope` (created on demand).
+    fn sessions_ui(&mut self, scope: &str) -> &mut SessionsUiState {
+        self.sessions_ui.entry(scope.to_string()).or_default()
+    }
+
+    /// Click events from the rendered sessions surface — the
+    /// `SessionsSurface` interaction handlers. Returns `true` when the
+    /// event was claimed (the shell drains all `click:*` records
+    /// through here before machines).
+    pub fn sessions_action(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        scope: &str,
+        event: &str,
+        now_ms: u64,
+        snapshot: Option<&SessionSnapshot>,
+        router: &mut Router,
+        current_machine: &str,
+    ) -> bool {
+        match event {
+            "click:Refresh sessions" => {
+                // The TS `refresh` callback: local `refreshing` flag +
+                // an unthrottled `refreshSessions`.
+                self.sessions_ui(scope).refreshing = true;
+                self.refresh_sessions_now(bridge, machine, now_ms);
+                return true;
+            }
+            "click:Fork" | "click:Close" => {
+                let is_fork = event == "click:Fork";
+                let ui = self.sessions_ui(scope);
+                if ui.expanded_id.is_none() {
+                    return true;
+                }
+                ui.dialog = Some(if is_fork {
+                    SessionsDialog::Fork {
+                        relationship: "fork".to_string(),
+                        note: String::new(),
+                        busy: false,
+                        error: None,
+                        conflict: false,
+                    }
+                } else {
+                    SessionsDialog::Close {
+                        note: String::new(),
+                        busy: false,
+                        error: None,
+                        conflict: false,
+                    }
+                });
+                return true;
+            }
+            "click:Cancel" => {
+                if let Some(ui) = self.sessions_ui.get_mut(scope) {
+                    ui.dialog = None;
+                }
+                return true;
+            }
+            "click:Fork session" | "click:Close session" => {
+                self.sessions_submit(bridge, machine, scope);
+                return true;
+            }
+            e if e.starts_with("click:Open pane:") => {
+                let binding_id = &e["click:Open pane:".len()..];
+                self.sessions_open_pane(
+                    bridge,
+                    machine,
+                    scope,
+                    binding_id,
+                    snapshot,
+                    router,
+                    current_machine,
+                );
+                return true;
+            }
+            e if e.starts_with("click:") => {
+                // Session-row toggle — `click:{accLabel}:{session_id}`;
+                // only ids present in the store's list count (guards
+                // against other surfaces' `click:{label}:{id}` events).
+                if let Some((_, id)) = e["click:".len()..].rsplit_once(':') {
+                    let known = self
+                        .sessions
+                        .state(machine)
+                        .map(|s| s.sessions.iter().any(|row| row.id == id))
+                        .unwrap_or(false);
+                    if known {
+                        let ui = self.sessions_ui(scope);
+                        if ui.expanded_id.as_deref() == Some(id) {
+                            ui.expanded_id = None;
+                        } else {
+                            ui.expanded_id = Some(id.to_string());
+                            ui.dialog = None;
+                            self.ensure_session_detail(bridge, machine, id);
+                        }
+                        return true;
+                    }
+                }
+                return false;
+            }
+            _ => false,
+        }
+    }
+
+    /// Dialog submit — `useSessionMutation.run` + `runSessionsCommand`
+    /// parity: the capability gate fails closed before any argv leaves
+    /// (`sessions mutation '<cmd>' is not supported on this host`),
+    /// `busy` latches, CAS `close` reads the cached `show` revision.
+    /// The dialog form fields are fixture-static on this leg (live
+    /// input/select editing is unported app-shell scope), so
+    /// `relationship`/`note` submit their defaults.
+    fn sessions_submit(&mut self, bridge: &BridgeHost, machine: &str, scope: &str) {
+        let (session_id, command, args) = {
+            // Field-level borrow — `self.sessions` reads below must
+            // not go through a `&mut self` helper.
+            let ui = self.sessions_ui.entry(scope.to_string()).or_default();
+            let Some(session_id) = ui.expanded_id.clone() else {
+                return;
+            };
+            // `sessionsSupportsMutation(capability, command) !== true`
+            // → the TS throw surfaces as the dialog's verbatim error.
+            let (command, relationship, note) = match ui.dialog.as_ref() {
+                Some(SessionsDialog::Fork { relationship, note, busy, .. }) if !*busy => {
+                    ("fork", Some(relationship.clone()), note.clone())
+                }
+                Some(SessionsDialog::Close { note, busy, .. }) if !*busy => {
+                    ("close", None, note.clone())
+                }
+                _ => return,
+            };
+            let lookup = self
+                .sessions
+                .state(machine)
+                .map(|s| s.capability.as_ref());
+            if sessions_supports_mutation(lookup, command) != Some(true) {
+                if let Some(dialog) = ui.dialog.as_mut() {
+                    match dialog {
+                        SessionsDialog::Fork { error, .. }
+                        | SessionsDialog::Close { error, .. } => {
+                            *error = Some(format!(
+                                "sessions mutation '{command}' is not supported on this host"
+                            ));
+                        }
+                    }
+                }
+                return;
+            }
+            // CAS revision comes from the cached `show` detail — the
+            // same value the dialog description prints. Fork carries
+            // no CAS guard.
+            let args = if command == "fork" {
+                sessions_fork_args(
+                    &session_id,
+                    relationship.as_deref(),
+                    Some(note.as_str()),
+                )
+            } else {
+                let revision = match self.sessions.detail(machine, &session_id) {
+                    Some(SessionDetailState::Ready { session }) => session.revision,
+                    _ => return,
+                };
+                sessions_close_args(&session_id, revision, Some(note.as_str()))
+            };
+            // Latch busy only once the call is actually issued.
+            match ui.dialog.as_mut() {
+                Some(SessionsDialog::Fork { busy, .. })
+                | Some(SessionsDialog::Close { busy, .. }) => *busy = true,
+                _ => {}
+            }
+            (session_id, command, args)
+        };
+        let id = self.call_id("sessions-mut");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SessionsMutation {
+                machine: machine.to_string(),
+                session_id,
+                command,
+            },
+        );
+        let _ = bridge.plugin_call(
+            machine,
+            SESSIONS_PLUGIN_ID,
+            command,
+            args,
+            None,
+            Some(15_000),
+            &id,
+        );
+    }
+
+    /// `jump` in `BindingRow` — resolve the native binding to its
+    /// pane, then `selectWorkspace` + `pane.focus` + workspace
+    /// navigation (the toast action's `focusAgent` path).
+    fn sessions_open_pane(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        scope: &str,
+        binding_id: &str,
+        snapshot: Option<&SessionSnapshot>,
+        router: &mut Router,
+        current_machine: &str,
+    ) {
+        let session_id = match self.sessions_ui.get(scope).and_then(|u| u.expanded_id.clone()) {
+            Some(id) => id,
+            None => return,
+        };
+        let Some(SessionDetailState::Ready { session }) =
+            self.sessions.detail(machine, &session_id)
+        else {
+            return;
+        };
+        let Some(binding) = session
+            .bindings
+            .iter()
+            .find(|b| b.binding_id == binding_id)
+        else {
+            return;
+        };
+        // `agentSession !== null` gate — `resolve_session_binding_target`
+        // returns `None` for non-`herdr.agent_session:` bindings and
+        // unresolvable targets (the fixture's "native session not
+        // found" arm).
+        let Some(target) = resolve_session_binding_target(machine, binding, snapshot) else {
+            return;
+        };
+        bridge.select_workspace(&target.machine, &target.workspace_id, current_machine);
+        router.navigate(&Router::workspace_hash(&target.machine, &target.workspace_id));
+        bridge.focus_pane(&target.machine, &target.pane_id);
+    }
+
+    /// Step 1 — `plugin_list`; gate chain mirrors `refreshSessions`:
+    /// not_installed → disabled → skew → capability.
+    fn sessions_plugin_list_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        if !frame.ok {
+            let classified = classify_sessions_error(
+                frame.error_code(),
+                frame.error_message().unwrap_or("request failed"),
+            );
+            self.sessions.apply_refresh_failed(machine, &classified);
+            self.sessions.end_refresh(machine);
+            return;
+        }
+        let entries = plugin_entries_from_doc(frame.result.as_ref());
+        let entry = entries.iter().find(|e| e.plugin_id == SESSIONS_PLUGIN_ID);
+        match entry {
+            None => {
+                self.sessions.apply_unavailable(
+                    machine,
+                    crate::sessions::SessionsUnavailableReason::NotInstalled,
+                    None,
+                );
+                self.sessions.end_refresh(machine);
+            }
+            Some(e) if !e.enabled => {
+                self.sessions.apply_unavailable(
+                    machine,
+                    crate::sessions::SessionsUnavailableReason::Disabled,
+                    Some(e.plugin_id.clone()),
+                );
+                self.sessions.end_refresh(machine);
+            }
+            Some(e) => {
+                let host_version = bridge
+                    .machines
+                    .iter()
+                    .find(|m| m.id.as_deref() == Some(machine))
+                    .and_then(|m| m.version.clone());
+                if let Some(detail) =
+                    plugin_herdr_skew(e.min_herdr_version.as_deref(), host_version.as_deref())
+                {
+                    self.sessions.apply_unavailable(
+                        machine,
+                        crate::sessions::SessionsUnavailableReason::Incompatible,
+                        Some(detail),
+                    );
+                    self.sessions.end_refresh(machine);
+                    return;
+                }
+                let id = self.call_id("sessions-cap");
+                self.pending.insert(
+                    id.clone(),
+                    PendingCall::SessionsCapability {
+                        machine: machine.to_string(),
+                    },
+                );
+                let _ = bridge.plugin_call(
+                    machine,
+                    SESSIONS_PLUGIN_ID,
+                    "capability",
+                    Vec::new(),
+                    None,
+                    None,
+                    &id,
+                );
+            }
+        }
+    }
+
+    /// Step 2 — `capability` document; `contractOk=false` →
+    /// `unavailable/incompatible` with the contract string as detail.
+    fn sessions_capability_result(
+        &mut self,
+        machine: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        if !frame.ok {
+            let classified = classify_sessions_error(
+                frame.error_code(),
+                frame.error_message().unwrap_or("request failed"),
+            );
+            self.sessions.apply_refresh_failed(machine, &classified);
+            self.sessions.end_refresh(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        let cap = sessions_capability_from_doc(&doc);
+        if !cap.contract_ok {
+            let detail = doc.get("contract").and_then(Value::as_str).map(str::to_string);
+            self.sessions.apply_unavailable(
+                machine,
+                crate::sessions::SessionsUnavailableReason::Incompatible,
+                detail,
+            );
+            self.sessions.end_refresh(machine);
+            return;
+        }
+        self.sessions_flow.insert(
+            machine.to_string(),
+            (cap.contract.clone(), cap.version.clone()),
+        );
+        self.sessions.apply_ready(machine, cap.contract.clone(), cap.version.clone(), cap);
+        let id = self.call_id("sessions-list");
+        self.pending.insert(
+            id.clone(),
+            PendingCall::SessionsList {
+                machine: machine.to_string(),
+            },
+        );
+        let _ = bridge.plugin_call(
+            machine,
+            SESSIONS_PLUGIN_ID,
+            "list",
+            sessions_list_args(None, 500),
+            None,
+            None,
+            &id,
+        );
+    }
+
+    /// Step 3 — `list`; a failure keeps `ready` + `listError` with
+    /// the previous rows (the honest-outage rule).
+    fn sessions_list_result(&mut self, machine: &str, frame: &RpcResultFrame) {
+        let (contract, version) = self
+            .sessions_flow
+            .get(machine)
+            .cloned()
+            .unwrap_or_default();
+        if !frame.ok {
+            let classified = classify_sessions_error(
+                frame.error_code(),
+                frame.error_message().unwrap_or("request failed"),
+            );
+            self.sessions.apply_list_error(
+                machine,
+                describe_sessions_error(&classified),
+                &contract,
+                &version,
+            );
+            self.sessions.end_refresh(machine);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match sessions_list_from_doc(&doc) {
+            Some((sessions, total)) => {
+                self.sessions.apply_list_ok(machine, sessions, total, &contract, &version);
+            }
+            None => {
+                self.sessions.apply_list_error(
+                    machine,
+                    SessionsStore::malformed_list_error(),
+                    &contract,
+                    &version,
+                );
+            }
+        }
+        self.sessions.end_refresh(machine);
+    }
+
+    /// Lazy `show` — `ready` with the parsed session or `error` with
+    /// the classified description; malformed doc → the TS literal.
+    fn sessions_show_result(&mut self, machine: &str, session_id: &str, frame: &RpcResultFrame) {
+        if !frame.ok {
+            let classified = classify_sessions_error(
+                frame.error_code(),
+                frame.error_message().unwrap_or("request failed"),
+            );
+            self.sessions.set_detail(
+                machine,
+                session_id,
+                SessionDetailState::Error {
+                    summary: describe_sessions_error(&classified).summary,
+                    detail: describe_sessions_error(&classified).detail,
+                },
+            );
+            self.sessions.end_detail(machine, session_id);
+            return;
+        }
+        let doc = frame.result.clone().unwrap_or(Value::Null);
+        match crate::sessions::session_detail_from_doc(&doc) {
+            Some(session) => {
+                self.sessions.set_detail(
+                    machine,
+                    session_id,
+                    SessionDetailState::Ready { session },
+                );
+            }
+            None => {
+                self.sessions
+                    .set_detail(machine, session_id, SessionsStore::malformed_show_error());
+            }
+        }
+        self.sessions.end_detail(machine, session_id);
+    }
+
+    /// Mutation verdict — `useSessionMutation.run` parity: success
+    /// invalidates the detail cache and runs `refreshSessions`; a
+    /// failure writes the verbatim error into the dialog, and
+    /// `stale_revision`/`session_closed` (`pluginErrorCode`) additionally
+    /// flag `conflict` + invalidate + refresh — the mutation is never
+    /// retried automatically.
+    fn sessions_mutation_result(
+        &mut self,
+        machine: &str,
+        session_id: &str,
+        command: &str,
+        frame: &RpcResultFrame,
+        bridge: &BridgeHost,
+    ) {
+        // Locate the dialog carrying this mutation — the submit set
+        // `busy`; any scope's dialog for this session qualifies.
+        let scope = self
+            .sessions_ui
+            .iter()
+            .find(|(_, u)| {
+                u.expanded_id.as_deref() == Some(session_id)
+                    && matches!(
+                        u.dialog,
+                        Some(SessionsDialog::Fork { busy: true, .. })
+                            | Some(SessionsDialog::Close { busy: true, .. })
+                    )
+            })
+            .map(|(s, _)| s.clone());
+        let now = self.frame_now_ms;
+        if frame.ok {
+            // `contractAllowed` — a foreign contract doc is a
+            // `plugin_bad_output` failure, not a success.
+            let doc = frame.result.clone().unwrap_or(Value::Null);
+            let contract_ok = match doc.get("contract") {
+                None => true,
+                Some(Value::String(c)) => c.starts_with(SESSIONS_CONTRACT_PREFIX),
+                Some(_) => false,
+            };
+            if !contract_ok {
+                // `sessionsBadOutput(command)` — the verbatim TS
+                // message including the command word.
+                self.sessions_mutation_error(
+                    scope.as_deref(),
+                    &format!(
+                        "sessions plugin returned an unrecognized {command} document"
+                    ),
+                );
+                return;
+            }
+            self.sessions.invalidate_detail(machine, session_id);
+            if let Some(scope) = &scope {
+                if let Some(ui) = self.sessions_ui.get_mut(scope) {
+                    ui.dialog = None;
+                }
+            }
+            self.refresh_sessions_now(bridge, machine, now);
+            return;
+        }
+        // `e.message` verbatim — the plugin boundary's `error.message`,
+        // falling back to the code when the payload omits it.
+        let text = frame
+            .error_message()
+            .or_else(|| frame.error_code())
+            .unwrap_or("request failed")
+            .to_string();
+        let conflict = matches!(
+            frame.error_code(),
+            Some("stale_revision") | Some("session_closed")
+        );
+        if conflict {
+            self.sessions.invalidate_detail(machine, session_id);
+            self.refresh_sessions_now(bridge, machine, now);
+        }
+        self.sessions_mutation_error(scope.as_deref(), &text);
+        if conflict {
+            if let Some(scope) = &scope {
+                if let Some(ui) = self.sessions_ui.get_mut(scope) {
+                    match ui.dialog.as_mut() {
+                        Some(SessionsDialog::Fork { conflict: c, .. })
+                        | Some(SessionsDialog::Close { conflict: c, .. }) => *c = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    /// Write a mutation failure into the busy dialog — clears `busy`,
+    /// stores the verbatim error text.
+    fn sessions_mutation_error(&mut self, scope: Option<&str>, text: &str) {
+        let Some(scope) = scope else { return };
+        let Some(ui) = self.sessions_ui.get_mut(scope) else {
+            return;
+        };
+        match ui.dialog.as_mut() {
+            Some(SessionsDialog::Fork { busy, error, .. })
+            | Some(SessionsDialog::Close { busy, error, .. }) => {
+                *busy = false;
+                *error = Some(text.to_string());
+            }
+            _ => {}
+        }
+    }
+
     /* ------------------------- props building ------------------------ */
 
     /// `MachinesSurfaceFixture` props JSON built from the live store —
@@ -534,9 +1277,224 @@ impl SurfaceDataHost {
             "rowProbes": Value::Object(row_probes),
         })
     }
+
+    /// Fixture props for `sessions.surface` — the
+    /// `SessionsSurfaceView` prop bag: store projection + per-scope UI
+    /// state (`expandedId`, dialog, local `refreshing`) + the live
+    /// snapshot for `herdr.agent_session:` binding resolution. Also
+    /// runs the expanded row's lazy `show` ensure (`useSessionDetail`'s
+    /// idle→fetch effect).
+    pub fn sessions_props(&mut self, bridge: &BridgeHost, machine: &str, scope: &str) -> Value {
+        let expanded_id = self
+            .sessions_ui
+            .get(scope)
+            .and_then(|u| u.expanded_id.clone());
+        if let Some(id) = &expanded_id {
+            self.ensure_session_detail(bridge, machine, id);
+        }
+        // The local `refreshing` flag clears once the chain settles —
+        // `is_refreshing` is the inflight slot every result path ends.
+        {
+            let ui = self.sessions_ui.entry(scope.to_string()).or_default();
+            if !self.sessions.is_refreshing(machine) {
+                ui.refreshing = false;
+            }
+        }
+        let state = self
+            .sessions
+            .state(machine)
+            .cloned()
+            .unwrap_or_default();
+        let status = match &state.status {
+            SessionsMachineStatus::Loading => json!({ "kind": "loading" }),
+            SessionsMachineStatus::Ready { contract, version } => json!({
+                "kind": "ready",
+                "contract": contract,
+                "version": version,
+            }),
+            SessionsMachineStatus::Unavailable { reason, detail } => json!({
+                "kind": "unavailable",
+                "reason": reason.as_str(),
+                "detail": detail,
+            }),
+        };
+        let capability = state.capability.as_ref().map(|c| {
+            let mut commands: Vec<String> = c.commands.iter().cloned().collect();
+            commands.sort();
+            let mut mutation_commands: Vec<String> =
+                c.mutation_commands.iter().cloned().collect();
+            mutation_commands.sort();
+            json!({
+                "commands": commands,
+                "mutationCommands": mutation_commands,
+            })
+        });
+        let sessions_json: Vec<Value> = state
+            .sessions
+            .iter()
+            .map(|s| {
+                json!({
+                    "id": s.id,
+                    "status": s.status,
+                    "revision": s.revision,
+                    "origin": s.origin,
+                    "parent": s.parent,
+                    "createdAt": s.created_at,
+                    "updatedAt": s.updated_at,
+                    "bindings": s.bindings,
+                    "executions": s.executions,
+                    "lastRuntime": s.last_runtime,
+                })
+            })
+            .collect();
+        let list_error = state.list_error.as_ref().map(|e| {
+            json!({ "summary": e.summary, "detail": e.detail })
+        });
+        let details: Map<String, Value> = self
+            .sessions
+            .machine_details(machine)
+            .into_iter()
+            .map(|(id, detail)| (id.to_string(), session_detail_entry_json(detail)))
+            .collect();
+        let dialog = self
+            .sessions_ui
+            .get(scope)
+            .and_then(|u| u.dialog.as_ref())
+            .map(session_dialog_json);
+        let refreshing = self
+            .sessions_ui
+            .get(scope)
+            .map(|u| u.refreshing)
+            .unwrap_or(false);
+        let snapshot = bridge
+            .snapshots
+            .get(machine)
+            .and_then(|s| serde_json::to_value(s).ok());
+        json!({
+            "machine": machine,
+            "state": {
+                "status": status,
+                "sessions": sessions_json,
+                "total": state.total,
+                "listError": list_error,
+                "capability": capability,
+            },
+            "expandedId": expanded_id,
+            "refreshing": refreshing,
+            "details": Value::Object(details),
+            "snapshot": snapshot,
+            "dialog": dialog,
+        })
+    }
 }
 
 /* --------------------------- free helpers ---------------------------- */
+
+/// `SessionDetailState` → the fixture's `DetailEntryProps` union.
+fn session_detail_entry_json(state: &SessionDetailState) -> Value {
+    match state {
+        SessionDetailState::Idle => json!({ "kind": "idle" }),
+        SessionDetailState::Loading => json!({ "kind": "loading" }),
+        SessionDetailState::Ready { session } => {
+            json!({ "kind": "ready", "session": session_detail_json(session) })
+        }
+        SessionDetailState::Error { summary, detail } => {
+            json!({ "kind": "error", "summary": summary, "detail": detail })
+        }
+    }
+}
+
+/// `SessionDetail` → the fixture's camelCase `DetailProps`.
+fn session_detail_json(detail: &SessionDetail) -> Value {
+    json!({
+        "id": detail.id,
+        "status": detail.status,
+        "revision": detail.revision,
+        "origin": detail.origin,
+        "objective": {
+            "refs": detail.objective.refs,
+            "note": detail.objective.note,
+        },
+        "parent": detail.parent.as_ref().map(|p| json!({
+            "sessionId": p.session_id,
+            "relationship": p.relationship,
+        })),
+        "bindings": detail.bindings.iter().map(|b| json!({
+            "bindingId": b.binding_id,
+            "kind": b.kind,
+            "sessionNamespace": b.session_namespace,
+            "sessionRef": b.session_ref,
+            "runRef": b.run_ref,
+            "cwd": b.cwd,
+            "firstSeenAt": b.first_seen_at,
+            "lastSeenAt": b.last_seen_at,
+            "status": b.status,
+            "source": b.source,
+        })).collect::<Vec<_>>(),
+        "executions": detail.executions.iter().map(|e| json!({
+            "seq": e.seq,
+            "observedAt": e.observed_at,
+            "runtime": e.runtime,
+            "host": e.host,
+            "surface": {
+                "kind": e.surface.kind,
+                "refs": e.surface.refs.iter()
+                    .map(|(k, v)| (k.clone(), json!(v)))
+                    .collect::<Map<String, Value>>(),
+            },
+            "route": e.route,
+            "cwd": e.cwd,
+            "generation": e.generation.as_ref().map(|g| json!({
+                "agentSession": g.agent_session,
+                "seq": g.seq,
+            })),
+            "external": e.external.iter().map(|r| json!({
+                "kind": r.kind,
+                "value": r.value,
+            })).collect::<Vec<_>>(),
+            "intent": e.intent,
+            "note": e.note,
+        })).collect::<Vec<_>>(),
+        "externalRefs": detail.external_refs.iter().map(|r| json!({
+            "kind": r.kind,
+            "value": r.value,
+        })).collect::<Vec<_>>(),
+        "createdAt": detail.created_at,
+        "updatedAt": detail.updated_at,
+    })
+}
+
+/// `SessionsDialog` → the fixture's `DialogProps` union.
+fn session_dialog_json(dialog: &SessionsDialog) -> Value {
+    match dialog {
+        SessionsDialog::Fork {
+            relationship,
+            note,
+            busy,
+            error,
+            conflict,
+        } => json!({
+            "kind": "fork",
+            "relationship": relationship,
+            "note": note,
+            "busy": busy,
+            "error": error,
+            "conflict": conflict,
+        }),
+        SessionsDialog::Close {
+            note,
+            busy,
+            error,
+            conflict,
+        } => json!({
+            "kind": "close",
+            "note": note,
+            "busy": busy,
+            "error": error,
+            "conflict": conflict,
+        }),
+    }
+}
 
 /// `(code, detail)` from an rpc_result error payload — the
 /// `plugin_boundary_reason` vocabulary classifies on `code`.

@@ -734,6 +734,26 @@ impl SessionsStore {
         self.details.get(&detail_key(machine, session_id))
     }
 
+    /// All cached `show` entries for `machine` — `(session_id, state)`
+    /// pairs for props assembly (the TS `details` map filtered by
+    /// machine prefix).
+    pub fn machine_details(&self, machine: &str) -> Vec<(&str, &SessionDetailState)> {
+        let prefix = format!("{machine}\n");
+        self.details
+            .iter()
+            .filter_map(|(k, v)| {
+                k.strip_prefix(&prefix)
+                    .map(|id| (id, v))
+            })
+            .collect()
+    }
+
+    /// A refresh chain is in flight for `machine` — the TS `inflight`
+    /// dedup slot; props use it for the surface `refreshing` flag.
+    pub fn is_refreshing(&self, machine: &str) -> bool {
+        self.inflight.contains(machine)
+    }
+
     /// The snapshot-push throttle: a refresh may start when none ran
     /// in the last `SNAPSHOT_REFRESH_MIN_MS`.
     pub fn refresh_due(&self, machine: &str, now_ms: u64) -> bool {
