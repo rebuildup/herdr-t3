@@ -17,9 +17,10 @@ use serde_json::Number;
 use state_projections::notices::{AttentionTracker, NoticeStore};
 use state_projections::{derive_workspace, pane_canvas_view};
 
-use crate::bridge_host::BridgeHost;
+use crate::bridge_host::{BridgeHost, WT_ID_PREFIX};
 use crate::components::notice_toasts::toast_entry_for_notice;
 use crate::components::toast::{now_ms, ToastAutoDismiss, ToastEntry, ToastManager};
+use crate::worktrees::WorktreeIndex;
 use crate::mount::MountCx;
 use crate::right_panel::{scope_key, RightPanelStore};
 use crate::router::{Router, ShellRoute};
@@ -71,6 +72,10 @@ pub struct ShellView {
     /// Live toast pipeline (issue #954) — attention diffs → notices →
     /// toast cards with the visible-time auto-dismiss clock.
     toasts: ToastState,
+    /// Workspace → git branch index (`worktrees.ts` port, issue #109) —
+    /// feeds attention notice context lines today; header/goto/command
+    /// surfaces read it as they port.
+    worktrees: WorktreeIndex,
 }
 
 /// Right-panel composition state — the Electron `RightPanel` docked
@@ -192,16 +197,19 @@ impl ToastState {
 
     /// `observeSnapshotAttention` per machine on each snapshot batch —
     /// drafts push through the `pushNotice` mapping into the queue.
-    /// `branch_index` stays empty: the worktree branch index
-    /// (`worktrees.ts` repo cache) is not ported yet, so notice context
-    /// lines omit the branch segment (the field is optional in TS too).
-    fn observe(&mut self, bridge: &BridgeHost) {
+    /// `branches` is the worktree index (`"{machine}\n{ws}"` → branch);
+    /// entries absent while `worktree.list` is in flight simply omit
+    /// the branch context segment, like the TS unresolved state.
+    fn observe(
+        &mut self,
+        bridge: &BridgeHost,
+        branches: &std::collections::HashMap<String, String>,
+    ) {
         let seq = bridge.snapshot_seq();
         if seq == self.last_seq {
             return;
         }
         self.last_seq = seq;
-        let branches = std::collections::HashMap::new();
         for (machine, snapshot) in &bridge.snapshots {
             let label = bridge
                 .machines
@@ -211,7 +219,7 @@ impl ToastState {
             let drafts = self.tracker.observe(
                 machine,
                 snapshot,
-                &branches,
+                branches,
                 label.as_deref(),
             );
             for draft in drafts {
@@ -236,9 +244,10 @@ impl ToastState {
         router: &mut Router,
         current_machine: &str,
         dark: bool,
+        branches: &std::collections::HashMap<String, String>,
     ) {
         self.ensure_cx(dark);
-        self.observe(bridge);
+        self.observe(bridge, branches);
 
         let window_active = ui.window_active();
         let expired = self.clock.tick(
@@ -356,6 +365,7 @@ impl ShellView {
             machine: "local".into(),
             panel,
             toasts: ToastState::new(),
+            worktrees: WorktreeIndex::new(),
         }
     }
 
@@ -421,11 +431,17 @@ impl ShellView {
         let machine = self.effective_machine(bridge, &route).to_string();
         self.machine = machine.clone();
         // Surface data pump — rpc_result correlation advances each
-        // open surface's store before render reads it. `lnk-*` frames
-        // (pane links, issue #751) route through untouched to the
-        // terminal host's `frame` pass below.
-        let mut link_results = Vec::new();
-        self.panel.data.poll(bridge, &mut link_results);
+        // open surface's store before render reads it. Unclaimed
+        // frames split by owner prefix: `wt-` feeds the worktree
+        // branch index, the rest (`lnk-` pane links) route through to
+        // the terminal host's `frame` pass below.
+        let mut passthrough = Vec::new();
+        self.panel.data.poll(bridge, &mut passthrough);
+        let (wt_results, link_results): (Vec<_>, Vec<_>) = passthrough
+            .into_iter()
+            .partition(|f| f.id.starts_with(WT_ID_PREFIX));
+        self.worktrees.handle_results(&wt_results);
+        self.worktrees.sync(bridge, &bridge.snapshots);
         let snapshot = bridge.snapshots.get(&machine);
         let focused_workspace = snapshot
             .and_then(|s| s.focused_workspace_id.clone())
@@ -531,7 +547,14 @@ impl ShellView {
 
         // Toast overlay last — window-absolute `Place::At` positions
         // land above every route, like the app-level `NoticeToasts`.
-        self.toasts.frame(ui, bridge, router, &machine, dark);
+        self.toasts.frame(
+            ui,
+            bridge,
+            router,
+            &machine,
+            dark,
+            self.worktrees.index(),
+        );
     }
 
     /// Effective machine: route machine → sidebar pick → first registry

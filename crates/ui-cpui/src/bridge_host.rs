@@ -132,6 +132,10 @@ const PLUGIN_ID_PREFIX: &str = "plg-";
 /// `LINK_ID_PREFIX` ("lnk-", issue #751). `pub(crate)` so
 /// `surface_data` can route link results to their owner.
 pub(crate) const LINK_ID_PREFIX: &str = "lnk-";
+/// Worktree branch-index request id prefix — `worktrees.ts`
+/// `fetchRepo` ids (issue #109/#954). Routine failures (non-git
+/// cwds) must not mark machine health.
+pub(crate) const WT_ID_PREFIX: &str = "wt-";
 
 /// Terminal-direction frames the view must consume (issue #641): the
 /// attach stream's client-bound half, drained by `AppView` each poll.
@@ -859,6 +863,7 @@ impl BridgeHost {
                 if v.get("ok").and_then(Value::as_bool) == Some(false)
                     && !id.starts_with(PLUGIN_ID_PREFIX)
                     && !id.starts_with(LINK_ID_PREFIX)
+                    && !id.starts_with(WT_ID_PREFIX)
                 {
                     let msg = v
                         .pointer("/error/message")
