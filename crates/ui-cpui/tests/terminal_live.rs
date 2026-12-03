@@ -747,6 +747,77 @@ fn live_terminal_foundation_acceptance() {
             }),
         )
     });
+    // ---- (vii) IME: preedit injection → marked-text overlay + caret
+    // (issue #1034). `Context::inject_input` carries `Input.preedit`
+    // like a platform IME frame; the focused mount's surface must run
+    // composition_start (ImeAnchor + ImeView requests), the host must
+    // latch them, `paint` must draw the marked text, and clearing the
+    // preedit must end the composition with no bytes sent (cancel).
+    let ime_check = (|| {
+        let before = rig.probe(&pane_key)?;
+        if !before.focused {
+            return Some((false, json!({"reason": "mount not focused"})));
+        }
+        let draws_before = before.ime_draws_painted;
+        // Composition start: preedit appears, persists across frames
+        // (Input::end_frame keeps it, like a real IME session).
+        rig.frame(Some(&|input: &mut cpui::Input| {
+            input.preedit = "あ".into();
+        }));
+        let composing = rig.pump_until(10, "ime overlay latch", |rig| {
+            rig.probe(&pane_key).is_some_and(|p| {
+                p.ime_text.as_deref() == Some("あ")
+                    && p.ime_anchor.is_some()
+                    && p.ime_draws_painted > draws_before
+            })
+        });
+        let mid = rig.probe(&pane_key);
+        // Steady-state marked-text update: change the preedit, expect
+        // the mirror (no new anchor needed).
+        rig.frame(Some(&|input: &mut cpui::Input| {
+            input.preedit = "あい".into();
+        }));
+        rig.pump(4);
+        let updated = rig.probe(&pane_key);
+        // Cancel: preedit clears with no commit text — nothing may be
+        // sent to the pty.
+        rig.frame(Some(&|input: &mut cpui::Input| {
+            input.preedit.clear();
+        }));
+        rig.pump(4);
+        let after = rig.probe(&pane_key);
+        let cleared = after
+            .as_ref()
+            .is_some_and(|p| p.ime_text.is_none());
+        let anchor = mid.as_ref().and_then(|p| p.ime_anchor);
+        let ok = composing
+            && cleared
+            && updated
+                .as_ref()
+                .is_some_and(|p| p.ime_text.as_deref() == Some("あい"));
+        Some((
+            ok,
+            json!({
+                "preedit_latched": mid.as_ref().map(|p| p.ime_text.clone()),
+                "preedit_updated": updated.as_ref().map(|p| p.ime_text.clone()),
+                "ime_anchor": anchor.map(|r| json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h})),
+                "ime_draws_delta": after.as_ref().map(|p| p.ime_draws_painted).unwrap_or(0) as i64 - draws_before as i64,
+                "cleared_after_cancel": cleared,
+            }),
+        ))
+    })();
+    match ime_check {
+        Some((ok, detail)) => checks.push(if ok {
+            Check::pass("ime.preedit", detail)
+        } else {
+            Check::fail("ime.preedit", detail)
+        }),
+        None => checks.push(Check::fail(
+            "ime.preedit",
+            json!({"reason": "no probe for mount"}),
+        )),
+    }
+
     // ---- (iv) scroll: wheel up over scrollback, verify server-side ---
     // Seed scrollback through the server (setup, like seedFixture —
     // the scroll gesture itself goes through the client).

@@ -254,3 +254,19 @@ layout clamps a fixed height upward). hoxay's ported `Textarea`
 callers pass `min-h-16` (64px); `ui.textarea`'s `multiline(3)`
 computes 68px at the story theme and there was no way to express the
 floor without changing the single-line inputs' `control_height`.
+
+Seventeenth addition — IME caret override for `ui.custom`
+(`CustomOptions::ime_caret`, hoxay #1034): `CustomOptions` gains
+`ime_caret: Option<Rect>` (`src/ui/painter.rs`) plus the
+`CustomOptions::ime_caret(rect)` builder. In `Ui::custom`'s `.ime()`
+branch (`src/ui/canvas.rs`), a set `ime_caret` replaces the
+element-bounds default for `ImeTarget.caret`, in the same
+content-box-relative space `Painter::ime_caret` uses for canvases
+(`Context::after_layout` adds the node's padding offset). The hoxay
+terminal mount passes its engine-reported cell-grid anchor
+(`HostRequest::ImeAnchor`) here so the candidate window opens at the
+composition caret instead of the mount's top-left.
+
+`CustomOptions` drops its `Eq` derive: `Rect` holds `f32` and cannot
+be `Eq`. `PartialEq`/`Copy`/`Default` are unchanged; nothing in the
+workspace relied on `Eq`.

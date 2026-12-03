@@ -71,12 +71,15 @@ Contract for CPUI:
   keystrokes. Anchor rectangles are the terminal cell grid origin of the
   focused pane.
 - Preedit (composition underline) rendering is engine-side in the web
-  path; on CPUI the preedit is shown by the OS input method via the
-  canvas's IME anchor — the terminal grid does not draw it. This is a
-  deliberate, recorded difference: herdr sees only committed text either
-  way.
-- `ImeViewHide` (engine request to dismiss the IME) maps to releasing
-  IME focus on the canvas; `ImeAnchor` maps to the anchor rect above.
+  path; on CPUI the marked text is drawn by the host as an overlay —
+  `feed_input` drives `composition_start`/`composition_end` from
+  `Input.preedit`/`Input.text` transitions (the GPUI leg's
+  `replace_and_mark_text_in_range`/`replace_text_in_range`/
+  `unmark_text` parity), the engine's `ImeView`/`ImeViewHide` requests
+  latch per mount, and `TerminalHost::paint` draws the preedit mirror
+  at the reported surface-local origin above the cell grid (issue
+  #1034, the `.ghostty-composition` div equivalent). herdr still sees
+  only committed text either way.
 - Layout constraint (verified on the vendored line): cpui has **no
   absolute positioning and no margins** (`style.rs` exposes only flex
   sizing/inset-free layout), so the `.ime()` canvas cannot be overlaid
@@ -84,11 +87,14 @@ Contract for CPUI:
   vendored patch `CustomOptions::ime()` (vendor/cpui/PATCH.md, eighth
   entry) lets the custom mount itself be the frame's IME target — the
   focused mount claims `ctx.ime`, composition commits/preedit arrive
-  through `Input::text`/`preedit` into the existing `feed_input` path,
-  and `ImeAnchor`/`ImeView`/`ImeViewHide` engine requests map to the
-  element-bounds caret (cell-grid cursor refinement remains open).
+  through `Input::text`/`preedit` into the existing `feed_input` path.
   Last-`.ime()`-wins semantics enforce the single-target rule: only the
-  host-focused mount sets the option.
+  host-focused mount sets the option. The candidate-window caret is the
+  engine's cell-grid anchor: `ImeAnchor` latches per mount and
+  `mount_element` passes it as `CustomOptions::ime_caret` (PATCH.md
+  seventeenth entry) in the content-box-relative `ImeTarget.caret`
+  space — one frame of lag, same as the paint-rect cache. `ImeView`/
+  `ImeViewHide` drive the marked-text overlay described above.
 
 ## 3. Pointer capture
 

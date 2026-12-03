@@ -365,6 +365,12 @@ impl TerminalSurface {
         )));
     }
 
+    /// The font stack `FillText`/IME-overlay specs resolve against —
+    /// the host needs it to draw the composition overlay (#1034).
+    pub fn font_kind(&self) -> FontKind {
+        self.font_kind
+    }
+
     /// The shared scene — read access for tests/diagnostics.
     /// `Rc<RefCell>`: cpui apps are single-threaded and
     /// `CpuiTextMetrics`' `FontSystem` is `!Send`/`!Sync` anyway.
@@ -693,14 +699,38 @@ impl TerminalSurface {
     /// goes through `before_input_insert_text` so composition echo
     /// tracking stays correct. Effects apply immediately; drain
     /// [`Self::take_host_output`] for the bytes/reports produced.
+    ///
+    /// IME lifecycle (issue #1034) mirrors the GPUI leg's
+    /// `replace_and_mark_text_in_range`/`replace_text_in_range`/
+    /// `unmark_text` handlers: cpui reports the marked text in
+    /// `input.preedit` (persisted across frames) and the commit in
+    /// `input.text` on the frame the preedit clears. `composition_start`
+    /// runs once when preedit first appears — it emits the `ImeAnchor`/
+    /// `ImeView` host requests the view latches for the candidate-window
+    /// caret and the marked-text overlay origin; the marked text itself
+    /// is a view-side mirror of `input.preedit` (the engine's
+    /// `ImeView.text` stays empty, same as the DOM `.ghostty-composition`
+    /// div whose textContent the composition events own).
     pub fn feed_input(&mut self, input: &cpui::Input) -> Result<(), String> {
         let composing = !input.preedit.is_empty();
         for key in input::key_inputs(input) {
             let result = self.core.key_down(&key);
             self.apply(result)?;
         }
+        if composing && !self.core.composition_active() {
+            let result = self.core.composition_start();
+            self.apply(result)?;
+        } else if !composing && self.core.composition_active() {
+            // Commit or cancel — `composition_end` carries the final
+            // string (empty on cancel) and arms the echo window that
+            // swallows the matching `beforeinput insertText` below.
+            let result = self.core.composition_end(&input.text);
+            self.apply(result)?;
+        }
         if !input.text.is_empty() {
-            let result = self.core.before_input_insert_text(&input.text, composing);
+            let result = self
+                .core
+                .before_input_insert_text(&input.text, self.core.composition_active());
             self.apply(result)?;
         }
         Ok(())
@@ -1077,6 +1107,102 @@ mod tests {
         })
         .expect("measure");
         s
+    }
+
+    #[test]
+    fn preedit_drives_composition_lifecycle() {
+        // Issue #1034: `input.preedit` frames start the engine
+        // composition (ImeAnchor + ImeView requests), steady-state
+        // preedit frames emit nothing new, and the commit frame
+        // (preedit cleared, text carried) ends it — committed bytes
+        // reach the host exactly once via the echo window.
+        let mut s = measured();
+        let mut input = Input::default();
+        input.preedit = "にほん".into();
+        s.feed_input(&input).expect("feed preedit");
+        let (_, requests) = s.take_host_output();
+        assert!(
+            requests
+                .iter()
+                .any(|r| matches!(r, HostRequest::ImeAnchor { rect: Some(_) })),
+            "composition start emitted no anchor: {requests:?}"
+        );
+        assert!(
+            requests
+                .iter()
+                .any(|r| matches!(r, HostRequest::ImeView { .. })),
+            "composition start emitted no view: {requests:?}"
+        );
+
+        // Steady-state marked-text update: still composing, no fresh
+        // anchor/view requests (the view mirrors `input.preedit`).
+        s.feed_input(&input).expect("feed preedit again");
+        let (_, requests) = s.take_host_output();
+        assert!(
+            !requests
+                .iter()
+                .any(|r| matches!(r, HostRequest::ImeAnchor { .. }
+                    | HostRequest::ImeView { .. }
+                    | HostRequest::ImeViewHide)),
+            "steady preedit re-emitted IME requests: {requests:?}"
+        );
+
+        // Commit: preedit clears, the committed string arrives as text.
+        input.preedit.clear();
+        input.text = "日本".into();
+        s.feed_input(&input).expect("feed commit");
+        let (actions, requests) = s.take_host_output();
+        assert!(
+            requests
+                .iter()
+                .any(|r| matches!(r, HostRequest::ImeViewHide)),
+            "commit emitted no hide: {requests:?}"
+        );
+        assert!(
+            requests
+                .iter()
+                .any(|r| matches!(r, HostRequest::ImeAnchor { rect: None })),
+            "commit emitted no anchor reset: {requests:?}"
+        );
+        let bytes: Vec<u8> = actions
+            .iter()
+            .filter_map(|a| match a {
+                HostAction::Input { bytes } => Some(bytes.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(
+            bytes,
+            "日本".as_bytes().to_vec(),
+            "committed text not sent exactly once"
+        );
+    }
+
+    #[test]
+    fn preedit_cancel_sends_nothing() {
+        // Cancel path: preedit appears then clears with no text —
+        // `composition_end("")` emits no bytes.
+        let mut s = measured();
+        let mut input = Input::default();
+        input.preedit = "x".into();
+        s.feed_input(&input).expect("feed preedit");
+        let _ = s.take_host_output();
+        input.preedit.clear();
+        s.feed_input(&input).expect("feed cancel");
+        let (actions, requests) = s.take_host_output();
+        assert!(
+            requests
+                .iter()
+                .any(|r| matches!(r, HostRequest::ImeViewHide)),
+            "cancel emitted no hide: {requests:?}"
+        );
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, HostAction::Input { .. })),
+            "cancel sent bytes: {actions:?}"
+        );
     }
 
     #[test]
