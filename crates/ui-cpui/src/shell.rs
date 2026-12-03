@@ -16,8 +16,12 @@ use protocol_codec::{PaneInfo, SessionSnapshot, TabInfo, WorkspaceInfo};
 use serde_json::Number;
 
 use crate::bridge_host::BridgeHost;
+use crate::mount::MountCx;
+use crate::right_panel::{scope_key, RightPanelStore};
 use crate::router::{Router, ShellRoute};
+use crate::surface_data::SurfaceDataHost;
 use crate::terminal_host::TerminalHost;
+use crate::tokens::tokens;
 
 /// View-side shell state. Everything else is derived per frame from
 /// `BridgeHost` + `Router`, so this stays small: the machine the user
@@ -32,6 +36,47 @@ pub struct ShellView {
     /// Effective machine resolved on the last `ui` pass — the palette
     /// reads it for workspace actions without re-deriving the route.
     machine: String,
+    /// Docked right-panel state (#1006) — persisted surface store,
+    /// plugin surface data host, and the component mount context the
+    /// ported surface fixtures render through.
+    pub panel: PanelState,
+}
+
+/// Right-panel composition state — the Electron `RightPanel` docked
+/// column driven by `RightPanelStore` (persisted per scope) plus the
+/// `SurfaceDataHost` that feeds each surface's ported component real
+/// plugin/rpc data.
+pub struct PanelState {
+    pub store: RightPanelStore,
+    pub data: SurfaceDataHost,
+    /// Mount context for surface components — rebuilt only when the
+    /// theme flips so per-component input state survives frames.
+    cx: MountCx,
+    cx_dark: bool,
+    started: std::time::Instant,
+}
+
+impl PanelState {
+    fn new() -> Self {
+        PanelState {
+            store: RightPanelStore::load(crate::local_storage::LocalStorage::load()),
+            data: SurfaceDataHost::new(),
+            cx: MountCx::new(tokens(true), true),
+            cx_dark: true,
+            started: std::time::Instant::now(),
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+
+    fn ensure_cx(&mut self, dark: bool) {
+        if dark != self.cx_dark {
+            self.cx = MountCx::new(tokens(dark), dark);
+            self.cx_dark = dark;
+        }
+    }
 }
 
 impl ShellView {
@@ -40,6 +85,7 @@ impl ShellView {
             picked_machine: None,
             sidebar_open: true,
             machine: "local".into(),
+            panel: PanelState::new(),
         }
     }
 
@@ -73,7 +119,15 @@ impl ShellView {
         };
         let machine = self.effective_machine(bridge, &route).to_string();
         self.machine = machine.clone();
+        // Surface data pump — rpc_result correlation advances each
+        // open surface's store before render reads it.
+        self.panel.data.poll(bridge);
         let snapshot = bridge.snapshots.get(&machine);
+        let focused_workspace = snapshot
+            .and_then(|s| s.focused_workspace_id.clone())
+            .unwrap_or_default();
+        let scope = scope_key(&machine, &focused_workspace);
+        let dark = ui.theme().is_dark();
 
         ui.row().w_fill().h_fill().children(|ui| {
             let picked = &mut self.picked_machine;
@@ -88,6 +142,10 @@ impl ShellView {
             } else {
                 workspace_canvas(ui, &*bridge, &machine, snapshot, host);
             }
+            // Docked right panel — sibling of the canvas column like
+            // the Electron `RightPanel` (surfaces are tabs, never
+            // modal; the terminal stays live).
+            right_panel(ui, &mut self.panel, bridge, &machine, &scope, dark);
         });
         // Per-frame terminal pass: inbound feed, subscribe lifecycle,
         // pointer/key routing, pump — after every mount_element ran so
@@ -587,4 +645,144 @@ fn pane_cell(
         // custom element's own click already routed through `activate`.
         host.activate(bridge, machine, &pane_id);
     }
+}
+
+/* ------------------------------ right panel --------------------------- */
+
+/// Docked right panel — the Electron `RightPanel` column: surface tabs
+/// (activate/close per tab) over the active surface's content. Only
+/// surfaces with a wired data path render real content; the rest show
+/// an honest pending state until their `SurfaceDataHost` slice lands —
+/// never fixture data.
+fn right_panel(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    bridge: &BridgeHost,
+    machine: &str,
+    scope: &str,
+    dark: bool,
+) {
+    let state = panel.store.get(scope);
+    if !state.is_open || state.surfaces.is_empty() {
+        return;
+    }
+    panel.ensure_cx(dark);
+    let theme = ui.theme();
+    let active_id = state
+        .active_surface_id
+        .clone()
+        .or_else(|| state.surfaces.first().map(|s| s.id().to_string()));
+    let active = state
+        .surfaces
+        .iter()
+        .find(|s| Some(s.id().to_string()) == active_id)
+        .cloned();
+
+    ui.column()
+        .w(340.0)
+        .h_fill()
+        .bg(theme.surface)
+        .children(|ui| {
+            // Tab strip — one row per open surface: title activates,
+            // × closes (the store's close_surface neighbor-activation
+            // rule applies).
+            ui.row()
+                .w_fill()
+                .h(36.0)
+                .px(6.0)
+                .gap(2.0)
+                .items_center()
+                .overflow_hidden()
+                .children(|ui| {
+                    for surface in &state.surfaces {
+                        let sid = surface.id().to_string();
+                        let is_active = active_id.as_deref() == Some(sid.as_str());
+                        let title = if surface.kind() == "git" {
+                            format!("{} · pane", surface.title())
+                        } else {
+                            surface.title().to_string()
+                        };
+                        if clickable_row(ui, is_active, |ui| {
+                            ui.text(title).text_sm();
+                        }) {
+                            panel.store.activate_surface(scope, &sid);
+                        }
+                        // Close affordance — small × at the row's end.
+                        let close = ui
+                            .row()
+                            .px(4.0)
+                            .py(2.0)
+                            .rounded(4.0)
+                            .hover(|s| s.bg(theme.accent.alpha(0.12)));
+                        let (_, close_resp) = close.children_with_response(|ui| {
+                            ui.text("×").text_sm().text_color(theme.muted_foreground);
+                        });
+                        if close_resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if close_resp.clicked() {
+                            panel.store.close_surface(scope, &sid);
+                        }
+                    }
+                });
+            ui.column().w_fill().h(1.0).bg(theme.border);
+
+            // Active surface content.
+            ui.column().w_fill().h_fill().children(|ui| {
+                match active.as_ref().map(|s| s.kind()) {
+                    Some("machines") => machines_surface(ui, panel, bridge, machine),
+                    Some(kind) => {
+                        let title = active
+                            .as_ref()
+                            .map(|s| s.title())
+                            .unwrap_or("Surface");
+                        ui.column()
+                            .w_fill()
+                            .h_fill()
+                            .p(16.0)
+                            .gap(8.0)
+                            .children(|ui| {
+                                ui.text(title).text_sm().font_medium();
+                                ui.text(format!(
+                                    "{kind} surface — plugin data wiring \
+                                     lands with the remaining #1006 slices."
+                                ))
+                                .text_sm()
+                                .text_color(theme.muted_foreground);
+                            });
+                    }
+                    None => {}
+                }
+            });
+        });
+
+    // Drain component click events — the machines surface's Refresh /
+    // Probe actions arrive as `click:*` records.
+    let events = std::mem::take(&mut panel.cx.events);
+    for event in events {
+        if event.starts_with("click:") {
+            panel
+                .data
+                .machines_action(bridge, machine, &event, panel.now_ms());
+        }
+    }
+}
+
+/// `machines.surface` — ensure data, build live props, render the
+/// ported fixture component through the panel's MountCx.
+fn machines_surface(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    bridge: &BridgeHost,
+    machine: &str,
+) {
+    let now = panel.now_ms();
+    panel.data.ensure_machines(bridge, machine, now);
+    let props = panel.data.machines_props(machine);
+    crate::components::machines_surface::render_fixture(
+        ui,
+        &props,
+        &[],
+        &mut panel.cx,
+    );
 }

@@ -53,6 +53,12 @@ pub enum PaletteRun {
     Workspace { machine: String, workspace_id: String },
     /// `#/settings[/section]` route.
     Settings { section: Option<String> },
+    /// Open (or focus) a right-panel surface on the current scope —
+    /// the Electron pane-context/header entries, reachable here until
+    /// those menus land.
+    Panel {
+        surface: crate::right_panel::RightPanelSurface,
+    },
 }
 
 impl PaletteState {
@@ -166,6 +172,19 @@ impl PaletteState {
                 },
             });
         }
+        // Right-panel surfaces — every kind `for_kind` can construct
+        // (pane-scoped `git` waits for the context-menu path).
+        for kind in crate::right_panel::RightPanelSurface::openable_kinds() {
+            if let Some(surface) = crate::right_panel::RightPanelSurface::for_kind(kind) {
+                let title = surface.title();
+                actions.push(PaletteAction {
+                    label: format!("Panel: {title}"),
+                    keywords: format!("{kind} panel right"),
+                    hint: "panel".into(),
+                    run: PaletteRun::Panel { surface },
+                });
+            }
+        }
         actions
     }
 
@@ -234,6 +253,9 @@ pub fn run_action(action: &PaletteAction, bridge: &mut crate::bridge_host::Bridg
         PaletteRun::Settings { section } => {
             router.navigate(&crate::router::Router::settings_hash(section.as_deref()));
         }
+        // Panel opens are executed by the app — they need the
+        // right-panel store + scope, not the router.
+        PaletteRun::Panel { .. } => {}
     }
 }
 
@@ -309,9 +331,9 @@ pub fn palette_overlay(ui: &mut Ui<'_>, palette: &mut PaletteState, actions: &[P
                 ui.column().w_fill().h(1.0).bg(theme.border);
             });
 
-            // Action list — fixed computed height keeps the card from
-            // growing unboundedly; few rows leave a compact card.
-            ui.column()
+            // Action list — scrolls once the filtered set outgrows the
+            // card cap (panel entries push the total past it).
+            ui.scroll()
                 .w_fill()
                 .h(list_h)
                 .p(6.0)

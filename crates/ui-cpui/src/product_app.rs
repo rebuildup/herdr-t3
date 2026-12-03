@@ -201,10 +201,28 @@ impl App for ProductApp {
         });
 
         // Execute a picked palette action after render — navigate +
-        // bridge call, same pair the sidebar performs.
+        // bridge call for routes, panel store for surfaces.
         if let Some(action) = self.palette.take_pending() {
-            if let Some(bridge) = self.bridge.as_mut() {
-                crate::palette::run_action(&action, bridge, &mut self.router);
+            match &action.run {
+                crate::palette::PaletteRun::Panel { surface } => {
+                    if let Some(bridge) = self.bridge.as_mut() {
+                        let machine = self.shell.machine().to_string();
+                        let ws = bridge
+                            .snapshots
+                            .get(&machine)
+                            .and_then(|s| s.focused_workspace_id.clone())
+                            .unwrap_or_default();
+                        let scope =
+                            crate::right_panel::scope_key(&machine, &ws);
+                        self.shell.panel.store.open_surface(&scope, surface.clone());
+                        self.shell.panel.store.set_panel_open(&scope, true);
+                    }
+                }
+                _ => {
+                    if let Some(bridge) = self.bridge.as_mut() {
+                        crate::palette::run_action(&action, bridge, &mut self.router);
+                    }
+                }
             }
         }
     }

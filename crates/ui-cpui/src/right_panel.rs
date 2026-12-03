@@ -92,6 +92,87 @@ impl RightPanelSurface {
             | RightPanelSurface::Mcp { id } => id,
         }
     }
+
+    /// The surface kind word — matches the TS `surface.kind` and the
+    /// persisted `kind` tag.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            RightPanelSurface::Git { .. } => "git",
+            RightPanelSurface::Projects { .. } => "projects",
+            RightPanelSurface::Scripts { .. } => "scripts",
+            RightPanelSurface::Checkpoints { .. } => "checkpoints",
+            RightPanelSurface::Worktrees { .. } => "worktrees",
+            RightPanelSurface::Automations { .. } => "automations",
+            RightPanelSurface::Conversations { .. } => "conversations",
+            RightPanelSurface::Usage { .. } => "usage",
+            RightPanelSurface::Artifacts { .. } => "artifacts",
+            RightPanelSurface::Handoffs { .. } => "handoffs",
+            RightPanelSurface::Sessions { .. } => "sessions",
+            RightPanelSurface::Controls { .. } => "controls",
+            RightPanelSurface::Textgen { .. } => "textgen",
+            RightPanelSurface::Secrets { .. } => "secrets",
+            RightPanelSurface::Machines { .. } => "machines",
+            RightPanelSurface::Mcp { .. } => "mcp",
+        }
+    }
+
+    /// `SURFACE_TITLES` in `RightPanel.tsx` — the tab label.
+    pub fn title(&self) -> &'static str {
+        match self.kind() {
+            "git" => "Source Control",
+            "projects" => "Projects",
+            "scripts" => "Project Scripts",
+            "checkpoints" => "Checkpoints",
+            "worktrees" => "Worktrees",
+            "automations" => "Automations",
+            "conversations" => "Conversations",
+            "usage" => "Usage",
+            "artifacts" => "Artifacts",
+            "handoffs" => "Handoffs",
+            "sessions" => "Sessions",
+            "controls" => "Controls",
+            "textgen" => "Text Generation",
+            "secrets" => "Secrets",
+            "machines" => "Machines",
+            "mcp" => "MCP",
+            _ => "Panel",
+        }
+    }
+
+    /// The canonical openable surface for a kind that needs no
+    /// per-instance data (the `id == kind` persisted shapes). `git`
+    /// and pane-scoped `checkpoints` are excluded — they need a pane
+    /// id the palette does not carry yet.
+    pub fn for_kind(kind: &str) -> Option<RightPanelSurface> {
+        Some(match kind {
+            "projects" => RightPanelSurface::Projects { id: "projects".into() },
+            "scripts" => RightPanelSurface::Scripts { id: "scripts".into() },
+            "worktrees" => RightPanelSurface::Worktrees { id: "worktrees".into() },
+            "automations" => RightPanelSurface::Automations { id: "automations".into() },
+            "conversations" => RightPanelSurface::Conversations { id: "conversations".into() },
+            "usage" => RightPanelSurface::Usage { id: "usage".into() },
+            "artifacts" => RightPanelSurface::Artifacts { id: "artifacts".into() },
+            "handoffs" => RightPanelSurface::Handoffs { id: "handoffs".into() },
+            "sessions" => RightPanelSurface::Sessions { id: "sessions".into() },
+            "controls" => RightPanelSurface::Controls { id: "controls".into() },
+            "textgen" => RightPanelSurface::Textgen { id: "textgen".into() },
+            "secrets" => RightPanelSurface::Secrets { id: "secrets".into() },
+            "machines" => RightPanelSurface::Machines { id: "machines".into() },
+            "mcp" => RightPanelSurface::Mcp { id: "mcp".into() },
+            "checkpoints" => RightPanelSurface::Checkpoints { id: "checkpoints".into(), pane_id: None },
+            _ => return None,
+        })
+    }
+
+    /// Every palette-openable kind, in `SURFACE_TITLES` order minus
+    /// `git` (pane-scoped).
+    pub fn openable_kinds() -> &'static [&'static str] {
+        &[
+            "projects", "scripts", "checkpoints", "worktrees", "automations",
+            "conversations", "usage", "artifacts", "handoffs", "sessions",
+            "controls", "textgen", "secrets", "machines", "mcp",
+        ]
+    }
 }
 
 /// `isSurface` — the TS persisted-shape guard.
