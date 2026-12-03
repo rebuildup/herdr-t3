@@ -15,9 +15,14 @@
 //! shortcuts (`input.shortcuts`) are never forwarded.
 //!
 //! Known first-increment gaps (recorded for the #1006 evidence pass):
-//! IME anchor/view requests are collected but not yet applied and
-//! pointer capture has no `ui.grab` wiring; `HostRequest::Focus` only
-//! sets the host-side focus flag. Surface colors follow the active
+//! IME anchor/view requests are collected but not yet applied (CPUI
+//! 0.1.2 IME needs a `.ime()` canvas, incompatible with the
+//! `ui.custom` + `App::paint` mount path) and pointer capture has no
+//! `ui.grab` wiring — neither GPUI host acts on them either; both are
+//! forwarded through `pending_requests` for the diagnostics pass.
+//! `HostRequest::Focus` sets the host-side focus flag, which *is* the
+//! focus action in this input model (keys route by `focused`, there
+//! is no OS-level focus to move). Surface colors follow the active
 //! theme via [`surface_colors`] — the Ghostty appearance-sync path
 //! (`cursorAccent`, synced palette) has no CPUI analogue yet, so the
 //! token/fallback ramp is the honest equivalent of
