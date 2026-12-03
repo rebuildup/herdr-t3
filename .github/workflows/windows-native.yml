@@ -89,16 +89,20 @@ jobs:
           WIN_PROFILE="$(cygpath -w "$PROFILE")"
           cleanup() { taskkill //F //IM hoxay-cpui.exe >/dev/null 2>&1 || true; }
           trap cleanup EXIT
-          # MSYS `kill -0` is unreliable for native Windows children —
-          # tasklist by image name is the source of truth for liveness
-          # (exactly one instance runs per attempt).
-          proc_alive() { tasklist //FI "IMAGENAME eq hoxay-cpui.exe" //NH 2>/dev/null | grep -qi "hoxay-cpui"; }
+          # Liveness: 0 alive, 1 confirmed absent, 2 unknown (tasklist
+          # itself failed — keep polling rather than declare death).
+          proc_state() {
+            local out
+            out="$(tasklist //FI "IMAGENAME eq hoxay-cpui.exe" //NH 2>&1)" || return 2
+            printf '%s' "$out" | grep -qi "hoxay-cpui" && return 0
+            return 1
+          }
           # One attempt: launch, wait for view.firstFrame (90s), grace
           # window, then assert the ordered-mark + scale contract.
           # rc: 0 pass, 1 died, 2 timed out, 3 mark contract failed.
           smoke_attempt() {
             local n="$1"
-            local LOG="$PROFILE/stderr.$n.log" rc_mark
+            local LOG="$PROFILE/stderr.$n.log" rc_mark dead=0
             : > "$LOG"
             HERDR_T3_CONFIG_DIR="$WIN_PROFILE\\config$n" \
               ./native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe \
@@ -106,11 +110,18 @@ jobs:
             PID=$!
             local deadline=$((SECONDS + 90))
             until grep -q '"stage":"startup.view_firstFrame"' "$LOG" 2>/dev/null; do
-              if ! proc_alive; then
-                wait "$PID" 2>/dev/null; rc_mark=$?
-                echo "attempt $n: exited (rc=$rc_mark) before view.firstFrame"
-                cat "$LOG"; return 1
-              fi
+              proc_state
+              case $? in
+                0) dead=0 ;;
+                1) dead=$((dead + 1))
+                   # Two consecutive absent readings — guards the
+                   # spawn-registration race and a single tasklist miss.
+                   if [ "$dead" -ge 2 ]; then
+                     wait "$PID" 2>/dev/null; rc_mark=$?
+                     echo "attempt $n: exited (rc=$rc_mark) before view.firstFrame"
+                     cat "$LOG"; return 1
+                   fi ;;
+              esac
               if [ "$SECONDS" -ge "$deadline" ]; then
                 echo "attempt $n: timed out waiting for view.firstFrame"
                 cat "$LOG"; return 2
@@ -121,7 +132,8 @@ jobs:
             # process still alive — a chrome/IME crash after first
             # frame is a fail.
             sleep 5
-            if ! proc_alive; then
+            proc_state
+            if [ "$?" -eq 1 ]; then
               wait "$PID" 2>/dev/null; rc_mark=$?
               echo "attempt $n: died after first frame (rc=$rc_mark)"
               cat "$LOG"; return 1
