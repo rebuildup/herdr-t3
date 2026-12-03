@@ -288,10 +288,98 @@ fn workspace_canvas(
 ) {
     let theme = ui.theme();
     ui.column().w_fill().h_fill().children(|ui| {
+        workspace_header(ui, bridge, machine, snapshot);
         tabstrip(ui, bridge, machine, snapshot);
         ui.column().w_fill().h(1.0).bg(theme.border);
         pane_grid(ui, bridge, machine, snapshot, host);
     });
+}
+
+/// Workspace content header — the Electron `WorkspaceHeader` 52px
+/// information content: breadcrumb (`machine › workspace`) and the
+/// focused pane's title/status. Drag-region chrome, the overflow
+/// action menu and zoom controls are surface/dialog scope; the
+/// tabstrip renders separately below (Electron nests it in this row,
+/// CPUI keeps it a sibling until pane actions land).
+fn workspace_header(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machine: &str,
+    snapshot: Option<&SessionSnapshot>,
+) {
+    let theme = ui.theme();
+    let machine_label = bridge
+        .machines
+        .iter()
+        .find(|m| m.id.as_deref() == Some(machine))
+        .and_then(|m| m.label.clone().or_else(|| m.id.clone()))
+        .unwrap_or_else(|| machine.to_string());
+
+    let focused_ws = snapshot.and_then(|s| {
+        let id = s.focused_workspace_id.as_deref()?;
+        s.workspaces
+            .as_ref()?
+            .iter()
+            .find(|w| w.workspace_id.as_deref() == Some(id))
+    });
+    let ws_title = focused_ws
+        .map(|w| {
+            let label = w
+                .label
+                .clone()
+                .or_else(|| w.workspace_id.clone())
+                .unwrap_or_else(|| "workspace".into());
+            match number_label(w.number.as_ref()) {
+                Some(n) => format!("{n}. {label}"),
+                None => label,
+            }
+        })
+        .unwrap_or_else(|| "No workspace".into());
+
+    let focused_pane = snapshot.and_then(|s| {
+        s.panes
+            .as_ref()?
+            .iter()
+            .find(|p| p.focused.unwrap_or(false))
+    });
+    let pane_title = focused_pane.and_then(|p| {
+        p.title
+            .clone()
+            .or_else(|| p.label.clone())
+            .or_else(|| p.terminal_title.clone())
+    });
+    let pane_status = focused_pane
+        .and_then(|p| p.agent_status.clone())
+        .unwrap_or_default();
+
+    ui.row()
+        .w_fill()
+        .h(40.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .children(|ui| {
+            // Breadcrumb: machine › workspace.
+            ui.row().gap(6.0).items_center().children(|ui| {
+                ui.text(machine_label).text_sm().text_color(theme.muted_foreground);
+                ui.text("›").text_sm().text_color(theme.muted_foreground);
+                ui.text(ws_title).text_sm().font_medium();
+            });
+            ui.spacer();
+            // Focused pane identity — the Electron header tooltip's
+            // static content (title + agent status).
+            if let Some(title) = pane_title {
+                ui.row().gap(6.0).items_center().children(|ui| {
+                    ui.text(title).text_sm().text_color(theme.muted_foreground);
+                    if !pane_status.is_empty() {
+                        ui.text(format!("· {pane_status}"))
+                            .text_sm()
+                            .text_color(theme.muted_foreground);
+                    }
+                });
+            }
+        });
+    ui.column().w_fill().h(1.0).bg(theme.border);
 }
 
 /// Tab pills for the focused workspace — the Electron `TabStrip`
