@@ -40,6 +40,8 @@ pub struct Container<'u, 'a> {
     hover: Look,
     active: Look,
     focus: Look,
+    /// A primary press on the container's own area moves the OS window.
+    window_drag: bool,
     placed: bool,
 }
 
@@ -74,6 +76,7 @@ impl<'u, 'a> Container<'u, 'a> {
             hover: Look::default(),
             active: Look::default(),
             focus: Look::default(),
+            window_drag: false,
             placed: false,
         }
     }
@@ -497,6 +500,29 @@ impl<'u, 'a> Container<'u, 'a> {
         self
     }
 
+    /// Marks the container's own area as a window-drag region: a
+    /// primary-button press on it moves the OS window — the
+    /// `titleBarStyle: "hidden*"` / `-webkit-app-region: drag` contract —
+    /// instead of clicking. Interactive widgets inside keep their
+    /// presses: the region yields to any other widget under the pointer,
+    /// so buttons in a titlebar stay clickable. The press never reaches
+    /// the app, so the container gets no `clicked` for it. Ignored by
+    /// scroll areas and overlays.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.row().w_fill().h(40).window_drag().children(|ui| {
+    ///     ui.text("Drag to move the window");
+    /// });
+    /// # });
+    /// ```
+    pub fn window_drag(mut self) -> Self {
+        self.window_drag = true;
+        self
+    }
+
     /// Places the container with the children declared by `f`, and returns the result of `f`.
     ///
     /// # Examples
@@ -561,8 +587,13 @@ impl<'u, 'a> Container<'u, 'a> {
                 let mut response = ui.respond(id);
                 let node = ui.open(self.style, Content::Box);
                 let (widgets, focusables) = (ui.ctx.widgets.len(), ui.ctx.focusables.len());
-                if (respond || states) && !disabled {
+                // A drag region is also a widget hit so it wins `hot`
+                // over ancestor containers; it is not focusable.
+                if ((respond || states) && !disabled) || self.window_drag {
                     ui.ctx.widgets.push((id, node));
+                }
+                if self.window_drag {
+                    ui.ctx.draggables.push((id, node));
                 }
                 let result = ui.nested(id, f);
                 ui.ctx.tree.close();

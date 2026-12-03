@@ -142,7 +142,7 @@ pub use accesskit;
 pub use action::{Action, Keymap, KeymapProblem};
 #[cfg(target_os = "android")]
 pub use app::AndroidApp;
-pub use app::{App, Appearance, Error, Options, Waker, run};
+pub use app::{App, Appearance, Error, Options, TitleBarStyle, Waker, run};
 pub use context::{Context, FrameOutput};
 pub use cpui_render::{
     Color, Covered, Font, FontError, FontKind, FontSet, FontSpec, FontStack, FontWeight,

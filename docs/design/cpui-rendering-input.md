@@ -106,7 +106,7 @@ Contract for CPUI:
   already encode SGR mouse sequences from the cached paint rect
   (`terminal_host.rs` `feed_pointer`/`feed_wheel`).
 - Button coverage (implemented): the vendored `Input` patch (PATCH.md
-  "Fourteenth addition") gives press/release edges and held state for
+  "Fifteenth addition") gives press/release edges and held state for
   all three buttons plus raw `ctrl`/`alt`; `feed_pointer` sequences
   them into `pointer_*`/`wheel` calls, and drags report the held
   button. Multi-button chords collapse to one held button — SGR has
@@ -130,7 +130,7 @@ Contract for CPUI:
   through the same single-owner rule — no two mounts may both accept
   text.
 - Chord guard producer (implemented): `Ui::focused_text()` +
-  `Ui::focused_in_popup()` (vendored cpui, PATCH.md "Thirteenth
+  `Ui::focused_in_popup()` (vendored cpui, PATCH.md "Fourteenth
   addition") classify the framework-focused widget as
   `FocusTarget::EditableText`/`Other`; the host-side terminal focus
   flag maps to `FocusTarget::Terminal` — the `.ghostty-input`

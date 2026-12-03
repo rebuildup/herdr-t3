@@ -46,29 +46,33 @@ Contract: `docs/design/cpui-window.md` (issue #1014). Smoke evidence:
 | Real CPUI window opens | yes | `hoxay-cpui` bin, `product_app.rs`; smoke: firstFrame ~81 ms, bridge.ready ~123 ms (darwin-arm64) |
 | Window metrics = Electron contract | yes | `Options`: 1440×900, min 960×600, title `hoxay`, resizable, `Appearance::System` (`desktop/main.ts` parity) |
 | Startup ordering | yes | smoke asserts `app.init`→`window.open`→`view.firstFrame`→`bridge.*` marks |
-| Native frame / titlebar / client-area contract | **open — decision required** | cpui 0.1.2 has no titlebar API (no `hiddenInset`/`hidden`+overlay, no frameless/drag-region); Electron canonical is client-side-hidden chrome. Options A/B/C recorded in `cpui-window.md` §2 — needs maintainer decision (upstream patch vs accepted divergence) |
-| Window operations (min/max/zoom/fullscreen, resize) | partial | native decorations provide ops; resize reaches `ui.window_size()` per frame (framework `Resized`→`renderer.resize`); min-size enforced by `Options` |
+| Native frame / titlebar / client-area contract | **partial — ADR-0042 implemented both OS legs** | cpui vendored + patched (`vendor/cpui`, ADR-0042): `TitleBarStyle` + `Container::window_drag()` + `Ui::{minimize_window,toggle_maximized,is_maximized}`. macOS `hiddenInset` at (16,19) + drag regions + chrome re-sync established. Windows `HiddenOverlay`: `WS_CAPTION` removal with retained thick-frame resize/snap, DWM glass + caption/text colors, app-drawn caption buttons on the header drag strip — compile-verified on `x86_64-pc-windows-msvc`, runtime verification pending Windows hardware |
+| Window operations (min/max/zoom/fullscreen, resize) | partial | macOS native decorations; Windows caption buttons drive the new `FrameOutput` minimize/toggle-maximize pipeline + `Ui::close_window`; resize reaches `ui.window_size()` per frame; min-size enforced by `Options` |
 | Focus / lifecycle events | partial | `App::close_requested` default-allow = Electron parity (no app-quit confirm); focus/blur not exposed to `App` by cpui — open only if a contract needs it |
 | Reveal timing / menu bar | divergence (recorded) | no `show:false`-until-ready equivalent (no async page load); cpui has no app menu to auto-hide |
-| DPI / scale | partial | logical-px layout + `frame.scale()` (terminal dpr) established; per-OS scale contract test open, Windows leg is #1007 |
+| DPI / scale | partial | logical-px layout + `Ui::scale_factor()` established; smoke asserts real `scale_factor` (2.0 Retina, darwin-arm64); Windows leg is #1007 |
 
-**Verdict: PARTIAL — window opens with ordered startup evidence and the
-metrics contract holds; the titlebar/chrome contract is an explicit open
-decision (`cpui-window.md` §2), not an unrecorded gap.** Child issue:
-#1014.
+**Verdict: PARTIAL — window opens with ordered startup evidence, the
+metrics contract holds, and the titlebar/drag/controls contract is now
+implemented on both OS legs via the vendored cpui patch (ADR-0042);
+remaining open items are Windows runtime verification (no Windows
+hardware available), traffic-light zoom re-centering, and the
+DPI/scale per-OS contract (#1007).** Child issue: #1014.
 
 ## L1b — Layout Engine
 
 | Requirement | State | Evidence / gap |
 | --- | --- | --- |
 | Engine (cpui/taffy) | present | all surfaces lay out through `Ui` |
-| Canonical region contract | established (PR pending) | `docs/design/cpui-app-shell-layout.md` — region dimensions, flex, min/max, overflow/clip, z-order derived from the TS shell sources |
-| Product regions on real layout | established (PR pending) | `shell.rs`: sidebar resizable 208..window-640 (default 256, persisted `herdr-t3:sidebar-width`), header fixed at the 52 px contract row, right panel drag-resizable 360..70 % window (persisted `herdr-t3:right-panel-width`), pane canvas renders `pane_canvas_view` normalized frames with `CANVAS_PAD` + emphasis hairlines; fixed 320×200 cells / fixed 340 px panel / dev topbar removed |
-| Split/resize propagation | partial | shell-level split resize (sidebar/right-panel drag + arrow keys → layout → persist) works; **pane-internal split resize** (drag → `layout.set_split_ratio`/`pane.resize` → terminal resize) is not yet wired — `PaneGrid` still renders snapshot frames without interactive split handles |
+| Canonical region contract | established (PR #1020) | `docs/design/cpui-app-shell-layout.md` — region dimensions, flex, min/max, overflow/clip, z-order derived from the TS shell sources |
+| Product regions on real layout | established (PR #1020) | `shell.rs`: sidebar resizable 208..window-640 (default 256, persisted `herdr-t3:sidebar-width`), header fixed at the 52 px contract row, right panel drag-resizable 360..70 % window (persisted `herdr-t3:right-panel-width`), pane canvas renders `pane_canvas_view` normalized frames with `CANVAS_PAD` + emphasis hairlines; fixed 320×200 cells / fixed 340 px panel / dev topbar removed |
+| Split/resize propagation | established (code path; live evidence rides #938) | shell-level split resize (sidebar/right-panel drag + arrow keys → layout → persist) works; pane rects are herdr-owned fractions — the Web canonical has **no interactive split-drag** (`layout.set_split_ratio`/`pane.resize` have no TS caller; splits change via herdr keybindings/RPC inside the terminal). Window/pane resize propagates through the real path: paint rect → `TerminalHost::paint` → `measure_host` on size/dpr change → `HostAction::Resize` → `terminal_resize` attach frame (`terminal_host.rs`, `terminal/attach.rs`). Live `terminal_resize` observation is part of the #938 isolated-session evidence |
 
-**Verdict: PARTIAL — region contract documented and product chrome is real
-resizable layout; pane split-tree resize propagation remains open.**
-Child issue: #1015.
+**Verdict: established — region contract documented, product chrome is
+real resizable layout, and pane resize propagates to the pty through
+the paint→measure→attach path; the earlier "pane split-tree resize"
+row was premised on a Web feature that does not exist (no split-drag
+caller in `src/`).** Child issue: #1015.
 
 ## L1c — Rendering & Input
 
@@ -77,7 +81,7 @@ Child issue: #1015.
 | Tokens/theme | established | `tokens.rs` resolved from `src/index.css`; token axis in evaluator |
 | Icons | established | `cpui-icon-map.json`: 96 ledger icons classified, zero unresolved |
 | Font resolution/metrics/shaping/CJK | **resolved on vendored line; residuals triaged** | #984 merged the vendored cpui stack (font candidates + `opsz`/`wght` axes); SF Pro variable font loads and `font_probe` guards `opsz` on macOS. 692-pair re-triage: geometry FAILs split into (a) 102-pair font-advance residual (w/x only, cpui narrower — git tab buttons still ~15–20% narrow, SF Pro resolution in stories worth a spot check), (b) 50-pair wider-button residual (icon xs/ghost buttons +15–25% — `button.rs` xs rung, unledgered), (c) 26-pair cumulative y-drift (checkpoints rows ~3–6 px taller each), (d) marginal threshold cases, plus **real unledgered defects**: settings add-machine inputs collapse (w=22 vs 460), git compare revision inputs (w=18 vs 622), artifacts empty-state CTA stretched (w=1344 vs 156) — tracked as follow-up fixes, not font cascade |
-| Hit-testing / pointer | established | cpui pointer pipeline; vendored `Input` patch adds middle/secondary edges + held state + raw ctrl/alt (PATCH.md Fourteenth); `feed_pointer` sequences all buttons and drag-held buttons into `pointer_*`/`wheel`; live SGR encoding verification rides #938 evidence |
+| Hit-testing / pointer | established | cpui pointer pipeline; vendored `Input` patch adds middle/secondary edges + held state + raw ctrl/alt (PATCH.md Fifteenth); `feed_pointer` sequences all buttons and drag-held buttons into `pointer_*`/`wheel`; live SGR encoding verification rides #938 evidence |
 | Keyboard / focus | established | chords dispatch wired (#1006); `FocusTarget` producer landed — `Ui::focused_text`/`focused_in_popup` probes + host terminal-focus flag guard the pane-focus chord with the Web editable/dialog/menu/palette semantics (one-frame lag, same as IME); host-side single-owner focus flag is the focus action; window blur = OS key-delivery boundary |
 | IME | **wired, device verification open** | vendored `CustomOptions::ime()` patch lets the focused `ui.custom` mount be the frame's IME target; commits/preedit flow through `input.text`/`preedit` → `feed_input`. Anchor is element-bounds (cell-grid caret refinement open); real-OS composition verification rides #938 evidence |
 | Clipboard | **established** | selection→`ui.copy_text` + platform paste chord → `paste_text` (`pane.send_input`, #434 bracketed-paste parity); `feed_keys` drops the chord's own key event |

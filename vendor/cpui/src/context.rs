@@ -254,6 +254,8 @@ pub struct Context {
     pub(crate) last_tree_lines: Vec<TreeLine>,
     /// Widgets that handle drags themselves: dragging on them does not scroll.
     pub(crate) grabbers: Vec<Id>,
+    /// Containers whose own area moves the OS window on press.
+    pub(crate) draggables: Vec<(Id, u32)>,
     pub(crate) scrollers: Vec<(Id, u32)>,
     /// Canvas nodes declared to fill themselves with an opaque color.
     pub(crate) opaque: Vec<u32>,
@@ -272,6 +274,8 @@ pub struct Context {
     scroll_hits: Vec<(Id, Rect, u16)>,
     /// Previous frame: horizontal scroll areas.
     scroll_hits_x: Vec<(Id, Rect, u16)>,
+    /// Previous pass: window-drag regions, hit-tested like `scroll_hits`.
+    pub(crate) drag_hits: Vec<(Id, Rect, u16)>,
     pub(crate) scroll: IdMap<Id, ScrollState>,
     inertia: Inertia,
     /// Input selection, scroll offset and frame last used.
@@ -438,6 +442,7 @@ impl Context {
             tree_lines: Vec::new(),
             last_tree_lines: Vec::new(),
             grabbers: Vec::new(),
+            draggables: Vec::new(),
             scrollers: Vec::new(),
             opaque: Vec::new(),
             cmds: Vec::new(),
@@ -448,6 +453,7 @@ impl Context {
             rects: IdMap::default(),
             scroll_hits: Vec::new(),
             scroll_hits_x: Vec::new(),
+            drag_hits: Vec::new(),
             scroll: IdMap::default(),
             inertia: Inertia::default(),
             carets: IdMap::default(),
@@ -763,6 +769,7 @@ impl Context {
         std::mem::swap(&mut self.tree_lines, &mut self.last_tree_lines);
         self.tree_lines.clear();
         self.grabbers.clear();
+        self.draggables.clear();
         self.scrollers.clear();
         self.opaque.clear();
         self.cmds.clear();
@@ -909,6 +916,12 @@ impl Context {
                 &mut self.scroll_hits
             };
             hits.push((id, visible, self.layers[node as usize]));
+        }
+        self.drag_hits.clear();
+        for &(id, node) in &self.draggables {
+            let full = self.tree.nodes[node as usize].rect;
+            let visible = self.clips[node as usize].intersect(full);
+            self.drag_hits.push((id, visible, self.layers[node as usize]));
         }
         let inertia = &mut self.inertia;
         self.scroll.retain(|&id, state| {

@@ -157,7 +157,7 @@ pub fn committed_text(input: &Input) -> &str {
 // ---- pointer / wheel -------------------------------------------------
 //
 // cpui's `Input` is a per-frame aggregate, not an event stream. The
-// vendored patch (PATCH.md "Fourteenth addition") gives every mouse
+// vendored patch (PATCH.md "Fifteenth addition") gives every mouse
 // button press/release edges plus held state (`pressed`/`released`/
 // `down`, `secondary`/`secondary_released`/`secondary_down`,
 // `middle`/`middle_released`/`middle_down`) and the raw `ctrl`/`alt`

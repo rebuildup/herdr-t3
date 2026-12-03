@@ -296,6 +296,28 @@ impl Native {
     }
 }
 
+/// Applies the requested `Options::title_bar` chrome to a new window.
+pub(crate) fn apply_title_bar(window: &winit::window::Window, style: &crate::TitleBarStyle) {
+    #[cfg(target_os = "macos")]
+    apple::apply_title_bar(window, style);
+    #[cfg(windows)]
+    windows::apply_title_bar(window, style);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (window, style);
+}
+
+/// Re-applies the mutable parts of the title bar style after a frame
+/// or theme change — Electron's `syncMacosWindowButtons` /
+/// `syncWindowChrome` analogue.
+pub(crate) fn sync_title_bar(window: &winit::window::Window, style: &crate::TitleBarStyle) {
+    #[cfg(target_os = "macos")]
+    apple::sync_title_bar(window, style);
+    #[cfg(windows)]
+    windows::sync_title_bar(window, style);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (window, style);
+}
+
 /// Adds text the input method inserted directly to a key event (macOS).
 #[cfg(target_os = "macos")]
 pub(crate) use apple::with_inserted_text as key_event;

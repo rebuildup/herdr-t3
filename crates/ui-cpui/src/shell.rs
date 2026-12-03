@@ -416,6 +416,9 @@ fn sidebar(
                 .h(HEADER_HEIGHT)
                 .px(12.0)
                 .items_center()
+                // Window-drag region: the 52px chrome strip moves the
+                // window where no widget claims the press (ADR-0042).
+                .window_drag()
                 .children(|ui| {
                     ui.heading("hoxay");
                 });
@@ -658,6 +661,9 @@ fn workspace_header(
         .px(12.0)
         .gap(8.0)
         .items_center()
+        // Window-drag region: empty header areas move the window;
+        // tab pills and other widgets inside keep their presses.
+        .window_drag()
         .children(|ui| {
             // Breadcrumb: machine › workspace.
             ui.row().gap(6.0).items_center().children(|ui| {
@@ -704,7 +710,65 @@ fn workspace_header(
                     }
                 });
             }
+            // Windows caption buttons (ADR-0042): the hidden titlebar
+            // (`HiddenOverlay`) leaves Windows drawing no min/max/close,
+            // so the shell renders them at the band's right edge. They
+            // are interactive children of the `.window_drag()` row, so
+            // presses reach them instead of starting a window drag.
+            #[cfg(windows)]
+            caption_buttons(ui);
         });
+}
+
+/// Windows-only min/max/restore/close for the hidden titlebar
+/// (ADR-0042). macOS keeps the native traffic lights under
+/// `HiddenInset`, so nothing is drawn there.
+#[cfg(windows)]
+fn caption_buttons(ui: &mut Ui<'_>) {
+    let maximized = ui.is_maximized();
+    caption_button(ui, "–", CaptionAction::Minimize);
+    caption_button(
+        ui,
+        if maximized { "❐" } else { "□" },
+        CaptionAction::ToggleMaximize,
+    );
+    caption_button(ui, "×", CaptionAction::Close);
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+enum CaptionAction {
+    Minimize,
+    ToggleMaximize,
+    Close,
+}
+
+/// One caption-button hit target: 44×32 like the Windows caption
+/// button metrics, hover surface, pointer cursor.
+#[cfg(windows)]
+fn caption_button(ui: &mut Ui<'_>, glyph: &'static str, action: CaptionAction) {
+    let theme = ui.theme();
+    let row = ui
+        .row()
+        .w(44.0)
+        .h(32.0)
+        .items_center()
+        .justify_center()
+        .rounded(4.0)
+        .hover(|s| s.bg(theme.muted));
+    let (_, response) = row.children_with_response(|ui| {
+        ui.text(glyph).text_sm();
+    });
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if response.clicked() {
+        match action {
+            CaptionAction::Minimize => ui.minimize_window(),
+            CaptionAction::ToggleMaximize => ui.toggle_maximized(),
+            CaptionAction::Close => ui.close_window(),
+        }
+    }
 }
 
 /// Pane frames for the active tab — herdr owns the layout: the shared

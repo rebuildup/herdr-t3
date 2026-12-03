@@ -59,3 +59,16 @@ jobs:
           test -f native-dist/hoxay-windows-x64/hoxay.exe
           test -f native-dist/hoxay-windows-x64/VERSION.txt
           ls -la native-dist/hoxay-windows-x64/
+      # CPUI candidate leg (issue #1007): the same bundle path for
+      # `--ui cpui`. Green proves the Windows compile+bundle leg; red
+      # is the tracked platform-gap signal this job exists to surface.
+      - name: Bundle hoxay-cpui-windows-x64
+        shell: bash
+        run: bun scripts/build-native.ts --ui cpui
+      - name: Verify cpui bundle layout
+        shell: bash
+        run: |
+          test -f native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe
+          test -f native-dist/hoxay-cpui-windows-x64/VERSION.txt
+          grep -q "ui=cpui" native-dist/hoxay-cpui-windows-x64/VERSION.txt
+          ls -la native-dist/hoxay-cpui-windows-x64/

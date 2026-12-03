@@ -6,7 +6,7 @@ mod view;
 
 use std::sync::Arc;
 
-use cpui_render::{FontSet, FontSpec, Frame, Rect};
+use cpui_render::{Color, FontSet, FontSpec, Frame, Rect};
 use winit::event_loop::EventLoop;
 
 use crate::action::Keymap;
@@ -152,6 +152,47 @@ pub enum Appearance {
     Dark,
 }
 
+/// Title bar / window chrome style (local patch, ADR-0042 — issue #1014).
+///
+/// Mirrors the styles Electron exposes (`titleBarStyle`):
+/// `Default` is the platform's decorated frame; `HiddenInset` is the
+/// macOS hidden titlebar with the window buttons inside the content
+/// area; `HiddenOverlay` is the Windows hidden caption with a themed
+/// overlay band carrying the native window controls.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum TitleBarStyle {
+    /// Platform default decorated title bar.
+    #[default]
+    Default,
+    /// macOS `hiddenInset`: transparent title bar; the close/minimize/
+    /// zoom buttons are placed inside the content area. When
+    /// `traffic_light_position` is set, it is the logical-pixel offset
+    /// (x, y from the window's top-left) of the button group — the
+    /// Electron `trafficLightPosition` contract.
+    HiddenInset {
+        /// Logical-px offset of the traffic-light group from the
+        /// window's top-left, or `None` for the platform default inset.
+        traffic_light_position: Option<(f32, f32)>,
+    },
+    /// Windows `hidden` + `titleBarOverlay`: the caption is removed while
+    /// the resize frame and snap layouts are kept, a `height` logical-px
+    /// band at the top of the client area carries the window controls —
+    /// drawn by the app (`Ui::minimize_window`, `Ui::toggle_maximized`,
+    /// `Ui::is_maximized`, `Ui::close_window`) since Windows renders no
+    /// caption buttons once `WS_CAPTION` is gone — tinted `color` with
+    /// glyphs in `symbol_color` (theme-synced by the app). Drag comes
+    /// from `Container::window_drag` regions; see
+    /// `platform::windows::title_bar` for the Win32 mechanism.
+    HiddenOverlay {
+        /// Overlay band height in logical pixels.
+        height: f32,
+        /// Band background color.
+        color: Color,
+        /// Window-control glyph color.
+        symbol_color: Color,
+    },
+}
+
 /// Window options. Fields may be added: use the methods or `..Options::default()`.
 ///
 /// # Examples
@@ -182,6 +223,8 @@ pub struct Options {
     pub min_size: Option<(f32, f32)>,
     /// User resizable.
     pub resizable: bool,
+    /// Title bar / window chrome style.
+    pub title_bar: TitleBarStyle,
     /// Start in full screen.
     pub fullscreen: bool,
     /// Title bar and taskbar icon (Windows, Linux). macOS uses the app bundle's.
@@ -209,6 +252,7 @@ impl Default for Options {
             position: None,
             min_size: None,
             resizable: true,
+            title_bar: TitleBarStyle::Default,
             fullscreen: false,
             icon: None,
             appearance: Appearance::System,
@@ -259,6 +303,24 @@ impl Options {
     #[must_use]
     pub fn canvas(mut self, id: impl Into<String>) -> Options {
         self.canvas = Some(id.into());
+        self
+    }
+
+    /// Sets the title bar / window chrome style.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cpui::{Options, TitleBarStyle};
+    ///
+    /// let options = Options::new("Notes")
+    ///     .title_bar(TitleBarStyle::HiddenInset {
+    ///         traffic_light_position: Some((16.0, 19.0)),
+    ///     });
+    /// ```
+    #[must_use]
+    pub fn title_bar(mut self, title_bar: TitleBarStyle) -> Options {
+        self.title_bar = title_bar;
         self
     }
 

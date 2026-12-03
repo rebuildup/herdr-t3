@@ -246,6 +246,9 @@ impl App for ProductApp {
         if !self.first_frame {
             self.first_frame = true;
             crate::startup::mark("view.firstFrame");
+            // DPI contract evidence (L1a §5): the display scale factor
+            // at first frame, recorded in the smoke's mark stream.
+            crate::startup::mark(&format!("window.scale={}", ui.scale_factor()));
             self.start_ticker(ui.waker());
         }
         if self.bridge.is_none() {

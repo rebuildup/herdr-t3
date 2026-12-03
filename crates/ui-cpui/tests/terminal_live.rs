@@ -4,7 +4,7 @@
 //! drives the acceptance sequence — cell-grid paint, key input, paste,
 //! scroll, selection, resize and the attach lifecycle — through the
 //! product's real input path (`Context::inject_input`, the vendored
-//! offscreen input hook from `vendor/cpui/PATCH.md` "Twelfth
+//! offscreen input hook from `vendor/cpui/PATCH.md` "Thirteenth
 //! addition").
 //!
 //! Every check is judged by evidence outside the renderer where the
