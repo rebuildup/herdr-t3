@@ -104,8 +104,9 @@ pub fn format_line(stage: &str, ms: u128) -> String {
 /// `persist::config_dir` so both native hosts share one profile:
 /// `HERDR_T3_CONFIG_DIR` (non-empty) wins, else the platform config
 /// location under the `herdr-t3` dir (persisted identifiers keep the
-/// wire name per AGENTS.md §1).
-fn config_dir() -> Option<PathBuf> {
+/// wire name per AGENTS.md §1). `pub(crate)` so the forensics probe
+/// (issue #1005) resolves the same `<config>/logs/` dump dir.
+pub(crate) fn config_dir() -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("HERDR_T3_CONFIG_DIR") {
         let trimmed = dir.trim();
         if !trimmed.is_empty() {
