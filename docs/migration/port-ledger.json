@@ -128,7 +128,44 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "git.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "GitSurfaceFixture splits GitSurface into view/container/fixture and mounts the real view with every fetch/mutation slot prop-driven via an injectable GitSurfaceIo (status tri-state, cap fixture normalized to the capability document, per-section files/diff/log/compare/remote/fetch/push/unstage/stage/commit/branchCreate/branchSwitch/upstream/prStatus/prList/prView/prCreate result|error|pending specs); the git.ts plugin_call status/files/diff/log/compare/remote/forge fetches, useGitMutation submissions, capability probe and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/git.rs ports the state layer (snake_case status/files/log/compare/capability/mutation doc parsers with the contract field optional and pane_id required, camelCase PR projection parsing, classify_git_error/classify_forge_error boundary mapping, argv builders, supports/supports_mutation tri-state gating, GitStore per-machine status machine). components/git_surface.rs renders the view and keeps real fixture interaction state in MountCx.git (React useState stand-in) because the manifest asserts post-click mutation notices and PR detail selection — unlike sibling fixtures whose clicks are evidence-only. Recorded approximations: Textarea maps to a real ui.textarea (3 rows ≈ min-h-16, intrinsic height 68 vs 64px — 4px residual, recorded rather than degraded to the static surrogate because the commit action types into it); SelectTrigger drops aria-label so the combobox name resolves to the value text like the Web observed tree; Switch aria-label (proper name) is separated from the lowercase visible Label text; hidden Base UI checkbox inputs park at the window origin via overlay; Tooltip/title popups, select popups, flex-wrap, truncate and scroll clips are unported; mono font on compact Inputs is not expressible on ui.text_input.",
+     "evidence": "crates/ui-cpui/src/components/git_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "git.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.git FAILs geometry on 30/32 pairs — the #936 font-metrics cascade (heading/button/row w residuals plus cumulative x drift; all violations are w/x fields after the two-column forge grid and hidden-input parking fixes; the only non-w/x residual is the Commit message textarea h 68 vs 64 intrinsic ui.textarea height). structure/semantic/asset/token PASS on all verifiable pairs (no-pane legs UNVERIFIED — empty tree both legs); pixel PASS 32/32; interaction PASS on the 4 action legs (changes-mutation unstage notice, commit type+focus, sync fetch notice, pr View selection) and UNVERIFIED on static legs by design; performance PASS on all pairs after the canvas-stack and items_start fixes.",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/git.rs",
+     "crates/ui-cpui/src/components/git_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "crates/ui-cpui/src/mount.rs",
+     "src/components/GitSurface.tsx",
+     "harness/story/stories/surfaces/git.json"
+    ],
+    "source_sha": "19e471e329f6a5155a6717645ba0aee825ff82bb",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "projects.registry",
@@ -148,7 +185,45 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "projects.registry.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ProjectsSurfaceFixture splits ProjectsSurface into container + ProjectsSurfaceView + ProjectsDetailView/ProjectsDiscoverView/ProjectsRegisterView and mounts the real views with every fetch/mutation slot prop-driven (cap tri-state with commands/mutationCommands normalized to Sets, list/listError/listLoading/showArchived/selectedId, detail repos/reposError/reposLoading/settings/settingsError/settingsLoading/titleDraft/repoPaths/settingKey/settingValue/busy, discover result/loading/busyRoot, register path/title/id/busy); the projects.ts plugin_call capability probe, projects list/show/repos/settings/discover fetches, update/pin/unpin/archive/unarchive/repos/settings/register mutations and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/projects.rs ports the state layer (capability document parsing, supports/supportsMutation tri-state gating where probing=None/unavailable=Some(false)/ready=set-membership, argv builders). components/projects_surface.rs renders the view directly from the same fixture props. Recorded approximations: cap keeps its absent-vs-null tri-state via the raw manifest value; SurfaceSection's action slot emits the action cluster inline; SurfaceGroup/SurfaceRow composites with custom classNames are hand-rendered; register-form Inputs carry no aria-label so accessible names fall back to placeholder, matching the Web labelOf order (aria-label > labelledby > textContent > placeholder); Textarea gets a dedicated render_textarea whose name falls back to textContent (the value) per the same Web rule; Switch/Select/Tooltip popups stay closed; toLocaleString avoided via ISO fixtures.",
+     "evidence": "crates/ui-cpui/src/components/projects_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "projects.registry.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surfaces.projects-registry FAILs geometry on all 16 pairs — width-only #936 font-metrics residuals (Projects/Discover/Register-project/Web-App/Rename/Repos/Settings headings, Show-archived switch, Unpin/Archive/Rename/Add-repos/Remove-repos/Unset/Register buttons; all positions and heights match). structure/semantic/asset/token PASS on all 16 pairs; ready legs PASS interaction (Refresh projects click delivery parity). Pixel FAIL on ready__light only — marginal changed_fraction 0.0204 vs the 0.02 threshold. Performance FAIL on 4 legs (probing both themes + list-loading both themes, frame_ms ~4.9-6.5 vs the 3.0ms budget — skeleton/first-mount residual class consistent with sibling surfaces).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/projects.rs",
+     "crates/ui-cpui/src/components/projects_surface.rs",
+     "crates/ui-cpui/src/components/input.rs",
+     "crates/ui-cpui/src/components/button.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "src/components/ProjectsSurface.tsx",
+     "harness/story/stories/surfaces/projects-registry.json"
+    ],
+    "source_sha": "cdaae986dc6f27e4ecbddac0dddf710cc9d18a31",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "projects.scripts",
@@ -669,7 +744,43 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "secrets.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SecretsSurfaceFixture splits SecretsSurface into container + SecretsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (status tri-state, capabilityError, cap fixture with commands/mutationCommands normalized to Sets, selected seeding, provider probe slot, resolve report slot, mutations form/pending/busy/notice/error/injectResult slots); the secrets.ts plugin_call capability probe, capability --probe/resolve/inject/run submissions, store refresh and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/secrets.rs ports the state layer (capability/resolve/inject document parsers under the ADR-0027 value guarantee, classify_secrets_error boundary mapping + error kind/hint composition, secrets_resolve_args/secrets_run_args/secrets_inject_args argv builders, secretsSupports/secretsSupportsMutation fail-closed gating, capability_ok required-commands gate, SecretsStore status machine with 30s/10s probe TTLs; 9 unit tests). components/secrets_surface.rs renders the view directly from the same fixture props. Recorded approximations: binding card accessible name is the Web textContent concatenation with no separator; `ref` is a Rust keyword so the surface serde field uses a rename; formatTime approximates toLocaleString with an ISO YYYY-MM-DD HH:MM slice; SelectTrigger drops aria-label and SelectValue renders the raw value on the Web leg so inject-surface/direction triggers show workspace/right verbatim; Tooltip/title, select popups, flex-wrap rows, truncate and scroll clipping are unported.",
+     "evidence": "crates/ui-cpui/src/components/secrets_surface.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "secrets.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.secrets FAILs geometry on 14/18 pairs — the #936 font-metrics cascade (Provider/Bindings/Resolve/Mutations heading and Probe reachability/Preview resolve button w residuals plus cumulative y drift); structure/semantic/asset/token PASS on all 18 pairs; interaction UNVERIFIED on all pairs (manifest declares no actions). Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.046 vs the 0.02 threshold — cumulative drift + dialog glass/backdrop approximations on the confirm-dialog legs). Performance FAILs on 8 legs (frame_ms 3.06-4.06 vs the 3.0ms budget — inject-confirm/run-confirm/resolve-report/unavailable-with-last-known legs with real ui.text_input widgets and dialog overlays; same residual class as the artifacts/controls heaviest legs).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/secrets.rs",
+     "crates/ui-cpui/src/components/secrets_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "src/components/SecretsSurface.tsx",
+     "harness/story/stories/surfaces/secrets.json"
+    ],
+    "source_sha": "63936abb6e40fa75f1db8c491693f3d586d1ef29",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "machines.surface",
@@ -1780,7 +1891,24 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "src/lib/settings.ts",
+     "src/shell/SettingsModal.tsx"
+    ],
+    "source_sha": "389e99262f68c9b2a2f07b8adbff282b3954b6bc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.terminal",
@@ -1803,7 +1931,24 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "src/lib/settings.ts",
+     "src/shell/SettingsModal.tsx"
+    ],
+    "source_sha": "389e99262f68c9b2a2f07b8adbff282b3954b6bc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "settings.launch-login",
@@ -1822,7 +1967,24 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/settings.rs",
+     "crates/ui-cpui/src/components/settings_modal.rs",
+     "src/lib/settings.ts",
+     "src/shell/SettingsModal.tsx"
+    ],
+    "source_sha": "389e99262f68c9b2a2f07b8adbff282b3954b6bc",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "ui.goto-picker",

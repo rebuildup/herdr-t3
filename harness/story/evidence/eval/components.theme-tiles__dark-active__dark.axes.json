@@ -53,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: components.theme-tiles__dark-active__dark.png / components.theme-tiles__dark-active__dark.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 1.701,
+        "changed_fraction": 0.0077,
+        "size": "2880x1800",
+        "heatmap": "components.theme-tiles__dark-active__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",

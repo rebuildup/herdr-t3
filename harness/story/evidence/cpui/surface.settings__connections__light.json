@@ -1,0 +1,609 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "cpui",
+  "cpui_version": "0.0.0",
+  "story": "surface.settings",
+  "level": "surface",
+  "case": "connections",
+  "theme": "light",
+  "viewport": {
+    "width": 1440.0,
+    "height": 900.0,
+    "scale": 2.0
+  },
+  "git_sha": "711b41d6",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Machines",
+        "ok": true
+      },
+      {
+        "want": "Add machine",
+        "ok": true
+      },
+      {
+        "want": "SSH endpoints and the local session hoxay can attach to.",
+        "ok": true
+      },
+      {
+        "want": "This Mac",
+        "ok": true
+      },
+      {
+        "want": "This machine",
+        "ok": true
+      },
+      {
+        "want": "online · herdr 0.9.1",
+        "ok": true
+      },
+      {
+        "want": "Web Server",
+        "ok": true
+      },
+      {
+        "want": "web@prod-1 · default",
+        "ok": true
+      },
+      {
+        "want": "Disconnect",
+        "ok": true
+      },
+      {
+        "want": "Lab Box",
+        "ok": true
+      },
+      {
+        "want": "last seen 2h ago",
+        "ok": true
+      },
+      {
+        "want": "offline",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [],
+  "observed": {
+    "text": "Search\nSearch settings\n/\nGeneral\nGeneral\nAppearance\nAppearance\nConnections\nConnections\nTerminal\nTerminal\nDiagnostics\nDiagnostics\nAbout\nAbout\n/GeneralAppearanceConnectionsTerminalDiagnosticsAbout\nSettings\nSettings\n/\n/\nConnections\nConnections\nSettings/Connections\nSettings breadcrumb\nRestore app defaults\nRestore app defaults\nClose\nMachines\nMachines\nAdd machine\nAdd machine\nSSH endpoints and the local session hoxay can attach to.\nThis Mac\nThis Mac\nThis machine\nonline · herdr 0.9.1\nWeb Server\nWeb Server\nweb@prod-1 · default\nonline · herdr 0.9.0\nDisconnect\nDisconnect\nActions for Web Server\nLab Box\nLab Box\nlast seen 2h ago\noffline\nActions for Lab Box\nSettings",
+    "text_chars": 662,
+    "node_count": 49,
+    "nodes": [
+      {
+        "role": "label",
+        "label": "Search",
+        "bounds": {
+          "x": 184.0,
+          "y": 56.0,
+          "w": 42.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Search settings",
+        "bounds": {
+          "x": 184.0,
+          "y": 54.0,
+          "w": 156.0,
+          "h": 21.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/",
+        "bounds": {
+          "x": 356.0,
+          "y": 56.5,
+          "w": 4.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "General",
+        "bounds": {
+          "x": 186.0,
+          "y": 95.5,
+          "w": 46.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "General",
+        "bounds": {
+          "x": 152.0,
+          "y": 88.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance",
+        "bounds": {
+          "x": 186.0,
+          "y": 131.5,
+          "w": 72.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Appearance",
+        "bounds": {
+          "x": 152.0,
+          "y": 124.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Connections",
+        "bounds": {
+          "x": 186.0,
+          "y": 167.5,
+          "w": 77.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Connections",
+        "bounds": {
+          "x": 152.0,
+          "y": 160.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Terminal",
+        "bounds": {
+          "x": 186.0,
+          "y": 203.5,
+          "w": 50.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Terminal",
+        "bounds": {
+          "x": 152.0,
+          "y": 196.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Diagnostics",
+        "bounds": {
+          "x": 186.0,
+          "y": 239.5,
+          "w": 70.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Diagnostics",
+        "bounds": {
+          "x": 152.0,
+          "y": 232.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "About",
+        "bounds": {
+          "x": 186.0,
+          "y": 275.5,
+          "w": 36.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "About",
+        "bounds": {
+          "x": 152.0,
+          "y": 268.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "navigation",
+        "label": "/GeneralAppearanceConnectionsTerminalDiagnosticsAbout",
+        "bounds": {
+          "x": 144.0,
+          "y": 40.0,
+          "w": 240.0,
+          "h": 820.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Settings",
+        "bounds": {
+          "x": 405.0,
+          "y": 55.5,
+          "w": 51.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "listitem",
+        "label": "Settings",
+        "bounds": {
+          "x": 405.0,
+          "y": 54.0,
+          "w": 51.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "/",
+        "bounds": {
+          "x": 468.0,
+          "y": 55.5,
+          "w": 8.28515625,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "listitem",
+        "label": "/",
+        "bounds": {
+          "x": 468.0,
+          "y": 54.0,
+          "w": 4.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Connections",
+        "bounds": {
+          "x": 484.0,
+          "y": 55.5,
+          "w": 77.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "listitem",
+        "label": "Connections",
+        "bounds": {
+          "x": 484.0,
+          "y": 54.0,
+          "w": 77.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "list",
+        "label": "Settings/Connections",
+        "bounds": {
+          "x": 405.0,
+          "y": 54.0,
+          "w": 156.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "navigation",
+        "label": "Settings breadcrumb",
+        "bounds": {
+          "x": 405.0,
+          "y": 54.0,
+          "w": 156.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Restore app defaults",
+        "bounds": {
+          "x": 1137.0,
+          "y": 56.0,
+          "w": 112.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Restore app defaults",
+        "bounds": {
+          "x": 1112.0,
+          "y": 52.0,
+          "w": 144.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Close",
+        "bounds": {
+          "x": 1260.0,
+          "y": 50.0,
+          "w": 28.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Machines",
+        "bounds": {
+          "x": 432.5,
+          "y": 117.5,
+          "w": 69.0,
+          "h": 19.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Machines",
+        "bounds": {
+          "x": 432.5,
+          "y": 113.0,
+          "w": 69.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Add machine",
+        "bounds": {
+          "x": 1169.5,
+          "y": 119.0,
+          "w": 72.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Add machine",
+        "bounds": {
+          "x": 1146.5,
+          "y": 115.0,
+          "w": 102.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "SSH endpoints and the local session hoxay can attach to.",
+        "bounds": {
+          "x": 432.5,
+          "y": 163.5,
+          "w": 284.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "This Mac",
+        "bounds": {
+          "x": 432.5,
+          "y": 201.5,
+          "w": 55.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "This Mac",
+        "bounds": {
+          "x": 432.5,
+          "y": 200.0,
+          "w": 715.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "This machine",
+        "bounds": {
+          "x": 432.5,
+          "y": 224.5,
+          "w": 68.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "online · herdr 0.9.1",
+        "bounds": {
+          "x": 1166.5,
+          "y": 214.0,
+          "w": 79.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Web Server",
+        "bounds": {
+          "x": 432.5,
+          "y": 266.5,
+          "w": 70.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Web Server",
+        "bounds": {
+          "x": 432.5,
+          "y": 265.0,
+          "w": 582.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "web@prod-1 · default",
+        "bounds": {
+          "x": 432.5,
+          "y": 289.5,
+          "w": 107.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "online · herdr 0.9.0",
+        "bounds": {
+          "x": 1033.5,
+          "y": 279.0,
+          "w": 81.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Disconnect",
+        "bounds": {
+          "x": 1134.5,
+          "y": 276.5,
+          "w": 69.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Disconnect",
+        "bounds": {
+          "x": 1125.5,
+          "y": 271.0,
+          "w": 87.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Actions for Web Server",
+        "bounds": {
+          "x": 1220.5,
+          "y": 271.0,
+          "w": 28.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Lab Box",
+        "bounds": {
+          "x": 432.5,
+          "y": 331.5,
+          "w": 49.0,
+          "h": 17.0
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Lab Box",
+        "bounds": {
+          "x": 432.5,
+          "y": 330.0,
+          "w": 731.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "last seen 2h ago",
+        "bounds": {
+          "x": 432.5,
+          "y": 354.5,
+          "w": 82.0,
+          "h": 15.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "offline",
+        "bounds": {
+          "x": 1182.5,
+          "y": 344.0,
+          "w": 27.0,
+          "h": 12.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Actions for Lab Box",
+        "bounds": {
+          "x": 1220.5,
+          "y": 336.0,
+          "w": 28.0,
+          "h": 28.0
+        }
+      },
+      {
+        "role": "dialog",
+        "label": "Settings",
+        "bounds": {
+          "x": 144.0,
+          "y": 40.0,
+          "w": 1152.0,
+          "h": 820.0
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#fcfcfc",
+    "foreground": "#18181b",
+    "card": "#ffffff",
+    "popover": "#ffffff",
+    "primary": "#1b4ed8",
+    "primary_foreground": "#ffffff",
+    "secondary": "#fafafb",
+    "secondary_foreground": "#27272a",
+    "muted": "#fafafb",
+    "muted_foreground": "#27272a",
+    "accent": "#f4f4f5",
+    "accent_foreground": "#18181b",
+    "destructive": "#fb2c36",
+    "destructive_foreground": "#c10007",
+    "destructive_surface": "rgba(251, 44, 54, 0.080)",
+    "info": "#2b7fff",
+    "info_foreground": "#1447e6",
+    "success": "#00bc7d",
+    "success_foreground": "#007a55",
+    "warning": "#fe9a00",
+    "warning_foreground": "#bb4d00",
+    "warning_surface": "rgba(254, 154, 0, 0.080)",
+    "border": "#e4e4e7",
+    "input": "#d4d4d8",
+    "skeleton": "rgba(39, 39, 42, 0.150)",
+    "radius": "8px"
+  },
+  "assets": {
+    "icon": 13,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.44879199999999997,
+    "method": "ctx.frame-median-of-7"
+  },
+  "captures": {
+    "initial": "surface.settings__connections__light.png"
+  }
+}
