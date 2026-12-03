@@ -134,6 +134,7 @@ impl<'u, 'a> Container<'u, 'a> {
         border(width: impl Length, color: Color) => ".border(1, cpui::Color::hex(0xe4e4e7))";
         overflow_hidden() => ".w(80).overflow_hidden()";
         shadow(blur: impl Length, offset: impl Length, color: Color) => ".shadow(12, 2, cpui::Color::hex(0x000000).alpha(0.1))";
+        shadow_spread(blur: impl Length, offset: impl Length, spread: impl Length, color: Color) => ".shadow_spread(12, 2, -2, cpui::Color::hex(0x000000).alpha(0.1))";
         ring(width: impl Length, color: Color) => ".ring(3, cpui::Color::hex(0x2563eb).alpha(0.3))";
         opacity(opacity: f32) => ".opacity(0.5)";
     }
@@ -657,7 +658,7 @@ impl<'a> Ui<'a> {
         Container::new(self, Style::row(), Mode::Plain)
     }
 
-    /// A column, its children aligned left.
+    /// A column whose children stretch across it, like CSS `flex-col`.
     ///
     /// # Examples
     ///

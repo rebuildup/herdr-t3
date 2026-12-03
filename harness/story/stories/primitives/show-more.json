@@ -35,7 +35,13 @@
             "count": 2
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Show 12 more" }
+        }
+      ]
     }
   ]
 }

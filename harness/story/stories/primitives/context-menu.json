@@ -65,7 +65,13 @@
           "Reveal in Finder",
           "More"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "menuitem", "label": "Copy path" }
+        }
+      ]
     }
   ]
 }

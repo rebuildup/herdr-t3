@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,7 +63,48 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Prompt for the agent…",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "label": null,
+            "text": null,
+            "count": 1,
+            "matched": 1,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "components.product-dialogs__pane-message-agent__light__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Close",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Prompt agent\nPrompt agent\nSubmitted through agent.prompt to claude in w1:t1:p1.\nPrompt for the agent…\nCancel\nCancel\nSend prompt\nSend prompt\nClose\nPrompt agent",
     "text_chars": 160,
@@ -73,59 +114,59 @@
         "role": "label",
         "label": "Prompt agent",
         "bounds": {
-          "x": 488.0,
-          "y": 354.5,
-          "w": 120.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 336.25,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "heading",
         "label": "Prompt agent",
         "bounds": {
-          "x": 488.0,
-          "y": 354.5,
-          "w": 464.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 336.25,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "label",
         "label": "Submitted through agent.prompt to claude in w1:t1:p1.",
         "bounds": {
-          "x": 488.0,
-          "y": 388.0,
-          "w": 313.0,
-          "h": 17.0
+          "x": 489.0,
+          "y": 371.75,
+          "w": 462.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "Prompt for the agent…",
         "bounds": {
-          "x": 488.0,
-          "y": 454.5,
-          "w": 464.0,
-          "h": 30.0
+          "x": 489.0,
+          "y": 407.75,
+          "w": 462.0,
+          "h": 95.0
         }
       },
       {
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 796.0,
-          "y": 531.0,
-          "w": 43.0,
-          "h": 17.0
+          "x": 782.0,
+          "y": 547.75,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 787.0,
-          "y": 525.5,
-          "w": 61.0,
+          "x": 773.0,
+          "y": 543.75,
+          "w": 64.0,
           "h": 28.0
         }
       },
@@ -133,19 +174,19 @@
         "role": "label",
         "label": "Send prompt",
         "bounds": {
-          "x": 865.0,
-          "y": 531.0,
-          "w": 78.0,
-          "h": 17.0
+          "x": 855.0,
+          "y": 547.75,
+          "w": 86.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Send prompt",
         "bounds": {
-          "x": 856.0,
-          "y": 525.5,
-          "w": 96.0,
+          "x": 845.0,
+          "y": 543.75,
+          "w": 106.0,
           "h": 28.0
         }
       },
@@ -153,8 +194,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 338.5,
+          "x": 935.0,
+          "y": 320.25,
           "w": 32.0,
           "h": 32.0
         }
@@ -164,9 +205,9 @@
         "label": "Prompt agent",
         "bounds": {
           "x": 464.0,
-          "y": 330.5,
+          "y": 311.25,
           "w": 512.0,
-          "h": 239.0
+          "h": 277.5
         }
       }
     ]
@@ -205,7 +246,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.440125,
+    "frame_ms": 0.008124999999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

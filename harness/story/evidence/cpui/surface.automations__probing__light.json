@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "49302af6",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -58,9 +58,9 @@
         "label": "Automations",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 77.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 84.0,
+          "h": 20.0
         }
       },
       {
@@ -69,7 +69,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 839.0,
+          "w": 960.0,
           "h": 20.0
         }
       },
@@ -78,9 +78,9 @@
         "label": "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.",
         "bounds": {
           "x": 48.0,
-          "y": 70.5,
-          "w": 839.0,
-          "h": 15.0
+          "y": 70.0,
+          "w": 960.0,
+          "h": 16.0
         }
       },
       {
@@ -97,79 +97,79 @@
         "role": "label",
         "label": "nightly review",
         "bounds": {
-          "x": 98.0,
-          "y": 109.5,
-          "w": 83.0,
-          "h": 17.0
+          "x": 91.0,
+          "y": 109.0,
+          "w": 92.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "every 1d",
         "bounds": {
-          "x": 189.0,
-          "y": 112.556884765625,
-          "w": 39.0,
-          "h": 13.0
+          "x": 191.0,
+          "y": 112.056884765625,
+          "w": 44.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "pane w1:t1:p1",
         "bounds": {
-          "x": 98.0,
-          "y": 129.5,
-          "w": 62.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 129.0,
+          "w": 71.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 168.0,
-          "y": 129.5,
-          "w": 32.0,
-          "h": 13.0
+          "x": 170.0,
+          "y": 129.0,
+          "w": 36.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "12 runs",
         "bounds": {
-          "x": 208.0,
-          "y": 129.5,
-          "w": 34.0,
-          "h": 13.0
+          "x": 214.0,
+          "y": 129.0,
+          "w": 39.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "enabled",
         "bounds": {
-          "x": 1274.0,
-          "y": 120.0,
-          "w": 35.0,
-          "h": 12.0
+          "x": 1257.0,
+          "y": 122.0,
+          "w": 40.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "os-scheduler",
         "bounds": {
-          "x": 1323.0,
-          "y": 120.0,
-          "w": 58.0,
-          "h": 12.0
+          "x": 1313.0,
+          "y": 122.0,
+          "w": 66.0,
+          "h": 10.0
         }
       },
       {
         "role": "button",
         "label": "nightly reviewevery 1dpane w1:t1:p1next —12 runsenabledos-scheduler",
         "bounds": {
-          "x": 48.0,
-          "y": 102.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 103.0,
+          "w": 1342.0,
           "h": 48.0
         }
       }
@@ -209,7 +209,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.25629199999999996,
+    "frame_ms": 0.014416,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

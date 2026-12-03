@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 4,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Notifications",
-            "field": "h",
-            "web": 96,
-            "cpui": 65.0,
-            "delta": 31.0,
-            "tol": 4.8
-          },
-          {
-            "role": "heading",
-            "label": "Notifications",
-            "field": "h",
-            "web": 14,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "dialog",
-            "label": "Filters",
-            "field": "h",
-            "web": 56,
-            "cpui": 49.0,
-            "delta": 7.0,
-            "tol": 2.8
-          },
-          {
-            "role": "heading",
-            "label": "Filters",
-            "field": "h",
-            "web": 14,
-            "cpui": 17.0,
-            "delta": 3.0,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.354,
-        "changed_fraction": 0.0006,
+        "mean_abs_diff": 0.513,
+        "changed_fraction": 0.0008,
         "size": "2880x1800",
         "heatmap": "ui.popover__default__dark.diff.png",
         "thresholds": {
@@ -120,21 +83,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.014333333323399226,
-          "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.012999999995032947,
+          "method": "forced-reflow-blockmedian-of-5x300",
+          "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.050457999999999996,
+          "frame_ms": 0.004667,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 3.52,
+        "ratio": 2.786,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

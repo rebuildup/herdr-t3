@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -74,20 +74,20 @@
         "role": "label",
         "label": "Default notice",
         "bounds": {
-          "x": 38.0,
-          "y": 37.5,
-          "w": 84.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 37.0,
+          "w": 206.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Neutral information for the user.",
         "bounds": {
-          "x": 38.0,
-          "y": 59.5,
-          "w": 182.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 59.0,
+          "w": 206.0,
+          "h": 20.0
         }
       },
       {
@@ -96,28 +96,28 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 1392.0,
-          "h": 66.0
+          "w": 236.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Info",
         "bounds": {
-          "x": 38.0,
-          "y": 119.5,
-          "w": 23.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 121.0,
+          "w": 186.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Something useful happened.",
         "bounds": {
-          "x": 38.0,
-          "y": 141.5,
-          "w": 168.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 143.0,
+          "w": 186.0,
+          "h": 20.0
         }
       },
       {
@@ -125,29 +125,29 @@
         "label": "InfoSomething useful happened.",
         "bounds": {
           "x": 24.0,
-          "y": 106.0,
-          "w": 1392.0,
-          "h": 66.0
+          "y": 108.0,
+          "w": 216.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Success",
         "bounds": {
-          "x": 38.0,
-          "y": 201.5,
-          "w": 52.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 205.0,
+          "w": 167.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "The operation completed.",
         "bounds": {
-          "x": 38.0,
-          "y": 223.5,
-          "w": 150.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 227.0,
+          "w": 167.0,
+          "h": 20.0
         }
       },
       {
@@ -155,29 +155,29 @@
         "label": "SuccessThe operation completed.",
         "bounds": {
           "x": 24.0,
-          "y": 188.0,
-          "w": 1392.0,
-          "h": 66.0
+          "y": 192.0,
+          "w": 197.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Warning",
         "bounds": {
-          "x": 38.0,
-          "y": 283.5,
-          "w": 51.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 289.0,
+          "w": 168.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Review before continuing.",
         "bounds": {
-          "x": 38.0,
-          "y": 305.5,
-          "w": 150.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 311.0,
+          "w": 168.0,
+          "h": 20.0
         }
       },
       {
@@ -185,39 +185,39 @@
         "label": "WarningReview before continuing.",
         "bounds": {
           "x": 24.0,
-          "y": 270.0,
-          "w": 1392.0,
-          "h": 66.0
+          "y": 276.0,
+          "w": 198.0,
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "Error",
         "bounds": {
-          "x": 38.0,
-          "y": 365.5,
-          "w": 29.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 373.0,
+          "w": 134.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "The operation failed.",
         "bounds": {
-          "x": 38.0,
-          "y": 387.5,
-          "w": 119.0,
-          "h": 17.0
+          "x": 39.0,
+          "y": 395.0,
+          "w": 134.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Retry",
         "bounds": {
-          "x": 1373.0,
-          "y": 377.0,
-          "w": 29.0,
-          "h": 16.0
+          "x": 181.0,
+          "y": 382.0,
+          "w": 39.0,
+          "h": 24.0
         }
       },
       {
@@ -225,9 +225,9 @@
         "label": "ErrorThe operation failed.Retry",
         "bounds": {
           "x": 24.0,
-          "y": 352.0,
-          "w": 1392.0,
-          "h": 66.0
+          "y": 360.0,
+          "w": 211.0,
+          "h": 68.0
         }
       }
     ]
@@ -266,7 +266,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.17075,
+    "frame_ms": 0.010708,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -26,11 +26,17 @@ rust-version = "1.85"
 # (rust-lang/libc#1356, zed-industries/zed#67211). Vendored copy resolves
 # ENOATTR to ENODATA on those targets only; remove when the gpui
 # dependency chain moves to a maintained xattr (issue #634).
+#
+# cpui 0.1.2 is vendored for `Ui::with_theme` (see vendor/cpui/PATCH.md):
+# per-widget theme scoping for `ui.text_input` size rungs must not mark
+# the interface unsettled, or every frame rebuilds up to MAX_PASSES times.
+# cpui-render 0.1.2 is vendored for `opsz` optical-size tracking
+# (see vendor/cpui-render/PATCH.md): CoreText pins `opsz` to the render
+# size, swash leaves the font default, and text measured ~10-15% narrow.
+# cpui also carries the ADR-0042 window-chrome patch (`Options::
+# title_bar`, `Container::window_drag`) alongside `Ui::with_theme` —
+# see vendor/cpui/PATCH.md.
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
-# cpui 0.1.2 vendored for the L1a window-chrome contract (issue #1014,
-# ADR-0042): upstream exposes no titlebar/frameless/drag-region API,
-# which the Electron-canonical hidden titlebar requires. Local patch
-# adds `Options::title_bar`; remove when upstream ships equivalent
-# support (see docs/design/cpui-window.md §2).
 cpui = { path = "vendor/cpui" }
+cpui-render = { path = "vendor/cpui-render" }

@@ -102,6 +102,29 @@ fn scoped_theme(ui: &Ui<'_>, t: &Tokens, spec: SizeSpec) -> cpui::Theme {
     theme
 }
 
+/// Next editing-state slot for a text widget: `(component_index,
+/// ordinal)` so several inputs inside one component stay independent.
+fn next_input_state(cx: &mut MountCx, props: &Value) -> Rc<RefCell<String>> {
+    if cx.input_component != cx.component_index {
+        cx.input_component = cx.component_index;
+        cx.input_ordinal = 0;
+    }
+    cx.input_ordinal += 1;
+    let key = (cx.component_index, cx.input_ordinal);
+    cx.inputs
+        .entry(key)
+        .or_insert_with(|| {
+            Rc::new(RefCell::new(
+                props
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            ))
+        })
+        .clone()
+}
+
 pub fn render(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
     render_inner(ui, props, cx, false);
 }
@@ -142,20 +165,7 @@ fn render_inner(ui: &mut Ui<'_>, props: &Value, cx: &mut MountCx, textarea: bool
 
     // Editing state persists across frames via MountCx (React-state
     // stand-in); seeded once from the `value` prop.
-    let index = cx.component_index;
-    let state = cx
-        .inputs
-        .entry(index)
-        .or_insert_with(|| {
-            Rc::new(RefCell::new(
-                props
-                    .get("value")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-            ))
-        })
-        .clone();
+    let state = next_input_state(cx, props);
 
     let saved = ui.theme();
     ui.set_theme(scoped_theme(ui, &t, spec));

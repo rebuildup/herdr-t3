@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -71,20 +71,20 @@
         "role": "status",
         "label": "Loading",
         "bounds": {
-          "x": 22.697154998779297,
-          "y": 27.697154998779297,
-          "w": 16.605690002441406,
-          "h": 16.605690002441406
+          "x": 24,
+          "y": 29,
+          "w": 14,
+          "h": 14
         }
       },
       {
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 24.77311897277832,
-          "y": 29.772811889648438,
-          "w": 12.454267501831055,
-          "h": 12.454269409179688
+          "x": 25.75,
+          "y": 30.749740600585938,
+          "w": 10.5,
+          "h": 10.5
         }
       }
     ]
@@ -123,8 +123,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009333333323399225,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.00866666667163372,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

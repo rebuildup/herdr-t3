@@ -183,6 +183,9 @@ pub(crate) struct TextSpec {
     shrink: bool,
     align: Align,
     width: Sizing,
+    /// Explicit line box height in logical pixels; `None` resolves
+    /// through [`Theme::text_leading`] or the font's natural metrics.
+    line_height: Option<f32>,
 }
 
 /// The handle used to build an interface.
@@ -307,6 +310,31 @@ impl<'a> Ui<'a> {
     /// ```
     pub fn set_themes(&mut self, light: Theme, dark: Theme) {
         self.ctx.set_themes(light, dark);
+    }
+
+    /// Runs `f` with `theme` as the current theme, restoring the previous
+    /// theme afterwards. Unlike [`Self::set_theme`], the swap is scoped to
+    /// the call and does not mark the interface unsettled, so it stays cheap
+    /// enough to give a single widget its own theme while its element is
+    /// constructed. Theme reads during later layout and paint see the
+    /// restored theme; widgets must capture what they need while `f` runs.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use cpui::Theme;
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.with_theme(Theme::dark(), |ui| {
+    ///     ui.text("Scoped");
+    /// });
+    /// # });
+    /// ```
+    pub fn with_theme<R>(&mut self, theme: Theme, f: impl FnOnce(&mut Self) -> R) -> R {
+        let saved = self.ctx.theme;
+        self.ctx.theme = theme;
+        let result = f(self);
+        self.ctx.theme = saved;
+        result
     }
 
     /// Sets light, dark or system appearance, effective immediately.
@@ -1174,6 +1202,7 @@ impl<'a> Ui<'a> {
             shrink: false,
             align: Align::Start,
             width: Sizing::Fit,
+            line_height: None,
         })
     }
 
@@ -1188,7 +1217,10 @@ impl<'a> Ui<'a> {
         let s = &self.ctx.strings[text.start as usize..text.end as usize];
         let width = |s: &str| self.renderer.font_system().measure(face, s);
         let m = self.renderer.font_system().metrics(face);
-        let line = (m.ascent + m.descent).ceil();
+        let leading = spec
+            .line_height
+            .or_else(|| self.ctx.theme.text_leading.and_then(|f| f(face.size)));
+        let line = leading.unwrap_or((m.ascent + m.descent).ceil());
         // Minimum width: the widest unbreakable unit when wrapping, the ellipsis when truncating.
         let (content, min) = if wrap {
             let (w, min) = crate::wrap::measure(s, width);
@@ -1215,6 +1247,7 @@ impl<'a> Ui<'a> {
             ellipsis: false,
             align: spec.align,
             selection: 0..0,
+            line_height: leading,
         });
         node
     }
@@ -1227,11 +1260,18 @@ impl<'a> Ui<'a> {
 
     fn measure(&self, range: Range<u32>, size: f32) -> f32 {
         let text = &self.ctx.strings[range.start as usize..range.end as usize];
-        self.renderer.font_system().measure(Font::ui(size), text).ceil()
+        self.renderer
+            .font_system()
+            .measure(Font::ui(size), text)
+            .ceil()
     }
 
     pub(super) fn line_height(&self, size: f32) -> f32 {
         let m = self.renderer.font_system().metrics(Font::ui(size));
-        (m.ascent + m.descent).ceil()
+        self.ctx
+            .theme
+            .text_leading
+            .and_then(|f| f(size))
+            .unwrap_or((m.ascent + m.descent).ceil())
     }
 }

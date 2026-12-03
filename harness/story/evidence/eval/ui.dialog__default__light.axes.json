@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Delete workspace",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 69.359375,
-            "cpui": 65.0,
-            "delta": 4.36,
-            "tol": 3.47
-          },
-          {
-            "role": "button",
-            "label": "Delete",
-            "field": "w",
-            "web": 66.75,
-            "cpui": 62.0,
-            "delta": 4.75,
-            "tol": 3.34
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -83,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.646,
-        "changed_fraction": 0.0132,
+        "mean_abs_diff": 0.54,
+        "changed_fraction": 0.0022,
         "size": "2880x1800",
         "heatmap": "ui.dialog__default__light.diff.png",
         "thresholds": {
@@ -104,8 +76,18 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "FAIL",
+      "detail": {
+        "web": [],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
@@ -116,13 +98,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.10416600000000001,
+          "frame_ms": 0.00575,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 9.191,
+        "ratio": 1.971,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

@@ -56,6 +56,7 @@ impl<'a> Ui<'a> {
             shrink: true,
             align: Align::Start,
             width: Sizing::Fit,
+            line_height: None,
         };
         let text = Text {
             id,
@@ -427,6 +428,24 @@ impl Element<'_, '_, Text> {
         let node = self.ui.ctx.tree.nodes.len() as u32;
         self.response();
         node
+    }
+}
+
+impl Element<'_, '_, Text> {
+    /// The line box height in logical pixels (CSS `line-height`),
+    /// overriding the font's natural ascent + descent. The theme's
+    /// [`Theme::text_leading`](crate::Theme::text_leading) applies when
+    /// this is not set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.text("Compact").line_height(14.0);
+    /// # });
+    /// ```
+    pub fn line_height(self, px: f32) -> Self {
+        self.with(|t| t.spec.line_height = Some(px))
     }
 }
 

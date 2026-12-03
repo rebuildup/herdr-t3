@@ -11,6 +11,7 @@ use cpui::{Sizing, Ui};
 use serde_json::Value;
 
 use crate::manifest::Node;
+use crate::mount::MountCx;
 
 /// Tailwind CSS line box (px) for the type ramp. CPUI derives text
 /// height from font metrics (~1.2em), which under-sizes every Tailwind
@@ -65,6 +66,17 @@ pub fn text_nowrap(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
         });
 }
 
+/// [`text`] with an explicit CSS `line-height` in px, for Web sources
+/// that override the `text-*` default with `leading-*`.
+pub fn text_lh(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color, lh: f32) {
+    drop(
+        ui.text(s.to_string())
+            .text_size(size)
+            .line_height(lh)
+            .text_color(color),
+    );
+}
+
 /// Concatenate all descendant text of a node list (labels).
 pub fn label_of(children: &[Node]) -> String {
     children.iter().map(Node::text_content).collect()
@@ -108,6 +120,46 @@ pub fn surface(
             .aria_label(label.to_string())
             .paint(|_| {});
     });
+}
+
+/// `surface` variant for components whose Web root shrink-wraps even
+/// inside stretch-aligned columns (inline-level / `fit-content` roots
+/// like `inline-flex` triggers). `align_self: start` opts out of the
+/// column cross-Stretch default; explicit `w_fill`/`h_fill` children
+/// still fill via the Grow arms.
+pub fn surface_fit(
+    ui: &mut Ui<'_>,
+    role: Role,
+    label: &str,
+    fill_w: bool,
+    fill_h: bool,
+    build: impl FnOnce(&mut Ui<'_>),
+) {
+    let stack = ui.stack().self_start();
+    let stack = if fill_w { stack.w_fill() } else { stack };
+    let stack = if fill_h { stack.h_fill() } else { stack };
+    stack.children(|ui| {
+        build(ui);
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(role)
+            .aria_label(label.to_string())
+            .paint(|_| {});
+    });
+}
+
+/// Lucide-style icon canvas metrics. Inside `ui.button` the Web
+/// `buttonVariants` `[&_svg]:-mx-0.5` rule shrinks every descendant
+/// icon's layout footprint by 2px on each side while the glyph still
+/// paints `size` centered on it — cpui has no negative margins, so the
+/// canvas claims `size - 4` and the icon rect shifts `dx = -2`.
+/// Returns `(canvas_w, canvas_h, icon_dx)`; apply `dx` to the icon
+/// rect's x only.
+pub fn icon_canvas_metrics(cx: &MountCx, size: f32) -> (f32, f32, f32) {
+    if cx.in_button_icon {
+        (size - 4.0, size, -2.0)
+    } else {
+        (size, size, 0.0)
+    }
 }
 
 /// 1×1 visually-hidden control surrogate — Base UI renders hidden

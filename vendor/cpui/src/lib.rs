@@ -54,6 +54,10 @@
 //! - [`Ui::list`] builds only visible rows.
 //! - A stable interface allocates no memory per frame.
 
+// hoxay patch: `Theme::text_leading` holds a function pointer compared by
+// the derived `PartialEq`; the comparison is only ever between the same
+// static table, so the lint's caution does not apply here.
+#![allow(unpredictable_function_pointer_comparisons)]
 /// Compiles the code in the `docs/` guides as doc tests.
 #[cfg(doctest)]
 mod guides {

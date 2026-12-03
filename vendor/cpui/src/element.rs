@@ -24,6 +24,8 @@ pub(crate) enum Content {
         align: Align,
         /// Selected bytes of `text`; empty without a selection.
         selection: Range<u32>,
+        /// Effective line box height override; `None` = natural metrics.
+        line_height: Option<f32>,
     },
     Input {
         text: Range<u32>,

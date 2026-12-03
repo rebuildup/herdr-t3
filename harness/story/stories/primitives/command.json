@@ -105,7 +105,13 @@
           "Toggle theme",
           "3 results"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "3 results" }
+        }
+      ]
     }
   ]
 }

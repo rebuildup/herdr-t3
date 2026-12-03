@@ -339,10 +339,11 @@ pub fn render_action_glyph(ui: &mut Ui<'_>, props: &Value, _children: &[Node], c
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(name, Rect::new(idx, 0.0, size, size), color);
     });
 }

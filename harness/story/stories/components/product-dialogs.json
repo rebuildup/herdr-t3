@@ -9,7 +9,7 @@
     {
       "id": "rename",
       "root": {
-        "component": "src/components/RenameDialog.tsx#RenameDialog",
+        "component": "src/components/RenameDialog.tsx#RenameDialogFixture",
         "props": {
           "target": {
             "kind": "workspace",
@@ -40,12 +40,21 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     },
     {
       "id": "machine-add",
       "root": {
-        "component": "src/components/MachineDialog.tsx#MachineDialog",
+        "component": "src/components/MachineDialog.tsx#MachineDialogFixture",
         "props": {
           "state": {
             "mode": "add"
@@ -74,12 +83,39 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": {
+            "role": "textbox",
+            "label": "Machine label"
+          },
+          "params": {
+            "text": "story-typed"
+          },
+          "then": {
+            "role": [
+              {
+                "role": "textbox",
+                "count": 3
+              }
+            ]
+          }
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     },
     {
       "id": "machine-remove",
       "root": {
-        "component": "src/components/MachineDialog.tsx#MachineDialog",
+        "component": "src/components/MachineDialog.tsx#MachineDialogFixture",
         "props": {
           "state": {
             "mode": "remove",
@@ -117,12 +153,21 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     },
     {
       "id": "pane-details",
       "root": {
-        "component": "src/components/PaneDetailsDialog.tsx#PaneDetailsDialog",
+        "component": "src/components/PaneDetailsDialog.tsx#PaneDetailsDialogFixture",
         "props": {
           "pane": {
             "pane_id": "w1:t1:p1",
@@ -169,12 +214,21 @@
             "count": 2
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     },
     {
       "id": "pane-message-agent",
       "root": {
-        "component": "src/components/PaneMessageDialog.tsx#PaneMessageDialog",
+        "component": "src/components/PaneMessageDialog.tsx#PaneMessageDialogFixture",
         "props": {
           "pane": {
             "pane_id": "w1:t1:p1",
@@ -203,12 +257,39 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": {
+            "role": "textbox",
+            "label": "Prompt for the agent…"
+          },
+          "params": {
+            "text": "story-typed"
+          },
+          "then": {
+            "role": [
+              {
+                "role": "textbox",
+                "count": 1
+              }
+            ]
+          }
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     },
     {
       "id": "pane-message-plain",
       "root": {
-        "component": "src/components/PaneMessageDialog.tsx#PaneMessageDialog",
+        "component": "src/components/PaneMessageDialog.tsx#PaneMessageDialogFixture",
         "props": {
           "pane": {
             "pane_id": "w1:t1:p2"
@@ -236,12 +317,39 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": {
+            "role": "textbox",
+            "label": "Text to type into the pane…"
+          },
+          "params": {
+            "text": "story-typed"
+          },
+          "then": {
+            "role": [
+              {
+                "role": "textbox",
+                "count": 1
+              }
+            ]
+          }
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     },
     {
       "id": "pane-copy",
       "root": {
-        "component": "src/components/PaneCopyDialog.tsx#PaneCopyDialog",
+        "component": "src/components/PaneCopyDialog.tsx#PaneCopyDialogFixture",
         "props": {
           "pane": {
             "pane_id": "w1:t1:p1"
@@ -273,7 +381,34 @@
             "count": 3
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "type",
+          "target": {
+            "role": "textbox",
+            "label": "Copy range start pattern"
+          },
+          "params": {
+            "text": "story-typed"
+          },
+          "then": {
+            "role": [
+              {
+                "role": "textbox",
+                "count": 3
+              }
+            ]
+          }
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "label": "Close"
+          }
+        }
+      ]
     }
   ]
 }

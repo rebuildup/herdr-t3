@@ -1074,6 +1074,18 @@ export function getConversationsState(machine: string): ConversationsMachineStat
   return states.get(machine) ?? EMPTY;
 }
 
+/**
+ * Story-only seeding for `ConversationsSurfaceFixture` (issue #939):
+ * writes a prepared state into the module store without bridge traffic.
+ * Not used by the product shell.
+ */
+export function seedConversationsStateForStory(
+  machine: string,
+  next: ConversationsMachineState,
+): void {
+  setState(machine, next);
+}
+
 export function useConversationsState(machine: string): ConversationsMachineState {
   return useSyncExternalStore(
     (listener) => {

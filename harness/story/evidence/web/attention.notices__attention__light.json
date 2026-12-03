@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "6982dd0",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -110,7 +110,7 @@
         "role": "alertdialog",
         "label": "Agent needs input",
         "bounds": {
-          "x": 1073.34814453125,
+          "x": 1048,
           "y": 84,
           "w": 360,
           "h": 77
@@ -120,7 +120,7 @@
         "role": "div",
         "label": "",
         "bounds": {
-          "x": 1414.34814453125,
+          "x": 1389,
           "y": 79,
           "w": 24,
           "h": 24
@@ -130,7 +130,7 @@
         "role": "button",
         "label": "Dismiss notification",
         "bounds": {
-          "x": 1414.34814453125,
+          "x": 1389,
           "y": 79,
           "w": 24,
           "h": 24
@@ -140,7 +140,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 1420.34814453125,
+          "x": 1395,
           "y": 85,
           "w": 12,
           "h": 12
@@ -150,7 +150,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1423.34814453125,
+          "x": 1398,
           "y": 88,
           "w": 6,
           "h": 6
@@ -160,7 +160,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1423.34814453125,
+          "x": 1398,
           "y": 88,
           "w": 6,
           "h": 6
@@ -170,7 +170,7 @@
         "role": "div",
         "label": "!Agent needs inputclaude · refactor auth flowmy-app · mbp · main · 2m agoOpen",
         "bounds": {
-          "x": 1074.34814453125,
+          "x": 1049,
           "y": 85,
           "w": 358,
           "h": 75
@@ -180,7 +180,7 @@
         "role": "div",
         "label": "!Agent needs inputclaude · refactor auth flowmy-app · mbp · main · 2m agoOpen",
         "bounds": {
-          "x": 1086.34814453125,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 59
@@ -190,7 +190,7 @@
         "role": "span",
         "label": "!",
         "bounds": {
-          "x": 1086.34814453125,
+          "x": 1061,
           "y": 110.5,
           "w": 24,
           "h": 24
@@ -200,7 +200,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 1091.34814453125,
+          "x": 1066,
           "y": 115.5,
           "w": 14,
           "h": 14
@@ -210,7 +210,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1091.3753662109375,
+          "x": 1066.0272216796875,
           "y": 115.5,
           "w": 13.945556640625,
           "h": 13.956085205078125
@@ -220,7 +220,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 1086.34814453125,
+          "x": 1061,
           "y": 110.5,
           "w": 24,
           "h": 24
@@ -230,7 +230,7 @@
         "role": "circle",
         "label": "",
         "bounds": {
-          "x": 1087.84814453125,
+          "x": 1062.5,
           "y": 112,
           "w": 21,
           "h": 21
@@ -240,17 +240,17 @@
         "role": "span",
         "label": "!",
         "bounds": {
-          "x": 1090.3499755859375,
-          "y": 114.50180053710938,
-          "w": 15.996337890625,
-          "h": 15.99639892578125
+          "x": 1065,
+          "y": 114.5,
+          "w": 16,
+          "h": 16
         }
       },
       {
         "role": "div",
         "label": "Agent needs inputclaude · refactor auth flowmy-app · mbp · main · 2m agoOpen",
         "bounds": {
-          "x": 1120.34814453125,
+          "x": 1095,
           "y": 93,
           "w": 288,
           "h": 59
@@ -260,7 +260,7 @@
         "role": "heading",
         "label": "Agent needs input",
         "bounds": {
-          "x": 1120.34814453125,
+          "x": 1095,
           "y": 93,
           "w": 288,
           "h": 17.5
@@ -270,7 +270,7 @@
         "role": "p",
         "label": "claude · refactor auth flow",
         "bounds": {
-          "x": 1120.34814453125,
+          "x": 1095,
           "y": 110.5,
           "w": 288,
           "h": 17.5
@@ -280,7 +280,7 @@
         "role": "div",
         "label": "my-app · mbp · main · 2m agoOpen",
         "bounds": {
-          "x": 1120.34814453125,
+          "x": 1095,
           "y": 132,
           "w": 288,
           "h": 20
@@ -290,7 +290,7 @@
         "role": "span",
         "label": "my-app · mbp · main · 2m ago",
         "bounds": {
-          "x": 1120.34814453125,
+          "x": 1095,
           "y": 134,
           "w": 239.375,
           "h": 16
@@ -300,7 +300,7 @@
         "role": "button",
         "label": "Open",
         "bounds": {
-          "x": 1367.72314453125,
+          "x": 1342.375,
           "y": 132,
           "w": 40.625,
           "h": 20
@@ -382,9 +382,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.008666666646798452,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.008999999997516474,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.699999999999932
   },
   "captures": {
     "initial": "attention.notices__attention__light.png"

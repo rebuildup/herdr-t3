@@ -110,8 +110,10 @@ pub fn render_alert(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
         }
     }
 
-    // Web root is a block-level div — fills the parent's width.
-    ui.stack().w_fill().children(|ui| {
+    // Web root is a block-level div: it fills stretch-aligned parents
+    // and shrink-wraps under `items-start` — `Sizing::Fit` plus the
+    // column cross-Stretch default reproduces both.
+    ui.stack().children(|ui| {
         let mut box_ = ui
             .column()
             .w_fill()

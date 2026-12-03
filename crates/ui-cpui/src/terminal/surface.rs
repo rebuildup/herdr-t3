@@ -667,6 +667,29 @@ impl TerminalSurface {
         Ok(())
     }
 
+    /// Key events only — every shortcut except `skip` becomes a
+    /// `key_down`; committed text is *not* fed. The host uses this when
+    /// it reroutes `input.text` through the mode-aware paste channel
+    /// (`TerminalAttach::paste_text`): the paste chord's own key event
+    /// is skipped so the 'v' never reaches the pty, and remaining
+    /// editing keys in the same frame still encode normally.
+    pub fn feed_keys(
+        &mut self,
+        input: &cpui::Input,
+        skip: &cpui::Shortcut,
+    ) -> Result<(), String> {
+        for shortcut in &input.shortcuts {
+            if shortcut == skip {
+                continue;
+            }
+            if let Some(key) = input::key_input(shortcut) {
+                let result = self.core.key_down(&key);
+                self.apply(result)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Feed one frame of cpui pointer/wheel state, sequenced into
     /// `pointer_*`/`wheel` calls: position-delta move, primary/secondary
     /// press, primary release, cancel, leave, then wheel. `rect` is the

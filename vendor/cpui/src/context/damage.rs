@@ -164,6 +164,7 @@ impl Context {
                 ellipsis,
                 align,
                 selection,
+                line_height,
                 ..
             } => {
                 1u8.hash(&mut h);
@@ -171,6 +172,7 @@ impl Context {
                 text(t).hash(&mut h);
                 hash_font(*font, &mut h);
                 (ellipsis, *align as u8).hash(&mut h);
+                line_height.map(f32::to_bits).hash(&mut h);
                 for &(a, b) in &self.lines[lines.start as usize..lines.end as usize] {
                     (a - t.start, b - t.start).hash(&mut h);
                 }

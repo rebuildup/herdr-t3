@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "49302af6",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -375,9 +375,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.03299999999968956,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.600000000000023
+    "frame_ms": 0.013999999997516473,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "surface.automations__loading__dark.png"

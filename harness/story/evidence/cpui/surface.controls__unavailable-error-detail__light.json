@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "36a6000b",
+  "git_sha": "5a9f35c3",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,18 +35,18 @@
         "label": "Agent control operations from the rebuildup.controls plugin — provider slash commands, PTY-level interrupt, status wait, and agent launch with per-provider options. Only capabilities herdr does not already provide are offered; send/rename/read stay on the bridge RPCs.",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 1218.0,
-          "h": 13.0
+          "y": 48.0,
+          "w": 1259.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh controls",
         "bounds": {
-          "x": 1318.0,
+          "x": 1315.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 77.0,
           "h": 24.0
         }
       },
@@ -64,10 +64,10 @@
         "role": "label",
         "label": "controls unavailable — plugin_call exited 1",
         "bounds": {
-          "x": 615.5,
-          "y": 104.5,
-          "w": 209.0,
-          "h": 15.0
+          "x": 601.0,
+          "y": 112.0,
+          "w": 238.0,
+          "h": 16.0
         }
       }
     ]
@@ -106,7 +106,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.201291,
+    "frame_ms": 0.012917,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

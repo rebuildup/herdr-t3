@@ -33,193 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 9,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "x",
-            "web": 384,
-            "cpui": 464.0,
-            "delta": 80.0,
-            "tol": 19.2
-          },
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "y",
-            "web": 297.75,
-            "cpui": 277.5,
-            "delta": 20.25,
-            "tol": 14.89
-          },
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "w",
-            "web": 672,
-            "cpui": 512.0,
-            "delta": 160.0,
-            "tol": 33.6
-          },
-          {
-            "role": "dialog",
-            "label": "Copy pane output",
-            "field": "h",
-            "web": 304.5,
-            "cpui": 345.0,
-            "delta": 40.5,
-            "tol": 15.23
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "x",
-            "web": 409,
-            "cpui": 488.0,
-            "delta": 79.0,
-            "tol": 20.45
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "y",
-            "web": 322.75,
-            "cpui": 301.5,
-            "delta": 21.25,
-            "tol": 16.14
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "w",
-            "web": 622,
-            "cpui": 464.0,
-            "delta": 158.0,
-            "tol": 31.1
-          },
-          {
-            "role": "heading",
-            "label": "Copy pane output",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "switch",
-            "label": "Strip display chrome",
-            "field": "x",
-            "web": 1005,
-            "cpui": 917.0,
-            "delta": 88.0,
-            "tol": 50.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 385,
-            "cpui": 4.0,
-            "delta": 381.0,
-            "tol": 19.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 298.75,
-            "cpui": 4.0,
-            "delta": 294.75,
-            "tol": 14.94
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "x",
-            "web": 410,
-            "cpui": 488.0,
-            "delta": 78.0,
-            "tol": 20.5
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "w",
-            "web": 305,
-            "cpui": 22.0,
-            "delta": 283.0,
-            "tol": 15.25
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range start pattern",
-            "field": "h",
-            "web": 26,
-            "cpui": 30.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "x",
-            "web": 725,
-            "cpui": 518.0,
-            "delta": 207.0,
-            "tol": 36.25
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "w",
-            "web": 305,
-            "cpui": 22.0,
-            "delta": 283.0,
-            "tol": 15.25
-          },
-          {
-            "role": "textbox",
-            "label": "Copy range end pattern",
-            "field": "h",
-            "web": 26,
-            "cpui": 30.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "x",
-            "web": 911.5625,
-            "cpui": 840.0,
-            "delta": 71.56,
-            "tol": 45.58
-          },
-          {
-            "role": "button",
-            "label": "Close",
-            "field": "w",
-            "web": 57.203125,
-            "cpui": 53.0,
-            "delta": 4.2,
-            "tol": 2.86
-          },
-          {
-            "role": "button",
-            "label": "Copy",
-            "field": "x",
-            "web": 976.765625,
-            "cpui": 901.0,
-            "delta": 75.77,
-            "tol": 48.84
-          }
-        ],
-        "violation_count": 23
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -234,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 3.836,
-        "changed_fraction": 0.0276,
+        "mean_abs_diff": 1.326,
+        "changed_fraction": 0.0078,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__pane-copy__light.diff.png",
         "thresholds": {
@@ -257,8 +76,24 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "FAIL",
+      "detail": {
+        "web": [],
+        "cpui": [
+          {
+            "action": "type",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": "PASS"
+          },
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 2,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
@@ -269,13 +104,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.726208,
+          "frame_ms": 0.01925,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 77.808,
+        "ratio": 2.063,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

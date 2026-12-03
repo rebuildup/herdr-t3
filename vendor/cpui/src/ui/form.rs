@@ -328,6 +328,7 @@ impl Ui<'_> {
             shrink: false,
             align: Align::Start,
             width: Sizing::Fit,
+            line_height: None,
         })
     }
 }

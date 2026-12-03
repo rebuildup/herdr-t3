@@ -39,15 +39,6 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "heading",
-            "label": "Projects",
-            "field": "w",
-            "web": 54.265625,
-            "cpui": 50.0,
-            "delta": 4.27,
-            "tol": 2.71
-          },
-          {
             "role": "switch",
             "label": "Show archived",
             "field": "w",
@@ -55,60 +46,6 @@
             "cpui": 26.0,
             "delta": 4.0,
             "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Web App",
-            "field": "w",
-            "web": 59.84375,
-            "cpui": 56.0,
-            "delta": 3.84,
-            "tol": 2.99
-          },
-          {
-            "role": "button",
-            "label": "Unpin",
-            "field": "w",
-            "web": 49.890625,
-            "cpui": 45.0,
-            "delta": 4.89,
-            "tol": 2.49
-          },
-          {
-            "role": "button",
-            "label": "Archive",
-            "field": "w",
-            "web": 59.53125,
-            "cpui": 54.0,
-            "delta": 5.53,
-            "tol": 2.98
-          },
-          {
-            "role": "heading",
-            "label": "Rename",
-            "field": "w",
-            "web": 53.234375,
-            "cpui": 50.0,
-            "delta": 3.23,
-            "tol": 2.66
-          },
-          {
-            "role": "button",
-            "label": "Rename",
-            "field": "w",
-            "web": 73.234375,
-            "cpui": 68.0,
-            "delta": 5.23,
-            "tol": 3.66
-          },
-          {
-            "role": "heading",
-            "label": "Repos",
-            "field": "w",
-            "web": 41.15625,
-            "cpui": 39.0,
-            "delta": 2.16,
-            "tol": 2.06
           },
           {
             "role": "textbox",
@@ -124,102 +61,93 @@
             "label": "Add repos",
             "field": "y",
             "web": 794,
-            "cpui": 733.0,
-            "delta": 61.0,
+            "cpui": 742.0,
+            "delta": 52.0,
             "tol": 39.7
-          },
-          {
-            "role": "button",
-            "label": "Add repos",
-            "field": "w",
-            "web": 75.015625,
-            "cpui": 67.0,
-            "delta": 8.02,
-            "tol": 3.75
-          },
-          {
-            "role": "button",
-            "label": "Remove repos",
-            "field": "x",
-            "web": 146.015625,
-            "cpui": 137.0,
-            "delta": 9.02,
-            "tol": 7.3
           },
           {
             "role": "button",
             "label": "Remove repos",
             "field": "y",
             "web": 794,
-            "cpui": 733.0,
-            "delta": 61.0,
+            "cpui": 742.0,
+            "delta": 52.0,
             "tol": 39.7
-          },
-          {
-            "role": "button",
-            "label": "Remove repos",
-            "field": "w",
-            "web": 97.84375,
-            "cpui": 88.0,
-            "delta": 9.84,
-            "tol": 4.89
           },
           {
             "role": "heading",
             "label": "Settings",
             "field": "y",
             "web": 853,
-            "cpui": 791.0,
-            "delta": 62.0,
+            "cpui": 801.0,
+            "delta": 52.0,
             "tol": 42.65
-          },
-          {
-            "role": "heading",
-            "label": "Settings",
-            "field": "w",
-            "web": 54.9375,
-            "cpui": 51.0,
-            "delta": 3.94,
-            "tol": 2.75
           },
           {
             "role": "button",
             "label": "Unset",
             "field": "y",
             "web": 892,
-            "cpui": 829.0,
-            "delta": 63.0,
+            "cpui": 840.0,
+            "delta": 52.0,
             "tol": 44.6
-          },
-          {
-            "role": "button",
-            "label": "Unset",
-            "field": "w",
-            "web": 50.109375,
-            "cpui": 45.0,
-            "delta": 5.11,
-            "tol": 2.51
           },
           {
             "role": "button",
             "label": "Unset",
             "field": "y",
             "web": 937,
-            "cpui": 874.0,
-            "delta": 63.0,
+            "cpui": 885.0,
+            "delta": 52.0,
             "tol": 46.85
           },
           {
+            "role": "textbox",
+            "label": "display.title",
+            "field": "y",
+            "web": 1012,
+            "cpui": 959.0,
+            "delta": 53.0,
+            "tol": 50.6
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 1012,
+            "cpui": 959.0,
+            "delta": 53.0,
+            "tol": 50.6
+          },
+          {
             "role": "button",
-            "label": "Unset",
-            "field": "w",
-            "web": 50.109375,
-            "cpui": 45.0,
-            "delta": 5.11,
-            "tol": 2.51
+            "label": "Set",
+            "field": "y",
+            "web": 1015,
+            "cpui": 961.0,
+            "delta": 54.0,
+            "tol": 50.75
+          },
+          {
+            "role": "heading",
+            "label": "Discover",
+            "field": "y",
+            "web": 1078,
+            "cpui": 1024.0,
+            "delta": 54.0,
+            "tol": 53.9
+          },
+          {
+            "role": "button",
+            "label": "Refresh discovery results",
+            "field": "y",
+            "web": 1078,
+            "cpui": 1024.0,
+            "delta": 54.0,
+            "tol": 53.9
           }
         ],
-        "violation_count": 35
+        "violation_count": 12
       }
     },
     "structure": {
@@ -234,10 +162,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 3.71,
-        "changed_fraction": 0.0204,
+        "mean_abs_diff": 2.53,
+        "changed_fraction": 0.0145,
         "size": "2880x1800",
         "heatmap": "surfaces.projects-registry__ready__light.diff.png",
         "thresholds": {
@@ -278,22 +206,23 @@
       }
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
-          "frame_ms": 0.07466666666169962,
-          "method": "forced-reflow-mean-of-300",
+          "frame_ms": 0.08266666665673256,
+          "method": "forced-reflow-blockmedian-of-5x300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.77425,
+          "frame_ms": 3.08625,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 37.155,
+        "ratio": 37.334,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        }
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        },
+        "reason": "cpui 3.086ms > 2.0ms"
       }
     }
   },

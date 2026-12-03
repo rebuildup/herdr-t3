@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "cdaae986",
+  "git_sha": "00eaf3a7",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,9 +43,9 @@
         "label": "Project registry on macbook via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 647.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 1344.0,
+          "h": 20.0
         }
       },
       {
@@ -53,9 +53,9 @@
         "label": "Projects",
         "bounds": {
           "x": 48.0,
-          "y": 85.5,
-          "w": 50.0,
-          "h": 17.0
+          "y": 84.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
@@ -64,7 +64,7 @@
         "bounds": {
           "x": 48.0,
           "y": 84.0,
-          "w": 50.0,
+          "w": 55.0,
           "h": 20.0
         }
       },
@@ -72,7 +72,7 @@
         "role": "switch",
         "label": "Show archived",
         "bounds": {
-          "x": 1248.0,
+          "x": 1239.0,
           "y": 90.0,
           "w": 26.0,
           "h": 16.0
@@ -82,8 +82,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -92,10 +92,10 @@
         "role": "label",
         "label": "Show archived",
         "bounds": {
-          "x": 1282.0,
-          "y": 90.5,
-          "w": 74.0,
-          "h": 15.0
+          "x": 1273.0,
+          "y": 90.0,
+          "w": 83.0,
+          "h": 16.0
         }
       },
       {
@@ -112,19 +112,19 @@
         "role": "label",
         "label": "Not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 131.5,
-          "w": 216.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 131.0,
+          "w": 240.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 130.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 131.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -133,9 +133,9 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 185.5,
-          "w": 53.0,
-          "h": 17.0
+          "y": 186.0,
+          "w": 58.0,
+          "h": 20.0
         }
       },
       {
@@ -143,8 +143,8 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 184.0,
-          "w": 53.0,
+          "y": 186.0,
+          "w": 58.0,
           "h": 20.0
         }
       },
@@ -152,19 +152,19 @@
         "role": "label",
         "label": "Projects plugin unavailable",
         "bounds": {
-          "x": 64.0,
-          "y": 223.5,
-          "w": 160.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 225.0,
+          "w": 177.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Projects plugin unavailable",
         "bounds": {
-          "x": 64.0,
-          "y": 222.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 225.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -172,10 +172,10 @@
         "role": "label",
         "label": "Install or enable rebuildup.projects on this host and reopen.",
         "bounds": {
-          "x": 64.0,
-          "y": 244.5,
-          "w": 292.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 247.0,
+          "w": 1310.0,
+          "h": 16.0
         }
       }
     ]
@@ -214,7 +214,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.239292,
+    "frame_ms": 0.24295799999999998,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

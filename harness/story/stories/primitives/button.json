@@ -29,7 +29,13 @@
           { "role": "button", "label": "Destructive" }
         ],
         "text": ["Default", "Secondary", "Outline", "Ghost", "Destructive"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Default" }
+        }
+      ]
     },
     {
       "id": "sizes",
@@ -48,7 +54,13 @@
       "expect": {
         "role": [{ "role": "button", "count": 5 }],
         "text": ["XS", "SM", "MD", "LG", "XL"]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "XL" }
+        }
+      ]
     },
     {
       "id": "disabled",

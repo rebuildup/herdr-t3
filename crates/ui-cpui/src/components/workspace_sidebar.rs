@@ -26,7 +26,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cpui::accesskit::Role;
-use cpui::{IconName, Rect, Ui};
+use cpui::{IconName, Rect, Sizing, Ui};
 use protocol_codec::{MachineInfo, SessionSnapshot, WorkspaceInfo};
 use serde_json::{json, Map, Value};
 use state_projections::{
@@ -331,11 +331,12 @@ fn glyph(ui: &mut Ui<'_>, cx: &mut MountCx, icon: IconName, size: f32, color: cp
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(icon, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(icon, Rect::new(idx, 0.0, size, size), color);
     });
 }
 
@@ -1371,8 +1372,10 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
     let border = cx.tokens.sidebar_border;
     // `position: fixed inset-y-0 w-(--sidebar-width)` — the aside is
     // viewport-anchored, so the nav node bounds are 260×viewport, not
-    // the padded story-root box.
-    surface(ui, Role::Navigation, "Workspaces", false, false, |ui| {
+    // the padded story-root box. The stack is sized explicitly because
+    // a FILL canvas inside an auto-sized `surface()` stack stretches to
+    // the story root's full width.
+    ui.stack().w(width).h(sidebar_h).children(|ui| {
         ui.column()
             .w(width)
             .h(sidebar_h)
@@ -1385,6 +1388,10 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                 agent_dock(ui, cx, &f, &model, sidebar_h);
                 chrome_footer(ui, cx);
             });
+        ui.canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(Role::Navigation)
+            .aria_label("Workspaces".to_string())
+            .paint(|_| {});
     });
     let _ = border;
 }

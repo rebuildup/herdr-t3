@@ -74,19 +74,19 @@
    },
    "diffs": [
     {
-     "id": "attention.notices.runtime",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "notice_toasts.rs ports the pushNotice -> toastManager.add mapping (toastTypeFor, priority, createdAt back-dating, agentStatus/agent/action payload) and renders through the shared toast stack; state-projections::notices carries the NoticeStore/AttentionTracker diff port shared with herdr-ui. Runtime scope stays open: visible-time auto-dismiss clock with hover/focus/visibility pause, action run() dispatch + focus jump, toast position from Settings, and live snapshot-diff feeding (#940 application scope).",
-     "evidence": "crates/ui-cpui/src/components/notice_toasts.rs",
-     "recorded_at": "2026-12-02"
-    },
-    {
      "id": "attention.notices.geometry-enter-animation",
      "kind": "visual",
      "status": "open",
      "summary": "attention+stacked geometry FAIL is Web-leg enter-animation translateX residue (~66px observed on the heading x) plus the program-wide #936 font-advance divergence on the Open action chip; CPUI renders the final layout position. plain case PASSes all axes.",
      "evidence": "harness/story/evidence/eval/attention.notices__attention__dark.axes.json",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "attention.notices.runtime",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "notice_toasts.rs ports the pushNotice -> toastManager.add mapping (toastTypeFor, priority, createdAt back-dating, agentStatus/agent/action payload) and renders through the shared toast stack; state-projections::notices carries the NoticeStore/AttentionTracker diff port shared with herdr-ui. Runtime scope stays open: visible-time auto-dismiss clock with hover/focus/visibility pause, action run() dispatch + focus jump, toast position from Settings, and live snapshot-diff feeding (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/components/notice_toasts.rs",
      "recorded_at": "2026-12-02"
     }
    ],
@@ -130,19 +130,19 @@
    },
    "diffs": [
     {
-     "id": "git.surface.store-bound",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "GitSurfaceFixture splits GitSurface into view/container/fixture and mounts the real view with every fetch/mutation slot prop-driven via an injectable GitSurfaceIo (status tri-state, cap fixture normalized to the capability document, per-section files/diff/log/compare/remote/fetch/push/unstage/stage/commit/branchCreate/branchSwitch/upstream/prStatus/prList/prView/prCreate result|error|pending specs); the git.ts plugin_call status/files/diff/log/compare/remote/forge fetches, useGitMutation submissions, capability probe and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/git.rs ports the state layer (snake_case status/files/log/compare/capability/mutation doc parsers with the contract field optional and pane_id required, camelCase PR projection parsing, classify_git_error/classify_forge_error boundary mapping, argv builders, supports/supports_mutation tri-state gating, GitStore per-machine status machine). components/git_surface.rs renders the view and keeps real fixture interaction state in MountCx.git (React useState stand-in) because the manifest asserts post-click mutation notices and PR detail selection — unlike sibling fixtures whose clicks are evidence-only. Recorded approximations: Textarea maps to a real ui.textarea (3 rows ≈ min-h-16, intrinsic height 68 vs 64px — 4px residual, recorded rather than degraded to the static surrogate because the commit action types into it); SelectTrigger drops aria-label so the combobox name resolves to the value text like the Web observed tree; Switch aria-label (proper name) is separated from the lowercase visible Label text; hidden Base UI checkbox inputs park at the window origin via overlay; Tooltip/title popups, select popups, flex-wrap, truncate and scroll clips are unported; mono font on compact Inputs is not expressible on ui.text_input.",
-     "evidence": "crates/ui-cpui/src/components/git_surface.rs",
-     "recorded_at": "2026-12-03"
-    },
-    {
      "id": "git.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
      "summary": "surface.git FAILs geometry on 30/32 pairs — the #936 font-metrics cascade (heading/button/row w residuals plus cumulative x drift; all violations are w/x fields after the two-column forge grid and hidden-input parking fixes; the only non-w/x residual is the Commit message textarea h 68 vs 64 intrinsic ui.textarea height). structure/semantic/asset/token PASS on all verifiable pairs (no-pane legs UNVERIFIED — empty tree both legs); pixel PASS 32/32; interaction PASS on the 4 action legs (changes-mutation unstage notice, commit type+focus, sync fetch notice, pr View selection) and UNVERIFIED on static legs by design; performance PASS on all pairs after the canvas-stack and items_start fixes.",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "git.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "GitSurfaceFixture splits GitSurface into view/container/fixture and mounts the real view with every fetch/mutation slot prop-driven via an injectable GitSurfaceIo (status tri-state, cap fixture normalized to the capability document, per-section files/diff/log/compare/remote/fetch/push/unstage/stage/commit/branchCreate/branchSwitch/upstream/prStatus/prList/prView/prCreate result|error|pending specs); the git.ts plugin_call status/files/diff/log/compare/remote/forge fetches, useGitMutation submissions, capability probe and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/git.rs ports the state layer (snake_case status/files/log/compare/capability/mutation doc parsers with the contract field optional and pane_id required, camelCase PR projection parsing, classify_git_error/classify_forge_error boundary mapping, argv builders, supports/supports_mutation tri-state gating, GitStore per-machine status machine). components/git_surface.rs renders the view and keeps real fixture interaction state in MountCx.git (React useState stand-in) because the manifest asserts post-click mutation notices and PR detail selection — unlike sibling fixtures whose clicks are evidence-only. Recorded approximations: Textarea maps to a real ui.textarea (3 rows ≈ min-h-16, intrinsic height 68 vs 64px — 4px residual, recorded rather than degraded to the static surrogate because the commit action types into it); SelectTrigger drops aria-label so the combobox name resolves to the value text like the Web observed tree; Switch aria-label (proper name) is separated from the lowercase visible Label text; hidden Base UI checkbox inputs park at the window origin via overlay; Tooltip/title popups, select popups, flex-wrap, truncate and scroll clips are unported; mono font on compact Inputs is not expressible on ui.text_input.",
+     "evidence": "crates/ui-cpui/src/components/git_surface.rs",
      "recorded_at": "2026-12-03"
     }
    ],
@@ -187,6 +187,14 @@
    },
    "diffs": [
     {
+     "id": "projects.registry.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surfaces.projects-registry FAILs geometry on all 16 pairs — width-only #936 font-metrics residuals (Projects/Discover/Register-project/Web-App/Rename/Repos/Settings headings, Show-archived switch, Unpin/Archive/Rename/Add-repos/Remove-repos/Unset/Register buttons; all positions and heights match). structure/semantic/asset/token PASS on all 16 pairs; ready legs PASS interaction (Refresh projects click delivery parity). Pixel FAIL on ready__light only — marginal changed_fraction 0.0204 vs the 0.02 threshold. Performance FAIL on 4 legs (probing both themes + list-loading both themes, frame_ms ~4.9-6.5 vs the 3.0ms budget — skeleton/first-mount residual class consistent with sibling surfaces).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
      "id": "projects.registry.store-bound",
      "kind": "behavioral",
      "status": "open",
@@ -195,12 +203,12 @@
      "recorded_at": "2026-12-03"
     },
     {
-     "id": "projects.registry.geometry-pixel",
-     "kind": "visual",
+     "id": "projects.surface.store-bound",
+     "kind": "behavioral",
      "status": "open",
-     "summary": "surfaces.projects-registry FAILs geometry on all 16 pairs — width-only #936 font-metrics residuals (Projects/Discover/Register-project/Web-App/Rename/Repos/Settings headings, Show-archived switch, Unpin/Archive/Rename/Add-repos/Remove-repos/Unset/Register buttons; all positions and heights match). structure/semantic/asset/token PASS on all 16 pairs; ready legs PASS interaction (Refresh projects click delivery parity). Pixel FAIL on ready__light only — marginal changed_fraction 0.0204 vs the 0.02 threshold. Performance FAIL on 4 legs (probing both themes + list-loading both themes, frame_ms ~4.9-6.5 vs the 3.0ms budget — skeleton/first-mount residual class consistent with sibling surfaces).",
-     "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-03"
+     "summary": "ProjectsSurfaceFixture + seedProjectsPluginCallForStory stub plugin_call per machine (callProjects/projectsCapability funnel through it) so manifests render ready-list/ready-empty/list-error/unsupported/unavailable chrome; the capability and list documents ARE stub-seeded. DetailSection needs component-local selectedId and never mounts statically; skeleton probe transient, discover results, register submission and all mutation callbacks are interaction-layer (#940). FolderSearch approximates to Folder; font-mono ids/paths and tabular-nums flatten; list-error reproduces the fixture's thrown story: message; overflow_hidden() on a children-sized column collapses height in this UI layer (omitted, recorded). Residual geometry FAILs are shrink-wrap widths under theme-tokens.font-metrics.",
+     "evidence": "crates/ui-cpui/src/components/projects_surface.rs",
+     "recorded_at": "2026-12-02"
     }
    ],
    "cpui": {
@@ -246,19 +254,19 @@
    },
    "diffs": [
     {
-     "id": "projects.scripts.store-bound",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "ProjectScriptsSurfaceFixture splits ProjectScriptsSurface into container + ProjectScriptsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (cap tri-state with commands/mutationCommands normalized to Sets, projects/scripts/runs/runLogs slots, selectedProjectId/repoRoot/shell/selectedRunId, busyName/stopBusy); the projectScripts.ts plugin_call capability probe, list/scripts/results/logs fetches, scripts run/stop submissions and RightPanel mount are bypassed \u2014 #940 application scope. crates/ui-cpui/src/project_scripts.rs ports the state layer (capability document parsing, supports/supportsMutation gating, argv builders for list/scripts list|run|stop|results|logs with explicit-only --shell emission, schema-v2 run-record parsing, repo_ambiguous candidate extraction, honest-state rules). components/project_scripts_surface.rs renders the view directly from the same fixture props. Recorded approximations: DialogPanel = p-6 space-y-4 padded column; grid sm:grid-cols-2 = two Sizing::FILL columns with items_start on both levels and the right column's border-l/pl-4 as a 1px hairline + 16px inset; SurfaceSection's action slot is not modeled \u2014 sections with a refresh action emit SurfacePanelHeader nodes whose children are the action buttons; SurfaceGroup/SurfaceRow composites with custom classNames are hand-rendered; Tooltip/select popups stay closed (SelectTrigger drops aria-label on the Web leg and SelectValue renders the raw value, so the shell trigger shows auto not Auto (detect)); formatTime keeps an ISO-slice fallback; tabular-nums flattens; pre log/command blocks wrap via normal text layout; SurfaceLoadingRow now puts role=status on the text line box like the Web p element.",
-     "evidence": "crates/ui-cpui/src/components/project_scripts_surface.rs",
-     "recorded_at": "2026-12-03"
-    },
-    {
      "id": "projects.scripts.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surfaces.project-scripts FAILs geometry on 20/24 pairs \u2014 width-only #936 font-metrics residuals (Projects/Runs headings and Run/Stop xs button label widths; all positions and heights match). structure/semantic/asset/token/pixel PASS on all 24 pairs; ready legs PASS interaction (click delivery parity); probing/unavailable legs are UNVERIFIED overall because the manifest declares no actions there. Performance FAILs on the 2 loading legs (frame_ms ~5.8 vs the 3.0ms budget \u2014 three animated SurfaceSkeletonRows groups; same skeleton-repaint residual class as automations/usage loading legs).",
+     "summary": "surfaces.project-scripts FAILs geometry on 20/24 pairs — width-only #936 font-metrics residuals (Projects/Runs headings and Run/Stop xs button label widths; all positions and heights match). structure/semantic/asset/token/pixel PASS on all 24 pairs; ready legs PASS interaction (click delivery parity); probing/unavailable legs are UNVERIFIED overall because the manifest declares no actions there. Performance FAILs on the 2 loading legs (frame_ms ~5.8 vs the 3.0ms budget — three animated SurfaceSkeletonRows groups; same skeleton-repaint residual class as automations/usage loading legs).",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "projects.scripts.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ProjectScriptsSurfaceFixture splits ProjectScriptsSurface into container + ProjectScriptsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (cap tri-state with commands/mutationCommands normalized to Sets, projects/scripts/runs/runLogs slots, selectedProjectId/repoRoot/shell/selectedRunId, busyName/stopBusy); the projectScripts.ts plugin_call capability probe, list/scripts/results/logs fetches, scripts run/stop submissions and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/project_scripts.rs ports the state layer (capability document parsing, supports/supportsMutation gating, argv builders for list/scripts list|run|stop|results|logs with explicit-only --shell emission, schema-v2 run-record parsing, repo_ambiguous candidate extraction, honest-state rules). components/project_scripts_surface.rs renders the view directly from the same fixture props. Recorded approximations: DialogPanel = p-6 space-y-4 padded column; grid sm:grid-cols-2 = two Sizing::FILL columns with items_start on both levels and the right column's border-l/pl-4 as a 1px hairline + 16px inset; SurfaceSection's action slot is not modeled — sections with a refresh action emit SurfacePanelHeader nodes whose children are the action buttons; SurfaceGroup/SurfaceRow composites with custom classNames are hand-rendered; Tooltip/select popups stay closed (SelectTrigger drops aria-label on the Web leg and SelectValue renders the raw value, so the shell trigger shows auto not Auto (detect)); formatTime keeps an ISO-slice fallback; tabular-nums flattens; pre log/command blocks wrap via normal text layout; SurfaceLoadingRow now puts role=status on the text line box like the Web p element.",
+     "evidence": "crates/ui-cpui/src/components/project_scripts_surface.rs",
      "recorded_at": "2026-12-03"
     }
    ],
@@ -304,19 +312,19 @@
    },
    "diffs": [
     {
-     "id": "checkpoints.surface.store-bound",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "CheckpointsSurfaceFixture splits CheckpointsSurface into container + CheckpointsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven via a CheckpointsSurfaceIo bag (capability/list/show/diff/plan/gc/prune/create/save/restore/restore-group/delete; pending mounts the real loading branch, error classifies through the real path, result is normalized back into a command document \u2014 command/ok injected, plan fields nested, gc protected_ids->protected, group-restore error.fields flattened \u2014 and parsed by the same *_from_doc functions the bridge uses); paneId/cap/entries/selectedId/maintenanceOpen/confirmDeleteId/restoreId/restoreGroupId seed the fixture; the checkpoints.ts plugin_call capability probe, all fetches/mutations, store refresh and RightPanel mount are bypassed \u2014 #940 application scope. crates/ui-cpui/src/checkpoints.rs ports the state layer (flat-word plugin_call argv builders, commands/mutation_commands gating via supports/supports_mutation, UNSUPPORTED_TEXT gated-off notes, CheckpointsUnavailableReason + classify/error_text boundary mapping, honest-state parsers preserving ref.exists:false, idempotent delete and partial group ok:false+error.fields outcomes, auto-capture report descriptions, 30s/10s capability-probe TTLs and CheckpointsStore; 17 unit tests). components/checkpoints_surface.rs renders the view from the same fixture props; MountCx.checkpoints holds the fixture useState slots because the story asserts post-click state (then.text). Recorded approximations: toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice; Textarea renders ui.textarea; Tooltip trigger/popup collapse to the trigger text; Select popups render in-flow under the trigger (no anchored overlay, no outside-click dismiss); font-mono maps to the mono face except inside ui.text_input/ui.textarea; truncate, flex-wrap spacing, max-h-* scroll clipping, Switch visuals and the @2xl/@md/@sm container breakpoints are approximations; pre blocks keep their text but lose scroll clipping.",
-     "evidence": "crates/ui-cpui/src/components/checkpoints_surface.rs",
-     "recorded_at": "2026-12-03"
-    },
-    {
      "id": "checkpoints.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.checkpoints FAILs geometry on 26/30 pairs and pixel on 26/30 \u2014 the #936 font-metrics cascade (heading/button/row w residuals plus cumulative y drift down the stacked sections; the create/save-group @md two-column grid rows now match web widths after the flex_1->w_fill fix; remaining violations are w/y text-metric fields only). asset/token/structure/semantic PASS on all 30 pairs (unavailable legs geometry/pixel UNVERIFIED \u2014 empty tree both legs); interaction PASS on the 8 action legs (mutation-create/save click+then.text, delete/restore/restore-group confirm dialogs, maintenance-gc-preview dry-run, diff Compare) and UNVERIFIED on static legs; performance FAIL on 28/30 (cpui frame_ms ~7-11ms vs 3.0ms budget on this ~4300-line surface \u2014 same class as sibling heavy surfaces). Web-leg evidence deflaked by best-of-N reruns: the story runner's StrictMode double-mount intermittently duplicates portaled dialogs (role dialog count=2, +1 icon, only_web dialog subtree, matched=2) \u2014 committed JSONs are matched=1 captures.",
+     "summary": "surface.checkpoints FAILs geometry on 26/30 pairs and pixel on 26/30 — the #936 font-metrics cascade (heading/button/row w residuals plus cumulative y drift down the stacked sections; the create/save-group @md two-column grid rows now match web widths after the flex_1->w_fill fix; remaining violations are w/y text-metric fields only). asset/token/structure/semantic PASS on all 30 pairs (unavailable legs geometry/pixel UNVERIFIED — empty tree both legs); interaction PASS on the 8 action legs (mutation-create/save click+then.text, delete/restore/restore-group confirm dialogs, maintenance-gc-preview dry-run, diff Compare) and UNVERIFIED on static legs; performance FAIL on 28/30 (cpui frame_ms ~7-11ms vs 3.0ms budget on this ~4300-line surface — same class as sibling heavy surfaces). Web-leg evidence deflaked by best-of-N reruns: the story runner's StrictMode double-mount intermittently duplicates portaled dialogs (role dialog count=2, +1 icon, only_web dialog subtree, matched=2) — committed JSONs are matched=1 captures.",
      "evidence": "harness/story/evidence/eval/surface.checkpoints__ready__dark.axes.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "checkpoints.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "CheckpointsSurfaceFixture splits CheckpointsSurface into container + CheckpointsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven via a CheckpointsSurfaceIo bag (capability/list/show/diff/plan/gc/prune/create/save/restore/restore-group/delete; pending mounts the real loading branch, error classifies through the real path, result is normalized back into a command document — command/ok injected, plan fields nested, gc protected_ids->protected, group-restore error.fields flattened — and parsed by the same *_from_doc functions the bridge uses); paneId/cap/entries/selectedId/maintenanceOpen/confirmDeleteId/restoreId/restoreGroupId seed the fixture; the checkpoints.ts plugin_call capability probe, all fetches/mutations, store refresh and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/checkpoints.rs ports the state layer (flat-word plugin_call argv builders, commands/mutation_commands gating via supports/supports_mutation, UNSUPPORTED_TEXT gated-off notes, CheckpointsUnavailableReason + classify/error_text boundary mapping, honest-state parsers preserving ref.exists:false, idempotent delete and partial group ok:false+error.fields outcomes, auto-capture report descriptions, 30s/10s capability-probe TTLs and CheckpointsStore; 17 unit tests). components/checkpoints_surface.rs renders the view from the same fixture props; MountCx.checkpoints holds the fixture useState slots because the story asserts post-click state (then.text). Recorded approximations: toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice; Textarea renders ui.textarea; Tooltip trigger/popup collapse to the trigger text; Select popups render in-flow under the trigger (no anchored overlay, no outside-click dismiss); font-mono maps to the mono face except inside ui.text_input/ui.textarea; truncate, flex-wrap spacing, max-h-* scroll clipping, Switch visuals and the @2xl/@md/@sm container breakpoints are approximations; pre blocks keep their text but lose scroll clipping.",
+     "evidence": "crates/ui-cpui/src/components/checkpoints_surface.rs",
      "recorded_at": "2026-12-03"
     }
    ],
@@ -363,19 +371,19 @@
    },
    "diffs": [
     {
-     "id": "automations.surface.interaction",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "AutomationsSurfaceFixture splits AutomationsSurface into container + AutomationsSurfaceView and mounts the real view with prop-driven AutomationsMachineState, the standalone automationsCapability probe (cap absent/null renders no mutation UI, matching the Web undefined/null legs), expandedTasks (array->Set), runsByTask and the pending-mutation dialog; the automations.ts store, plugin_call fetches/mutations, capability probe, refresh scheduling, runs lazy-fetch and pushNotice toasts are bypassed. crates/ui-cpui/src/automations.rs ports the state layer verbatim from herdr-ui/src/automations.rs (AUTOMATIONS_MUTATION_COMMANDS allowlist intersect advertised commands gating, automationsScheduleSummary, classifyAutomationsError via the shared pluginBoundaryReason table, capability-probe cache, store refresh chain with SNAPSHOT_REFRESH_MIN_MS); components/automations_surface.rs renders the view via shared surfaceLayout/ui.dialog/button/badge primitives; button.rs gained ghost-muted/ghost-destructive variants and the icon-xs (24px) size rung. Live store refresh, plugin_call mutations, expansion/run fetches and toast dispatch are #940 application scope.",
-     "evidence": "crates/ui-cpui/src/components/automations_surface.rs",
-     "recorded_at": "2026-12-05"
-    },
-    {
      "id": "automations.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
      "summary": "surface.automations FAILs geometry on all 18 pairs (the #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text); pixel/semantic/structure/asset/token PASS on all pairs. Recorded approximations: formatTime fixtures keep timestamps null -> em-dash (Web toLocaleString has no CPUI analogue; ISO-slice fallback), collapsed-chevron -rotate-90 -> ChevronRight, lucide -> IconName mappings (CalendarClock->Calendar, Trash2->Trash), ghost-muted/ghost-destructive hover fg swap unmodeled, animate-pulse/animate-spin, tracking-wide, tooltips (driver detail hover, reconcile title), flex-wrap rows, DialogContent max-w-md vs fixed 512px popup, StatusBadge title tooltips. One marginal performance residual: ready-expanded__light web frame_ms 0.1013 vs the 0.1ms reflow budget (noise class shared with usage.surface).",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-05"
+    },
+    {
+     "id": "automations.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "AutomationsSurfaceFixture splits AutomationsSurface into container + AutomationsSurfaceView and mounts the real view with prop-driven AutomationsMachineState, the standalone automationsCapability probe (cap absent/null renders no mutation UI, matching the Web undefined/null legs), expandedTasks (array->Set), runsByTask and the pending-mutation dialog; the automations.ts store, plugin_call fetches/mutations, capability probe, refresh scheduling, runs lazy-fetch and pushNotice toasts are bypassed. crates/ui-cpui/src/automations.rs ports the state layer verbatim from herdr-ui/src/automations.rs (AUTOMATIONS_MUTATION_COMMANDS allowlist intersect advertised commands gating, automationsScheduleSummary, classifyAutomationsError via the shared pluginBoundaryReason table, capability-probe cache, store refresh chain with SNAPSHOT_REFRESH_MIN_MS); components/automations_surface.rs renders the view via shared surfaceLayout/ui.dialog/button/badge primitives; button.rs gained ghost-muted/ghost-destructive variants and the icon-xs (24px) size rung. Live store refresh, plugin_call mutations, expansion/run fetches and toast dispatch are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/automations_surface.rs",
      "recorded_at": "2026-12-05"
     }
    ],
@@ -421,19 +429,19 @@
    },
    "diffs": [
     {
-     "id": "conversations.surface.interaction",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "ConversationsSurfaceFixture splits ConversationsSurface into container + ConversationsSurfaceView and mounts the real view with prop-driven state, the cap probe (commands/mutation_commands/conversations slots; absent/null legs render identically), expandedSessions/expandedEvents (array->Set), historyBySession/showByEvent/search slots and local disclosure toggles only; the conversations.ts store, plugin_call index/search/show fetches, capability probes, machine-namespaced caches and RightPanel wiring are bypassed. crates/ui-cpui/src/conversations.rs ports the state layer verbatim from herdr-ui/src/conversations.rs (REQUIRED_COMMANDS sessions/history/search, CONVERSATIONS_MUTATION_COMMANDS index/refresh allowlist intersect advertised commands gating, HISTORY_PAGE_LIMIT=100 / SEARCH_PAGE_LIMIT=50, cursors verbatim, show gated on commands only, usage unconsumed, rebuildup.conversations contract herdr-plugins.conversations/ v0.9.0 read-time verdicts rendered verbatim); components/conversations_surface.rs renders the view via shared surfaceLayout/ui.input/ui.button/ui.badge primitives and row_button disclosure surrogates. Live store refresh, plugin_call fetches, expansion state and notice toasts are #940 application scope.",
-     "evidence": "crates/ui-cpui/src/components/conversations_surface.rs",
-     "recorded_at": "2026-12-02"
-    },
-    {
      "id": "conversations.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
      "summary": "surface.conversations FAILs geometry on all 34 pairs (the #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text, plus lucide->IconName approximations inside buttons); structure/pixel/semantic/asset/token PASS on all pairs. Recorded approximations: formatTime fixtures keep timestamps null -> em-dash (Web toLocaleString has no CPUI analogue; ISO-slice fallback), collapsed-chevron -rotate-90 -> ChevronRight, Search/Play/History/Refresh lucide -> IconName mappings, min-w-0 truncation vs cpui truncate, border-b hairlines as 1px divs, form role=form labelled by textContent. Marginal performance residuals on the heaviest legs (frame_ms 3.1-5.6 vs the 3.0ms budget, same noise class as automations.surface).",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "conversations.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ConversationsSurfaceFixture splits ConversationsSurface into container + ConversationsSurfaceView and mounts the real view with prop-driven state, the cap probe (commands/mutation_commands/conversations slots; absent/null legs render identically), expandedSessions/expandedEvents (array->Set), historyBySession/showByEvent/search slots and local disclosure toggles only; the conversations.ts store, plugin_call index/search/show fetches, capability probes, machine-namespaced caches and RightPanel wiring are bypassed. crates/ui-cpui/src/conversations.rs ports the state layer verbatim from herdr-ui/src/conversations.rs (REQUIRED_COMMANDS sessions/history/search, CONVERSATIONS_MUTATION_COMMANDS index/refresh allowlist intersect advertised commands gating, HISTORY_PAGE_LIMIT=100 / SEARCH_PAGE_LIMIT=50, cursors verbatim, show gated on commands only, usage unconsumed, rebuildup.conversations contract herdr-plugins.conversations/ v0.9.0 read-time verdicts rendered verbatim); components/conversations_surface.rs renders the view via shared surfaceLayout/ui.input/ui.button/ui.badge primitives and row_button disclosure surrogates. Live store refresh, plugin_call fetches, expansion state and notice toasts are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/conversations_surface.rs",
      "recorded_at": "2026-12-02"
     }
    ],
@@ -478,6 +486,14 @@
    },
    "diffs": [
     {
+     "id": "usage.surface.geometry-pixel-residuals",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.usage FAILs geometry on 10/12 pairs and pixel on 10/12 — all residual violations are heading widths (Quota/Usage/Cache tokens/Estimated cost/Divergence h2-h3 block-fill of the shrink-wrapped header column, whose width is set by the description text metrics) plus font-rasterized text everywhere: the known #936 SF Pro font-fallback cascade (theme-tokens.font-metrics), same root cause as ui.sidebar/ui.panegrid/ui.dialogs. asset/token/structure/semantic PASS 12/12; loading case PASSes geometry+pixel outright. Notable parity fixes this slice: SurfaceRow chrome on the totals grid, SelectValue text-2xs metrics, per-size button gap rungs, aria-label precedence on Button/Input/Select, ScrollArea/SurfaceGroup clip-collapse fix, block-level heading fills, Tailwind line-box wrappers, mount.rs Node::Text truncate (single-line for Web truncate/nowrap runs, skips per-frame wrap::measure).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-05"
+    },
+    {
      "id": "usage.surface.interaction",
      "kind": "behavioral",
      "status": "open",
@@ -486,18 +502,10 @@
      "recorded_at": "2026-12-05"
     },
     {
-     "id": "usage.surface.geometry-pixel-residuals",
-     "kind": "visual",
-     "status": "open",
-     "summary": "surface.usage FAILs geometry on 10/12 pairs and pixel on 10/12 \u2014 all residual violations are heading widths (Quota/Usage/Cache tokens/Estimated cost/Divergence h2-h3 block-fill of the shrink-wrapped header column, whose width is set by the description text metrics) plus font-rasterized text everywhere: the known #936 SF Pro font-fallback cascade (theme-tokens.font-metrics), same root cause as ui.sidebar/ui.panegrid/ui.dialogs. asset/token/structure/semantic PASS 12/12; loading case PASSes geometry+pixel outright. Notable parity fixes this slice: SurfaceRow chrome on the totals grid, SelectValue text-2xs metrics, per-size button gap rungs, aria-label precedence on Button/Input/Select, ScrollArea/SurfaceGroup clip-collapse fix, block-level heading fills, Tailwind line-box wrappers, mount.rs Node::Text truncate (single-line for Web truncate/nowrap runs, skips per-frame wrap::measure).",
-     "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-05"
-    },
-    {
      "id": "usage.surface.performance-residuals",
      "kind": "behavioral",
      "status": "open",
-     "summary": "surface.usage ctx.frame costs 4.6-9.3ms on the data-heavy cases (ready ~9ms, index-unavailable ~4.6ms, unavailable-stale ~5ms) vs the 3.0ms seed-derived budget; empty/loading-light/section-errors PASS. The Web leg's frame_ms is forced-reflow only while ctx.frame additionally builds the element tree, runs wrap::measure on legitimately wrapping texts (alert/section descriptions), emits AccessKit and software-rasterizes ~1200 elements on ready \u2014 a pipeline-stage difference story-evaluation.md already declares informational-only for cross-leg ratio. Skeleton cases repaint+raster every frame by design (request_repaint drives the opacity pulse); the same fix that gave them full-width bounds raised surface.loading-rows frame_ms ~2->9ms \u2014 the previously-cheap number measured collapsed 50px skeletons.",
+     "summary": "surface.usage ctx.frame costs 4.6-9.3ms on the data-heavy cases (ready ~9ms, index-unavailable ~4.6ms, unavailable-stale ~5ms) vs the 3.0ms seed-derived budget; empty/loading-light/section-errors PASS. The Web leg's frame_ms is forced-reflow only while ctx.frame additionally builds the element tree, runs wrap::measure on legitimately wrapping texts (alert/section descriptions), emits AccessKit and software-rasterizes ~1200 elements on ready — a pipeline-stage difference story-evaluation.md already declares informational-only for cross-leg ratio. Skeleton cases repaint+raster every frame by design (request_repaint drives the opacity pulse); the same fix that gave them full-width bounds raised surface.loading-rows frame_ms ~2->9ms — the previously-cheap number measured collapsed 50px skeletons.",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-05"
     }
@@ -553,19 +561,19 @@
    },
    "diffs": [
     {
+     "id": "artifacts.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.artifacts FAILs geometry on 50/54 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text — Integrity verify heading w, Search/Cancel/Preview/Deliver/Register/Delete button w residuals) plus the Select/Switch/Textarea 1x1 hidden-input surrogates parking at the mount origin while Web sr-only inputs land at the dialog content origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 32 legs are marginal (changed_fraction 0.032-0.046 vs the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, datetime-local validity approximated by a length check, SelectValue renders the raw value like the Web leg, the gc datetime Input w-full basis wraps the Dry-run row via flex_wrap + Sizing::Percent(1.0), action buttons unmount once a result/report/record lands. Marginal performance residuals on the heaviest legs (frame_ms 4.0-7.8 vs the 3.0ms budget — largest surface ported so far: three sections, mutation-gated rows, real ui.text_input widgets inside overlays; same residual class as handoffs.surface heaviest legs, larger magnitude).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    },
+    {
      "id": "artifacts.surface.interaction",
      "kind": "behavioral",
      "status": "open",
      "summary": "ArtifactsSurfaceFixture splits ArtifactsSurface into container + ArtifactsSurfaceView and mounts the real view with prop-driven status/report/reportError/cap/filters/searchFilters and the registry/search/verify fetch sections plus registerDialog/gcDialog/mutationDialog slots only; the artifacts.ts store, plugin_call export/search/verify/register/delete/deliver/gc fetches, mutation dispatch and RightPanel wiring are bypassed. crates/ui-cpui/src/artifacts.rs ports the state layer (REQUIRED_COMMANDS export/search/verify, ARTIFACTS_MUTATION_COMMANDS register/delete/deliver/gc, artifactsSupportsMutation allowlist intersect commands intersect mutation_commands when present, plugin rebuildup.artifacts contract herdr-plugins.artifacts/v1 pinned at hoxay-plugins); components/artifacts_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.switch/ui.dialog primitives, registered MutationDialogBody/RegisterDialogBody/GcDialogBody components for the serialized dialog forms, a Textarea def on the ui.input port, and the search <form role=form> carrier labelled by textContent. Live store refresh, plugin_call fetches, mutation dispatch and notice toasts are #940 application scope.",
      "evidence": "crates/ui-cpui/src/components/artifacts_surface.rs",
-     "recorded_at": "2026-12-02"
-    },
-    {
-     "id": "artifacts.surface.geometry-pixel",
-     "kind": "visual",
-     "status": "open",
-     "summary": "surface.artifacts FAILs geometry on 50/54 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text \u2014 Integrity verify heading w, Search/Cancel/Preview/Deliver/Register/Delete button w residuals) plus the Select/Switch/Textarea 1x1 hidden-input surrogates parking at the mount origin while Web sr-only inputs land at the dialog content origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 32 legs are marginal (changed_fraction 0.032-0.046 vs the 0.02 threshold \u2014 cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, datetime-local validity approximated by a length check, SelectValue renders the raw value like the Web leg, the gc datetime Input w-full basis wraps the Dry-run row via flex_wrap + Sizing::Percent(1.0), action buttons unmount once a result/report/record lands. Marginal performance residuals on the heaviest legs (frame_ms 4.0-7.8 vs the 3.0ms budget \u2014 largest surface ported so far: three sections, mutation-gated rows, real ui.text_input widgets inside overlays; same residual class as handoffs.surface heaviest legs, larger magnitude).",
-     "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-02"
     }
    ],
@@ -610,19 +618,19 @@
    },
    "diffs": [
     {
+     "id": "handoffs.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.handoffs FAILs geometry on 42/46 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text — heading w, button w/x, dialog-title h residuals) plus the Select/Switch 1x1 hidden-input surrogates: Web sr-only inputs land at the dialog content origin when a positioned ancestor exists while the CPUI hidden() surrogate always parks at the mount origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.048 vs the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, updated_at fallback when created_at is null, lucide->IconName approximations, border-b hairlines as 1px divs. Marginal performance residuals on the three heaviest mutation-dialog legs (frame_ms 4.2-8.7 vs the 3.0ms budget — real ui.text_input widgets plus selects/switches inside the overlay; same residual class as conversations.surface heaviest legs, larger magnitude).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    },
+    {
      "id": "handoffs.surface.interaction",
      "kind": "behavioral",
      "status": "open",
      "summary": "HandoffsSurfaceFixture splits HandoffsSurface into container + HandoffsSurfaceView and mounts the real view with prop-driven state, detail/resume/filtered/cap slots (array->Set cap normalization) and local selectedId/statusFilter/mutationAction/resumeOpen state only; the handoffs.ts store, plugin_call list/detail/resume fetches, mutation dispatch and RightPanel wiring are bypassed. crates/ui-cpui/src/handoffs.rs ports the state layer (handoffsSupportsMutation = undefined->null probing / null->false / HANDOFF_MUTATION_COMMANDS allowlist intersect commands intersect mutation_commands when present, plugin rebuildup.handoff contract herdr-plugins.handoff/); components/handoffs_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.dialog primitives, a registered MutationDialogBody component for the serialized dialog form, and row_button/inline_button disclosure surrogates. select.rs gained a fill prop for w-full triggers. Live store refresh, plugin_call fetches, mutation dispatch and notice toasts are #940 application scope.",
      "evidence": "crates/ui-cpui/src/components/handoffs_surface.rs",
-     "recorded_at": "2026-12-02"
-    },
-    {
-     "id": "handoffs.surface.geometry-pixel",
-     "kind": "visual",
-     "status": "open",
-     "summary": "surface.handoffs FAILs geometry on 42/46 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text \u2014 heading w, button w/x, dialog-title h residuals) plus the Select/Switch 1x1 hidden-input surrogates: Web sr-only inputs land at the dialog content origin when a positioned ancestor exists while the CPUI hidden() surrogate always parks at the mount origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.048 vs the 0.02 threshold \u2014 cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, updated_at fallback when created_at is null, lucide->IconName approximations, border-b hairlines as 1px divs. Marginal performance residuals on the three heaviest mutation-dialog legs (frame_ms 4.2-8.7 vs the 3.0ms budget \u2014 real ui.text_input widgets plus selects/switches inside the overlay; same residual class as conversations.surface heaviest legs, larger magnitude).",
-     "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-02"
     }
    ],
@@ -668,19 +676,19 @@
    },
    "diffs": [
     {
-     "id": "controls.surface.interaction",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "ControlsSurfaceFixture splits ControlsSurface into container + ControlsSurfaceView and mounts the real view with prop-driven status/cap/agents/panes/selectedPaneId/outcome/busyAction and the commandDialog/interruptDialog/waitDialog/startDialog field slots only; the controls.ts store, plugin_call capability probe and command/wait/interrupt/start submissions and RightPanel wiring are bypassed. crates/ui-cpui/src/controls.rs ports the state layer (herdr-plugins.controls/v1 capability doc parsers \u2014 commands/mutation_commands/providers/dialogs/upstream_gaps, argv builders for agent.command/agent.wait/agent.interrupt/agent.start, classify_controls_error boundary reasons, ControlsStore status machine with 30s/10s probe TTLs); components/controls_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.switch/ui.dialog primitives, registered CommandDialogBody/InterruptDialogBody/WaitDialogBody/StartDialogBody components for the serialized dialog forms, and provider slash-command chips as inline buttons. Live store refresh, plugin_call submissions and RightPanel mount are #940 application scope.",
-     "evidence": "crates/ui-cpui/src/components/controls_surface.rs",
-     "recorded_at": "2026-12-02"
-    },
-    {
      "id": "controls.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.controls FAILs geometry on 34/44 pairs \u2014 the #936 font-metrics cascade: the header paragraph wraps to two lines on Web but measures one line at cpui's narrower font (8px y-drift through the Agents section), Interrupt\u2026/dialog-button w residuals, the DialogTitle leading-snug 27.5px vs 24px line box, and the ui.input/ui.select 1x1 hidden-input surrogates parking at the mount origin; structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 29 legs are marginal (changed_fraction just over the 0.02 threshold \u2014 cumulative y-drift + dialog glass/backdrop approximations). Recorded approximations: cap undefined (probing) and null (probe unavailable) collapse to one serde Option, SelectValue renders the raw value/sentinel on the Web leg so triggers show __default__/__none__/__custom__/pane ids verbatim and SelectTrigger's dropped aria-label falls back to that text, cap.dialogs iterates sorted (BTreeMap), the start form's max-h-80 scroll area caps at 320px and clips (scroll position/chrome unported), max-w-md vs max-w-lg dialog widths honored via the DialogContent className in dialog.rs. Performance FAILs on the 12 dialog legs (frame_ms 3.3-5.7 vs the 3.0ms budget \u2014 real ui.text_input widgets inside overlays; same residual class as the artifacts.surface heaviest legs).",
+     "summary": "surface.controls FAILs geometry on 34/44 pairs — the #936 font-metrics cascade: the header paragraph wraps to two lines on Web but measures one line at cpui's narrower font (8px y-drift through the Agents section), Interrupt…/dialog-button w residuals, the DialogTitle leading-snug 27.5px vs 24px line box, and the ui.input/ui.select 1x1 hidden-input surrogates parking at the mount origin; structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 29 legs are marginal (changed_fraction just over the 0.02 threshold — cumulative y-drift + dialog glass/backdrop approximations). Recorded approximations: cap undefined (probing) and null (probe unavailable) collapse to one serde Option, SelectValue renders the raw value/sentinel on the Web leg so triggers show __default__/__none__/__custom__/pane ids verbatim and SelectTrigger's dropped aria-label falls back to that text, cap.dialogs iterates sorted (BTreeMap), the start form's max-h-80 scroll area caps at 320px and clips (scroll position/chrome unported), max-w-md vs max-w-lg dialog widths honored via the DialogContent className in dialog.rs. Performance FAILs on the 12 dialog legs (frame_ms 3.3-5.7 vs the 3.0ms budget — real ui.text_input widgets inside overlays; same residual class as the artifacts.surface heaviest legs).",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-02"
+    },
+    {
+     "id": "controls.surface.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "ControlsSurfaceFixture splits ControlsSurface into container + ControlsSurfaceView and mounts the real view with prop-driven status/cap/agents/panes/selectedPaneId/outcome/busyAction and the commandDialog/interruptDialog/waitDialog/startDialog field slots only; the controls.ts store, plugin_call capability probe and command/wait/interrupt/start submissions and RightPanel wiring are bypassed. crates/ui-cpui/src/controls.rs ports the state layer (herdr-plugins.controls/v1 capability doc parsers — commands/mutation_commands/providers/dialogs/upstream_gaps, argv builders for agent.command/agent.wait/agent.interrupt/agent.start, classify_controls_error boundary reasons, ControlsStore status machine with 30s/10s probe TTLs); components/controls_surface.rs renders the view via shared surfaceLayout/ui.input/ui.select/ui.button/ui.badge/ui.switch/ui.dialog primitives, registered CommandDialogBody/InterruptDialogBody/WaitDialogBody/StartDialogBody components for the serialized dialog forms, and provider slash-command chips as inline buttons. Live store refresh, plugin_call submissions and RightPanel mount are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/controls_surface.rs",
      "recorded_at": "2026-12-02"
     }
    ],
@@ -726,20 +734,28 @@
    },
    "diffs": [
     {
+     "id": "textgen.surface.geometry-pixel",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.textgen FAILs geometry on 40/50 pairs — the #936 font-metrics cascade: uppercase heading w residuals (tracking-wide has no text-run API), Textarea rows=4 rendering at the single-line input height (h 94 vs 30) and the y-drift it induces through the form, dialog Run generate? h/button-w residuals, and copy-button x residuals from font-advance differences; structure/semantic/asset/token PASS on all 50 pairs. Pixel FAILs on 37 legs are marginal (changed_fraction over the 0.02 threshold from cumulative drift). Recorded approximations: capability absent vs explicit null is a tri-state (absent → DEFAULT_CAPABILITY via serde field default, null → unavailable), generate.provider defaults to auto only when the slot object is present, SelectValue renders the raw value on the Web leg so triggers show task kinds/provider ids verbatim, Input type=number/min/max and Textarea rows are not modeled by the input port, ol decimal markers and max-h-* scroll are unported, formatTime's toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice, ml-auto approximates as a flexible spacer, flex-wrap rows approximate as single rows, and the generate report meta span (min-w-0 truncate without flex-1) approximates as shrink-to-fit. Performance FAILs on 38 legs (frame_ms ~5.3 vs the 3.0ms budget — same residual class as the artifacts/controls heaviest legs).",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
      "id": "textgen.surface.interaction",
      "kind": "behavioral",
      "status": "open",
-     "summary": "TextGenSurfaceFixture splits TextGenSurface into container + TextGenSurfaceView and mounts the real view with prop-driven status/capability/capabilityError/refreshing plus generate/gitContext section slots only; the textgen.ts store, plugin_call capability probe, generate/git-context submissions and RightPanel wiring are bypassed. crates/ui-cpui/src/textgen.rs ports the state layer (herdr-plugins.textgen/v1 capability doc parsers \u2014 commands/mutation_commands/tasks/guards/agent+api+cli providers/gitIntegration/configWarnings, textgenSupports/textgenSupportsMutation gating with the generate-only local allowlist, unavailable-reason labels, formatTime, TextgenStore status machine with 30s/10s probe TTLs); components/textgen_surface.rs renders the view via shared surface/input/select/switch/dialog/badge primitives \u2014 Generate section with dynamic per-task fields and confirm dialog, transient result card, read-only task/provider/guards/git sections, git-context preview form and contract footer. Live store refresh, plugin_call submissions and RightPanel mount are #940 application scope.",
+     "summary": "TextGenSurfaceFixture splits TextGenSurface into container + TextGenSurfaceView and mounts the real view with prop-driven status/capability/capabilityError/refreshing plus generate/gitContext section slots only; the textgen.ts store, plugin_call capability probe, generate/git-context submissions and RightPanel wiring are bypassed. crates/ui-cpui/src/textgen.rs ports the state layer (herdr-plugins.textgen/v1 capability doc parsers — commands/mutation_commands/tasks/guards/agent+api+cli providers/gitIntegration/configWarnings, textgenSupports/textgenSupportsMutation gating with the generate-only local allowlist, unavailable-reason labels, formatTime, TextgenStore status machine with 30s/10s probe TTLs); components/textgen_surface.rs renders the view via shared surface/input/select/switch/dialog/badge primitives — Generate section with dynamic per-task fields and confirm dialog, transient result card, read-only task/provider/guards/git sections, git-context preview form and contract footer. Live store refresh, plugin_call submissions and RightPanel mount are #940 application scope.",
      "evidence": "crates/ui-cpui/src/components/textgen_surface.rs",
      "recorded_at": "2026-12-03"
     },
     {
-     "id": "textgen.surface.geometry-pixel",
-     "kind": "visual",
+     "id": "textgen.surface.store-bound",
+     "kind": "behavioral",
      "status": "open",
-     "summary": "surface.textgen FAILs geometry on 40/50 pairs \u2014 the #936 font-metrics cascade: uppercase heading w residuals (tracking-wide has no text-run API), Textarea rows=4 rendering at the single-line input height (h 94 vs 30) and the y-drift it induces through the form, dialog Run generate? h/button-w residuals, and copy-button x residuals from font-advance differences; structure/semantic/asset/token PASS on all 50 pairs. Pixel FAILs on 37 legs are marginal (changed_fraction over the 0.02 threshold from cumulative drift). Recorded approximations: capability absent vs explicit null is a tri-state (absent \u2192 DEFAULT_CAPABILITY via serde field default, null \u2192 unavailable), generate.provider defaults to auto only when the slot object is present, SelectValue renders the raw value on the Web leg so triggers show task kinds/provider ids verbatim, Input type=number/min/max and Textarea rows are not modeled by the input port, ol decimal markers and max-h-* scroll are unported, formatTime's toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice, ml-auto approximates as a flexible spacer, flex-wrap rows approximate as single rows, and the generate report meta span (min-w-0 truncate without flex-1) approximates as shrink-to-fit. Performance FAILs on 38 legs (frame_ms ~5.3 vs the 3.0ms budget \u2014 same residual class as the artifacts/controls heaviest legs).",
-     "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-03"
+     "summary": "TextGenSurfaceFixture + seedTextgenStateForStory install a per-machine seedPluginCallForStory stub (generic seam in src/lib/api.ts consulted by pluginCall) so refreshTextgen/textgenCapability resolve canned capability docs; the fixture awaits the async probe so the skeleton transient never mounts statically. Closed-select triggers approximate popups (interaction #940); the git-context <form> maps to a role=form surface accNamed by the selected task; form inputs mount the real ui.text_input/ui.textarea widgets via input::render/render_textarea (LONG_INPUT_FIELDS get rows=4 like the Web Textarea) with per-field editing state in MountCx; per-widget size rungs ride vendored Ui::with_theme (vendor/cpui) and text gets per-size opsz tracking via vendored cpui-render (vendor/cpui-render), keeping ready-full at ~1.6-2.0ms (median-of-11) inside the 3ms budget; header description wraps to the web two-line box now that advances are CTLine-accurate and wrapping is exact-width; generate stays disabled without allowlisted commands+mutationCommands. Residual geometry FAILs are shrink-wrap heading widths; pixel PASSes after opsz + trak tracking reached CTLine advance parity (~0.001px) and exact-width wrapping (vendor/cpui PATCH.md sixth addition) reproduced the web line breaks — remaining raster diff is swash-vs-CoreText glyph-edge antialiasing under theme-tokens.font-metrics.",
+     "evidence": "crates/ui-cpui/src/components/textgen_surface.rs",
+     "recorded_at": "2026-12-02"
     }
    ],
    "cpui": {
@@ -783,19 +799,19 @@
    },
    "diffs": [
     {
-     "id": "secrets.surface.store-bound",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "SecretsSurfaceFixture splits SecretsSurface into container + SecretsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (status tri-state, capabilityError, cap fixture with commands/mutationCommands normalized to Sets, selected seeding, provider probe slot, resolve report slot, mutations form/pending/busy/notice/error/injectResult slots); the secrets.ts plugin_call capability probe, capability --probe/resolve/inject/run submissions, store refresh and RightPanel mount are bypassed \u2014 #940 application scope. crates/ui-cpui/src/secrets.rs ports the state layer (capability/resolve/inject document parsers under the ADR-0027 value guarantee, classify_secrets_error boundary mapping + error kind/hint composition, secrets_resolve_args/secrets_run_args/secrets_inject_args argv builders, secretsSupports/secretsSupportsMutation fail-closed gating, capability_ok required-commands gate, SecretsStore status machine with 30s/10s probe TTLs; 9 unit tests). components/secrets_surface.rs renders the view directly from the same fixture props. Recorded approximations: binding card accessible name is the Web textContent concatenation with no separator; `ref` is a Rust keyword so the surface serde field uses a rename; formatTime approximates toLocaleString with an ISO YYYY-MM-DD HH:MM slice; SelectTrigger drops aria-label and SelectValue renders the raw value on the Web leg so inject-surface/direction triggers show workspace/right verbatim; Tooltip/title, select popups, flex-wrap rows, truncate and scroll clipping are unported.",
-     "evidence": "crates/ui-cpui/src/components/secrets_surface.rs",
-     "recorded_at": "2026-12-03"
-    },
-    {
      "id": "secrets.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.secrets FAILs geometry on 14/18 pairs \u2014 the #936 font-metrics cascade (Provider/Bindings/Resolve/Mutations heading and Probe reachability/Preview resolve button w residuals plus cumulative y drift); structure/semantic/asset/token PASS on all 18 pairs; interaction UNVERIFIED on all pairs (manifest declares no actions). Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.046 vs the 0.02 threshold \u2014 cumulative drift + dialog glass/backdrop approximations on the confirm-dialog legs). Performance FAILs on 8 legs (frame_ms 3.06-4.06 vs the 3.0ms budget \u2014 inject-confirm/run-confirm/resolve-report/unavailable-with-last-known legs with real ui.text_input widgets and dialog overlays; same residual class as the artifacts/controls heaviest legs).",
+     "summary": "surface.secrets FAILs geometry on 14/18 pairs — the #936 font-metrics cascade (Provider/Bindings/Resolve/Mutations heading and Probe reachability/Preview resolve button w residuals plus cumulative y drift); structure/semantic/asset/token PASS on all 18 pairs; interaction UNVERIFIED on all pairs (manifest declares no actions). Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.046 vs the 0.02 threshold — cumulative drift + dialog glass/backdrop approximations on the confirm-dialog legs). Performance FAILs on 8 legs (frame_ms 3.06-4.06 vs the 3.0ms budget — inject-confirm/run-confirm/resolve-report/unavailable-with-last-known legs with real ui.text_input widgets and dialog overlays; same residual class as the artifacts/controls heaviest legs).",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "secrets.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SecretsSurfaceFixture splits SecretsSurface into container + SecretsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven (status tri-state, capabilityError, cap fixture with commands/mutationCommands normalized to Sets, selected seeding, provider probe slot, resolve report slot, mutations form/pending/busy/notice/error/injectResult slots); the secrets.ts plugin_call capability probe, capability --probe/resolve/inject/run submissions, store refresh and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/secrets.rs ports the state layer (capability/resolve/inject document parsers under the ADR-0027 value guarantee, classify_secrets_error boundary mapping + error kind/hint composition, secrets_resolve_args/secrets_run_args/secrets_inject_args argv builders, secretsSupports/secretsSupportsMutation fail-closed gating, capability_ok required-commands gate, SecretsStore status machine with 30s/10s probe TTLs; 9 unit tests). components/secrets_surface.rs renders the view directly from the same fixture props. Recorded approximations: binding card accessible name is the Web textContent concatenation with no separator; `ref` is a Rust keyword so the surface serde field uses a rename; formatTime approximates toLocaleString with an ISO YYYY-MM-DD HH:MM slice; SelectTrigger drops aria-label and SelectValue renders the raw value on the Web leg so inject-surface/direction triggers show workspace/right verbatim; Tooltip/title, select popups, flex-wrap rows, truncate and scroll clipping are unported.",
+     "evidence": "crates/ui-cpui/src/components/secrets_surface.rs",
      "recorded_at": "2026-12-03"
     }
    ],
@@ -844,7 +860,7 @@
      "id": "machines.surface.host-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "machines.rs ports the machines.ts state layer verbatim from herdr-ui/machines.rs on serde_json docs (capability/list/probe parsers with contract guards, classifyMachinesError via the shared pluginBoundaryReason table, argv builders, MachinesStore begin/apply refresh chain with throttle/prune, MachinesSurfaceState row-probe slots; 11 unit tests mirror the TS/GPUI cases). components/machines_surface.rs renders MachinesSurfaceView (split from the MachinesSurface container) \u2014 header explainer + Probe all/Refresh ghost-xs buttons, status/error lines, Saved machines/Contract notes headings, machine cards with StatusBadges + per-row Probe, ProbeBlock verbatim, contract footer; surface.machines evidence: 6 cases x 2 themes, all axes PASS except geometry (recorded #936 font-advance cascade). Open host scope (#940): MachinesStore frame issuance against plugin_call, useMachinesState subscription lifecycle, probe/refresh dispatch, RightPanel mounting, formatTime/toLocaleString timestamps (fixtures keep probed_at/generated_at null), header <code> mono run, tracking-wide letter-spacing, flex-wrap probe lines.",
+     "summary": "machines.rs ports the machines.ts state layer verbatim from herdr-ui/machines.rs on serde_json docs (capability/list/probe parsers with contract guards, classifyMachinesError via the shared pluginBoundaryReason table, argv builders, MachinesStore begin/apply refresh chain with throttle/prune, MachinesSurfaceState row-probe slots; 11 unit tests mirror the TS/GPUI cases). components/machines_surface.rs renders MachinesSurfaceView (split from the MachinesSurface container) — header explainer + Probe all/Refresh ghost-xs buttons, status/error lines, Saved machines/Contract notes headings, machine cards with StatusBadges + per-row Probe, ProbeBlock verbatim, contract footer; surface.machines evidence: 6 cases x 2 themes, all axes PASS except geometry (recorded #936 font-advance cascade). Open host scope (#940): MachinesStore frame issuance against plugin_call, useMachinesState subscription lifecycle, probe/refresh dispatch, RightPanel mounting, formatTime/toLocaleString timestamps (fixtures keep probed_at/generated_at null), header <code> mono run, tracking-wide letter-spacing, flex-wrap probe lines.",
      "evidence": "crates/ui-cpui/src/machines.rs",
      "recorded_at": "2026-12-04"
     }
@@ -892,7 +908,7 @@
      "id": "mcp.surface.host-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "mcp.rs ports the mcp.ts state layer verbatim from herdr-ui/mcp.rs on serde_json docs (mcpCapabilityFromDoc contract-guarded parser, classifyMcpError via the shared pluginBoundaryReason table, McpStore begin/apply refresh chain with SNAPSHOT_REFRESH_MIN_MS throttle/prune, capability-probe cache slots, McpSurfaceState; 14 unit tests mirror the TS/GPUI cases). components/mcp_surface.rs renders McpSurfaceView (split from the McpSurface container) \u2014 header explainer + Refresh ghost-xs button (aria-label precedence), loading/unavailable/capability-error lines, Session/Access/Tool-table/Plugins/Diagnostics sections with StatusBadges via the accessStatus/toolStatus mappings, contract footer; surface.mcp evidence: 6 cases x 2 themes, all axes PASS except geometry+pixel on the two content cases (recorded #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text, cumulative y-drift). Open host scope (#940): McpStore frame issuance against plugin_call, useMcpState subscription lifecycle, refreshMcp dispatch, RightPanel mounting, StatusBadge title tooltips, tracking-wide letter-spacing, flex-wrap rows, t3_mapping/surfaces map ordering (cpui sorts; web keeps doc insertion order).",
+     "summary": "mcp.rs ports the mcp.ts state layer verbatim from herdr-ui/mcp.rs on serde_json docs (mcpCapabilityFromDoc contract-guarded parser, classifyMcpError via the shared pluginBoundaryReason table, McpStore begin/apply refresh chain with SNAPSHOT_REFRESH_MIN_MS throttle/prune, capability-probe cache slots, McpSurfaceState; 14 unit tests mirror the TS/GPUI cases). components/mcp_surface.rs renders McpSurfaceView (split from the McpSurface container) — header explainer + Refresh ghost-xs button (aria-label precedence), loading/unavailable/capability-error lines, Session/Access/Tool-table/Plugins/Diagnostics sections with StatusBadges via the accessStatus/toolStatus mappings, contract footer; surface.mcp evidence: 6 cases x 2 themes, all axes PASS except geometry+pixel on the two content cases (recorded #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text, cumulative y-drift). Open host scope (#940): McpStore frame issuance against plugin_call, useMcpState subscription lifecycle, refreshMcp dispatch, RightPanel mounting, StatusBadge title tooltips, tracking-wide letter-spacing, flex-wrap rows, t3_mapping/surfaces map ordering (cpui sorts; web keeps doc insertion order).",
      "evidence": "crates/ui-cpui/src/mcp.rs",
      "recorded_at": "2026-12-04"
     }
@@ -1218,7 +1234,7 @@
      "id": "terminal.input-ime.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist; cpui has no OS-IME surface yet \u2014 requests surface through AttachPump::requests for the view to act on (#940).",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist; cpui has no OS-IME surface yet — requests surface through AttachPump::requests for the view to act on (#940).",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
      "recorded_at": "2026-12-02"
     }
@@ -1473,19 +1489,19 @@
    },
    "diffs": [
     {
-     "id": "ui.sidebar.interaction",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "SidebarFixture mounts the real Sidebar/SidebarChromeHeader/SidebarContent/WorkspaceRow/MachineFolderHeader/AgentRow/shelf-dock component tree with prop-driven machines, SessionSnapshots, connection state, query, collapsedMachines, active selection, routePaneId, shelf expansion and organize data (bridge/router, real SidebarInput editing, context menus, AgentHoverCard tooltips, drag-reorder, machine pill, attention utility item and hover-reveal styling bypassed \u2014 the attention aggregate reads the real bridge which is empty in the harness, matching the Web leg). CPUI workspace_sidebar.rs renders chrome header, search row, workspace list (flat + machine-folder grouped), agent shelves via shared state-projections shelfRows and the footer; recorded approximations: no scroll clipping, static hover '+' affordance, 1px right border folded into the 244px content width, lucide->IconName glyph mapping. Live selection/rename/close/new-workspace dispatch, search editing, shelf show-more paging state and all rpc are #940 application scope.",
-     "evidence": "crates/ui-cpui/src/components/workspace_sidebar.rs",
-     "recorded_at": "2026-12-04"
-    },
-    {
      "id": "ui.sidebar.geometry-residuals",
      "kind": "behavioral",
      "status": "open",
-     "summary": "surface.sidebar empty case FAILs geometry by 6.4px on the empty-state 'New workspace' CTA width (web 120.39 vs cpui 114, tol 6.02) \u2014 the known #936 SF Pro font-advance fallback cascade on the text-2xs label. All other cases PASS all 8 axes on both themes (asset/token/geometry/structure/pixel/semantic/performance; flat interaction PASS via workspace-row click delivery parity). Notable parity fixes this slice: position:fixed sidebar escapes the #story-root p-6 padding on both legs (VIEWPORT_FIXED_COMPONENTS in mount.rs), SidebarContent first-group pt-0 override, display:none SidebarTrigger lucide still counted by the Web svg.lucide asset query, and SvgAssetIcon mark bounds split from the identity slot canvas.",
+     "summary": "surface.sidebar empty case FAILs geometry by 6.4px on the empty-state 'New workspace' CTA width (web 120.39 vs cpui 114, tol 6.02) — the known #936 SF Pro font-advance fallback cascade on the text-2xs label. All other cases PASS all 8 axes on both themes (asset/token/geometry/structure/pixel/semantic/performance; flat interaction PASS via workspace-row click delivery parity). Notable parity fixes this slice: position:fixed sidebar escapes the #story-root p-6 padding on both legs (VIEWPORT_FIXED_COMPONENTS in mount.rs), SidebarContent first-group pt-0 override, display:none SidebarTrigger lucide still counted by the Web svg.lucide asset query, and SvgAssetIcon mark bounds split from the identity slot canvas.",
      "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-04"
+    },
+    {
+     "id": "ui.sidebar.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "SidebarFixture mounts the real Sidebar/SidebarChromeHeader/SidebarContent/WorkspaceRow/MachineFolderHeader/AgentRow/shelf-dock component tree with prop-driven machines, SessionSnapshots, connection state, query, collapsedMachines, active selection, routePaneId, shelf expansion and organize data (bridge/router, real SidebarInput editing, context menus, AgentHoverCard tooltips, drag-reorder, machine pill, attention utility item and hover-reveal styling bypassed — the attention aggregate reads the real bridge which is empty in the harness, matching the Web leg). CPUI workspace_sidebar.rs renders chrome header, search row, workspace list (flat + machine-folder grouped), agent shelves via shared state-projections shelfRows and the footer; recorded approximations: no scroll clipping, static hover '+' affordance, 1px right border folded into the 244px content width, lucide->IconName glyph mapping. Live selection/rename/close/new-workspace dispatch, search editing, shelf show-more paging state and all rpc are #940 application scope.",
+     "evidence": "crates/ui-cpui/src/components/workspace_sidebar.rs",
      "recorded_at": "2026-12-04"
     }
    ],
@@ -1595,20 +1611,20 @@
    },
    "diffs": [
     {
-     "id": "ui.panegrid.interaction",
-     "kind": "behavioral",
-     "status": "open",
-     "summary": "PaneGridFixture builds prop-driven PaneInfo/PaneLayoutSnapshot inputs and calls the shared paneCanvasView projection (bridge, drag/resize via useResizeDrag/observeResize, zoom, pane attach and context menus bypassed). CPUI renders all canvas session states and live panes as fixed-size offset cells (CPUI has no absolute positioning; percent-inset frames approximated) with PaneFrameEmphasis hairline borders and a Role::TextInput canvas per terminal interior. Live-pane pixel content is a placeholder fill \u2014 real terminal pixels come from TerminalSurface (#938) mounted by the #940 application. Pane focus/select, drag-reorder, resize handles, zoom controls and all rpc dispatch are unported (#940 application scope).",
-     "evidence": "crates/ui-cpui/src/components/pane_grid.rs",
-     "recorded_at": "2026-12-04"
-    },
-    {
      "id": "ui.panegrid.geometry-residuals",
      "kind": "behavioral",
      "status": "open",
-     "summary": "surface.pane-grid stale/no-workspaces/disabled cases FAIL geometry by ~7-13px on status/button text widths and one 18px y offset, and the error case FAILs by 4.36px on the Retry button width (web 73.36 vs cpui 69, tol 3.67) \u2014 the known #936 SF Pro font-advance fallback cascade, same root cause as ui.tabstrip; the error-case delta surfaced at the tolerance edge after the sm-button gap-1.5 (6px) correction made the port more faithful. All other axes PASS on both themes (asset/token/structure/pixel/semantic/performance; stale interaction PASS via click delivery parity).",
+     "summary": "surface.pane-grid stale/no-workspaces/disabled cases FAIL geometry by ~7-13px on status/button text widths and one 18px y offset, and the error case FAILs by 4.36px on the Retry button width (web 73.36 vs cpui 69, tol 3.67) — the known #936 SF Pro font-advance fallback cascade, same root cause as ui.tabstrip; the error-case delta surfaced at the tolerance edge after the sm-button gap-1.5 (6px) correction made the port more faithful. All other axes PASS on both themes (asset/token/structure/pixel/semantic/performance; stale interaction PASS via click delivery parity).",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-05"
+    },
+    {
+     "id": "ui.panegrid.interaction",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "PaneGridFixture builds prop-driven PaneInfo/PaneLayoutSnapshot inputs and calls the shared paneCanvasView projection (bridge, drag/resize via useResizeDrag/observeResize, zoom, pane attach and context menus bypassed). CPUI renders all canvas session states and live panes as fixed-size offset cells (CPUI has no absolute positioning; percent-inset frames approximated) with PaneFrameEmphasis hairline borders and a Role::TextInput canvas per terminal interior. Live-pane pixel content is a placeholder fill — real terminal pixels come from TerminalSurface (#938) mounted by the #940 application. Pane focus/select, drag-reorder, resize handles, zoom controls and all rpc dispatch are unported (#940 application scope).",
+     "evidence": "crates/ui-cpui/src/components/pane_grid.rs",
+     "recorded_at": "2026-12-04"
     }
    ]
   },
@@ -1651,7 +1667,7 @@
      "id": "ui.command-palette.interaction",
      "kind": "behavioral",
      "status": "open",
-     "summary": "CommandMenuFixture mounts the real palette chrome from prop-driven groups (bridge state, label/keywords query filtering, action dispatch, GotoDialog drill-in and keyboard navigation bypassed). CPUI leg renders the static composition through the shared command/menu/kbd renders; live filtering, action run/rpc dispatch, refocus-pane and open state are unported (#940 application scope). Recorded approximations: lucide\u2192IconName glyph mapping, footer gap-x-3\u21928px rung, footer Kbd color/font overrides\u2192default Kbd metrics, label truncation not expressible, ms-auto shortcut\u2192right-aligned cluster.",
+     "summary": "CommandMenuFixture mounts the real palette chrome from prop-driven groups (bridge state, label/keywords query filtering, action dispatch, GotoDialog drill-in and keyboard navigation bypassed). CPUI leg renders the static composition through the shared command/menu/kbd renders; live filtering, action run/rpc dispatch, refocus-pane and open state are unported (#940 application scope). Recorded approximations: lucide→IconName glyph mapping, footer gap-x-3→8px rung, footer Kbd color/font overrides→default Kbd metrics, label truncation not expressible, ms-auto shortcut→right-aligned cluster.",
      "evidence": "crates/ui-cpui/src/components/command_menu.rs",
      "recorded_at": "2026-12-03"
     }
@@ -1888,7 +1904,7 @@
      "id": "os.window-chrome.host-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "window_chrome.rs ports the geometry decisions (topbar height, controls insets, titlebar-content-left, native titlebar height, platform classes) as pure functions over a host-supplied OverlayGeometry. The DOM halves \u2014 navigator.windowControlsOverlay, documentElement class toggles, env(titlebar-area-*)/env(safe-area-inset-*) CSS vars, drag-region CSS \u2014 have no cpui analogue; the host must produce OverlayGeometry from the real window and feed WindowChrome into layout (#940 application scope).",
+     "summary": "window_chrome.rs ports the geometry decisions (topbar height, controls insets, titlebar-content-left, native titlebar height, platform classes) as pure functions over a host-supplied OverlayGeometry. The DOM halves — navigator.windowControlsOverlay, documentElement class toggles, env(titlebar-area-*)/env(safe-area-inset-*) CSS vars, drag-region CSS — have no cpui analogue; the host must produce OverlayGeometry from the real window and feed WindowChrome into layout (#940 application scope).",
      "evidence": "crates/ui-cpui/src/window_chrome.rs",
      "recorded_at": "2026-12-02"
     }
@@ -1928,7 +1944,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": [],
+   "diffs": [
+    {
+     "id": "settings.general.modal-ui",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "settings.ts store semantics are ported (state-projections/src/settings.rs) and the SettingsModal general-section chrome is ported with two-leg story evidence (surfaces.settings-modal: section nav, breadcrumb header, Application + Notifications rows, Switch/select controls). Still open: the other five sections (appearance/connections/terminal/diagnostics/about), settings search, route-driven section selection, persisted-settings wiring and all setters — they need the store/route fixtures planned for #940.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
    "cpui": {
     "paths": [
      "crates/ui-cpui/src/settings.rs",
@@ -1968,7 +1993,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": [],
+   "diffs": [
+    {
+     "id": "settings.terminal.modal-ui",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "settings.ts + the terminal-settings consumers (selectionCopy.ts, ghostty surfaceCore, PaneTerminal wiring) are store/terminal-layer concerns; the SettingsModal terminal section UI is unported pending #940 fixtures. The Rust settings store covers parse/clamp/merge semantics.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    }
+   ],
    "cpui": {
     "paths": [
      "crates/ui-cpui/src/settings.rs",
@@ -2004,7 +2038,16 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": [],
+   "diffs": [
+    {
+     "id": "settings.launch-login.os-ipc",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "settings.ts parse/merge/store semantics are ported to crates/state-projections/src/settings.rs (launch-at-login itself is OS-owned and only touched via desktop IPC on Web — nothing to port). Persistence (localStorage) and the useSyncExternalStore listener fan-out land with the CPUI app shell (#940).",
+     "evidence": "crates/state-projections/src/settings.rs",
+     "recorded_at": "2026-12-02"
+    }
+   ],
    "cpui": {
     "paths": [
      "crates/ui-cpui/src/settings.rs",
@@ -2061,7 +2104,7 @@
      "id": "ui.goto-picker.interaction",
      "kind": "behavioral",
      "status": "open",
-     "summary": "GotoDialogFixture mounts the real goto-picker chrome from prop-driven groups (bridge state, query filtering via goto.ts, jump rpc, Escape/close focus handoff bypassed). CPUI leg renders the static composition through the shared command/menu/kbd/agent_status renders; live filtering, selection/jump dispatch, dialog open state and keyboard navigation are unported (#940 application scope). Recorded approximations: Columns2\u2192Compare glyph, mt-1.5 group gap\u21926px spacer, footer gap-x-3\u21928px rung, footer Kbd color overrides\u2192default Kbd metrics, ms-4/ms-8 icon indents\u2192fixed-width cell, text-2xs meta/detail\u219211px without truncation.",
+     "summary": "GotoDialogFixture mounts the real goto-picker chrome from prop-driven groups (bridge state, query filtering via goto.ts, jump rpc, Escape/close focus handoff bypassed). CPUI leg renders the static composition through the shared command/menu/kbd/agent_status renders; live filtering, selection/jump dispatch, dialog open state and keyboard navigation are unported (#940 application scope). Recorded approximations: Columns2→Compare glyph, mt-1.5 group gap→6px spacer, footer gap-x-3→8px rung, footer Kbd color overrides→default Kbd metrics, ms-4/ms-8 icon indents→fixed-width cell, text-2xs meta/detail→11px without truncation.",
      "evidence": "crates/ui-cpui/src/components/goto_picker.rs",
      "recorded_at": "2026-12-03"
     }
@@ -2136,6 +2179,14 @@
     "compared_at": null
    },
    "diffs": [
+    {
+     "id": "ui.icons.brand-artwork",
+     "kind": "visual",
+     "status": "open",
+     "summary": "T3/official-SVG agent brand families resolve through shared/agent-icons.json but CPUI has no SVG renderer — every brand mark is a Sparkle approximation (asset buckets still match). AgentHoverCard approximates lucide SquareTerminal with the Terminal glyph; AgentProviderIcon honors className size-N.",
+     "evidence": "docs/migration/cpui-components.md",
+     "recorded_at": "2026-12-02"
+    },
     {
      "id": "ui.icons.deferred-scope",
      "kind": "behavioral",

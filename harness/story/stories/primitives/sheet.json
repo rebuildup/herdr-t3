@@ -30,7 +30,13 @@
       "expect": {
         "role": [{ "role": "dialog", "count": 1 }, { "role": "heading", "count": 1 }, { "role": "button", "count": 1 }],
         "text": ["Agent details", "Session state and recent output."]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Close" }
+        }
+      ]
     }
   ]
 }

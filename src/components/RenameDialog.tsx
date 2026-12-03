@@ -89,3 +89,11 @@ export function RenameDialog({
     </Dialog>
   );
 }
+
+/// Story-only wrapper: injects a no-op `onClose` so manifest-driven
+/// interactions exercise the real close path without a host.
+export function RenameDialogFixture(
+  props: Omit<Parameters<typeof RenameDialog>[0], "onClose">,
+) {
+  return <RenameDialog {...props} onClose={() => {}} />;
+}

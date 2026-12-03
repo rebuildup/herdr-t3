@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -57,30 +57,30 @@
         "role": "label",
         "label": "Notifications",
         "bounds": {
-          "x": 20.0,
-          "y": 20.0,
-          "w": 80.0,
-          "h": 17.0
+          "x": 21.0,
+          "y": 21.0,
+          "w": 222.0,
+          "h": 14.0
         }
       },
       {
         "role": "heading",
         "label": "Notifications",
         "bounds": {
-          "x": 20.0,
-          "y": 20.0,
-          "w": 224.0,
-          "h": 17.0
+          "x": 21.0,
+          "y": 21.0,
+          "w": 222.0,
+          "h": 14.0
         }
       },
       {
         "role": "label",
         "label": "Two agents finished their runs.",
         "bounds": {
-          "x": 20.0,
-          "y": 37.0,
-          "w": 165.0,
-          "h": 16.0
+          "x": 21.0,
+          "y": 35.0,
+          "w": 222.0,
+          "h": 48.0
         }
       },
       {
@@ -90,37 +90,37 @@
           "x": 4.0,
           "y": 4.0,
           "w": 256.0,
-          "h": 65.0
+          "h": 96.0
         }
       },
       {
         "role": "label",
         "label": "Filters",
         "bounds": {
-          "x": 16.0,
-          "y": 12.0,
-          "w": 38.0,
-          "h": 17.0
+          "x": 17.0,
+          "y": 13.0,
+          "w": 294.0,
+          "h": 14.0
         }
       },
       {
         "role": "heading",
         "label": "Filters",
         "bounds": {
-          "x": 16.0,
-          "y": 12.0,
-          "w": 296.0,
-          "h": 17.0
+          "x": 17.0,
+          "y": 13.0,
+          "w": 294.0,
+          "h": 14.0
         }
       },
       {
         "role": "label",
         "label": "Status, provider, branch.",
         "bounds": {
-          "x": 16.0,
-          "y": 29.0,
-          "w": 131.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 27.0,
+          "w": 294.0,
+          "h": 24.0
         }
       },
       {
@@ -130,7 +130,7 @@
           "x": 4.0,
           "y": 4.0,
           "w": 320.0,
-          "h": 49.0
+          "h": 56.0
         }
       }
     ]
@@ -169,7 +169,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.050457999999999996,
+    "frame_ms": 0.004667,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

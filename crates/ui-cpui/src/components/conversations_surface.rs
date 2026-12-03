@@ -180,7 +180,9 @@ struct EventProps {
 enum HistoryViewProps {
     #[default]
     Loading,
-    Failed { error: String },
+    Failed {
+        error: String,
+    },
     #[serde(rename_all = "camelCase")]
     Ready {
         events: Vec<EventProps>,
@@ -203,9 +205,13 @@ enum HistoryViewProps {
 enum ShowViewProps {
     #[default]
     Loading,
-    Failed { error: String },
+    Failed {
+        error: String,
+    },
     #[serde(rename_all = "camelCase")]
-    Ready { page: ShowPageProps },
+    Ready {
+        page: ShowPageProps,
+    },
     /// Unknown status reads as loading — the Web `undefined` slot.
     #[serde(other)]
     Other,
@@ -332,11 +338,12 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(name, Rect::new(idx, 0.0, size, size), color);
     });
 }
 
@@ -460,10 +467,17 @@ fn note_node(tone: Option<&str>, text: &str) -> Node {
     layout_node("SurfaceNote", props, vec![text_node(text)])
 }
 
-fn loading_rows_node(label: &str, rows: Option<u64>) -> Node {
+fn loading_rows_node(label: &str, rows: Option<u64>, pad: Option<(f64, f64, f64)>) -> Node {
     let mut props = json!({ "label": label });
     if let Some(rows) = rows {
         props["rows"] = json!(rows);
+    }
+    // `className` padding the Web call site applies (`px-2 py-1`,
+    // `px-2 py-1 pl-6`) — passed as px/py/pl px values.
+    if let Some((px, py, pl)) = pad {
+        props["px"] = json!(px);
+        props["py"] = json!(py);
+        props["pl"] = json!(pl);
     }
     layout_node("SurfaceLoadingRows", props, vec![])
 }
@@ -480,7 +494,10 @@ fn row_button(
     build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
 ) {
     ui.stack().w_fill().children(|ui| {
+        let prev_icon = cx.in_button_icon;
+        cx.in_button_icon = true;
         build(ui, cx);
+        cx.in_button_icon = prev_icon;
         let canvas = ui
             .canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Button)
@@ -554,7 +571,15 @@ fn event_row_body(
                     t.muted_foreground,
                 );
             }
-            styled_text(ui, &event.kind, 11.0, t.muted_foreground, false, false, false);
+            styled_text(
+                ui,
+                &event.kind,
+                11.0,
+                t.muted_foreground,
+                false,
+                false,
+                false,
+            );
             if let Some(turn) = event.turn_index {
                 styled_text(
                     ui,
@@ -630,17 +655,16 @@ fn event_row(
 /// `ShowDetailView` — resolved `show` slot for one expanded event row
 /// (issue #457). `None`/loading → resolving rows; `failed` → error
 /// note; `ready` → the plugin page verbatim.
-fn show_detail(
-    ui: &mut Ui<'_>,
-    slot: Option<&ShowViewProps>,
-    show_ref: &str,
-    cx: &mut MountCx,
-) {
+fn show_detail(ui: &mut Ui<'_>, slot: Option<&ShowViewProps>, show_ref: &str, cx: &mut MountCx) {
     match slot {
         None | Some(ShowViewProps::Loading) | Some(ShowViewProps::Other) => {
             render_node(
                 ui,
-                &loading_rows_node(&format!("Resolving {show_ref}…"), Some(2)),
+                &loading_rows_node(
+                    &format!("Resolving {show_ref}…"),
+                    Some(2),
+                    Some((8.0, 4.0, 24.0)),
+                ),
                 cx,
                 false,
             );
@@ -715,14 +739,7 @@ fn show_detail(
                                         }
                                     });
                                 match &item.event {
-                                    Some(event) => event_row(
-                                        ui,
-                                        event,
-                                        false,
-                                        false,
-                                        "",
-                                        cx,
-                                    ),
+                                    Some(event) => event_row(ui, event, false, false, "", cx),
                                     None => {
                                         render_node(
                                             ui,
@@ -759,7 +776,7 @@ fn session_history(
         None | Some(HistoryViewProps::Loading) | Some(HistoryViewProps::Other) => {
             render_node(
                 ui,
-                &loading_rows_node("Loading history…", Some(3)),
+                &loading_rows_node("Loading history…", Some(3), Some((8.0, 4.0, 8.0))),
                 cx,
                 false,
             );
@@ -917,10 +934,20 @@ fn session_row_label(session: &SessionProps) -> String {
     label.push_str(session.cwd.as_deref().unwrap_or("unknown cwd"));
     label.push_str(&format!(
         "{} event{}",
-        session.event_count.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
-        if session.event_count == Some(1) { "" } else { "s" }
+        session
+            .event_count
+            .map(|n| n.to_string())
+            .unwrap_or_else(|| "?".into()),
+        if session.event_count == Some(1) {
+            ""
+        } else {
+            "s"
+        }
     ));
-    label.push_str(&format!("last {}", format_time(session.last_event_at.as_deref())));
+    label.push_str(&format!(
+        "last {}",
+        format_time(session.last_event_at.as_deref())
+    ));
     let pane_id = session
         .identity
         .as_ref()
@@ -972,7 +999,11 @@ fn session_row(
             .event_count
             .map(|n| n.to_string())
             .unwrap_or_else(|| "?".into()),
-        if session.event_count == Some(1) { "" } else { "s" }
+        if session.event_count == Some(1) {
+            ""
+        } else {
+            "s"
+        }
     );
 
     // `rounded-md border border-border/60`.
@@ -1200,53 +1231,53 @@ fn search_panel(ui: &mut Ui<'_>, search: &SearchProps, cx: &mut MountCx) {
                 // labelled by its textContent ("Search").
                 ui.stack().w_fill().children(|ui| {
                     ui.row().w_fill().items_center().gap(6.0).children(|ui| {
-                    render_node(
-                        ui,
-                        &component(
-                            UI_INPUT,
-                            "Input",
-                            json!({
-                                "size": "sm",
-                                "type": "search",
-                                "value": search.query,
-                                "placeholder": "Search indexed transcripts…",
-                                "ariaLabel": "Search conversations",
-                                "aria-label": "Search conversations",
-                            }),
-                            vec![],
-                        ),
-                        cx,
-                        false,
-                    );
-                    // Disabled submit drops to secondary (issue #480).
-                    let blank = search.query.trim().is_empty();
-                    render_node(
-                        ui,
-                        &component(
-                            UI_BUTTON,
-                            "Button",
-                            json!({
-                                "size": "sm",
-                                "type": "submit",
-                                "variant": if search.loading || blank {
-                                    "secondary"
-                                } else {
-                                    "default"
-                                },
-                                "disabled": search.loading || blank,
-                            }),
-                            vec![
-                                glyph_node("search", 16.0),
-                                text_node(if search.loading {
-                                    "Searching…"
-                                } else {
-                                    "Search"
+                        render_node(
+                            ui,
+                            &component(
+                                UI_INPUT,
+                                "Input",
+                                json!({
+                                    "size": "sm",
+                                    "type": "search",
+                                    "value": search.query,
+                                    "placeholder": "Search indexed transcripts…",
+                                    "ariaLabel": "Search conversations",
+                                    "aria-label": "Search conversations",
                                 }),
-                            ],
-                        ),
-                        cx,
-                        false,
-                    );
+                                vec![],
+                            ),
+                            cx,
+                            false,
+                        );
+                        // Disabled submit drops to secondary (issue #480).
+                        let blank = search.query.trim().is_empty();
+                        render_node(
+                            ui,
+                            &component(
+                                UI_BUTTON,
+                                "Button",
+                                json!({
+                                    "size": "sm",
+                                    "type": "submit",
+                                    "variant": if search.loading || blank {
+                                        "secondary"
+                                    } else {
+                                        "default"
+                                    },
+                                    "disabled": search.loading || blank,
+                                }),
+                                vec![
+                                    glyph_node("search", 16.0),
+                                    text_node(if search.loading {
+                                        "Searching…"
+                                    } else {
+                                        "Search"
+                                    }),
+                                ],
+                            ),
+                            cx,
+                            false,
+                        );
                     });
                     ui.canvas(Sizing::FILL, Sizing::FILL)
                         .aria_role(Role::Form)
@@ -1267,10 +1298,7 @@ fn search_panel(ui: &mut Ui<'_>, search: &SearchProps, cx: &mut MountCx) {
                         if search.results.is_empty() && !search.loading {
                             render_node(
                                 ui,
-                                &note_node(
-                                    None,
-                                    &format!("no matches for \"{searched}\""),
-                                ),
+                                &note_node(None, &format!("no matches for \"{searched}\"")),
                                 cx,
                                 false,
                             );
@@ -1279,25 +1307,31 @@ fn search_panel(ui: &mut Ui<'_>, search: &SearchProps, cx: &mut MountCx) {
                             search_result_row(ui, result, cx);
                         }
                         if search.has_more && search.next_cursor.is_some() {
-                            render_node(
-                                ui,
-                                &component(
-                                    UI_BUTTON,
-                                    "Button",
-                                    json!({
-                                        "size": "xs",
-                                        "variant": "ghost",
-                                        "disabled": search.loading_more,
-                                    }),
-                                    vec![text_node(if search.loading_more {
-                                        "Loading…"
-                                    } else {
-                                        "Load more"
-                                    })],
-                                ),
-                                cx,
-                                false,
-                            );
+                            // Web wraps the Button in a plain `<div>` —
+                            // block-level, so the `inline-flex` button
+                            // shrink-wraps instead of stretching across
+                            // the `flex-col` parent's cross axis.
+                            ui.column().items_start().children(|ui| {
+                                render_node(
+                                    ui,
+                                    &component(
+                                        UI_BUTTON,
+                                        "Button",
+                                        json!({
+                                            "size": "xs",
+                                            "variant": "ghost",
+                                            "disabled": search.loading_more,
+                                        }),
+                                        vec![text_node(if search.loading_more {
+                                            "Loading…"
+                                        } else {
+                                            "Load more"
+                                        })],
+                                    ),
+                                    cx,
+                                    false,
+                                );
+                            });
                         }
                         if !search.restarted_sessions.is_empty() {
                             render_node(
@@ -1389,7 +1423,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                     StatusProps::Loading if sessions_empty => {
                         render_node(
                             ui,
-                            &loading_rows_node("Loading conversations…", None),
+                            &loading_rows_node("Loading conversations…", None, None),
                             cx,
                             false,
                         );

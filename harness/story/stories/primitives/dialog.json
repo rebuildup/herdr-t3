@@ -90,7 +90,13 @@
           "Cancel",
           "Delete"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Close" }
+        }
+      ]
     }
   ]
 }

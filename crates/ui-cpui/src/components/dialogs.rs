@@ -12,16 +12,18 @@
 //! tree; body copy uses layout/text nodes (muted/mono styling is a
 //! recorded diff — manifest nodes carry no style props).
 
-use cpui::Ui;
+use cpui::{Sizing, Ui};
 use serde_json::{json, Value};
 
+use super::{input, switch};
 use crate::manifest::Node;
 use crate::mount::{render_node, MountCx};
 
 const DIALOG: &str = "src/components/ui/dialog.tsx";
 const INPUT: &str = "src/components/ui/input.tsx";
 const BUTTON: &str = "src/components/ui/button.tsx";
-const SWITCH: &str = "src/components/ui/switch.tsx";
+const DETAILS: &str = "src/components/PaneDetailsDialog.tsx";
+const SURFACE: &str = "src/components/surfaceLayout.tsx";
 
 fn comp(path: &str, name: &str, props: Option<Value>, children: Vec<Node>) -> Node {
     Node::Component {
@@ -70,10 +72,23 @@ fn render_frame(
     body: Vec<Node>,
     footer: Vec<Node>,
 ) {
+    render_frame_class(ui, cx, title, desc, body, footer, None)
+}
+
+fn render_frame_class(
+    ui: &mut Ui<'_>,
+    cx: &mut MountCx,
+    title: &str,
+    desc: &str,
+    body: Vec<Node>,
+    footer: Vec<Node>,
+    content_class: Option<&str>,
+) {
+    let content_props = content_class.and_then(|c| jprops(&[("className", json!(c))]));
     let content = comp(
         DIALOG,
         "DialogContent",
-        None,
+        content_props,
         vec![
             comp(
                 DIALOG,
@@ -220,8 +235,8 @@ pub fn render_machine(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
 }
 
 /// `PaneMessageDialog` — agent panes get "Prompt agent" + prompt
-/// copy; plain panes get "Send text". The Web `Textarea` maps to the
-/// input port (`rows`/resize are recorded diffs).
+/// copy; plain panes get "Send text". The Web `<Textarea rows={4}
+/// className="w-full resize-none">` maps to the textarea port.
 pub fn render_message(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
     let Some(pane) = obj_prop(props, "pane") else {
         return;
@@ -249,9 +264,83 @@ pub fn render_message(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
         cx,
         &title,
         &desc,
-        vec![input_node("", Some(&placeholder))],
+        vec![comp(
+            INPUT,
+            "Textarea",
+            jprops(&[
+                ("value", json!("")),
+                ("placeholder", json!(placeholder)),
+                ("rows", json!(4)),
+                ("ariaLabel", json!(placeholder)),
+            ]),
+            vec![],
+        )],
         vec![ghost_button("Cancel"), action_button(&action, None)],
     );
+}
+
+/// `Field` (`PaneDetailsDialog.tsx`) — `flex min-w-0 gap-3 text-xs`:
+/// `w-44 shrink-0 truncate text-muted-foreground` label +
+/// `min-w-0 flex-1 truncate font-mono` value.
+pub fn render_field(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let label = str_prop(props, "label").unwrap_or("");
+    let value = str_prop(props, "value").unwrap_or("");
+    let (muted, fg) = (cx.tokens.muted_foreground, cx.tokens.foreground);
+    ui.row()
+        .w_fill()
+        .min_w(0.0)
+        .gap(12.0)
+        .items_center()
+        .children(|ui| {
+            ui.row()
+                .w(176.0)
+                .min_w(0.0)
+                .overflow_hidden()
+                .children(|ui| {
+                    drop(
+                        ui.text(label.to_string())
+                            .text_size(12.0)
+                            .text_color(muted)
+                            .truncate(),
+                    );
+                });
+            ui.row()
+                .w(Sizing::FILL)
+                .min_w(0.0)
+                .overflow_hidden()
+                .children(|ui| {
+                    drop(
+                        ui.text(value.to_string())
+                            .text_size(12.0)
+                            .text_color(fg)
+                            .mono()
+                            .truncate(),
+                    );
+                });
+        });
+}
+
+/// `DetailsSection` — the Web `<section className="flex flex-col
+/// gap-1">` wrapper with an optional `text-2xs font-medium uppercase
+/// tracking-wide text-muted-foreground` heading (tracking is a
+/// recorded diff).
+pub fn render_details_section(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountCx) {
+    let heading = str_prop(props, "heading");
+    ui.column().w_fill().gap(4.0).children(|ui| {
+        if let Some(h) = heading {
+            if !h.is_empty() {
+                drop(
+                    ui.text(h.to_string())
+                        .text_size(11.0)
+                        .font_medium()
+                        .text_color(cx.tokens.muted_foreground),
+                );
+            }
+        }
+        for child in children {
+            render_node(ui, child, cx, false);
+        }
+    });
 }
 
 /// `PaneDetailsDialog` — `pane` prop drives the diagnostic field
@@ -318,27 +407,119 @@ pub fn render_details(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
             fields.push(("scroll".into(), format!("{off} rows above bottom")));
         }
     }
-    let mut rows: Vec<Node> = fields
+    // Web structure: three `<section class="flex flex-col gap-1">`
+    // blocks as `DialogPanel` children (`space-y-4` separates them);
+    // the fields section has no heading, Process/Agent state carry a
+    // `text-2xs uppercase` heading + a `text-xs` muted fallback note.
+    let field_nodes: Vec<Node> = fields
         .into_iter()
         .filter(|(_, v)| !v.is_empty())
-        .map(|(label, value)| layout("row", "md", vec![txt(&label), txt(&value)]))
+        .map(|(label, value)| {
+            comp(
+                DETAILS,
+                "Field",
+                jprops(&[("label", json!(label)), ("value", json!(value))]),
+                vec![],
+            )
+        })
         .collect();
-    // Static harness fallback for the bridge-fetched sections — the
-    // Web leg renders the same strings when no bridge is connected.
-    rows.push(txt("PROCESS"));
-    rows.push(txt("process info unavailable: bridge not connected"));
+    let note = |text: &str| comp(SURFACE, "SurfaceNote", None, vec![txt(text)]);
+    let mut sections = vec![comp(DETAILS, "DetailsSection", None, field_nodes)];
+    sections.push(comp(
+        DETAILS,
+        "DetailsSection",
+        jprops(&[("heading", json!("PROCESS"))]),
+        vec![note("process info unavailable: bridge not connected")],
+    ));
     if !get("agent").is_empty() {
-        rows.push(txt("AGENT STATE"));
-        rows.push(txt("no explanation available"));
+        sections.push(comp(
+            DETAILS,
+            "DetailsSection",
+            jprops(&[("heading", json!("AGENT STATE"))]),
+            vec![note("no explanation available")],
+        ));
     }
-    render_frame(
-        ui,
-        cx,
-        &title,
-        &desc,
-        vec![layout("column", "sm", rows)],
-        vec![ghost_button("Close")],
-    );
+    render_frame(ui, cx, &title, &desc, sections, vec![ghost_button("Close")]);
+}
+
+/// `PaneCopyDialog` body — the deterministic no-bridge state: two
+/// `text-2xs` muted transcript notes in a `gap-0.5` column, then the
+/// custom-range section (`flex flex-col gap-2`) with a
+/// `justify-between` header row (`text-xs` label, `text-2xs`
+/// "clean copy" + `size="sm"` Switch) and a `grid grid-cols-2
+/// gap-2` of `size="sm"` Inputs. Rendered directly so the grid gets
+/// real two-column widths and sm heights — manifest `layout` nodes
+/// cannot express `grid-cols-2`.
+pub fn render_copy_body(ui: &mut Ui<'_>, _props: &Value, _children: &[Node], cx: &mut MountCx) {
+    let muted = cx.tokens.muted_foreground;
+    let note_color = muted.alpha(0.8);
+    ui.column().w_fill().gap(16.0).children(|ui| {
+        ui.column().w_fill().gap(2.0).children(|ui| {
+            for line in [
+                "terminal surface not mounted",
+                "transcript unavailable: bridge not connected",
+            ] {
+                drop(
+                    ui.text(line.to_string())
+                        .text_size(11.0)
+                        .text_color(note_color),
+                );
+            }
+        });
+        ui.column().w_fill().gap(8.0).children(|ui| {
+            ui.row()
+                .w_fill()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .children(|ui| {
+                    drop(
+                        ui.text(
+                            "Custom range patterns (regex, matched against kept scrollback)"
+                                .to_string(),
+                        )
+                        .text_size(12.0)
+                        .text_color(muted),
+                    );
+                    ui.row().items_center().gap(8.0).children(|ui| {
+                        drop(
+                            ui.text("clean copy".to_string())
+                                .text_size(11.0)
+                                .text_color(muted),
+                        );
+                        // Web `clean` state initializes `true`.
+                        switch::render_switch(
+                            ui,
+                            &json!({
+                                "size": "sm",
+                                "ariaLabel": "Strip display chrome",
+                                "checked": true,
+                            }),
+                            &[],
+                            cx,
+                        );
+                    });
+                });
+            ui.row().w_fill().gap(8.0).children(|ui| {
+                for (placeholder, aria) in [
+                    ("start pattern, e.g. ^## Report", "Copy range start pattern"),
+                    (r"end pattern, e.g. ^Done\.", "Copy range end pattern"),
+                ] {
+                    input::render(
+                        ui,
+                        &json!({
+                            "size": "sm",
+                            "value": "",
+                            "placeholder": placeholder,
+                            "ariaLabel": aria,
+                        }),
+                        &[],
+                        cx,
+                    );
+                }
+            });
+        });
+    });
 }
 
 /// `PaneCopyDialog` — frame + the static custom-range section.
@@ -349,63 +530,13 @@ pub fn render_copy(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut 
     let pane_id = obj_prop(props, "pane")
         .and_then(|p| str_prop(p, "pane_id"))
         .unwrap_or("");
-    let body = vec![
-        layout(
-            "column",
-            "sm",
-            vec![
-                txt("terminal surface not mounted"),
-                txt("transcript unavailable: bridge not connected"),
-            ],
-        ),
-        layout(
-            "column",
-            "md",
-            vec![
-                layout(
-                    "row",
-                    "md",
-                    vec![
-                        txt("Custom range patterns (regex, matched against kept scrollback)"),
-                        layout(
-                            "row",
-                            "sm",
-                            vec![
-                                txt("clean copy"),
-                                comp(
-                                    SWITCH,
-                                    "Switch",
-                                    jprops(&[
-                                        ("size", json!("sm")),
-                                        ("ariaLabel", json!("Strip display chrome")),
-                                        ("checked", json!(false)),
-                                    ]),
-                                    vec![],
-                                ),
-                            ],
-                        ),
-                    ],
-                ),
-                layout(
-                    "row",
-                    "sm",
-                    vec![
-                        input_node_aria(
-                            "",
-                            Some("start pattern, e.g. ^## Report"),
-                            Some("Copy range start pattern"),
-                        ),
-                        input_node_aria(
-                            "",
-                            Some(r"end pattern, e.g. ^Done\."),
-                            Some("Copy range end pattern"),
-                        ),
-                    ],
-                ),
-            ],
-        ),
-    ];
-    render_frame(
+    let body = vec![comp(
+        "src/components/PaneCopyDialog.tsx",
+        "CopyDialogBody",
+        None,
+        vec![],
+    )];
+    render_frame_class(
         ui,
         cx,
         "Copy pane output",
@@ -414,5 +545,6 @@ pub fn render_copy(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut 
         ),
         body,
         vec![ghost_button("Close"), action_button("Copy", None)],
+        Some("max-w-2xl"),
     );
 }

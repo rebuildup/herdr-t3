@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Follow the system appearance",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "System\nFollow the system appearance\nLight\nUse light mode\nDark\nUse dark mode\nAppearance mode",
     "text_chars": 91,
@@ -61,10 +76,10 @@
         "role": "label",
         "label": "System",
         "bounds": {
-          "x": 232.5,
-          "y": 178.0,
-          "w": 39.0,
-          "h": 15.0
+          "x": 230.5,
+          "y": 180.0,
+          "w": 43.0,
+          "h": 16.0
         }
       },
       {
@@ -74,17 +89,17 @@
           "x": 24.0,
           "y": 24.0,
           "w": 456.0,
-          "h": 177.0
+          "h": 182.0
         }
       },
       {
         "role": "label",
         "label": "Light",
         "bounds": {
-          "x": 706.5,
-          "y": 178.0,
-          "w": 27.0,
-          "h": 15.0
+          "x": 705.0,
+          "y": 180.0,
+          "w": 30.0,
+          "h": 16.0
         }
       },
       {
@@ -92,19 +107,19 @@
         "label": "Use light mode",
         "bounds": {
           "x": 492.0,
-          "y": 24.0,
+          "y": 25.0,
           "w": 456.0,
-          "h": 177.0
+          "h": 180.0
         }
       },
       {
         "role": "label",
         "label": "Dark",
         "bounds": {
-          "x": 1175.5,
-          "y": 178.0,
-          "w": 25.0,
-          "h": 15.0
+          "x": 1174.0,
+          "y": 180.0,
+          "w": 28.0,
+          "h": 16.0
         }
       },
       {
@@ -112,9 +127,9 @@
         "label": "Use dark mode",
         "bounds": {
           "x": 960.0,
-          "y": 24.0,
+          "y": 25.0,
           "w": 456.0,
-          "h": 177.0
+          "h": 180.0
         }
       },
       {
@@ -124,7 +139,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 177.0
+          "h": 182.0
         }
       }
     ]
@@ -163,7 +178,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.064,
+    "frame_ms": 0.003542,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

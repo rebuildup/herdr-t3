@@ -26,6 +26,11 @@ pub struct CustomOptions {
     pub opaque: bool,
     /// The content revision; redraw is skipped while unchanged. `None` redraws every frame.
     pub revision: Option<u64>,
+    /// Whether the element is the window's input-method target while it
+    /// is the last `.ime()` element painted this frame (hoxay patch —
+    /// see PATCH.md). Committed text and preedit arrive through
+    /// `Input::text`/`Input::preedit` like any other element.
+    pub ime: bool,
 }
 
 impl CustomOptions {
@@ -73,6 +78,24 @@ impl CustomOptions {
     /// ```
     pub fn revision(mut self, revision: u64) -> CustomOptions {
         self.revision = Some(revision);
+        self
+    }
+
+    /// Marks the element as the input-method target (hoxay patch): while
+    /// it is the last `.ime()` element of the frame, composition events
+    /// are delivered and the candidate window anchors at the element's
+    /// bounds (last frame's rect — one frame of lag, same as canvas).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use cpui::CustomOptions;
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.custom(0, 200, 100, CustomOptions::new().ime());
+    /// # });
+    /// ```
+    pub fn ime(mut self) -> CustomOptions {
+        self.ime = true;
         self
     }
 }

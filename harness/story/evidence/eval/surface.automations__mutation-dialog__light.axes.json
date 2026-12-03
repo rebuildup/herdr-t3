@@ -33,94 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 12,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Automations",
-            "field": "w",
-            "web": 959.3125,
-            "cpui": 839.0,
-            "delta": 120.31,
-            "tol": 47.97
-          },
-          {
-            "role": "dialog",
-            "label": "Delete task?",
-            "field": "x",
-            "web": 496,
-            "cpui": 464.0,
-            "delta": 32.0,
-            "tol": 24.8
-          },
-          {
-            "role": "dialog",
-            "label": "Delete task?",
-            "field": "w",
-            "web": 448,
-            "cpui": 512.0,
-            "delta": 64.0,
-            "tol": 22.4
-          },
-          {
-            "role": "heading",
-            "label": "Delete task?",
-            "field": "x",
-            "web": 521,
-            "cpui": 488.0,
-            "delta": 33.0,
-            "tol": 26.05
-          },
-          {
-            "role": "heading",
-            "label": "Delete task?",
-            "field": "w",
-            "web": 398,
-            "cpui": 464.0,
-            "delta": 66.0,
-            "tol": 19.9
-          },
-          {
-            "role": "heading",
-            "label": "Delete task?",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "x",
-            "web": 782.890625,
-            "cpui": 825.0,
-            "delta": 42.11,
-            "tol": 39.14
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Delete",
-            "field": "w",
-            "web": 62.75,
-            "cpui": 58.0,
-            "delta": 4.75,
-            "tol": 3.14
-          }
-        ],
-        "violation_count": 9
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -137,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.079,
-        "changed_fraction": 0.0151,
+        "mean_abs_diff": 0.992,
+        "changed_fraction": 0.0053,
         "size": "2880x1800",
         "heatmap": "surface.automations__mutation-dialog__light.diff.png",
         "thresholds": {
@@ -165,21 +83,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.04399999999906868,
-          "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.699999999999932
+          "frame_ms": 0.016333333340783913,
+          "method": "forced-reflow-blockmedian-of-5x300",
+          "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.534417,
+          "frame_ms": 0.029209000000000002,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.146,
+        "ratio": 1.788,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

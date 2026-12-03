@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "text_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "New session",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "No sessions yet\nStart a herdr session to see it here.\nNew session\nNew session",
     "text_chars": 77,
@@ -38,39 +53,39 @@
         "role": "label",
         "label": "No sessions yet",
         "bounds": {
-          "x": 650.5,
-          "y": 134.0,
-          "w": 139.0,
-          "h": 24.0
+          "x": 647.5,
+          "y": 132.0,
+          "w": 145.0,
+          "h": 28.0
         }
       },
       {
         "role": "label",
         "label": "Start a herdr session to see it here.",
         "bounds": {
-          "x": 620.5,
-          "y": 165.5,
-          "w": 199.0,
-          "h": 17.0
+          "x": 607.0,
+          "y": 164.0,
+          "w": 226.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "New session",
         "bounds": {
-          "x": 681.5,
-          "y": 215.5,
-          "w": 77.0,
-          "h": 17.0
+          "x": 678.5,
+          "y": 214.0,
+          "w": 83.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "New session",
         "bounds": {
-          "x": 670.5,
+          "x": 666.5,
           "y": 208.0,
-          "w": 99.0,
+          "w": 107.0,
           "h": 32.0
         }
       }
@@ -110,7 +125,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.073166,
+    "frame_ms": 0.0041659999999999996,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

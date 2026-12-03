@@ -33,76 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 32,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
-            "tol": 4.2
-          },
-          {
-            "role": "heading",
-            "label": "Integrity verify",
-            "field": "w",
-            "web": 105.25,
-            "cpui": 92.0,
-            "delta": 13.25,
-            "tol": 5.26
-          },
-          {
-            "role": "heading",
-            "label": "Delete artifact?",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 209.75,
-            "cpui": 4.0,
-            "delta": 205.75,
-            "tol": 10.49
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Delete",
-            "field": "w",
-            "web": 62.75,
-            "cpui": 58.0,
-            "delta": 4.75,
-            "tol": 3.14
-          }
-        ],
-        "violation_count": 7
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -117,18 +53,8 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
-      "detail": {
-        "mean_abs_diff": 6.163,
-        "changed_fraction": 0.0284,
-        "size": "2880x1800",
-        "heatmap": "surface.artifacts__mutation-dialog-delete__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.artifacts__mutation-dialog-delete__dark.png / surface.artifacts__mutation-dialog-delete__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -144,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.11699999999254942,
@@ -152,17 +78,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 7.834125000000001,
+          "frame_ms": 0.127333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 66.958,
+        "ratio": 1.088,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        },
-        "reason": "web 0.117ms > 0.1ms; cpui 7.834ms > 3.0ms"
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

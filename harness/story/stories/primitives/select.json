@@ -85,7 +85,13 @@
           "Light",
           "System"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "combobox", "label": "Dark" }
+        }
+      ]
     }
   ]
 }

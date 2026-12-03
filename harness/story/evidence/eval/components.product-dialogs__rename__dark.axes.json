@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 6,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Rename workspace",
-            "field": "h",
-            "web": 214.5,
-            "cpui": 239.0,
-            "delta": 24.5,
-            "tol": 10.73
-          },
-          {
-            "role": "heading",
-            "label": "Rename workspace",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Rename",
-            "field": "w",
-            "web": 73.234375,
-            "cpui": 68.0,
-            "delta": 5.23,
-            "tol": 3.66
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.037,
-        "changed_fraction": 0.0056,
+        "mean_abs_diff": 0.425,
+        "changed_fraction": 0.0022,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__rename__dark.diff.png",
         "thresholds": {
@@ -113,8 +76,18 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "FAIL",
+      "detail": {
+        "web": [],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
@@ -125,13 +98,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.40133399999999997,
+          "frame_ms": 0.007708,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 37.625,
+        "ratio": 1.384,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

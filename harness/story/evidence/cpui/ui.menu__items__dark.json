@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "94094e4d",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -79,7 +79,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "menuitem",
+        "label": "New tab⌘T",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Session\nRename\nRename\nDuplicate\nDuplicate\nSession\nKill session\nKill session\nSessionRenameDuplicateKill session\nNew tab\n⌘T\nNew tab⌘T\nShow timestamps\nShow timestamps\nCompact\nCompact\nComfortable\nComfortable\nCompactComfortable\nNew tab⌘TShow timestampsCompactComfortable",
     "text_chars": 271,
@@ -89,29 +104,29 @@
         "role": "label",
         "label": "Session",
         "bounds": {
-          "x": 16.0,
-          "y": 14.5,
-          "w": 40.0,
-          "h": 15.0
+          "x": 17.0,
+          "y": 15.0,
+          "w": 134.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Rename",
         "bounds": {
-          "x": 16.0,
-          "y": 42.0,
-          "w": 45.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 41.0,
+          "w": 53.0,
+          "h": 20.0
         }
       },
       {
         "role": "menuitem",
         "label": "Rename",
         "bounds": {
-          "x": 8.0,
-          "y": 36.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 37.0,
+          "w": 150.0,
           "h": 28.0
         }
       },
@@ -119,19 +134,19 @@
         "role": "label",
         "label": "Duplicate",
         "bounds": {
-          "x": 16.0,
-          "y": 70.0,
-          "w": 52.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 69.0,
+          "w": 62.0,
+          "h": 20.0
         }
       },
       {
         "role": "menuitem",
         "label": "Duplicate",
         "bounds": {
-          "x": 8.0,
-          "y": 64.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 65.0,
+          "w": 150.0,
           "h": 28.0
         }
       },
@@ -139,9 +154,9 @@
         "role": "group",
         "label": "Session",
         "bounds": {
-          "x": 8.0,
-          "y": 8.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 9.0,
+          "w": 150.0,
           "h": 84.0
         }
       },
@@ -149,9 +164,9 @@
         "role": "separator",
         "label": "",
         "bounds": {
-          "x": 16.0,
-          "y": 96.0,
-          "w": 136.0,
+          "x": 17.0,
+          "y": 97.0,
+          "w": 134.0,
           "h": 1.0
         }
       },
@@ -159,19 +174,19 @@
         "role": "label",
         "label": "Kill session",
         "bounds": {
-          "x": 16.0,
-          "y": 107.0,
-          "w": 60.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 106.0,
+          "w": 72.0,
+          "h": 20.0
         }
       },
       {
         "role": "menuitem",
         "label": "Kill session",
         "bounds": {
-          "x": 8.0,
-          "y": 101.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 102.0,
+          "w": 150.0,
           "h": 28.0
         }
       },
@@ -182,36 +197,36 @@
           "x": 4.0,
           "y": 4.0,
           "w": 160.0,
-          "h": 129.0
+          "h": 131.0
         }
       },
       {
         "role": "label",
         "label": "New tab",
         "bounds": {
-          "x": 16.0,
-          "y": 14.0,
-          "w": 46.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 13.0,
+          "w": 54.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "⌘T",
         "bounds": {
-          "x": 134.0,
-          "y": 14.5,
-          "w": 18.0,
-          "h": 15.0
+          "x": 145.0,
+          "y": 15.0,
+          "w": 19.0,
+          "h": 16.0
         }
       },
       {
         "role": "menuitem",
         "label": "New tab⌘T",
         "bounds": {
-          "x": 8.0,
-          "y": 8.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 9.0,
+          "w": 163.0,
           "h": 28.0
         }
       },
@@ -219,19 +234,19 @@
         "role": "label",
         "label": "Show timestamps",
         "bounds": {
-          "x": 40.0,
-          "y": 42.0,
-          "w": 98.0,
-          "h": 16.0
+          "x": 41.0,
+          "y": 41.0,
+          "w": 115.0,
+          "h": 20.0
         }
       },
       {
         "role": "menuitemcheckbox",
         "label": "Show timestamps",
         "bounds": {
-          "x": 8.0,
-          "y": 36.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 37.0,
+          "w": 163.0,
           "h": 28.0
         }
       },
@@ -239,19 +254,19 @@
         "role": "label",
         "label": "Compact",
         "bounds": {
-          "x": 16.0,
-          "y": 70.0,
-          "w": 51.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 69.0,
+          "w": 59.0,
+          "h": 20.0
         }
       },
       {
         "role": "menuitemradio",
         "label": "Compact",
         "bounds": {
-          "x": 8.0,
-          "y": 64.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 65.0,
+          "w": 163.0,
           "h": 28.0
         }
       },
@@ -259,19 +274,19 @@
         "role": "label",
         "label": "Comfortable",
         "bounds": {
-          "x": 16.0,
-          "y": 98.0,
-          "w": 68.0,
-          "h": 16.0
+          "x": 17.0,
+          "y": 97.0,
+          "w": 81.0,
+          "h": 20.0
         }
       },
       {
         "role": "menuitemradio",
         "label": "Comfortable",
         "bounds": {
-          "x": 8.0,
-          "y": 92.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 93.0,
+          "w": 163.0,
           "h": 28.0
         }
       },
@@ -279,9 +294,9 @@
         "role": "group",
         "label": "CompactComfortable",
         "bounds": {
-          "x": 8.0,
-          "y": 64.0,
-          "w": 152.0,
+          "x": 9.0,
+          "y": 65.0,
+          "w": 163.0,
           "h": 56.0
         }
       },
@@ -291,8 +306,8 @@
         "bounds": {
           "x": 4.0,
           "y": 4.0,
-          "w": 160.0,
-          "h": 120.0
+          "w": 173.0,
+          "h": 122.0
         }
       }
     ]
@@ -331,7 +346,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.116,
+    "frame_ms": 0.008416,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

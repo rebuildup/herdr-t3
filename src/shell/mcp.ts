@@ -387,6 +387,18 @@ export function getMcpState(machine: string): McpMachineState {
   return states.get(machine) ?? EMPTY;
 }
 
+/**
+ * Story-only seeding for `McpSurfaceFixture` (issue #939): writes a
+ * prepared state into the module store without bridge traffic. Not
+ * used by the product shell.
+ */
+export function seedMcpStateForStory(
+  machine: string,
+  next: McpMachineState,
+): void {
+  setState(machine, next);
+}
+
 export function useMcpState(machine: string): McpMachineState {
   return useSyncExternalStore(
     (listener) => {

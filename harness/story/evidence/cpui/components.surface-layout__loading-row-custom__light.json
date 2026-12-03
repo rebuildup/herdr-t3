@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -46,19 +46,19 @@
         "label": "Fetching machines…",
         "bounds": {
           "x": 40.0,
-          "y": 35.5,
-          "w": 119.0,
-          "h": 17.0
+          "y": 34.0,
+          "w": 133.0,
+          "h": 20.0
         }
       },
       {
         "role": "status",
         "label": "Fetching machines…",
         "bounds": {
-          "x": 24.0,
-          "y": 24.0,
-          "w": 1392.0,
-          "h": 40.0
+          "x": 40.0,
+          "y": 34.0,
+          "w": 1360.0,
+          "h": 20.0
         }
       }
     ]
@@ -97,7 +97,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.020584,
+    "frame_ms": 0.001333,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

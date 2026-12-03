@@ -82,7 +82,13 @@
             "count": 5
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Default" }
+        }
+      ]
     },
     {
       "id": "sizes",
@@ -178,7 +184,13 @@
             "count": 6
           }
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "Lg" }
+        }
+      ]
     }
   ]
 }

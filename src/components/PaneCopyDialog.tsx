@@ -459,3 +459,11 @@ export function PaneCopyDialog({
     </Dialog>
   );
 }
+
+/// Story-only wrapper: injects a no-op `onClose` so manifest-driven
+/// interactions exercise the real close path without a host.
+export function PaneCopyDialogFixture(
+  props: Omit<Parameters<typeof PaneCopyDialog>[0], "onClose">,
+) {
+  return <PaneCopyDialog {...props} onClose={() => {}} />;
+}

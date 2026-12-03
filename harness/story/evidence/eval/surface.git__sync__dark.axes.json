@@ -234,18 +234,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 2.264,
-        "changed_fraction": 0.0147,
-        "size": "2880x1800",
-        "heatmap": "surface.git__sync__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.git__sync__dark.png / surface.git__sync__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -278,7 +268,7 @@
       }
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.016666666666666666,
@@ -291,9 +281,10 @@
         },
         "ratio": 120.805,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        }
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        },
+        "reason": "cpui 2.013ms > 2.0ms"
       }
     }
   },

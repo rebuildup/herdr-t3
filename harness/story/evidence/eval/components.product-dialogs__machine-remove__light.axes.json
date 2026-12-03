@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Remove machine",
-            "field": "h",
-            "web": 222.5,
-            "cpui": 243.0,
-            "delta": 20.5,
-            "tol": 11.12
-          },
-          {
-            "role": "heading",
-            "label": "Remove machine",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Remove",
-            "field": "w",
-            "web": 72.578125,
-            "cpui": 67.0,
-            "delta": 5.58,
-            "tol": 3.63
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -92,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.672,
-        "changed_fraction": 0.0183,
+        "mean_abs_diff": 1.234,
+        "changed_fraction": 0.0064,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-remove__light.diff.png",
         "thresholds": {
@@ -113,8 +76,18 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "FAIL",
+      "detail": {
+        "web": [],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
@@ -125,13 +98,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.167416,
+          "frame_ms": 0.011959000000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 17.319,
+        "ratio": 1.237,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

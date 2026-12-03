@@ -77,16 +77,17 @@ Child issue: #1015.
 | --- | --- | --- |
 | Tokens/theme | established | `tokens.rs` resolved from `src/index.css`; token axis in evaluator |
 | Icons | established | `cpui-icon-map.json`: 96 ledger icons classified, zero unresolved |
-| Font resolution/metrics/shaping/CJK | **blocked** | #936: SF Pro variable font unloadable → Helvetica fallback; geometry/pixel residuals systematic |
+| Font resolution/metrics/shaping/CJK | **resolved on vendored line, residuals open** | #984 merged the vendored cpui stack (font candidates + `opsz`/`wght` axes); SF Pro variable font loads and `font_probe` guards `opsz` on macOS. Story-eval geometry residuals dropped from the systematic #936 cascade to per-element deltas (~212 pairs, small w/x offsets — needs re-triage: remaining classes vs true residuals) |
 | Hit-testing / pointer | partial | cpui pointer pipeline; terminal pointer routed, middle-button/secondary-edge gaps recorded (`terminal::input`) |
-| Keyboard / focus | partial | chords dispatch wired (#1006 WIP); `FocusTarget` producer mapping open; no OS-level focus model |
-| IME | **missing** | surface emits `ImeAnchor`/`ImeView`/`ImeViewHide`; cpui 0.1.2 needs `.ime()` canvas — incompatible with `ui.custom`+`App::paint` terminal mount |
-| Clipboard | partial | selection→`ui.copy_text` works; paste/read path not wired |
-| Pointer capture | **missing** | `HostRequest::PointerCapture` collected, no `ui.grab` wiring (GPUI host parity gap too) |
+| Keyboard / focus | partial | chords dispatch wired (#1006 WIP); `FocusTarget` producer mapping open; host-side single-owner focus flag is the focus action |
+| IME | **wired, device verification open** | vendored `CustomOptions::ime()` patch lets the focused `ui.custom` mount be the frame's IME target; commits/preedit flow through `input.text`/`preedit` → `feed_input`. Anchor is element-bounds (cell-grid caret refinement open); real-OS composition verification rides #938 evidence |
+| Clipboard | **established** | selection→`ui.copy_text` + platform paste chord → `paste_text` (`pane.send_input`, #434 bracketed-paste parity); `feed_keys` drops the chord's own key event |
+| Pointer capture | **established** | `HostRequest::PointerCapture` latches per mount; `ui.grab` re-asserted every frame until primary release (DOM parity) |
 
-**Verdict: PARTIAL — rendering evidenced, font metrics + IME are hard
-blockers.** Child issue: L1c rendering/input foundation (font resolution is
-its own prerequisite inside it).
+**Verdict: PARTIAL — pointer capture, clipboard and the font stack are
+established on the vendored line; IME canvas resolution and font-residual
+re-triage remain.** Contract: `docs/design/cpui-rendering-input.md`.
+Child issue: L1c rendering/input foundation (PR #1021).
 
 ## L1d — Terminal Foundation (#938)
 
