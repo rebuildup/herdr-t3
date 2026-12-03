@@ -55,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.217,
+        "mean_abs_diff": 0.225,
         "changed_fraction": 0.0014,
         "size": "2880x1800",
         "heatmap": "surface.tab-strip__default__light.diff.png",

@@ -53,18 +53,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 3.572,
-        "changed_fraction": 0.0068,
-        "size": "2880x1800",
-        "heatmap": "surfaces.command-menu__open__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surfaces.command-menu__open__dark.png / surfaces.command-menu__open__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -116,5 +106,5 @@
       }
     }
   },
-  "overall": "PASS"
+  "overall": "UNVERIFIED"
 }

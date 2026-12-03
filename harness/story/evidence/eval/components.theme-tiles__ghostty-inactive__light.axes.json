@@ -55,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.903,
-        "changed_fraction": 0.0035,
+        "mean_abs_diff": 1.373,
+        "changed_fraction": 0.0051,
         "size": "2880x1800",
         "heatmap": "components.theme-tiles__ghostty-inactive__light.diff.png",
         "thresholds": {

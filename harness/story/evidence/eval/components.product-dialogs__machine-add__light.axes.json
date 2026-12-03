@@ -53,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 1.757,
-        "changed_fraction": 0.0119,
+        "mean_abs_diff": 2.908,
+        "changed_fraction": 0.021,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-add__light.diff.png",
         "thresholds": {

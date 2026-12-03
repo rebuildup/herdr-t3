@@ -81,8 +81,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.textgen__git-context-error__dark.png / surface.textgen__git-context-error__dark.png"
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 5.385,
+        "changed_fraction": 0.0424,
+        "size": "2880x1800",
+        "heatmap": "surface.textgen__git-context-error__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",

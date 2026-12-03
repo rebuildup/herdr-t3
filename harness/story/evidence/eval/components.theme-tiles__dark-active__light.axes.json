@@ -55,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.729,
+        "mean_abs_diff": 1.751,
         "changed_fraction": 0.0077,
         "size": "2880x1800",
         "heatmap": "components.theme-tiles__dark-active__light.diff.png",

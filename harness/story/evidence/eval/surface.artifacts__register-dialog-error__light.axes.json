@@ -39,16 +39,133 @@
         "unmatched_web": 0,
         "violations": [
           {
+            "role": "button",
+            "label": "Register\u2026",
+            "field": "w",
+            "web": 87.4375,
+            "cpui": 104.0,
+            "delta": 16.56,
+            "tol": 4.37
+          },
+          {
+            "role": "button",
+            "label": "GC\u2026",
+            "field": "w",
+            "web": 57.96875,
+            "cpui": 68.0,
+            "delta": 10.03,
+            "tol": 2.9
+          },
+          {
+            "role": "button",
+            "label": "Refresh artifacts",
+            "field": "w",
+            "web": 74.609375,
+            "cpui": 88.0,
+            "delta": 13.39,
+            "tol": 3.73
+          },
+          {
+            "role": "button",
+            "label": "Search",
+            "field": "w",
+            "web": 84.03125,
+            "cpui": 91.0,
+            "delta": 6.97,
+            "tol": 4.2
+          },
+          {
+            "role": "button",
+            "label": "Verify",
+            "field": "w",
+            "web": 63.796875,
+            "cpui": 74.0,
+            "delta": 10.2,
+            "tol": 3.19
+          },
+          {
+            "role": "dialog",
+            "label": "Register artifact?",
+            "field": "y",
+            "web": 151.75,
+            "cpui": 168.75,
+            "delta": 17.0,
+            "tol": 7.59
+          },
+          {
+            "role": "dialog",
+            "label": "Register artifact?",
+            "field": "h",
+            "web": 596.5,
+            "cpui": 562.5,
+            "delta": 34.0,
+            "tol": 29.83
+          },
+          {
+            "role": "heading",
+            "label": "Register artifact?",
+            "field": "y",
+            "web": 176.75,
+            "cpui": 193.75,
+            "delta": 17.0,
+            "tol": 8.84
+          },
+          {
+            "role": "textbox",
+            "label": "Artifact source path",
+            "field": "y",
+            "web": 309.25,
+            "cpui": 325.25,
+            "delta": 16.0,
+            "tol": 15.46
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 152.75,
+            "cpui": 169.75,
+            "delta": 17.0,
+            "tol": 7.64
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 152.75,
+            "cpui": 169.75,
+            "delta": 17.0,
+            "tol": 7.64
+          },
+          {
+            "role": "textbox",
+            "label": "",
+            "field": "y",
+            "web": 152.75,
+            "cpui": 169.75,
+            "delta": 17.0,
+            "tol": 7.64
+          },
+          {
             "role": "textbox",
             "label": "Artifact refs",
             "field": "h",
             "web": 56,
-            "cpui": 53.0,
-            "delta": 3.0,
+            "cpui": 30.0,
+            "delta": 26.0,
             "tol": 2.8
+          },
+          {
+            "role": "button",
+            "label": "Close",
+            "field": "y",
+            "web": 160.75,
+            "cpui": 177.75,
+            "delta": 17.0,
+            "tol": 8.04
           }
         ],
-        "violation_count": 1
+        "violation_count": 14
       }
     },
     "structure": {
@@ -80,7 +197,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.036000000002483525,
@@ -88,14 +205,15 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.074167,
+          "frame_ms": 5.076416,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.06,
+        "ratio": 141.012,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 5.076ms > 2.0ms"
       }
     }
   },

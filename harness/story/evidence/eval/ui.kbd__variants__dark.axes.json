@@ -47,8 +47,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.009,
-        "changed_fraction": 0.0001,
+        "mean_abs_diff": 0.027,
+        "changed_fraction": 0.0002,
         "size": "2880x1800",
         "heatmap": "ui.kbd__variants__dark.diff.png",
         "thresholds": {

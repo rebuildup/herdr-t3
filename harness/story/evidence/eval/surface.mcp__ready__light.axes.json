@@ -55,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.746,
-        "changed_fraction": 0.0243,
+        "mean_abs_diff": 5.208,
+        "changed_fraction": 0.0316,
         "size": "2880x1800",
         "heatmap": "surface.mcp__ready__light.diff.png",
         "thresholds": {

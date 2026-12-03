@@ -55,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.579,
-        "changed_fraction": 0.0048,
+        "mean_abs_diff": 1.602,
+        "changed_fraction": 0.0065,
         "size": "2880x1800",
         "heatmap": "surface.automations__mutation-dialog__dark.diff.png",
         "thresholds": {

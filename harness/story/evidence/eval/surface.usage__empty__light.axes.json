@@ -53,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 1.192,
-        "changed_fraction": 0.0093,
+        "mean_abs_diff": 4.049,
+        "changed_fraction": 0.0227,
         "size": "2880x1800",
         "heatmap": "surface.usage__empty__light.diff.png",
         "thresholds": {
@@ -99,5 +99,5 @@
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

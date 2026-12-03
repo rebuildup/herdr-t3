@@ -47,8 +47,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.364,
-        "changed_fraction": 0.0028,
+        "mean_abs_diff": 0.897,
+        "changed_fraction": 0.0049,
         "size": "2880x1800",
         "heatmap": "ui.middle-truncate__paths__light.diff.png",
         "thresholds": {

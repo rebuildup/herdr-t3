@@ -55,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.789,
-        "changed_fraction": 0.0239,
+        "mean_abs_diff": 6.838,
+        "changed_fraction": 0.0448,
         "size": "2880x1800",
         "heatmap": "surface.handoffs__mutation-execute__light.diff.png",
         "thresholds": {

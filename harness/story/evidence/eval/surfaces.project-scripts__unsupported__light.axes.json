@@ -74,8 +74,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.467,
-        "changed_fraction": 0.0036,
+        "mean_abs_diff": 1.37,
+        "changed_fraction": 0.0074,
         "size": "2880x1800",
         "heatmap": "surfaces.project-scripts__unsupported__light.diff.png",
         "thresholds": {

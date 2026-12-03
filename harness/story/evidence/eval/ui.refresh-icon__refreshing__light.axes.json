@@ -47,7 +47,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.057,
+        "mean_abs_diff": 0.056,
         "changed_fraction": 0.0003,
         "size": "2880x1800",
         "heatmap": "ui.refresh-icon__refreshing__light.diff.png",

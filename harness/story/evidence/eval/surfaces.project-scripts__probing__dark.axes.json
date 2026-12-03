@@ -55,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.231,
-        "changed_fraction": 0.0021,
+        "mean_abs_diff": 0.596,
+        "changed_fraction": 0.0042,
         "size": "2880x1800",
         "heatmap": "surfaces.project-scripts__probing__dark.diff.png",
         "thresholds": {

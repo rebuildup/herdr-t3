@@ -33,12 +33,139 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 31,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "button",
+            "label": "Register\u2026",
+            "field": "w",
+            "web": 87.4375,
+            "cpui": 104.0,
+            "delta": 16.56,
+            "tol": 4.37
+          },
+          {
+            "role": "button",
+            "label": "GC\u2026",
+            "field": "w",
+            "web": 57.96875,
+            "cpui": 68.0,
+            "delta": 10.03,
+            "tol": 2.9
+          },
+          {
+            "role": "button",
+            "label": "Refresh artifacts",
+            "field": "w",
+            "web": 74.609375,
+            "cpui": 88.0,
+            "delta": 13.39,
+            "tol": 3.73
+          },
+          {
+            "role": "button",
+            "label": "Deliver\u2026",
+            "field": "w",
+            "web": 79.703125,
+            "cpui": 94.0,
+            "delta": 14.3,
+            "tol": 3.99
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "x",
+            "web": 140.703125,
+            "cpui": 155.0,
+            "delta": 14.3,
+            "tol": 7.04
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "w",
+            "web": 67.421875,
+            "cpui": 79.0,
+            "delta": 11.58,
+            "tol": 3.37
+          },
+          {
+            "role": "button",
+            "label": "Deliver\u2026",
+            "field": "w",
+            "web": 79.703125,
+            "cpui": 94.0,
+            "delta": 14.3,
+            "tol": 3.99
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "x",
+            "web": 140.703125,
+            "cpui": 155.0,
+            "delta": 14.3,
+            "tol": 7.04
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "w",
+            "web": 67.421875,
+            "cpui": 79.0,
+            "delta": 11.58,
+            "tol": 3.37
+          },
+          {
+            "role": "button",
+            "label": "Deliver\u2026",
+            "field": "w",
+            "web": 79.703125,
+            "cpui": 94.0,
+            "delta": 14.3,
+            "tol": 3.99
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "x",
+            "web": 140.703125,
+            "cpui": 155.0,
+            "delta": 14.3,
+            "tol": 7.04
+          },
+          {
+            "role": "button",
+            "label": "Delete",
+            "field": "w",
+            "web": 67.421875,
+            "cpui": 79.0,
+            "delta": 11.58,
+            "tol": 3.37
+          },
+          {
+            "role": "button",
+            "label": "Search",
+            "field": "w",
+            "web": 84.03125,
+            "cpui": 91.0,
+            "delta": 6.97,
+            "tol": 4.2
+          },
+          {
+            "role": "button",
+            "label": "Verify",
+            "field": "w",
+            "web": 63.796875,
+            "cpui": 74.0,
+            "delta": 10.2,
+            "tol": 3.19
+          }
+        ],
+        "violation_count": 14
       }
     },
     "structure": {
@@ -70,7 +197,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.07566666666418315,
@@ -78,16 +205,17 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.12625,
+          "frame_ms": 7.083291,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.669,
+        "ratio": 93.612,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 7.083ms > 2.0ms"
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }
