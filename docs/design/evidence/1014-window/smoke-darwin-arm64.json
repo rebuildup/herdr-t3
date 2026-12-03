@@ -1,0 +1,39 @@
+{
+  "kind": "cpui-window-smoke",
+  "issue": 1014,
+  "platform": "Darwin",
+  "arch": "arm64",
+  "git_sha": "10e5d70b3218e73f05ff1af09384adec26ca3bb5",
+  "marks": [
+    {
+      "stage": "app_init",
+      "ms": 0
+    },
+    {
+      "stage": "window_open",
+      "ms": 1
+    },
+    {
+      "stage": "view_firstFrame",
+      "ms": 81
+    },
+    {
+      "stage": "bridge_hostStart",
+      "ms": 81
+    },
+    {
+      "stage": "bridge_hubStart",
+      "ms": 82
+    },
+    {
+      "stage": "bridge_hubStartDone",
+      "ms": 83
+    },
+    {
+      "stage": "bridge_ready",
+      "ms": 123
+    }
+  ],
+  "ordered": true,
+  "ts": "2026-12-03T03:39:01Z"
+}
