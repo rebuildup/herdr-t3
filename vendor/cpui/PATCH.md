@@ -282,3 +282,23 @@ occlusion. hoxay's toast auto-dismiss port needs the web's
 `document.visibilityState === "visible" && document.hasFocus()`
 analogue to pause `dismissAfterVisibleMs` budgets while the window
 is unfocused or fully covered.
+
+Nineteenth addition — Windows captionless `WM_NCCALCSIZE` wndproc
+subclass (hoxay #1045): `platform/windows/title_bar.rs` `strip_caption`
+now installs a `GWLP_WNDPROC` subclass (`captionless_wndproc`) in
+addition to clearing `WS_CAPTION`, applying `SWP_FRAMECHANGED`, and
+extending the DWM glass frame. Real-hardware probing on Windows 11
+build 26320.10022 showed post-creation `WS_CAPTION` removal has no
+effect on non-client metrics: winit's wndproc owns `WM_NCCALCSIZE` and,
+because the window was created with `WindowFlags::MARKER_DECORATIONS`,
+delegates it to `DefWindowProc`, so the standard frame keeps drawing a
+native 31px caption above the app's own topbar. The subclass
+intercepts `WM_NCCALCSIZE` only — `rgrc[0]` stays the proposed window
+rect (client = whole window) or becomes the monitor work area when
+`IsZoomed`, mirroring winit's undecorated path — and forwards every
+other message to the original wndproc via `CallWindowProcW`; original
+procs are tracked per-`HWND` in a `Mutex<HashMap>` and restored on
+`WM_NCDESTROY`. `WS_THICKFRAME`/`WS_SYSMENU`/min/max box bits stay, so
+native resize borders, edge-snap and the system menu are unchanged.
+`windows-sys` gains the `Win32_Graphics_Gdi` feature for
+`MonitorFromRect`/`GetMonitorInfoW`/`MONITORINFO`.
