@@ -11,9 +11,11 @@
 //! The semantic store (`NoticeStore`) and the snapshot-diff detector
 //! (`AttentionTracker`) live in `state_projections::notices` — the
 //! extraction that lets both herdr-ui (GPUI) and ui-cpui share the
-//! `notices.ts`/`attention.ts` port. Runtime-scope items (visible-time
-//! auto-dismiss clock, hover pause, action `run` dispatch, position
-//! from Settings) are #940 application scope, same as the toast port.
+//! `notices.ts`/`attention.ts` port. The visible-time auto-dismiss
+//! clock exists as [`toast::ToastAutoDismiss`] (#954); wiring it plus
+//! hover tracking, action `run` dispatch and position from Settings
+//! into the live app remains #940 application scope, same as the
+//! toast port.
 
 use cpui::Ui;
 #[cfg(test)]

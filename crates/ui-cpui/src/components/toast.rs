@@ -18,11 +18,11 @@
 //!   because CPUI has no layout-time text measurement outside paint;
 //!   collapsed-behind card heights therefore approximate the Web
 //!   leg's measured `--toast-frontmost-height`.
-//! - Entry/exit transitions, swipe-to-dismiss and hover/focus/
-//!   visibility auto-dismiss pause are runtime scope — the
-//!   `ToastManager` queue and the `dismiss_after_visible_ms` budget
-//!   are ported but timers are not wired in the static mount. The
-//!   Web leg's enter animation can leave `translateX` residue in
+//! - Entry/exit transitions and swipe-to-dismiss are runtime scope —
+//!   the `ToastManager` queue plus the `ToastAutoDismiss` visible-time
+//!   clock (#954) cover queueing and `dismissAfterVisibleMs` budget;
+//!   transitions and gestures remain deferred to the application slice.
+//!   The Web leg's enter animation can leave `translateX` residue in
 //!   story evidence (observed ~66px on `attention.notices`); CPUI
 //!   renders the final position, which the geometry axis records as
 //!   a diff.
@@ -45,6 +45,7 @@
 //!   divergence (CPUI system font vs the Web leg's font): the spec
 //!   padding/border are preserved rather than compensating.
 
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpui::accesskit::Role;
@@ -290,8 +291,9 @@ pub struct ToastEntry {
 /// Base UI drops manager events while no provider subscribes; the CPUI
 /// app polls `toasts()` each frame so nothing is ever dropped — the
 /// buffer is inherent. `limit` trims oldest-first like Base UI; per-toast
-/// `timeout` and the visible-time auto-dismiss clock are runtime scope
-/// (deferred to the application slice, #940).
+/// `timeout` stays unused (`notices.ts` sets `timeout: 0` — the
+/// `dismissAfterVisibleMs` budget owned by [`ToastAutoDismiss`] is the
+/// only auto-dismiss path, issue #954).
 #[derive(Debug, Default)]
 pub struct ToastManager {
     toasts: Vec<ToastEntry>,
@@ -327,6 +329,99 @@ impl ToastManager {
 
     pub fn toasts(&self) -> &[ToastEntry] {
         &self.toasts
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Visible-time auto-dismiss (issue #954 — `ToastVisibleAutoDismiss`)
+// ---------------------------------------------------------------------------
+
+/// Per-toast dismiss bookkeeping — the state `ToastVisibleAutoDismiss`'s
+/// effect keeps in `remainingMs`/`startedAtMs` locals plus the
+/// module-level `toastVisibleTimeoutRemainingMs` map.
+#[derive(Debug, Clone, Copy)]
+struct ToastDismissState {
+    /// `remainingMs` — survives pause/resume like
+    /// `toastVisibleTimeoutRemainingMs`.
+    remaining_ms: f64,
+    /// `startedAtMs` — `Some` while the budget is running.
+    started_at_ms: Option<f64>,
+}
+
+/// Polled analogue of the per-toast `ToastVisibleAutoDismiss` effect +
+/// the `visibilitychange`/`focus`/`blur`/`TOAST_ACTIVITY_EVENT`
+/// `syncTimer` listeners (issue #954). One `tick` per frame replaces
+/// the event subscriptions: `window_active` folds
+/// `document.visibilityState === "visible" && document.hasFocus()`
+/// into the flag the host supplies, `hovered` is the `hoveredToasts`
+/// set (`setToastHovered` parity — hover changes are picked up on the
+/// next tick, same as the activity event re-running `syncTimer`).
+#[derive(Debug, Default)]
+pub struct ToastAutoDismiss {
+    states: HashMap<String, ToastDismissState>,
+}
+
+impl ToastAutoDismiss {
+    /// One `syncTimer` pass over the live queue. Returns the ids whose
+    /// `dismissAfterVisibleMs` budget reached zero — the caller closes
+    /// them via `ToastManager::close` and drops bookkeeping with
+    /// [`Self::remove`] (or lets the next `tick`'s prune handle it).
+    pub fn tick(
+        &mut self,
+        toasts: &[ToastEntry],
+        now_ms: f64,
+        window_active: bool,
+        hovered: &HashSet<String>,
+    ) -> Vec<String> {
+        // `toastVisibleTimeoutRemainingMs` entries for toasts that left
+        // the queue are dead state — prune like the effect cleanup does.
+        self.states
+            .retain(|id, _| toasts.iter().any(|t| t.id == *id));
+        let mut expired = Vec::new();
+        for toast in toasts {
+            // `if (!dismissAfterVisibleMs || dismissAfterVisibleMs <= 0) return;`
+            let Some(budget) = toast.dismiss_after_visible_ms else {
+                continue;
+            };
+            if budget <= 0.0 {
+                continue;
+            }
+            let state = self
+                .states
+                .entry(toast.id.clone())
+                .or_insert(ToastDismissState {
+                    remaining_ms: budget,
+                    started_at_ms: None,
+                });
+            let should_run = window_active && !hovered.contains(&toast.id);
+            if should_run {
+                match state.started_at_ms {
+                    // `start()`: `remainingMs <= 0` closes immediately.
+                    None if state.remaining_ms <= 0.0 => {
+                        expired.push(toast.id.clone());
+                    }
+                    None => state.started_at_ms = Some(now_ms),
+                    Some(started) => {
+                        if now_ms - started >= state.remaining_ms {
+                            // timeout fired: `remainingMs = 0`, close.
+                            state.remaining_ms = 0.0;
+                            state.started_at_ms = None;
+                            expired.push(toast.id.clone());
+                        }
+                    }
+                }
+            } else if let Some(started) = state.started_at_ms.take() {
+                // `pause()`: bank the elapsed slice into `remainingMs`.
+                state.remaining_ms = (state.remaining_ms - (now_ms - started)).max(0.0);
+            }
+        }
+        expired
+    }
+
+    /// `toastVisibleTimeoutRemainingMs.delete(toastId)` — call when a
+    /// toast closes so a reused id starts with a fresh budget.
+    pub fn remove(&mut self, id: &str) {
+        self.states.remove(id);
     }
 }
 
@@ -955,5 +1050,89 @@ mod tests {
         m.close("b");
         assert_eq!(m.toasts().len(), 1);
         assert_eq!(m.toasts()[0].id, "c");
+    }
+
+    fn timed_entry(id: &str, budget_ms: f64) -> ToastEntry {
+        ToastEntry {
+            id: id.into(),
+            kind: None,
+            title: id.into(),
+            description: None,
+            action_label: None,
+            context: None,
+            created_at_ms: None,
+            dismiss_after_visible_ms: Some(budget_ms),
+            agent_status: None,
+            agent: None,
+            height: None,
+            transition_ending: false,
+            priority_high: false,
+        }
+    }
+
+    #[test]
+    fn auto_dismiss_counts_only_while_active() {
+        let toasts = vec![timed_entry("a", 100.0)];
+        let mut clock = ToastAutoDismiss::default();
+        let none = HashSet::new();
+        // Inactive window: budget never starts.
+        assert!(clock.tick(&toasts, 0.0, false, &none).is_empty());
+        assert!(clock.tick(&toasts, 50.0, false, &none).is_empty());
+        // Active: starts at first active tick, expires after the budget.
+        assert!(clock.tick(&toasts, 100.0, true, &none).is_empty());
+        assert!(clock.tick(&toasts, 150.0, true, &none).is_empty());
+        assert_eq!(clock.tick(&toasts, 200.0, true, &none), vec!["a"]);
+    }
+
+    #[test]
+    fn auto_dismiss_hover_pauses_and_resumes() {
+        let toasts = vec![timed_entry("a", 100.0)];
+        let mut clock = ToastAutoDismiss::default();
+        let none = HashSet::new();
+        let hovered: HashSet<String> = ["a".to_string()].into_iter().collect();
+        clock.tick(&toasts, 0.0, true, &none);
+        clock.tick(&toasts, 60.0, true, &none);
+        // Hover at t=60 banks 60ms; remaining 40ms.
+        clock.tick(&toasts, 200.0, true, &hovered);
+        assert!(clock.tick(&toasts, 260.0, true, &hovered).is_empty());
+        // Unhover resumes with the banked remainder: expires at 300.
+        assert_eq!(clock.tick(&toasts, 300.0, true, &none), vec!["a"]);
+    }
+
+    #[test]
+    fn auto_dismiss_inactive_window_banks_elapsed() {
+        let toasts = vec![timed_entry("a", 100.0)];
+        let mut clock = ToastAutoDismiss::default();
+        let none = HashSet::new();
+        clock.tick(&toasts, 0.0, true, &none);
+        clock.tick(&toasts, 40.0, false, &none); // pause banks 40
+        clock.tick(&toasts, 90.0, true, &none); // resumes at 90, 60 left
+        assert!(clock.tick(&toasts, 140.0, true, &none).is_empty());
+        assert_eq!(clock.tick(&toasts, 150.0, true, &none), vec!["a"]);
+    }
+
+    #[test]
+    fn auto_dismiss_skips_zero_budget_and_prunes_closed() {
+        let mut toasts = vec![timed_entry("a", 0.0), timed_entry("b", 50.0)];
+        let mut clock = ToastAutoDismiss::default();
+        let none = HashSet::new();
+        clock.tick(&toasts, 0.0, true, &none);
+        // `a` has a zero budget — never scheduled, never expires.
+        toasts.retain(|t| t.id != "b");
+        clock.tick(&toasts, 10_000.0, true, &none);
+        assert!(clock.states.is_empty());
+    }
+
+    #[test]
+    fn auto_dismiss_remove_restarts_budget() {
+        let toasts = vec![timed_entry("a", 100.0)];
+        let mut clock = ToastAutoDismiss::default();
+        let none = HashSet::new();
+        clock.tick(&toasts, 0.0, true, &none);
+        clock.tick(&toasts, 80.0, true, &none);
+        clock.remove("a");
+        clock.tick(&toasts, 90.0, true, &none); // fresh budget starts
+        assert!(clock.tick(&toasts, 185.0, true, &none).is_empty());
+        assert_eq!(clock.tick(&toasts, 190.0, true, &none), vec!["a"]);
     }
 }
