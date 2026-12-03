@@ -92,9 +92,12 @@ jobs:
           PID=$!
           cleanup() { taskkill //F //IM hoxay-cpui.exe >/dev/null 2>&1 || true; }
           trap cleanup EXIT
+          # MSYS `kill -0` is unreliable for native Windows children —
+          # tasklist by PID is the source of truth for liveness.
+          proc_alive() { tasklist //FI "PID eq $PID" //NH 2>/dev/null | grep -qi "hoxay-cpui"; }
           deadline=$((SECONDS + 90))
           until grep -q '"stage":"startup.view_firstFrame"' "$LOG" 2>/dev/null; do
-            if ! kill -0 "$PID" 2>/dev/null; then
+            if ! proc_alive; then
               echo "FAIL: hoxay-cpui exited before view.firstFrame"
               cat "$LOG"; exit 1
             fi
@@ -107,7 +110,7 @@ jobs:
           # Grace window for the bridge marks, then require the process
           # still alive — a chrome/IME crash after first frame is a fail.
           sleep 5
-          if ! kill -0 "$PID" 2>/dev/null; then
+          if ! proc_alive; then
             echo "FAIL: process died after first frame"
             cat "$LOG"; exit 1
           fi
