@@ -38,18 +38,24 @@ an evaluator defect.
 
 ## L1a — Native Window
 
+Contract: `docs/design/cpui-window.md` (issue #1014). Smoke evidence:
+`scripts/cpui-window-smoke.sh` → `docs/design/evidence/1014-window/`.
+
 | Requirement | State | Evidence / gap |
 | --- | --- | --- |
-| Real CPUI window opens | yes | `hoxay-cpui` bin, `product_app.rs`; smoke: firstFrame ~119 ms, bridge.ready ~181 ms |
-| Window metrics = Electron contract | partial | `Options`: 1440×900, min 960×600 (`desktop/main.ts` parity) |
-| Native frame / titlebar / client-area contract | **missing** | cpui `Options` exposes no titlebar styling; platform default only — contract undecided |
-| Window operations (min/max/zoom/fullscreen, resize) | **missing** | no handlers; `resizable` default only |
-| Focus / lifecycle events | **missing** | no focus/blur/close handling in product app |
-| DPI / scale | partial | `frame.scale()` read for terminal dpr only; no contract test |
-| OS difference contract | **missing** | macOS smoke only; Windows leg is #1007 scope |
+| Real CPUI window opens | yes | `hoxay-cpui` bin, `product_app.rs`; smoke: firstFrame ~81 ms, bridge.ready ~123 ms (darwin-arm64) |
+| Window metrics = Electron contract | yes | `Options`: 1440×900, min 960×600, title `hoxay`, resizable, `Appearance::System` (`desktop/main.ts` parity) |
+| Startup ordering | yes | smoke asserts `app.init`→`window.open`→`view.firstFrame`→`bridge.*` marks |
+| Native frame / titlebar / client-area contract | **open — decision required** | cpui 0.1.2 has no titlebar API (no `hiddenInset`/`hidden`+overlay, no frameless/drag-region); Electron canonical is client-side-hidden chrome. Options A/B/C recorded in `cpui-window.md` §2 — needs maintainer decision (upstream patch vs accepted divergence) |
+| Window operations (min/max/zoom/fullscreen, resize) | partial | native decorations provide ops; resize reaches `ui.window_size()` per frame (framework `Resized`→`renderer.resize`); min-size enforced by `Options` |
+| Focus / lifecycle events | partial | `App::close_requested` default-allow = Electron parity (no app-quit confirm); focus/blur not exposed to `App` by cpui — open only if a contract needs it |
+| Reveal timing / menu bar | divergence (recorded) | no `show:false`-until-ready equivalent (no async page load); cpui has no app menu to auto-hide |
+| DPI / scale | partial | logical-px layout + `frame.scale()` (terminal dpr) established; per-OS scale contract test open, Windows leg is #1007 |
 
-**Verdict: PARTIAL — real window launches, contract not established.**
-Child issue: L1a window foundation.
+**Verdict: PARTIAL — window opens with ordered startup evidence and the
+metrics contract holds; the titlebar/chrome contract is an explicit open
+decision (`cpui-window.md` §2), not an unrecorded gap.** Child issue:
+#1014.
 
 ## L1b — Layout Engine
 
