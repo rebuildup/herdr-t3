@@ -23,7 +23,7 @@ painting and input are L1c; the terminal surface is L1d.
 | Title | `"hoxay"` | `Options::new("hoxay")` → `title: "hoxay"` | established |
 | Background before first paint | `backgroundColor` synced to `nativeTheme` (`#000`/`#fff`) | theme `background` from `cpui_theme`; pre-first-frame background is the winit/cpui default — sub-frame flash not separately controllable | divergence (recorded: single-frame, no persistent wrong color) |
 
-## 2. Titlebar / window chrome — the open decision
+## 2. Titlebar / window chrome
 
 Electron uses a **client-side-hidden titlebar**:
 
@@ -35,24 +35,24 @@ Electron uses a **client-side-hidden titlebar**:
 - `syncMacosWindowButtons` re-centers traffic lights on zoom change;
   `syncWindowChrome` re-applies overlay colors on theme change.
 
-cpui 0.1.2 exposes **no titlebar API**: `Options` has no
-`titleBarStyle`/`titleBarOverlay` equivalent and winit does not offer
-`hiddenInset`/`hidden` styles. The framework default is the platform's
-standard decorated frame.
+cpui 0.1.2 upstream exposes **no titlebar API**. The resolution is
+**ADR-0042**: cpui is vendored into `vendor/cpui` and patched with a
+`TitleBarStyle` option (`Default` / `HiddenInset` / `HiddenOverlay`)
+plus an element-level `Container::window_drag()` drag-region API —
+the Electron `titleBarStyle`/`app-region` contract made native.
 
-| Option | Consequence |
-| --- | --- |
-| A. Accept standard decorations | macOS shows a ~28 px titlebar above the 52 px topbar; Windows shows the native frame instead of the 40 px themed overlay. Persistent visible divergence from the Electron canonical on every platform. |
-| B. Upstream cpui titlebar support | Correct long-term; requires DEEIX-AI/cpui change or local patch (ADR needed per #908 upstream policy). Unbounded lead time on a 3-day-old crate. |
-| C. Custom-drawn chrome | cpui has no frameless/drag-region API at all — not implementable without the same upstream change as B. |
+| Requirement | CPUI (`hoxay-cpui`) | Status |
+| --- | --- | --- |
+| macOS `hiddenInset` + traffic lights at (16,19) | `Options::title_bar(HiddenInset{traffic_light_position:(16,19)})` → NSWindow `FullSizeContentView` + transparent titlebar + button repositioning (`vendor/cpui/src/platform/apple/title_bar.rs`); `hoxay-cpui` sets it under `cfg(macos)` | established (darwin; smoke re-run pending below) |
+| Drag regions (`-webkit-app-region: drag`) | `Container::window_drag()`; press inside the region with no widget claim calls `Window::drag_window()` during the mouse-down event. Wired on both 52 px header strips in `shell.rs` | established (darwin-verified build; behavior check pending) |
+| Traffic-light re-centering on zoom | not implemented — Electron `syncMacosWindowButtons` analogue missing | open |
+| Windows `hidden` + `titleBarOverlay` | `HiddenOverlay` applies DWM immersive-dark + caption/text colors only; caption removal/overlay band/drag hit-test deferred (`vendor/cpui/src/platform/windows/title_bar.rs`). `hoxay-cpui` keeps `TitleBarStyle::Default` on Windows rather than shipping partial chrome | **open — deferred leg** |
+| Theme-change overlay color sync | DWM caption colors applied at creation; no theme-change re-apply | open (with the Windows leg) |
 
-**Status: open — maintainer decision required.** Until decided, the
-contract records the divergence as `open` (not `divergence`): the
-Electron look is the canonical and no sanctioned approximation exists
-yet. `crates/ui-cpui/src/window_chrome.rs` already computes the geometry
-half (topbar height, control insets, titlebar-content-left); it has no
-`OverlayGeometry` producer because cpui cannot supply one — see its
-module doc.
+`crates/ui-cpui/src/window_chrome.rs` computes the geometry half (topbar
+height, control insets, titlebar-content-left); its `OverlayGeometry`
+producer remains unpopulated on Windows until the deferred leg lands —
+on macOS the traffic-light position is now supplied natively.
 
 ## 3. Window operations
 

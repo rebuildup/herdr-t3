@@ -416,6 +416,9 @@ fn sidebar(
                 .h(HEADER_HEIGHT)
                 .px(12.0)
                 .items_center()
+                // Window-drag region: the 52px chrome strip moves the
+                // window where no widget claims the press (ADR-0042).
+                .window_drag()
                 .children(|ui| {
                     ui.heading("hoxay");
                 });
@@ -658,6 +661,9 @@ fn workspace_header(
         .px(12.0)
         .gap(8.0)
         .items_center()
+        // Window-drag region: empty header areas move the window;
+        // tab pills and other widgets inside keep their presses.
+        .window_drag()
         .children(|ui| {
             // Breadcrumb: machine › workspace.
             ui.row().gap(6.0).items_center().children(|ui| {

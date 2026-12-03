@@ -23,6 +23,18 @@ fn main() -> Result<(), cpui::Error> {
         .min_size(960.0, 600.0)
         .themes(cpui_theme(false), cpui_theme(true));
 
+    // ADR-0042 / #1018: macOS `titleBarStyle: "hiddenInset"` — the
+    // transparent titlebar with the traffic lights at the Electron
+    // position inside the 52px topbar. Windows keeps the decorated
+    // caption: the `hidden` + `titleBarOverlay` band needs the Win32
+    // caption-removal leg that is still deferred (see
+    // `cpui::platform::windows::title_bar`), so `TitleBarStyle::Default`
+    // stays there rather than shipping a partial chrome.
+    #[cfg(target_os = "macos")]
+    let options = options.title_bar(cpui::TitleBarStyle::HiddenInset {
+        traffic_light_position: Some((16.0, 19.0)),
+    });
+
     // cpui::run owns event-loop + window creation; the mark lands
     // immediately before it so `window.open→view.firstFrame` stays a
     // meaningful delta.

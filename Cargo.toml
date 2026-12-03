@@ -28,3 +28,9 @@ rust-version = "1.85"
 # dependency chain moves to a maintained xattr (issue #634).
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
+# cpui 0.1.2 vendored for the L1a window-chrome contract (issue #1014,
+# ADR-0042): upstream exposes no titlebar/frameless/drag-region API,
+# which the Electron-canonical hidden titlebar requires. Local patch
+# adds `Options::title_bar`; remove when upstream ships equivalent
+# support (see docs/design/cpui-window.md §2).
+cpui = { path = "vendor/cpui" }
