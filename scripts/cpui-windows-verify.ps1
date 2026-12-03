@@ -216,10 +216,11 @@ if (-not $SkipInteractive -and $hwnd -ne [IntPtr]::Zero) {
   $dragOk = $false; $dragDetail = "no attempt"
   $r0 = CurrentClientRect
   Note ("drag probe rect: {0},{1} {2}x{3}" -f $r0.Left, $r0.Top, ($r0.Right-$r0.Left), ($r0.Bottom-$r0.Top))
+  $probeMidX = [int](($r0.Left + $r0.Right) / 2) - 300
   $probePoints = @(
     [int]($r0.Left + 130),   # sidebar brand header ("hoxay" row)
     [int]($r0.Left + 320),   # workspace breadcrumb zone
-    [int](($r0.Left + $r0.Right) / 2) - 300
+    $probeMidX
   )
   Note ("drag probe points: $($probePoints -join ',')")
   foreach ($sx in $probePoints) {
