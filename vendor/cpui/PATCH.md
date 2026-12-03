@@ -135,3 +135,22 @@ document origin) were landing at (4,4) instead of (0,0) — a geometry
 diff on every story containing one. `Place::Exact(x, y)` places a float
 at exact window coordinates with no edge clamp; only the degenerate
 surrogate emitters use it.
+
+Eighth addition — IME target for `ui.custom` (hoxay #1016 / L1c):
+
+`CustomOptions::ime()` (`src/ui/painter.rs`) + handling in
+`Ui::custom` (`src/ui/canvas.rs`): a custom element can now be the
+window's input-method target. While it is the last `.ime()` element
+painted in a frame, `ctx.ime` carries an `ImeTarget` for it, so the
+platform delivers composition events and anchors the candidate window
+at the element's bounds (last frame's rect — the same one-frame lag
+the canvas caret has). Committed text and preedit still arrive through
+`Input::text`/`Input::preedit`, which the terminal host already feeds
+to the surface.
+
+Why: the terminal mounts are `ui.custom` + `App::paint` elements, not
+`ui.canvas`, so cpui 0.1.2 offered no way to give them IME. cpui has
+no absolute positioning or margins, so an `.ime()` canvas cannot be
+overlaid on the mount — the mount itself must be the target. Only the
+focused mount sets `.ime()`; last-`.ime()`-wins semantics make the
+single-target rule explicit.
