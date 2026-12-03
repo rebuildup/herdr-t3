@@ -23,8 +23,14 @@
 //! `CustomOptions::ime()` patch (vendor/cpui/PATCH.md eighth entry):
 //! the focused mount is the frame's IME target, so composition commits
 //! and preedit arrive via `input.text`/`input.preedit` into
-//! `feed_input` — anchor rect is the element bounds (cell-grid caret
-//! refinement is recorded in the contract doc).
+//! `feed_input`, which drives the engine's `composition_start`/
+//! `composition_end` lifecycle (issue #1034). `ImeView`/`ImeViewHide`
+//! latch per mount and `paint` draws the marked text above the cell
+//! grid (the GPUI leg's `.ghostty-composition` div); `ImeAnchor`
+//! latches the cell-grid caret rect which `mount_element` passes to
+//! `CustomOptions::ime_caret` (PATCH.md seventeenth entry) so the
+//! candidate window opens at the composition cell, not the element
+//! bounds.
 //! `HostRequest::Focus` sets the host-side focus flag, which *is* the
 //! focus action in this input model (keys route by `focused`, there
 //! is no OS-level focus to move). Surface colors follow the active
@@ -90,6 +96,21 @@ fn surface_colors(dark: bool) -> SurfaceColors {
         cursor_text: None,
         ansi: ansi.iter().map(|c| c.to_string()).collect(),
     }
+}
+
+/// Latched `HostRequest::ImeView` payload (issue #1034) — the
+/// composition overlay's surface-local origin, font spec and colour,
+/// plus the marked text. `text` is mirrored from `input.preedit` each
+/// frame by the host (the GPUI leg's view-side marked-text mirror —
+/// the engine's `ImeView.text` only ever carries the empty start
+/// payload).
+#[derive(Debug, Clone)]
+struct ImeViewState {
+    text: String,
+    left: f64,
+    top: f64,
+    font: String,
+    color: String,
 }
 
 /// Debounce state for the `pane.link.resolve` hover probe (issue
@@ -229,6 +250,18 @@ struct Mounted {
     /// OSC 52 clipboard writes queued by the engine's
     /// `on_clipboard_write` — drained into `pending_clipboard`.
     clip_writes: Arc<Mutex<Vec<String>>>,
+    /// Latest `HostRequest::ImeView` — drawn as the marked-text
+    /// overlay over the cell grid in `paint` (issue #1034).
+    ime_view: Option<ImeViewState>,
+    /// Latest `HostRequest::ImeAnchor` — the cell-grid caret rect in
+    /// surface-local coordinates, fed to `CustomOptions::ime_caret`
+    /// for the focused mount's IME target (one-frame lag, same as the
+    /// paint-rect cache).
+    ime_anchor: Option<Rect>,
+    /// Cumulative marked-text `frame.text` calls — live-evidence runs
+    /// (#1034) prove the overlay path executed, not just that state
+    /// latched.
+    ime_draws: u64,
     /// Pane-link hover probe (issue #751) — the cell under the pointer
     /// feeding the debounced `pane.link.resolve`.
     link_probe: Option<LinkProbe>,
@@ -284,6 +317,15 @@ pub struct MountProbe {
     /// Concatenated inbound payload (≤256 KiB) — replayable attach
     /// stream for offline diagnosis.
     pub data_log: Vec<u8>,
+    /// Latched composition-overlay marked text (issue #1034) — the
+    /// `input.preedit` mirror `paint` draws; `None` outside IME
+    /// composition.
+    pub ime_text: Option<String>,
+    /// Latched `ImeAnchor` caret rect in surface-local coordinates —
+    /// the `CustomOptions::ime_caret` source.
+    pub ime_anchor: Option<Rect>,
+    /// Cumulative marked-text overlay draws handed to the painter.
+    pub ime_draws_painted: u64,
 }
 
 /// The product terminal registry. Single-owner state like the rest of
@@ -438,12 +480,25 @@ impl TerminalHost {
         // IME target (L1c): only the focused mount claims `ctx.ime` —
         // last `.ime()` element of the frame wins, and `self.focused`
         // is the previous frame's value (one frame of lag on focus
-        // change, same as the paint-rect cache).
-        let options = if self.focused.as_deref() == Some(pane_key) {
+        // change, same as the paint-rect cache). The cell-grid caret
+        // anchor (#1034) latches from `HostRequest::ImeAnchor` during
+        // composition — also one frame behind, the same host-data lag
+        // convention. The custom element has no padding or border, so
+        // the surface-local anchor rect *is* the content-box-relative
+        // `ImeTarget.caret` space.
+        let ime_caret = if self.focused.as_deref() == Some(pane_key) {
+            self.mounts.get(pane_key).and_then(|m| m.ime_anchor)
+        } else {
+            None
+        };
+        let mut options = if self.focused.as_deref() == Some(pane_key) {
             cpui::CustomOptions::new().opaque().ime()
         } else {
             cpui::CustomOptions::new().opaque()
         };
+        if let Some(caret) = ime_caret {
+            options = options.ime_caret(caret);
+        }
         let response = ui.custom(tag, cpui::Sizing::FILL, cpui::Sizing::FILL, options);
         self.tags.insert(tag, pane_key.to_string());
         if let Some(m) = self.mounts.get_mut(pane_key) {
@@ -587,6 +642,9 @@ impl TerminalHost {
                 bell_until: 0.0,
                 bell_on: false,
                 clip_writes: parts.clip_writes,
+                ime_view: None,
+                ime_anchor: None,
+                ime_draws: 0,
                 link_probe: None,
                 link_regions_active: false,
             },
@@ -891,7 +949,59 @@ impl TerminalHost {
                     // until the primary button releases (DOM parity).
                     m.capture = true;
                 }
+                // IME view-wiring (issue #1034): latch the composition
+                // overlay payload and the cell-grid caret anchor per
+                // mount — `paint` draws the overlay, `mount_element`
+                // feeds the anchor to `CustomOptions::ime_caret`.
+                // Every request also stays in `pending_requests` for
+                // the diagnostics pass.
+                match &req {
+                    HostRequest::ImeView {
+                        text,
+                        left,
+                        top,
+                        font,
+                        color,
+                    } => {
+                        m.ime_view = Some(ImeViewState {
+                            text: text.clone(),
+                            left: *left,
+                            top: *top,
+                            font: font.clone(),
+                            color: color.clone(),
+                        });
+                        repaint = true;
+                    }
+                    HostRequest::ImeViewHide => {
+                        m.ime_view = None;
+                        repaint = true;
+                    }
+                    HostRequest::ImeAnchor { rect } => {
+                        m.ime_anchor = rect.as_ref().map(|r| {
+                            Rect::new(
+                                r.left as f32,
+                                r.top as f32,
+                                r.width as f32,
+                                r.height as f32,
+                            )
+                        });
+                        repaint = true;
+                    }
+                    _ => {}
+                }
                 self.pending_requests.push((pane_key.clone(), req));
+            }
+            // Marked-text mirror (the GPUI leg's
+            // `replace_and_mark_text_in_range`): the engine's `ImeView`
+            // carries only the overlay origin/font/color — the marked
+            // text itself is the platform preedit, mirrored per frame
+            // onto the latched payload.
+            if self.focused.as_deref() == Some(pane_key.as_str())
+                && !input.preedit.is_empty()
+            {
+                if let Some(iv) = m.ime_view.as_mut() {
+                    iv.text = input.preedit.clone();
+                }
             }
         }
         // Pointer capture (L1c): `ui.grab` is per-frame, so every
@@ -1029,6 +1139,9 @@ impl TerminalHost {
             saw_esu: m.saw_esu,
             data_frames: m.data_frames,
             data_log: m.data_log.clone(),
+            ime_text: m.ime_view.as_ref().map(|iv| iv.text.clone()),
+            ime_anchor: m.ime_anchor,
+            ime_draws_painted: m.ime_draws,
         })
     }
 
@@ -1073,6 +1186,42 @@ impl TerminalHost {
             .unwrap_or(14.4);
         if let Err(e) = m.attach.surface.paint_frame(frame, base, cell_h) {
             m.last_surface_error = Some(e);
+        }
+        // IME composition overlay (issue #1034) — the GPUI leg's
+        // `.ghostty-composition` div: marked text at the
+        // engine-reported surface-local origin, drawn after
+        // `paint_frame` so it lands above the cell grid.
+        let font_kind = m.attach.surface.font_kind();
+        if let Some(iv) = m.ime_view.as_ref() {
+            if !iv.text.is_empty() {
+                if let Some(parsed) =
+                    crate::terminal::style::parse_font_spec(&iv.font, font_kind)
+                {
+                    // GPUI leg falls back to rgb(0xeeeeee) on an
+                    // unparseable colour; same here.
+                    let color = crate::terminal::style::parse_color(&iv.color)
+                        .unwrap_or(cpui::Color {
+                            r: 0xee as f32 / 255.0,
+                            g: 0xee as f32 / 255.0,
+                            b: 0xee as f32 / 255.0,
+                            a: 1.0,
+                        });
+                    let clip = frame.bounds();
+                    // `top` is the overlay's line-box top; `frame.text`
+                    // wants a baseline — approximate it as
+                    // `top + font_size`, matching the GPUI div whose
+                    // text box starts at `top`.
+                    let baseline = base.1 + iv.top as f32 + parsed.size;
+                    frame.text(
+                        parsed.font,
+                        (base.0 + iv.left as f32, baseline),
+                        iv.text.as_str(),
+                        color,
+                        clip,
+                    );
+                    m.ime_draws += 1;
+                }
+            }
         }
         // Bell dot — `absolute left-2 top-2 h-2 w-2 rounded-full
         // bg-primary` (PaneTerminal), 900 ms per BEL.

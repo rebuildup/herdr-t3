@@ -1236,15 +1236,16 @@
      "id": "terminal.input-ime.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist. The OS-IME surface landed in L1c: vendored CustomOptions::ime() makes the focused ui.custom mount the frame's IME target; commits/preedit flow through input.text/preedit -> feed_input. Still open: real-device composition verification and cell-grid caret anchor refinement (anchor is element bounds).",
-     "evidence": "crates/ui-cpui/src/terminal/attach.rs",
+     "summary": "Engine composition (composition_start/end/before_input_insert_text) and ImeAnchor/ImeView/ImeViewHide HostRequests exist. The OS-IME surface landed in L1c: vendored CustomOptions::ime() makes the focused ui.custom mount the frame's IME target; commits/preedit flow through input.text/preedit -> feed_input, which now drives the composition lifecycle (preedit appearance -> composition_start, preedit clear -> composition_end carrying the commit, echo-window dedup keeps single-send). Marked-text overlay + cell-grid caret anchor ported in #1034: ImeView/ImeViewHide latch per mount and paint draws the preedit mirror above the cell grid (GPUI .ghostty-composition parity); ImeAnchor latches the surface-local caret rect and mount_element passes it as CustomOptions::ime_caret (vendored PATCH.md seventeenth addition) so the candidate window opens at the composition cell. Still open: real-device composition verification (hardware-dependent).",
+     "evidence": "crates/ui-cpui/src/terminal_host.rs",
      "recorded_at": "2026-12-03"
     }
    ],
    "cpui": {
     "paths": [
      "crates/ui-cpui/src/terminal/surface.rs",
-     "crates/ui-cpui/src/terminal/attach.rs"
+     "crates/ui-cpui/src/terminal/attach.rs",
+     "crates/ui-cpui/src/terminal_host.rs"
     ],
     "source_sha": "b4da17bd8c64529bcb8b2c97dcd73aba8cfcd0a0",
     "status": "ported",

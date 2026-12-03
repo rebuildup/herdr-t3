@@ -20,7 +20,9 @@ use crate::theme::Theme;
 /// ui.custom(0, 200, 120, CustomOptions::new().opaque().revision(version));
 /// # });
 /// ```
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+// `Eq` is dropped for the hoxay `ime_caret` patch: `Rect` holds `f32`
+// and cannot be `Eq` (PATCH.md seventeenth addition).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CustomOptions {
     /// Whether painting fills the whole area opaquely, so the background fill is skipped.
     pub opaque: bool,
@@ -31,6 +33,11 @@ pub struct CustomOptions {
     /// see PATCH.md). Committed text and preedit arrive through
     /// `Input::text`/`Input::preedit` like any other element.
     pub ime: bool,
+    /// Caret rect for the input-method candidate window, relative to
+    /// the element's content box (hoxay patch — see PATCH.md). Only
+    /// consulted when `ime` is set and this element wins the frame's
+    /// IME target; `None` anchors at the element's full bounds.
+    pub ime_caret: Option<Rect>,
 }
 
 impl CustomOptions {
@@ -96,6 +103,26 @@ impl CustomOptions {
     /// ```
     pub fn ime(mut self) -> CustomOptions {
         self.ime = true;
+        self
+    }
+
+    /// Overrides the input-method candidate window's caret rect
+    /// (hoxay patch): `rect` is relative to the element's content box,
+    /// the same space [`crate::Painter::ime_caret`] uses for canvases.
+    /// Ignored unless [`ime`](Self::ime) is also set. Without it the
+    /// candidate window anchors at the element's full bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use cpui::{CustomOptions, Rect};
+    /// # cpui::doctest::show(move |ui| {
+    /// // Candidates open at the cell-grid caret, not the element edge.
+    /// ui.custom(0, 200, 100, CustomOptions::new().ime().ime_caret(Rect::new(48.0, 28.0, 7.2, 14.4)));
+    /// # });
+    /// ```
+    pub fn ime_caret(mut self, rect: Rect) -> CustomOptions {
+        self.ime_caret = Some(rect);
         self
     }
 }
