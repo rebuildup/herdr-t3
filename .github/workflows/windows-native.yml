@@ -84,45 +84,52 @@ jobs:
         run: |
           set -u
           PROFILE="$(mktemp -d)"
-          LOG="$PROFILE/stderr.log"
-          : > "$LOG"
           # Env vars are NOT path-converted by MSYS — the native exe
           # needs a real Windows path for its profile dir.
           WIN_PROFILE="$(cygpath -w "$PROFILE")"
-          HERDR_T3_CONFIG_DIR="$WIN_PROFILE\\config" \
-            ./native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe \
-            >"$PROFILE/stdout.log" 2>"$LOG" &
-          PID=$!
           cleanup() { taskkill //F //IM hoxay-cpui.exe >/dev/null 2>&1 || true; }
           trap cleanup EXIT
           # MSYS `kill -0` is unreliable for native Windows children —
           # tasklist by image name is the source of truth for liveness
-          # (exactly one instance runs in this step).
+          # (exactly one instance runs per attempt).
           proc_alive() { tasklist //FI "IMAGENAME eq hoxay-cpui.exe" //NH 2>/dev/null | grep -qi "hoxay-cpui"; }
-          deadline=$((SECONDS + 90))
-          until grep -q '"stage":"startup.view_firstFrame"' "$LOG" 2>/dev/null; do
+          # One attempt: launch, wait for view.firstFrame (90s), grace
+          # window, then assert the ordered-mark + scale contract.
+          # rc: 0 pass, 1 died, 2 timed out, 3 mark contract failed.
+          smoke_attempt() {
+            local n="$1" LOG="$PROFILE/stderr.$n.log" rc_mark
+            : > "$LOG"
+            HERDR_T3_CONFIG_DIR="$WIN_PROFILE\\config$n" \
+              ./native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe \
+              >"$PROFILE/stdout.$n.log" 2>"$LOG" &
+            PID=$!
+            local deadline=$((SECONDS + 90))
+            until grep -q '"stage":"startup.view_firstFrame"' "$LOG" 2>/dev/null; do
+              if ! proc_alive; then
+                wait "$PID" 2>/dev/null; rc_mark=$?
+                echo "attempt $n: exited (rc=$rc_mark) before view.firstFrame"
+                cat "$LOG"; return 1
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "attempt $n: timed out waiting for view.firstFrame"
+                cat "$LOG"; return 2
+              fi
+              sleep 1
+            done
+            # Grace window for the bridge marks, then require the
+            # process still alive — a chrome/IME crash after first
+            # frame is a fail.
+            sleep 5
             if ! proc_alive; then
-              echo "FAIL: hoxay-cpui exited before view.firstFrame"
-              cat "$LOG"; exit 1
+              wait "$PID" 2>/dev/null; rc_mark=$?
+              echo "attempt $n: died after first frame (rc=$rc_mark)"
+              cat "$LOG"; return 1
             fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "FAIL: timed out waiting for view.firstFrame"
-              cat "$LOG"; exit 1
-            fi
-            sleep 1
-          done
-          # Grace window for the bridge marks, then require the process
-          # still alive — a chrome/IME crash after first frame is a fail.
-          sleep 5
-          if ! proc_alive; then
-            echo "FAIL: process died after first frame"
-            cat "$LOG"; exit 1
-          fi
-          cat "$LOG"
-          # Ordered-mark assertion, same contract as the macOS smoke:
-          # app.init < window.open < view.firstFrame, plus a positive
-          # window.scale mark (the DPI contract row).
-          python - "$(cygpath -w "$LOG")" <<'PY'
+            cat "$LOG"
+            # Ordered-mark assertion, same contract as the macOS smoke:
+            # app.init < window.open < view.firstFrame, plus a positive
+            # window.scale mark (the DPI contract row).
+            python - "$(cygpath -w "$LOG")" <<'PY' || return 3
           import re, sys
           marks = []
           scale = None
@@ -144,3 +151,16 @@ jobs:
           if not ok:
               sys.exit("FAIL: startup mark contract not met on Windows")
           PY
+          }
+          # GUI startup on a shared runner can flake (observed: one
+          # clean pass, one ~200 ms silent death with no stderr) — one
+          # relaunch distinguishes runner flake from a deterministic
+          # defect; a second death fails with both logs above.
+          rc=0
+          smoke_attempt 1 || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "attempt 1 died during startup — one retry for runner flake"
+            sleep 3
+            smoke_attempt 2 || rc=$?
+          fi
+          [ "$rc" -eq 0 ]
