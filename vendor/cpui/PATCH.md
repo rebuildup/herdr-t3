@@ -162,3 +162,13 @@ filling `input` from platform events. `#[doc(hidden)]`; per-frame
 fields clear via `Input::end_frame`, held state (`pointer`, `down`)
 persists until changed — matching a real press-drag-release. Used by
 the isolated-session live evidence (`crates/ui-cpui/tests/`).
+
+Thirteenth addition — focus probes (`Ui::focused_text`,
+`Ui::focused_in_popup`, hoxay #908 / L1c): read-only predicates over
+the per-pass focus registries — `editables` (text fields),
+`menu_items` and `modal`. They reflect the current build pass, so the
+app captures them after painting and applies them to chord dispatch
+one frame later. Needed because `input.shortcuts` reports every key
+event regardless of which widget holds focus; the Web chord guard
+(`isEditableTarget` + `[role=dialog],[role=menu]` closest-checks in
+`WorkspaceCanvas.tsx`) has no other CPUI analogue.

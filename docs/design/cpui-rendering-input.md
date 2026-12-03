@@ -126,6 +126,16 @@ Contract for CPUI:
 - Focus loss (click elsewhere, overlay open, window blur) must route
   through the same single-owner rule — no two mounts may both accept
   text.
+- Chord guard producer (implemented): `Ui::focused_text()` +
+  `Ui::focused_in_popup()` (vendored cpui, PATCH.md "Thirteenth
+  addition") classify the framework-focused widget as
+  `FocusTarget::EditableText`/`Other`; the host-side terminal focus
+  flag maps to `FocusTarget::Terminal` — the `.ghostty-input`
+  exemption, since `is_editable_target` is false for it. Probes are
+  captured after paint and applied one frame later (the registries
+  only fill during the pass). Window blur needs no producer: an
+  unfocused OS window receives no key events, the same delivery
+  boundary Electron relies on.
 
 ## 5. Clipboard
 

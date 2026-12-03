@@ -210,6 +210,12 @@ impl TerminalHost {
         key(machine, pane_id)
     }
 
+    /// The host-side focused pane key — the `.ghostty-input` focus
+    /// analogue for app-level chord guards (L1c `FocusTarget`).
+    pub fn focused(&self) -> Option<&str> {
+        self.focused.as_deref()
+    }
+
     pub fn is_dead(&self, pane_key: &str) -> bool {
         self.mounts
             .get(pane_key)
