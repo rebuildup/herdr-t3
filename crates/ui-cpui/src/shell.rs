@@ -497,7 +497,11 @@ impl ShellView {
         // branch index, the rest (`lnk-` pane links) route through to
         // the terminal host's `frame` pass below.
         let mut passthrough = Vec::new();
-        self.panel.data.poll(bridge, &mut passthrough);
+        let now = self.panel.now_ms();
+        self.panel.data.poll(bridge, &mut passthrough, now);
+        // `initSessions` lifecycle — machine-list prune + online
+        // transitions (sessions.ts), once per frame beside the pump.
+        self.panel.data.sessions_sync_machines(bridge, now);
         let (wt_results, link_results): (Vec<_>, Vec<_>) = passthrough
             .into_iter()
             .partition(|f| f.id.starts_with(WT_ID_PREFIX));
@@ -576,6 +580,7 @@ impl ShellView {
                             panel_max_w,
                             frame_area_w,
                             frame_area_h,
+                            router,
                         );
                     });
             } else {
@@ -593,6 +598,7 @@ impl ShellView {
                     panel_max_w,
                     frame_area_w,
                     frame_area_h,
+                    router,
                 );
             }
         });
@@ -824,6 +830,7 @@ fn content_region(
     panel_max_w: f32,
     frame_area_w: f32,
     frame_area_h: f32,
+    router: &mut Router,
 ) {
     ui.row().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h_fill().children(|ui| {
@@ -852,7 +859,7 @@ fn content_region(
         let state = panel.store.get(scope);
         if state.is_open && !state.surfaces.is_empty() {
             panel_resize_handle(ui, panel, panel_max_w);
-            right_panel(ui, panel, bridge, machine, scope, dark);
+            right_panel(ui, panel, bridge, machine, scope, dark, router);
         }
     });
 }
@@ -1285,6 +1292,7 @@ fn right_panel(
     machine: &str,
     scope: &str,
     dark: bool,
+    router: &mut Router,
 ) {
     let state = panel.store.get(scope);
     if !state.is_open || state.surfaces.is_empty() {
@@ -1355,6 +1363,7 @@ fn right_panel(
             ui.column().w_fill().h_fill().children(|ui| {
                 match active.as_ref().map(|s| s.kind()) {
                     Some("machines") => machines_surface(ui, panel, bridge, machine),
+                    Some("sessions") => sessions_surface(ui, panel, bridge, machine, scope),
                     Some(kind) => {
                         let title = active
                             .as_ref()
@@ -1380,14 +1389,32 @@ fn right_panel(
             });
         });
 
-    // Drain component click events — the machines surface's Refresh /
-    // Probe actions arrive as `click:*` records.
+    // Drain component click events — route by the active surface kind:
+    // machines Refresh/Probe and sessions row/dialog/binding actions
+    // arrive as `click:*` records.
     let events = std::mem::take(&mut panel.cx.events);
+    let active_kind = active.as_ref().map(|s| s.kind());
+    let now = panel.now_ms();
     for event in events {
-        if event.starts_with("click:") {
+        if !event.starts_with("click:") {
+            continue;
+        }
+        if active_kind == Some("sessions") {
+            let snapshot = bridge.snapshots.get(machine);
+            panel.data.sessions_action(
+                bridge,
+                machine,
+                scope,
+                &event,
+                now,
+                snapshot,
+                router,
+                machine,
+            );
+        } else {
             panel
                 .data
-                .machines_action(bridge, machine, &event, panel.now_ms());
+                .machines_action(bridge, machine, &event, now);
         }
     }
 }
@@ -1404,6 +1431,27 @@ fn machines_surface(
     panel.data.ensure_machines(bridge, machine, now);
     let props = panel.data.machines_props(machine);
     crate::components::machines_surface::render_fixture(
+        ui,
+        &props,
+        &[],
+        &mut panel.cx,
+    );
+}
+
+/// `sessions.surface` — ensure data (the throttled visible-surface
+/// pump), build live props (which also runs the expanded row's lazy
+/// `show` ensure), render the ported fixture component.
+fn sessions_surface(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    bridge: &BridgeHost,
+    machine: &str,
+    scope: &str,
+) {
+    let now = panel.now_ms();
+    panel.data.ensure_sessions(bridge, machine, now);
+    let props = panel.data.sessions_props(bridge, machine, scope);
+    crate::components::sessions_surface::render_fixture(
         ui,
         &props,
         &[],

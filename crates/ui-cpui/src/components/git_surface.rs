@@ -646,11 +646,14 @@ fn btn(
         BtnSize::Sm => (28.0, 9.0, 14.0, 6.0),
     };
     // variant_look: primary=default bg/border primary; secondary =
-    // bg secondary no border; ghost = transparent (None).
+    // bg secondary; ghost = transparent (None). Every Web variant
+    // still carries the 1px `border` (border-transparent for
+    // secondary/ghost), which occupies layout in the border-box.
+    let clear = cpui::Color::hex(0x000000).alpha(0.0);
     let (bg, fg, border) = match kind {
-        BtnKind::Primary => (Some(t.primary), t.primary_foreground, Some(t.primary)),
-        BtnKind::Secondary => (Some(t.secondary), t.secondary_foreground, None),
-        BtnKind::Ghost => (None, t.foreground, None),
+        BtnKind::Primary => (Some(t.primary), t.primary_foreground, t.primary),
+        BtnKind::Secondary => (Some(t.secondary), t.secondary_foreground, clear),
+        BtnKind::Ghost => (None, t.foreground, clear),
     };
     if let Some(sn) = sn {
         push(sn, label);
@@ -661,9 +664,7 @@ fn btn(
         if let Some(bg) = bg {
             row = row.bg(bg);
         }
-        if let Some(border) = border {
-            row = row.border(1.0, border);
-        }
+        row = row.border(1.0, border);
         row = row.hover(move |s| match kind {
             BtnKind::Ghost => s.bg(t.accent),
             BtnKind::Secondary => s.bg(t.secondary.alpha(0.9)),
@@ -677,7 +678,9 @@ fn btn(
                 paint_glyph(ui, cx, name, sz, fg);
             }
             if !label.is_empty() {
-                txt(ui, label, font, fg);
+                // `buttonVariants` base is `font-medium` — the Web leg
+                // measures ~1px wider per short label at weight 500.
+                super::overlay::text_medium(ui, label, font, fg);
             }
         });
         if !disabled && response.hovered() {
@@ -804,7 +807,6 @@ fn field_input(
 ) {
     let _ = mono;
     let t = cx.tokens;
-    let saved = ui.theme();
     let mut theme = ui.theme();
     theme.control_height_sm = 28.0;
     theme.control_height = 28.0;
@@ -818,22 +820,25 @@ fn field_input(
     theme.border_strong = t.input;
     theme.muted_foreground = t.placeholder;
     theme.disabled_opacity = 0.64;
-    ui.set_theme(theme);
-    let mut value = slot.borrow_mut();
-    {
-        let mut el = ui.text_input(&mut value).placeholder(placeholder);
-        el = el.aria_label(aria);
-        drop(el);
-    }
-    drop(value);
-    ui.set_theme(saved);
+    // `with_theme`, not `set_theme`: `set_theme` routes through
+    // `Context::resolve_theme`'s animated fade, leaving `ctx.theme`
+    // blended toward the app theme so the widget paints the wrong
+    // surface every frame (same fix as components/input.rs).
+    ui.with_theme(theme, |ui| {
+        let mut value = slot.borrow_mut();
+        {
+            let mut el = ui.text_input(&mut value).placeholder(placeholder);
+            el = el.aria_label(aria);
+            drop(el);
+        }
+        drop(value);
+    });
 }
 
 /// `Textarea` — real `ui.textarea` (multiline, 3 rows ≈ the Web
 /// `min-h-16`) so the `type` action edits it like the product.
 fn area_input(ui: &mut Ui<'_>, cx: &mut MountCx, slot: &Field, placeholder: &str, aria: &str) {
     let t = cx.tokens;
-    let saved = ui.theme();
     let mut theme = ui.theme();
     theme.font_size = 12.0;
     theme.control_height = 32.0;
@@ -843,23 +848,23 @@ fn area_input(ui: &mut Ui<'_>, cx: &mut MountCx, slot: &Field, placeholder: &str
     theme.border_strong = t.input;
     theme.muted_foreground = t.placeholder;
     theme.disabled_opacity = 0.64;
-    ui.set_theme(theme);
-    let mut value = slot.borrow_mut();
-    {
-        // Web `Textarea` is `min-h-20` overridden by caller `min-h-16`
-        // (64px border-box) with `py-1.5`; `multiline(3)` overshoots at
-        // 68px, so two rows + a 64px floor reproduces the empty state.
-        let mut el = ui
-            .textarea(&mut value)
-            .placeholder(placeholder)
-            .w_fill()
-            .multiline(2)
-            .min_h(64.0);
-        el = el.aria_label(aria);
-        drop(el);
-    }
-    drop(value);
-    ui.set_theme(saved);
+    ui.with_theme(theme, |ui| {
+        let mut value = slot.borrow_mut();
+        {
+            // Web `Textarea` is `min-h-20` overridden by caller `min-h-16`
+            // (64px border-box) with `py-1.5`; `multiline(3)` overshoots at
+            // 68px, so two rows + a 64px floor reproduces the empty state.
+            let mut el = ui
+                .textarea(&mut value)
+                .placeholder(placeholder)
+                .w_fill()
+                .multiline(2)
+                .min_h(64.0);
+            el = el.aria_label(aria);
+            drop(el);
+        }
+        drop(value);
+    });
 }
 
 /// `ToggleGroup variant="segmented"` — rounded track with `Toggle`
