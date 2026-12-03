@@ -33,166 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 23,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Repository",
-            "field": "w",
-            "web": 57.796875,
-            "cpui": 52.0,
-            "delta": 5.8,
-            "tol": 2.89
-          },
-          {
-            "role": "group",
-            "label": "Git surface sections",
-            "field": "w",
-            "web": 421.71875,
-            "cpui": 1344.0,
-            "delta": 922.28,
-            "tol": 21.09
-          },
-          {
-            "role": "button",
-            "label": "Changes",
-            "field": "w",
-            "web": 80.171875,
-            "cpui": 70.0,
-            "delta": 10.17,
-            "tol": 4.01
-          },
-          {
-            "role": "button",
-            "label": "Commit",
-            "field": "x",
-            "web": 132.171875,
-            "cpui": 122.0,
-            "delta": 10.17,
-            "tol": 6.61
-          },
-          {
-            "role": "button",
-            "label": "Commit",
-            "field": "w",
-            "web": 73.546875,
-            "cpui": 64.0,
-            "delta": 9.55,
-            "tol": 3.68
-          },
-          {
-            "role": "button",
-            "label": "History",
-            "field": "x",
-            "web": 207.71875,
-            "cpui": 188.0,
-            "delta": 19.72,
-            "tol": 10.39
-          },
-          {
-            "role": "button",
-            "label": "History",
-            "field": "w",
-            "web": 69.828125,
-            "cpui": 61.0,
-            "delta": 8.83,
-            "tol": 3.49
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "x",
-            "web": 279.546875,
-            "cpui": 251.0,
-            "delta": 28.55,
-            "tol": 13.98
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "w",
-            "web": 82.109375,
-            "cpui": 72.0,
-            "delta": 10.11,
-            "tol": 4.11
-          },
-          {
-            "role": "button",
-            "label": "Sync",
-            "field": "x",
-            "web": 363.65625,
-            "cpui": 325.0,
-            "delta": 38.66,
-            "tol": 18.18
-          },
-          {
-            "role": "button",
-            "label": "Sync",
-            "field": "w",
-            "web": 54.703125,
-            "cpui": 48.0,
-            "delta": 6.7,
-            "tol": 2.74
-          },
-          {
-            "role": "button",
-            "label": "PRs",
-            "field": "x",
-            "web": 420.359375,
-            "cpui": 375.0,
-            "delta": 45.36,
-            "tol": 21.02
-          },
-          {
-            "role": "button",
-            "label": "PRs",
-            "field": "w",
-            "web": 47.359375,
-            "cpui": 42.0,
-            "delta": 5.36,
-            "tol": 2.37
-          },
-          {
-            "role": "heading",
-            "label": "Current branch",
-            "field": "w",
-            "web": 81.25,
-            "cpui": 73.0,
-            "delta": 8.25,
-            "tol": 4.06
-          },
-          {
-            "role": "heading",
-            "label": "Pull requests2",
-            "field": "w",
-            "web": 82.90625,
-            "cpui": 63.0,
-            "delta": 19.91,
-            "tol": 4.15
-          },
-          {
-            "role": "heading",
-            "label": "New pull request",
-            "field": "w",
-            "web": 90.25,
-            "cpui": 82.0,
-            "delta": 8.25,
-            "tol": 4.51
-          },
-          {
-            "role": "heading",
-            "label": "Pull request",
-            "field": "w",
-            "web": 63.859375,
-            "cpui": 58.0,
-            "delta": 5.86,
-            "tol": 3.19
-          }
-        ],
-        "violation_count": 17
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -241,7 +87,7 @@
       }
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.03266666665673256,
@@ -249,17 +95,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.543416,
+          "frame_ms": 0.210125,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 77.86,
+        "ratio": 6.432,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 2.543ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

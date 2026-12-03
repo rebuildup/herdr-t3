@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -74,9 +74,9 @@
         "role": "textbox",
         "label": "Search conversations",
         "bounds": {
-          "x": 57.0,
+          "x": 56.0,
           "y": 111.0,
-          "w": 1235.0,
+          "w": 1237.0,
           "h": 26.0
         }
       },
@@ -176,7 +176,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.019083,
+    "frame_ms": 0.073792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

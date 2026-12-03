@@ -710,11 +710,18 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    // `[&_svg]:-mx-0.5` inside `ui.button` — same canvas
+    // shrink as refresh_icon et al.
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, cpui::Rect::new(0.0, 0.0, size, size), color);
+        p.icon(
+            name,
+            cpui::Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
@@ -839,11 +846,15 @@ fn area_input(ui: &mut Ui<'_>, cx: &mut MountCx, slot: &Field, placeholder: &str
     ui.set_theme(theme);
     let mut value = slot.borrow_mut();
     {
+        // Web `Textarea` is `min-h-20` overridden by caller `min-h-16`
+        // (64px border-box) with `py-1.5`; `multiline(3)` overshoots at
+        // 68px, so two rows + a 64px floor reproduces the empty state.
         let mut el = ui
             .textarea(&mut value)
             .placeholder(placeholder)
             .w_fill()
-            .multiline(3);
+            .multiline(2)
+            .min_h(64.0);
         el = el.aria_label(aria);
         drop(el);
     }
@@ -864,7 +875,10 @@ fn seg_group(
     disabled: bool,
 ) {
     let t = cx.tokens;
-    ui.stack().children(|ui| {
+    // Web `ToggleGroup` is inline-flex — shrink-wraps. The column
+    // cross-Stretch default would stretch the stack to full width, so
+    // opt out with `self_start` (same pattern as overlay.rs).
+    ui.stack().self_start().children(|ui| {
         ui.row()
             .p(2.0)
             .gap(2.0)
@@ -892,7 +906,11 @@ fn seg_group(
                             .when(*pressed, |r| r.bg(t.background))
                             .when(disabled, |r| r.opacity(0.64));
                         let (_, response) = stack.children_with_response(|ui| {
-                            txt(ui, label, 12.0, fg);
+                            // Toggle base class is `font-medium`; like
+                            // toggle.rs's size_metrics, `text-xs` loses
+                            // the cascade to base `sm:text-sm` at the
+                            // 1440px viewport — Web renders 14px.
+                            super::overlay::text_medium(ui, label, 14.0, fg);
                         });
                         if !disabled && response.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
@@ -1099,22 +1117,28 @@ fn details_section<A, B>(
                                     Some(n) => format!("{title}{n}"),
                                     None => title.to_string(),
                                 };
-                                let stack = ui.stack();
-                                stack.children(|ui| {
-                                    txt(
-                                        ui,
-                                        title,
-                                        10.0,
-                                        cx.tokens.muted_foreground,
-                                    );
-                                    if let Some(n) = count {
-                                        txt(
-                                            ui,
-                                            &n.to_string(),
-                                            10.0,
-                                            cx.tokens.muted_foreground,
-                                        );
-                                    }
+                                ui.stack().children(|ui| {
+                                    ui.row()
+                                        .items_baseline()
+                                        .gap(6.0)
+                                        .children(|ui| {
+                                            // `text-2xs font-medium` title,
+                                            // regular tabular count.
+                                            super::overlay::text_medium(
+                                                ui,
+                                                title,
+                                                11.0,
+                                                cx.tokens.muted_foreground,
+                                            );
+                                            if let Some(n) = count {
+                                                txt(
+                                                    ui,
+                                                    &n.to_string(),
+                                                    11.0,
+                                                    cx.tokens.muted_foreground,
+                                                );
+                                            }
+                                        });
                                     ui.canvas(Sizing::FILL, Sizing::FILL)
                                         .aria_role(Role::Heading)
                                         .aria_label(hlabel)

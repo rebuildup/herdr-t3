@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5a9f35c3",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -48,7 +48,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1104.0,
+          "w": 1112.0,
           "h": 32.0
         }
       },
@@ -56,7 +56,7 @@
         "role": "label",
         "label": "Register…",
         "bounds": {
-          "x": 1185.0,
+          "x": 1189.0,
           "y": 52.0,
           "w": 59.0,
           "h": 16.0
@@ -66,9 +66,9 @@
         "role": "button",
         "label": "Register…",
         "bounds": {
-          "x": 1160.0,
+          "x": 1168.0,
           "y": 48.0,
-          "w": 91.0,
+          "w": 87.0,
           "h": 24.0
         }
       },
@@ -86,9 +86,9 @@
         "role": "button",
         "label": "GC…",
         "bounds": {
-          "x": 1255.0,
+          "x": 1259.0,
           "y": 48.0,
-          "w": 60.0,
+          "w": 56.0,
           "h": 24.0
         }
       },
@@ -117,7 +117,7 @@
         "label": "kind",
         "bounds": {
           "x": 48.0,
-          "y": 102.0,
+          "y": 101.0,
           "w": 23.0,
           "h": 16.0
         }
@@ -137,7 +137,7 @@
         "label": "all kinds",
         "bounds": {
           "x": 84.0,
-          "y": 102.0,
+          "y": 101.0,
           "w": 43.0,
           "h": 16.0
         }
@@ -147,7 +147,7 @@
         "label": "all kinds",
         "bounds": {
           "x": 75.0,
-          "y": 97.0,
+          "y": 96.0,
           "w": 112.0,
           "h": 26.0
         }
@@ -157,7 +157,7 @@
         "label": "pane",
         "bounds": {
           "x": 195.0,
-          "y": 102.0,
+          "y": 101.0,
           "w": 26.0,
           "h": 16.0
         }
@@ -166,9 +166,9 @@
         "role": "textbox",
         "label": "Pane filter",
         "bounds": {
-          "x": 226.0,
-          "y": 97.0,
-          "w": 110.0,
+          "x": 225.0,
+          "y": 96.0,
+          "w": 112.0,
           "h": 26.0
         }
       },
@@ -177,7 +177,7 @@
         "label": "creator",
         "bounds": {
           "x": 345.0,
-          "y": 102.0,
+          "y": 101.0,
           "w": 38.0,
           "h": 16.0
         }
@@ -197,7 +197,7 @@
         "label": "any creator",
         "bounds": {
           "x": 396.0,
-          "y": 102.0,
+          "y": 101.0,
           "w": 60.0,
           "h": 16.0
         }
@@ -207,7 +207,7 @@
         "label": "any creator",
         "bounds": {
           "x": 387.0,
-          "y": 97.0,
+          "y": 96.0,
           "w": 128.0,
           "h": 26.0
         }
@@ -217,7 +217,7 @@
         "label": "REGISTRY",
         "bounds": {
           "x": 48.0,
-          "y": 140.0,
+          "y": 138.0,
           "w": 55.0,
           "h": 16.0
         }
@@ -227,7 +227,7 @@
         "label": "Registry",
         "bounds": {
           "x": 48.0,
-          "y": 140.0,
+          "y": 138.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -237,7 +237,7 @@
         "label": "SEARCH",
         "bounds": {
           "x": 48.0,
-          "y": 172.0,
+          "y": 170.0,
           "w": 46.0,
           "h": 16.0
         }
@@ -247,7 +247,7 @@
         "label": "Search",
         "bounds": {
           "x": 48.0,
-          "y": 172.0,
+          "y": 170.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -256,9 +256,9 @@
         "role": "textbox",
         "label": "Search artifacts",
         "bounds": {
-          "x": 49.0,
-          "y": 195.0,
-          "w": 821.0,
+          "x": 48.0,
+          "y": 193.0,
+          "w": 827.0,
           "h": 26.0
         }
       },
@@ -266,8 +266,8 @@
         "role": "label",
         "label": "from",
         "bounds": {
-          "x": 877.0,
-          "y": 200.0,
+          "x": 881.0,
+          "y": 198.0,
           "w": 25.0,
           "h": 16.0
         }
@@ -276,9 +276,9 @@
         "role": "textbox",
         "label": "Since",
         "bounds": {
-          "x": 907.0,
-          "y": 195.0,
-          "w": 184.0,
+          "x": 910.0,
+          "y": 193.0,
+          "w": 186.0,
           "h": 26.0
         }
       },
@@ -286,8 +286,8 @@
         "role": "label",
         "label": "to",
         "bounds": {
-          "x": 1098.0,
-          "y": 200.0,
+          "x": 1102.0,
+          "y": 198.0,
           "w": 11.0,
           "h": 16.0
         }
@@ -296,9 +296,9 @@
         "role": "textbox",
         "label": "Until",
         "bounds": {
-          "x": 1114.0,
-          "y": 195.0,
-          "w": 184.0,
+          "x": 1117.0,
+          "y": 193.0,
+          "w": 186.0,
           "h": 26.0
         }
       },
@@ -307,7 +307,7 @@
         "label": "Search",
         "bounds": {
           "x": 1336.0,
-          "y": 198.0,
+          "y": 196.0,
           "w": 47.0,
           "h": 20.0
         }
@@ -316,9 +316,9 @@
         "role": "button",
         "label": "Search",
         "bounds": {
-          "x": 1305.0,
-          "y": 194.0,
-          "w": 87.0,
+          "x": 1309.0,
+          "y": 192.0,
+          "w": 83.0,
           "h": 28.0
         }
       },
@@ -327,7 +327,7 @@
         "label": "fromtoSearch",
         "bounds": {
           "x": 48.0,
-          "y": 194.0,
+          "y": 192.0,
           "w": 1344.0,
           "h": 28.0
         }
@@ -337,7 +337,7 @@
         "label": "INTEGRITY VERIFY",
         "bounds": {
           "x": 48.0,
-          "y": 242.0,
+          "y": 240.0,
           "w": 101.0,
           "h": 16.0
         }
@@ -347,7 +347,7 @@
         "label": "Integrity verify",
         "bounds": {
           "x": 48.0,
-          "y": 242.0,
+          "y": 240.0,
           "w": 101.0,
           "h": 16.0
         }
@@ -357,7 +357,7 @@
         "label": "Verify",
         "bounds": {
           "x": 1351.0,
-          "y": 242.0,
+          "y": 240.0,
           "w": 34.0,
           "h": 16.0
         }
@@ -366,9 +366,9 @@
         "role": "button",
         "label": "Verify",
         "bounds": {
-          "x": 1326.0,
-          "y": 238.0,
-          "w": 66.0,
+          "x": 1330.0,
+          "y": 236.0,
+          "w": 62.0,
           "h": 24.0
         }
       },
@@ -377,7 +377,7 @@
         "label": "read-only health report — ok | corrupt | missing per artifact",
         "bounds": {
           "x": 48.0,
-          "y": 268.0,
+          "y": 266.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -387,7 +387,7 @@
         "label": "Collect old artifacts?",
         "bounds": {
           "x": 489.0,
-          "y": 327.75,
+          "y": 328.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -397,7 +397,7 @@
         "label": "Collect old artifacts?",
         "bounds": {
           "x": 489.0,
-          "y": 327.75,
+          "y": 328.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -407,7 +407,7 @@
         "label": "Removes unreferenced artifact records created strictly before the cutoff. state_copy payloads are deleted with the record; path_ref external files are never touched. Referenced records are always skipped. Dry run previews the full evaluation with zero mutation.",
         "bounds": {
           "x": 489.0,
-          "y": 363.25,
+          "y": 364.25,
           "w": 462.0,
           "h": 80.0
         }
@@ -416,9 +416,9 @@
         "role": "textbox",
         "label": "Collect artifacts older than",
         "bounds": {
-          "x": 490.0,
+          "x": 489.0,
           "y": 460.25,
-          "w": 460.0,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -427,7 +427,7 @@
         "label": "Dry run",
         "bounds": {
           "x": 489.0,
-          "y": 495.25,
+          "y": 494.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -437,7 +437,7 @@
         "label": "dry run (evaluate only, no mutation)",
         "bounds": {
           "x": 523.0,
-          "y": 495.25,
+          "y": 494.25,
           "w": 187.0,
           "h": 16.0
         }
@@ -447,7 +447,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 815.0,
-          "y": 556.25,
+          "y": 555.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -457,7 +457,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 806.0,
-          "y": 552.25,
+          "y": 551.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -467,7 +467,7 @@
         "label": "Preview",
         "bounds": {
           "x": 888.0,
-          "y": 556.25,
+          "y": 555.25,
           "w": 53.0,
           "h": 20.0
         }
@@ -477,7 +477,7 @@
         "label": "Preview",
         "bounds": {
           "x": 878.0,
-          "y": 552.25,
+          "y": 551.25,
           "w": 73.0,
           "h": 28.0
         }
@@ -487,7 +487,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 303.75,
+          "y": 304.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -497,7 +497,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 311.75,
+          "y": 312.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -507,9 +507,9 @@
         "label": "Collect old artifacts?",
         "bounds": {
           "x": 464.0,
-          "y": 302.75,
+          "y": 303.75,
           "w": 512.0,
-          "h": 294.5
+          "h": 292.5
         }
       }
     ]
@@ -548,7 +548,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.059334,
+    "frame_ms": 0.23425,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

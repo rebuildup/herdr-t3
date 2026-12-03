@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "f73931e7",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1248.0,
+          "w": 1263.0,
           "h": 32.0
         }
       },
@@ -44,19 +44,19 @@
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1329.0,
-          "y": 48.0,
-          "w": 56.0,
-          "h": 24.0
+          "x": 1340.0,
+          "y": 52.0,
+          "w": 45.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Refresh textgen",
         "bounds": {
-          "x": 1304.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 88.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -214,19 +214,19 @@
         "role": "label",
         "label": "Generate",
         "bounds": {
-          "x": 1308.0,
-          "y": 219.0,
-          "w": 67.0,
-          "h": 24.0
+          "x": 1321.0,
+          "y": 222.0,
+          "w": 54.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Generate",
         "bounds": {
-          "x": 1282.0,
+          "x": 1299.0,
           "y": 218.0,
-          "w": 101.0,
+          "w": 84.0,
           "h": 24.0
         }
       },
@@ -884,19 +884,19 @@
         "role": "label",
         "label": "Collecting…",
         "bounds": {
-          "x": 1299.0,
-          "y": 956.0,
-          "w": 86.0,
-          "h": 24.0
+          "x": 1316.0,
+          "y": 960.0,
+          "w": 69.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Collecting…",
         "bounds": {
-          "x": 1274.0,
+          "x": 1295.0,
           "y": 956.0,
-          "w": 118.0,
+          "w": 97.0,
           "h": 24.0
         }
       },
@@ -1016,7 +1016,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 9.598707999999998,
+    "frame_ms": 0.401958,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

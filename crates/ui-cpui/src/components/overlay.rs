@@ -48,6 +48,22 @@ pub fn text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
         });
 }
 
+/// [`text`] at `font-medium` — Web `font-medium` runs (Toggle base
+/// class, section titles) where the weight changes measured width.
+pub fn text_medium(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color) {
+    ui.column()
+        .min_h(type_line_height(size))
+        .justify_center()
+        .children(|ui| {
+            drop(
+                ui.text(s.to_string())
+                    .text_size(size)
+                    .font_medium()
+                    .text_color(color),
+            );
+        });
+}
+
 /// [`text`] variant for Web `truncate`/`whitespace-nowrap` runs: cpui
 /// has no nowrap-without-ellipsis text, and wrapping costs a
 /// per-frame `wrap::measure` pass — single-line is both faithful and

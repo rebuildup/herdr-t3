@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "ad349173",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,18 +43,18 @@
         "label": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowlisted close/fork mutations; bindings link native sessions, executions record where the logical session ran.",
         "bounds": {
           "x": 36.0,
-          "y": 37.5,
-          "w": 1030.0,
-          "h": 13.0
+          "y": 36.0,
+          "w": 1287.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1355.0,
+          "x": 1352.0,
           "y": 40.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -62,9 +62,9 @@
         "role": "button",
         "label": "Refresh sessions",
         "bounds": {
-          "x": 1330.0,
+          "x": 1331.0,
           "y": 36.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -72,69 +72,69 @@
         "role": "label",
         "label": "refresh failed: timed out — rebuildup.sessions list timed out",
         "bounds": {
-          "x": 44.0,
-          "y": 65.5,
-          "w": 267.0,
-          "h": 13.0
+          "x": 45.0,
+          "y": 65.0,
+          "w": 1350.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "active",
         "bounds": {
-          "x": 47.0,
-          "y": 98.0,
-          "w": 26.0,
-          "h": 12.0
+          "x": 49.0,
+          "y": 102.0,
+          "w": 30.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "ses_01J5XKQ8…",
         "bounds": {
-          "x": 84.0,
-          "y": 97.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 99.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "adopt",
         "bounds": {
-          "x": 181.0,
-          "y": 97.5,
-          "w": 27.0,
-          "h": 13.0
+          "x": 186.0,
+          "y": 99.0,
+          "w": 31.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "2b/3e · herdr",
         "bounds": {
-          "x": 216.0,
-          "y": 97.5,
-          "w": 59.0,
-          "h": 13.0
+          "x": 225.0,
+          "y": 99.0,
+          "w": 68.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "—",
         "bounds": {
-          "x": 283.0,
-          "y": 97.5,
+          "x": 301.0,
+          "y": 99.0,
           "w": 10.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "activeses_01J5XKQ8…adopt2b/3e · herdr—",
         "bounds": {
-          "x": 36.0,
-          "y": 90.0,
-          "w": 1368.0,
+          "x": 37.0,
+          "y": 93.0,
+          "w": 1366.0,
           "h": 28.0
         }
       },
@@ -143,9 +143,9 @@
         "label": "contract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
         "bounds": {
           "x": 36.0,
-          "y": 133.5,
-          "w": 305.0,
-          "h": 13.0
+          "y": 136.0,
+          "w": 1368.0,
+          "h": 16.0
         }
       }
     ]
@@ -184,7 +184,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.272333,
+    "frame_ms": 0.019375,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

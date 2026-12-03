@@ -122,7 +122,8 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles") => ComponentDef {
+        ("src/components/ThemeModeTiles.tsx", "ThemeModeTiles")
+        | ("src/components/ThemeModeTiles.tsx", "ThemeModeTilesFixture") => ComponentDef {
             render: theme_tiles::render_tiles,
             a11y_role: None,
             has_icon: false,
@@ -822,30 +823,85 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             has_icon: false,
         },
         // issue #937 — product dialogs (static prop-driven render).
-        ("src/components/RenameDialog.tsx", "RenameDialog") => ComponentDef {
+        ("src/components/RenameDialog.tsx", "RenameDialog")
+        | ("src/components/RenameDialog.tsx", "RenameDialogFixture") => ComponentDef {
             render: dialogs::render_rename,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/MachineDialog.tsx", "MachineDialog") => ComponentDef {
+        ("src/components/MachineDialog.tsx", "MachineDialog")
+        | ("src/components/MachineDialog.tsx", "MachineDialogFixture") => ComponentDef {
             render: dialogs::render_machine,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog") => ComponentDef {
+        ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialog")
+        | ("src/components/PaneDetailsDialog.tsx", "PaneDetailsDialogFixture") => ComponentDef {
             render: dialogs::render_details,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog") => ComponentDef {
+        ("src/components/PaneDetailsDialog.tsx", "Field") => ComponentDef {
+            render: dialogs::render_field,
+            a11y_role: None,
+            has_icon: false,
+        },
+        ("src/components/PaneDetailsDialog.tsx", "DetailsSection") => ComponentDef {
+            render: dialogs::render_details_section,
+            a11y_role: None,
+            has_icon: false,
+        },
+
+        ("src/components/PaneMessageDialog.tsx", "PaneMessageDialog")
+        | ("src/components/PaneMessageDialog.tsx", "PaneMessageDialogFixture") => ComponentDef {
             render: dialogs::render_message,
             a11y_role: None,
             has_icon: false,
         },
-        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog") => ComponentDef {
+        ("src/components/PaneCopyDialog.tsx", "PaneCopyDialog")
+        | ("src/components/PaneCopyDialog.tsx", "PaneCopyDialogFixture") => ComponentDef {
             render: dialogs::render_copy,
             a11y_role: None,
             has_icon: false,
+        },
+        ("src/components/PaneCopyDialog.tsx", "CopyDialogBody") => ComponentDef {
+            render: dialogs::render_copy_body,
+            a11y_role: None,
+            has_icon: false,
+        },
+        // issue #939 — shell chrome rows (static prop-driven render).
+        ("src/shell/WorkspaceRow.tsx", "WorkspaceRow") => ComponentDef {
+            render: shell_rows::render_workspace_row,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/AgentRow.tsx", "AgentRow") => ComponentDef {
+            render: shell_rows::render_agent_row,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/AgentHoverCard.tsx", "AgentHoverCard") => ComponentDef {
+            render: shell_rows::render_agent_hover_card,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/GotoDialog.tsx", "GotoDialog") => ComponentDef {
+            render: goto_dialog::render,
+            a11y_role: None,
+            has_icon: true,
+        },
+        ("src/shell/CommandMenu.tsx", "CommandMenu") => ComponentDef {
+            render: command_menu::render,
+            a11y_role: None,
+            has_icon: true,
+        },
+        // `settings_modal::render` was retired by the #939 settings
+        // port; the base export resolves through the fixture renderer
+        // with default props (general section), matching the story.
+        ("src/shell/SettingsModal.tsx", "SettingsModal") => ComponentDef {
+            render: settings_modal::render_fixture,
+            a11y_role: None,
+            has_icon: true,
         },
         // issue #939 — usage surface fixture (usage.surface).
         ("src/components/UsageSurface.tsx", "UsageSurfaceFixture") => ComponentDef {
@@ -1123,6 +1179,7 @@ pub mod conversations_surface;
 pub mod dialog;
 pub mod dialogs;
 pub mod empty;
+pub mod goto_dialog;
 pub mod goto_picker;
 pub mod git_surface;
 pub mod handoffs_surface;
@@ -1146,6 +1203,7 @@ pub mod separator;
 pub mod sessions_surface;
 pub mod settings_modal;
 pub mod sheet;
+pub mod shell_rows;
 pub mod show_more;
 pub mod sidebar;
 pub mod skeleton;

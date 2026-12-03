@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -65,9 +65,9 @@
         "role": "textbox",
         "label": "you@example.com",
         "bounds": {
-          "x": 25.0,
-          "y": 25.0,
-          "w": 1390.0,
+          "x": 24.0,
+          "y": 24.0,
+          "w": 1392.0,
           "h": 30.0
         }
       },
@@ -75,9 +75,9 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 25.0,
-          "y": 73.0,
-          "w": 1390.0,
+          "x": 24.0,
+          "y": 70.0,
+          "w": 1392.0,
           "h": 30.0
         }
       },
@@ -85,9 +85,9 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 25.0,
-          "y": 121.0,
-          "w": 1390.0,
+          "x": 24.0,
+          "y": 116.0,
+          "w": 1392.0,
           "h": 30.0
         }
       },
@@ -95,9 +95,9 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 25.0,
-          "y": 169.0,
-          "w": 1390.0,
+          "x": 24.0,
+          "y": 162.0,
+          "w": 1392.0,
           "h": 30.0
         }
       }
@@ -137,7 +137,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.002125,
+    "frame_ms": 0.008709000000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

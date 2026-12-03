@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 32,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "textbox",
-            "label": "Artifact refs",
-            "field": "h",
-            "web": 56,
-            "cpui": 53.0,
-            "delta": 3.0,
-            "tol": 2.8
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -88,10 +78,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.067375,
+          "frame_ms": 0.265667,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.287,
+        "ratio": 5.076,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -99,5 +89,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

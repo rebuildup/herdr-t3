@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5a9f35c3",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1259.0,
+          "w": 1263.0,
           "h": 32.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh controls",
         "bounds": {
-          "x": 1315.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 77.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -264,7 +264,7 @@
         "role": "label",
         "label": "Slash command…",
         "bounds": {
-          "x": 73.0,
+          "x": 69.0,
           "y": 296.0,
           "w": 102.0,
           "h": 16.0
@@ -276,7 +276,7 @@
         "bounds": {
           "x": 48.0,
           "y": 292.0,
-          "w": 134.0,
+          "w": 130.0,
           "h": 24.0
         }
       },
@@ -284,7 +284,7 @@
         "role": "label",
         "label": "Interrupt…",
         "bounds": {
-          "x": 211.0,
+          "x": 203.0,
           "y": 296.0,
           "w": 62.0,
           "h": 16.0
@@ -294,9 +294,9 @@
         "role": "button",
         "label": "Interrupt…",
         "bounds": {
-          "x": 186.0,
+          "x": 182.0,
           "y": 292.0,
-          "w": 94.0,
+          "w": 90.0,
           "h": 24.0
         }
       },
@@ -304,7 +304,7 @@
         "role": "label",
         "label": "Wait now",
         "bounds": {
-          "x": 309.0,
+          "x": 297.0,
           "y": 296.0,
           "w": 53.0,
           "h": 16.0
@@ -314,9 +314,9 @@
         "role": "button",
         "label": "Wait now",
         "bounds": {
-          "x": 284.0,
+          "x": 276.0,
           "y": 292.0,
-          "w": 85.0,
+          "w": 81.0,
           "h": 24.0
         }
       },
@@ -324,7 +324,7 @@
         "role": "label",
         "label": "Wait…",
         "bounds": {
-          "x": 398.0,
+          "x": 382.0,
           "y": 296.0,
           "w": 36.0,
           "h": 16.0
@@ -334,9 +334,9 @@
         "role": "button",
         "label": "Wait…",
         "bounds": {
-          "x": 373.0,
+          "x": 361.0,
           "y": 292.0,
-          "w": 68.0,
+          "w": 64.0,
           "h": 24.0
         }
       },
@@ -364,7 +364,7 @@
         "role": "label",
         "label": "Start agent…",
         "bounds": {
-          "x": 73.0,
+          "x": 69.0,
           "y": 358.0,
           "w": 76.0,
           "h": 16.0
@@ -376,7 +376,7 @@
         "bounds": {
           "x": 48.0,
           "y": 354.0,
-          "w": 108.0,
+          "w": 104.0,
           "h": 24.0
         }
       },
@@ -405,7 +405,7 @@
         "label": "Send slash command",
         "bounds": {
           "x": 521.0,
-          "y": 250.75,
+          "y": 252.75,
           "w": 398.0,
           "h": 27.5
         }
@@ -415,7 +415,7 @@
         "label": "Send slash command",
         "bounds": {
           "x": 521.0,
-          "y": 250.75,
+          "y": 252.75,
           "w": 398.0,
           "h": 27.5
         }
@@ -425,7 +425,7 @@
         "label": "Provider slash-command passthrough to fix-login (w1:p1) via the controls plugin — submitted as prompt text, so interpretation is provider-TUI dependent (fragile by contract). Generation guards are applied automatically.",
         "bounds": {
           "x": 521.0,
-          "y": 286.25,
+          "y": 288.25,
           "w": 398.0,
           "h": 80.0
         }
@@ -435,7 +435,7 @@
         "label": "Command",
         "bounds": {
           "x": 497.0,
-          "y": 390.25,
+          "y": 392.25,
           "w": 446.0,
           "h": 16.0
         }
@@ -444,9 +444,9 @@
         "role": "textbox",
         "label": "Slash command",
         "bounds": {
-          "x": 498.0,
-          "y": 411.25,
-          "w": 444.0,
+          "x": 497.0,
+          "y": 412.25,
+          "w": 446.0,
           "h": 26.0
         }
       },
@@ -564,9 +564,9 @@
         "role": "textbox",
         "label": "Command arguments",
         "bounds": {
-          "x": 498.0,
-          "y": 541.25,
-          "w": 444.0,
+          "x": 497.0,
+          "y": 540.25,
+          "w": 446.0,
           "h": 26.0
         }
       },
@@ -575,7 +575,7 @@
         "label": "joined with spaces upstream; no quoting layer",
         "bounds": {
           "x": 497.0,
-          "y": 572.25,
+          "y": 570.25,
           "w": 446.0,
           "h": 16.0
         }
@@ -585,7 +585,7 @@
         "label": "Wait for status after submit",
         "bounds": {
           "x": 497.0,
-          "y": 596.25,
+          "y": 594.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -595,7 +595,7 @@
         "label": "wait for a status transition after submit",
         "bounds": {
           "x": 531.0,
-          "y": 596.25,
+          "y": 594.25,
           "w": 204.0,
           "h": 16.0
         }
@@ -605,7 +605,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 733.0,
-          "y": 633.25,
+          "y": 631.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -615,7 +615,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 724.0,
-          "y": 629.25,
+          "y": 627.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -625,7 +625,7 @@
         "label": "Send command",
         "bounds": {
           "x": 806.0,
-          "y": 633.25,
+          "y": 631.25,
           "w": 103.0,
           "h": 20.0
         }
@@ -635,7 +635,7 @@
         "label": "Send command",
         "bounds": {
           "x": 796.0,
-          "y": 629.25,
+          "y": 627.25,
           "w": 123.0,
           "h": 28.0
         }
@@ -645,7 +645,7 @@
         "label": "",
         "bounds": {
           "x": 497.0,
-          "y": 226.75,
+          "y": 228.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -655,7 +655,7 @@
         "label": "Close",
         "bounds": {
           "x": 903.0,
-          "y": 234.75,
+          "y": 236.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -665,9 +665,9 @@
         "label": "Send slash command",
         "bounds": {
           "x": 496.0,
-          "y": 225.75,
+          "y": 227.75,
           "w": 448.0,
-          "h": 448.5
+          "h": 444.5
         }
       }
     ]
@@ -706,7 +706,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.082958,
+    "frame_ms": 0.299292,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

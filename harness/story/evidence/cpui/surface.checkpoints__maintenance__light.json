@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "110f30c7",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -52,8 +52,8 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1132.0,
-          "h": 15.0
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -61,9 +61,9 @@
         "label": "New checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 88.5,
-          "w": 77.0,
-          "h": 13.0
+          "y": 88.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
@@ -71,8 +71,8 @@
         "label": "New checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 87.0,
-          "w": 77.0,
+          "y": 88.0,
+          "w": 87.0,
           "h": 16.0
         }
       },
@@ -81,9 +81,9 @@
         "label": "Target",
         "bounds": {
           "x": 48.0,
-          "y": 120.5,
-          "w": 30.0,
-          "h": 13.0
+          "y": 120.0,
+          "w": 328.0,
+          "h": 16.0
         }
       },
       {
@@ -100,10 +100,10 @@
         "role": "label",
         "label": "Focused pane (pane-1)",
         "bounds": {
-          "x": 56.0,
-          "y": 144.5,
-          "w": 107.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 145.0,
+          "w": 122.0,
+          "h": 16.0
         }
       },
       {
@@ -111,9 +111,9 @@
         "label": "pane",
         "bounds": {
           "x": 48.0,
-          "y": 139.0,
+          "y": 140.0,
           "w": 328.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -121,9 +121,9 @@
         "label": "captures the work tree of the pane's repo",
         "bounds": {
           "x": 384.0,
-          "y": 147.5,
-          "w": 204.0,
-          "h": 15.0
+          "y": 150.0,
+          "w": 235.0,
+          "h": 16.0
         }
       },
       {
@@ -131,9 +131,9 @@
         "label": "Label (optional)",
         "bounds": {
           "x": 48.0,
-          "y": 172.5,
-          "w": 74.0,
-          "h": 13.0
+          "y": 174.0,
+          "w": 664.0,
+          "h": 16.0
         }
       },
       {
@@ -141,7 +141,7 @@
         "label": "e.g. before refactor",
         "bounds": {
           "x": 48.0,
-          "y": 191.0,
+          "y": 194.0,
           "w": 664.0,
           "h": 26.0
         }
@@ -151,7 +151,7 @@
         "label": "Record as auto checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 233.5,
+          "y": 236.0,
           "w": 28.0,
           "h": 16.0
         }
@@ -161,9 +161,9 @@
         "label": "Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.",
         "bounds": {
           "x": 84.0,
-          "y": 225.0,
+          "y": 228.0,
           "w": 628.0,
-          "h": 33.0
+          "h": 32.0
         }
       },
       {
@@ -181,9 +181,9 @@
         "label": "Capture checkpoint",
         "bounds": {
           "x": 55.0,
-          "y": 270.5,
-          "w": 102.0,
-          "h": 15.0
+          "y": 272.0,
+          "w": 114.0,
+          "h": 16.0
         }
       },
       {
@@ -191,8 +191,8 @@
         "label": "Capture checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 266.0,
-          "w": 116.0,
+          "y": 268.0,
+          "w": 128.0,
           "h": 24.0
         }
       },
@@ -201,7 +201,7 @@
         "label": "New checkpointTargetFocused pane (pane-1)captures the work tree of the pane's repoLabel (optional)Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.Capture checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 290.0,
+          "y": 292.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -211,9 +211,9 @@
         "label": "Save group",
         "bounds": {
           "x": 48.0,
-          "y": 328.5,
-          "w": 54.0,
-          "h": 13.0
+          "y": 329.0,
+          "w": 61.0,
+          "h": 16.0
         }
       },
       {
@@ -221,8 +221,8 @@
         "label": "Save group",
         "bounds": {
           "x": 48.0,
-          "y": 327.0,
-          "w": 54.0,
+          "y": 329.0,
+          "w": 61.0,
           "h": 16.0
         }
       },
@@ -231,9 +231,9 @@
         "label": "Repo set",
         "bounds": {
           "x": 48.0,
-          "y": 360.5,
-          "w": 42.0,
-          "h": 13.0
+          "y": 361.0,
+          "w": 328.0,
+          "h": 16.0
         }
       },
       {
@@ -250,10 +250,10 @@
         "role": "label",
         "label": "All session repos (live discovery)",
         "bounds": {
-          "x": 56.0,
-          "y": 384.5,
-          "w": 148.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 386.0,
+          "w": 172.0,
+          "h": 16.0
         }
       },
       {
@@ -261,9 +261,9 @@
         "label": "discover",
         "bounds": {
           "x": 48.0,
-          "y": 379.0,
+          "y": 381.0,
           "w": 328.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -271,9 +271,9 @@
         "label": "captures every repo resolved from live pane cwds; non-repo cwds are reported as skipped",
         "bounds": {
           "x": 384.0,
-          "y": 370.0,
+          "y": 375.0,
           "w": 328.0,
-          "h": 33.0
+          "h": 32.0
         }
       },
       {
@@ -281,9 +281,9 @@
         "label": "Label (optional — applied to every captured entry)",
         "bounds": {
           "x": 48.0,
-          "y": 412.5,
-          "w": 234.0,
-          "h": 13.0
+          "y": 415.0,
+          "w": 664.0,
+          "h": 16.0
         }
       },
       {
@@ -291,7 +291,7 @@
         "label": "e.g. release prep",
         "bounds": {
           "x": 48.0,
-          "y": 431.0,
+          "y": 435.0,
           "w": 664.0,
           "h": 26.0
         }
@@ -301,9 +301,9 @@
         "label": "Save group",
         "bounds": {
           "x": 55.0,
-          "y": 469.5,
-          "w": 59.0,
-          "h": 15.0
+          "y": 473.0,
+          "w": 65.0,
+          "h": 16.0
         }
       },
       {
@@ -311,8 +311,8 @@
         "label": "Save group",
         "bounds": {
           "x": 48.0,
-          "y": 465.0,
-          "w": 73.0,
+          "y": 469.0,
+          "w": 79.0,
           "h": 24.0
         }
       },
@@ -321,7 +321,7 @@
         "label": "Save groupRepo setAll session repos (live discovery)captures every repo resolved from live pane cwds; non-repo cwds are reported as skippedLabel (optional — applied to every captured entry)Save group",
         "bounds": {
           "x": 48.0,
-          "y": 489.0,
+          "y": 493.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -331,19 +331,19 @@
         "label": "Checkpoints",
         "bounds": {
           "x": 48.0,
-          "y": 527.5,
-          "w": 61.0,
-          "h": 13.0
+          "y": 530.0,
+          "w": 68.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "1",
         "bounds": {
-          "x": 48.0,
-          "y": 527.5,
-          "w": 5.0,
-          "h": 13.0
+          "x": 122.0,
+          "y": 530.0,
+          "w": 6.0,
+          "h": 16.0
         }
       },
       {
@@ -351,8 +351,8 @@
         "label": "Checkpoints1",
         "bounds": {
           "x": 48.0,
-          "y": 526.0,
-          "w": 61.0,
+          "y": 530.0,
+          "w": 80.0,
           "h": 16.0
         }
       },
@@ -361,7 +361,7 @@
         "label": "Refresh checkpoints",
         "bounds": {
           "x": 688.0,
-          "y": 522.0,
+          "y": 526.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -371,7 +371,7 @@
         "label": "Filter checkpoints by repo path",
         "bounds": {
           "x": 48.0,
-          "y": 558.0,
+          "y": 562.0,
           "w": 664.0,
           "h": 26.0
         }
@@ -381,7 +381,7 @@
         "label": "Filter checkpoints by group id",
         "bounds": {
           "x": 48.0,
-          "y": 592.0,
+          "y": 596.0,
           "w": 144.0,
           "h": 26.0
         }
@@ -400,10 +400,10 @@
         "role": "label",
         "label": "100",
         "bounds": {
-          "x": 208.0,
-          "y": 598.5,
-          "w": 19.0,
-          "h": 13.0
+          "x": 209.0,
+          "y": 601.0,
+          "w": 20.0,
+          "h": 16.0
         }
       },
       {
@@ -411,9 +411,9 @@
         "label": "100",
         "bounds": {
           "x": 200.0,
-          "y": 593.0,
+          "y": 596.0,
           "w": 96.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -421,9 +421,9 @@
         "label": "before refactor",
         "bounds": {
           "x": 54.0,
-          "y": 632.5,
-          "w": 76.0,
-          "h": 15.0
+          "y": 636.0,
+          "w": 652.0,
+          "h": 16.0
         }
       },
       {
@@ -431,9 +431,9 @@
         "label": "hoxay · — · main",
         "bounds": {
           "x": 54.0,
-          "y": 649.5,
-          "w": 109.0,
-          "h": 13.0
+          "y": 652.0,
+          "w": 652.0,
+          "h": 16.0
         }
       },
       {
@@ -441,7 +441,7 @@
         "label": "before refactorhoxay · — · main",
         "bounds": {
           "x": 48.0,
-          "y": 626.0,
+          "y": 630.0,
           "w": 664.0,
           "h": 44.0
         }
@@ -451,7 +451,7 @@
         "label": "Checkpoints1100before refactorhoxay · — · main",
         "bounds": {
           "x": 48.0,
-          "y": 670.0,
+          "y": 674.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -461,9 +461,9 @@
         "label": "Checkpoint",
         "bounds": {
           "x": 728.0,
-          "y": 261.5,
-          "w": 55.0,
-          "h": 13.0
+          "y": 88.0,
+          "w": 62.0,
+          "h": 16.0
         }
       },
       {
@@ -471,8 +471,8 @@
         "label": "Checkpoint",
         "bounds": {
           "x": 728.0,
-          "y": 260.0,
-          "w": 55.0,
+          "y": 88.0,
+          "w": 62.0,
           "h": 16.0
         }
       },
@@ -480,10 +480,10 @@
         "role": "label",
         "label": "Select a checkpoint to inspect it",
         "bounds": {
-          "x": 964.5,
-          "y": 317.5,
-          "w": 191.0,
-          "h": 17.0
+          "x": 954.0,
+          "y": 136.0,
+          "w": 212.0,
+          "h": 20.0
         }
       },
       {
@@ -491,7 +491,7 @@
         "label": "CheckpointSelect a checkpoint to inspect it",
         "bounds": {
           "x": 728.0,
-          "y": 360.0,
+          "y": 172.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -501,9 +501,9 @@
         "label": "Diff",
         "bounds": {
           "x": 728.0,
-          "y": 398.5,
-          "w": 18.0,
-          "h": 13.0
+          "y": 209.0,
+          "w": 20.0,
+          "h": 16.0
         }
       },
       {
@@ -511,8 +511,8 @@
         "label": "Diff",
         "bounds": {
           "x": 728.0,
-          "y": 397.0,
-          "w": 18.0,
+          "y": 209.0,
+          "w": 20.0,
           "h": 16.0
         }
       },
@@ -521,9 +521,9 @@
         "label": "A",
         "bounds": {
           "x": 728.0,
-          "y": 430.5,
-          "w": 8.0,
-          "h": 13.0
+          "y": 241.0,
+          "w": 281.0,
+          "h": 16.0
         }
       },
       {
@@ -540,10 +540,10 @@
         "role": "label",
         "label": "HEAD",
         "bounds": {
-          "x": 736.0,
-          "y": 454.5,
-          "w": 29.0,
-          "h": 13.0
+          "x": 737.0,
+          "y": 266.0,
+          "w": 31.0,
+          "h": 16.0
         }
       },
       {
@@ -551,29 +551,29 @@
         "label": "HEAD",
         "bounds": {
           "x": 728.0,
-          "y": 449.0,
-          "w": 283.5,
-          "h": 24.0
+          "y": 261.0,
+          "w": 281.0,
+          "h": 26.0
         }
       },
       {
         "role": "label",
         "label": "→",
         "bounds": {
-          "x": 1019.5,
-          "y": 457.5,
+          "x": 1017.0,
+          "y": 271.0,
           "w": 11.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "B",
         "bounds": {
-          "x": 1038.5,
-          "y": 430.5,
-          "w": 7.0,
-          "h": 13.0
+          "x": 1036.0,
+          "y": 241.0,
+          "w": 281.0,
+          "h": 16.0
         }
       },
       {
@@ -590,39 +590,39 @@
         "role": "label",
         "label": "HEAD",
         "bounds": {
-          "x": 1046.5,
-          "y": 454.5,
-          "w": 29.0,
-          "h": 13.0
+          "x": 1045.0,
+          "y": 266.0,
+          "w": 31.0,
+          "h": 16.0
         }
       },
       {
         "role": "combobox",
         "label": "HEAD",
         "bounds": {
-          "x": 1038.5,
-          "y": 449.0,
-          "w": 283.5,
-          "h": 24.0
+          "x": 1036.0,
+          "y": 261.0,
+          "w": 281.0,
+          "h": 26.0
         }
       },
       {
         "role": "label",
         "label": "Compare",
         "bounds": {
-          "x": 1337.0,
-          "y": 453.5,
-          "w": 48.0,
-          "h": 15.0
+          "x": 1332.0,
+          "y": 267.0,
+          "w": 53.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Compare",
         "bounds": {
-          "x": 1330.0,
-          "y": 449.0,
-          "w": 62.0,
+          "x": 1325.0,
+          "y": 263.0,
+          "w": 67.0,
           "h": 24.0
         }
       },
@@ -631,9 +631,9 @@
         "label": "pick two different sides",
         "bounds": {
           "x": 728.0,
-          "y": 481.5,
-          "w": 115.0,
-          "h": 15.0
+          "y": 295.0,
+          "w": 664.0,
+          "h": 16.0
         }
       },
       {
@@ -641,7 +641,7 @@
         "label": "DiffAHEAD→BHEADComparepick two different sides",
         "bounds": {
           "x": 728.0,
-          "y": 497.0,
+          "y": 311.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -651,9 +651,9 @@
         "label": "Maintenance…",
         "bounds": {
           "x": 49.0,
-          "y": 845.5,
-          "w": 87.0,
-          "h": 17.0
+          "y": 711.0,
+          "w": 97.0,
+          "h": 20.0
         }
       },
       {
@@ -661,8 +661,8 @@
         "label": "Maintenance…",
         "bounds": {
           "x": 40.0,
-          "y": 840.0,
-          "w": 105.0,
+          "y": 707.0,
+          "w": 115.0,
           "h": 28.0
         }
       },
@@ -670,49 +670,49 @@
         "role": "label",
         "label": "Checkpoint maintenance",
         "bounds": {
-          "x": 408.0,
-          "y": 143.5,
-          "w": 222.0,
-          "h": 24.0
+          "x": 409.0,
+          "y": 149.0,
+          "w": 230.0,
+          "h": 28.0
         }
       },
       {
         "role": "heading",
         "label": "Checkpoint maintenance",
         "bounds": {
-          "x": 408.0,
-          "y": 143.5,
-          "w": 624.0,
-          "h": 24.0
+          "x": 409.0,
+          "y": 149.0,
+          "w": 622.0,
+          "h": 28.0
         }
       },
       {
         "role": "label",
         "label": "Bounded retention and orphan-ref cleanup from the rebuildup.checkpoints plugin. Every destructive run requires a fresh dry-run preview of the same parameters first.",
         "bounds": {
-          "x": 408.0,
-          "y": 175.5,
-          "w": 624.0,
-          "h": 38.0
+          "x": 409.0,
+          "y": 185.0,
+          "w": 622.0,
+          "h": 40.0
         }
       },
       {
         "role": "label",
         "label": "Retention GC",
         "bounds": {
-          "x": 408.0,
-          "y": 271.0,
-          "w": 64.0,
-          "h": 13.0
+          "x": 409.0,
+          "y": 249.0,
+          "w": 71.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Retention GC",
         "bounds": {
-          "x": 408.0,
-          "y": 269.5,
-          "w": 64.0,
+          "x": 409.0,
+          "y": 249.0,
+          "w": 71.0,
           "h": 16.0
         }
       },
@@ -720,29 +720,29 @@
         "role": "label",
         "label": "Evicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).",
         "bounds": {
-          "x": 408.0,
-          "y": 301.5,
-          "w": 624.0,
-          "h": 33.0
+          "x": 409.0,
+          "y": 281.0,
+          "w": 622.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Repo scope (optional — empty = every repo known to state)",
         "bounds": {
-          "x": 408.0,
-          "y": 344.0,
-          "w": 280.0,
-          "h": 13.0
+          "x": 409.0,
+          "y": 321.0,
+          "w": 622.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "path/inside/repo",
         "bounds": {
-          "x": 408.0,
-          "y": 362.5,
-          "w": 624.0,
+          "x": 409.0,
+          "y": 341.0,
+          "w": 622.0,
           "h": 26.0
         }
       },
@@ -750,19 +750,19 @@
         "role": "label",
         "label": "Max count",
         "bounds": {
-          "x": 408.0,
-          "y": 398.0,
-          "w": 50.0,
-          "h": 13.0
+          "x": 409.0,
+          "y": 375.0,
+          "w": 307.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "50",
         "bounds": {
-          "x": 408.0,
-          "y": 416.5,
-          "w": 308.0,
+          "x": 409.0,
+          "y": 395.0,
+          "w": 307.0,
           "h": 26.0
         }
       },
@@ -771,9 +771,9 @@
         "label": "Max age (days)",
         "bounds": {
           "x": 724.0,
-          "y": 398.0,
-          "w": 73.0,
-          "h": 13.0
+          "y": 375.0,
+          "w": 307.0,
+          "h": 16.0
         }
       },
       {
@@ -781,8 +781,8 @@
         "label": "30",
         "bounds": {
           "x": 724.0,
-          "y": 416.5,
-          "w": 308.0,
+          "y": 395.0,
+          "w": 307.0,
           "h": 26.0
         }
       },
@@ -790,19 +790,19 @@
         "role": "label",
         "label": "Pre-restore protect (days)",
         "bounds": {
-          "x": 408.0,
-          "y": 452.0,
-          "w": 122.0,
-          "h": 13.0
+          "x": 409.0,
+          "y": 429.0,
+          "w": 622.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "7",
         "bounds": {
-          "x": 408.0,
-          "y": 470.5,
-          "w": 624.0,
+          "x": 409.0,
+          "y": 449.0,
+          "w": 622.0,
           "h": 26.0
         }
       },
@@ -810,19 +810,19 @@
         "role": "label",
         "label": "Preview (dry-run)",
         "bounds": {
-          "x": 415.0,
-          "y": 509.0,
-          "w": 91.0,
-          "h": 15.0
+          "x": 416.0,
+          "y": 487.0,
+          "w": 103.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Preview (dry-run)",
         "bounds": {
-          "x": 408.0,
-          "y": 504.5,
-          "w": 105.0,
+          "x": 409.0,
+          "y": 483.0,
+          "w": 117.0,
           "h": 24.0
         }
       },
@@ -830,19 +830,19 @@
         "role": "label",
         "label": "Run gc",
         "bounds": {
-          "x": 528.0,
-          "y": 509.0,
-          "w": 36.0,
-          "h": 15.0
+          "x": 542.0,
+          "y": 487.0,
+          "w": 40.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Run gc",
         "bounds": {
-          "x": 521.0,
-          "y": 504.5,
-          "w": 50.0,
+          "x": 534.0,
+          "y": 483.0,
+          "w": 56.0,
           "h": 24.0
         }
       },
@@ -850,19 +850,19 @@
         "role": "label",
         "label": "a dry-run preview is required before gc can run",
         "bounds": {
-          "x": 579.0,
-          "y": 510.0,
-          "w": 212.0,
-          "h": 13.0
+          "x": 598.0,
+          "y": 487.0,
+          "w": 248.0,
+          "h": 16.0
         }
       },
       {
         "role": "section",
         "label": "Retention GCEvicts entries beyond max-count (newest first) and older than max-age-days; recent pre-restore entries stay protected. Empty fields use plugin defaults (50 / 30d / 7d).Repo scope (optional — empty = every repo known to state)Max countMax age (days)Pre-restore protect (days)Preview (dry-run)Run gca dry-run preview is required before gc can run",
         "bounds": {
-          "x": 408.0,
-          "y": 528.5,
-          "w": 624.0,
+          "x": 409.0,
+          "y": 507.0,
+          "w": 622.0,
           "h": 0.0
         }
       },
@@ -870,19 +870,19 @@
         "role": "label",
         "label": "Orphan ref prune",
         "bounds": {
-          "x": 408.0,
-          "y": 563.0,
-          "w": 81.0,
-          "h": 13.0
+          "x": 409.0,
+          "y": 540.0,
+          "w": 92.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Orphan ref prune",
         "bounds": {
-          "x": 408.0,
-          "y": 561.5,
-          "w": 81.0,
+          "x": 409.0,
+          "y": 540.0,
+          "w": 92.0,
           "h": 16.0
         }
       },
@@ -890,29 +890,29 @@
         "role": "label",
         "label": "Deletes hidden checkpoint refs that no state entry references. Empty repo scope scans every repo known to state.",
         "bounds": {
-          "x": 408.0,
-          "y": 594.0,
-          "w": 563.0,
-          "h": 15.0
+          "x": 409.0,
+          "y": 572.0,
+          "w": 622.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Repo scope (optional)",
         "bounds": {
-          "x": 408.0,
-          "y": 619.0,
-          "w": 104.0,
-          "h": 13.0
+          "x": 409.0,
+          "y": 612.0,
+          "w": 622.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "path/inside/repo",
         "bounds": {
-          "x": 408.0,
-          "y": 637.5,
-          "w": 624.0,
+          "x": 409.0,
+          "y": 632.0,
+          "w": 622.0,
           "h": 26.0
         }
       },
@@ -920,19 +920,19 @@
         "role": "label",
         "label": "Preview (dry-run)",
         "bounds": {
-          "x": 415.0,
-          "y": 676.0,
-          "w": 91.0,
-          "h": 15.0
+          "x": 416.0,
+          "y": 670.0,
+          "w": 103.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Preview (dry-run)",
         "bounds": {
-          "x": 408.0,
-          "y": 671.5,
-          "w": 105.0,
+          "x": 409.0,
+          "y": 666.0,
+          "w": 117.0,
           "h": 24.0
         }
       },
@@ -940,19 +940,19 @@
         "role": "label",
         "label": "Run prune",
         "bounds": {
-          "x": 528.0,
-          "y": 676.0,
-          "w": 53.0,
-          "h": 15.0
+          "x": 542.0,
+          "y": 670.0,
+          "w": 60.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Run prune",
         "bounds": {
-          "x": 521.0,
-          "y": 671.5,
-          "w": 67.0,
+          "x": 534.0,
+          "y": 666.0,
+          "w": 76.0,
           "h": 24.0
         }
       },
@@ -960,19 +960,19 @@
         "role": "label",
         "label": "a dry-run preview is required before prune can run",
         "bounds": {
-          "x": 596.0,
-          "y": 677.0,
-          "w": 227.0,
-          "h": 13.0
+          "x": 618.0,
+          "y": 670.0,
+          "w": 265.0,
+          "h": 16.0
         }
       },
       {
         "role": "section",
         "label": "Orphan ref pruneDeletes hidden checkpoint refs that no state entry references. Empty repo scope scans every repo known to state.Repo scope (optional)Preview (dry-run)Run prunea dry-run preview is required before prune can run",
         "bounds": {
-          "x": 408.0,
-          "y": 695.5,
-          "w": 624.0,
+          "x": 409.0,
+          "y": 690.0,
+          "w": 622.0,
           "h": 0.0
         }
       },
@@ -980,19 +980,19 @@
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 988.0,
-          "y": 742.0,
-          "w": 35.0,
-          "h": 17.0
+          "x": 984.0,
+          "y": 735.0,
+          "w": 38.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 979.0,
-          "y": 736.5,
-          "w": 53.0,
+          "x": 975.0,
+          "y": 731.0,
+          "w": 56.0,
           "h": 28.0
         }
       },
@@ -1000,8 +1000,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 1016.0,
-          "y": 127.5,
+          "x": 1015.0,
+          "y": 133.0,
           "w": 32.0,
           "h": 32.0
         }
@@ -1011,9 +1011,9 @@
         "label": "Checkpoint maintenance",
         "bounds": {
           "x": 384.0,
-          "y": 119.5,
+          "y": 124.0,
           "w": 672.0,
-          "h": 661.0
+          "h": 652.0
         }
       }
     ]
@@ -1052,7 +1052,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 9.39825,
+    "frame_ms": 0.359208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -53,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.controls__dialog-command-unknown__dark.png / surface.controls__dialog-command-unknown__dark.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 2.247,
+        "changed_fraction": 0.018,
+        "size": "2880x1800",
+        "heatmap": "surface.controls__dialog-command-unknown__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -78,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.079625,
+          "frame_ms": 0.342,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.878,
+        "ratio": 12.361,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

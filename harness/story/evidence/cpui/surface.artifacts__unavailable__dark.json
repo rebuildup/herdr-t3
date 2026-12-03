@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5a9f35c3",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -64,9 +64,9 @@
         "role": "label",
         "label": "artifacts plugin not installed — plugin binary missing",
         "bounds": {
-          "x": 48.0,
-          "y": 96.0,
-          "w": 1344.0,
+          "x": 572.5,
+          "y": 112.0,
+          "w": 295.0,
           "h": 16.0
         }
       }
@@ -106,7 +106,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.022583,
+    "frame_ms": 0.017750000000000002,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

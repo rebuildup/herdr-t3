@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "110f30c7",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,8 +51,8 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1132.0,
-          "h": 15.0
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -60,7 +60,7 @@
         "label": "Checking plugin capabilities",
         "bounds": {
           "x": 48.0,
-          "y": 79.0,
+          "y": 80.0,
           "w": 1344.0,
           "h": 114.0
         }
@@ -101,7 +101,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 2.922916,
+    "frame_ms": 0.0095,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

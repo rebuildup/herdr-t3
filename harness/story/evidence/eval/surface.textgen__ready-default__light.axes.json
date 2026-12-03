@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 22,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Refresh textgen",
-            "field": "w",
-            "web": 74.609375,
-            "cpui": 88.0,
-            "delta": 13.39,
-            "tol": 3.73
-          },
-          {
-            "role": "button",
-            "label": "Generate",
-            "field": "w",
-            "web": 83.125,
-            "cpui": 101.0,
-            "delta": 17.88,
-            "tol": 4.16
-          },
-          {
-            "role": "button",
-            "label": "Preview",
-            "field": "w",
-            "web": 75.546875,
-            "cpui": 89.0,
-            "delta": 13.45,
-            "tol": 3.78
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -81,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.textgen__ready-default__light.png / surface.textgen__ready-default__light.png"
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 5.136,
+        "changed_fraction": 0.0371,
+        "size": "2880x1800",
+        "heatmap": "surface.textgen__ready-default__light.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -98,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.07633333332836628,
@@ -106,15 +88,14 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 9.832792,
+          "frame_ms": 0.38575000000000004,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 128.814,
+        "ratio": 5.053,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 9.833ms > 2.0ms"
+        }
       }
     }
   },

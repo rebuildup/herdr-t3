@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "711b41d6",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -74,18 +74,18 @@
         "role": "label",
         "label": "Search",
         "bounds": {
-          "x": 184.0,
-          "y": 56.0,
-          "w": 42.0,
-          "h": 17.0
+          "x": 185.0,
+          "y": 55.5,
+          "w": 45.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "Search settings",
         "bounds": {
-          "x": 184.0,
-          "y": 54.0,
+          "x": 185.0,
+          "y": 55.0,
           "w": 156.0,
           "h": 21.0
         }
@@ -94,88 +94,88 @@
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 356.0,
-          "y": 56.5,
+          "x": 357.0,
+          "y": 57.0,
           "w": 4.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "General",
         "bounds": {
-          "x": 186.0,
-          "y": 95.5,
-          "w": 46.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "General",
-        "bounds": {
-          "x": 152.0,
-          "y": 88.0,
-          "w": 224.0,
-          "h": 32.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Appearance",
-        "bounds": {
-          "x": 186.0,
-          "y": 131.5,
-          "w": 72.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Appearance",
-        "bounds": {
-          "x": 152.0,
-          "y": 124.0,
-          "w": 224.0,
-          "h": 32.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Connections",
-        "bounds": {
-          "x": 186.0,
-          "y": 167.5,
-          "w": 75.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Connections",
-        "bounds": {
-          "x": 152.0,
-          "y": 160.0,
-          "w": 224.0,
-          "h": 32.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Terminal",
-        "bounds": {
-          "x": 186.0,
-          "y": 203.5,
+          "x": 187.0,
+          "y": 95.0,
           "w": 51.0,
-          "h": 17.0
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "General",
+        "bounds": {
+          "x": 153.0,
+          "y": 89.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Appearance",
+        "bounds": {
+          "x": 187.0,
+          "y": 131.0,
+          "w": 78.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Appearance",
+        "bounds": {
+          "x": 153.0,
+          "y": 125.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Connections",
+        "bounds": {
+          "x": 187.0,
+          "y": 167.0,
+          "w": 82.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Connections",
+        "bounds": {
+          "x": 153.0,
+          "y": 161.0,
+          "w": 224.0,
+          "h": 32.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Terminal",
+        "bounds": {
+          "x": 187.0,
+          "y": 203.0,
+          "w": 57.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Terminal",
         "bounds": {
-          "x": 152.0,
-          "y": 196.0,
+          "x": 153.0,
+          "y": 197.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -184,18 +184,18 @@
         "role": "label",
         "label": "Diagnostics",
         "bounds": {
-          "x": 186.0,
-          "y": 239.5,
-          "w": 70.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 239.0,
+          "w": 76.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Diagnostics",
         "bounds": {
-          "x": 152.0,
-          "y": 232.0,
+          "x": 153.0,
+          "y": 233.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -204,18 +204,18 @@
         "role": "label",
         "label": "About",
         "bounds": {
-          "x": 186.0,
-          "y": 275.5,
-          "w": 36.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 275.0,
+          "w": 39.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "About",
         "bounds": {
-          "x": 152.0,
-          "y": 268.0,
+          "x": 153.0,
+          "y": 269.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -224,29 +224,29 @@
         "role": "navigation",
         "label": "/GeneralAppearanceConnectionsTerminalDiagnosticsAbout",
         "bounds": {
-          "x": 144.0,
-          "y": 40.0,
+          "x": 145.0,
+          "y": 41.0,
           "w": 240.0,
-          "h": 820.0
+          "h": 818.0
         }
       },
       {
         "role": "label",
         "label": "Settings",
         "bounds": {
-          "x": 405.0,
-          "y": 55.5,
-          "w": 51.0,
-          "h": 17.0
+          "x": 406.0,
+          "y": 55.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "Settings",
         "bounds": {
-          "x": 405.0,
-          "y": 54.0,
-          "w": 51.0,
+          "x": 406.0,
+          "y": 55.0,
+          "w": 55.0,
           "h": 20.0
         }
       },
@@ -254,19 +254,19 @@
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 468.0,
-          "y": 55.5,
-          "w": 8.28515625,
-          "h": 17.0
+          "x": 473.0,
+          "y": 55.0,
+          "w": 11.115234375,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "/",
         "bounds": {
-          "x": 468.0,
-          "y": 54.0,
-          "w": 4.0,
+          "x": 473.0,
+          "y": 55.0,
+          "w": 5.0,
           "h": 20.0
         }
       },
@@ -274,19 +274,19 @@
         "role": "label",
         "label": "Terminal",
         "bounds": {
-          "x": 484.0,
-          "y": 55.5,
-          "w": 51.0,
-          "h": 17.0
+          "x": 490.0,
+          "y": 55.0,
+          "w": 57.0,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "Terminal",
         "bounds": {
-          "x": 484.0,
-          "y": 54.0,
-          "w": 51.0,
+          "x": 490.0,
+          "y": 55.0,
+          "w": 57.0,
           "h": 20.0
         }
       },
@@ -294,9 +294,9 @@
         "role": "list",
         "label": "Settings/Terminal",
         "bounds": {
-          "x": 405.0,
-          "y": 54.0,
-          "w": 130.0,
+          "x": 406.0,
+          "y": 55.0,
+          "w": 141.0,
           "h": 20.0
         }
       },
@@ -304,9 +304,9 @@
         "role": "navigation",
         "label": "Settings breadcrumb",
         "bounds": {
-          "x": 405.0,
-          "y": 54.0,
-          "w": 130.0,
+          "x": 406.0,
+          "y": 55.0,
+          "w": 141.0,
           "h": 20.0
         }
       },
@@ -314,9 +314,9 @@
         "role": "label",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1137.0,
-          "y": 56.0,
-          "w": 112.0,
+          "x": 1128.0,
+          "y": 57.0,
+          "w": 120.0,
           "h": 16.0
         }
       },
@@ -324,9 +324,9 @@
         "role": "button",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1112.0,
-          "y": 52.0,
-          "w": 144.0,
+          "x": 1107.0,
+          "y": 53.0,
+          "w": 148.0,
           "h": 24.0
         }
       },
@@ -334,8 +334,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 1260.0,
-          "y": 50.0,
+          "x": 1259.0,
+          "y": 51.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -345,9 +345,9 @@
         "label": "Terminal",
         "bounds": {
           "x": 432.5,
-          "y": 117.5,
-          "w": 61.0,
-          "h": 19.0
+          "y": 116.0,
+          "w": 66.0,
+          "h": 24.0
         }
       },
       {
@@ -355,8 +355,8 @@
         "label": "Terminal",
         "bounds": {
           "x": 432.5,
-          "y": 113.0,
-          "w": 61.0,
+          "y": 114.0,
+          "w": 66.0,
           "h": 28.0
         }
       },
@@ -364,19 +364,19 @@
         "role": "label",
         "label": "Font",
         "bounds": {
-          "x": 432.5,
-          "y": 164.5,
-          "w": 27.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 165.0,
+          "w": 30.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Font",
         "bounds": {
-          "x": 432.5,
-          "y": 163.0,
-          "w": 576.0,
+          "x": 433.5,
+          "y": 165.0,
+          "w": 574.0,
           "h": 20.0
         }
       },
@@ -384,18 +384,18 @@
         "role": "label",
         "label": "Terminal font family; empty uses the app monospace stack.",
         "bounds": {
-          "x": 432.5,
-          "y": 187.5,
-          "w": 293.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 189.0,
+          "w": 574.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "Terminal font family",
         "bounds": {
-          "x": 1024.5,
-          "y": 168.0,
+          "x": 1023.5,
+          "y": 170.0,
           "w": 224.0,
           "h": 30.0
         }
@@ -404,19 +404,19 @@
         "role": "label",
         "label": "Font size",
         "bounds": {
-          "x": 432.5,
-          "y": 229.5,
-          "w": 54.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 230.0,
+          "w": 60.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Font size",
         "bounds": {
-          "x": 432.5,
-          "y": 228.0,
-          "w": 704.0,
+          "x": 433.5,
+          "y": 230.0,
+          "w": 702.0,
           "h": 20.0
         }
       },
@@ -424,18 +424,18 @@
         "role": "label",
         "label": "Base terminal size in pixels.",
         "bounds": {
-          "x": 432.5,
-          "y": 252.5,
-          "w": 135.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 254.0,
+          "w": 702.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "Terminal font size",
         "bounds": {
-          "x": 1152.5,
-          "y": 233.0,
+          "x": 1151.5,
+          "y": 235.0,
           "w": 96.0,
           "h": 30.0
         }
@@ -444,19 +444,19 @@
         "role": "label",
         "label": "Line height",
         "bounds": {
-          "x": 432.5,
-          "y": 294.5,
-          "w": 67.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 295.0,
+          "w": 74.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Line height",
         "bounds": {
-          "x": 432.5,
-          "y": 293.0,
-          "w": 672.0,
+          "x": 433.5,
+          "y": 295.0,
+          "w": 670.0,
           "h": 20.0
         }
       },
@@ -464,18 +464,18 @@
         "role": "label",
         "label": "Cell height as a multiple of the font size.",
         "bounds": {
-          "x": 432.5,
-          "y": 317.5,
-          "w": 196.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 319.0,
+          "w": 670.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -485,38 +485,38 @@
         "label": "1.3×",
         "bounds": {
           "x": 1128.5,
-          "y": 306.5,
-          "w": 21.0,
-          "h": 13.0
+          "y": 307.0,
+          "w": 23.0,
+          "h": 16.0
         }
       },
       {
         "role": "combobox",
         "label": "1.3×",
         "bounds": {
-          "x": 1120.5,
-          "y": 301.0,
+          "x": 1119.5,
+          "y": 302.0,
           "w": 128.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
         "role": "label",
         "label": "Scrollback lines",
         "bounds": {
-          "x": 432.5,
-          "y": 359.5,
-          "w": 94.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 360.0,
+          "w": 104.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Scrollback lines",
         "bounds": {
-          "x": 432.5,
-          "y": 358.0,
-          "w": 704.0,
+          "x": 433.5,
+          "y": 360.0,
+          "w": 702.0,
           "h": 20.0
         }
       },
@@ -524,18 +524,18 @@
         "role": "label",
         "label": "Lines of history kept per pane; applies to open panes immediately.",
         "bounds": {
-          "x": 432.5,
-          "y": 382.5,
-          "w": 326.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 384.0,
+          "w": 702.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "Terminal scrollback lines",
         "bounds": {
-          "x": 1152.5,
-          "y": 363.0,
+          "x": 1151.5,
+          "y": 365.0,
           "w": 96.0,
           "h": 30.0
         }
@@ -544,19 +544,19 @@
         "role": "label",
         "label": "Copy on select",
         "bounds": {
-          "x": 432.5,
-          "y": 424.5,
-          "w": 90.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 425.0,
+          "w": 99.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Copy on select",
         "bounds": {
-          "x": 432.5,
-          "y": 423.0,
-          "w": 770.0,
+          "x": 433.5,
+          "y": 425.0,
+          "w": 768.0,
           "h": 20.0
         }
       },
@@ -564,18 +564,18 @@
         "role": "label",
         "label": "Copy a finished text selection to the clipboard automatically. Applies to open panes immediately.",
         "bounds": {
-          "x": 432.5,
-          "y": 447.5,
-          "w": 476.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 449.0,
+          "w": 768.0,
+          "h": 16.0
         }
       },
       {
         "role": "switch",
         "label": "Copy on select",
         "bounds": {
-          "x": 1218.5,
-          "y": 434.0,
+          "x": 1217.5,
+          "y": 436.0,
           "w": 30.0,
           "h": 18.0
         }
@@ -584,8 +584,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -636,7 +636,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.87425,
+    "frame_ms": 0.136417,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

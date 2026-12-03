@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -145,9 +145,9 @@
         "role": "textbox",
         "label": "Provider filter",
         "bounds": {
-          "x": 49.0,
-          "y": 217.0,
-          "w": 142.0,
+          "x": 48.0,
+          "y": 216.0,
+          "w": 144.0,
           "h": 26.0
         }
       },
@@ -156,7 +156,7 @@
         "label": "From",
         "bounds": {
           "x": 200.0,
-          "y": 222.0,
+          "y": 221.0,
           "w": 29.0,
           "h": 16.0
         }
@@ -165,9 +165,9 @@
         "role": "textbox",
         "label": "From",
         "bounds": {
-          "x": 234.0,
-          "y": 217.0,
-          "w": 178.0,
+          "x": 233.0,
+          "y": 216.0,
+          "w": 180.0,
           "h": 26.0
         }
       },
@@ -176,7 +176,7 @@
         "label": "To",
         "bounds": {
           "x": 421.0,
-          "y": 222.0,
+          "y": 221.0,
           "w": 14.0,
           "h": 16.0
         }
@@ -185,9 +185,9 @@
         "role": "textbox",
         "label": "To",
         "bounds": {
-          "x": 440.0,
-          "y": 217.0,
-          "w": 178.0,
+          "x": 439.0,
+          "y": 216.0,
+          "w": 180.0,
           "h": 26.0
         }
       },
@@ -196,7 +196,7 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 268.0,
+          "y": 266.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -206,7 +206,7 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 268.0,
+          "y": 266.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -216,7 +216,7 @@
         "label": "No measured usage in this window — indexed sessions contributed no usage events; the plugin reports zeros, not measured zero usage.",
         "bounds": {
           "x": 48.0,
-          "y": 296.0,
+          "y": 294.0,
           "w": 1344.0,
           "h": 20.0
         }
@@ -226,7 +226,7 @@
         "label": "Coverage: 0 indexed sessions (0 ok)",
         "bounds": {
           "x": 48.0,
-          "y": 328.0,
+          "y": 326.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -236,7 +236,7 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 368.0,
+          "y": 366.0,
           "w": 99.0,
           "h": 20.0
         }
@@ -246,7 +246,7 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 368.0,
+          "y": 366.0,
           "w": 362.0,
           "h": 20.0
         }
@@ -256,7 +256,7 @@
         "label": "List-price estimate from the plugin's pricing table — never a bill.",
         "bounds": {
           "x": 48.0,
-          "y": 390.0,
+          "y": 388.0,
           "w": 362.0,
           "h": 16.0
         }
@@ -266,7 +266,7 @@
         "label": "No cost estimate in this window",
         "bounds": {
           "x": 65.0,
-          "y": 425.0,
+          "y": 423.0,
           "w": 210.0,
           "h": 20.0
         }
@@ -276,7 +276,7 @@
         "label": "No cost estimate in this window",
         "bounds": {
           "x": 65.0,
-          "y": 425.0,
+          "y": 423.0,
           "w": 1310.0,
           "h": 20.0
         }
@@ -286,7 +286,7 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 480.0,
+          "y": 478.0,
           "w": 205.0,
           "h": 20.0
         }
@@ -296,7 +296,7 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 480.0,
+          "y": 478.0,
           "w": 523.0,
           "h": 20.0
         }
@@ -306,7 +306,7 @@
         "label": "Compares subscription quota reports against measured usage from the conversations index.",
         "bounds": {
           "x": 48.0,
-          "y": 502.0,
+          "y": 500.0,
           "w": 523.0,
           "h": 16.0
         }
@@ -316,7 +316,7 @@
         "label": "No comparisons reported",
         "bounds": {
           "x": 65.0,
-          "y": 537.0,
+          "y": 535.0,
           "w": 169.0,
           "h": 20.0
         }
@@ -326,7 +326,7 @@
         "label": "No comparisons reported",
         "bounds": {
           "x": 65.0,
-          "y": 537.0,
+          "y": 535.0,
           "w": 1310.0,
           "h": 20.0
         }
@@ -367,7 +367,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.05775,
+    "frame_ms": 0.227667,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

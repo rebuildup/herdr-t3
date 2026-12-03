@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e553792d",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -47,9 +47,9 @@
         "label": "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 927.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 1344.0,
+          "h": 20.0
         }
       },
       {
@@ -57,9 +57,9 @@
         "label": "Projects",
         "bounds": {
           "x": 48.0,
-          "y": 85.5,
-          "w": 50.0,
-          "h": 17.0
+          "y": 84.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
@@ -68,7 +68,7 @@
         "bounds": {
           "x": 48.0,
           "y": 84.0,
-          "w": 50.0,
+          "w": 55.0,
           "h": 20.0
         }
       },
@@ -86,19 +86,19 @@
         "role": "label",
         "label": "not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 127.5,
-          "w": 214.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 127.0,
+          "w": 238.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 126.0,
-          "w": 632.0,
+          "x": 65.0,
+          "y": 127.0,
+          "w": 630.0,
           "h": 20.0
         }
       },
@@ -106,29 +106,29 @@
         "role": "label",
         "label": "(list)",
         "bounds": {
-          "x": 64.0,
-          "y": 148.5,
-          "w": 22.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 149.0,
+          "w": 630.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Select a project to list its scripts",
         "bounds": {
-          "x": 761.0,
-          "y": 95.5,
-          "w": 189.0,
-          "h": 17.0
+          "x": 762.0,
+          "y": 95.0,
+          "w": 212.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Select a project to list its scripts",
         "bounds": {
-          "x": 761.0,
-          "y": 94.0,
-          "w": 615.0,
+          "x": 762.0,
+          "y": 95.0,
+          "w": 613.0,
           "h": 20.0
         }
       },
@@ -137,9 +137,9 @@
         "label": "Runs",
         "bounds": {
           "x": 48.0,
-          "y": 191.5,
-          "w": 31.0,
-          "h": 17.0
+          "y": 192.0,
+          "w": 34.0,
+          "h": 20.0
         }
       },
       {
@@ -147,8 +147,8 @@
         "label": "Runs",
         "bounds": {
           "x": 48.0,
-          "y": 190.0,
-          "w": 31.0,
+          "y": 192.0,
+          "w": 34.0,
           "h": 20.0
         }
       },
@@ -156,19 +156,19 @@
         "role": "label",
         "label": "not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 229.5,
-          "w": 214.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 231.0,
+          "w": 238.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "not supported by this plugin version",
         "bounds": {
-          "x": 64.0,
-          "y": 228.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 231.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -176,10 +176,10 @@
         "role": "label",
         "label": "(scripts)",
         "bounds": {
-          "x": 64.0,
-          "y": 250.5,
-          "w": 42.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 253.0,
+          "w": 1310.0,
+          "h": 16.0
         }
       }
     ]
@@ -218,7 +218,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.30408399999999997,
+    "frame_ms": 0.017792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

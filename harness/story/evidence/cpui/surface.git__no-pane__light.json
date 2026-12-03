@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "bab9c7c6",
+  "git_sha": "e2b5a3f7",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -54,19 +54,19 @@
         "label": "Git status and history for this pane via the host's git plugin.",
         "bounds": {
           "x": 48.0,
-          "y": 48.5,
-          "w": 289.0,
-          "h": 15.0
+          "y": 48.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "No pane selected",
         "bounds": {
-          "x": 669.0,
-          "y": 113.5,
-          "w": 102.0,
-          "h": 17.0
+          "x": 663.5,
+          "y": 112.0,
+          "w": 113.0,
+          "h": 20.0
         }
       },
       {
@@ -76,7 +76,7 @@
           "x": 576.0,
           "y": 136.0,
           "w": 288.0,
-          "h": 33.0
+          "h": 48.0
         }
       }
     ]
@@ -115,7 +115,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.12787500000000002,
+    "frame_ms": 0.007958000000000002,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

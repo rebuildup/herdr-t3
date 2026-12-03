@@ -238,3 +238,13 @@ platform `command` shortcut modifier. Needed for SGR mouse reporting:
 terminals encode all three buttons and the Ctrl/Alt/Shift modifiers;
 the aggregate previously kept only primary edges, a secondary press
 edge and Shift/Command.
+
+Sixteenth addition — `TextInput::min_h` (hoxay #1024):
+
+`Element<TextInput>::min_h(px)` (`src/ui/text_input.rs`) sets a
+`min_height` floor on the framed style, applied after the
+rows-derived fixed height so CSS `min-height` semantics hold (the
+layout clamps a fixed height upward). hoxay's ported `Textarea`
+callers pass `min-h-16` (64px); `ui.textarea`'s `multiline(3)`
+computes 68px at the story theme and there was no way to express the
+floor without changing the single-line inputs' `control_height`.

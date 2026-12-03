@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -198,9 +198,9 @@
         "role": "textbox",
         "label": "Provider filter",
         "bounds": {
-          "x": 49.0,
-          "y": 293.0,
-          "w": 142.0,
+          "x": 48.0,
+          "y": 292.0,
+          "w": 144.0,
           "h": 26.0
         }
       },
@@ -209,7 +209,7 @@
         "label": "From",
         "bounds": {
           "x": 200.0,
-          "y": 298.0,
+          "y": 297.0,
           "w": 29.0,
           "h": 16.0
         }
@@ -218,9 +218,9 @@
         "role": "textbox",
         "label": "From",
         "bounds": {
-          "x": 234.0,
-          "y": 293.0,
-          "w": 178.0,
+          "x": 233.0,
+          "y": 292.0,
+          "w": 180.0,
           "h": 26.0
         }
       },
@@ -229,7 +229,7 @@
         "label": "To",
         "bounds": {
           "x": 421.0,
-          "y": 298.0,
+          "y": 297.0,
           "w": 14.0,
           "h": 16.0
         }
@@ -238,9 +238,9 @@
         "role": "textbox",
         "label": "To",
         "bounds": {
-          "x": 440.0,
-          "y": 293.0,
-          "w": 178.0,
+          "x": 439.0,
+          "y": 292.0,
+          "w": 180.0,
           "h": 26.0
         }
       },
@@ -249,7 +249,7 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 344.0,
+          "y": 342.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -259,7 +259,7 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 344.0,
+          "y": 342.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -269,7 +269,7 @@
         "label": "Usage failed",
         "bounds": {
           "x": 87.0,
-          "y": 385.0,
+          "y": 383.0,
           "w": 1290.0,
           "h": 20.0
         }
@@ -279,7 +279,7 @@
         "label": "usage timed out — after 30s",
         "bounds": {
           "x": 87.0,
-          "y": 407.0,
+          "y": 405.0,
           "w": 1290.0,
           "h": 20.0
         }
@@ -289,7 +289,7 @@
         "label": "Usage failedusage timed out — after 30s",
         "bounds": {
           "x": 48.0,
-          "y": 372.0,
+          "y": 370.0,
           "w": 1344.0,
           "h": 68.0
         }
@@ -299,7 +299,7 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 464.0,
+          "y": 462.0,
           "w": 99.0,
           "h": 20.0
         }
@@ -309,7 +309,7 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 464.0,
+          "y": 462.0,
           "w": 362.0,
           "h": 20.0
         }
@@ -319,7 +319,7 @@
         "label": "List-price estimate from the plugin's pricing table — never a bill.",
         "bounds": {
           "x": 48.0,
-          "y": 486.0,
+          "y": 484.0,
           "w": 362.0,
           "h": 16.0
         }
@@ -329,7 +329,7 @@
         "label": "Cost failed",
         "bounds": {
           "x": 87.0,
-          "y": 523.0,
+          "y": 521.0,
           "w": 1290.0,
           "h": 20.0
         }
@@ -339,7 +339,7 @@
         "label": "cost plugin missing",
         "bounds": {
           "x": 87.0,
-          "y": 545.0,
+          "y": 543.0,
           "w": 1290.0,
           "h": 20.0
         }
@@ -349,7 +349,7 @@
         "label": "Cost failedcost plugin missing",
         "bounds": {
           "x": 48.0,
-          "y": 510.0,
+          "y": 508.0,
           "w": 1344.0,
           "h": 68.0
         }
@@ -359,7 +359,7 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 602.0,
+          "y": 600.0,
           "w": 205.0,
           "h": 20.0
         }
@@ -369,7 +369,7 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 602.0,
+          "y": 600.0,
           "w": 523.0,
           "h": 20.0
         }
@@ -379,7 +379,7 @@
         "label": "Compares subscription quota reports against measured usage from the conversations index.",
         "bounds": {
           "x": 48.0,
-          "y": 624.0,
+          "y": 622.0,
           "w": 523.0,
           "h": 16.0
         }
@@ -389,7 +389,7 @@
         "label": "Divergence failed",
         "bounds": {
           "x": 87.0,
-          "y": 661.0,
+          "y": 659.0,
           "w": 1290.0,
           "h": 20.0
         }
@@ -399,7 +399,7 @@
         "label": "divergence failed — bad document",
         "bounds": {
           "x": 87.0,
-          "y": 683.0,
+          "y": 681.0,
           "w": 1290.0,
           "h": 20.0
         }
@@ -409,7 +409,7 @@
         "label": "Divergence faileddivergence failed — bad document",
         "bounds": {
           "x": 48.0,
-          "y": 648.0,
+          "y": 646.0,
           "w": 1344.0,
           "h": 68.0
         }
@@ -450,7 +450,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.048708,
+    "frame_ms": 0.201875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

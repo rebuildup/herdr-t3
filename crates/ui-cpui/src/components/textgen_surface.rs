@@ -534,11 +534,18 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    // `[&_svg]:-mx-0.5` inside `ui.button` — same canvas
+    // shrink as refresh_icon et al.
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, cpui::Rect::new(0.0, 0.0, size, size), color);
+        p.icon(
+            name,
+            cpui::Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
@@ -664,6 +671,7 @@ fn textarea_node(value: &str, placeholder: &str, aria_label: &str) -> Node {
             "value": value,
             "placeholder": placeholder,
             "aria-label": aria_label,
+            "rows": 4,
         }),
         vec![],
     )

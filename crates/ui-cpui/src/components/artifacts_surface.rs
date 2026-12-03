@@ -536,11 +536,18 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    // `[&_svg]:-mx-0.5` inside `ui.button` — same canvas
+    // shrink as refresh_icon et al.
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(
+            name,
+            Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
@@ -746,6 +753,15 @@ fn section_heading_fit(ui: &mut Ui<'_>, label: &str, cx: &MountCx) {
 fn muted_line(ui: &mut Ui<'_>, s: &str, alpha: f32, cx: &MountCx) {
     let t = cx.tokens;
     styled_text(ui, s, 11.0, t.muted_foreground.alpha(alpha), false, false, false);
+}
+
+/// `py-4 text-center text-xs text-muted-foreground` — loading /
+/// unavailable status line, horizontally centered with 16px vertical
+/// padding (same shape as `secrets_surface::centered_status`).
+fn centered_status(ui: &mut Ui<'_>, s: &str, color: cpui::Color) {
+    ui.column().w_fill().py(16.0).items_center().children(|ui| {
+        styled_text(ui, s, 12.0, color, false, false, false);
+    });
 }
 
 /* ------------------------------ artifact row -------------------------- */
@@ -1221,9 +1237,9 @@ fn registry_view(
         }
         if let Some(report) = &slot.report {
             if report.artifacts.is_empty() {
-                // Web `div.flex.flex-col.items-start.gap-1.5` — items-start
-                // keeps the Register button at intrinsic width instead of
-                // stretching across the section.
+                // Web: `flex flex-col items-start gap-1.5` — items-start
+                // keeps the register button shrink-wrapped; a plain
+                // stretched column would give it the full row width.
                 ui.column().w_fill().items_start().gap(6.0).children(|ui| {
                     muted_line(
                         ui,
@@ -2281,6 +2297,7 @@ fn register_dialog_body(
                         "value": dialog.refs,
                         "placeholder": "conversations:event/evt-1\nhandoff:record/h-1",
                         "aria-label": "Artifact refs",
+                        "className": "min-h-14",
                     }),
                     vec![],
                 ),
@@ -2798,7 +2815,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
 
             match &props.status {
                 StatusProps::Loading => {
-                    styled_text(ui, "loading artifacts…", 12.0, t.muted_foreground, false, false, false);
+                    centered_status(ui, "loading artifacts…", t.muted_foreground);
                 }
                 StatusProps::Unavailable { reason, detail } => {
                     let mut line = unavailable_label(reason).to_string();
@@ -2808,7 +2825,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                     if props.report.is_some() {
                         line.push_str(" (showing last known registry)");
                     }
-                    styled_text(ui, &line, 12.0, t.muted_foreground, false, false, false);
+                    centered_status(ui, &line, t.muted_foreground);
                 }
                 _ => {}
             }

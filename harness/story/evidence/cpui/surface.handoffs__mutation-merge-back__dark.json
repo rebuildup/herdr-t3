@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -271,7 +271,7 @@
         "label": "Merge result back?",
         "bounds": {
           "x": 489.0,
-          "y": 234.75,
+          "y": 237.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -281,7 +281,7 @@
         "label": "Merge result back?",
         "bounds": {
           "x": 489.0,
-          "y": 234.75,
+          "y": 237.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -291,7 +291,7 @@
         "label": "Creates a result record (subagent_result/merge_back) reporting on this child and delivers it via agent.prompt to the delegating agent's EXISTING pane — agent.start is never called on a pane that already runs an agent — unless 'record only' is set.",
         "bounds": {
           "x": 489.0,
-          "y": 270.25,
+          "y": 273.25,
           "w": 462.0,
           "h": 80.0
         }
@@ -301,7 +301,7 @@
         "label": "record h-020 (pending)",
         "bounds": {
           "x": 498.0,
-          "y": 373.25,
+          "y": 376.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -311,7 +311,7 @@
         "label": "Result summary for the parent (optional)",
         "bounds": {
           "x": 489.0,
-          "y": 408.25,
+          "y": 411.25,
           "w": 462.0,
           "h": 16.0
         }
@@ -320,9 +320,9 @@
         "role": "textbox",
         "label": "what the child accomplished — delivered to the delegating agent",
         "bounds": {
-          "x": 490.0,
-          "y": 429.25,
-          "w": 460.0,
+          "x": 489.0,
+          "y": 431.25,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -331,7 +331,7 @@
         "label": "Link note (optional)",
         "bounds": {
           "x": 489.0,
-          "y": 468.25,
+          "y": 469.25,
           "w": 462.0,
           "h": 16.0
         }
@@ -340,9 +340,9 @@
         "role": "textbox",
         "label": "annotates the lineage link",
         "bounds": {
-          "x": 490.0,
+          "x": 489.0,
           "y": 489.25,
-          "w": 460.0,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -351,7 +351,7 @@
         "label": "Wait for agent ms (optional)",
         "bounds": {
           "x": 489.0,
-          "y": 528.25,
+          "y": 527.25,
           "w": 462.0,
           "h": 16.0
         }
@@ -360,9 +360,9 @@
         "role": "textbox",
         "label": "e.g. 30000",
         "bounds": {
-          "x": 490.0,
-          "y": 549.25,
-          "w": 460.0,
+          "x": 489.0,
+          "y": 547.25,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -371,7 +371,7 @@
         "label": "Record intent only",
         "bounds": {
           "x": 489.0,
-          "y": 588.25,
+          "y": 585.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -381,7 +381,7 @@
         "label": "Record intent only — skip the execute/delivery pipeline",
         "bounds": {
           "x": 523.0,
-          "y": 588.25,
+          "y": 585.25,
           "w": 287.0,
           "h": 16.0
         }
@@ -391,7 +391,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 790.0,
-          "y": 649.25,
+          "y": 646.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -401,7 +401,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 781.0,
-          "y": 645.25,
+          "y": 642.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -411,7 +411,7 @@
         "label": "Merge back",
         "bounds": {
           "x": 863.0,
-          "y": 649.25,
+          "y": 646.25,
           "w": 78.0,
           "h": 20.0
         }
@@ -421,7 +421,7 @@
         "label": "Merge back",
         "bounds": {
           "x": 853.0,
-          "y": 645.25,
+          "y": 642.25,
           "w": 98.0,
           "h": 28.0
         }
@@ -431,7 +431,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 210.75,
+          "y": 213.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -441,7 +441,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 218.75,
+          "y": 221.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -451,9 +451,9 @@
         "label": "Merge result back?",
         "bounds": {
           "x": 464.0,
-          "y": 209.75,
+          "y": 212.75,
           "w": 512.0,
-          "h": 480.5
+          "h": 474.5
         }
       },
       {
@@ -662,7 +662,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06999999999999999,
+    "frame_ms": 0.271125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -33,31 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Projects",
-            "field": "w",
-            "web": 54.265625,
-            "cpui": 50.0,
-            "delta": 4.27,
-            "tol": 2.71
-          },
-          {
-            "role": "heading",
-            "label": "Runs",
-            "field": "w",
-            "web": 33.015625,
-            "cpui": 31.0,
-            "delta": 2.02,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 2
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -74,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.456,
+        "mean_abs_diff": 0.455,
         "changed_fraction": 0.0036,
         "size": "2880x1800",
         "heatmap": "surfaces.project-scripts__empty__light.diff.png",
@@ -107,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.286042,
+          "frame_ms": 0.018625,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.62,
+        "ratio": 1.217,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -118,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

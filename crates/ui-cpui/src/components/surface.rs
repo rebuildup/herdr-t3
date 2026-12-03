@@ -59,14 +59,30 @@ pub fn render_loading_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], c
     // w-3/5, w-2/5, w-1/2 cycle (i % 3).
     const FRACTIONS: [f32; 3] = [0.6, 0.4, 0.5];
 
+    // Call-site `className` padding (`px-2 py-1`, `pl-6`) arrives as
+    // px/py/pl props — Web `flex flex-col gap-1.5` container padding.
+    let px = props.get("px").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let py = props.get("py").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let pl = props
+        .get("pl")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .unwrap_or(px);
     ui.request_repaint();
-    // `w_fill` is required: the status canvas is Sizing::FILL and cpui
-    // `clip`-less auto-width stacks shrink-wrap to ~icon width.
-    ui.stack().w_fill().children(|ui| {
-        ui.column().w_fill().gap(6.0).children(|ui| {
+    // No `w_fill`: the Web root is a plain `flex flex-col` div — it
+    // stretches under `items-stretch` parents and shrink-wraps under
+    // `items-start` (the story runner's default align), which is what
+    // collapses the `w-*` fraction skeletons to 0 like the Web leg.
+    ui.stack().children(|ui| {
+        ui.column()
+            .gap(6.0)
+            .pl(pl)
+            .pr(px)
+            .pt(py)
+            .pb(py)
+            .children(|ui| {
             for i in 0..rows {
                 ui.row()
-                    .w_fill()
                     .items_center()
                     .gap(8.0)
                     .px(6.0)
@@ -87,10 +103,11 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
     const FRACTIONS: [f32; 4] = [2.0 / 3.0, 0.5, 0.6, 0.4];
 
     ui.request_repaint();
-    ui.stack().w_fill().children(|ui| {
+    // Same shrink/stretch contract as `render_loading_rows`: no
+    // `w_fill`, so `items-start` parents collapse the percent bars.
+    ui.stack().children(|ui| {
         let group = ui
             .column()
-            .w_fill()
             .p(12.0)
             .gap(10.0)
             .rounded(RADIUS_XL)
@@ -101,7 +118,7 @@ pub fn render_skeleton_rows(ui: &mut Ui<'_>, props: &Value, _children: &[Node], 
         // the group to zero height. Corner bleed is sub-pixel.
         group.children(|ui| {
             for &frac in FRACTIONS.iter().take(rows.min(4)) {
-                ui.row().w_fill().items_center().gap(10.0).children(|ui| {
+                ui.row().items_center().gap(10.0).children(|ui| {
                     skeleton(ui, cx, 16.0, 16.0, true);
                     skeleton(ui, cx, Sizing::Percent(frac), 14.0, false);
                 });
@@ -135,10 +152,6 @@ fn body_text(ui: &mut Ui<'_>, s: &str, size: f32, color: cpui::Color, medium: bo
 /// Text carrying a semantic role (h2/h3 → heading) via a surface
 /// overlay, mirroring `dialog.rs`'s title treatment. `fill_w` matches
 /// the Web block-level heading that stretches to its container.
-fn headed(ui: &mut Ui<'_>, role: Role, s: &str, size: f32, color: cpui::Color, medium: bool) {
-    headed_w(ui, role, s, size, color, medium, false);
-}
-
 fn headed_w(
     ui: &mut Ui<'_>,
     role: Role,
@@ -222,9 +235,18 @@ pub fn render_details_section(ui: &mut Ui<'_>, props: &Value, children: &[Node],
     let title = title_of(props);
     let count = props.get("count").and_then(Value::as_u64);
     let desc = prop_str(props, "description").map(str::to_string);
+    let first = cx.first_element_child;
     ui.column().w_fill().children(|ui| {
-        ui.row().w_fill().h(1.0).bg(cx.tokens.border.alpha(0.6));
-        ui.column().w_fill().gap(8.0).pt(12.0).children(|ui| {
+        // `first:border-t-0 first:pt-0` — the story root and leading
+        // section carry no hairline/top padding on the Web leg.
+        if !first {
+            ui.row().w_fill().h(1.0).bg(cx.tokens.border.alpha(0.6));
+        }
+        ui.column()
+            .w_fill()
+            .gap(8.0)
+            .when(!first, |c| c.pt(12.0))
+            .children(|ui| {
             ui.row()
                 .w_fill()
                 .min_h(32.0)
@@ -238,28 +260,39 @@ pub fn render_details_section(ui: &mut Ui<'_>, props: &Value, children: &[Node],
                         .min_w(0.0)
                         .children(|ui| {
                             // The Web h3 wraps title AND count — its
-                            // textContent label is the concatenation.
+                            // textContent label is the concatenation,
+                            // and its box covers both runs.
                             let label = match count {
                                 Some(n) => format!("{title}{n}"),
                                 None => title.clone(),
                             };
-                            headed(
-                                ui,
-                                Role::Heading,
-                                &label,
-                                10.0,
-                                cx.tokens.muted_foreground,
-                                true,
-                            );
-                            if let Some(n) = count {
-                                body_text(
-                                    ui,
-                                    &n.to_string(),
-                                    10.0,
-                                    cx.tokens.muted_foreground,
-                                    false,
-                                );
-                            }
+                            ui.stack().children(|ui| {
+                                ui.row()
+                                    .items_baseline()
+                                    .gap(6.0)
+                                    .children(|ui| {
+                                        body_text(
+                                            ui,
+                                            &title,
+                                            11.0,
+                                            cx.tokens.muted_foreground,
+                                            true,
+                                        );
+                                        if let Some(n) = count {
+                                            body_text(
+                                                ui,
+                                                &n.to_string(),
+                                                11.0,
+                                                cx.tokens.muted_foreground,
+                                                false,
+                                            );
+                                        }
+                                    });
+                                ui.canvas(Sizing::FILL, Sizing::FILL)
+                                    .aria_role(Role::Heading)
+                                    .aria_label(label)
+                                    .paint(|_| {});
+                            });
                         });
                 });
             if let Some(d) = &desc {
@@ -415,9 +448,15 @@ pub fn render_surface_empty(ui: &mut Ui<'_>, props: &Value, children: &[Node], c
                         body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
                     }
                     if !children.is_empty() {
-                        ui.row().items_center().gap(8.0).children(|ui| {
-                            render_children(ui, children, cx);
-                        });
+                        // Web wraps actions in `mt-2` — cpui has no
+                        // margins, so the 8px rides as row top padding.
+                        ui.row()
+                            .items_center()
+                            .gap(8.0)
+                            .pt(8.0)
+                            .children(|ui| {
+                                render_children(ui, children, cx);
+                            });
                     }
                 });
         });

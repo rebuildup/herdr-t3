@@ -33,31 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 26,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Restore app defaults",
-            "field": "w",
-            "web": 149.671875,
-            "cpui": 182.0,
-            "delta": 32.33,
-            "tol": 7.48
-          },
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "w",
-            "web": 103.09375,
-            "cpui": 125.0,
-            "delta": 21.91,
-            "tol": 5.15
-          }
-        ],
-        "violation_count": 2
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -89,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.01,
@@ -97,17 +78,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.3010420000000003,
+          "frame_ms": 0.11870800000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 230.104,
+        "ratio": 11.871,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 2.301ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

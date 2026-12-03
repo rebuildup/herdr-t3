@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -115,7 +115,7 @@
         "label": "Prompt agent",
         "bounds": {
           "x": 489.0,
-          "y": 336.25,
+          "y": 336.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -125,7 +125,7 @@
         "label": "Prompt agent",
         "bounds": {
           "x": 489.0,
-          "y": 336.25,
+          "y": 336.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -135,7 +135,7 @@
         "label": "Submitted through agent.prompt to claude in w1:t1:p1.",
         "bounds": {
           "x": 489.0,
-          "y": 371.75,
+          "y": 372.25,
           "w": 462.0,
           "h": 20.0
         }
@@ -145,9 +145,9 @@
         "label": "Prompt for the agent…",
         "bounds": {
           "x": 489.0,
-          "y": 407.75,
+          "y": 408.25,
           "w": 462.0,
-          "h": 95.0
+          "h": 94.0
         }
       },
       {
@@ -155,7 +155,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 782.0,
-          "y": 547.75,
+          "y": 547.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -165,7 +165,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 773.0,
-          "y": 543.75,
+          "y": 543.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -175,7 +175,7 @@
         "label": "Send prompt",
         "bounds": {
           "x": 855.0,
-          "y": 547.75,
+          "y": 547.25,
           "w": 86.0,
           "h": 20.0
         }
@@ -185,7 +185,7 @@
         "label": "Send prompt",
         "bounds": {
           "x": 845.0,
-          "y": 543.75,
+          "y": 543.25,
           "w": 106.0,
           "h": 28.0
         }
@@ -195,7 +195,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 320.25,
+          "y": 320.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -205,9 +205,9 @@
         "label": "Prompt agent",
         "bounds": {
           "x": 464.0,
-          "y": 311.25,
+          "y": 311.75,
           "w": 512.0,
-          "h": 277.5
+          "h": 276.5
         }
       }
     ]
@@ -246,7 +246,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.008541,
+    "frame_ms": 0.032167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
