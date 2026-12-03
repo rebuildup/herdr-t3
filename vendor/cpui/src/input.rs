@@ -606,6 +606,17 @@ pub struct Input {
     pub down: bool,
     /// Secondary button pressed.
     pub secondary: bool,
+    /// Secondary button released (hoxay patch — right-button gestures
+    /// need an end edge; `released` is primary-only).
+    pub secondary_released: bool,
+    /// Secondary button held (hoxay patch — drag reports its button).
+    pub secondary_down: bool,
+    /// Middle button pressed (hoxay patch — terminals encode button 1).
+    pub middle: bool,
+    /// Middle button released (hoxay patch).
+    pub middle_released: bool,
+    /// Middle button held (hoxay patch).
+    pub middle_down: bool,
     /// The press was cancelled (a touch became a drag). Its release is not a click.
     pub cancel: bool,
     /// Vertical scroll in logical pixels, positive downwards.
@@ -622,6 +633,12 @@ pub struct Input {
     pub shift: bool,
     /// Command (macOS) or Control held, which toggles rows in a multiple selection.
     pub command: bool,
+    /// Control held — the physical key on every platform, unlike
+    /// `command` which is the platform shortcut modifier (hoxay patch:
+    /// SGR mouse encodes Ctrl/Alt as modifiers).
+    pub ctrl: bool,
+    /// Alt/Option held (hoxay patch).
+    pub alt: bool,
     /// Key presses, including those also in `keys` and `text`.
     pub shortcuts: Vec<Shortcut>,
     /// Typed or committed text.
@@ -647,6 +664,7 @@ impl Input {
     pub(crate) fn end_frame(&mut self) {
         (self.pressed, self.released, self.cancel) = (false, false, false);
         self.secondary = false;
+        (self.secondary_released, self.middle, self.middle_released) = (false, false, false);
         (self.scroll, self.scroll_x, self.touch_scroll) = (0.0, 0.0, false);
         self.keys.clear();
         self.dropped.clear();

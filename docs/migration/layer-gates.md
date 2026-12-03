@@ -80,32 +80,36 @@ caller in `src/`).** Child issue: #1015.
 | --- | --- | --- |
 | Tokens/theme | established | `tokens.rs` resolved from `src/index.css`; token axis in evaluator |
 | Icons | established | `cpui-icon-map.json`: 96 ledger icons classified, zero unresolved |
-| Font resolution/metrics/shaping/CJK | **resolved on vendored line, residuals open** | #984 merged the vendored cpui stack (font candidates + `opsz`/`wght` axes); SF Pro variable font loads and `font_probe` guards `opsz` on macOS. Story-eval geometry residuals dropped from the systematic #936 cascade to per-element deltas (~212 pairs, small w/x offsets — needs re-triage: remaining classes vs true residuals) |
-| Hit-testing / pointer | partial | cpui pointer pipeline; terminal pointer routed, middle-button/secondary-edge gaps recorded (`terminal::input`) |
-| Keyboard / focus | partial | chords dispatch wired (#1006 WIP); `FocusTarget` producer mapping open; host-side single-owner focus flag is the focus action |
+| Font resolution/metrics/shaping/CJK | **resolved on vendored line; residuals triaged** | #984 merged the vendored cpui stack (font candidates + `opsz`/`wght` axes); SF Pro variable font loads and `font_probe` guards `opsz` on macOS. 692-pair re-triage: geometry FAILs split into (a) 102-pair font-advance residual (w/x only, cpui narrower — git tab buttons still ~15–20% narrow, SF Pro resolution in stories worth a spot check), (b) 50-pair wider-button residual (icon xs/ghost buttons +15–25% — `button.rs` xs rung, unledgered), (c) 26-pair cumulative y-drift (checkpoints rows ~3–6 px taller each), (d) marginal threshold cases, plus **real unledgered defects**: settings add-machine inputs collapse (w=22 vs 460), git compare revision inputs (w=18 vs 622), artifacts empty-state CTA stretched (w=1344 vs 156) — tracked as follow-up fixes, not font cascade |
+| Hit-testing / pointer | established | cpui pointer pipeline; vendored `Input` patch adds middle/secondary edges + held state + raw ctrl/alt (PATCH.md Fifteenth); `feed_pointer` sequences all buttons and drag-held buttons into `pointer_*`/`wheel`; live SGR encoding verification rides #938 evidence |
+| Keyboard / focus | established | chords dispatch wired (#1006); `FocusTarget` producer landed — `Ui::focused_text`/`focused_in_popup` probes + host terminal-focus flag guard the pane-focus chord with the Web editable/dialog/menu/palette semantics (one-frame lag, same as IME); host-side single-owner focus flag is the focus action; window blur = OS key-delivery boundary |
 | IME | **wired, device verification open** | vendored `CustomOptions::ime()` patch lets the focused `ui.custom` mount be the frame's IME target; commits/preedit flow through `input.text`/`preedit` → `feed_input`. Anchor is element-bounds (cell-grid caret refinement open); real-OS composition verification rides #938 evidence |
 | Clipboard | **established** | selection→`ui.copy_text` + platform paste chord → `paste_text` (`pane.send_input`, #434 bracketed-paste parity); `feed_keys` drops the chord's own key event |
 | Pointer capture | **established** | `HostRequest::PointerCapture` latches per mount; `ui.grab` re-asserted every frame until primary release (DOM parity) |
 
-**Verdict: PARTIAL — pointer capture, clipboard and the font stack are
-established on the vendored line; IME canvas resolution and font-residual
-re-triage remain.** Contract: `docs/design/cpui-rendering-input.md`.
+**Verdict: PARTIAL — pointer capture, clipboard, keyboard/focus,
+pointer-button coverage and the font stack are established on the
+vendored line; font-residual defect fixes (settings/git/artifacts
+layout collapses found by re-triage) and IME device verification
+remain.** Contract: `docs/design/cpui-rendering-input.md`.
 Child issue: L1c rendering/input foundation (PR #1021).
 
 ## L1d — Terminal Foundation (#938)
 
 | Requirement | State | Evidence / gap |
 | --- | --- | --- |
-| cell-grid render + input/IME/selection/mouse/attach code | code-complete | `terminal-{core,render,surface}`, `terminal/attach.rs`; 12 `terminal.*` capabilities ledgered |
-| Real pty attach in product window | WIP | `TerminalHost` mounts per visible pane (PR #1013); subscribe/inbound/pump wired |
-| Isolated-session live evidence | **missing — acceptance blocker** | no run yet: cell-grid draw + keys + paste + scroll + selection vs Electron leg |
-| IME view/anchor host surface | open diff | `terminal.*` ledger diffs |
+| cell-grid render + input/IME/selection/mouse/attach code | established | `terminal-{core,render,surface}`, `terminal/attach.rs`; 12 `terminal.*` capabilities ledgered |
+| Real pty attach in product window | established | `TerminalHost` mounts per visible pane; live run verified subscribe → `terminal_data` inbound → `terminal_resize` on offscreen resize (9/9 checks, below) |
+| Isolated-session live evidence | **established** | `crates/ui-cpui/tests/terminal_live.rs` (`HERDR_UI_LIVE_SESSION`-gated, `pane_ops_live` precedent): real `ProductApp` + `Offscreen` + `inject_input` against an isolated herdr session's real PTY — attach lifecycle, cell-grid pixels (lit_px 1369, 924 FillText ops), click focus, keys→pty, paste via `pane.send_input`, primary-drag selection text, wheel scroll vs server `offset_from_bottom`, window resize→`terminal_resize`. Evidence: `docs/design/evidence/938-live/` (JSON + PNG + replayable `attach-stream.bin`). **Root-caused + fixed a real defect**: `GhosttyScene::render()` emits delta rows for retained canvases; cpui's `ui.custom` framebuffer clears each frame, so `TerminalSurface` now renders `render_full()` — every frame repaints the whole grid. Run: `HERDR_UI_LIVE_SESSION=<isolated> cargo test -p ui-cpui --test terminal_live` |
+| IME view/anchor host surface | open diff | `terminal.*` ledger diffs; IME device verification rides #938 |
 | Pointer capture / frame-clock bell-dot / clipboard sink | open diffs | `port-ledger.json` `terminal.scheduling.*`, host docs |
 | Mirror panes | open | `terminal.mirror` has no cpui leg status |
 
-**Verdict: code-complete, evidence-blocked.** Gate owner: **#938** (exists —
-no duplicate issue). Acceptance requires the isolated-session evidence run,
-which the #1006 WIP mount path can supply once L1c IME/font gaps allow.
+**Verdict: PARTIAL — core path established.** The attach → render → input →
+selection → scroll → resize loop is proven on a real PTY in the product
+window path. Remaining for full establishment: IME composition on a real OS
+input method, pointer capture, frame-clock bell-dot, clipboard sink and
+mirror panes (`terminal.*` open diffs above). Gate owner: **#938**.
 
 ## L2–L5 — frozen
 

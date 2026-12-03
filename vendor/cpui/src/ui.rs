@@ -1200,6 +1200,34 @@ impl<'a> Ui<'a> {
         self.ctx.input.shortcuts.contains(&shortcut) && !self.ctx.shortcut_claimed(shortcut)
     }
 
+    /// hoxay patch (#908 / L1c): whether the widget holding keyboard
+    /// focus is a text field — the `editables` registry that
+    /// `ui.text_input`/`textarea` join during this pass. Reflects the
+    /// current pass, so call it after the widgets have painted; the
+    /// app-level chord guard reads it one frame later.
+    pub fn focused_text(&self) -> bool {
+        self.ctx
+            .focus
+            .is_some_and(|focus| self.ctx.editables.contains(&focus))
+    }
+
+    /// hoxay patch (#908 / L1c): whether keyboard focus sits inside a
+    /// popup — the open modal dialog or a focused menu item. This is
+    /// the `[role="dialog"], [role="menu"]` half of the Web chord
+    /// guard; the command palette is app state and stays app-side.
+    /// Like [`Ui::focused_text`], it reflects the current pass.
+    pub fn focused_in_popup(&self) -> bool {
+        let Some(focus) = self.ctx.focus else {
+            return false;
+        };
+        if self.ctx.menu_items.iter().any(|&(id, _)| id == focus) {
+            return true;
+        }
+        // With a modal open, `contain_modal_focus` keeps `focus` inside
+        // it, so any surviving focus is a dialog target.
+        self.ctx.modal.is_some()
+    }
+
     /// Interaction from the previous frame's position and the input so far; disabled gets none.
     fn respond(&self, id: Id) -> Response {
         let ctx = &*self.ctx;

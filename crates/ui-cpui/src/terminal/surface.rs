@@ -291,6 +291,10 @@ pub struct TerminalSurface {
     last_pointer: Option<(f32, f32)>,
     images: Option<Box<dyn ImageSource>>,
     font_kind: FontKind,
+    /// Cumulative `FillText` ops handed to the painter — live-evidence
+    /// runs (#938) distinguish "scene emitted text" from "pixels
+    /// landed" across repaints.
+    text_ops_painted: u64,
 }
 
 impl TerminalSurface {
@@ -344,6 +348,7 @@ impl TerminalSurface {
             last_pointer: None,
             images: None,
             font_kind,
+            text_ops_painted: 0,
         })
     }
 
@@ -565,7 +570,11 @@ impl TerminalSurface {
                 scene.collect()?;
             }
             SurfaceEffect::RenderFrame => {
-                self.frame = scene.render()?;
+                // cpui's `ui.custom` framebuffer clears every frame, so
+                // the retained `SceneFrame` must be complete — the
+                // delta `render()` the GPUI/TS canvases consume would
+                // leave every non-dirty row black (#938 live evidence).
+                self.frame = scene.render_full()?;
             }
             SurfaceEffect::ImeAnchor { rect } => self
                 .pending_requests
@@ -618,6 +627,30 @@ impl TerminalSurface {
         self.apply(result)
     }
 
+    /// Diagnostic: op counts of the last `RenderFrame` output —
+    /// live-evidence runs (#938) confirm the cell grid actually
+    /// produced text ops before judging painted pixels.
+    pub fn frame_op_counts(&self) -> (usize, usize) {
+        (self.frame.text.len(), self.frame.overlay.len())
+    }
+
+    /// Cumulative `FillText` ops passed to the painter — diagnostics.
+    pub fn text_ops_painted(&self) -> u64 {
+        self.text_ops_painted
+    }
+
+    /// What the scene believes is on screen right now (issue #705
+    /// accessor) — diagnostics for live-evidence runs.
+    pub fn visible_text(&self) -> String {
+        self.scene.borrow().visible_text()
+    }
+
+    /// `(viewport_y, text)` per visible row — the row-indexed form of
+    /// [`Self::visible_text`] for gesture targeting in live evidence.
+    pub fn visible_rows(&self) -> Vec<(u16, String)> {
+        self.scene.borrow().visible_rows()
+    }
+
     /// Paint the latest `RenderFrame` output onto `frame` — call after
     /// `tick_frame` (or after any op that applied effects).
     pub fn paint_frame(
@@ -626,6 +659,12 @@ impl TerminalSurface {
         base: (f32, f32),
         cell_h: f64,
     ) -> Result<PaintStats, String> {
+        self.text_ops_painted += self
+            .frame
+            .text
+            .iter()
+            .filter(|op| matches!(op, terminal_render::PaintOp::FillText { .. }))
+            .count() as u64;
         Ok(painter::paint_frame(
             frame,
             &self.frame,
@@ -691,40 +730,60 @@ impl TerminalSurface {
     }
 
     /// Feed one frame of cpui pointer/wheel state, sequenced into
-    /// `pointer_*`/`wheel` calls: position-delta move, primary/secondary
-    /// press, primary release, cancel, leave, then wheel. `rect` is the
-    /// surface origin in window coordinates — the host caches the last
-    /// `ui.custom` paint rect (the same one-frame lag the GPUI leg's
-    /// `bounds_cell` has). Fidelity gaps are documented on
-    /// `terminal::input` (no middle button, no secondary release,
-    /// no ctrl/alt modifiers).
+    /// `pointer_*`/`wheel` calls: position-delta move, press edges for
+    /// all three buttons, release edges, cancel, leave, then wheel.
+    /// `rect` is the surface origin in window coordinates — the host
+    /// caches the last `ui.custom` paint rect (the same one-frame lag
+    /// the GPUI leg's `bounds_cell` has).
     pub fn feed_pointer(&mut self, input: &cpui::Input, rect: SurfaceRect) -> Result<(), String> {
         let at = self.now_ms;
         let pos = input.pointer.map(|(x, y)| (f64::from(x), f64::from(y)));
 
+        // Drag reports the held button (DOM numbering 0/1/2); `-1` is
+        // a buttonless hover. Multi-button chords collapse to the
+        // first held in priority order — SGR has no bitmask slot.
+        let drag_button = if input.down || input.pressed {
+            0
+        } else if input.secondary_down {
+            2
+        } else if input.middle_down {
+            1
+        } else {
+            -1
+        };
+
         if let Some((x, y)) = pos {
             let p = (x as f32, y as f32);
             if self.last_pointer != Some(p) {
-                // buttonless move = hover; primary held = drag (button 0)
-                let button = if input.down || input.pressed { 0 } else { -1 };
-                let pi = input::pointer_input(button, x, y, input.shift, input.command, at);
+                let pi =
+                    input::pointer_input(drag_button, x, y, input.shift, input.ctrl, input.alt, at);
                 self.pointer_move(pi, rect)?;
                 self.last_pointer = Some(p);
             }
         }
 
         if let Some((x, y)) = pos {
-            if input.pressed {
-                let pi = input::pointer_input(0, x, y, input.shift, input.command, at);
-                self.pointer_down(pi, rect)?;
+            for (edge, button) in [
+                (input.pressed, 0),
+                (input.secondary, 2),
+                (input.middle, 1),
+            ] {
+                if edge {
+                    let pi =
+                        input::pointer_input(button, x, y, input.shift, input.ctrl, input.alt, at);
+                    self.pointer_down(pi, rect)?;
+                }
             }
-            if input.secondary {
-                let pi = input::pointer_input(2, x, y, input.shift, input.command, at);
-                self.pointer_down(pi, rect)?;
-            }
-            if input.released {
-                let pi = input::pointer_input(0, x, y, input.shift, input.command, at);
-                self.pointer_up(pi, rect)?;
+            for (edge, button) in [
+                (input.released, 0),
+                (input.secondary_released, 2),
+                (input.middle_released, 1),
+            ] {
+                if edge {
+                    let pi =
+                        input::pointer_input(button, x, y, input.shift, input.ctrl, input.alt, at);
+                    self.pointer_up(pi, rect)?;
+                }
             }
         } else if self.last_pointer.is_some() {
             self.pointer_leave()?;
@@ -746,7 +805,8 @@ impl TerminalSurface {
                     f64::from(input.scroll_x),
                     f64::from(input.scroll),
                     input.shift,
-                    input.command,
+                    input.ctrl,
+                    input.alt,
                     x,
                     y,
                 );

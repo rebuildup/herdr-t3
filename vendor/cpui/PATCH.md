@@ -209,3 +209,32 @@ itself); caption buttons are app-drawn and reach the OS through new
 `set_maximized`, maximized state refreshed from `is_maximized()` each
 frame). `Ui::close_window` already existed. `HiddenInset` remains
 macOS-only (dark-mode sync on Windows).
+
+Thirteenth addition — offscreen input injection (`Context::inject_input`,
+hoxay #938 / L1d): queues synthetic `Input` for the next
+`Context::frame`, the test-host counterpart of the window runner
+filling `input` from platform events. `#[doc(hidden)]`; per-frame
+fields clear via `Input::end_frame`, held state (`pointer`, `down`)
+persists until changed — matching a real press-drag-release. Used by
+the isolated-session live evidence (`crates/ui-cpui/tests/`).
+
+Fourteenth addition — focus probes (`Ui::focused_text`,
+`Ui::focused_in_popup`, hoxay #908 / L1c): read-only predicates over
+the per-pass focus registries — `editables` (text fields),
+`menu_items` and `modal`. They reflect the current build pass, so the
+app captures them after painting and applies them to chord dispatch
+one frame later. Needed because `input.shortcuts` reports every key
+event regardless of which widget holds focus; the Web chord guard
+(`isEditableTarget` + `[role=dialog],[role=menu]` closest-checks in
+`WorkspaceCanvas.tsx`) has no other CPUI analogue.
+
+Fifteenth addition — full mouse-button edges + raw modifiers
+(`Input`, hoxay #908 / L1c): `Input` gains `secondary_released`,
+`secondary_down`, `middle`/`middle_released`/`middle_down`, `ctrl`
+and `alt`. `app/view.rs` handles `MouseButton::Middle` press/release,
+the previously-dropped Right release, tracks per-button held state,
+and records the physical Control/Option keys separately from the
+platform `command` shortcut modifier. Needed for SGR mouse reporting:
+terminals encode all three buttons and the Ctrl/Alt/Shift modifiers;
+the aggregate previously kept only primary edges, a secondary press
+edge and Shift/Command.

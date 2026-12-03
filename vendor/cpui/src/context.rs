@@ -553,6 +553,26 @@ impl Context {
         self.draw(&mut target.renderer, app)
     }
 
+    /// Queues synthetic input consumed by the next [`Context::frame`],
+    /// as if the OS had delivered it — the offscreen/test-host
+    /// counterpart of the window runner filling `input` from platform
+    /// events. Per-frame fields (`keys`, `text`, `shortcuts`, `scroll`,
+    /// `pressed`/`released`) are cleared by `Input::end_frame` after
+    /// each frame; held state (`pointer`, `down`) persists until the
+    /// closure changes it, matching a real press-drag-release.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.text("typed text arrives via ui.input().text");
+    /// # });
+    /// ```
+    #[doc(hidden)]
+    pub fn inject_input(&mut self, f: impl FnOnce(&mut Input)) {
+        f(&mut self.input);
+    }
+
     pub(crate) fn draw<A: App>(&mut self, renderer: &mut Renderer, app: &mut A) -> FrameOutput {
         self.scale = renderer.scale();
         self.begin();

@@ -105,9 +105,12 @@ Contract for CPUI:
 - Mouse encoding itself is unchanged — `TerminalAttach`/`TerminalSurface`
   already encode SGR mouse sequences from the cached paint rect
   (`terminal_host.rs` `feed_pointer`/`feed_wheel`).
-- Middle-button and secondary-edge cases enumerated in
-  `terminal::input` are part of the same contract: every button the web
-  engine reports must reach the attach stream with identical encoding.
+- Button coverage (implemented): the vendored `Input` patch (PATCH.md
+  "Fifteenth addition") gives press/release edges and held state for
+  all three buttons plus raw `ctrl`/`alt`; `feed_pointer` sequences
+  them into `pointer_*`/`wheel` calls, and drags report the held
+  button. Multi-button chords collapse to one held button — SGR has
+  no bitmask slot, matching what the encoding can express.
 
 ## 4. Focus model
 
@@ -126,6 +129,16 @@ Contract for CPUI:
 - Focus loss (click elsewhere, overlay open, window blur) must route
   through the same single-owner rule — no two mounts may both accept
   text.
+- Chord guard producer (implemented): `Ui::focused_text()` +
+  `Ui::focused_in_popup()` (vendored cpui, PATCH.md "Fourteenth
+  addition") classify the framework-focused widget as
+  `FocusTarget::EditableText`/`Other`; the host-side terminal focus
+  flag maps to `FocusTarget::Terminal` — the `.ghostty-input`
+  exemption, since `is_editable_target` is false for it. Probes are
+  captured after paint and applied one frame later (the registries
+  only fill during the pass). Window blur needs no producer: an
+  unfocused OS window receives no key events, the same delivery
+  boundary Electron relies on.
 
 ## 5. Clipboard
 
