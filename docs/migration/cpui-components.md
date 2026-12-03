@@ -870,3 +870,62 @@ FAILs under the fault on both legs as required.
   fetches, run/stop mutations, selection state, `RightPanel` mount)
   is #940 application scope. `surfaces.project-scripts`: 12 cases ×
   2 themes.
+- **CheckpointsSurface** (#939 `checkpoints.surface`):
+  `src/components/CheckpointsSurface.tsx` splits the container
+  (`CheckpointsSurface`, which binds `REAL_CHECKPOINTS_IO` — the
+  real `checkpoints.ts` fetches/mutations — to the view; all state
+  lives in the view's `useState` slots) from a pure
+  `CheckpointsSurfaceView` taking the `io` bag plus `machine`/`pane`
+  and `initial*` seeds (`initialSelectedId`/`initialMaintenanceOpen`/
+  `initialConfirmDelete`/`initialRestoreOpen`/`initialRestoreGroup`)
+  for the fixture; `CheckpointsSurfaceFixture` mounts
+  the real view with prop-driven `paneId`/`cap`/`entries`/
+  `selectedId`/`maintenanceOpen`/`confirmDeleteId`/`restoreId`/
+  `restoreGroupId` and an `io` bag that resolves every fetch and
+  mutation spec synchronously (`pending` mounts the real loading
+  branch forever, `error` classifies through the real error path,
+  `result` is normalized back into a command document —
+  `command`/`ok` injected, `plan` fields nested, gc
+  `protected_ids`→`protected`, group-restore `error.fields`
+  flattened — and parsed by the same `*_from_doc` functions the
+  bridge uses). Unlike sibling fixtures, the checkpoints story
+  asserts post-click state (`then.text`: "checkpoint cp-0002
+  captured", "saved 1/1 repos", "deleted cp-0001", "restored
+  commit", "dry-run preview", "diff --git"), so
+  `CheckpointsFixtureState` in `MountCx.checkpoints` holds the
+  fixture's `useState` slots — form fields, selection, dialogs,
+  per-mutation busy/error/notice — and click handlers mutate it
+  for real. `crates/ui-cpui/src/checkpoints.rs` ports the
+  `checkpoints.ts` state layer (`CHECKPOINTS_PLUGIN_ID`/
+  `CHECKPOINTS_CONTRACT_PREFIX`, flat-word command argv builders,
+  `capability.commands`/`mutation_commands` gating via
+  `supports`/`supports_mutation`, `UNSUPPORTED_TEXT` gated-off
+  notes, `CheckpointsUnavailableReason` + `classify`/`error_text`
+  boundary mapping, honest-state parsers preserving
+  `ref.exists:false`, idempotent `delete` and partial group
+  `ok:false`+`error.fields` outcomes, the 30 s/10 s capability
+  probe TTLs and `CheckpointsStore`; 17 unit tests).
+  `components/checkpoints_surface.rs` renders the view — header
+  explainer, the `cap` tri-state gate (probing row / unavailable
+  group / unsupported `(command)` notes), the Checkpoints section
+  (limit `Select`, list rows with label/kind/group badges and
+  repo/ref/commit/created `dl` detail, stat + changed-files
+  `<pre>` sections, submodule note), the create and save-group
+  forms, restore/restore-group/delete confirm `Dialog`s via the
+  shared `ui.dialog` port, the diff pane (`Select` A/B + Compare),
+  and the maintenance dialog with gc/prune dry-run-preview gates.
+  Recorded diffs: `toLocaleString` approximates as the ISO
+  `YYYY-MM-DD HH:MM` slice; `Textarea` renders `ui.textarea`;
+  `Tooltip` trigger/popup collapse to the trigger text; `Select`
+  popups render in-flow under the trigger (no anchored overlay,
+  no outside-click dismiss); `font-mono` maps to the mono face
+  except inside `ui.text_input`/`ui.textarea`; `truncate`,
+  `flex-wrap` spacing, `max-h-* overflow-auto` scroll clipping,
+  `Switch` visuals and the `@2xl`/`@md`/`@sm` container
+  breakpoints are approximations (fixed two-column row, stacked
+  field rows); `pre` blocks keep their text but lose scroll
+  clipping. All host wiring (`plugin_call` capability probe +
+  list/show/diff/plan/gc/prune/create/save/restore/restore-group/
+  delete fetches and mutations, store refresh, `RightPanel`
+  mount) is #940 application scope. `surface.checkpoints`: 15
+  cases × 2 themes; CPUI leg and axis eval pending.

@@ -75,6 +75,10 @@ pub struct MountCx {
     /// like React state; the static mount has no transition clock so
     /// "ending" toasts keep rendering (issue #956).
     pub ending_toasts: std::collections::HashSet<String>,
+    /// `CheckpointsSurfaceFixture` state per component-node index —
+    /// the fixture's `useState` slots (issue #939 checkpoints port).
+    pub checkpoints:
+        HashMap<usize, Rc<RefCell<crate::components::checkpoints_surface::CheckpointsFixtureState>>>,
 }
 
 impl MountCx {
@@ -101,6 +105,7 @@ impl MountCx {
             inflated: false,
             inputs: HashMap::new(),
             ending_toasts: std::collections::HashSet::new(),
+            checkpoints: HashMap::new(),
         }
     }
 }

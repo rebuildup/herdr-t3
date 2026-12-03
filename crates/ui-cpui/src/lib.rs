@@ -5,6 +5,7 @@
 //! (`harness/story/stories/*.json`) exercise; the mapping and known
 //! diffs vs `src/` are recorded in `docs/migration/cpui-components.md`.
 
+pub mod checkpoints;
 pub mod components;
 pub mod host;
 pub mod inbox;

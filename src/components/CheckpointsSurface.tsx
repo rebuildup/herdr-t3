@@ -98,6 +98,8 @@ import {
   restoreCheckpointGroup,
   saveCheckpoints,
   type AutoCapturesReport,
+  type CheckpointCreateResult,
+  type CheckpointDeleteResult,
   type CheckpointDiffResult,
   type CheckpointEntry,
   type CheckpointGcResult,
@@ -111,6 +113,44 @@ import {
   type CheckpointsError,
   type CheckpointsListResult,
 } from "../shell/checkpoints";
+
+/**
+ * Injectable plugin I/O for the surface (issue #939): every fetch and
+ * mutation the sections issue flows through this bag so the story
+ * fixture can mount the real view tree with prop-driven results while
+ * the product container binds the real `checkpoints.ts` functions.
+ * Keeping the calls behind `io` preserves every loading/error/empty/
+ * mutation branch — nothing is stubbed at the render layer.
+ */
+export interface CheckpointsSurfaceIo {
+  checkpointsCapability: typeof checkpointsCapability;
+  fetchCheckpointsList: typeof fetchCheckpointsList;
+  fetchCheckpointShow: typeof fetchCheckpointShow;
+  fetchCheckpointDiff: typeof fetchCheckpointDiff;
+  fetchCheckpointPlan: typeof fetchCheckpointPlan;
+  fetchCheckpointsGc: typeof fetchCheckpointsGc;
+  fetchCheckpointsPrune: typeof fetchCheckpointsPrune;
+  createCheckpoint: typeof createCheckpoint;
+  saveCheckpoints: typeof saveCheckpoints;
+  restoreCheckpoint: typeof restoreCheckpoint;
+  restoreCheckpointGroup: typeof restoreCheckpointGroup;
+  deleteCheckpoint: typeof deleteCheckpoint;
+}
+
+const REAL_CHECKPOINTS_IO: CheckpointsSurfaceIo = {
+  checkpointsCapability,
+  fetchCheckpointsList,
+  fetchCheckpointShow,
+  fetchCheckpointDiff,
+  fetchCheckpointPlan,
+  fetchCheckpointsGc,
+  fetchCheckpointsPrune,
+  createCheckpoint,
+  saveCheckpoints,
+  restoreCheckpoint,
+  restoreCheckpointGroup,
+  deleteCheckpoint,
+};
 
 const UNAVAILABLE_LABELS: Record<string, string> = {
   not_installed: "checkpoints plugin not installed",
@@ -300,11 +340,13 @@ function checkpointTitle(entry: CheckpointEntry): string {
 
 function CreateForm({
   machine,
+  io,
   pane,
   canCreate,
   onCreated,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   pane: PaneInfo | null;
   canCreate: boolean;
   onCreated: () => void;
@@ -328,7 +370,7 @@ function CreateForm({
     setError(null);
     setNotice(null);
     try {
-      const result = await createCheckpoint(
+      const result = await io.createCheckpoint(
         machine,
         effectiveMode === "pane"
           ? { paneId: pane?.pane_id }
@@ -447,11 +489,13 @@ function CreateForm({
  */
 function SaveGroupForm({
   machine,
+  io,
   pane,
   canSave,
   onSaved,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   pane: PaneInfo | null;
   canSave: boolean;
   onSaved: () => void;
@@ -483,7 +527,7 @@ function SaveGroupForm({
             ? { paneId: pane.pane_id }
             : {};
       setResult(
-        await saveCheckpoints(machine, target, {
+        await io.saveCheckpoints(machine, target, {
           label: label.trim() === "" ? undefined : label.trim(),
         }),
       );
@@ -731,12 +775,14 @@ function PlanPreview({ plan }: { plan: CheckpointPlanResult }) {
  */
 function RestoreDialog({
   machine,
+  io,
   entry,
   onClose,
   onRestored,
   onSelectCheckpoint,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   entry: CheckpointEntry;
   onClose: () => void;
   onRestored: () => void;
@@ -755,7 +801,7 @@ function RestoreDialog({
   const loadPlan = useCallback(() => {
     setPlanLoading(true);
     setPlanError(null);
-    fetchCheckpointPlan(machine, entry.id, { repo: repoArg })
+    io.fetchCheckpointPlan(machine, entry.id, { repo: repoArg })
       .then(setPlan)
       .catch((err: unknown) => {
         setPlan(null);
@@ -764,7 +810,7 @@ function RestoreDialog({
       .finally(() => setPlanLoading(false));
     // repoArg is read at call time; refresh is explicit via the button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, entry.id]);
+  }, [machine, entry.id, io]);
 
   useEffect(() => {
     loadPlan();
@@ -774,7 +820,7 @@ function RestoreDialog({
     setBusy(true);
     setFailure(null);
     try {
-      setResult(await restoreCheckpoint(machine, entry.id, { repo: repoArg, force }));
+      setResult(await io.restoreCheckpoint(machine, entry.id, { repo: repoArg, force }));
     } catch (err: unknown) {
       setFailure(classifyCheckpointsError(err));
     } finally {
@@ -989,12 +1035,14 @@ function groupRestoreErrorFields(
  */
 function RestoreGroupDialog({
   machine,
+  io,
   groupId,
   members,
   onClose,
   onRestored,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   groupId: string;
   /** Known members from the current list — the plugin restores ALL
    * state entries under the group id, so this may be a subset. */
@@ -1010,7 +1058,7 @@ function RestoreGroupDialog({
     setBusy(true);
     setFailure(null);
     try {
-      setResult(await restoreCheckpointGroup(machine, groupId, { force }));
+      setResult(await io.restoreCheckpointGroup(machine, groupId, { force }));
     } catch (err: unknown) {
       setFailure(classifyCheckpointsError(err));
     } finally {
@@ -1215,7 +1263,9 @@ function RestoreGroupDialog({
 
 function CheckpointDetail({
   machine,
+  io,
   entry,
+  defaultRestoreOpen = false,
   canDelete,
   canPlan,
   canRestore,
@@ -1226,7 +1276,10 @@ function CheckpointDetail({
   onRestoreGroup,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   entry: CheckpointEntry;
+  /** Fixture-only seed: mount the restore dialog already open. */
+  defaultRestoreOpen?: boolean;
   canDelete: boolean;
   canPlan: boolean;
   canRestore: boolean;
@@ -1239,20 +1292,20 @@ function CheckpointDetail({
   const [show, setShow] = useState<CheckpointShowResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(defaultRestoreOpen);
 
   useEffect(() => {
     setShow(null);
     setError(null);
     setLoading(true);
-    fetchCheckpointShow(machine, entry.id)
+    io.fetchCheckpointShow(machine, entry.id)
       .then(setShow)
       .catch((err: unknown) => {
         setShow(null);
         setError(checkpointsErrorText(err));
       })
       .finally(() => setLoading(false));
-  }, [machine, entry.id]);
+  }, [machine, entry.id, io]);
 
   const refMissing = show !== null && show.ref !== null && !show.ref.exists;
 
@@ -1415,6 +1468,7 @@ function CheckpointDetail({
       {restoreOpen ? (
         <RestoreDialog
           machine={machine}
+          io={io}
           entry={entry}
           onClose={() => setRestoreOpen(false)}
           onRestored={onRestored}
@@ -1429,10 +1483,12 @@ function CheckpointDetail({
 
 function DiffPane({
   machine,
+  io,
   entries,
   defaultA,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   entries: CheckpointEntry[];
   defaultA: string | null;
 }) {
@@ -1463,7 +1519,7 @@ function DiffPane({
     setError(null);
     setResult(null);
     try {
-      setResult(await fetchCheckpointDiff(machine, sideA, sideB));
+      setResult(await io.fetchCheckpointDiff(machine, sideA, sideB));
     } catch (err: unknown) {
       setError(checkpointsErrorText(err));
     } finally {
@@ -1704,7 +1760,7 @@ function policyInt(raw: string): number | undefined | null {
  * disabled until "Preview" runs, and any parameter edit invalidates
  * the preview (params are compared, not assumed).
  */
-function GcSection({ machine }: { machine: string }) {
+function GcSection({ machine, io }: { machine: string; io: CheckpointsSurfaceIo }) {
   const [repo, setRepo] = useState("");
   const [maxCount, setMaxCount] = useState("");
   const [maxAgeDays, setMaxAgeDays] = useState("");
@@ -1733,7 +1789,7 @@ function GcSection({ machine }: { machine: string }) {
     setBusy(dryRun ? "preview" : "run");
     setError(null);
     try {
-      const result = await fetchCheckpointsGc(machine, {
+      const result = await io.fetchCheckpointsGc(machine, {
         repo: parsed.repo,
         dryRun,
         maxCount: parsed.maxCount ?? undefined,
@@ -1845,7 +1901,7 @@ function GcSection({ machine }: { machine: string }) {
  * `prune` section — deletes hidden refs no state entry references.
  * Same mandatory dry-run gate as gc.
  */
-function PruneSection({ machine }: { machine: string }) {
+function PruneSection({ machine, io }: { machine: string; io: CheckpointsSurfaceIo }) {
   const [repo, setRepo] = useState("");
   const [busy, setBusy] = useState<"preview" | "run" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1861,7 +1917,7 @@ function PruneSection({ machine }: { machine: string }) {
     setBusy(dryRun ? "preview" : "run");
     setError(null);
     try {
-      const result = await fetchCheckpointsPrune(machine, {
+      const result = await io.fetchCheckpointsPrune(machine, {
         repo: repoArg,
         dryRun,
       });
@@ -1929,11 +1985,13 @@ function PruneSection({ machine }: { machine: string }) {
 /** gc/prune maintenance surface — both gated on capability + dry-run. */
 function MaintenanceDialog({
   machine,
+  io,
   canGc,
   canPrune,
   onClose,
 }: {
   machine: string;
+  io: CheckpointsSurfaceIo;
   canGc: boolean;
   canPrune: boolean;
   onClose: () => void;
@@ -1953,12 +2011,12 @@ function MaintenanceDialog({
           <div className="flex flex-col gap-3">
             {canGc ? (
               <SurfaceDetailsSection title="Retention GC">
-                <GcSection machine={machine} />
+                <GcSection machine={machine} io={io} />
               </SurfaceDetailsSection>
             ) : null}
             {canPrune ? (
               <SurfaceDetailsSection title="Orphan ref prune">
-                <PruneSection machine={machine} />
+                <PruneSection machine={machine} io={io} />
               </SurfaceDetailsSection>
             ) : null}
             {!canGc && !canPrune ? (
@@ -1978,13 +2036,33 @@ function MaintenanceDialog({
 
 const LIMIT_OPTIONS = [50, 100, 200, 500];
 
-/** Issue #333: docked right-panel surface (was CheckpointsDialog). */
-export function CheckpointsSurface({
+/**
+ * Presentational shell shared by the product container and the story
+ * fixture: capability probe, create/save forms, filterable checkpoint
+ * list, detail + diff column, maintenance footer and the delete /
+ * restore / restore-group dialogs. All plugin I/O flows through `io`;
+ * `machine` is forwarded to every call verbatim.
+ */
+export function CheckpointsSurfaceView({
+  io,
   machine,
   pane,
+  initialSelectedId = null,
+  initialMaintenanceOpen = false,
+  initialConfirmDelete = null,
+  initialRestoreOpen = false,
+  initialRestoreGroup = null,
 }: {
+  io: CheckpointsSurfaceIo;
   machine: string;
   pane?: PaneInfo | null;
+  /** Fixture-only seeds for the internal selection/maintenance/dialog
+   * state; the product container leaves all at their defaults. */
+  initialSelectedId?: string | null;
+  initialMaintenanceOpen?: boolean;
+  initialConfirmDelete?: CheckpointEntry | null;
+  initialRestoreOpen?: boolean;
+  initialRestoreGroup?: { groupId: string; members: CheckpointEntry[] } | null;
 }) {
   const [cap, setCap] = useState<CheckpointsCapability | null | undefined>(undefined);
   const [repoDraft, setRepoDraft] = useState("");
@@ -1996,26 +2074,28 @@ export function CheckpointsSurface({
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<CheckpointEntry | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
+  const [confirmDelete, setConfirmDelete] = useState<CheckpointEntry | null>(
+    initialConfirmDelete,
+  );
   const [restoreGroup, setRestoreGroup] = useState<{
     groupId: string;
     members: CheckpointEntry[];
-  } | null>(null);
-  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  } | null>(initialRestoreGroup);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(initialMaintenanceOpen);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    checkpointsCapability(machine).then((next) => {
+    io.checkpointsCapability(machine).then((next) => {
       if (!cancelled) setCap(next);
     });
     return () => {
       cancelled = true;
     };
-  }, [machine]);
+  }, [machine, io]);
 
   const listSupported = supports(cap, "list");
   const canCreate = supportsMutation(cap, "create");
@@ -2030,7 +2110,7 @@ export function CheckpointsSurface({
   const loadList = useCallback(() => {
     setListLoading(true);
     setListError(null);
-    fetchCheckpointsList(machine, {
+    io.fetchCheckpointsList(machine, {
       repo: repoFilter.trim() === "" ? undefined : repoFilter.trim(),
       group: groupFilter.trim() === "" ? undefined : groupFilter.trim(),
       limit,
@@ -2043,7 +2123,7 @@ export function CheckpointsSurface({
       .finally(() => setListLoading(false));
     // repoFilter/groupFilter/limit are applied values; refreshKey forces a reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, repoFilter, groupFilter, limit, refreshKey]);
+  }, [machine, repoFilter, groupFilter, limit, refreshKey, io]);
 
   useEffect(() => {
     if (listSupported === true) loadList();
@@ -2065,7 +2145,7 @@ export function CheckpointsSurface({
       setDeleteError(null);
       setDeleteNotice(null);
       try {
-        const result = await deleteCheckpoint(machine, entry.id);
+        const result = await io.deleteCheckpoint(machine, entry.id);
         // Idempotent outcome is shown verbatim — ref_existed:false plus
         // warnings when the hidden ref was already gone.
         const warnings =
@@ -2086,7 +2166,7 @@ export function CheckpointsSurface({
         setDeleteBusy(false);
       }
     },
-    [machine, refreshAll],
+    [machine, refreshAll, io],
   );
 
   return (
@@ -2123,6 +2203,7 @@ export function CheckpointsSurface({
               <SurfaceDetailsSection title="New checkpoint">
                 <CreateForm
                   machine={machine}
+                  io={io}
                   pane={pane ?? null}
                   canCreate={canCreate === true}
                   onCreated={refreshAll}
@@ -2131,6 +2212,7 @@ export function CheckpointsSurface({
               <SurfaceDetailsSection title="Save group">
                 <SaveGroupForm
                   machine={machine}
+                  io={io}
                   pane={pane ?? null}
                   canSave={canSave === true}
                   onSaved={refreshAll}
@@ -2235,7 +2317,9 @@ export function CheckpointsSurface({
                 {selectedEntry !== null ? (
                   <CheckpointDetail
                     machine={machine}
+                    io={io}
                     entry={selectedEntry}
+                    defaultRestoreOpen={initialRestoreOpen}
                     canDelete={canDelete === true}
                     canPlan={canPlan === true}
                     canRestore={canRestore === true}
@@ -2264,6 +2348,7 @@ export function CheckpointsSurface({
               <SurfaceDetailsSection title="Diff">
                 <DiffPane
                   machine={machine}
+                  io={io}
                   entries={listResult?.checkpoints ?? []}
                   defaultA={selectedEntry?.id ?? null}
                 />
@@ -2290,6 +2375,7 @@ export function CheckpointsSurface({
       {maintenanceOpen ? (
         <MaintenanceDialog
           machine={machine}
+          io={io}
           canGc={canGc === true}
           canPrune={canPrune === true}
           onClose={() => setMaintenanceOpen(false)}
@@ -2299,6 +2385,7 @@ export function CheckpointsSurface({
       {restoreGroup !== null ? (
         <RestoreGroupDialog
           machine={machine}
+          io={io}
           groupId={restoreGroup.groupId}
           members={restoreGroup.members}
           onClose={() => setRestoreGroup(null)}
@@ -2345,5 +2432,467 @@ export function CheckpointsSurface({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Issue #333: docked right-panel surface (was CheckpointsDialog). */
+export function CheckpointsSurface({
+  machine,
+  pane,
+}: {
+  machine: string;
+  pane?: PaneInfo | null;
+}) {
+  return <CheckpointsSurfaceView io={REAL_CHECKPOINTS_IO} machine={machine} pane={pane ?? null} />;
+}
+
+/* ------------------------------ fixture -------------------------------- */
+
+/** One canned plugin-call outcome for the fixture `io` bag. `pending`
+ * never settles (real loading branch); `error` rejects with a coded
+ * plugin error so `classifyCheckpointsError` runs for real — `fields`
+ * carries contract extras (`panes`, `pre_restore_*`) verbatim. */
+export interface CheckpointsFixtureCall<T = Record<string, unknown>> {
+  result?: T;
+  error?: { code: string; detail?: string; fields?: Record<string, unknown> };
+  pending?: boolean;
+}
+
+/**
+ * Fetch spec: either one canned outcome for every call, or a map of
+ * per-argument outcomes. `show`/`plan` dispatch on the checkpoint id,
+ * `diff` on `"<a>..<b>"`; `"*"` is the fallback key. A spec object is
+ * recognised by its `result`/`error`/`pending` keys.
+ */
+export type CheckpointsFixtureDispatch<T> =
+  | CheckpointsFixtureCall<T>
+  | Record<string, CheckpointsFixtureCall<T> | undefined>;
+
+/** Serializable `CheckpointsSurfaceIo` — fetches carry their result
+ * types; mutations accept a partial record merged over defaults. */
+export interface CheckpointsSurfaceIoFixture {
+  list?: CheckpointsFixtureCall<CheckpointsListResult>;
+  show?: CheckpointsFixtureDispatch<CheckpointShowResult>;
+  diff?: CheckpointsFixtureDispatch<CheckpointDiffResult>;
+  plan?: CheckpointsFixtureDispatch<CheckpointPlanResult>;
+  gc?: CheckpointsFixtureCall<CheckpointGcResult>;
+  prune?: CheckpointsFixtureCall<CheckpointPruneResult>;
+  create?: CheckpointsFixtureCall<CheckpointCreateResult>;
+  save?: CheckpointsFixtureCall<CheckpointSaveResult>;
+  restore?: CheckpointsFixtureCall<CheckpointRestoreResult>;
+  restoreGroup?: CheckpointsFixtureCall<CheckpointRestoreGroupResult>;
+  delete?: CheckpointsFixtureCall<CheckpointDeleteResult>;
+}
+
+/** Serializable capability fixture — `commands`/`mutationCommands` are
+ * Sets in the domain model; the fixture accepts arrays and normalizes. */
+export interface CheckpointsCapabilityFixture {
+  contractOk?: boolean;
+  contract?: string;
+  commands?: string[];
+  mutationCommands?: string[];
+  readOnly?: boolean;
+}
+
+export interface CheckpointsSurfaceFixtureProps {
+  /** `null` mounts the repo-path-only create/save forms; default `"pane-1"`. */
+  paneId?: string | null;
+  /** `undefined` (absent) = still probing, `null` = plugin unavailable. */
+  cap?: CheckpointsCapabilityFixture | null;
+  /** Checkpoint entries backing the default list/show/plan results and
+   * the Diff side selectors when the matching `io` spec is absent. */
+  entries?: CheckpointEntry[];
+  /** Initially selected checkpoint id — mounts the detail column and
+   * fires the `show` fetch. */
+  selectedId?: string | null;
+  /** Mount the maintenance (gc/prune) dialog open. */
+  maintenanceOpen?: boolean;
+  /** Mount the delete-confirm dialog open for this checkpoint id. */
+  confirmDeleteId?: string | null;
+  /** Mount the restore dialog open for the selected checkpoint. */
+  restoreId?: string | null;
+  /** Mount the restore-group dialog open for this group id; members
+   * are the `entries` sharing that `group_id` (falls back to the
+   * matching entry alone). */
+  restoreGroupId?: string | null;
+  io?: CheckpointsSurfaceIoFixture;
+}
+
+const FIXTURE_COMMANDS = ["list", "show", "diff", "plan"];
+const FIXTURE_MUTATIONS = [
+  "create",
+  "save",
+  "delete",
+  "restore",
+  "restore-group",
+  "gc",
+  "prune",
+];
+
+function capFromFixture(fix: CheckpointsCapabilityFixture): CheckpointsCapability {
+  return {
+    contractOk: fix.contractOk ?? true,
+    contract: fix.contract ?? "herdr-plugins.checkpoints/v1",
+    commands: new Set(fix.commands ?? FIXTURE_COMMANDS),
+    mutationCommands: new Set(fix.mutationCommands ?? FIXTURE_MUTATIONS),
+    readOnly: fix.readOnly ?? false,
+  };
+}
+
+const FIXTURE_ENTRY: CheckpointEntry = {
+  id: "cp-0001",
+  repo_root: "/repo/hoxay",
+  repo_key: "hoxay",
+  ref: "refs/herdr-plugins/checkpoints/hoxay/cp-0001",
+  commit: "0123456789abcdef0123456789abcdef01234567",
+  head_sha: "fedcba9876543210fedcba9876543210fedcba98",
+  branch: "main",
+  created_at: "2025-01-01T00:00:00.000Z",
+  label: "before refactor",
+  kind: "manual",
+  group_id: null,
+  files_summary: "M\tsrc/components/CheckpointsSurface.tsx\nA\tsrc/shell/checkpoints.ts",
+  files_summary_truncated: false,
+  submodules: [],
+};
+
+const FIXTURE_ENTRIES: CheckpointEntry[] = [FIXTURE_ENTRY];
+
+function fixtureError(spec: {
+  code: string;
+  detail?: string;
+  fields?: Record<string, unknown>;
+}): Error & { code: string; fields?: Record<string, unknown> } {
+  const err = new Error(spec.detail ?? spec.code) as Error & {
+    code: string;
+    fields?: Record<string, unknown>;
+  };
+  err.code = spec.code;
+  if (spec.fields !== undefined) err.fields = spec.fields;
+  return err;
+}
+
+function isCallSpec<T>(
+  spec: CheckpointsFixtureDispatch<T> | undefined,
+): spec is CheckpointsFixtureCall<T> | undefined {
+  if (spec === undefined) return true;
+  return "result" in spec || "error" in spec || "pending" in spec;
+}
+
+/** Resolve a fetch spec to the canned call for `key` (`"*"` fallback). */
+function resolveSpec<T>(
+  spec: CheckpointsFixtureDispatch<T> | undefined,
+  key: string,
+): CheckpointsFixtureCall<T> | undefined {
+  if (spec === undefined || isCallSpec(spec)) return spec;
+  return spec[key] ?? spec["*"];
+}
+
+function runCall<T>(
+  spec: CheckpointsFixtureCall<T> | undefined,
+  fallback: () => T,
+): Promise<T> {
+  if (spec?.pending === true) return new Promise<T>(() => {});
+  if (spec?.error !== undefined) return Promise.reject(fixtureError(spec.error));
+  return Promise.resolve(spec?.result ?? fallback());
+}
+
+function defaultList(entries: CheckpointEntry[]): CheckpointsListResult {
+  return {
+    repo_root: null,
+    group: null,
+    count: entries.length,
+    total: entries.length,
+    truncated: false,
+    checkpoints: entries,
+    auto_captures: null,
+    generated_at: "2025-01-01T00:00:00.000Z",
+  };
+}
+
+function entryFor(entries: CheckpointEntry[], id: string): CheckpointEntry {
+  return entries.find((e) => e.id === id) ?? entries[0] ?? FIXTURE_ENTRY;
+}
+
+function defaultShow(entry: CheckpointEntry): CheckpointShowResult {
+  return {
+    checkpoint: entry,
+    repo_root: entry.repo_root,
+    ref: { name: entry.ref, exists: true, oid: entry.commit },
+    summary: {
+      output: " src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++",
+      truncated: false,
+      bytes: 80,
+    },
+    summary_error: null,
+    auto_captures: null,
+    generated_at: "2025-01-01T00:00:00.000Z",
+  };
+}
+
+function defaultDiff(a: string, b: string): CheckpointDiffResult {
+  return {
+    repo_root: "/repo/hoxay",
+    a: { kind: a === "HEAD" ? "head" : "checkpoint", id: a === "HEAD" ? null : a, rev: a === "HEAD" ? "HEAD" : `refs/herdr-plugins/checkpoints/hoxay/${a}`, commit: a === "HEAD" ? null : FIXTURE_ENTRY.commit },
+    b: { kind: b === "HEAD" ? "head" : "checkpoint", id: b === "HEAD" ? null : b, rev: b === "HEAD" ? "HEAD" : `refs/herdr-plugins/checkpoints/hoxay/${b}`, commit: b === "HEAD" ? null : FIXTURE_ENTRY.commit },
+    patch: "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n",
+    truncated: false,
+    bytes: 90,
+    auto_captures: null,
+    generated_at: "2025-01-01T00:00:00.000Z",
+  };
+}
+
+function defaultPlan(entry: CheckpointEntry): CheckpointPlanResult {
+  return {
+    checkpoint: entry,
+    repo_root: entry.repo_root,
+    commit: entry.commit,
+    ref: { name: entry.ref, exists: true, oid: entry.commit },
+    files_to_change: 2,
+    untracked_to_delete: 0,
+    already_matches: false,
+    warnings: [],
+    auto_captures: null,
+    generated_at: "2025-01-01T00:00:00.000Z",
+  };
+}
+
+function defaultCreate(): CheckpointCreateResult {
+  return {
+    pane_id: null,
+    repo_root: FIXTURE_ENTRY.repo_root,
+    checkpoint: { ...FIXTURE_ENTRY, id: "cp-0002", label: null, created_at: "2025-01-02T00:00:00.000Z" },
+    warnings: [],
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function defaultSave(): CheckpointSaveResult {
+  return {
+    ok: true,
+    group: "grp-0001",
+    total: 1,
+    succeeded: 1,
+    failed: 0,
+    results: [
+      { ok: true, repo_root: FIXTURE_ENTRY.repo_root, checkpoint: { ...FIXTURE_ENTRY, id: "cp-0003", group_id: "grp-0001" } },
+    ],
+    skipped_panes: [],
+    error: null,
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function defaultRestore(entryId: string): CheckpointRestoreResult {
+  return {
+    checkpoint: { ...FIXTURE_ENTRY, id: entryId },
+    repo_root: FIXTURE_ENTRY.repo_root,
+    restored_commit: FIXTURE_ENTRY.commit,
+    pre_restore: {
+      id: "cp-pre-1",
+      ref: "refs/herdr-plugins/checkpoints/hoxay/cp-pre-1",
+      commit: FIXTURE_ENTRY.head_sha,
+      label: "pre-restore:cp-0001",
+    },
+    isolation: "isolated",
+    sharing_panes: [],
+    clean_passes: 1,
+    warnings: [],
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function defaultRestoreGroup(): CheckpointRestoreGroupResult {
+  return {
+    ok: true,
+    group: "grp-0001",
+    total: 1,
+    succeeded: 1,
+    failed: 0,
+    results: [
+      {
+        ok: true,
+        id: FIXTURE_ENTRY.id,
+        repo_root: FIXTURE_ENTRY.repo_root,
+        checkpoint: FIXTURE_ENTRY,
+        restored_commit: FIXTURE_ENTRY.commit,
+        pre_restore: {
+          id: "cp-pre-1",
+          ref: "refs/herdr-plugins/checkpoints/hoxay/cp-pre-1",
+          commit: FIXTURE_ENTRY.head_sha,
+          label: "pre-restore:cp-0001",
+        },
+        isolation: "isolated",
+        sharing_panes: [],
+        clean_passes: 1,
+        warnings: [],
+      },
+    ],
+    error: null,
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function defaultGc(): CheckpointGcResult {
+  return {
+    ok: true,
+    dry_run: true,
+    policy: { max_count: 50, max_age_days: 30, pre_restore_protect_days: 7 },
+    repos: [
+      {
+        repo_root: FIXTURE_ENTRY.repo_root,
+        evaluated: 3,
+        deleted: null,
+        would_delete: [],
+        protected_ids: [],
+        kept: 3,
+        errors: [],
+      },
+    ],
+    unreachable: [],
+    totals: { evaluated: 3, deleted: null, would_delete: 0, protected: 0, kept: 3, errors: 0 },
+    error: null,
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function defaultPrune(): CheckpointPruneResult {
+  return {
+    ok: true,
+    dry_run: true,
+    repos: [
+      {
+        repo_root: FIXTURE_ENTRY.repo_root,
+        scanned: 5,
+        orphans: [],
+        deleted: null,
+        errors: [],
+      },
+    ],
+    unreachable: [],
+    totals: { scanned: 5, orphans: 0, deleted: null, would_delete: 0, errors: 0 },
+    error: null,
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function defaultDelete(id: string): CheckpointDeleteResult {
+  return {
+    id,
+    ref: `refs/herdr-plugins/checkpoints/hoxay/${id}`,
+    ref_existed: true,
+    warnings: [],
+    auto_captures: null,
+    generated_at: "2025-01-02T00:00:00.000Z",
+  };
+}
+
+function fixtureIo(
+  spec: CheckpointsSurfaceIoFixture = {},
+  entries: CheckpointEntry[] = FIXTURE_ENTRIES,
+  capability?: CheckpointsCapability | null,
+): CheckpointsSurfaceIo {
+  return {
+    // `cap === undefined` keeps the probe pending forever so the
+    // "Checking plugin capabilities" branch stays mounted.
+    checkpointsCapability: () =>
+      capability === undefined
+        ? new Promise<CheckpointsCapability | null>(() => {})
+        : Promise.resolve(capability),
+    fetchCheckpointsList: () =>
+      runCall(spec.list, () => defaultList(entries)),
+    fetchCheckpointShow: (_machine, id) =>
+      runCall(resolveSpec(spec.show, id), () => defaultShow(entryFor(entries, id))),
+    fetchCheckpointDiff: (_machine, a, b) =>
+      runCall(resolveSpec(spec.diff, `${a}..${b}`), () => defaultDiff(a, b)),
+    fetchCheckpointPlan: (_machine, id) =>
+      runCall(resolveSpec(spec.plan, id), () => defaultPlan(entryFor(entries, id))),
+    fetchCheckpointsGc: () => runCall(spec.gc, defaultGc),
+    fetchCheckpointsPrune: () => runCall(spec.prune, defaultPrune),
+    createCheckpoint: () => runCall(spec.create, defaultCreate),
+    saveCheckpoints: () => runCall(spec.save, defaultSave),
+    restoreCheckpoint: (_machine, id) =>
+      runCall(spec.restore, () => defaultRestore(id)),
+    restoreCheckpointGroup: () => runCall(spec.restoreGroup, defaultRestoreGroup),
+    deleteCheckpoint: (_machine, id) => runCall(spec.delete, () => defaultDelete(id)),
+  };
+}
+
+function fixturePane(paneId: string): PaneInfo {
+  return {
+    agent_status: "idle",
+    focused: true,
+    pane_id: paneId,
+    revision: 0,
+    tab_id: "tab-1",
+    terminal_id: "term-1",
+    workspace_id: "ws-1",
+  };
+}
+
+/**
+ * Fixture wrapper — mounts `CheckpointsSurfaceView` with a prop-driven
+ * capability and a canned `CheckpointsSurfaceIo`, so every branch
+ * (probing, unavailable, unsupported commands, list loading/error/
+ * empty/ready, per-id show/plan/diff, and every mutation incl. partial
+ * group reports) renders the real view tree without `plugin_call`.
+ * Local dialog/selection state mirrors the product container.
+ */
+export function CheckpointsSurfaceFixture({
+  paneId = "pane-1",
+  cap,
+  entries = FIXTURE_ENTRIES,
+  selectedId = null,
+  maintenanceOpen = false,
+  confirmDeleteId = null,
+  restoreId = null,
+  restoreGroupId = null,
+  io: ioSpec,
+}: CheckpointsSurfaceFixtureProps) {
+  const capability = useMemo(
+    () => (cap === undefined ? undefined : cap === null ? null : capFromFixture(cap)),
+    [cap],
+  );
+  const pane = paneId === null ? null : fixturePane(paneId);
+  const io = useMemo(
+    () => fixtureIo(ioSpec, entries, capability),
+    [ioSpec, entries, capability],
+  );
+  const machine = "fixture";
+  const confirmDelete =
+    confirmDeleteId === null ? null : entryFor(entries, confirmDeleteId);
+  const restoreGroupMembers =
+    restoreGroupId === null
+      ? []
+      : entries.filter((e) => e.group_id === restoreGroupId);
+  const restoreGroup =
+    restoreGroupId === null
+      ? null
+      : {
+          groupId: restoreGroupId,
+          members:
+            restoreGroupMembers.length > 0
+              ? restoreGroupMembers
+              : [entryFor(entries, restoreGroupId)],
+        };
+
+  return (
+    <CheckpointsSurfaceView
+      io={io}
+      machine={machine}
+      pane={pane}
+      initialSelectedId={selectedId}
+      initialMaintenanceOpen={maintenanceOpen}
+      initialConfirmDelete={confirmDelete}
+      initialRestoreOpen={restoreId !== null}
+      initialRestoreGroup={restoreGroup}
+    />
   );
 }
