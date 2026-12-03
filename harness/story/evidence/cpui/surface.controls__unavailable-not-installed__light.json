@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1259.0,
+          "w": 1263.0,
           "h": 32.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh controls",
         "bounds": {
-          "x": 1315.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 77.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -106,7 +106,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.252875,
+    "frame_ms": 0.012833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

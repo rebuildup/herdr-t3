@@ -55,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.913,
+        "mean_abs_diff": 1.916,
         "changed_fraction": 0.0131,
         "size": "2880x1800",
         "heatmap": "components.agent-identity-icon__statuses__dark.diff.png",
@@ -80,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.008999999997516474,
@@ -88,17 +88,16 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 2.646,
+          "frame_ms": 0.16729200000000002,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 294.0,
+        "ratio": 18.588,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 2.646ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

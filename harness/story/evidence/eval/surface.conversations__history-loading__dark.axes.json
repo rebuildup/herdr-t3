@@ -33,22 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "status",
-            "label": "Loading history\u2026",
-            "field": "h",
-            "web": 92,
-            "cpui": 84.0,
-            "delta": 8.0,
-            "tol": 4.6
-          }
-        ],
-        "violation_count": 1
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -65,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.013,
+        "mean_abs_diff": 1.089,
         "changed_fraction": 0.0056,
         "size": "2880x1800",
         "heatmap": "surface.conversations__history-loading__dark.diff.png",
@@ -90,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.021666666666666667,
@@ -98,17 +88,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.694708,
+          "frame_ms": 0.11395899999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 124.371,
+        "ratio": 5.26,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 2.695ms > 2.0ms"
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

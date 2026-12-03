@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -174,9 +174,9 @@
         "role": "button",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1103.0,
+          "x": 1107.0,
           "y": 53.0,
-          "w": 152.0,
+          "w": 148.0,
           "h": 24.0
         }
       },
@@ -436,7 +436,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.5279170000000001,
+    "frame_ms": 0.029667,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

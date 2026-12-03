@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c321c90e",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1259.0,
+          "w": 1263.0,
           "h": 32.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh textgen",
         "bounds": {
-          "x": 1315.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 77.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -204,9 +204,9 @@
         "role": "button",
         "label": "Preview",
         "bounds": {
-          "x": 1314.0,
+          "x": 1318.0,
           "y": 280.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -326,7 +326,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.324125,
+    "frame_ms": 0.182583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

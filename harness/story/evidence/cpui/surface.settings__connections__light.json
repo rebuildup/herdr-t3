@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -328,9 +328,9 @@
         "role": "button",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1103.0,
+          "x": 1107.0,
           "y": 53.0,
-          "w": 152.0,
+          "w": 148.0,
           "h": 24.0
         }
       },
@@ -378,9 +378,9 @@
         "role": "button",
         "label": "Add machine",
         "bounds": {
-          "x": 1142.5,
+          "x": 1146.5,
           "y": 116.0,
-          "w": 106.0,
+          "w": 102.0,
           "h": 24.0
         }
       },
@@ -600,7 +600,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.547541,
+    "frame_ms": 0.031124999999999996,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

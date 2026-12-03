@@ -468,9 +468,11 @@ fn heading_row_text(
 }
 
 /// `h2` section title — `min-h-7` (28px) line box around the
-/// semibold 16px run, shrink-wrapped like the Web heading.
-fn heading_title(ui: &mut Ui<'_>, title: &str, t: Tokens) {
-    surface(ui, Role::Heading, title, false, false, |ui| {
+/// semibold 16px run. `fill_w` mirrors whether the Web h2 sits in a
+/// column flex (stretches, e.g. the standalone Theme section) or a
+/// `justify-between` header row (shrink-wraps).
+fn heading_title(ui: &mut Ui<'_>, title: &str, t: Tokens, fill_w: bool) {
+    surface(ui, Role::Heading, title, fill_w, false, |ui| {
         ui.column().min_h(28.0).justify_center().children(|ui| {
             styled_text(ui, title, 16.0, t.foreground, Some(FontWeight::SEMIBOLD), false, false);
         });
@@ -483,11 +485,18 @@ fn paint_glyph(ui: &mut Ui<'_>, cx: &mut MountCx, name: IconName, size: f32, col
     cx.assets_icon += 1;
     let index = cx.component_index;
     let suppressed = cx.drop_asset && cx.asset_drop_index == Some(index);
-    ui.canvas(size, size).paint(move |p| {
+    // `[&_svg]:-mx-0.5` inside `ui.button` — same canvas
+    // shrink as refresh_icon et al.
+    let (iw, ih, idx) = super::overlay::icon_canvas_metrics(cx, size);
+    ui.canvas(iw, ih).paint(move |p| {
         if suppressed {
             return;
         }
-        p.icon(name, Rect::new(0.0, 0.0, size, size), color);
+        p.icon(
+            name,
+            Rect::new(1.0 + idx, 1.0, size - 2.0, size - 2.0),
+            color,
+        );
     });
 }
 
@@ -593,7 +602,7 @@ fn settings_section(
             .gap(16.0)
             .px(16.0)
             .children(|ui| {
-                heading_title(ui, title, t);
+                heading_title(ui, title, t, false);
                 if let Some(action) = header_action {
                     ui.row()
                         .min_h(28.0)
@@ -697,7 +706,7 @@ fn section_appearance(ui: &mut Ui<'_>, s: &Settings, cx: &mut MountCx) {
                 .gap(8.0)
                 .px(16.0)
                 .children(|ui| {
-                    heading_title(ui, "Theme", t);
+                    heading_title(ui, "Theme", t, true);
                 });
             render_node(
                 ui,

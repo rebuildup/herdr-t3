@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "0c9cf315",
+  "git_sha": "02e333b5",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -344,9 +344,9 @@
         "role": "button",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1103.0,
+          "x": 1107.0,
           "y": 53.0,
-          "w": 152.0,
+          "w": 148.0,
           "h": 24.0
         }
       },
@@ -394,9 +394,9 @@
         "role": "button",
         "label": "Refresh",
         "bounds": {
-          "x": 1159.5,
+          "x": 1163.5,
           "y": 114.0,
-          "w": 89.0,
+          "w": 85.0,
           "h": 28.0
         }
       },
@@ -656,7 +656,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.74625,
+    "frame_ms": 0.039083,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

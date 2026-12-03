@@ -55,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.139,
-        "changed_fraction": 0.0225,
+        "mean_abs_diff": 3.134,
+        "changed_fraction": 0.0224,
         "size": "2880x1800",
         "heatmap": "surface.controls__dialog-start-freekind__light.diff.png",
         "thresholds": {
@@ -80,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.028999999997516474,
@@ -88,15 +88,14 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 5.531917,
+          "frame_ms": 0.372417,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 190.756,
+        "ratio": 12.842,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        },
-        "reason": "cpui 5.532ms > 2.0ms"
+        }
       }
     }
   },
