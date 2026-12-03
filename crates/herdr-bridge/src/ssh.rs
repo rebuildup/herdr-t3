@@ -1440,9 +1440,10 @@ pub fn remote_argv_command(
     }
 }
 
-/// Plugin CLIs are spawned as `bun run src/cli.ts …` (plugins.ts). A
-/// resolved `endpoint.remote_bun` replaces the bare `bun` argv head so
-/// non-login ssh PATH does not have to carry the runtime (issue #339).
+/// Plugin CLIs are spawned as `<plugin_root>/bin/<name> …` (plugins.ts,
+/// issue #1061). A resolved `endpoint.remote_bun` replaces a bare `bun`
+/// argv head — kept for any legacy bun-headed argv — so non-login ssh
+/// PATH does not have to carry the runtime (issue #339).
 pub fn remote_plugin_argv(endpoint: &SshEndpoint, argv: &[String]) -> Vec<String> {
     match (&endpoint.remote_bun, argv.first()) {
         (Some(bun), Some(head)) if head == "bun" => {
