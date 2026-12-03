@@ -590,7 +590,13 @@ pub fn open_terminal_link(
     {
         let closed_w = closed.clone();
         std::thread::spawn(move || {
+            if crate::trace_enabled() {
+                eprintln!("[trace] link.writer_start");
+            }
             while let Ok(cmd) = rx.recv() {
+                if crate::trace_enabled() {
+                    eprintln!("[trace] link.writer_got_cmd");
+                }
                 match cmd {
                     LinkCmd::Frame(bytes) => {
                         if crate::trace_enabled() {
@@ -638,7 +644,10 @@ pub fn open_terminal_link(
 
         // The hello goes out as soon as the writer thread is up; the
         // channel preserves order ahead of the mode message.
-        let _ = tx.send(LinkCmd::Frame(frame(&terminal_hello(options.cols, options.rows))));
+        let send_res = tx.send(LinkCmd::Frame(frame(&terminal_hello(options.cols, options.rows))));
+        if crate::trace_enabled() {
+            eprintln!("[trace] link.hello_send ok={}", send_res.is_ok());
+        }
         mark_stage("hello_sent");
 
         'outer: loop {
