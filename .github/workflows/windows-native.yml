@@ -97,7 +97,8 @@ jobs:
           # window, then assert the ordered-mark + scale contract.
           # rc: 0 pass, 1 died, 2 timed out, 3 mark contract failed.
           smoke_attempt() {
-            local n="$1" LOG="$PROFILE/stderr.$n.log" rc_mark
+            local n="$1"
+            local LOG="$PROFILE/stderr.$n.log" rc_mark
             : > "$LOG"
             HERDR_T3_CONFIG_DIR="$WIN_PROFILE\\config$n" \
               ./native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe \
