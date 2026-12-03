@@ -432,6 +432,13 @@ impl TerminalAttach {
         self.egress.flush();
     }
 
+    /// Whether `subscribe_terminal` is currently armed — the host's
+    /// forensics attach-ledger notes the subscribe/unsubscribe
+    /// transitions (issue #715 port).
+    pub fn is_subscribed(&self) -> bool {
+        self.subscribed
+    }
+
     /// Send `unsubscribe_terminal` and mark the slot unsubscribed.
     /// The surface itself stays mounted — disposal is the view's call,
     /// like GPUI's detach path.
