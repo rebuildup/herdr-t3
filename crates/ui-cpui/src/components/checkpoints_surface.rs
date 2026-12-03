@@ -1071,10 +1071,14 @@ fn btn(
         BtnSize::Sm => (28.0, 9.0, 14.0, 6.0),
         BtnSize::IconXs => (24.0, 0.0, 12.0, 0.0),
     };
+    // Every Web `buttonVariants` variant carries the 1px `border`
+    // (border-transparent for secondary/ghost), which occupies layout
+    // in the border-box — mirror it with a clear border color.
+    let clear = cpui::Color::hex(0x000000).alpha(0.0);
     let (bg, fg, border) = match kind {
-        BtnKind::Secondary => (Some(t.secondary), t.secondary_foreground, None),
-        BtnKind::Ghost => (None, t.foreground, None),
-        BtnKind::Destructive => (Some(t.destructive), cpui::Color::hex(0xffffff), Some(t.destructive)),
+        BtnKind::Secondary => (Some(t.secondary), t.secondary_foreground, clear),
+        BtnKind::Ghost => (None, t.foreground, clear),
+        BtnKind::Destructive => (Some(t.destructive), cpui::Color::hex(0xffffff), t.destructive),
     };
     if let Some(sn) = sn {
         push(sn, label);
@@ -1093,9 +1097,7 @@ fn btn(
         if let Some(bg) = bg {
             row = row.bg(bg);
         }
-        if let Some(border) = border {
-            row = row.border(1.0, border);
-        }
+        row = row.border(1.0, border);
         row = row.hover(move |s| match kind {
             BtnKind::Ghost => s.bg(t.accent),
             BtnKind::Secondary => s.bg(t.secondary.alpha(0.9)),
@@ -1236,7 +1238,6 @@ fn field_input(
     aria: &str,
 ) -> bool {
     let t = cx.tokens;
-    let saved = ui.theme();
     let mut theme = ui.theme();
     theme.control_height_sm = 26.0;
     theme.control_height = 26.0;
@@ -1250,23 +1251,26 @@ fn field_input(
     theme.border_strong = t.input;
     theme.muted_foreground = t.placeholder;
     theme.disabled_opacity = 0.64;
-    ui.set_theme(theme);
-    let mut value = slot.borrow_mut();
-    let submitted = ui
-        .text_input(&mut value)
-        .placeholder(placeholder)
-        .aria_label(aria)
-        .submitted();
-    drop(value);
-    ui.set_theme(saved);
-    submitted
+    // `with_theme`, not `set_theme`: `set_theme` routes through
+    // `Context::resolve_theme`'s animated fade, leaving `ctx.theme`
+    // blended toward the app theme so the widget paints the wrong
+    // surface every frame (same fix as components/input.rs).
+    ui.with_theme(theme, |ui| {
+        let mut value = slot.borrow_mut();
+        let submitted = ui
+            .text_input(&mut value)
+            .placeholder(placeholder)
+            .aria_label(aria)
+            .submitted();
+        drop(value);
+        submitted
+    })
 }
 
 /// `Textarea` — real `ui.textarea` (multiline, `min-h-14` ≈ 56px)
 /// so the `type` action edits it like the product.
 fn area_input(ui: &mut Ui<'_>, cx: &mut MountCx, slot: &Field, placeholder: &str, aria: &str) {
     let t = cx.tokens;
-    let saved = ui.theme();
     let mut theme = ui.theme();
     theme.font_size = 14.0;
     theme.control_height = 32.0;
@@ -1276,19 +1280,19 @@ fn area_input(ui: &mut Ui<'_>, cx: &mut MountCx, slot: &Field, placeholder: &str
     theme.border_strong = t.input;
     theme.muted_foreground = t.placeholder;
     theme.disabled_opacity = 0.64;
-    ui.set_theme(theme);
-    let mut value = slot.borrow_mut();
-    {
-        let mut el = ui
-            .textarea(&mut value)
-            .placeholder(placeholder)
-            .w_fill()
-            .multiline(3);
-        el = el.aria_label(aria);
-        drop(el);
-    }
-    drop(value);
-    ui.set_theme(saved);
+    ui.with_theme(theme, |ui| {
+        let mut value = slot.borrow_mut();
+        {
+            let mut el = ui
+                .textarea(&mut value)
+                .placeholder(placeholder)
+                .w_fill()
+                .multiline(3);
+            el = el.aria_label(aria);
+            drop(el);
+        }
+        drop(value);
+    });
 }
 
 /// `Label` — `text-2xs font-medium text-muted-foreground`.
