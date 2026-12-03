@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -92,7 +92,7 @@
         "bounds": {
           "x": 56.0,
           "y": 111.0,
-          "w": 1239.0,
+          "w": 1237.0,
           "h": 26.0
         }
       },
@@ -100,7 +100,7 @@
         "role": "label",
         "label": "Search",
         "bounds": {
-          "x": 1328.0,
+          "x": 1327.0,
           "y": 114.0,
           "w": 47.0,
           "h": 20.0
@@ -110,9 +110,9 @@
         "role": "button",
         "label": "Search",
         "bounds": {
-          "x": 1301.0,
+          "x": 1299.0,
           "y": 110.0,
-          "w": 83.0,
+          "w": 85.0,
           "h": 28.0
         }
       },
@@ -352,7 +352,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.121833,
+    "frame_ms": 0.035667000000000004,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

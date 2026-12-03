@@ -55,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.286,
-        "changed_fraction": 0.0339,
+        "mean_abs_diff": 5.242,
+        "changed_fraction": 0.0356,
         "size": "2880x1800",
         "heatmap": "surface.handoffs__mutation-delegate__light.diff.png",
         "thresholds": {
@@ -88,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.562541,
+          "frame_ms": 0.18954200000000002,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 8.699,
+        "ratio": 2.931,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

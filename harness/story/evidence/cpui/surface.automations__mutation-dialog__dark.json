@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -187,7 +187,7 @@
         "role": "label",
         "label": "Disable",
         "bounds": {
-          "x": 78.0,
+          "x": 79.0,
           "y": 155.0,
           "w": 43.0,
           "h": 16.0
@@ -199,7 +199,7 @@
         "bounds": {
           "x": 57.0,
           "y": 151.0,
-          "w": 71.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -207,7 +207,7 @@
         "role": "label",
         "label": "Run now",
         "bounds": {
-          "x": 153.0,
+          "x": 156.0,
           "y": 155.0,
           "w": 50.0,
           "h": 16.0
@@ -217,9 +217,9 @@
         "role": "button",
         "label": "Run now",
         "bounds": {
-          "x": 132.0,
+          "x": 134.0,
           "y": 151.0,
-          "w": 78.0,
+          "w": 80.0,
           "h": 24.0
         }
       },
@@ -227,7 +227,7 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 235.0,
+          "x": 240.0,
           "y": 155.0,
           "w": 38.0,
           "h": 16.0
@@ -237,9 +237,9 @@
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 214.0,
+          "x": 218.0,
           "y": 151.0,
-          "w": 66.0,
+          "w": 68.0,
           "h": 24.0
         }
       },
@@ -277,7 +277,7 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 793.0,
+          "x": 792.0,
           "y": 502.25,
           "w": 46.0,
           "h": 20.0
@@ -287,9 +287,9 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 784.0,
+          "x": 782.0,
           "y": 498.25,
-          "w": 64.0,
+          "w": 66.0,
           "h": 28.0
         }
       },
@@ -369,7 +369,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.028416,
+    "frame_ms": 0.031625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

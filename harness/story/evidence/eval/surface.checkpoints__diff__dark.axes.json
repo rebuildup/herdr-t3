@@ -53,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.checkpoints__diff__dark.png / surface.checkpoints__diff__dark.png"
+      "status": "FAIL",
+      "detail": {
+        "mean_abs_diff": 4.219,
+        "changed_fraction": 0.0267,
+        "size": "2880x1800",
+        "heatmap": "surface.checkpoints__diff__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -90,15 +100,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.16466666663686436,
-          "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.699999999999932
+          "frame_ms": 0.08166666666666667,
+          "method": "forced-reflow-blockmedian-of-5x300",
+          "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.240667,
+          "frame_ms": 0.17283300000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.462,
+        "ratio": 2.116,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -106,5 +116,5 @@
       }
     }
   },
-  "overall": "UNVERIFIED"
+  "overall": "FAIL"
 }

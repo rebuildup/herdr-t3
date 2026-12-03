@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -82,7 +82,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1263.0,
+          "w": 1261.0,
           "h": 32.0
         }
       },
@@ -90,7 +90,7 @@
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1340.0,
+          "x": 1339.0,
           "y": 52.0,
           "w": 45.0,
           "h": 16.0
@@ -100,9 +100,9 @@
         "role": "button",
         "label": "Refresh handoffs",
         "bounds": {
-          "x": 1319.0,
+          "x": 1317.0,
           "y": 48.0,
-          "w": 73.0,
+          "w": 75.0,
           "h": 24.0
         }
       },
@@ -230,7 +230,7 @@
         "role": "label",
         "label": "Execute",
         "bounds": {
-          "x": 78.0,
+          "x": 79.0,
           "y": 259.0,
           "w": 46.0,
           "h": 16.0
@@ -242,7 +242,7 @@
         "bounds": {
           "x": 57.0,
           "y": 255.0,
-          "w": 74.0,
+          "w": 76.0,
           "h": 24.0
         }
       },
@@ -250,7 +250,7 @@
         "role": "label",
         "label": "Delegate",
         "bounds": {
-          "x": 156.0,
+          "x": 159.0,
           "y": 259.0,
           "w": 52.0,
           "h": 16.0
@@ -260,9 +260,9 @@
         "role": "button",
         "label": "Delegate",
         "bounds": {
-          "x": 135.0,
+          "x": 137.0,
           "y": 255.0,
-          "w": 80.0,
+          "w": 82.0,
           "h": 24.0
         }
       },
@@ -390,7 +390,7 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 790.0,
+          "x": 789.0,
           "y": 646.25,
           "w": 46.0,
           "h": 20.0
@@ -400,9 +400,9 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 781.0,
+          "x": 779.0,
           "y": 642.25,
-          "w": 64.0,
+          "w": 66.0,
           "h": 28.0
         }
       },
@@ -610,7 +610,7 @@
         "role": "label",
         "label": "Load",
         "bounds": {
-          "x": 1356.0,
+          "x": 1355.0,
           "y": 496.0,
           "w": 29.0,
           "h": 16.0
@@ -620,9 +620,9 @@
         "role": "button",
         "label": "Show resume info",
         "bounds": {
-          "x": 1335.0,
+          "x": 1333.0,
           "y": 492.0,
-          "w": 57.0,
+          "w": 59.0,
           "h": 24.0
         }
       }
@@ -662,7 +662,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.271125,
+    "frame_ms": 0.076125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

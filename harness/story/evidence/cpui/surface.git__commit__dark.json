@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e2b5a3f7",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -355,9 +355,9 @@
         "role": "label",
         "label": "Commit",
         "bounds": {
-          "x": 563.0,
+          "x": 562.0,
           "y": 355.0,
-          "w": 51.0,
+          "w": 52.0,
           "h": 20.0
         }
       },
@@ -365,9 +365,9 @@
         "role": "button",
         "label": "Commit",
         "bounds": {
-          "x": 553.0,
+          "x": 552.0,
           "y": 351.0,
-          "w": 71.0,
+          "w": 72.0,
           "h": 28.0
         }
       }
@@ -407,7 +407,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.075042,
+    "frame_ms": 0.022584,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

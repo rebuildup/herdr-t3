@@ -29,12 +29,17 @@ issues decompose the gates.
 | Port ledger + icon ledger | exists, enforced in CI | `port-ledger.json`, `icon-ledger.json`, `scripts/check-port-ledger.ts` |
 | Evidence corpus | 500+ pairs | `docs/design/evidence/*/summary.json` |
 
-**Verdict: established.** Known systemic residual: the #936 font-metrics
-cascade — cpui-render 0.1.2 cannot load the macOS SF Pro variable font and
-silently falls back to Helvetica, running text ~4–8 % narrow and producing
-geometry/pixel FAILs across many pairs. Recorded as open diffs
-(`theme-tokens.font-metrics`, `ui.theme-tokens`); it is an L1c blocker, not
-an evaluator defect.
+**Verdict: established.** The #936 font-metrics cascade is resolved — the
+vendored cpui-render stack (#984) loads the SF Pro variable font with
+`opsz`/`wght` axes and `FontSystem::measure` matches CTLine advances within
+~0.01 px; refreshed 692-pair eval at `1dca803c` shows **geometry FAIL 0**
+across every pair. Remaining recorded residuals are the glyph
+rasterization floor (swash vs CoreText anti-aliasing) driving marginal
+pixel FAILs on 55 legs across 6 stories (textgen/controls/handoffs/mcp/
+secrets/usage, `changed_fraction` ~0.020–0.044 vs the 0.02 threshold),
+`tracking-wide` having no text-run API, and dialog glass/backdrop-filter
+blur approximated by alpha compositing — all open diffs under
+`theme-tokens.font-metrics`, none an evaluator defect.
 
 ## L1a — Native Window
 
