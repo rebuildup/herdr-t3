@@ -170,6 +170,13 @@ struct ToastState {
     cx_dark: bool,
     /// `bridge.snapshot_seq()` already drained into `observe`.
     last_seq: u64,
+    /// Toast ids in their exit transition → dismiss timestamp. The
+    /// entry stays in `manager` (and renders faded) until
+    /// `TOAST_EXIT_MS` elapses, then unmounts — Base UI's
+    /// mounted-during-`data-ending-style` semantics (issue #954).
+    /// Lives here rather than `cx` so a theme-flip `ensure_cx` rebuild
+    /// cannot orphan a half-exited toast.
+    exit_started: std::collections::HashMap<String, std::time::Instant>,
 }
 
 impl ToastState {
@@ -185,6 +192,7 @@ impl ToastState {
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
             last_seq: 0,
+            exit_started: std::collections::HashMap::new(),
         }
     }
 
@@ -261,6 +269,30 @@ impl ToastState {
             self.close_toast(&id);
         }
 
+        // Exit transitions: ids whose `TOAST_EXIT_MS` window elapsed
+        // unmount now; survivors mirror into `cx` so the shared
+        // renderer flags `transition_ending` and fades them.
+        let now = std::time::Instant::now();
+        let finished: Vec<String> = self
+            .exit_started
+            .iter()
+            .filter(|(_, started)| {
+                now.duration_since(**started).as_secs_f32() * 1000.0
+                    >= crate::components::toast::TOAST_EXIT_MS
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in finished {
+            self.exit_started.remove(&id);
+            self.cx.ending_toasts.remove(&id);
+            self.cx.ending_started.remove(&id);
+            self.manager.close(&id);
+        }
+        for (id, started) in &self.exit_started {
+            self.cx.ending_toasts.insert(id.clone());
+            self.cx.ending_started.insert(id.clone(), *started);
+        }
+
         let entries: Vec<ToastEntry> = self.manager.toasts().to_vec();
         if entries.is_empty() {
             self.cx.hovered_toasts.clear();
@@ -294,23 +326,34 @@ impl ToastState {
             if let Some(id) = event.strip_prefix("click:Dismiss notification:") {
                 self.close_toast(id);
             } else if let Some(id) = event.strip_prefix("click:toast-action:") {
-                self.run_toast_action(id, bridge, router, current_machine);
-                self.close_toast(id);
+                // A toast already exiting ignores further activation —
+                // Base UI's ending toast takes no new actions.
+                if !self.exit_started.contains_key(id) {
+                    self.run_toast_action(id, bridge, router, current_machine);
+                    self.close_toast(id);
+                }
             }
         }
     }
 
-    /// `dismissNotice` + the manager-close bookkeeping — removes the
-    /// semantic notice, the queued toast and the dismiss-clock state.
+    /// `dismissNotice` + exit bookkeeping — removes the semantic
+    /// notice and the dismiss-clock state, then marks the toast
+    /// `ending`. The manager entry stays mounted for `TOAST_EXIT_MS`
+    /// (fading via `cx.ending_started`) before `frame` unmounts it;
+    /// repeat dismissals during the window are no-ops.
     fn close_toast(&mut self, toast_id: &str) {
+        if self.exit_started.contains_key(toast_id) {
+            return;
+        }
         if let Some(seq) = toast_id
             .strip_prefix("notice-")
             .and_then(|s| s.parse::<u64>().ok())
         {
             self.store.dismiss(seq);
         }
-        self.manager.close(toast_id);
         self.clock.remove(toast_id);
+        self.exit_started
+            .insert(toast_id.to_string(), std::time::Instant::now());
     }
 
     /// `actionProps.onClick`: `action.run()` (`focusAgent` — select the
