@@ -170,6 +170,13 @@ struct ToastState {
     cx_dark: bool,
     /// `bridge.snapshot_seq()` already drained into `observe`.
     last_seq: u64,
+    /// Toast ids in their exit transition → dismiss timestamp. The
+    /// entry stays in `manager` (and renders faded) until
+    /// `TOAST_EXIT_MS` elapses, then unmounts — Base UI's
+    /// mounted-during-`data-ending-style` semantics (issue #954).
+    /// Lives here rather than `cx` so a theme-flip `ensure_cx` rebuild
+    /// cannot orphan a half-exited toast.
+    exit_started: std::collections::HashMap<String, std::time::Instant>,
 }
 
 impl ToastState {
@@ -185,6 +192,7 @@ impl ToastState {
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
             last_seq: 0,
+            exit_started: std::collections::HashMap::new(),
         }
     }
 
@@ -245,6 +253,7 @@ impl ToastState {
         current_machine: &str,
         dark: bool,
         branches: &std::collections::HashMap<String, String>,
+        position: crate::settings::NotificationPosition,
     ) {
         self.ensure_cx(dark);
         self.observe(bridge, branches);
@@ -260,13 +269,41 @@ impl ToastState {
             self.close_toast(&id);
         }
 
+        // Exit transitions: ids whose `TOAST_EXIT_MS` window elapsed
+        // unmount now; survivors mirror into `cx` so the shared
+        // renderer flags `transition_ending` and fades them.
+        let now = std::time::Instant::now();
+        let finished: Vec<String> = self
+            .exit_started
+            .iter()
+            .filter(|(_, started)| {
+                now.duration_since(**started).as_secs_f32() * 1000.0
+                    >= crate::components::toast::TOAST_EXIT_MS
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in finished {
+            self.exit_started.remove(&id);
+            self.cx.ending_toasts.remove(&id);
+            self.cx.ending_started.remove(&id);
+            self.manager.close(&id);
+        }
+        for (id, started) in &self.exit_started {
+            self.cx.ending_toasts.insert(id.clone());
+            self.cx.ending_started.insert(id.clone(), *started);
+        }
+
         let entries: Vec<ToastEntry> = self.manager.toasts().to_vec();
         if entries.is_empty() {
             self.cx.hovered_toasts.clear();
             return;
         }
-        let rects =
-            crate::components::toast::render_toast_entries(ui, entries, "top-right", &mut self.cx);
+        let rects = crate::components::toast::render_toast_entries(
+            ui,
+            entries,
+            position.as_str(),
+            &mut self.cx,
+        );
 
         // `hoveredToasts` — pointer over the frontmost containing card.
         // The orb sits a few px outside the card rect; hovering it does
@@ -289,23 +326,34 @@ impl ToastState {
             if let Some(id) = event.strip_prefix("click:Dismiss notification:") {
                 self.close_toast(id);
             } else if let Some(id) = event.strip_prefix("click:toast-action:") {
-                self.run_toast_action(id, bridge, router, current_machine);
-                self.close_toast(id);
+                // A toast already exiting ignores further activation —
+                // Base UI's ending toast takes no new actions.
+                if !self.exit_started.contains_key(id) {
+                    self.run_toast_action(id, bridge, router, current_machine);
+                    self.close_toast(id);
+                }
             }
         }
     }
 
-    /// `dismissNotice` + the manager-close bookkeeping — removes the
-    /// semantic notice, the queued toast and the dismiss-clock state.
+    /// `dismissNotice` + exit bookkeeping — removes the semantic
+    /// notice and the dismiss-clock state, then marks the toast
+    /// `ending`. The manager entry stays mounted for `TOAST_EXIT_MS`
+    /// (fading via `cx.ending_started`) before `frame` unmounts it;
+    /// repeat dismissals during the window are no-ops.
     fn close_toast(&mut self, toast_id: &str) {
+        if self.exit_started.contains_key(toast_id) {
+            return;
+        }
         if let Some(seq) = toast_id
             .strip_prefix("notice-")
             .and_then(|s| s.parse::<u64>().ok())
         {
             self.store.dismiss(seq);
         }
-        self.manager.close(toast_id);
         self.clock.remove(toast_id);
+        self.exit_started
+            .insert(toast_id.to_string(), std::time::Instant::now());
     }
 
     /// `actionProps.onClick`: `action.run()` (`focusAgent` — select the
@@ -340,6 +388,19 @@ impl ToastState {
             bridge.focus_pane(&action.machine, pane_id);
         }
     }
+}
+
+/// `useNotificationPosition` — the persisted notifications position,
+/// defaulting like `parseNotificationsSettings` when the key is absent
+/// or malformed (issue #954).
+fn toast_position(
+    storage: &crate::local_storage::LocalStorage,
+) -> crate::settings::NotificationPosition {
+    storage
+        .get_json(crate::settings::NOTIFICATIONS_KEY)
+        .and_then(|v| v.as_object().cloned())
+        .map(|m| crate::settings::parse_notifications_settings(&m).position)
+        .unwrap_or(crate::settings::NOTIFICATIONS_DEFAULTS.position)
 }
 
 impl ShellView {
@@ -547,6 +608,10 @@ impl ShellView {
 
         // Toast overlay last — window-absolute `Place::At` positions
         // land above every route, like the app-level `NoticeToasts`.
+        // The stack position is the persisted notifications setting
+        // (`useNotificationPosition` parity): read through the shared
+        // `LocalStorage` each frame so a settings write applies live.
+        let toast_position = toast_position(self.panel.store.storage());
         self.toasts.frame(
             ui,
             bridge,
@@ -554,6 +619,7 @@ impl ShellView {
             &machine,
             dark,
             self.worktrees.index(),
+            toast_position,
         );
     }
 
@@ -1343,4 +1409,34 @@ fn machines_surface(
         &[],
         &mut panel.cx,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local_storage::LocalStorage;
+    use crate::settings::NotificationPosition;
+    use serde_json::json;
+
+    /// `toast_position` — absent/malformed keys fall back to the
+    /// `parseNotificationsSettings` default; a persisted position wins.
+    #[test]
+    fn toast_position_defaults_and_reads_persisted() {
+        let mut s = LocalStorage::in_memory();
+        assert_eq!(toast_position(&s), NotificationPosition::TopRight);
+        s.set_json(
+            crate::settings::NOTIFICATIONS_KEY,
+            json!({ "position": "bottom-center" }),
+        );
+        assert_eq!(toast_position(&s), NotificationPosition::BottomCenter);
+        // Unknown vocabulary → default (parse parity).
+        s.set_json(
+            crate::settings::NOTIFICATIONS_KEY,
+            json!({ "position": "middle" }),
+        );
+        assert_eq!(toast_position(&s), NotificationPosition::TopRight);
+        // Non-object payload → default.
+        s.set_json(crate::settings::NOTIFICATIONS_KEY, json!("bogus"));
+        assert_eq!(toast_position(&s), NotificationPosition::TopRight);
+    }
 }

@@ -85,7 +85,7 @@
      "id": "attention.notices.runtime",
      "kind": "behavioral",
      "status": "open",
-     "summary": "notice_toasts.rs ports the pushNotice -> toastManager.add mapping (toastTypeFor, priority, createdAt back-dating, agentStatus/agent/action payload) and renders through the shared toast stack; state-projections::notices carries the NoticeStore/AttentionTracker diff port shared with herdr-ui. Runtime scope stays open: visible-time auto-dismiss clock with hover/focus/visibility pause, action run() dispatch + focus jump, toast position from Settings, and live snapshot-diff feeding (#940 application scope).",
+     "summary": "Live toast pipeline landed on the CPUI leg (#954): ToastState in shell.rs composes AttentionTracker.observe per snapshot_seq batch -> NoticeStore.push (notice-{seq}) -> toast_entry_for_notice -> ToastManager -> render_toast_entries on every route; ToastAutoDismiss ticks with ui.window_active() (vendored patch: Renderer foreground/occluded -> Ui::window_active) and MountCx.hovered_toasts hit-tested from card rects; orb dismiss and action-chip click:toast-action:* dispatch run focusAgent parity (select_workspace + route navigate + pane.focus) then dismiss; WorktreeIndex (worktrees.ts port) feeds branch context into notice lines; toast position reads herdr-t3:settings:notifications through the shared LocalStorage each frame; exit transitions keep dismissed toasts mounted for TOAST_EXIT_MS=500ms fading via MountCx.ending_started (Base UI data-ending-style parity, fixture ending marks stay un-faded). Remaining open: real-device interactive verification of fire/hover-pause/action/exit on a live session.",
      "evidence": "crates/ui-cpui/src/components/notice_toasts.rs",
      "recorded_at": "2026-12-02"
     }
