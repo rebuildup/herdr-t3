@@ -488,9 +488,15 @@ impl View {
                     surface.renderer.resize();
                 }
                 // Android configuration changes, including dark mode, arrive as scale changes.
-                if let Some(window) = self.window() {
-                    let dark = platform::system_dark(window);
+                let dark = self.window().map(|window| platform::system_dark(window));
+                if let Some(dark) = dark {
                     self.ctx.set_system_dark(dark);
+                }
+                if let Some(window) = self.window() {
+                    // Zoom/fullscreen changes the frame; the traffic
+                    // lights must be re-placed (Electron
+                    // `syncMacosWindowButtons` analogue, ADR-0042).
+                    platform::sync_title_bar(window, &self.options.title_bar);
                 }
                 self.sync_insets();
                 self.redraw();
@@ -663,6 +669,11 @@ impl View {
             }
             WindowEvent::ThemeChanged(theme) => {
                 self.ctx.set_system_dark(theme == WinitTheme::Dark);
+                if let Some(window) = self.window() {
+                    // Theme-tinted chrome (Windows DWM caption colors)
+                    // follows the app appearance (ADR-0042).
+                    platform::sync_title_bar(window, &self.options.title_bar);
+                }
                 self.redraw();
             }
             _ => {}

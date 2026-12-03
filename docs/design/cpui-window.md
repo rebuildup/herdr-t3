@@ -45,9 +45,9 @@ the Electron `titleBarStyle`/`app-region` contract made native.
 | --- | --- | --- |
 | macOS `hiddenInset` + traffic lights at (16,19) | `Options::title_bar(HiddenInset{traffic_light_position:(16,19)})` → NSWindow `FullSizeContentView` + transparent titlebar + button repositioning (`vendor/cpui/src/platform/apple/title_bar.rs`); `hoxay-cpui` sets it under `cfg(macos)` | established (darwin; smoke re-run pending below) |
 | Drag regions (`-webkit-app-region: drag`) | `Container::window_drag()`; press inside the region with no widget claim calls `Window::drag_window()` during the mouse-down event. Wired on both 52 px header strips in `shell.rs` | established (darwin-verified build; behavior check pending) |
-| Traffic-light re-centering on zoom | not implemented — Electron `syncMacosWindowButtons` analogue missing | open |
+| Traffic-light re-centering on zoom/theme | `platform::sync_title_bar` re-places the buttons on `Resized`/`ScaleFactorChanged`/`ThemeChanged` (Electron `syncMacosWindowButtons`/`syncWindowChrome` analogue) | established (darwin; re-place verified by code path, visual check pending) |
 | Windows `hidden` + `titleBarOverlay` | `HiddenOverlay` applies DWM immersive-dark + caption/text colors only; caption removal/overlay band/drag hit-test deferred (`vendor/cpui/src/platform/windows/title_bar.rs`). `hoxay-cpui` keeps `TitleBarStyle::Default` on Windows rather than shipping partial chrome | **open — deferred leg** |
-| Theme-change overlay color sync | DWM caption colors applied at creation; no theme-change re-apply | open (with the Windows leg) |
+| Theme-change overlay color sync | `platform::sync_title_bar` fires on `ThemeChanged`; macOS re-places traffic lights, Windows DWM re-apply lands with the caption leg | partial (hook established; Windows arm pending) |
 
 `crates/ui-cpui/src/window_chrome.rs` computes the geometry half (topbar
 height, control insets, titlebar-content-left); its `OverlayGeometry`
@@ -78,8 +78,9 @@ on macOS the traffic-light position is now supplied natively.
 
 | Requirement | Status |
 | --- | --- |
-| Logical-pixel layout | established — all cpui geometry is logical px; `frame.scale()` exposes raster scale (already read by terminal dpr) |
-| Per-OS scale-factor contract test | open — macOS Retina verified implicitly by smoke captures; Windows leg deferred to #1007 packaging |
+| Logical-pixel layout | established — all cpui geometry is logical px; pixel snapping uses `frame.scale()` (icon/selection paths in `paint.rs`) |
+| Scale-factor observability | established — `Ui::scale_factor()` exposes the renderer scale; `hoxay-cpui` records `window.scale=N` as a startup mark |
+| Per-OS scale contract evidence | established (macOS) — `cpui-window-smoke.sh` asserts a positive `scale_factor` in the evidence JSON; latest run: `2.0` (Retina, darwin-arm64). Windows leg deferred to #1007 |
 
 ## 6. Evidence
 

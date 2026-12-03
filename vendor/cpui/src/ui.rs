@@ -593,6 +593,23 @@ impl<'a> Ui<'a> {
         self.renderer.logical_size()
     }
 
+    /// The display scale factor (pixels per logical pixel) of this
+    /// window — 2.0 on a Retina macOS display, 1.0 on a standard one.
+    /// Use it for raster work that must snap to physical pixels; all
+    /// layout stays in logical pixels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let px = |v: f32| (v * ui.scale_factor()).round() / ui.scale_factor();
+    /// let _ = px(10.0);
+    /// # });
+    /// ```
+    pub fn scale_factor(&self) -> f32 {
+        self.renderer.scale()
+    }
+
     /// Returns the time since the interface started, as of this frame. A clock for animations
     /// that also works in the browser, where `std::time::Instant` does not.
     ///

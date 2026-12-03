@@ -123,6 +123,26 @@ pub(crate) fn apply_title_bar(window: &Window, style: &TitleBarStyle) {
     }
 }
 
+/// Re-applies the mutable parts of the title bar style after the
+/// window frame or theme changed — Electron's `syncMacosWindowButtons`
+/// / `syncWindowChrome` analogue. Only traffic-light placement moves
+/// on macOS; the styleMask/titlebar flags are set once at creation.
+pub(crate) fn sync_title_bar(window: &Window, style: &TitleBarStyle) {
+    let TitleBarStyle::HiddenInset {
+        traffic_light_position: Some((x, y)),
+    } = style
+    else {
+        return;
+    };
+    let Some(ns_window) = ns_window(window) else {
+        return;
+    };
+    // SAFETY: `ns_window` is a live NSWindow on the main thread.
+    unsafe {
+        position_traffic_lights(ns_window, f64::from(*x), f64::from(*y));
+    }
+}
+
 /// Moves the three traffic-light buttons so the group sits with its
 /// top-left at (`x`, `y`) logical px from the window's top-left —
 /// Electron's `trafficLightPosition` semantics.
