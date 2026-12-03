@@ -17,6 +17,7 @@ use serde_json::Number;
 
 use crate::bridge_host::BridgeHost;
 use crate::router::{Router, ShellRoute};
+use crate::terminal_host::TerminalHost;
 
 /// View-side shell state. Everything else is derived per frame from
 /// `BridgeHost` + `Router`, so this stays small: the machine the user
@@ -35,7 +36,13 @@ impl ShellView {
     }
 
     /// Render the whole shell below the topbar.
-    pub fn ui(&mut self, ui: &mut Ui<'_>, bridge: &BridgeHost, router: &mut Router) {
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui<'_>,
+        bridge: &mut BridgeHost,
+        router: &mut Router,
+        host: &mut TerminalHost,
+    ) {
         let theme = ui.theme();
         let (route_machine, is_settings) = match router.route() {
             ShellRoute::Workspace { machine, .. } => (machine.clone(), false),
@@ -56,9 +63,13 @@ impl ShellView {
             if is_settings {
                 settings_panel(ui);
             } else {
-                workspace_canvas(ui, bridge, &machine, snapshot);
+                workspace_canvas(ui, &*bridge, &machine, snapshot, host);
             }
         });
+        // Per-frame terminal pass: inbound feed, subscribe lifecycle,
+        // pointer/key routing, pump — after every mount_element ran so
+        // the visible set is fresh.
+        host.frame(ui, bridge);
     }
 
     /// Effective machine: route machine → sidebar pick → first registry
@@ -244,12 +255,13 @@ fn workspace_canvas(
     bridge: &BridgeHost,
     machine: &str,
     snapshot: Option<&SessionSnapshot>,
+    host: &mut TerminalHost,
 ) {
     let theme = ui.theme();
     ui.column().w_fill().h_fill().children(|ui| {
         tabstrip(ui, bridge, machine, snapshot);
         ui.column().w_fill().h(1.0).bg(theme.border);
-        pane_grid(ui, bridge, machine, snapshot);
+        pane_grid(ui, bridge, machine, snapshot, host);
     });
 }
 
@@ -326,6 +338,7 @@ fn pane_grid(
     bridge: &BridgeHost,
     machine: &str,
     snapshot: Option<&SessionSnapshot>,
+    host: &mut TerminalHost,
 ) {
     let theme = ui.theme();
     let Some(snapshot) = snapshot else { return };
@@ -358,12 +371,18 @@ fn pane_grid(
         .p(12.0)
         .children(|ui| {
             for pane in panes {
-                pane_cell(ui, bridge, machine, pane);
+                pane_cell(ui, bridge, machine, pane, host);
             }
         });
 }
 
-fn pane_cell(ui: &mut Ui<'_>, bridge: &BridgeHost, machine: &str, pane: &PaneInfo) {
+fn pane_cell(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machine: &str,
+    pane: &PaneInfo,
+    host: &mut TerminalHost,
+) {
     let theme = ui.theme();
     let pane_id = pane.pane_id.clone().unwrap_or_default();
     if pane_id.is_empty() {
@@ -378,6 +397,11 @@ fn pane_cell(ui: &mut Ui<'_>, bridge: &BridgeHost, machine: &str, pane: &PaneInf
     let status = pane.agent_status.clone().unwrap_or_default();
     let focused = pane.focused.unwrap_or(false);
     let cwd = pane.cwd.clone().unwrap_or_default();
+
+    let pane_key = TerminalHost::pane_key(machine, &pane_id);
+    host.ensure(bridge, machine, &pane_id);
+    let dead = host.is_dead(&pane_key);
+    let dead_reason = host.dead_reason(&pane_key);
 
     let cell = ui
         .column()
@@ -402,26 +426,48 @@ fn pane_cell(ui: &mut Ui<'_>, bridge: &BridgeHost, machine: &str, pane: &PaneInf
                 }
             });
         ui.column().w_fill().h(1.0).bg(theme.border);
-        ui.column()
-            .w_fill()
-            .h_fill()
-            .p(8.0)
-            .gap(4.0)
-            .children(|ui| {
-                if !cwd.is_empty() {
-                    ui.text(cwd.clone())
-                        .text_sm()
-                        .text_color(theme.muted_foreground);
-                }
-                ui.text("terminal attach — #1006")
+        if dead {
+            ui.column()
+                .w_fill()
+                .h_fill()
+                .p(8.0)
+                .gap(4.0)
+                .children(|ui| {
+                    if !cwd.is_empty() {
+                        ui.text(cwd.clone())
+                            .text_sm()
+                            .text_color(theme.muted_foreground);
+                    }
+                    ui.text(format!(
+                        "terminal closed{}",
+                        dead_reason
+                            .map(|r| format!(": {r}"))
+                            .unwrap_or_default()
+                    ))
                     .text_sm()
                     .text_color(theme.muted_foreground);
-            });
+                });
+        } else {
+            // The live terminal surface — painted via `App::paint`
+            // on the host-assigned custom tag.
+            ui.column()
+                .w_fill()
+                .h_fill()
+                .p(4.0)
+                .children(|ui| {
+                    let element = host.mount_element(ui, &pane_key);
+                    if element.clicked() {
+                        host.activate(bridge, machine, &pane_id);
+                    }
+                });
+        }
     });
     if response.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
     if response.clicked() {
-        bridge.focus_pane(machine, &pane_id);
+        // Cell chrome (header/border) clicks focus the pane too — the
+        // custom element's own click already routed through `activate`.
+        host.activate(bridge, machine, &pane_id);
     }
 }

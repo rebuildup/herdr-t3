@@ -11,7 +11,7 @@
 //! frame (topbar + sidebar + main) with empty states, never fixture
 //! data (#940 condition).
 
-use cpui::{App, Ui};
+use cpui::{App, Frame, Rect, Ui};
 
 use crate::router::{Router, ShellRoute};
 
@@ -22,6 +22,9 @@ pub struct ProductApp {
     router: Router,
     /// Shell composition state (#1006) — sidebar machine pick.
     shell: crate::shell::ShellView,
+    /// Live terminal mounts (#1006) — one `TerminalAttach` per visible
+    /// pane, painted through `App::paint` on host-assigned tags.
+    terminals: crate::terminal_host::TerminalHost,
     /// herdr-bridge host — started lazily on the first frame so
     /// `bridge.hostStart` lands after `window.open` in the startup
     /// marks (issue #609 ordering).
@@ -34,6 +37,7 @@ impl ProductApp {
         ProductApp {
             router: Router::new_default(),
             shell: crate::shell::ShellView::new(),
+            terminals: crate::terminal_host::TerminalHost::new(cpui::FontSet::default()),
             bridge: None,
             first_frame: false,
         }
@@ -63,6 +67,12 @@ impl Default for ProductApp {
 }
 
 impl App for ProductApp {
+    /// `ui.custom` paint dispatch — terminal surfaces paint here on
+    /// their host-assigned tags (issue #1006).
+    fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
+        self.terminals.paint(tag, frame, rect);
+    }
+
     fn ui(&mut self, ui: &mut Ui<'_>) {
         if !self.first_frame {
             self.first_frame = true;
@@ -81,7 +91,7 @@ impl App for ProductApp {
             .unwrap_or(0);
         let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
-        let bridge = self.bridge.as_ref();
+        let bridge = self.bridge.as_mut();
         ui.column()
             .fill()
             .bg(theme.background)
@@ -112,7 +122,7 @@ impl App for ProductApp {
                 match bridge {
                     Some(bridge) => {
                         let _ = machines;
-                        self.shell.ui(ui, bridge, &mut self.router);
+                        self.shell.ui(ui, bridge, &mut self.router, &mut self.terminals);
                     }
                     None => {
                         ui.row().w_fill().h_fill().p(24.0).children(|ui| {

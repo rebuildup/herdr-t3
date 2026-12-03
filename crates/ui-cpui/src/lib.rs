@@ -29,6 +29,7 @@ pub mod secrets;
 pub mod shell;
 pub mod sessions;
 pub mod settings;
+pub mod terminal_host;
 pub mod shortcuts;
 pub mod startup;
 pub mod story_app;
