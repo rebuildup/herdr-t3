@@ -12,8 +12,8 @@ bun run test
 
 printf 'Running differential harness (rust adapter)...\n'
 ./scripts/ghostty-vt/ensure-native.sh
-cargo build -p diff-adapter -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface -p terminal-view -p herdr-bridge -p herdr-ui -p herdr-parity-host
-cargo test -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface -p terminal-view -p herdr-bridge -p herdr-ui -p herdr-parity-host
+cargo build -p diff-adapter -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface -p terminal-view -p herdr-bridge -p herdr-ui -p herdr-parity-host -p ui-kit -p ui-test-host -p ui-cpui
+cargo test -p protocol-codec -p state-projections -p terminal-core -p terminal-input -p terminal-render -p terminal-surface -p terminal-view -p herdr-bridge -p herdr-ui -p herdr-parity-host -p ui-kit -p ui-test-host -p ui-cpui
 bun harness/run.ts harness/scenarios --adapters rust
 
 printf 'UI lint...\n'
@@ -70,5 +70,9 @@ bun scripts/check-port-ledger.ts --self-test
 printf 'Checking icon parity ledger (issue #874)...\n'
 bun scripts/check-icon-ledger.ts
 bun scripts/check-icon-ledger.ts --self-test
+
+printf 'Checking CPUI layer-gate ledger (issue #1017)...\n'
+bun scripts/check-layer-gates.ts
+bun scripts/check-layer-gates.ts --self-test
 
 printf 'All repository checks passed.\n'

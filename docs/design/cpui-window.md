@@ -1,0 +1,101 @@
+# CPUI window contract — L1a foundation (issue #1014, program #908)
+
+Canonical contract for the native window the CPUI product host must
+present, derived from the shipping Electron implementation
+(`desktop/main.ts`, T3 Code `DesktopWindow.ts` @ `9cc4018c`, ADR-0008 §1.3).
+This is the L1a gate document referenced by
+`docs/migration/layer-gates.md`: every row is a requirement with its
+status (`established` / `divergence` / `open` / `deferred`) and evidence.
+A `divergence` is an accepted, recorded difference with its basis — it
+is not a pass; unresolved `open` rows block L1a.
+
+Scope note: this contract covers the **window frame and lifecycle** only.
+Content layout inside the window is L1b (`docs/design/app-shell.md`);
+painting and input are L1c; the terminal surface is L1d.
+
+## 1. Window metrics
+
+| Requirement | Electron canonical | CPUI (`hoxay-cpui`) | Status |
+| --- | --- | --- | --- |
+| Content size | 1440×900 (`desktop/main.ts` `BrowserWindow`) | `Options::size(1440,900)` | established |
+| Minimum size | 960×600 | `Options::min_size(960,600)` | established |
+| Resizable | default resizable | `Options::resizable` default `true` | established |
+| Title | `"hoxay"` | `Options::new("hoxay")` → `title: "hoxay"` | established |
+| Background before first paint | `backgroundColor` synced to `nativeTheme` (`#000`/`#fff`) | theme `background` from `cpui_theme`; pre-first-frame background is the winit/cpui default — sub-frame flash not separately controllable | divergence (recorded: single-frame, no persistent wrong color) |
+
+## 2. Titlebar / window chrome — the open decision
+
+Electron uses a **client-side-hidden titlebar**:
+
+- macOS: `titleBarStyle: "hiddenInset"` — standard window buttons
+  (traffic lights) overlaid inside the 52 px topbar at
+  `x=16, y=19`; `disableAutoHideCursor: true`.
+- Windows/Linux: `titleBarStyle: "hidden"` + `titleBarOverlay`
+  (`color #01000000`, `height 40`, `symbolColor` synced to theme).
+- `syncMacosWindowButtons` re-centers traffic lights on zoom change;
+  `syncWindowChrome` re-applies overlay colors on theme change.
+
+cpui 0.1.2 exposes **no titlebar API**: `Options` has no
+`titleBarStyle`/`titleBarOverlay` equivalent and winit does not offer
+`hiddenInset`/`hidden` styles. The framework default is the platform's
+standard decorated frame.
+
+| Option | Consequence |
+| --- | --- |
+| A. Accept standard decorations | macOS shows a ~28 px titlebar above the 52 px topbar; Windows shows the native frame instead of the 40 px themed overlay. Persistent visible divergence from the Electron canonical on every platform. |
+| B. Upstream cpui titlebar support | Correct long-term; requires DEEIX-AI/cpui change or local patch (ADR needed per #908 upstream policy). Unbounded lead time on a 3-day-old crate. |
+| C. Custom-drawn chrome | cpui has no frameless/drag-region API at all — not implementable without the same upstream change as B. |
+
+**Status: open — maintainer decision required.** Until decided, the
+contract records the divergence as `open` (not `divergence`): the
+Electron look is the canonical and no sanctioned approximation exists
+yet. `crates/ui-cpui/src/window_chrome.rs` already computes the geometry
+half (topbar height, control insets, titlebar-content-left); it has no
+`OverlayGeometry` producer because cpui cannot supply one — see its
+module doc.
+
+## 3. Window operations
+
+| Requirement | Electron | CPUI | Status |
+| --- | --- | --- | --- |
+| Minimize / maximize / zoom / fullscreen | native controls + menu accelerators | native decorations provide the same controls (standard frame) | established (mechanism differs per §2 decision) |
+| Close | `win.close()`; last window exits app | `App::close_requested` default `true`; runner quits after last window (`runner.rs`) | established — Electron performs no app-quit confirmation, so default-allow is parity |
+| Resize propagation | renderer relayout on resize | winit `Resized`/`ScaleFactorChanged` → `renderer.resize()` + redraw (framework) | established at framework level; product reads `ui.window_size()` per frame |
+| Min-size enforcement | `minWidth/minHeight` | `Options::min_size` enforced by platform | established |
+| Reveal timing | `show:false` until `ready-to-show`, 10 s fallback show | no equivalent API — window is visible from creation; first frame paints on create (`DRAW_ON_CREATE`) | divergence (recorded: no stuck-load invisible-app failure mode exists because there is no async page load) |
+| Menu bar | `autoHideMenuBar: true` (Windows/Linux menu hidden until Alt) | cpui creates no application menu | divergence (recorded: no menu exists to auto-hide; menu shortcuts are app-level keymap scope, L1c/L5) |
+
+## 4 Focus / lifecycle / appearance
+
+| Requirement | Electron | CPUI | Status |
+| --- | --- | --- | --- |
+| System dark/light | `nativeTheme.shouldUseDarkColors` + `ThemeChanged` → `syncWindowChrome` | `Appearance::System` default + `watch_appearance`/`ThemeChanged` auto-switch (`platform.rs`) | established |
+| App-level appearance modes | settings appearance incl. non-system modes | `settings.rs` `appearance_mode` exists as state; not wired to `ui.set_themes`/`set_appearance` | open (L1c/L5 scope — recorded, not an L1a blocker) |
+| Focus / blur events | `BrowserWindow` focus/blur | framework tracks occlusion/focus internally; **not exposed to `App`** | open — needed only if a contract requires focus-reactive UI; terminal wake/IMD re-place is framework-internal |
+| Multi-window | single `BrowserWindow` | single `Window::MAIN`; `open_window` API unused | established for current scope (product is single-window; recorded so a second window is a deliberate future contract change) |
+
+## 5. DPI / scale
+
+| Requirement | Status |
+| --- | --- |
+| Logical-pixel layout | established — all cpui geometry is logical px; `frame.scale()` exposes raster scale (already read by terminal dpr) |
+| Per-OS scale-factor contract test | open — macOS Retina verified implicitly by smoke captures; Windows leg deferred to #1007 packaging |
+
+## 6. Evidence
+
+- Real-window smoke: `scripts/cpui-window-smoke.sh` launches
+  `target/debug/hoxay-cpui`, asserts the ordered startup marks
+  (`app.init` → `window.open` → `view.firstFrame`) on stderr, keeps the
+  process alive, then terminates it. Latest run record:
+  `docs/design/evidence/1014-window/smoke-macos-arm64.json`.
+- Framework facts cited from `cpui-0.1.2` sources
+  (`app.rs` Options/App trait, `app/runner.rs` create/resize,
+  `app/view.rs` Resized/Focused/Occluded/Ime handling, `ui.rs`
+  `window_size`/`set_title`/`set_themes`).
+
+## 7. Exit criteria for L1a
+
+- §2 titlebar decision recorded (ADR or accepted-divergence entry).
+- §3/§4 `open` rows resolved or re-scoped with basis.
+- Smoke evidence re-run on macOS after any chrome change; Windows leg
+  evidence lands with #1007.
