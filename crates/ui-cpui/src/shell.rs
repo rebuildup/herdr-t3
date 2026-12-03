@@ -100,6 +100,16 @@ impl ShellView {
         &self.machine
     }
 
+    /// `(machine, pane_id)` for the focused pane — the
+    /// `pane.focus_direction` chord target. `None` until a snapshot
+    /// reports `focused_pane_id` (the Electron handler also returns
+    /// early without one, letting the keys pass through).
+    pub fn focused_pane(&self, bridge: &BridgeHost) -> Option<(String, String)> {
+        let snapshot = bridge.snapshots.get(&self.machine)?;
+        let pane_id = snapshot.focused_pane_id.clone()?;
+        Some((self.machine.clone(), pane_id))
+    }
+
     /// Render the whole shell below the topbar.
     pub fn ui(
         &mut self,

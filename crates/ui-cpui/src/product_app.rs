@@ -120,13 +120,33 @@ impl App for ProductApp {
                 self.shell.toggle_sidebar();
                 app_chord = true;
             }
-            if crate::shortcuts::pane_focus_chord(s.key, &s.mods).is_some()
-                || crate::shortcuts::find_chord(s.key, &s.mods)
-            {
-                // Pane-focus/find chords are ported predicates whose
-                // dispatch lands with the panegrid composition commit;
-                // matching them here keeps the keys out of the terminal
-                // exactly like the Electron capture-phase handlers.
+            if let Some(direction) = crate::shortcuts::pane_focus_chord(s.key, &s.mods) {
+                // WorkspaceCanvas.tsx capture-phase handler:
+                // ⌘/Ctrl+Alt+Arrow → `pane.focus_direction` on the
+                // focused pane. The DOM guard skips editable targets
+                // and open overlays — the palette-open check is the
+                // `[data-command-palette]` analogue here.
+                if !self.palette.open {
+                    if let Some(bridge) = self.bridge.as_ref() {
+                        if let Some((machine, pane_id)) = self.shell.focused_pane(bridge) {
+                            let _ = bridge.rpc(
+                                &machine,
+                                "pane.focus_direction",
+                                serde_json::json!({
+                                    "pane_id": pane_id,
+                                    "direction": direction,
+                                }),
+                            );
+                            app_chord = true;
+                        }
+                    }
+                }
+            }
+            if crate::shortcuts::find_chord(s.key, &s.mods) {
+                // The find chord belongs to the focused pane's
+                // terminal find bar — suppressing keeps the chord out
+                // of the pty like the Electron preventDefault; the
+                // find UI itself is terminal-surface scope.
                 app_chord = true;
             }
         }
