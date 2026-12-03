@@ -49,6 +49,12 @@ pub struct Renderer {
     history: [Option<Region>; HISTORY],
     /// The next frame must be redrawn whole.
     stale: bool,
+    /// Window foreground state from `set_foreground` — hoxay patch:
+    /// exposed through `is_active` for app-level "window active"
+    /// semantics (e.g. toast auto-dismiss pause, issue #954).
+    foreground: bool,
+    /// Window occlusion state from `set_occluded`.
+    occluded: bool,
     /// See [`Self::set_wallpaper`]; windows may share one.
     wallpaper: Option<Arc<Wallpaper>>,
     /// Image columns and rows of the canvas, and the image area and scale they were made for.
@@ -502,6 +508,8 @@ impl Renderer {
             damage: None,
             history: [None; HISTORY],
             stale: true,
+            foreground: true,
+            occluded: false,
             wallpaper: None,
             wall_map: (Vec::new(), Vec::new()),
             wall_span: (IRect::new(0, 0, 0, 0), 0.0),
@@ -671,9 +679,18 @@ impl Renderer {
     ///
     /// On Apple platforms, going to the background marks idle buffers purgeable at once.
     pub fn set_foreground(&mut self, foreground: bool) {
+        self.foreground = foreground;
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.set_foreground(foreground);
         }
+    }
+
+    /// Whether the window is interactive-visible: focused and not
+    /// fully covered (hoxay patch — the web's
+    /// `document.visibilityState === "visible" && document.hasFocus()`
+    /// analogue for runtime pause semantics).
+    pub fn is_active(&self) -> bool {
+        self.foreground && !self.occluded
     }
 
     /// Sets whether the window is fully invisible (covered, minimized, or on another desktop).
@@ -681,6 +698,7 @@ impl Renderer {
     /// Apple platforms then make the displayed buffer purgeable too. Do not draw while invisible,
     /// and redraw as soon as it is visible, as the content may be gone. Does nothing offscreen.
     pub fn set_occluded(&mut self, occluded: bool) {
+        self.occluded = occluded;
         if let Target::Window(_, presenter) = &mut self.target {
             self.stale |= presenter.set_occluded(occluded);
         }

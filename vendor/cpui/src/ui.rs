@@ -670,6 +670,24 @@ impl<'a> Ui<'a> {
         self.renderer.logical_size()
     }
 
+    /// Whether the window is interactive-visible: focused and not
+    /// fully covered (hoxay patch — `set_foreground`/`set_occluded`
+    /// state exposed for runtime pause semantics such as toast
+    /// auto-dismiss; the web's `document.visibilityState ===
+    /// "visible" && document.hasFocus()` analogue).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let paused = !ui.window_active();
+    /// # let _ = paused;
+    /// # });
+    /// ```
+    pub fn window_active(&self) -> bool {
+        self.renderer.is_active()
+    }
+
     /// The display scale factor (pixels per logical pixel) of this
     /// window — 2.0 on a Retina macOS display, 1.0 on a standard one.
     /// Use it for raster work that must snap to physical pixels; all

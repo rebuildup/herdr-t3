@@ -87,6 +87,44 @@ fn notice_toast_entry(v: &Value, index: usize, now: f64) -> Option<ToastEntry> {
     })
 }
 
+/// `pushNotice`'s `toastManager.add` payload for a stored [`Notice`]
+/// — the live-path counterpart of [`notice_toast_entry`] (issue #954).
+/// `created_ms` is epoch ms captured at push time (`NoticeStore`
+/// keeps `Instant`, which cannot recover the wall clock the age meta
+/// line needs).
+pub fn toast_entry_for_notice(
+    notice: &state_projections::notices::Notice,
+    created_ms: f64,
+) -> ToastEntry {
+    use state_projections::notices::NoticeKind;
+    let kind_str = match notice.kind {
+        NoticeKind::Attention => "attention",
+        NoticeKind::Info => "info",
+        NoticeKind::Error => "error",
+    };
+    let is_attention = notice.kind == NoticeKind::Attention;
+    ToastEntry {
+        id: format!("notice-{}", notice.id),
+        kind: toast_kind_for(kind_str, notice.status.as_deref()),
+        title: notice.title.clone(),
+        description: notice.body.clone(),
+        action_label: notice.action.as_ref().map(|a| a.label.clone()),
+        context: notice.context.clone(),
+        created_at_ms: Some(created_ms),
+        // `VISIBLE_MS` — the 10s visible-time auto-dismiss budget.
+        dismiss_after_visible_ms: Some(10_000.0),
+        agent_status: if is_attention {
+            notice.status.clone()
+        } else {
+            None
+        },
+        agent: notice.agent.clone(),
+        height: None,
+        transition_ending: false,
+        priority_high: is_attention,
+    }
+}
+
 /// `NoticesFixture` — renders notice props as real toast cards. The
 /// Web leg calls `pushNotice` (real `toastTypeFor`/payload mapping)
 /// inside the shared `ToastProvider`; here the same mapping produces
@@ -171,5 +209,38 @@ mod tests {
         assert_eq!(e.created_at_ms, Some(880_000.0));
         assert!(e.priority_high);
         assert_eq!(e.id, "notice-0");
+    }
+
+    #[test]
+    fn live_notice_maps_pushnotice_payload() {
+        use state_projections::notices::{Notice, NoticeAction, NoticeKind};
+        let notice = Notice {
+            id: 7,
+            kind: NoticeKind::Attention,
+            status: Some("done".into()),
+            agent: Some("claude".into()),
+            title: "Agent finished".into(),
+            body: Some("w1 · pane".into()),
+            context: Some("ws · Local".into()),
+            action: Some(NoticeAction {
+                label: "Open".into(),
+                machine: "local".into(),
+                workspace_id: Some("w1".into()),
+                pane_id: Some("p1".into()),
+            }),
+            created_at: std::time::Instant::now(),
+        };
+        let e = toast_entry_for_notice(&notice, 42_000.0);
+        assert_eq!(e.id, "notice-7");
+        assert_eq!(e.kind, Some(ToastKind::Success));
+        assert_eq!(e.title, "Agent finished");
+        assert_eq!(e.description.as_deref(), Some("w1 · pane"));
+        assert_eq!(e.action_label.as_deref(), Some("Open"));
+        assert_eq!(e.context.as_deref(), Some("ws · Local"));
+        assert_eq!(e.created_at_ms, Some(42_000.0));
+        assert_eq!(e.dismiss_after_visible_ms, Some(10_000.0));
+        assert_eq!(e.agent_status.as_deref(), Some("done"));
+        assert_eq!(e.agent.as_deref(), Some("claude"));
+        assert!(e.priority_high);
     }
 }

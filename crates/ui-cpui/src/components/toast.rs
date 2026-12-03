@@ -18,10 +18,10 @@
 //!   because CPUI has no layout-time text measurement outside paint;
 //!   collapsed-behind card heights therefore approximate the Web
 //!   leg's measured `--toast-frontmost-height`.
-//! - Entry/exit transitions and swipe-to-dismiss are runtime scope —
-//!   the `ToastManager` queue plus the `ToastAutoDismiss` visible-time
-//!   clock (#954) cover queueing and `dismissAfterVisibleMs` budget;
-//!   transitions and gestures remain deferred to the application slice.
+//! - Entry transitions and swipe-to-dismiss are runtime scope — the
+//!   exit fade (`TOAST_EXIT_MS`, `MountCx.ending_started`) is ported
+//!   for the live mount; entry animation and swipe gestures remain
+//!   deferred to the application slice.
 //!   The Web leg's enter animation can leave `translateX` residue in
 //!   story evidence (observed ~66px on `attention.notices`); CPUI
 //!   renders the final position, which the geometry axis records as
@@ -438,6 +438,21 @@ const TOAST_MAX_W: f32 = 360.0;
 /// `[--toast-gap:--spacing(3)]` / `[--toast-peek:--spacing(3)]` = 12px.
 const TOAST_PEEK: f32 = 12.0;
 
+/// Exit-transition window — the Web leg's `transition: opacity .5s,
+/// transform .5s, height .15s` on `Toast.Root`; Base UI keeps the toast
+/// mounted for the transition before unmounting (issue #954).
+pub(crate) const TOAST_EXIT_MS: f32 = 500.0;
+
+/// `1 - progress` fade factor for a toast in its exit transition —
+/// `None` while live or when no start timestamp was recorded (the
+/// static fixture's `ending_toasts` marks layout state only).
+fn exit_opacity(cx: &MountCx, toast_id: &str) -> Option<f32> {
+    cx.ending_started.get(toast_id).map(|started| {
+        let progress = (started.elapsed().as_secs_f32() * 1000.0 / TOAST_EXIT_MS).min(1.0);
+        1.0 - progress
+    })
+}
+
 pub(crate) fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -550,7 +565,7 @@ pub(crate) fn render_toast_entries(
     mut entries: Vec<ToastEntry>,
     position: &str,
     cx: &mut MountCx,
-) {
+) -> Vec<(String, Rect)> {
     for e in &mut entries {
         e.height = Some(estimate_height(e));
     }
@@ -578,6 +593,11 @@ pub(crate) fn render_toast_entries(
     // Web leg's DOM order (newest first) for the identical
     // "Dismiss notification" keys; visually the orbs sit at card
     // corners where overlap is negligible.
+    //
+    // Returns each card's transformed bounds (front-to-back) so the
+    // live host can hit-test `Ui::pointer` for the `hoveredToasts`
+    // pause set (issue #954); the static fixture ignores the return.
+    let mut card_rects: Vec<(String, Rect)> = Vec::with_capacity(count);
     let mut orb_specs = Vec::with_capacity(count);
     for item in layout.items.iter().rev() {
         let idx = item.visible_index;
@@ -608,6 +628,10 @@ pub(crate) fn render_toast_entries(
         // Collapsed-behind cards clamp to the frontmost height; the
         // front toast sizes to its content (`h-auto` on the Web leg).
         let fixed_h = if hide_content { Some(h) } else { None };
+        card_rects.push((
+            item.toast.id.clone(),
+            Rect::new(x, y, w, h),
+        ));
         ui.overlay(Place::At(x, y)).children(|ui| {
             render_card(ui, item.toast, hide_content, w, fixed_h, scale, cx);
         });
@@ -652,6 +676,11 @@ pub(crate) fn render_toast_entries(
             });
         }
     }
+
+    // Collected back-to-front; return front-to-back so the first
+    // containing rect is the topmost (frontmost) card.
+    card_rects.reverse();
+    card_rects
 }
 
 /// One `Toast.Root` card: `dropdown-glass` surface (`--popover` +
@@ -677,6 +706,12 @@ fn render_card(
         .shadow(24.0, 8.0, cpui::Color::hex(0x000000).alpha(0.25));
     if let Some(h) = height {
         card = card.h(h);
+    }
+    // Exit transition (`data-ending-style` opacity .5s): live toasts
+    // and fixture-marked ending toasts carry no start timestamp and
+    // stay opaque; the live host's `ending_started` fades 1 → 0.
+    if let Some(opacity) = exit_opacity(cx, &entry.id) {
+        card = card.opacity(opacity);
     }
     card.children(|ui| {
         // `Toast.Root` exposes `role="dialog"` (`alertdialog` for
@@ -826,6 +861,7 @@ fn render_card_content(ui: &mut Ui<'_>, entry: &ToastEntry, cx: &mut MountCx, sc
                                         action_chip(
                                             ui,
                                             entry.action_label.as_deref().unwrap_or(""),
+                                            &entry.id,
                                             cx,
                                             scale,
                                         );
@@ -849,7 +885,7 @@ const TRANSPARENT: Color = Color {
 /// `Toast.Action` chip — `buttonVariants({size:"micro",variant:"secondary"})`:
 /// h-5, px-5(1.5-1 spacing calc ≈ 5px), gap-1, text-[11px], rounded-sm
 /// (4px), `bg-secondary text-secondary-foreground`, `ml-auto`.
-fn action_chip(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx, scale: f32) {
+fn action_chip(ui: &mut Ui<'_>, label: &str, toast_id: &str, cx: &mut MountCx, scale: f32) {
     let t = cx.tokens;
     ui.stack().children(|ui| {
         ui.row()
@@ -874,11 +910,17 @@ fn action_chip(ui: &mut Ui<'_>, label: &str, cx: &mut MountCx, scale: f32) {
                 );
             });
         // Semantic carrier over the chip bounds (same stack+canvas
-        // pattern as `overlay::surface`).
-        ui.canvas(Sizing::FILL, Sizing::FILL)
+        // pattern as `overlay::surface`) — also the click target for
+        // the live host's action dispatch (issue #954).
+        let chip = ui
+            .canvas(Sizing::FILL, Sizing::FILL)
             .aria_role(Role::Button)
             .aria_label(label.to_string())
             .paint(|_| {});
+        if chip.clicked() {
+            cx.ending_toasts.insert(toast_id.to_string());
+            cx.events.push(format!("click:toast-action:{toast_id}"));
+        }
     });
 }
 
@@ -898,6 +940,12 @@ fn render_dismiss_orb(
     let t = cx.tokens;
     cx.assets_icon += 1; // X glyph counts toward the Asset axis
     let id = toast_id.to_string();
+    // The orb fades with its card through the same exit window.
+    let fade = exit_opacity(cx, toast_id).unwrap_or(1.0);
+    let fade_color = move |c: cpui::Color| cpui::Color {
+        a: c.a * fade,
+        ..c
+    };
     ui.overlay(Place::At(x, y)).children(|ui| {
         let canvas = ui
             .canvas(size, size)
@@ -907,14 +955,14 @@ fn render_dismiss_orb(
             .paint(move |p| {
                 let r = size / 2.0;
                 let rect = Rect::new(0.0, 0.0, size, size);
-                p.rounded(rect, r, t.popover.alpha(0.92));
-                p.circle((r, r), r - 0.5, 1.0, t.border.alpha(0.6));
+                p.rounded(rect, r, fade_color(t.popover.alpha(0.92)));
+                p.circle((r, r), r - 0.5, 1.0, fade_color(t.border.alpha(0.6)));
                 // X glyph: 12px inside a 24px orb → quarter-inset.
                 let g = size / 4.0;
                 p.icon(
                     IconName::Close,
                     Rect::new(g, g, size / 2.0, size / 2.0),
-                    t.muted_foreground,
+                    fade_color(t.muted_foreground),
                 );
             });
         if canvas.clicked() {
@@ -936,6 +984,24 @@ pub fn render_passthrough(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `exit_opacity` — absent timestamp → `None` (live or fixture
+    /// ending state stays opaque); fresh exit ≈ 1.0 fading to 0.0 at
+    /// `TOAST_EXIT_MS`.
+    #[test]
+    fn exit_opacity_fades_over_window() {
+        let mut cx = MountCx::new(crate::tokens::tokens(true), true);
+        assert_eq!(exit_opacity(&cx, "t1"), None);
+        cx.ending_started
+            .insert("t1".to_string(), std::time::Instant::now());
+        let o = exit_opacity(&cx, "t1").unwrap();
+        assert!(o > 0.9 && o <= 1.0);
+        cx.ending_started.insert(
+            "t2".to_string(),
+            std::time::Instant::now() - std::time::Duration::from_millis(600),
+        );
+        assert_eq!(exit_opacity(&cx, "t2"), Some(0.0));
+    }
 
     #[test]
     fn action_visibility() {

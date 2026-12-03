@@ -110,6 +110,16 @@ pub struct MountCx {
     /// like React state; the static mount has no transition clock so
     /// "ending" toasts keep rendering (issue #956).
     pub ending_toasts: std::collections::HashSet<String>,
+    /// Exit-transition start per toast id — the live mount records
+    /// when a toast entered its `ending` state so the shared renderer
+    /// can fade it over `TOAST_EXIT_MS` (issue #954). Fixture-marked
+    /// `ending_toasts` carry no timestamp and render un-faded.
+    pub ending_started: HashMap<String, std::time::Instant>,
+    /// Toast ids the pointer is currently over — the live mount's
+    /// `hoveredToasts` set (toast.tsx); `ToastAutoDismiss` reads it to
+    /// pause `dismissAfterVisibleMs` budgets (issue #954). Persisted
+    /// across frames like `ending_toasts`.
+    pub hovered_toasts: std::collections::HashSet<String>,
     /// `GitSurfaceFixture` interactive state per component-node index —
     /// the static mount's stand-in for the fixture's `useState` slots
     /// (section, selections, form fields, mutation outcomes). Unlike
@@ -156,6 +166,8 @@ impl MountCx {
             input_component: usize::MAX,
             in_button_icon: false,
             ending_toasts: std::collections::HashSet::new(),
+            ending_started: HashMap::new(),
+            hovered_toasts: std::collections::HashSet::new(),
             git: HashMap::new(),
             checkpoints: HashMap::new(),
         }

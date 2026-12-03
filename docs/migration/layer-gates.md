@@ -46,7 +46,7 @@ Contract: `docs/design/cpui-window.md` (issue #1014). Smoke evidence:
 | Real CPUI window opens | yes | `hoxay-cpui` bin, `product_app.rs`; smoke: firstFrame ~81 ms, bridge.ready ~123 ms (darwin-arm64) |
 | Window metrics = Electron contract | yes | `Options`: 1440×900, min 960×600, title `hoxay`, resizable, `Appearance::System` (`desktop/main.ts` parity) |
 | Startup ordering | yes | smoke asserts `app.init`→`window.open`→`view.firstFrame`→`bridge.*` marks |
-| Native frame / titlebar / client-area contract | **partial — ADR-0042 both OS legs, Windows runtime-verified** | cpui vendored + patched (`vendor/cpui`, ADR-0042): `TitleBarStyle` + `Container::window_drag()` + `Ui::{minimize_window,toggle_maximized,is_maximized}`. macOS `hiddenInset` at (16,19) + drag regions + chrome re-sync established. Windows `HiddenOverlay`: `WS_CAPTION` removal with retained thick-frame resize/snap, DWM glass + **theme-following** caption/text colors (`Option<Color>` → live `Theme` surface/foreground), app-drawn caption buttons on the header drag strip. **Runtime evidence**: `windows-native.yml` "CPUI window runtime smoke" PASSED on windows-latest — real exe through `HiddenOverlay`, marks `app_init`→`window_open`→`view_firstFrame` (99 ms) + `window_scale=1`, stable through bridge grace window |
+| Native frame / titlebar / client-area contract | **partial — ADR-0042 both OS legs; Windows hidden-caption defect found on real hardware, fix in flight (#1045)** | cpui vendored + patched (`vendor/cpui`, ADR-0042): `TitleBarStyle` + `Container::window_drag()` + `Ui::{minimize_window,toggle_maximized,is_maximized}`. macOS `hiddenInset` at (16,19) + drag regions + chrome re-sync established. Windows `HiddenOverlay`: `WS_CAPTION` removal with retained thick-frame resize/snap + `GWLP_WNDPROC` `WM_NCCALCSIZE` subclass (winit's `MARKER_DECORATIONS`→`DefWindowProc` path bypassed for that message only), DWM glass + **theme-following** caption/text colors (`Option<Color>` → live `Theme` surface/foreground), app-drawn caption buttons on the header drag strip. **Runtime evidence**: `windows-native.yml` "CPUI window runtime smoke" PASSED on windows-latest (marks `app_init`→`window_open`→`view_firstFrame`, run 47073097005), but a real-hardware probe on Windows 11 build 26320.10022 (DESKTOP-C61FV95) found a **native 31px caption bar above the app topbar** — post-creation `WS_CAPTION` clearing is ignored by Windows/winit on this build; the wndproc subclass is the fix, Windows re-verification pending |
 | Window operations (min/max/zoom/fullscreen, resize) | partial | macOS native decorations; Windows caption buttons drive the new `FrameOutput` minimize/toggle-maximize pipeline + `Ui::close_window`; resize reaches `ui.window_size()` per frame; min-size enforced by `Options` |
 | Focus / lifecycle events | partial | `App::close_requested` default-allow = Electron parity (no app-quit confirm); focus/blur not exposed to `App` by cpui — open only if a contract needs it |
 | Reveal timing / menu bar | divergence (recorded) | no `show:false`-until-ready equivalent (no async page load); cpui has no app menu to auto-hide |
@@ -54,13 +54,17 @@ Contract: `docs/design/cpui-window.md` (issue #1014). Smoke evidence:
 
 **Verdict: PARTIAL — window opens with ordered startup evidence on
 both OSes, the metrics contract holds, and the titlebar/drag/controls
-contract is implemented and runtime-verified on both OS legs via the
-vendored cpui patch (ADR-0042) with theme-following Windows caption
-colors. The Windows runtime smoke proves the `HiddenOverlay` path
-executes end-to-end on real Windows; remaining open items are
+contract is implemented via the vendored cpui patch (ADR-0042) with
+theme-following Windows caption colors. The Windows runtime smoke
+proves the `HiddenOverlay` path executes end-to-end on real Windows,
+but real-hardware probing (#1045, Windows 11 build 26320.10022)
+exposed a native caption-bar defect that the CI smoke cannot see —
+the `WM_NCCALCSIZE` wndproc subclass is the in-flight fix, with
+Windows re-verification still pending. Remaining open items are
 interactive/visual desktop checks the CI smoke cannot judge —
 caption-button operations (min/max/close actually firing), drag
-regions, and traffic-light zoom re-centering.** Child issue: #1014.
+regions, and traffic-light zoom re-centering.** Child issue: #1014;
+caption defect: #1045.
 
 ## L1b — Layout Engine
 

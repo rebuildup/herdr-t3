@@ -253,6 +253,13 @@ impl RightPanelStore {
         &mut self.storage
     }
 
+    /// Read side of the shared UI-state storage — per-frame consumers
+    /// (e.g. the toast stack position, issue #954) observe writes from
+    /// any owner of this instance without a subscription.
+    pub fn storage(&self) -> &LocalStorage {
+        &self.storage
+    }
+
     /// In-memory store for tests.
     pub fn in_memory() -> Self {
         Self::load(LocalStorage::in_memory())
