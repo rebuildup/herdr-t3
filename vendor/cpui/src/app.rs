@@ -180,16 +180,18 @@ pub enum TitleBarStyle {
     /// drawn by the app (`Ui::minimize_window`, `Ui::toggle_maximized`,
     /// `Ui::is_maximized`, `Ui::close_window`) since Windows renders no
     /// caption buttons once `WS_CAPTION` is gone — tinted `color` with
-    /// glyphs in `symbol_color` (theme-synced by the app). Drag comes
-    /// from `Container::window_drag` regions; see
+    /// glyphs in `symbol_color`. A `None` color follows the active
+    /// theme's `surface`/`foreground` on every apply and theme sync.
+    /// Drag comes from `Container::window_drag` regions; see
     /// `platform::windows::title_bar` for the Win32 mechanism.
     HiddenOverlay {
         /// Overlay band height in logical pixels.
         height: f32,
-        /// Band background color.
-        color: Color,
-        /// Window-control glyph color.
-        symbol_color: Color,
+        /// Band background color, or `None` to follow `Theme::surface`.
+        color: Option<Color>,
+        /// Window-control glyph color, or `None` to follow
+        /// `Theme::foreground`.
+        symbol_color: Option<Color>,
     },
 }
 

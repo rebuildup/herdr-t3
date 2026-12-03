@@ -506,7 +506,11 @@ impl View {
                     // Zoom/fullscreen changes the frame; the traffic
                     // lights must be re-placed (Electron
                     // `syncMacosWindowButtons` analogue, ADR-0042).
-                    platform::sync_title_bar(window, &self.options.title_bar);
+                    platform::sync_title_bar(
+                        window,
+                        &self.options.title_bar,
+                        self.ctx.theme(),
+                    );
                 }
                 self.sync_insets();
                 self.redraw();
@@ -712,7 +716,11 @@ impl View {
                 if let Some(window) = self.window() {
                     // Theme-tinted chrome (Windows DWM caption colors)
                     // follows the app appearance (ADR-0042).
-                    platform::sync_title_bar(window, &self.options.title_bar);
+                    platform::sync_title_bar(
+                        window,
+                        &self.options.title_bar,
+                        self.ctx.theme(),
+                    );
                 }
                 self.redraw();
             }

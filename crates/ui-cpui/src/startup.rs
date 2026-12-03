@@ -91,11 +91,20 @@ fn push_mark(stage: &str) -> u128 {
     ms
 }
 
-/// JSON record for one mark — pure for tests.
+/// JSON record for one mark — pure for tests. Only the stage *name*
+/// is sanitized: a `=value` suffix (e.g. `window.scale=1.5`) keeps its
+/// dots — fractional DPI is exactly where they matter.
 pub fn format_line(stage: &str, ms: u128) -> String {
+    let (name, suffix) = stage.split_once('=').unwrap_or((stage, ""));
+    let suffix = if suffix.is_empty() {
+        String::new()
+    } else {
+        format!("={suffix}")
+    };
     format!(
-        "{{\"stage\":\"startup.{}\",\"ms\":{}}}",
-        stage.replace('.', "_"),
+        "{{\"stage\":\"startup.{}{}\",\"ms\":{}}}",
+        name.replace('.', "_"),
+        suffix,
         ms
     )
 }

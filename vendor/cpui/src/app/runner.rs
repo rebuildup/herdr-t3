@@ -102,12 +102,18 @@ impl<A: App> Runner<A> {
         let attributes = self.views[index].attributes();
         let window = event_loop.create_window(attributes);
         let window = Arc::new(window.map_err(|e| Error(e.to_string()))?);
-        platform::apply_title_bar(&window, &self.views[index].options.title_bar);
         if main {
             self.shared.mark("window created");
         }
         let view = &mut self.views[index];
         view.ctx.set_system_dark(platform::system_dark(&window));
+        // Appearance first so theme-following chrome colors resolve
+        // against the real initial theme (ADR-0042).
+        platform::apply_title_bar(
+            &window,
+            &view.options.title_bar,
+            view.ctx.theme(),
+        );
         let background = view.ctx.theme().background;
         let shared = (self.views.iter()).find_map(|v| v.surface.as_ref().map(|s| &s.renderer));
         let renderer = match shared {

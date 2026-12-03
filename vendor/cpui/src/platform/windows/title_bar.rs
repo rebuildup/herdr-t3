@@ -68,11 +68,12 @@ use super::appearance;
 use crate::{Color, TitleBarStyle};
 
 /// Applies the requested title bar style. `Default` keeps winit's frame.
-pub(crate) fn apply_title_bar(window: &Window, style: &TitleBarStyle) {
+/// `theme` resolves `None` `HiddenOverlay` colors to the live theme.
+pub(crate) fn apply_title_bar(window: &Window, style: &TitleBarStyle, theme: &crate::Theme) {
     if matches!(style, TitleBarStyle::Default) {
         return;
     }
-    let (colors, remove_caption) = chrome(style);
+    let (colors, remove_caption) = chrome(style, theme);
     let Some(hwnd) = hwnd(window) else {
         return;
     };
@@ -90,11 +91,11 @@ pub(crate) fn apply_title_bar(window: &Window, style: &TitleBarStyle) {
 /// the `HiddenOverlay` caption/text colors) — the `sync_title_bar`
 /// analogue for `ThemeChanged`. The `WS_CAPTION` surgery is creation-
 /// time only and must not re-run on every resize/frame.
-pub(crate) fn sync_title_bar(window: &Window, style: &TitleBarStyle) {
+pub(crate) fn sync_title_bar(window: &Window, style: &TitleBarStyle, theme: &crate::Theme) {
     if matches!(style, TitleBarStyle::Default) {
         return;
     }
-    let (colors, _) = chrome(style);
+    let (colors, _) = chrome(style, theme);
     let Some(hwnd) = hwnd(window) else {
         return;
     };
@@ -105,8 +106,10 @@ pub(crate) fn sync_title_bar(window: &Window, style: &TitleBarStyle) {
 }
 
 /// `(caption, text)` colors for `HiddenOverlay`, whether the caption is
-/// removed, and early-out for `Default`.
-fn chrome(style: &TitleBarStyle) -> (Option<(Color, Color)>, bool) {
+/// removed, and early-out for `Default`. `None` color fields resolve to
+/// the live theme's `surface`/`foreground` so an appearance flip
+/// re-tints the DWM caption attributes on the next sync.
+fn chrome(style: &TitleBarStyle, theme: &crate::Theme) -> (Option<(Color, Color)>, bool) {
     match style {
         TitleBarStyle::Default => (None, false),
         TitleBarStyle::HiddenInset { .. } => (None, false),
@@ -114,7 +117,13 @@ fn chrome(style: &TitleBarStyle) -> (Option<(Color, Color)>, bool) {
             color,
             symbol_color,
             ..
-        } => (Some((*color, *symbol_color)), true),
+        } => (
+            Some((
+                color.unwrap_or(theme.surface),
+                symbol_color.unwrap_or(theme.foreground),
+            )),
+            true,
+        ),
     }
 }
 

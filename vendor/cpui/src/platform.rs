@@ -297,25 +297,40 @@ impl Native {
 }
 
 /// Applies the requested `Options::title_bar` chrome to a new window.
-pub(crate) fn apply_title_bar(window: &winit::window::Window, style: &crate::TitleBarStyle) {
+pub(crate) fn apply_title_bar(
+    window: &winit::window::Window,
+    style: &crate::TitleBarStyle,
+    theme: &crate::Theme,
+) {
     #[cfg(target_os = "macos")]
-    apple::apply_title_bar(window, style);
+    {
+        apple::apply_title_bar(window, style);
+        let _ = theme;
+    }
     #[cfg(windows)]
-    windows::apply_title_bar(window, style);
+    windows::apply_title_bar(window, style, theme);
     #[cfg(not(any(target_os = "macos", windows)))]
-    let _ = (window, style);
+    let _ = (window, style, theme);
 }
 
 /// Re-applies the mutable parts of the title bar style after a frame
 /// or theme change — Electron's `syncMacosWindowButtons` /
-/// `syncWindowChrome` analogue.
-pub(crate) fn sync_title_bar(window: &winit::window::Window, style: &crate::TitleBarStyle) {
+/// `syncWindowChrome` analogue. `theme` is the live app theme so
+/// theme-following chrome colors track appearance flips.
+pub(crate) fn sync_title_bar(
+    window: &winit::window::Window,
+    style: &crate::TitleBarStyle,
+    theme: &crate::Theme,
+) {
     #[cfg(target_os = "macos")]
-    apple::sync_title_bar(window, style);
+    {
+        apple::sync_title_bar(window, style);
+        let _ = theme;
+    }
     #[cfg(windows)]
-    windows::sync_title_bar(window, style);
+    windows::sync_title_bar(window, style, theme);
     #[cfg(not(any(target_os = "macos", windows)))]
-    let _ = (window, style);
+    let _ = (window, style, theme);
 }
 
 /// Adds text the input method inserted directly to a key event (macOS).

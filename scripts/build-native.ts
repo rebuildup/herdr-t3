@@ -22,7 +22,7 @@
  * docs/migration/brand-migration.md (separate ADR + migrate story).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, chmodSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
@@ -89,6 +89,15 @@ if (IS_WINDOWS) {
   // stays `herdr-ui` / `ui-cpui` (internal runtime name,
   // brand-migration.md).
   copyFileSync(binSrc, join(OUT, `${BUNDLE_NAME}.exe`));
+  // zig's Windows emit is a DLL + import lib, not a COFF archive —
+  // the exe cannot start without the runtime DLLs beside it. Copy
+  // every DLL the native build produced (today: ghostty-vt.dll).
+  const nativeDir = join(ROOT, "native");
+  if (existsSync(nativeDir)) {
+    for (const f of readdirSync(nativeDir)) {
+      if (f.endsWith(".dll")) copyFileSync(join(nativeDir, f), join(OUT, f));
+    }
+  }
   writeFileSync(
     join(OUT, "VERSION.txt"),
     `${pkg.version}\nwindows-x64\n${PROFILE ? "release" : "debug"}\nui=${UI}\n`,

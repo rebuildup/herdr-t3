@@ -39,16 +39,15 @@ fn main() -> Result<(), cpui::Error> {
     // caption buttons (`shell::caption_buttons`) calling
     // `Ui::minimize_window`/`toggle_maximized`/`close_window`.
     // `height` matches the 52px topbar the shell already reserves.
-    // `color`/`symbol_color` feed the remaining DWM caption attributes;
-    // the band itself is client-drawn from the live theme, so these are
-    // creation-time constants (dark palette) — an appearance flip
-    // updates the client UI but not the DWM caption colors
-    // (documented residual in `platform::windows::title_bar`).
+    // `None` colors make the DWM caption attributes follow the live
+    // theme's surface/foreground on every apply and `ThemeChanged`
+    // sync — the Electron `titleBarOverlay` colors are the theme's own
+    // tokens here, so an appearance flip re-tints them for free.
     #[cfg(windows)]
     let options = options.title_bar(cpui::TitleBarStyle::HiddenOverlay {
         height: ui_cpui::window_chrome::TOPBAR_HEIGHT,
-        color: cpui_theme(true).surface,
-        symbol_color: cpui_theme(true).foreground,
+        color: None,
+        symbol_color: None,
     });
 
     // cpui::run owns event-loop + window creation; the mark lands
