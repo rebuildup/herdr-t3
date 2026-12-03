@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -179,7 +179,7 @@
         "role": "label",
         "label": "Capture checkpoint",
         "bounds": {
-          "x": 55.0,
+          "x": 56.0,
           "y": 272.0,
           "w": 114.0,
           "h": 16.0
@@ -191,7 +191,7 @@
         "bounds": {
           "x": 48.0,
           "y": 268.0,
-          "w": 128.0,
+          "w": 130.0,
           "h": 24.0
         }
       },
@@ -199,7 +199,7 @@
         "role": "label",
         "label": "not supported by this plugin version (create)",
         "bounds": {
-          "x": 184.0,
+          "x": 186.0,
           "y": 272.0,
           "w": 234.0,
           "h": 16.0
@@ -309,7 +309,7 @@
         "role": "label",
         "label": "Save group",
         "bounds": {
-          "x": 55.0,
+          "x": 56.0,
           "y": 473.0,
           "w": 65.0,
           "h": 16.0
@@ -321,7 +321,7 @@
         "bounds": {
           "x": 48.0,
           "y": 469.0,
-          "w": 79.0,
+          "w": 81.0,
           "h": 24.0
         }
       },
@@ -329,7 +329,7 @@
         "role": "label",
         "label": "not supported by this plugin version (save)",
         "bounds": {
-          "x": 135.0,
+          "x": 137.0,
           "y": 473.0,
           "w": 225.0,
           "h": 16.0
@@ -501,7 +501,7 @@
         "bounds": {
           "x": 728.0,
           "y": 241.0,
-          "w": 281.0,
+          "w": 280.0,
           "h": 16.0
         }
       },
@@ -531,7 +531,7 @@
         "bounds": {
           "x": 728.0,
           "y": 261.0,
-          "w": 281.0,
+          "w": 280.0,
           "h": 26.0
         }
       },
@@ -539,7 +539,7 @@
         "role": "label",
         "label": "→",
         "bounds": {
-          "x": 1017.0,
+          "x": 1016.0,
           "y": 271.0,
           "w": 11.0,
           "h": 16.0
@@ -549,9 +549,9 @@
         "role": "label",
         "label": "B",
         "bounds": {
-          "x": 1036.0,
+          "x": 1035.0,
           "y": 241.0,
-          "w": 281.0,
+          "w": 280.0,
           "h": 16.0
         }
       },
@@ -569,7 +569,7 @@
         "role": "label",
         "label": "HEAD",
         "bounds": {
-          "x": 1045.0,
+          "x": 1044.0,
           "y": 266.0,
           "w": 31.0,
           "h": 16.0
@@ -579,9 +579,9 @@
         "role": "combobox",
         "label": "HEAD",
         "bounds": {
-          "x": 1036.0,
+          "x": 1035.0,
           "y": 261.0,
-          "w": 281.0,
+          "w": 280.0,
           "h": 26.0
         }
       },
@@ -589,7 +589,7 @@
         "role": "label",
         "label": "Compare",
         "bounds": {
-          "x": 1332.0,
+          "x": 1331.0,
           "y": 267.0,
           "w": 53.0,
           "h": 16.0
@@ -599,9 +599,9 @@
         "role": "button",
         "label": "Compare",
         "bounds": {
-          "x": 1325.0,
+          "x": 1323.0,
           "y": 263.0,
-          "w": 67.0,
+          "w": 69.0,
           "h": 24.0
         }
       },
@@ -661,7 +661,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.19316599999999998,
+    "frame_ms": 0.053792,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

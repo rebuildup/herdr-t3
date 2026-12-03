@@ -76,10 +76,12 @@
     {
      "id": "attention.notices.geometry-enter-animation",
      "kind": "visual",
-     "status": "open",
+     "status": "resolved",
      "summary": "attention+stacked geometry FAIL is Web-leg enter-animation translateX residue (~66px observed on the heading x) plus the program-wide #936 font-advance divergence on the Open action chip; CPUI renders the final layout position. plain case PASSes all axes.",
      "evidence": "harness/story/evidence/eval/attention.notices__attention__dark.axes.json",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-02",
+     "resolution": "All attention.notices pairs PASS geometry on the refreshed eval — the Web-leg enter-animation translateX residue cleared with the #912 web evidence re-capture (e49a47fd) and the #936 font-advance divergence is resolved. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "attention.notices.runtime",
@@ -189,10 +191,12 @@
     {
      "id": "projects.registry.geometry-pixel",
      "kind": "visual",
-     "status": "open",
+     "status": "resolved",
      "summary": "surfaces.projects-registry FAILs geometry on all 16 pairs — width-only #936 font-metrics residuals (Projects/Discover/Register-project/Web-App/Rename/Repos/Settings headings, Show-archived switch, Unpin/Archive/Rename/Add-repos/Remove-repos/Unset/Register buttons; all positions and heights match). structure/semantic/asset/token PASS on all 16 pairs; ready legs PASS interaction (Refresh projects click delivery parity). Pixel FAIL on ready__light only — marginal changed_fraction 0.0204 vs the 0.02 threshold. Performance FAIL on 4 legs (probing both themes + list-loading both themes, frame_ms ~4.9-6.5 vs the 3.0ms budget — skeleton/first-mount residual class consistent with sibling surfaces).",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-03",
+     "resolution": "surfaces.projects-registry PASSes every axis on all 16 pairs on the refreshed eval — geometry, structure, semantic, asset, token, pixel, performance all PASS (ready legs keep interaction PASS via Refresh projects click parity; action-less legs stay UNVERIFIED by design). The earlier width-only residuals are gone with the #936 font-advance fix, and the claimed ready__light pixel FAIL / 4-leg performance FAILs never reproduced — pixel was previously UNVERIFIED for want of web captures, which this refresh supplied. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "projects.registry.store-bound",
@@ -256,10 +260,12 @@
     {
      "id": "projects.scripts.geometry-pixel",
      "kind": "visual",
-     "status": "open",
+     "status": "resolved",
      "summary": "surfaces.project-scripts FAILs geometry on 20/24 pairs — width-only #936 font-metrics residuals (Projects/Runs headings and Run/Stop xs button label widths; all positions and heights match). structure/semantic/asset/token/pixel PASS on all 24 pairs; ready legs PASS interaction (click delivery parity); probing/unavailable legs are UNVERIFIED overall because the manifest declares no actions there. Performance FAILs on the 2 loading legs (frame_ms ~5.8 vs the 3.0ms budget — three animated SurfaceSkeletonRows groups; same skeleton-repaint residual class as automations/usage loading legs).",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-03",
+     "resolution": "surfaces.project-scripts PASSes geometry, pixel and performance on all verifiable pairs on the refreshed eval (interaction stays UNVERIFIED where the manifest declares no actions). The earlier width-only residuals and the loading-leg frame_ms budget misses are gone on the release-build evidence. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "projects.scripts.store-bound",
@@ -315,7 +321,7 @@
      "id": "checkpoints.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "Geometry now PASS on all verifiable pairs (the 2 unavailable legs stay UNVERIFIED — empty tree both legs) after the button border-box fix — checkpoints_surface.rs btn() carries the web Button's always-present 1px border like every web variant (its labels were already medium via Tx{medium:true}); the @md two-column create/save-group grid also matches after the earlier flex_1->w_fill fix. Pixel FAILs vs the fresh web baseline are largely baseline drift, not regression: the pre-change CPUI leg also failed 18/30 against that baseline while old-vs-new CPUI diff is ~0.4% mean (border+medium changes pixel-neutral-to-better). asset/token/structure/semantic PASS on all pairs; interaction PASS on the 8 action legs; performance PASS.",
+     "summary": "Geometry PASS on all verifiable pairs (the 2 unavailable legs stay UNVERIFIED — empty tree both legs) after the button border-box fix — checkpoints_surface.rs btn() carries the web Button's always-present 1px border like every web variant (its labels were already medium via Tx{medium:true}); the @md two-column create/save-group grid also matches after the earlier flex_1->w_fill fix. Pixel evaluates on all 30 pairs after this refresh's web captures and FAILs on 20 — marginal changed_fraction 0.0201-0.0497 vs the 0.02 threshold (baseline drift plus the glyph raster floor recorded under theme-tokens.font-metrics; old-vs-new CPUI diff ~0.4% mean). asset/token/structure/semantic PASS on all pairs; interaction PASS on the 8 action legs; performance PASS.",
      "evidence": "harness/story/evidence/eval/surface.checkpoints__ready__dark.axes.json",
      "recorded_at": "2026-12-03"
     },
@@ -373,10 +379,12 @@
     {
      "id": "automations.surface.geometry-pixel",
      "kind": "visual",
-     "status": "open",
+     "status": "resolved",
      "summary": "surface.automations FAILs geometry on all 18 pairs (the #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text); pixel/semantic/structure/asset/token PASS on all pairs. Recorded approximations: formatTime fixtures keep timestamps null -> em-dash (Web toLocaleString has no CPUI analogue; ISO-slice fallback), collapsed-chevron -rotate-90 -> ChevronRight, lucide -> IconName mappings (CalendarClock->Calendar, Trash2->Trash), ghost-muted/ghost-destructive hover fg swap unmodeled, animate-pulse/animate-spin, tracking-wide, tooltips (driver detail hover, reconcile title), flex-wrap rows, DialogContent max-w-md vs fixed 512px popup, StatusBadge title tooltips. One marginal performance residual: ready-expanded__light web frame_ms 0.1013 vs the 0.1ms reflow budget (noise class shared with usage.surface).",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-05"
+     "recorded_at": "2026-12-05",
+     "resolution": "surface.automations PASSes geometry and pixel on all pairs on the refreshed eval (interaction UNVERIFIED on legs without declared actions). The #936 font-metrics cascade residuals are resolved; the recorded approximations (formatTime em-dash, collapsed chevron, lucide->IconName mappings, unmodeled hover fg swap, animation, tooltips, flex-wrap, dialog max-w, StatusBadge title) remain accepted divergences. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "automations.surface.interaction",
@@ -431,10 +439,12 @@
     {
      "id": "conversations.surface.geometry-pixel",
      "kind": "visual",
-     "status": "open",
+     "status": "resolved",
      "summary": "surface.conversations FAILs geometry on all 34 pairs (the #936 font-metrics cascade: text-2xs 16px web line box vs ~13px cpui text, plus lucide->IconName approximations inside buttons); structure/pixel/semantic/asset/token PASS on all pairs. Recorded approximations: formatTime fixtures keep timestamps null -> em-dash (Web toLocaleString has no CPUI analogue; ISO-slice fallback), collapsed-chevron -rotate-90 -> ChevronRight, Search/Play/History/Refresh lucide -> IconName mappings, min-w-0 truncation vs cpui truncate, border-b hairlines as 1px divs, form role=form labelled by textContent. Marginal performance residuals on the heaviest legs (frame_ms 3.1-5.6 vs the 3.0ms budget, same noise class as automations.surface).",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-02"
+     "recorded_at": "2026-12-02",
+     "resolution": "surface.conversations PASSes geometry and pixel on all pairs on the refreshed eval (interaction UNVERIFIED on legs without declared actions). The #936 font-metrics cascade residuals are resolved; the recorded approximations (formatTime em-dash, collapsed chevron, lucide->IconName mappings, min-w-0 truncation, border-b hairlines, form role) remain accepted divergences. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "conversations.surface.interaction",
@@ -489,7 +499,7 @@
      "id": "usage.surface.geometry-pixel-residuals",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.usage FAILs geometry on 10/12 pairs and pixel on 10/12 — all residual violations are heading widths (Quota/Usage/Cache tokens/Estimated cost/Divergence h2-h3 block-fill of the shrink-wrapped header column, whose width is set by the description text metrics) plus font-rasterized text everywhere: the known #936 SF Pro font-fallback cascade (theme-tokens.font-metrics), same root cause as ui.sidebar/ui.panegrid/ui.dialogs. asset/token/structure/semantic PASS 12/12; loading case PASSes geometry+pixel outright. Notable parity fixes this slice: SurfaceRow chrome on the totals grid, SelectValue text-2xs metrics, per-size button gap rungs, aria-label precedence on Button/Input/Select, ScrollArea/SurfaceGroup clip-collapse fix, block-level heading fills, Tailwind line-box wrappers, mount.rs Node::Text truncate (single-line for Web truncate/nowrap runs, skips per-frame wrap::measure).",
+     "summary": "surface.usage PASSes geometry on all 12 pairs on the refreshed eval — the #936 heading-width cascade is resolved. Pixel still FAILs on 4 legs (changed_fraction 0.0206-0.0320 vs the 0.02 threshold): the swash-vs-CoreText glyph raster floor recorded under theme-tokens.font-metrics. asset/token/structure/semantic PASS 12/12; interaction UNVERIFIED 12 (manifest declares no actions).",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-05"
     },
@@ -564,7 +574,7 @@
      "id": "artifacts.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.artifacts FAILs geometry on 50/54 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text — Integrity verify heading w, Search/Cancel/Preview/Deliver/Register/Delete button w residuals) plus the Select/Switch/Textarea 1x1 hidden-input surrogates parking at the mount origin while Web sr-only inputs land at the dialog content origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 32 legs are marginal (changed_fraction 0.032-0.046 vs the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, datetime-local validity approximated by a length check, SelectValue renders the raw value like the Web leg, the gc datetime Input w-full basis wraps the Dry-run row via flex_wrap + Sizing::Percent(1.0), action buttons unmount once a result/report/record lands. Marginal performance residuals on the heaviest legs (frame_ms 4.0-7.8 vs the 3.0ms budget — largest surface ported so far: three sections, mutation-gated rows, real ui.text_input widgets inside overlays; same residual class as handoffs.surface heaviest legs, larger magnitude).",
+     "summary": "surface.artifacts PASSes geometry on all verifiable pairs on the refreshed eval (the #936 font-metrics cascade and the Select/Switch/Textarea hidden-input surrogate drift are resolved; the 2 unavailable legs stay UNVERIFIED — empty tree both legs). Pixel now evaluates on all 54 pairs (web captures supplied by this refresh) and FAILs on 20 legs — all marginal changed_fraction 0.0207-0.0303 vs the 0.02 threshold: cumulative y-drift plus dialog glass/backdrop-blur approximations and the glyph raster floor recorded under theme-tokens.font-metrics. structure/semantic/asset/token PASS on all pairs; interaction UNVERIFIED on legs without declared actions. Recorded approximations unchanged: formatTime approximates toLocaleString with an ISO slice, datetime-local validity approximated by a length check, SelectValue renders the raw value like the Web leg, the gc datetime Input w-full basis wraps the Dry-run row via flex_wrap + Sizing::Percent(1.0), action buttons unmount once a result/report/record lands.",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-02"
     },
@@ -621,7 +631,7 @@
      "id": "handoffs.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.handoffs FAILs geometry on 42/46 pairs (the #936 font-metrics cascade: text-2xs/text-sm web line boxes vs cpui text — heading w, button w/x, dialog-title h residuals) plus the Select/Switch 1x1 hidden-input surrogates: Web sr-only inputs land at the dialog content origin when a positioned ancestor exists while the CPUI hidden() surrogate always parks at the mount origin (invisible nodes, geometry-only diff); structure/semantic/asset/token PASS on all pairs. Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.048 vs the 0.02 threshold — cumulative y-drift + dialog glass/backdrop-blur approximations already recorded for ui.dialog). Recorded approximations: formatTime approximates toLocaleString with an ISO slice, updated_at fallback when created_at is null, lucide->IconName approximations, border-b hairlines as 1px divs. Marginal performance residuals on the three heaviest mutation-dialog legs (frame_ms 4.2-8.7 vs the 3.0ms budget — real ui.text_input widgets plus selects/switches inside the overlay; same residual class as conversations.surface heaviest legs, larger magnitude).",
+     "summary": "surface.handoffs PASSes geometry on all 46 pairs on the refreshed eval — the #936 font-metrics cascade and the Select/Switch hidden-input surrogate drift are resolved. Pixel still FAILs on 5 legs (changed_fraction 0.0245-0.0356 vs the 0.02 threshold): cumulative y-drift plus dialog glass/backdrop-blur approximations and the glyph raster floor recorded under theme-tokens.font-metrics. asset/token/structure/semantic PASS on all pairs; interaction UNVERIFIED 46 (manifest declares no actions).",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-02"
     },
@@ -679,7 +689,7 @@
      "id": "controls.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "Geometry now PASS on all 48 pairs (surface.controls 44 + ui.input 4) — the #936 cascade residuals are resolved: dialog-button w residuals closed by the always-on 1px border + font-medium button labels (components/button.rs, and scoped widgets moved from ui.set_theme to ui.with_theme in input.rs so dialog inputs paint tokens.background rather than a theme-faded blend). structure/semantic/asset/token PASS on all pairs. Pixel still FAILs on 9 legs — all surface.controls dialog legs (mostly light; changed_fraction ~0.021-0.025) — from the remaining approximations: dialog glass/backdrop-filter blur composited by alpha only, muted footer tint, and the swash-vs-CoreText glyph raster floor. Recorded approximations unchanged: ui.input/ui.select 1x1 hidden-input surrogates park at the mount origin; Tooltip/select popups, truncate and scroll clips unported.",
+     "summary": "Geometry PASS on all 48 pairs (surface.controls 44 + ui.input 4) — the #936 cascade residuals are resolved: dialog-button w residuals closed by the always-on 1px border + font-medium button labels (components/button.rs, and scoped widgets moved from ui.set_theme to ui.with_theme in input.rs so dialog inputs paint tokens.background rather than a theme-faded blend). structure/semantic/asset/token PASS on all pairs. Pixel still FAILs on 9 legs — all surface.controls dialog legs (changed_fraction ~0.020-0.025) — from the remaining approximations: dialog glass/backdrop-filter blur composited by alpha only, muted footer tint, and the swash-vs-CoreText glyph raster floor. Recorded approximations unchanged: ui.input/ui.select 1x1 hidden-input surrogates park at the mount origin; Tooltip/select popups, truncate and scroll clips unported.",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-02"
     },
@@ -737,7 +747,7 @@
      "id": "textgen.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.textgen FAILs geometry on 40/50 pairs — the #936 font-metrics cascade: uppercase heading w residuals (tracking-wide has no text-run API), Textarea rows=4 rendering at the single-line input height (h 94 vs 30) and the y-drift it induces through the form, dialog Run generate? h/button-w residuals, and copy-button x residuals from font-advance differences; structure/semantic/asset/token PASS on all 50 pairs. Pixel FAILs on 37 legs are marginal (changed_fraction over the 0.02 threshold from cumulative drift). Recorded approximations: capability absent vs explicit null is a tri-state (absent → DEFAULT_CAPABILITY via serde field default, null → unavailable), generate.provider defaults to auto only when the slot object is present, SelectValue renders the raw value on the Web leg so triggers show task kinds/provider ids verbatim, Input type=number/min/max and Textarea rows are not modeled by the input port, ol decimal markers and max-h-* scroll are unported, formatTime's toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice, ml-auto approximates as a flexible spacer, flex-wrap rows approximate as single rows, and the generate report meta span (min-w-0 truncate without flex-1) approximates as shrink-to-fit. Performance FAILs on 38 legs (frame_ms ~5.3 vs the 3.0ms budget — same residual class as the artifacts/controls heaviest legs).",
+     "summary": "surface.textgen PASSes geometry on all 50 pairs on the refreshed eval — the #936 font-metrics cascade (uppercase heading widths, Textarea rows=4 height, dialog and copy-button residuals) is resolved. Pixel still FAILs on 31 legs (changed_fraction 0.0201-0.0440 vs the 0.02 threshold) — the largest remaining raster-floor residual, recorded under theme-tokens.font-metrics. structure/semantic/asset/token PASS on all pairs; interaction UNVERIFIED 50 (manifest declares no actions).",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-03"
     },
@@ -802,7 +812,7 @@
      "id": "secrets.surface.geometry-pixel",
      "kind": "visual",
      "status": "open",
-     "summary": "surface.secrets FAILs geometry on 14/18 pairs — the #936 font-metrics cascade (Provider/Bindings/Resolve/Mutations heading and Probe reachability/Preview resolve button w residuals plus cumulative y drift); structure/semantic/asset/token PASS on all 18 pairs; interaction UNVERIFIED on all pairs (manifest declares no actions). Pixel FAILs on 12 legs are marginal (changed_fraction 0.023-0.046 vs the 0.02 threshold — cumulative drift + dialog glass/backdrop approximations on the confirm-dialog legs). Performance FAILs on 8 legs (frame_ms 3.06-4.06 vs the 3.0ms budget — inject-confirm/run-confirm/resolve-report/unavailable-with-last-known legs with real ui.text_input widgets and dialog overlays; same residual class as the artifacts/controls heaviest legs).",
+     "summary": "surface.secrets PASSes geometry on all 18 pairs on the refreshed eval — the #936 font-metrics cascade (heading/button widths, cumulative y drift) is resolved. Pixel still FAILs on 4 legs (changed_fraction 0.0208-0.0255 vs the 0.02 threshold): the glyph raster floor recorded under theme-tokens.font-metrics. structure/semantic/asset/token PASS on all 18 pairs; interaction UNVERIFIED 18 (manifest declares no actions).",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-03"
     },
@@ -859,10 +869,12 @@
     {
      "id": "machines.surface.host-wiring",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "machines.rs ports the machines.ts state layer verbatim from herdr-ui/machines.rs on serde_json docs (capability/list/probe parsers with contract guards, classifyMachinesError via the shared pluginBoundaryReason table, argv builders, MachinesStore begin/apply refresh chain with throttle/prune, MachinesSurfaceState row-probe slots; 11 unit tests mirror the TS/GPUI cases). components/machines_surface.rs renders MachinesSurfaceView (split from the MachinesSurface container) — header explainer + Probe all/Refresh ghost-xs buttons, status/error lines, Saved machines/Contract notes headings, machine cards with StatusBadges + per-row Probe, ProbeBlock verbatim, contract footer; surface.machines evidence: 6 cases x 2 themes, all axes PASS except geometry (recorded #936 font-advance cascade). Open host scope (#940): MachinesStore frame issuance against plugin_call, useMachinesState subscription lifecycle, probe/refresh dispatch, RightPanel mounting, formatTime/toLocaleString timestamps (fixtures keep probed_at/generated_at null), header <code> mono run, tracking-wide letter-spacing, flex-wrap probe lines.",
      "evidence": "crates/ui-cpui/src/machines.rs",
-     "recorded_at": "2026-12-04"
+     "recorded_at": "2026-12-04",
+     "resolution": "#1006 (07af61c5) wired the product path: SurfaceDataHost ensure_machines/machines_props/machines_action drive the plugin_list -> capability -> list -> probe chain and the shell right-panel 'machines' arm renders live props with Refresh/Probe click routing.",
+     "resolved_at": "2026-12-04"
     }
    ],
    "cpui": {
@@ -953,10 +965,12 @@
     {
      "id": "sessions.surface.host-wiring",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "sessions.rs ports the sessions.ts state layer (capability/list/show doc parsers behind the herdr-plugins.session/ contract guard, classifySessionsError via the shared pluginBoundaryReason table, sessionsSupports/sessionsSupportsMutation tri-state gating with the local close/fork allowlist intersected with advertised mutation_commands and commands, herdrAgentSessionFromBinding + resolveSessionBindingTarget agents-first/panes-fallback snapshot resolution, list/show/close/fork argv builders including the CAS --expected-revision flag, and SessionsStore — per-machine status machine where a list failure keeps ready + listError + previous rows, inflight dedup, SNAPSHOT_REFRESH_MIN_MS throttle, machine prune, lazy show detail cache keyed machine\\nsession_id; 12 unit tests). components/sessions_surface.rs renders SessionsSurfaceView (split from the SessionsSurface container) — header explainer + Refresh ghost-xs button (aria-label=\"Refresh sessions\" precedence), loading/unavailable centered lines, listError box, empty/N-of-M-shown copy, SessionRow composite buttons with the raw textContent accessible name, the expanded DetailSection (objective/parent/bindings with Open-pane resolution/executions/external refs/capability-gated Fork-Close buttons/rev footer) and the fork/close confirm Dialogs via the shared ui.dialog port with a registered SessionDialogBody. Fixture props extend the shared manifest with details (lazy show cache), snapshot (binding resolution) and dialog (pinned open mutation dialog) slots — untriggered by the manifest, kept for #940 parity rather than story simplification. The #981-authored sessions.json manifest was repaired: ses_01J5XKQ8Z/parent ses_01J5XKQ8Z expectations never matched the real shortId truncation (ses_01J5XKQ8…), and non-empty updatedAt fixtures embedded a locale-dependent toLocaleString in the row accessible name the CPUI leg cannot reproduce — corrected to the canonical rendered output (updatedAt \"\" -> — on both legs, the same constraint sibling fixtures follow). Recorded approximations: detail border-t renders as a 1px divider sibling (cpui 0.1.2 has no per-side borders), flex-wrap rows unwrapped, hover/uppercase/tracking-wide/spin cosmetics unported, formatTime ISO-slice fallback. No GPUI leg exists — sessions.surface is Electron-canonical only; this CPUI port is the first native port (gpui_paths empty).",
      "evidence": "crates/ui-cpui/src/sessions.rs",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-03",
+     "resolution": "#990 (845eb8b5) wired the product path on top of the ported state layer: SurfaceDataHost runs the plugin_list -> capability -> list chain plus lazy per-row show details, sessions_sync_machines carries initSessions parity (departed/offline/disabled prune, online-transition refresh), the shell right-panel 'sessions' arm renders live props and routes click events (Refresh, row expand, Fork/Close dialogs, Open pane binding resolution via select_workspace + route navigate + pane.focus). Close mutations send CAS --expected-revision and both mutations fail closed through sessionsSupportsMutation; stale_revision/session_closed conflicts reload the detail and list.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "sessions.surface.evidence",
@@ -1517,10 +1531,12 @@
     {
      "id": "ui.sidebar.geometry-residuals",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "surface.sidebar empty case FAILs geometry by 6.4px on the empty-state 'New workspace' CTA width (web 120.39 vs cpui 114, tol 6.02) — the known #936 SF Pro font-advance fallback cascade on the text-2xs label. All other cases PASS all 8 axes on both themes (asset/token/geometry/structure/pixel/semantic/performance; flat interaction PASS via workspace-row click delivery parity). Notable parity fixes this slice: position:fixed sidebar escapes the #story-root p-6 padding on both legs (VIEWPORT_FIXED_COMPONENTS in mount.rs), SidebarContent first-group pt-0 override, display:none SidebarTrigger lucide still counted by the Web svg.lucide asset query, and SvgAssetIcon mark bounds split from the identity slot canvas.",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-04"
+     "recorded_at": "2026-12-04",
+     "resolution": "surface.sidebar PASSes geometry on all pairs on the refreshed eval — the empty-state CTA width residual (web 120.39 vs cpui 114) is gone with the #936 font-advance fix. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "ui.sidebar.interaction",
@@ -1639,10 +1655,12 @@
     {
      "id": "ui.panegrid.geometry-residuals",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "surface.pane-grid stale/no-workspaces/disabled cases FAIL geometry by ~7-13px on status/button text widths and one 18px y offset, and the error case FAILs by 4.36px on the Retry button width (web 73.36 vs cpui 69, tol 3.67) — the known #936 SF Pro font-advance fallback cascade, same root cause as ui.tabstrip; the error-case delta surfaced at the tolerance edge after the sm-button gap-1.5 (6px) correction made the port more faithful. All other axes PASS on both themes (asset/token/structure/pixel/semantic/performance; stale interaction PASS via click delivery parity).",
      "evidence": "harness/story/evidence/eval/summary.json",
-     "recorded_at": "2026-12-05"
+     "recorded_at": "2026-12-05",
+     "resolution": "surface.pane-grid PASSes geometry on all pairs on the refreshed eval — the stale/no-workspaces/disabled status-text and Retry-button width residuals are gone with the #936 font-advance fix. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "ui.panegrid.interaction",
@@ -1741,10 +1759,12 @@
     {
      "id": "ui.dialogs.geometry-font-cascade",
      "kind": "visual",
-     "status": "open",
+     "status": "resolved",
      "summary": "components.product-dialogs (rename/machine-add/machine-remove/pane-details/pane-message-agent/pane-message-plain/pane-copy) renders on both legs via dialogs.rs; all pairs FAIL geometry on the #936 SF Pro font-fallback cascade (heading line boxes and button label widths run narrow, dialog height accumulates the delta). Root cause and tolerance story ledgered under ui.theme-tokens / theme-tokens.font-metrics.",
      "evidence": "harness/story/evidence/eval/components.product-dialogs__rename__dark.axes.json",
-     "recorded_at": "2026-12-03"
+     "recorded_at": "2026-12-03",
+     "resolution": "All 14 components.product-dialogs pairs PASS every axis on the refreshed eval — the #936 SF Pro fallback cascade is resolved by the vendored cpui-render opsz/trak font stack (#984), the Button 1px-border + font-medium modeling (2c78b443) and the #1024 layout-defect sweep. Fresh 692-pair eval regenerated at git_sha 1dca803c (post-#984 vendored font stack, #1024 Class-B sweep, #936 Button border/weight + theme scoping, #912 web evidence re-capture): the recorded FAIL no longer reproduces.",
+     "resolved_at": "2026-12-04"
     },
     {
      "id": "ui.dialogs.surfaces-ownership",
@@ -1780,7 +1800,7 @@
      "id": "theme-tokens.font-metrics",
      "kind": "visual",
      "status": "open",
-     "summary": "Web stories render text in -apple-system (SF Pro); the CPUI leg now resolves SF Pro advances via the vendored cpui-render opsz+trak patch (vendor/cpui-render/PATCH.md) so FontSystem::measure matches CTLine advances within ~0.01px. Residuals recorded per-surface: glyph rasterization floor (swash vs CoreText anti-aliasing) drives the remaining pixel FAILs (surface.textgen ~0.02-0.044 changed_fraction, surface.controls dialog legs ~0.021-0.025, mcp/secrets/usage/handoffs ready+mutation legs ~0.02-0.036); tracking-wide/letter-spacing has no text-run API and stays unmodeled; dialog glass/backdrop-filter blur is approximated by alpha compositing in dialog.rs/command.rs/overlay.rs. Component-level fixes this pass: every web Button variant carries a 1px border (border-transparent for secondary/ghost/link) plus font-medium labels — modeled in components/button.rs variant_look/size_spec, git_surface.rs btn() (label now overlay::text_medium) and checkpoints_surface.rs btn(); scoped widgets switched from ui.set_theme to ui.with_theme (input.rs, git_surface.rs field/area inputs, checkpoints_surface.rs field/area inputs) fixing blended-theme colors inside dialogs.",
+     "summary": "Web stories render text in -apple-system (SF Pro); the CPUI leg resolves SF Pro advances via the vendored cpui-render opsz+trak patch (vendor/cpui-render/PATCH.md) so FontSystem::measure matches CTLine advances within ~0.01px — geometry FAIL is now 0 across all 652 refreshed pairs. Residuals recorded per-surface: the glyph rasterization floor (swash vs CoreText anti-aliasing) drives the remaining marginal pixel FAILs — surface.textgen 31 legs (0.0201-0.0440), surface.checkpoints 20 (0.0201-0.0497), surface.artifacts 20 (0.0207-0.0303), surface.settings 12 (0.0258-0.0352), surface.controls 9 (0.0204-0.0247), surface.usage 4 (0.0206-0.0320), surface.handoffs 5 (0.0245-0.0356), surface.secrets 4 (0.0208-0.0255), surface.mcp 2 (0.0243-0.0248), surfaces.settings-modal 1 (0.0291); tracking-wide/letter-spacing has no text-run API and stays unmodeled; dialog glass/backdrop-filter blur is approximated by alpha compositing in dialog.rs/command.rs/overlay.rs. Component-level fixes already landed: every web Button variant carries a 1px border plus font-medium labels (components/button.rs, git_surface.rs, checkpoints_surface.rs); scoped widgets use ui.with_theme (input.rs, git_surface.rs, checkpoints_surface.rs).",
      "evidence": "harness/story/evidence/eval/summary.json",
      "recorded_at": "2026-12-01"
     }

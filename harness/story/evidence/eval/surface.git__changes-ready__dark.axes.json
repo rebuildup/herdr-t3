@@ -33,31 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 24,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Stage",
-            "field": "w",
-            "web": 49.5625,
-            "cpui": 47.0,
-            "delta": 2.56,
-            "tol": 2.48
-          },
-          {
-            "role": "button",
-            "label": "Stage",
-            "field": "w",
-            "web": 49.5625,
-            "cpui": 47.0,
-            "delta": 2.56,
-            "tol": 2.48
-          }
-        ],
-        "violation_count": 2
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -74,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.606,
+        "mean_abs_diff": 1.592,
         "changed_fraction": 0.0079,
         "size": "2880x1800",
         "heatmap": "surface.git__changes-ready__dark.diff.png",
@@ -107,10 +88,10 @@
           "raf_median_ms": 16.700000000000045
         },
         "cpui": {
-          "frame_ms": 0.043459,
+          "frame_ms": 0.0445,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.519,
+        "ratio": 1.483,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -118,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e2b5a3f7",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -317,7 +317,7 @@
         "bounds": {
           "x": 48.0,
           "y": 279.0,
-          "w": 625.5,
+          "w": 624.0,
           "h": 28.0
         }
       },
@@ -325,7 +325,7 @@
         "role": "label",
         "label": "…",
         "bounds": {
-          "x": 679.5,
+          "x": 678.0,
           "y": 286.0,
           "w": 9.0,
           "h": 14.0
@@ -335,9 +335,9 @@
         "role": "textbox",
         "label": "Compare head revision",
         "bounds": {
-          "x": 694.5,
+          "x": 693.0,
           "y": 279.0,
-          "w": 625.5,
+          "w": 624.0,
           "h": 28.0
         }
       },
@@ -345,9 +345,9 @@
         "role": "label",
         "label": "Compare",
         "bounds": {
-          "x": 1333.0,
+          "x": 1331.0,
           "y": 285.0,
-          "w": 52.0,
+          "w": 53.0,
           "h": 16.0
         }
       },
@@ -355,9 +355,9 @@
         "role": "button",
         "label": "Compare",
         "bounds": {
-          "x": 1326.0,
+          "x": 1323.0,
           "y": 281.0,
-          "w": 66.0,
+          "w": 69.0,
           "h": 24.0
         }
       },
@@ -517,7 +517,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.123833,
+    "frame_ms": 0.033125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

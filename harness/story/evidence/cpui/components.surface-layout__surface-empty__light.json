@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e2b5a3f7",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -98,9 +98,9 @@
         "role": "button",
         "label": "Add machine",
         "bounds": {
-          "x": 668.0,
+          "x": 667.0,
           "y": 108.0,
-          "w": 104.0,
+          "w": 106.0,
           "h": 28.0
         }
       }
@@ -140,7 +140,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.003417,
+    "frame_ms": 0.003542,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

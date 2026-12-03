@@ -55,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 3.134,
-        "changed_fraction": 0.0224,
+        "mean_abs_diff": 3.102,
+        "changed_fraction": 0.024,
         "size": "2880x1800",
         "heatmap": "surface.controls__dialog-start-freekind__light.diff.png",
         "thresholds": {
@@ -88,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.372417,
+          "frame_ms": 0.102167,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 12.842,
+        "ratio": 3.523,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

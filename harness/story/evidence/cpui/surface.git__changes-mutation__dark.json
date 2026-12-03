@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e2b5a3f7",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -311,9 +311,9 @@
         "role": "label",
         "label": "Stage all",
         "bounds": {
-          "x": 55.0,
+          "x": 56.0,
           "y": 283.0,
-          "w": 49.0,
+          "w": 51.0,
           "h": 16.0
         }
       },
@@ -323,7 +323,7 @@
         "bounds": {
           "x": 48.0,
           "y": 279.0,
-          "w": 63.0,
+          "w": 67.0,
           "h": 24.0
         }
       },
@@ -331,9 +331,9 @@
         "role": "label",
         "label": "Unstage all",
         "bounds": {
-          "x": 122.0,
+          "x": 127.0,
           "y": 283.0,
-          "w": 64.0,
+          "w": 65.0,
           "h": 16.0
         }
       },
@@ -341,9 +341,9 @@
         "role": "button",
         "label": "Unstage all",
         "bounds": {
-          "x": 115.0,
+          "x": 119.0,
           "y": 279.0,
-          "w": 78.0,
+          "w": 81.0,
           "h": 24.0
         }
       },
@@ -403,7 +403,7 @@
         "bounds": {
           "x": 48.0,
           "y": 345.0,
-          "w": 598.0,
+          "w": 595.0,
           "h": 24.0
         }
       },
@@ -411,9 +411,9 @@
         "role": "label",
         "label": "Unstage",
         "bounds": {
-          "x": 657.0,
+          "x": 655.0,
           "y": 349.0,
-          "w": 48.0,
+          "w": 49.0,
           "h": 16.0
         }
       },
@@ -421,9 +421,9 @@
         "role": "button",
         "label": "Unstage",
         "bounds": {
-          "x": 650.0,
+          "x": 647.0,
           "y": 345.0,
-          "w": 62.0,
+          "w": 65.0,
           "h": 24.0
         }
       },
@@ -543,7 +543,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.030375,
+    "frame_ms": 0.0295,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

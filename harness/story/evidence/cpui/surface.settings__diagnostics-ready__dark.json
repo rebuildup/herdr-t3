@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -334,7 +334,7 @@
         "role": "label",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1128.0,
+          "x": 1127.0,
           "y": 57.0,
           "w": 120.0,
           "h": 16.0
@@ -344,9 +344,9 @@
         "role": "button",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1107.0,
+          "x": 1105.0,
           "y": 53.0,
-          "w": 148.0,
+          "w": 150.0,
           "h": 24.0
         }
       },
@@ -384,7 +384,7 @@
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1188.5,
+          "x": 1187.5,
           "y": 118.0,
           "w": 51.0,
           "h": 20.0
@@ -394,9 +394,9 @@
         "role": "button",
         "label": "Refresh",
         "bounds": {
-          "x": 1163.5,
+          "x": 1161.5,
           "y": 114.0,
-          "w": 85.0,
+          "w": 87.0,
           "h": 28.0
         }
       },
@@ -576,7 +576,7 @@
         "bounds": {
           "x": 433.5,
           "y": 425.0,
-          "w": 701.0,
+          "w": 699.0,
           "h": 20.0
         }
       },
@@ -586,7 +586,7 @@
         "bounds": {
           "x": 433.5,
           "y": 449.0,
-          "w": 701.0,
+          "w": 699.0,
           "h": 32.0
         }
       },
@@ -594,7 +594,7 @@
         "role": "label",
         "label": "Copy report",
         "bounds": {
-          "x": 1159.5,
+          "x": 1158.5,
           "y": 443.0,
           "w": 79.0,
           "h": 20.0
@@ -604,9 +604,9 @@
         "role": "button",
         "label": "Copy report",
         "bounds": {
-          "x": 1150.5,
+          "x": 1148.5,
           "y": 439.0,
-          "w": 97.0,
+          "w": 99.0,
           "h": 28.0
         }
       },
@@ -656,7 +656,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.039125,
+    "frame_ms": 0.039916999999999994,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -216,7 +216,7 @@
         "bounds": {
           "x": 762.0,
           "y": 249.0,
-          "w": 568.0,
+          "w": 566.0,
           "h": 16.0
         }
       },
@@ -224,7 +224,7 @@
         "role": "label",
         "label": "Run",
         "bounds": {
-          "x": 1345.0,
+          "x": 1344.0,
           "y": 233.0,
           "w": 23.0,
           "h": 16.0
@@ -234,9 +234,9 @@
         "role": "button",
         "label": "Run",
         "bounds": {
-          "x": 1338.0,
+          "x": 1336.0,
           "y": 229.0,
-          "w": 37.0,
+          "w": 39.0,
           "h": 24.0
         }
       },
@@ -326,7 +326,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.020417,
+    "frame_ms": 0.022666,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -132,7 +132,7 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 815.0,
+          "x": 814.0,
           "y": 522.25,
           "w": 46.0,
           "h": 20.0
@@ -142,9 +142,9 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 806.0,
+          "x": 804.0,
           "y": 518.25,
-          "w": 64.0,
+          "w": 66.0,
           "h": 28.0
         }
       },
@@ -224,7 +224,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.01175,
+    "frame_ms": 0.012292,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

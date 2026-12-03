@@ -55,7 +55,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.679,
+        "mean_abs_diff": 0.668,
         "changed_fraction": 0.0062,
         "size": "2880x1800",
         "heatmap": "surface.handoffs__unavailable-stale__dark.diff.png",
@@ -88,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.041749999999999995,
+          "frame_ms": 0.05425,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.491,
+        "ratio": 1.938,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

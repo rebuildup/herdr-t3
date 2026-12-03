@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "02e333b5",
+  "git_sha": "1dca803c",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -469,7 +469,7 @@
         "role": "label",
         "label": "Register",
         "bounds": {
-          "x": 74.0,
+          "x": 75.0,
           "y": 487.0,
           "w": 55.0,
           "h": 20.0
@@ -481,7 +481,7 @@
         "bounds": {
           "x": 65.0,
           "y": 483.0,
-          "w": 73.0,
+          "w": 75.0,
           "h": 28.0
         }
       }
@@ -521,7 +521,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.119417,
+    "frame_ms": 0.030208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
