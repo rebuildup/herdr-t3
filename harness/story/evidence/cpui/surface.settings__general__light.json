@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "711b41d6",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -70,18 +70,18 @@
         "role": "label",
         "label": "Search",
         "bounds": {
-          "x": 184.0,
-          "y": 56.0,
-          "w": 42.0,
-          "h": 17.0
+          "x": 185.0,
+          "y": 55.5,
+          "w": 45.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "Search settings",
         "bounds": {
-          "x": 184.0,
-          "y": 54.0,
+          "x": 185.0,
+          "y": 55.0,
           "w": 156.0,
           "h": 21.0
         }
@@ -90,28 +90,28 @@
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 356.0,
-          "y": 56.5,
+          "x": 357.0,
+          "y": 57.0,
           "w": 4.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "General",
         "bounds": {
-          "x": 186.0,
-          "y": 95.5,
-          "w": 48.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 95.0,
+          "w": 52.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "General",
         "bounds": {
-          "x": 152.0,
-          "y": 88.0,
+          "x": 153.0,
+          "y": 89.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -120,18 +120,18 @@
         "role": "label",
         "label": "Appearance",
         "bounds": {
-          "x": 186.0,
-          "y": 131.5,
-          "w": 72.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 131.0,
+          "w": 78.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Appearance",
         "bounds": {
-          "x": 152.0,
-          "y": 124.0,
+          "x": 153.0,
+          "y": 125.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -140,18 +140,18 @@
         "role": "label",
         "label": "Connections",
         "bounds": {
-          "x": 186.0,
-          "y": 167.5,
-          "w": 75.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 167.0,
+          "w": 82.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Connections",
         "bounds": {
-          "x": 152.0,
-          "y": 160.0,
+          "x": 153.0,
+          "y": 161.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -160,18 +160,18 @@
         "role": "label",
         "label": "Terminal",
         "bounds": {
-          "x": 186.0,
-          "y": 203.5,
-          "w": 50.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 203.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Terminal",
         "bounds": {
-          "x": 152.0,
-          "y": 196.0,
+          "x": 153.0,
+          "y": 197.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -180,18 +180,18 @@
         "role": "label",
         "label": "Diagnostics",
         "bounds": {
-          "x": 186.0,
-          "y": 239.5,
-          "w": 70.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 239.0,
+          "w": 76.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Diagnostics",
         "bounds": {
-          "x": 152.0,
-          "y": 232.0,
+          "x": 153.0,
+          "y": 233.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -200,18 +200,18 @@
         "role": "label",
         "label": "About",
         "bounds": {
-          "x": 186.0,
-          "y": 275.5,
-          "w": 36.0,
-          "h": 17.0
+          "x": 187.0,
+          "y": 275.0,
+          "w": 39.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "About",
         "bounds": {
-          "x": 152.0,
-          "y": 268.0,
+          "x": 153.0,
+          "y": 269.0,
           "w": 224.0,
           "h": 32.0
         }
@@ -220,29 +220,29 @@
         "role": "navigation",
         "label": "/GeneralAppearanceConnectionsTerminalDiagnosticsAbout",
         "bounds": {
-          "x": 144.0,
-          "y": 40.0,
+          "x": 145.0,
+          "y": 41.0,
           "w": 240.0,
-          "h": 820.0
+          "h": 818.0
         }
       },
       {
         "role": "label",
         "label": "Settings",
         "bounds": {
-          "x": 405.0,
-          "y": 55.5,
-          "w": 51.0,
-          "h": 17.0
+          "x": 406.0,
+          "y": 55.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "Settings",
         "bounds": {
-          "x": 405.0,
-          "y": 54.0,
-          "w": 51.0,
+          "x": 406.0,
+          "y": 55.0,
+          "w": 55.0,
           "h": 20.0
         }
       },
@@ -250,19 +250,19 @@
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 468.0,
-          "y": 55.5,
-          "w": 8.28515625,
-          "h": 17.0
+          "x": 473.0,
+          "y": 55.0,
+          "w": 11.115234375,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "/",
         "bounds": {
-          "x": 468.0,
-          "y": 54.0,
-          "w": 4.0,
+          "x": 473.0,
+          "y": 55.0,
+          "w": 5.0,
           "h": 20.0
         }
       },
@@ -270,19 +270,19 @@
         "role": "label",
         "label": "General",
         "bounds": {
-          "x": 484.0,
-          "y": 55.5,
-          "w": 48.0,
-          "h": 17.0
+          "x": 490.0,
+          "y": 55.0,
+          "w": 52.0,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "General",
         "bounds": {
-          "x": 484.0,
-          "y": 54.0,
-          "w": 48.0,
+          "x": 490.0,
+          "y": 55.0,
+          "w": 52.0,
           "h": 20.0
         }
       },
@@ -290,9 +290,9 @@
         "role": "list",
         "label": "Settings/General",
         "bounds": {
-          "x": 405.0,
-          "y": 54.0,
-          "w": 127.0,
+          "x": 406.0,
+          "y": 55.0,
+          "w": 136.0,
           "h": 20.0
         }
       },
@@ -300,9 +300,9 @@
         "role": "navigation",
         "label": "Settings breadcrumb",
         "bounds": {
-          "x": 405.0,
-          "y": 54.0,
-          "w": 127.0,
+          "x": 406.0,
+          "y": 55.0,
+          "w": 136.0,
           "h": 20.0
         }
       },
@@ -310,9 +310,9 @@
         "role": "label",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1137.0,
-          "y": 56.0,
-          "w": 112.0,
+          "x": 1128.0,
+          "y": 57.0,
+          "w": 120.0,
           "h": 16.0
         }
       },
@@ -320,9 +320,9 @@
         "role": "button",
         "label": "Restore app defaults",
         "bounds": {
-          "x": 1112.0,
-          "y": 52.0,
-          "w": 144.0,
+          "x": 1103.0,
+          "y": 53.0,
+          "w": 152.0,
           "h": 24.0
         }
       },
@@ -330,8 +330,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 1260.0,
-          "y": 50.0,
+          "x": 1259.0,
+          "y": 51.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -341,9 +341,9 @@
         "label": "Application",
         "bounds": {
           "x": 432.5,
-          "y": 117.5,
-          "w": 81.0,
-          "h": 19.0
+          "y": 116.0,
+          "w": 86.0,
+          "h": 24.0
         }
       },
       {
@@ -351,8 +351,8 @@
         "label": "Application",
         "bounds": {
           "x": 432.5,
-          "y": 113.0,
-          "w": 81.0,
+          "y": 114.0,
+          "w": 86.0,
           "h": 28.0
         }
       },
@@ -360,19 +360,19 @@
         "role": "label",
         "label": "Launch at login",
         "bounds": {
-          "x": 432.5,
-          "y": 164.5,
-          "w": 92.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 165.0,
+          "w": 101.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Launch at login",
         "bounds": {
-          "x": 432.5,
-          "y": 163.0,
-          "w": 770.0,
+          "x": 433.5,
+          "y": 165.0,
+          "w": 768.0,
           "h": 20.0
         }
       },
@@ -380,18 +380,18 @@
         "role": "label",
         "label": "Available in the desktop app.",
         "bounds": {
-          "x": 432.5,
-          "y": 187.5,
-          "w": 142.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 189.0,
+          "w": 768.0,
+          "h": 16.0
         }
       },
       {
         "role": "switch",
         "label": "Launch at login",
         "bounds": {
-          "x": 1218.5,
-          "y": 174.0,
+          "x": 1217.5,
+          "y": 176.0,
           "w": 30.0,
           "h": 18.0
         }
@@ -400,8 +400,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -410,19 +410,19 @@
         "role": "label",
         "label": "Confirm before closing workspace",
         "bounds": {
-          "x": 432.5,
-          "y": 229.5,
-          "w": 205.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 230.0,
+          "w": 226.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Confirm before closing workspace",
         "bounds": {
-          "x": 432.5,
-          "y": 228.0,
-          "w": 770.0,
+          "x": 433.5,
+          "y": 230.0,
+          "w": 768.0,
           "h": 20.0
         }
       },
@@ -430,18 +430,18 @@
         "role": "label",
         "label": "Ask before closing a workspace that still has panes.",
         "bounds": {
-          "x": 432.5,
-          "y": 252.5,
-          "w": 255.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 254.0,
+          "w": 768.0,
+          "h": 16.0
         }
       },
       {
         "role": "switch",
         "label": "Confirm before closing workspace",
         "bounds": {
-          "x": 1218.5,
-          "y": 239.0,
+          "x": 1217.5,
+          "y": 241.0,
           "w": 30.0,
           "h": 18.0
         }
@@ -450,8 +450,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -461,9 +461,9 @@
         "label": "Notifications",
         "bounds": {
           "x": 432.5,
-          "y": 316.5,
-          "w": 91.0,
-          "h": 19.0
+          "y": 317.0,
+          "w": 97.0,
+          "h": 24.0
         }
       },
       {
@@ -471,8 +471,8 @@
         "label": "Notifications",
         "bounds": {
           "x": 432.5,
-          "y": 312.0,
-          "w": 91.0,
+          "y": 315.0,
+          "w": 97.0,
           "h": 28.0
         }
       },
@@ -480,19 +480,19 @@
         "role": "label",
         "label": "Notification position",
         "bounds": {
-          "x": 432.5,
-          "y": 363.5,
-          "w": 121.0,
-          "h": 17.0
+          "x": 433.5,
+          "y": 366.0,
+          "w": 134.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Notification position",
         "bounds": {
-          "x": 432.5,
-          "y": 362.0,
-          "w": 656.0,
+          "x": 433.5,
+          "y": 366.0,
+          "w": 654.0,
           "h": 20.0
         }
       },
@@ -500,18 +500,18 @@
         "role": "label",
         "label": "Where in-app notices stack. Top positions stay clear of the window titlebar.",
         "bounds": {
-          "x": 432.5,
-          "y": 386.5,
-          "w": 371.0,
-          "h": 15.0
+          "x": 433.5,
+          "y": 390.0,
+          "w": 654.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -521,19 +521,19 @@
         "label": "Top right",
         "bounds": {
           "x": 1112.5,
-          "y": 375.5,
-          "w": 41.0,
-          "h": 13.0
+          "y": 378.0,
+          "w": 47.0,
+          "h": 16.0
         }
       },
       {
         "role": "combobox",
         "label": "Top right",
         "bounds": {
-          "x": 1104.5,
-          "y": 370.0,
+          "x": 1103.5,
+          "y": 373.0,
           "w": 144.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -582,7 +582,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.44575000000000004,
+    "frame_ms": 0.4685,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

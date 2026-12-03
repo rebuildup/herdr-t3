@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -131,7 +131,7 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 409.0,
-          "y": 322.75,
+          "y": 323.75,
           "w": 622.0,
           "h": 27.5
         }
@@ -141,7 +141,7 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 409.0,
-          "y": 322.75,
+          "y": 323.75,
           "w": 622.0,
           "h": 27.5
         }
@@ -151,7 +151,7 @@
         "label": "Pick a range candidate for w1:t1:p1 — the preview is exactly what gets copied. Estimates mark boundaries inferred from display text.",
         "bounds": {
           "x": 409.0,
-          "y": 358.25,
+          "y": 359.25,
           "w": 622.0,
           "h": 40.0
         }
@@ -161,7 +161,7 @@
         "label": "terminal surface not mounted",
         "bounds": {
           "x": 409.0,
-          "y": 414.25,
+          "y": 415.25,
           "w": 622.0,
           "h": 16.0
         }
@@ -171,7 +171,7 @@
         "label": "transcript unavailable: bridge not connected",
         "bounds": {
           "x": 409.0,
-          "y": 432.25,
+          "y": 433.25,
           "w": 622.0,
           "h": 16.0
         }
@@ -181,7 +181,7 @@
         "label": "Custom range patterns (regex, matched against kept scrollback)",
         "bounds": {
           "x": 409.0,
-          "y": 464.25,
+          "y": 465.25,
           "w": 365.0,
           "h": 16.0
         }
@@ -191,7 +191,7 @@
         "label": "clean copy",
         "bounds": {
           "x": 940.0,
-          "y": 464.25,
+          "y": 465.25,
           "w": 57.0,
           "h": 16.0
         }
@@ -201,7 +201,7 @@
         "label": "Strip display chrome",
         "bounds": {
           "x": 1005.0,
-          "y": 464.25,
+          "y": 465.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -210,9 +210,9 @@
         "role": "textbox",
         "label": "Copy range start pattern",
         "bounds": {
-          "x": 410.0,
+          "x": 409.0,
           "y": 489.25,
-          "w": 305.0,
+          "w": 307.0,
           "h": 26.0
         }
       },
@@ -220,9 +220,9 @@
         "role": "textbox",
         "label": "Copy range end pattern",
         "bounds": {
-          "x": 725.0,
+          "x": 724.0,
           "y": 489.25,
-          "w": 305.0,
+          "w": 307.0,
           "h": 26.0
         }
       },
@@ -231,7 +231,7 @@
         "label": "Close",
         "bounds": {
           "x": 921.0,
-          "y": 561.25,
+          "y": 560.25,
           "w": 38.0,
           "h": 20.0
         }
@@ -241,7 +241,7 @@
         "label": "Close",
         "bounds": {
           "x": 912.0,
-          "y": 557.25,
+          "y": 556.25,
           "w": 56.0,
           "h": 28.0
         }
@@ -251,7 +251,7 @@
         "label": "Copy",
         "bounds": {
           "x": 986.0,
-          "y": 561.25,
+          "y": 560.25,
           "w": 35.0,
           "h": 20.0
         }
@@ -261,7 +261,7 @@
         "label": "Copy",
         "bounds": {
           "x": 976.0,
-          "y": 557.25,
+          "y": 556.25,
           "w": 55.0,
           "h": 28.0
         }
@@ -271,7 +271,7 @@
         "label": "",
         "bounds": {
           "x": 385.0,
-          "y": 298.75,
+          "y": 299.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -281,7 +281,7 @@
         "label": "Close",
         "bounds": {
           "x": 1015.0,
-          "y": 306.75,
+          "y": 307.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -291,9 +291,9 @@
         "label": "Copy pane output",
         "bounds": {
           "x": 384.0,
-          "y": 297.75,
+          "y": 298.75,
           "w": 672.0,
-          "h": 304.5
+          "h": 302.5
         }
       }
     ]
@@ -332,7 +332,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.01925,
+    "frame_ms": 1.082334,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

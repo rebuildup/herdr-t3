@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5a9f35c3",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -514,9 +514,9 @@
         "role": "textbox",
         "label": "Agent name",
         "bounds": {
-          "x": 466.0,
-          "y": 490.25,
-          "w": 504.0,
+          "x": 465.0,
+          "y": 489.25,
+          "w": 506.0,
           "h": 26.0
         }
       },
@@ -525,7 +525,7 @@
         "label": "optional; herdr rules [a-z][a-z0-9_-]{0,31}, default <kind>-<suffix>",
         "bounds": {
           "x": 465.0,
-          "y": 521.25,
+          "y": 519.25,
           "w": 506.0,
           "h": 16.0
         }
@@ -535,7 +535,7 @@
         "label": "Launch options — claude",
         "bounds": {
           "x": 474.0,
-          "y": 552.25,
+          "y": 550.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -545,7 +545,7 @@
         "label": "Model",
         "bounds": {
           "x": 474.0,
-          "y": 572.25,
+          "y": 570.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -554,9 +554,9 @@
         "role": "textbox",
         "label": "Model",
         "bounds": {
-          "x": 475.0,
-          "y": 593.25,
-          "w": 486.0,
+          "x": 474.0,
+          "y": 590.25,
+          "w": 488.0,
           "h": 26.0
         }
       },
@@ -565,7 +565,7 @@
         "label": "Reasoning",
         "bounds": {
           "x": 474.0,
-          "y": 624.25,
+          "y": 620.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -574,9 +574,9 @@
         "role": "textbox",
         "label": "Reasoning level",
         "bounds": {
-          "x": 475.0,
-          "y": 645.25,
-          "w": 486.0,
+          "x": 474.0,
+          "y": 640.25,
+          "w": 488.0,
           "h": 26.0
         }
       },
@@ -585,7 +585,7 @@
         "label": "Permission mode",
         "bounds": {
           "x": 474.0,
-          "y": 676.25,
+          "y": 670.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -595,7 +595,7 @@
         "label": "__default__",
         "bounds": {
           "x": 483.0,
-          "y": 701.25,
+          "y": 695.25,
           "w": 62.0,
           "h": 16.0
         }
@@ -605,7 +605,7 @@
         "label": "__default__",
         "bounds": {
           "x": 474.0,
-          "y": 696.25,
+          "y": 690.25,
           "w": 488.0,
           "h": 26.0
         }
@@ -615,7 +615,7 @@
         "label": "resume supported: claude --resume <id>",
         "bounds": {
           "x": 474.0,
-          "y": 726.25,
+          "y": 720.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -625,7 +625,7 @@
         "label": "Resume (optional)",
         "bounds": {
           "x": 474.0,
-          "y": 764.25,
+          "y": 758.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -635,7 +635,7 @@
         "label": "Resume session value",
         "bounds": {
           "x": 474.0,
-          "y": 788.25,
+          "y": 782.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -644,9 +644,9 @@
         "role": "textbox",
         "label": "Resume session value",
         "bounds": {
-          "x": 475.0,
-          "y": 809.25,
-          "w": 486.0,
+          "x": 474.0,
+          "y": 802.25,
+          "w": 488.0,
           "h": 26.0
         }
       },
@@ -655,7 +655,7 @@
         "label": "literal provider session id/path",
         "bounds": {
           "x": 474.0,
-          "y": 840.25,
+          "y": 832.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -665,7 +665,7 @@
         "label": "Or resume from agent",
         "bounds": {
           "x": 474.0,
-          "y": 864.25,
+          "y": 856.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -675,7 +675,7 @@
         "label": "w1:p1",
         "bounds": {
           "x": 483.0,
-          "y": 889.25,
+          "y": 881.25,
           "w": 29.0,
           "h": 16.0
         }
@@ -685,7 +685,7 @@
         "label": "w1:p1",
         "bounds": {
           "x": 474.0,
-          "y": 884.25,
+          "y": 876.25,
           "w": 488.0,
           "h": 26.0
         }
@@ -695,7 +695,7 @@
         "label": "reuses the target's reported agent_session",
         "bounds": {
           "x": 474.0,
-          "y": 914.25,
+          "y": 906.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -705,7 +705,7 @@
         "label": "pick at most one of resume value or resume-from target",
         "bounds": {
           "x": 474.0,
-          "y": 938.25,
+          "y": 930.25,
           "w": 488.0,
           "h": 16.0
         }
@@ -715,7 +715,7 @@
         "label": "Wait for agent after launch",
         "bounds": {
           "x": 465.0,
-          "y": 969.25,
+          "y": 961.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -725,7 +725,7 @@
         "label": "wait for the agent to reach a status after launch",
         "bounds": {
           "x": 499.0,
-          "y": 969.25,
+          "y": 961.25,
           "w": 249.0,
           "h": 16.0
         }
@@ -735,7 +735,7 @@
         "label": "Launch timeout (ms)",
         "bounds": {
           "x": 465.0,
-          "y": 993.25,
+          "y": 985.25,
           "w": 506.0,
           "h": 16.0
         }
@@ -744,9 +744,9 @@
         "role": "textbox",
         "label": "Launch timeout ms",
         "bounds": {
-          "x": 466.0,
-          "y": 1014.25,
-          "w": 504.0,
+          "x": 465.0,
+          "y": 1005.25,
+          "w": 506.0,
           "h": 26.0
         }
       },
@@ -755,7 +755,7 @@
         "label": "agent.start readiness wait, (3000, 300000]",
         "bounds": {
           "x": 465.0,
-          "y": 1045.25,
+          "y": 1035.25,
           "w": 506.0,
           "h": 16.0
         }
@@ -906,7 +906,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.11225,
+    "frame_ms": 6.913250000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

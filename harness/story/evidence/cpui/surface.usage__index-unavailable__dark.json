@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -168,9 +168,9 @@
         "role": "textbox",
         "label": "Provider filter",
         "bounds": {
-          "x": 49.0,
-          "y": 291.0,
-          "w": 142.0,
+          "x": 48.0,
+          "y": 290.0,
+          "w": 144.0,
           "h": 26.0
         }
       },
@@ -179,7 +179,7 @@
         "label": "From",
         "bounds": {
           "x": 200.0,
-          "y": 296.0,
+          "y": 295.0,
           "w": 29.0,
           "h": 16.0
         }
@@ -188,9 +188,9 @@
         "role": "textbox",
         "label": "From",
         "bounds": {
-          "x": 234.0,
-          "y": 291.0,
-          "w": 178.0,
+          "x": 233.0,
+          "y": 290.0,
+          "w": 180.0,
           "h": 26.0
         }
       },
@@ -199,7 +199,7 @@
         "label": "To",
         "bounds": {
           "x": 421.0,
-          "y": 296.0,
+          "y": 295.0,
           "w": 14.0,
           "h": 16.0
         }
@@ -208,9 +208,9 @@
         "role": "textbox",
         "label": "To",
         "bounds": {
-          "x": 440.0,
-          "y": 291.0,
-          "w": 178.0,
+          "x": 439.0,
+          "y": 290.0,
+          "w": 180.0,
           "h": 26.0
         }
       },
@@ -219,7 +219,7 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 342.0,
+          "y": 340.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -229,7 +229,7 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 342.0,
+          "y": 340.0,
           "w": 42.0,
           "h": 20.0
         }
@@ -239,7 +239,7 @@
         "label": "Loading",
         "bounds": {
           "x": 48.0,
-          "y": 370.0,
+          "y": 368.0,
           "w": 1344.0,
           "h": 94.0
         }
@@ -249,7 +249,7 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 488.0,
+          "y": 486.0,
           "w": 99.0,
           "h": 20.0
         }
@@ -259,7 +259,7 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 488.0,
+          "y": 486.0,
           "w": 362.0,
           "h": 20.0
         }
@@ -269,7 +269,7 @@
         "label": "List-price estimate from the plugin's pricing table — never a bill.",
         "bounds": {
           "x": 48.0,
-          "y": 510.0,
+          "y": 508.0,
           "w": 362.0,
           "h": 16.0
         }
@@ -279,7 +279,7 @@
         "label": "Loading",
         "bounds": {
           "x": 48.0,
-          "y": 534.0,
+          "y": 532.0,
           "w": 1344.0,
           "h": 94.0
         }
@@ -289,7 +289,7 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 652.0,
+          "y": 650.0,
           "w": 205.0,
           "h": 20.0
         }
@@ -299,7 +299,7 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 652.0,
+          "y": 650.0,
           "w": 523.0,
           "h": 20.0
         }
@@ -309,7 +309,7 @@
         "label": "Compares subscription quota reports against measured usage from the conversations index.",
         "bounds": {
           "x": 48.0,
-          "y": 674.0,
+          "y": 672.0,
           "w": 523.0,
           "h": 16.0
         }
@@ -319,7 +319,7 @@
         "label": "Loading",
         "bounds": {
           "x": 48.0,
-          "y": 698.0,
+          "y": 696.0,
           "w": 1344.0,
           "h": 94.0
         }
@@ -360,7 +360,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.610709,
+    "frame_ms": 18.653584000000002,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

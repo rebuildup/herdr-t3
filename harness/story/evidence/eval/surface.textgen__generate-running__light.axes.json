@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 27,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Refresh textgen",
-            "field": "w",
-            "web": 74.609375,
-            "cpui": 88.0,
-            "delta": 13.39,
-            "tol": 3.73
-          },
-          {
-            "role": "button",
-            "label": "Generating\u2026",
-            "field": "w",
-            "web": 104.234375,
-            "cpui": 127.0,
-            "delta": 22.77,
-            "tol": 5.21
-          },
-          {
-            "role": "button",
-            "label": "Preview",
-            "field": "w",
-            "web": 75.546875,
-            "cpui": 89.0,
-            "delta": 13.45,
-            "tol": 3.78
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -83,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.152,
-        "changed_fraction": 0.0356,
+        "mean_abs_diff": 3.594,
+        "changed_fraction": 0.0231,
         "size": "2880x1800",
         "heatmap": "surface.textgen__generate-running__light.diff.png",
         "thresholds": {
@@ -116,15 +88,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 7.699041,
+          "frame_ms": 10.583166,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 109.465,
+        "ratio": 150.472,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 7.699ms > 2.0ms"
+        "reason": "cpui 10.583ms > 2.0ms"
       }
     }
   },

@@ -39,61 +39,16 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "navigation",
-            "label": "Settings breadcrumb",
-            "field": "w",
-            "web": 162.65625,
-            "cpui": 153.0,
-            "delta": 9.66,
-            "tol": 8.13
-          },
-          {
-            "role": "list",
-            "label": "Settings/Appearance",
-            "field": "w",
-            "web": 162.65625,
-            "cpui": 153.0,
-            "delta": 9.66,
-            "tol": 8.13
-          },
-          {
-            "role": "listitem",
-            "label": "Settings",
-            "field": "w",
-            "web": 54.9375,
-            "cpui": 51.0,
-            "delta": 3.94,
-            "tol": 2.75
-          },
-          {
-            "role": "listitem",
-            "label": "Appearance",
-            "field": "w",
-            "web": 79.59375,
-            "cpui": 74.0,
-            "delta": 5.59,
-            "tol": 3.98
-          },
-          {
             "role": "heading",
             "label": "Theme",
             "field": "w",
             "web": 848,
-            "cpui": 50.0,
-            "delta": 798.0,
+            "cpui": 53.0,
+            "delta": 795.0,
             "tol": 42.4
-          },
-          {
-            "role": "heading",
-            "label": "Terminal",
-            "field": "w",
-            "web": 65.140625,
-            "cpui": 61.0,
-            "delta": 4.14,
-            "tol": 3.26
           }
         ],
-        "violation_count": 6
+        "violation_count": 1
       }
     },
     "structure": {
@@ -133,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.437166,
+          "frame_ms": 0.506417,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 48.574,
+        "ratio": 56.269,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

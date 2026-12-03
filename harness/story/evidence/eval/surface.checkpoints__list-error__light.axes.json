@@ -33,139 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 26,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "New checkpoint",
-            "field": "w",
-            "web": 86.125,
-            "cpui": 77.0,
-            "delta": 9.12,
-            "tol": 4.31
-          },
-          {
-            "role": "button",
-            "label": "Capture checkpoint",
-            "field": "w",
-            "web": 129.703125,
-            "cpui": 116.0,
-            "delta": 13.7,
-            "tol": 6.49
-          },
-          {
-            "role": "heading",
-            "label": "Save group",
-            "field": "w",
-            "web": 60.1875,
-            "cpui": 54.0,
-            "delta": 6.19,
-            "tol": 3.01
-          },
-          {
-            "role": "button",
-            "label": "Save group",
-            "field": "w",
-            "web": 80.953125,
-            "cpui": 73.0,
-            "delta": 7.95,
-            "tol": 4.05
-          },
-          {
-            "role": "heading",
-            "label": "Checkpoints",
-            "field": "w",
-            "web": 67.046875,
-            "cpui": 61.0,
-            "delta": 6.05,
-            "tol": 3.35
-          },
-          {
-            "role": "heading",
-            "label": "Checkpoint",
-            "field": "y",
-            "web": 88,
-            "cpui": 246.0,
-            "delta": 158.0,
-            "tol": 4.4
-          },
-          {
-            "role": "heading",
-            "label": "Checkpoint",
-            "field": "w",
-            "web": 61.15625,
-            "cpui": 55.0,
-            "delta": 6.16,
-            "tol": 3.06
-          },
-          {
-            "role": "heading",
-            "label": "Diff",
-            "field": "y",
-            "web": 209,
-            "cpui": 383.0,
-            "delta": 174.0,
-            "tol": 10.45
-          },
-          {
-            "role": "combobox",
-            "label": "HEAD",
-            "field": "y",
-            "web": 261,
-            "cpui": 435.0,
-            "delta": 174.0,
-            "tol": 13.05
-          },
-          {
-            "role": "combobox",
-            "label": "HEAD",
-            "field": "y",
-            "web": 261,
-            "cpui": 435.0,
-            "delta": 174.0,
-            "tol": 13.05
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "y",
-            "web": 263,
-            "cpui": 435.0,
-            "delta": 172.0,
-            "tol": 13.15
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "w",
-            "web": 68.421875,
-            "cpui": 62.0,
-            "delta": 6.42,
-            "tol": 3.42
-          },
-          {
-            "role": "button",
-            "label": "Maintenance\u2026",
-            "field": "y",
-            "web": 687,
-            "cpui": 840.0,
-            "delta": 153.0,
-            "tol": 34.35
-          },
-          {
-            "role": "button",
-            "label": "Maintenance\u2026",
-            "field": "w",
-            "web": 116.59375,
-            "cpui": 105.0,
-            "delta": 11.59,
-            "tol": 5.83
-          }
-        ],
-        "violation_count": 14
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -205,15 +78,15 @@
           "raf_median_ms": 16.600000000000023
         },
         "cpui": {
-          "frame_ms": 3.272625,
+          "frame_ms": 3.088333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 33.281,
+        "ratio": 31.407,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 3.273ms > 2.0ms"
+        "reason": "cpui 3.088ms > 2.0ms"
       }
     }
   },

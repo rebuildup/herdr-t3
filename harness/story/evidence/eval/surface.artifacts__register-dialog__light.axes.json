@@ -39,51 +39,6 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "button",
-            "label": "Register\u2026",
-            "field": "w",
-            "web": 87.4375,
-            "cpui": 104.0,
-            "delta": 16.56,
-            "tol": 4.37
-          },
-          {
-            "role": "button",
-            "label": "GC\u2026",
-            "field": "w",
-            "web": 57.96875,
-            "cpui": 68.0,
-            "delta": 10.03,
-            "tol": 2.9
-          },
-          {
-            "role": "button",
-            "label": "Refresh artifacts",
-            "field": "w",
-            "web": 74.609375,
-            "cpui": 88.0,
-            "delta": 13.39,
-            "tol": 3.73
-          },
-          {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 91.0,
-            "delta": 6.97,
-            "tol": 4.2
-          },
-          {
-            "role": "button",
-            "label": "Verify",
-            "field": "w",
-            "web": 63.796875,
-            "cpui": 74.0,
-            "delta": 10.2,
-            "tol": 3.19
-          },
-          {
             "role": "dialog",
             "label": "Register artifact?",
             "field": "y",
@@ -156,7 +111,7 @@
             "tol": 8.74
           }
         ],
-        "violation_count": 13
+        "violation_count": 8
       }
     },
     "structure": {
@@ -196,15 +151,15 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 4.9527909999999995,
+          "frame_ms": 3.80925,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 110.883,
+        "ratio": 85.282,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 4.953ms > 2.0ms"
+        "reason": "cpui 3.809ms > 2.0ms"
       }
     }
   },

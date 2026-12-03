@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -294,7 +294,7 @@
         "label": "Delegate from handoff?",
         "bounds": {
           "x": 489.0,
-          "y": 112.75,
+          "y": 116.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -304,7 +304,7 @@
         "label": "Delegate from handoff?",
         "bounds": {
           "x": 489.0,
-          "y": 112.75,
+          "y": 116.75,
           "w": 462.0,
           "h": 27.5
         }
@@ -314,7 +314,7 @@
         "label": "Creates a child handoff record (subagent_spawn) bound to this record's pane, then runs the normal execute pipeline as a new agent — unless 'record only' is set. Same-session only in v1; --remote is never sent.",
         "bounds": {
           "x": 489.0,
-          "y": 148.25,
+          "y": 152.25,
           "w": 462.0,
           "h": 80.0
         }
@@ -324,7 +324,7 @@
         "label": "record h-010 (ready)",
         "bounds": {
           "x": 498.0,
-          "y": 251.25,
+          "y": 255.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -334,7 +334,7 @@
         "label": "source: pane w1:t1:p2 · ws w1 · host local · session default",
         "bounds": {
           "x": 498.0,
-          "y": 269.25,
+          "y": 273.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -344,7 +344,7 @@
         "label": "provider claude",
         "bounds": {
           "x": 498.0,
-          "y": 287.25,
+          "y": 291.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -354,7 +354,7 @@
         "label": "cwd /repo/app",
         "bounds": {
           "x": 498.0,
-          "y": 305.25,
+          "y": 309.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -364,7 +364,7 @@
         "label": "agent_session sess-9",
         "bounds": {
           "x": 498.0,
-          "y": 323.25,
+          "y": 327.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -374,7 +374,7 @@
         "label": "lineage fork → parent h-001",
         "bounds": {
           "x": 498.0,
-          "y": 341.25,
+          "y": 345.25,
           "w": 444.0,
           "h": 16.0
         }
@@ -384,7 +384,7 @@
         "label": "Target surface",
         "bounds": {
           "x": 489.0,
-          "y": 376.25,
+          "y": 380.25,
           "w": 227.0,
           "h": 16.0
         }
@@ -394,7 +394,7 @@
         "label": "auto",
         "bounds": {
           "x": 498.0,
-          "y": 401.25,
+          "y": 405.25,
           "w": 24.0,
           "h": 16.0
         }
@@ -404,7 +404,7 @@
         "label": "auto",
         "bounds": {
           "x": 489.0,
-          "y": 396.25,
+          "y": 400.25,
           "w": 227.0,
           "h": 26.0
         }
@@ -414,7 +414,7 @@
         "label": "Provider hint (optional)",
         "bounds": {
           "x": 724.0,
-          "y": 376.25,
+          "y": 380.25,
           "w": 227.0,
           "h": 16.0
         }
@@ -423,9 +423,9 @@
         "role": "textbox",
         "label": "claude",
         "bounds": {
-          "x": 725.0,
-          "y": 397.25,
-          "w": 225.0,
+          "x": 724.0,
+          "y": 400.25,
+          "w": 227.0,
           "h": 26.0
         }
       },
@@ -434,7 +434,7 @@
         "label": "Model (optional)",
         "bounds": {
           "x": 489.0,
-          "y": 432.25,
+          "y": 434.25,
           "w": 227.0,
           "h": 16.0
         }
@@ -443,9 +443,9 @@
         "role": "textbox",
         "label": "provider model flag value",
         "bounds": {
-          "x": 490.0,
-          "y": 453.25,
-          "w": 225.0,
+          "x": 489.0,
+          "y": 454.25,
+          "w": 227.0,
           "h": 26.0
         }
       },
@@ -454,7 +454,7 @@
         "label": "Wait for agent ms (optional)",
         "bounds": {
           "x": 724.0,
-          "y": 432.25,
+          "y": 434.25,
           "w": 227.0,
           "h": 16.0
         }
@@ -463,9 +463,9 @@
         "role": "textbox",
         "label": "e.g. 30000",
         "bounds": {
-          "x": 725.0,
-          "y": 453.25,
-          "w": 225.0,
+          "x": 724.0,
+          "y": 454.25,
+          "w": 227.0,
           "h": 26.0
         }
       },
@@ -513,9 +513,9 @@
         "role": "textbox",
         "label": "bounded task description — becomes the payload excerpt",
         "bounds": {
-          "x": 490.0,
-          "y": 571.25,
-          "w": 460.0,
+          "x": 489.0,
+          "y": 570.25,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -524,7 +524,7 @@
         "label": "Link note (optional)",
         "bounds": {
           "x": 489.0,
-          "y": 610.25,
+          "y": 608.25,
           "w": 462.0,
           "h": 16.0
         }
@@ -533,9 +533,9 @@
         "role": "textbox",
         "label": "annotates the lineage link",
         "bounds": {
-          "x": 490.0,
-          "y": 631.25,
-          "w": 460.0,
+          "x": 489.0,
+          "y": 628.25,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -544,7 +544,7 @@
         "label": "Clean up created surface on failure",
         "bounds": {
           "x": 489.0,
-          "y": 678.25,
+          "y": 674.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -554,7 +554,7 @@
         "label": "Clean up the created surface on failure — only panes the plugin created are closed; reused panes are never closed",
         "bounds": {
           "x": 523.0,
-          "y": 670.25,
+          "y": 666.25,
           "w": 428.0,
           "h": 32.0
         }
@@ -564,7 +564,7 @@
         "label": "Record intent only",
         "bounds": {
           "x": 489.0,
-          "y": 710.25,
+          "y": 706.25,
           "w": 26.0,
           "h": 16.0
         }
@@ -574,7 +574,7 @@
         "label": "Record intent only — skip the execute/delivery pipeline",
         "bounds": {
           "x": 523.0,
-          "y": 710.25,
+          "y": 706.25,
           "w": 287.0,
           "h": 16.0
         }
@@ -584,7 +584,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 808.0,
-          "y": 771.25,
+          "y": 767.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -594,7 +594,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 799.0,
-          "y": 767.25,
+          "y": 763.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -604,7 +604,7 @@
         "label": "Delegate",
         "bounds": {
           "x": 881.0,
-          "y": 771.25,
+          "y": 767.25,
           "w": 60.0,
           "h": 20.0
         }
@@ -614,7 +614,7 @@
         "label": "Delegate",
         "bounds": {
           "x": 871.0,
-          "y": 767.25,
+          "y": 763.25,
           "w": 80.0,
           "h": 28.0
         }
@@ -624,7 +624,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 88.75,
+          "y": 92.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -634,7 +634,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 88.75,
+          "y": 92.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -644,7 +644,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 88.75,
+          "y": 92.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -654,7 +654,7 @@
         "label": "",
         "bounds": {
           "x": 465.0,
-          "y": 88.75,
+          "y": 92.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -664,7 +664,7 @@
         "label": "Close",
         "bounds": {
           "x": 935.0,
-          "y": 96.75,
+          "y": 100.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -674,9 +674,9 @@
         "label": "Delegate from handoff?",
         "bounds": {
           "x": 464.0,
-          "y": 87.75,
+          "y": 91.75,
           "w": 512.0,
-          "h": 724.5
+          "h": 716.5
         }
       },
       {
@@ -1425,7 +1425,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.154667,
+    "frame_ms": 8.859791000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

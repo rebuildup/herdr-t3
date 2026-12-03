@@ -40,186 +40,51 @@
         "violations": [
           {
             "role": "heading",
-            "label": "New checkpoint",
-            "field": "w",
-            "web": 86.125,
-            "cpui": 77.0,
-            "delta": 9.12,
-            "tol": 4.31
-          },
-          {
-            "role": "button",
-            "label": "Capture checkpoint",
-            "field": "w",
-            "web": 129.703125,
-            "cpui": 116.0,
-            "delta": 13.7,
-            "tol": 6.49
-          },
-          {
-            "role": "heading",
-            "label": "Save group",
-            "field": "w",
-            "web": 60.1875,
-            "cpui": 54.0,
-            "delta": 6.19,
-            "tol": 3.01
-          },
-          {
-            "role": "button",
-            "label": "Save group",
-            "field": "w",
-            "web": 80.953125,
-            "cpui": 73.0,
-            "delta": 7.95,
-            "tol": 4.05
-          },
-          {
-            "role": "heading",
             "label": "Checkpoints1",
             "field": "w",
             "web": 80.203125,
-            "cpui": 61.0,
-            "delta": 19.2,
+            "cpui": 68.0,
+            "delta": 12.2,
             "tol": 4.01
           },
           {
-            "role": "heading",
-            "label": "before refactor",
+            "role": "dialog",
+            "label": "Restore checkpoint?",
             "field": "y",
-            "web": 88,
-            "cpui": 175.0,
-            "delta": 87.0,
-            "tol": 4.4
+            "web": 264.75,
+            "cpui": 249.5,
+            "delta": 15.25,
+            "tol": 13.24
           },
           {
-            "role": "heading",
-            "label": "before refactor",
-            "field": "w",
-            "web": 80.6875,
-            "cpui": 70.0,
-            "delta": 10.69,
-            "tol": 4.03
-          },
-          {
-            "role": "button",
-            "label": "Restore\u2026",
-            "field": "y",
-            "web": 120,
-            "cpui": 207.0,
-            "delta": 87.0,
-            "tol": 6.0
-          },
-          {
-            "role": "button",
-            "label": "Restore\u2026",
-            "field": "w",
-            "web": 70.734375,
-            "cpui": 62.0,
-            "delta": 8.73,
-            "tol": 3.54
-          },
-          {
-            "role": "button",
-            "label": "Delete\u2026",
-            "field": "y",
-            "web": 120,
-            "cpui": 207.0,
-            "delta": 87.0,
-            "tol": 6.0
-          },
-          {
-            "role": "button",
-            "label": "Delete\u2026",
-            "field": "w",
-            "web": 63.671875,
-            "cpui": 55.0,
-            "delta": 8.67,
-            "tol": 3.18
-          },
-          {
-            "role": "heading",
-            "label": "Diff",
-            "field": "y",
-            "web": 423,
-            "cpui": 506.0,
-            "delta": 83.0,
-            "tol": 21.15
-          },
-          {
-            "role": "combobox",
-            "label": "cp-0001",
-            "field": "y",
-            "web": 475,
-            "cpui": 558.0,
-            "delta": 83.0,
-            "tol": 23.75
-          },
-          {
-            "role": "combobox",
-            "label": "HEAD",
-            "field": "y",
-            "web": 475,
-            "cpui": 558.0,
-            "delta": 83.0,
-            "tol": 23.75
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "y",
-            "web": 477,
-            "cpui": 558.0,
-            "delta": 81.0,
-            "tol": 23.85
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "w",
-            "web": 68.421875,
-            "cpui": 62.0,
-            "delta": 6.42,
-            "tol": 3.42
-          },
-          {
-            "role": "button",
-            "label": "Maintenance\u2026",
-            "field": "y",
-            "web": 715,
-            "cpui": 840.0,
-            "delta": 125.0,
-            "tol": 35.75
-          },
-          {
-            "role": "button",
-            "label": "Maintenance\u2026",
-            "field": "w",
-            "web": 116.59375,
-            "cpui": 105.0,
-            "delta": 11.59,
-            "tol": 5.83
+            "role": "dialog",
+            "label": "Restore checkpoint?",
+            "field": "h",
+            "web": 370.5,
+            "cpui": 401.0,
+            "delta": 30.5,
+            "tol": 18.53
           },
           {
             "role": "heading",
             "label": "Restore checkpoint?",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
+            "field": "y",
+            "web": 289.75,
+            "cpui": 274.5,
+            "delta": 15.25,
+            "tol": 14.49
           },
           {
             "role": "button",
-            "label": "Refresh preview",
-            "field": "w",
-            "web": 109.125,
-            "cpui": 97.0,
-            "delta": 12.12,
-            "tol": 5.46
+            "label": "Close",
+            "field": "y",
+            "web": 273.75,
+            "cpui": 258.5,
+            "delta": 15.25,
+            "tol": 13.69
           }
         ],
-        "violation_count": 22
+        "violation_count": 5
       }
     },
     "structure": {
@@ -259,15 +124,15 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 6.801666,
+          "frame_ms": 5.0,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 66.466,
+        "ratio": 48.86,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 6.802ms > 2.0ms"
+        "reason": "cpui 5.000ms > 2.0ms"
       }
     }
   },

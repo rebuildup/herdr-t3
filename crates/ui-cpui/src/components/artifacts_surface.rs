@@ -748,6 +748,15 @@ fn muted_line(ui: &mut Ui<'_>, s: &str, alpha: f32, cx: &MountCx) {
     styled_text(ui, s, 11.0, t.muted_foreground.alpha(alpha), false, false, false);
 }
 
+/// `py-4 text-center text-xs text-muted-foreground` — loading /
+/// unavailable status line, horizontally centered with 16px vertical
+/// padding (same shape as `secrets_surface::centered_status`).
+fn centered_status(ui: &mut Ui<'_>, s: &str, color: cpui::Color) {
+    ui.column().w_fill().py(16.0).items_center().children(|ui| {
+        styled_text(ui, s, 12.0, color, false, false, false);
+    });
+}
+
 /* ------------------------------ artifact row -------------------------- */
 
 /// `HonestFlags` — `missing_ref`/`owner_stale`/`oversize` badges plus
@@ -2798,7 +2807,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
 
             match &props.status {
                 StatusProps::Loading => {
-                    styled_text(ui, "loading artifacts…", 12.0, t.muted_foreground, false, false, false);
+                    centered_status(ui, "loading artifacts…", t.muted_foreground);
                 }
                 StatusProps::Unavailable { reason, detail } => {
                     let mut line = unavailable_label(reason).to_string();
@@ -2808,7 +2817,7 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cx: &mut MountCx) {
                     if props.report.is_some() {
                         line.push_str(" (showing last known registry)");
                     }
-                    styled_text(ui, &line, 12.0, t.muted_foreground, false, false, false);
+                    centered_status(ui, &line, t.muted_foreground);
                 }
                 _ => {}
             }

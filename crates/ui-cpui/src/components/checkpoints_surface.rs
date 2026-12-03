@@ -922,10 +922,9 @@ fn auto_note(ui: &mut Ui<'_>, sn: Option<&Sink>, report: Option<&AutoCapturesRep
     }
 }
 
-/// `SurfaceEmpty` — centered title (+ optional muted desc); the
-/// `py-6`/`py-4` variants collapse to the same block (recorded
-/// pixel diff on padding only).
-fn surface_empty(ui: &mut Ui<'_>, sn: &Sink, title: &str, desc: Option<&str>, cx: &MountCx) {
+/// `SurfaceEmpty` — centered title (+ optional muted desc); `py` is
+/// the caller's `py-*` class in px (`py-6` → 24, `py-4` → 16).
+fn surface_empty(ui: &mut Ui<'_>, sn: &Sink, title: &str, desc: Option<&str>, py: f32, cx: &MountCx) {
     push(sn, title);
     if let Some(d) = desc {
         push(sn, d);
@@ -933,7 +932,7 @@ fn surface_empty(ui: &mut Ui<'_>, sn: &Sink, title: &str, desc: Option<&str>, cx
     let t = cx.tokens;
     ui.column()
         .w_fill()
-        .py(24.0)
+        .py(py)
         .items_center()
         .children(|ui| {
             tx(ui, None, title, 14.0, t.foreground, Tx { medium: true, ..Tx::default() });
@@ -4023,9 +4022,12 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
         }
     }
     let t = cx.tokens;
+    // No `h_fill`: the Web `flex h-full` root resolves its percentage
+    // height to `auto` under the auto-height story host, so the
+    // Maintenance footer flows right after the content (~y730), not
+    // pinned to the 900px viewport bottom.
     ui.column()
         .w_fill()
-        .h_fill()
         .min_h(0.0)
         .gap(16.0)
         .p(24.0)
@@ -4147,7 +4149,10 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                     let can_restore_group = can_restore_group;
 
                     // `grid @2xl:grid-cols-2` → fixed two-column row.
-                    ui.row().w_fill().gap(16.0).children(|ui| {
+                    // `items_start`: GPUI rows center children on the
+                    // cross axis by default; CSS grid top-aligns, so the
+                    // shorter right column must not drift to the middle.
+                    ui.row().w_fill().items_start().gap(16.0).children(|ui| {
                         ui.column().w_fill().min_w(0.0).gap(16.0).children(|ui| {
                             details_section(
                                 ui, cx, true, "New checkpoint", None,
@@ -4232,7 +4237,7 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                                             if result.checkpoints.is_empty() {
                                                 surface_empty(
                                                     ui, sn, "No checkpoints recorded",
-                                                    None, cx,
+                                                    None, 24.0, cx,
                                                 );
                                             } else {
                                                 checkpoint_list(
@@ -4263,7 +4268,7 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                                     None => surface_empty(
                                         ui, sn,
                                         "Select a checkpoint to inspect it",
-                                        None, cx,
+                                        None, 16.0, cx,
                                     ),
                                 },
                             );

@@ -33,67 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 24,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Settings breadcrumb",
-            "field": "w",
-            "web": 166.1875,
-            "cpui": 156.0,
-            "delta": 10.19,
-            "tol": 8.31
-          },
-          {
-            "role": "list",
-            "label": "Settings/Connections",
-            "field": "w",
-            "web": 166.1875,
-            "cpui": 156.0,
-            "delta": 10.19,
-            "tol": 8.31
-          },
-          {
-            "role": "listitem",
-            "label": "Settings",
-            "field": "w",
-            "web": 54.9375,
-            "cpui": 51.0,
-            "delta": 3.94,
-            "tol": 2.75
-          },
-          {
-            "role": "listitem",
-            "label": "Connections",
-            "field": "w",
-            "web": 83.125,
-            "cpui": 77.0,
-            "delta": 6.12,
-            "tol": 4.16
-          },
-          {
-            "role": "heading",
-            "label": "Machines",
-            "field": "w",
-            "web": 72.671875,
-            "cpui": 69.0,
-            "delta": 3.67,
-            "tol": 3.63
-          },
-          {
-            "role": "button",
-            "label": "Disconnect",
-            "field": "w",
-            "web": 94.59375,
-            "cpui": 87.0,
-            "delta": 7.59,
-            "tol": 4.73
-          }
-        ],
-        "violation_count": 6
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -133,10 +78,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.44879199999999997,
+          "frame_ms": 0.547541,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 51.784,
+        "ratio": 63.178,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -144,5 +89,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

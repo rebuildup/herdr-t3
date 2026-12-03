@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "9ec0e58a",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -53,28 +53,18 @@
   },
   "actions": [],
   "observed": {
-    "text": "Files\n3\nFiles3\nChanged paths.\nsrc/a.ts\nsrc/b.ts",
-    "text_chars": 47,
+    "text": "Files3\nFiles3\n3\nChanged paths.\nsrc/a.ts\nsrc/b.ts",
+    "text_chars": 48,
     "node_count": 6,
     "nodes": [
       {
         "role": "label",
-        "label": "Files",
+        "label": "Files3",
         "bounds": {
           "x": 24.0,
-          "y": 32.0,
-          "w": 25.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "3",
-        "bounds": {
-          "x": 55.0,
-          "y": 32.0,
-          "w": 7.0,
-          "h": 16.0
+          "y": 46.0,
+          "w": 30.0,
+          "h": 14.0
         }
       },
       {
@@ -82,9 +72,19 @@
         "label": "Files3",
         "bounds": {
           "x": 24.0,
-          "y": 32.0,
-          "w": 38.0,
-          "h": 16.0
+          "y": 46.0,
+          "w": 30.0,
+          "h": 14.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "3",
+        "bounds": {
+          "x": 60.0,
+          "y": 46.0,
+          "w": 7.0,
+          "h": 14.0
         }
       },
       {
@@ -92,7 +92,7 @@
         "label": "Changed paths.",
         "bounds": {
           "x": 24.0,
-          "y": 64.0,
+          "y": 77.0,
           "w": 1392.0,
           "h": 16.0
         }
@@ -102,7 +102,7 @@
         "label": "src/a.ts",
         "bounds": {
           "x": 24.0,
-          "y": 88.0,
+          "y": 101.0,
           "w": 1392.0,
           "h": 24.0
         }
@@ -112,7 +112,7 @@
         "label": "src/b.ts",
         "bounds": {
           "x": 24.0,
-          "y": 120.0,
+          "y": 133.0,
           "w": 1392.0,
           "h": 24.0
         }
@@ -153,7 +153,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.003125,
+    "frame_ms": 0.066209,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

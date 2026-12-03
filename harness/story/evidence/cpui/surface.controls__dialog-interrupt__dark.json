@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5a9f35c3",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -425,7 +425,7 @@
         "label": "Interrupt agent",
         "bounds": {
           "x": 521.0,
-          "y": 327.75,
+          "y": 328.75,
           "w": 398.0,
           "h": 27.5
         }
@@ -435,7 +435,7 @@
         "label": "Interrupt agent",
         "bounds": {
           "x": 521.0,
-          "y": 327.75,
+          "y": 328.75,
           "w": 398.0,
           "h": 27.5
         }
@@ -445,7 +445,7 @@
         "label": "PTY-level key injection into fix-login (w1:p1) — NOT a structured interrupt; the effect depends on the provider's keybindings. Empty keys send the plugin default (esc). Generation guards are applied automatically.",
         "bounds": {
           "x": 521.0,
-          "y": 363.25,
+          "y": 364.25,
           "w": 398.0,
           "h": 80.0
         }
@@ -455,7 +455,7 @@
         "label": "Keys",
         "bounds": {
           "x": 497.0,
-          "y": 467.25,
+          "y": 468.25,
           "w": 446.0,
           "h": 16.0
         }
@@ -464,9 +464,9 @@
         "role": "textbox",
         "label": "Interrupt keys",
         "bounds": {
-          "x": 498.0,
+          "x": 497.0,
           "y": 488.25,
-          "w": 444.0,
+          "w": 446.0,
           "h": 26.0
         }
       },
@@ -475,7 +475,7 @@
         "label": "space or comma separated, e.g. esc or ctrl+c",
         "bounds": {
           "x": 497.0,
-          "y": 519.25,
+          "y": 518.25,
           "w": 446.0,
           "h": 16.0
         }
@@ -485,7 +485,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 768.0,
-          "y": 556.25,
+          "y": 555.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -495,7 +495,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 759.0,
-          "y": 552.25,
+          "y": 551.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -505,7 +505,7 @@
         "label": "Send keys",
         "bounds": {
           "x": 841.0,
-          "y": 556.25,
+          "y": 555.25,
           "w": 68.0,
           "h": 20.0
         }
@@ -515,7 +515,7 @@
         "label": "Send keys",
         "bounds": {
           "x": 831.0,
-          "y": 552.25,
+          "y": 551.25,
           "w": 88.0,
           "h": 28.0
         }
@@ -525,7 +525,7 @@
         "label": "Close",
         "bounds": {
           "x": 903.0,
-          "y": 311.75,
+          "y": 312.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -535,9 +535,9 @@
         "label": "Interrupt agent",
         "bounds": {
           "x": 496.0,
-          "y": 302.75,
+          "y": 303.75,
           "w": 448.0,
-          "h": 294.5
+          "h": 292.5
         }
       }
     ]
@@ -576,7 +576,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.06958400000000001,
+    "frame_ms": 3.8791659999999997,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -55,8 +55,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 6.632,
-        "changed_fraction": 0.0282,
+        "mean_abs_diff": 3.405,
+        "changed_fraction": 0.0256,
         "size": "2880x1800",
         "heatmap": "surface.handoffs__mutation-execute__dark.diff.png",
         "thresholds": {
@@ -80,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.08166666666666667,
@@ -88,14 +88,15 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.14508300000000002,
+          "frame_ms": 8.582708,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.777,
+        "ratio": 105.094,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 8.583ms > 2.0ms"
       }
     }
   },

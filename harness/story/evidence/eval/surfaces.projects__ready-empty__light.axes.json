@@ -109,7 +109,7 @@
       }
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.03133333335320155,
@@ -117,14 +117,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.329542,
+          "frame_ms": 3.701292,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 42.432,
+        "ratio": 118.126,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 3.701ms > 2.0ms"
       }
     }
   },

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "110f30c7",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -63,8 +63,8 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1132.0,
-          "h": 15.0
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -72,9 +72,9 @@
         "label": "New checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 88.5,
-          "w": 77.0,
-          "h": 13.0
+          "y": 88.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
@@ -82,8 +82,8 @@
         "label": "New checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 87.0,
-          "w": 77.0,
+          "y": 88.0,
+          "w": 87.0,
           "h": 16.0
         }
       },
@@ -92,9 +92,9 @@
         "label": "Target",
         "bounds": {
           "x": 48.0,
-          "y": 120.5,
-          "w": 30.0,
-          "h": 13.0
+          "y": 120.0,
+          "w": 328.0,
+          "h": 16.0
         }
       },
       {
@@ -111,10 +111,10 @@
         "role": "label",
         "label": "Focused pane (pane-1)",
         "bounds": {
-          "x": 56.0,
-          "y": 144.5,
-          "w": 107.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 145.0,
+          "w": 122.0,
+          "h": 16.0
         }
       },
       {
@@ -122,9 +122,9 @@
         "label": "pane",
         "bounds": {
           "x": 48.0,
-          "y": 139.0,
+          "y": 140.0,
           "w": 328.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -132,9 +132,9 @@
         "label": "captures the work tree of the pane's repo",
         "bounds": {
           "x": 384.0,
-          "y": 147.5,
-          "w": 204.0,
-          "h": 15.0
+          "y": 150.0,
+          "w": 235.0,
+          "h": 16.0
         }
       },
       {
@@ -142,9 +142,9 @@
         "label": "Label (optional)",
         "bounds": {
           "x": 48.0,
-          "y": 172.5,
-          "w": 74.0,
-          "h": 13.0
+          "y": 174.0,
+          "w": 664.0,
+          "h": 16.0
         }
       },
       {
@@ -152,7 +152,7 @@
         "label": "e.g. before refactor",
         "bounds": {
           "x": 48.0,
-          "y": 191.0,
+          "y": 194.0,
           "w": 664.0,
           "h": 26.0
         }
@@ -162,7 +162,7 @@
         "label": "Record as auto checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 233.5,
+          "y": 236.0,
           "w": 28.0,
           "h": 16.0
         }
@@ -172,9 +172,9 @@
         "label": "Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.",
         "bounds": {
           "x": 84.0,
-          "y": 225.0,
+          "y": 228.0,
           "w": 628.0,
-          "h": 33.0
+          "h": 32.0
         }
       },
       {
@@ -192,9 +192,9 @@
         "label": "Capture checkpoint",
         "bounds": {
           "x": 55.0,
-          "y": 270.5,
-          "w": 102.0,
-          "h": 15.0
+          "y": 272.0,
+          "w": 114.0,
+          "h": 16.0
         }
       },
       {
@@ -202,8 +202,8 @@
         "label": "Capture checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 266.0,
-          "w": 116.0,
+          "y": 268.0,
+          "w": 128.0,
           "h": 24.0
         }
       },
@@ -212,7 +212,7 @@
         "label": "New checkpointTargetFocused pane (pane-1)captures the work tree of the pane's repoLabel (optional)Record as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.Capture checkpoint",
         "bounds": {
           "x": 48.0,
-          "y": 290.0,
+          "y": 292.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -222,9 +222,9 @@
         "label": "Save group",
         "bounds": {
           "x": 48.0,
-          "y": 328.5,
-          "w": 54.0,
-          "h": 13.0
+          "y": 329.0,
+          "w": 61.0,
+          "h": 16.0
         }
       },
       {
@@ -232,8 +232,8 @@
         "label": "Save group",
         "bounds": {
           "x": 48.0,
-          "y": 327.0,
-          "w": 54.0,
+          "y": 329.0,
+          "w": 61.0,
           "h": 16.0
         }
       },
@@ -242,9 +242,9 @@
         "label": "Repo set",
         "bounds": {
           "x": 48.0,
-          "y": 360.5,
-          "w": 42.0,
-          "h": 13.0
+          "y": 361.0,
+          "w": 328.0,
+          "h": 16.0
         }
       },
       {
@@ -261,10 +261,10 @@
         "role": "label",
         "label": "All session repos (live discovery)",
         "bounds": {
-          "x": 56.0,
-          "y": 384.5,
-          "w": 148.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 386.0,
+          "w": 172.0,
+          "h": 16.0
         }
       },
       {
@@ -272,9 +272,9 @@
         "label": "discover",
         "bounds": {
           "x": 48.0,
-          "y": 379.0,
+          "y": 381.0,
           "w": 328.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -282,9 +282,9 @@
         "label": "captures every repo resolved from live pane cwds; non-repo cwds are reported as skipped",
         "bounds": {
           "x": 384.0,
-          "y": 370.0,
+          "y": 375.0,
           "w": 328.0,
-          "h": 33.0
+          "h": 32.0
         }
       },
       {
@@ -292,9 +292,9 @@
         "label": "Label (optional — applied to every captured entry)",
         "bounds": {
           "x": 48.0,
-          "y": 412.5,
-          "w": 234.0,
-          "h": 13.0
+          "y": 415.0,
+          "w": 664.0,
+          "h": 16.0
         }
       },
       {
@@ -302,7 +302,7 @@
         "label": "e.g. release prep",
         "bounds": {
           "x": 48.0,
-          "y": 431.0,
+          "y": 435.0,
           "w": 664.0,
           "h": 26.0
         }
@@ -312,9 +312,9 @@
         "label": "Save group",
         "bounds": {
           "x": 55.0,
-          "y": 469.5,
-          "w": 59.0,
-          "h": 15.0
+          "y": 473.0,
+          "w": 65.0,
+          "h": 16.0
         }
       },
       {
@@ -322,8 +322,8 @@
         "label": "Save group",
         "bounds": {
           "x": 48.0,
-          "y": 465.0,
-          "w": 73.0,
+          "y": 469.0,
+          "w": 79.0,
           "h": 24.0
         }
       },
@@ -332,7 +332,7 @@
         "label": "Save groupRepo setAll session repos (live discovery)captures every repo resolved from live pane cwds; non-repo cwds are reported as skippedLabel (optional — applied to every captured entry)Save group",
         "bounds": {
           "x": 48.0,
-          "y": 489.0,
+          "y": 493.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -342,9 +342,9 @@
         "label": "Checkpoints",
         "bounds": {
           "x": 48.0,
-          "y": 527.5,
-          "w": 61.0,
-          "h": 13.0
+          "y": 530.0,
+          "w": 68.0,
+          "h": 16.0
         }
       },
       {
@@ -352,9 +352,9 @@
         "label": "1",
         "bounds": {
           "x": 48.0,
-          "y": 527.5,
-          "w": 5.0,
-          "h": 13.0
+          "y": 530.0,
+          "w": 6.0,
+          "h": 16.0
         }
       },
       {
@@ -362,8 +362,8 @@
         "label": "Checkpoints1",
         "bounds": {
           "x": 48.0,
-          "y": 526.0,
-          "w": 61.0,
+          "y": 530.0,
+          "w": 68.0,
           "h": 16.0
         }
       },
@@ -372,7 +372,7 @@
         "label": "Refresh checkpoints",
         "bounds": {
           "x": 688.0,
-          "y": 522.0,
+          "y": 526.0,
           "w": 24.0,
           "h": 24.0
         }
@@ -382,7 +382,7 @@
         "label": "Filter checkpoints by repo path",
         "bounds": {
           "x": 48.0,
-          "y": 558.0,
+          "y": 562.0,
           "w": 664.0,
           "h": 26.0
         }
@@ -392,7 +392,7 @@
         "label": "Filter checkpoints by group id",
         "bounds": {
           "x": 48.0,
-          "y": 592.0,
+          "y": 596.0,
           "w": 144.0,
           "h": 26.0
         }
@@ -411,10 +411,10 @@
         "role": "label",
         "label": "100",
         "bounds": {
-          "x": 208.0,
-          "y": 598.5,
-          "w": 19.0,
-          "h": 13.0
+          "x": 209.0,
+          "y": 601.0,
+          "w": 20.0,
+          "h": 16.0
         }
       },
       {
@@ -422,9 +422,9 @@
         "label": "100",
         "bounds": {
           "x": 200.0,
-          "y": 593.0,
+          "y": 596.0,
           "w": 96.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -432,9 +432,9 @@
         "label": "before refactor",
         "bounds": {
           "x": 54.0,
-          "y": 632.5,
-          "w": 76.0,
-          "h": 15.0
+          "y": 636.0,
+          "w": 652.0,
+          "h": 16.0
         }
       },
       {
@@ -442,9 +442,9 @@
         "label": "hoxay · — · main",
         "bounds": {
           "x": 54.0,
-          "y": 649.5,
-          "w": 109.0,
-          "h": 13.0
+          "y": 652.0,
+          "w": 652.0,
+          "h": 16.0
         }
       },
       {
@@ -452,7 +452,7 @@
         "label": "before refactorhoxay · — · main",
         "bounds": {
           "x": 48.0,
-          "y": 626.0,
+          "y": 630.0,
           "w": 664.0,
           "h": 44.0
         }
@@ -462,7 +462,7 @@
         "label": "Checkpoints1100before refactorhoxay · — · main",
         "bounds": {
           "x": 48.0,
-          "y": 670.0,
+          "y": 674.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -472,9 +472,9 @@
         "label": "before refactor",
         "bounds": {
           "x": 728.0,
-          "y": 176.5,
-          "w": 70.0,
-          "h": 13.0
+          "y": 88.0,
+          "w": 81.0,
+          "h": 16.0
         }
       },
       {
@@ -482,8 +482,8 @@
         "label": "before refactor",
         "bounds": {
           "x": 728.0,
-          "y": 175.0,
-          "w": 70.0,
+          "y": 88.0,
+          "w": 81.0,
           "h": 16.0
         }
       },
@@ -492,28 +492,28 @@
         "label": "cp-0001",
         "bounds": {
           "x": 728.0,
-          "y": 212.5,
-          "w": 48.0,
-          "h": 13.0
+          "y": 124.0,
+          "w": 47.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Restore…",
         "bounds": {
-          "x": 1274.0,
-          "y": 211.5,
-          "w": 48.0,
-          "h": 15.0
+          "x": 1260.0,
+          "y": 124.0,
+          "w": 55.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Restore…",
         "bounds": {
-          "x": 1267.0,
-          "y": 207.0,
-          "w": 62.0,
+          "x": 1253.0,
+          "y": 120.0,
+          "w": 69.0,
           "h": 24.0
         }
       },
@@ -521,19 +521,19 @@
         "role": "label",
         "label": "Delete…",
         "bounds": {
-          "x": 1344.0,
-          "y": 211.5,
-          "w": 41.0,
-          "h": 15.0
+          "x": 1337.0,
+          "y": 124.0,
+          "w": 48.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Delete…",
         "bounds": {
-          "x": 1337.0,
-          "y": 207.0,
-          "w": 55.0,
+          "x": 1330.0,
+          "y": 120.0,
+          "w": 62.0,
           "h": 24.0
         }
       },
@@ -542,9 +542,9 @@
         "label": "repo",
         "bounds": {
           "x": 728.0,
-          "y": 239.5,
-          "w": 23.0,
-          "h": 15.0
+          "y": 152.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -552,9 +552,9 @@
         "label": "/repo/hoxay",
         "bounds": {
           "x": 800.0,
-          "y": 239.5,
-          "w": 82.0,
-          "h": 15.0
+          "y": 152.0,
+          "w": 80.0,
+          "h": 16.0
         }
       },
       {
@@ -562,9 +562,9 @@
         "label": "ref",
         "bounds": {
           "x": 728.0,
-          "y": 259.5,
-          "w": 14.0,
-          "h": 15.0
+          "y": 172.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -572,19 +572,19 @@
         "label": "refs/herdr-plugins/checkpoints/hoxay/cp-0001",
         "bounds": {
           "x": 800.0,
-          "y": 259.5,
-          "w": 327.0,
-          "h": 15.0
+          "y": 172.0,
+          "w": 318.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "exists",
         "bounds": {
-          "x": 1136.0,
-          "y": 261.0,
-          "w": 26.0,
-          "h": 12.0
+          "x": 1127.0,
+          "y": 173.0,
+          "w": 29.0,
+          "h": 14.0
         }
       },
       {
@@ -592,9 +592,9 @@
         "label": "commit",
         "bounds": {
           "x": 728.0,
-          "y": 279.5,
-          "w": 38.0,
-          "h": 15.0
+          "y": 192.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -602,9 +602,9 @@
         "label": "0123456789abcdef0123456789abcdef01234567",
         "bounds": {
           "x": 800.0,
-          "y": 279.5,
-          "w": 297.0,
-          "h": 15.0
+          "y": 192.0,
+          "w": 289.0,
+          "h": 16.0
         }
       },
       {
@@ -612,9 +612,9 @@
         "label": "head",
         "bounds": {
           "x": 728.0,
-          "y": 299.5,
-          "w": 26.0,
-          "h": 15.0
+          "y": 212.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -622,9 +622,9 @@
         "label": "fedcba9876543210fedcba9876543210fedcba98 (main)",
         "bounds": {
           "x": 800.0,
-          "y": 299.5,
-          "w": 349.0,
-          "h": 15.0
+          "y": 212.0,
+          "w": 340.0,
+          "h": 16.0
         }
       },
       {
@@ -632,9 +632,9 @@
         "label": "created",
         "bounds": {
           "x": 728.0,
-          "y": 319.5,
-          "w": 38.0,
-          "h": 15.0
+          "y": 232.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -642,9 +642,9 @@
         "label": "—",
         "bounds": {
           "x": 800.0,
-          "y": 319.5,
-          "w": 10.0,
-          "h": 15.0
+          "y": 232.0,
+          "w": 11.0,
+          "h": 16.0
         }
       },
       {
@@ -652,9 +652,9 @@
         "label": "kind",
         "bounds": {
           "x": 728.0,
-          "y": 339.5,
-          "w": 22.0,
-          "h": 15.0
+          "y": 252.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -662,9 +662,9 @@
         "label": "manual",
         "bounds": {
           "x": 800.0,
-          "y": 340.5,
-          "w": 34.0,
-          "h": 13.0
+          "y": 252.0,
+          "w": 38.0,
+          "h": 16.0
         }
       },
       {
@@ -672,9 +672,9 @@
         "label": "label",
         "bounds": {
           "x": 728.0,
-          "y": 359.5,
-          "w": 24.0,
-          "h": 15.0
+          "y": 272.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -682,9 +682,9 @@
         "label": "before refactor",
         "bounds": {
           "x": 800.0,
-          "y": 359.5,
-          "w": 73.0,
-          "h": 15.0
+          "y": 272.0,
+          "w": 85.0,
+          "h": 16.0
         }
       },
       {
@@ -692,108 +692,108 @@
         "label": "Stat",
         "bounds": {
           "x": 732.0,
-          "y": 391.5,
-          "w": 21.0,
-          "h": 15.0
+          "y": 304.0,
+          "w": 23.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": " src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++",
         "bounds": {
-          "x": 736.0,
-          "y": 431.0,
-          "w": 313.0,
-          "h": 30.0
+          "x": 737.0,
+          "y": 345.0,
+          "w": 646.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Restore checkpoint?",
         "bounds": {
-          "x": 488.0,
-          "y": 281.5,
-          "w": 182.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 274.5,
+          "w": 189.0,
+          "h": 28.0
         }
       },
       {
         "role": "heading",
         "label": "Restore checkpoint?",
         "bounds": {
-          "x": 488.0,
-          "y": 281.5,
-          "w": 464.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 274.5,
+          "w": 462.0,
+          "h": 28.0
         }
       },
       {
         "role": "label",
         "label": "Restores the worktree and index of ",
         "bounds": {
-          "x": 488.0,
-          "y": 313.5,
-          "w": 204.0,
-          "h": 17.0
+          "x": 489.0,
+          "y": 310.5,
+          "w": 229.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "/repo/hoxay",
         "bounds": {
-          "x": 692.0,
-          "y": 313.5,
-          "w": 96.0,
-          "h": 17.0
+          "x": 718.0,
+          "y": 310.5,
+          "w": 93.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": " to checkpoint ",
         "bounds": {
-          "x": 788.0,
-          "y": 313.5,
-          "w": 86.0,
-          "h": 17.0
+          "x": 811.0,
+          "y": 310.5,
+          "w": 96.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "before refactor",
         "bounds": {
-          "x": 488.0,
+          "x": 489.0,
           "y": 330.5,
-          "w": 130.0,
-          "h": 17.0
+          "w": 127.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": ". A pre-restore checkpoint is always captured first as the recovery path; untracked files absent from the checkpoint are permanently deleted.",
         "bounds": {
-          "x": 488.0,
-          "y": 347.5,
-          "w": 464.0,
-          "h": 38.0
+          "x": 489.0,
+          "y": 350.5,
+          "w": 462.0,
+          "h": 40.0
         }
       },
       {
         "role": "label",
         "label": "Target worktree (optional — defaults to the checkpoint's repo root; another worktree of the same repository only)",
         "bounds": {
-          "x": 488.0,
-          "y": 433.5,
-          "w": 464.0,
-          "h": 30.0
+          "x": 489.0,
+          "y": 438.5,
+          "w": 462.0,
+          "h": 32.0
         }
       },
       {
         "role": "textbox",
         "label": "/repo/hoxay",
         "bounds": {
-          "x": 488.0,
-          "y": 467.5,
-          "w": 464.0,
+          "x": 489.0,
+          "y": 474.5,
+          "w": 462.0,
           "h": 26.0
         }
       },
@@ -801,19 +801,19 @@
         "role": "label",
         "label": "Refresh preview",
         "bounds": {
-          "x": 495.0,
-          "y": 510.0,
-          "w": 83.0,
-          "h": 15.0
+          "x": 496.0,
+          "y": 516.5,
+          "w": 94.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Refresh preview",
         "bounds": {
-          "x": 488.0,
-          "y": 505.5,
-          "w": 97.0,
+          "x": 489.0,
+          "y": 512.5,
+          "w": 108.0,
           "h": 24.0
         }
       },
@@ -821,59 +821,59 @@
         "role": "label",
         "label": "files to change:",
         "bounds": {
-          "x": 488.0,
-          "y": 542.0,
-          "w": 76.0,
-          "h": 15.0
+          "x": 489.0,
+          "y": 548.5,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "2",
         "bounds": {
-          "x": 572.0,
-          "y": 542.0,
+          "x": 584.0,
+          "y": 548.5,
           "w": 8.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "untracked to delete:",
         "bounds": {
-          "x": 588.0,
-          "y": 542.0,
-          "w": 99.0,
-          "h": 15.0
+          "x": 600.0,
+          "y": 548.5,
+          "w": 114.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "0",
         "bounds": {
-          "x": 695.0,
-          "y": 542.0,
+          "x": 722.0,
+          "y": 548.5,
           "w": 8.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 827.0,
-          "y": 604.0,
-          "w": 43.0,
-          "h": 17.0
+          "x": 817.0,
+          "y": 609.5,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 818.0,
-          "y": 598.5,
-          "w": 61.0,
+          "x": 808.0,
+          "y": 605.5,
+          "w": 64.0,
           "h": 28.0
         }
       },
@@ -881,19 +881,19 @@
         "role": "label",
         "label": "Restore",
         "bounds": {
-          "x": 896.0,
-          "y": 604.0,
-          "w": 47.0,
-          "h": 17.0
+          "x": 890.0,
+          "y": 609.5,
+          "w": 51.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Restore",
         "bounds": {
-          "x": 887.0,
-          "y": 598.5,
-          "w": 65.0,
+          "x": 880.0,
+          "y": 605.5,
+          "w": 71.0,
           "h": 28.0
         }
       },
@@ -901,8 +901,8 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 265.5,
+          "x": 935.0,
+          "y": 258.5,
           "w": 32.0,
           "h": 32.0
         }
@@ -912,9 +912,9 @@
         "label": "Restore checkpoint?",
         "bounds": {
           "x": 464.0,
-          "y": 257.5,
+          "y": 249.5,
           "w": 512.0,
-          "h": 385.0
+          "h": 401.0
         }
       },
       {
@@ -922,7 +922,7 @@
         "label": "before refactorcp-0001Restore…Delete…repo/repo/hoxayrefrefs/herdr-plugins/checkpoints/hoxay/cp-0001existscommit0123456789abcdef0123456789abcdef01234567headfedcba9876543210fedcba9876543210fedcba98 (main)created—kindmanuallabelbefore refactorStat src/components/CheckpointsSurface.tsx | 10 ++\n src/shell/checkpoints.ts   | 20 ++++",
         "bounds": {
           "x": 728.0,
-          "y": 469.0,
+          "y": 386.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -932,9 +932,9 @@
         "label": "Diff",
         "bounds": {
           "x": 728.0,
-          "y": 507.5,
-          "w": 18.0,
-          "h": 13.0
+          "y": 423.0,
+          "w": 20.0,
+          "h": 16.0
         }
       },
       {
@@ -942,8 +942,8 @@
         "label": "Diff",
         "bounds": {
           "x": 728.0,
-          "y": 506.0,
-          "w": 18.0,
+          "y": 423.0,
+          "w": 20.0,
           "h": 16.0
         }
       },
@@ -952,9 +952,9 @@
         "label": "A",
         "bounds": {
           "x": 728.0,
-          "y": 539.5,
-          "w": 8.0,
-          "h": 13.0
+          "y": 455.0,
+          "w": 281.0,
+          "h": 16.0
         }
       },
       {
@@ -971,10 +971,10 @@
         "role": "label",
         "label": "before refactor",
         "bounds": {
-          "x": 736.0,
-          "y": 563.5,
-          "w": 67.0,
-          "h": 13.0
+          "x": 737.0,
+          "y": 480.0,
+          "w": 79.0,
+          "h": 16.0
         }
       },
       {
@@ -982,29 +982,29 @@
         "label": "cp-0001",
         "bounds": {
           "x": 728.0,
-          "y": 558.0,
-          "w": 283.5,
-          "h": 24.0
+          "y": 475.0,
+          "w": 281.0,
+          "h": 26.0
         }
       },
       {
         "role": "label",
         "label": "→",
         "bounds": {
-          "x": 1019.5,
-          "y": 566.5,
+          "x": 1017.0,
+          "y": 485.0,
           "w": 11.0,
-          "h": 15.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "B",
         "bounds": {
-          "x": 1038.5,
-          "y": 539.5,
-          "w": 7.0,
-          "h": 13.0
+          "x": 1036.0,
+          "y": 455.0,
+          "w": 281.0,
+          "h": 16.0
         }
       },
       {
@@ -1021,39 +1021,39 @@
         "role": "label",
         "label": "HEAD",
         "bounds": {
-          "x": 1046.5,
-          "y": 563.5,
-          "w": 29.0,
-          "h": 13.0
+          "x": 1045.0,
+          "y": 480.0,
+          "w": 31.0,
+          "h": 16.0
         }
       },
       {
         "role": "combobox",
         "label": "HEAD",
         "bounds": {
-          "x": 1038.5,
-          "y": 558.0,
-          "w": 283.5,
-          "h": 24.0
+          "x": 1036.0,
+          "y": 475.0,
+          "w": 281.0,
+          "h": 26.0
         }
       },
       {
         "role": "label",
         "label": "Compare",
         "bounds": {
-          "x": 1337.0,
-          "y": 562.5,
-          "w": 48.0,
-          "h": 15.0
+          "x": 1332.0,
+          "y": 481.0,
+          "w": 53.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "Compare",
         "bounds": {
-          "x": 1330.0,
-          "y": 558.0,
-          "w": 62.0,
+          "x": 1325.0,
+          "y": 477.0,
+          "w": 67.0,
           "h": 24.0
         }
       },
@@ -1062,7 +1062,7 @@
         "label": "DiffAbefore refactor→BHEADCompare",
         "bounds": {
           "x": 728.0,
-          "y": 582.0,
+          "y": 501.0,
           "w": 664.0,
           "h": 0.0
         }
@@ -1072,9 +1072,9 @@
         "label": "Maintenance…",
         "bounds": {
           "x": 49.0,
-          "y": 845.5,
-          "w": 87.0,
-          "h": 17.0
+          "y": 711.0,
+          "w": 97.0,
+          "h": 20.0
         }
       },
       {
@@ -1082,8 +1082,8 @@
         "label": "Maintenance…",
         "bounds": {
           "x": 40.0,
-          "y": 840.0,
-          "w": 105.0,
+          "y": 707.0,
+          "w": 115.0,
           "h": 28.0
         }
       }
@@ -1123,7 +1123,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 5.7717920000000005,
+    "frame_ms": 5.015167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

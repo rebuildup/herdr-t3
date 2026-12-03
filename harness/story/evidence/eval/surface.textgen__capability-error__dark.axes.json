@@ -40,33 +40,15 @@
         "violations": [
           {
             "role": "button",
-            "label": "Refresh textgen",
-            "field": "w",
-            "web": 74.609375,
-            "cpui": 88.0,
-            "delta": 13.39,
-            "tol": 3.73
-          },
-          {
-            "role": "button",
             "label": "Generate",
             "field": "w",
             "web": 83.125,
-            "cpui": 101.0,
-            "delta": 17.88,
+            "cpui": 88.0,
+            "delta": 4.88,
             "tol": 4.16
-          },
-          {
-            "role": "button",
-            "label": "Preview",
-            "field": "w",
-            "web": 75.546875,
-            "cpui": 89.0,
-            "delta": 13.45,
-            "tol": 3.78
           }
         ],
-        "violation_count": 3
+        "violation_count": 1
       }
     },
     "structure": {
@@ -83,8 +65,8 @@
     "pixel": {
       "status": "FAIL",
       "detail": {
-        "mean_abs_diff": 5.349,
-        "changed_fraction": 0.0426,
+        "mean_abs_diff": 4.437,
+        "changed_fraction": 0.0336,
         "size": "2880x1800",
         "heatmap": "surface.textgen__capability-error__dark.diff.png",
         "thresholds": {
@@ -116,15 +98,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 12.061292,
+          "frame_ms": 6.021542,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 129.691,
+        "ratio": 64.748,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 12.061ms > 2.0ms"
+        "reason": "cpui 6.022ms > 2.0ms"
       }
     }
   },

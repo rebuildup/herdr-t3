@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "e553792d",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,28 +39,28 @@
         "label": "Project-defined scripts from the rebuildup.projects plugin. Runs execute in dedicated herdr workspaces; results and logs are reported as the plugin records them.",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 927.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 1344.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Projects plugin unavailable",
         "bounds": {
-          "x": 64.0,
-          "y": 95.5,
-          "w": 160.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 95.0,
+          "w": 177.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "Projects plugin unavailable",
         "bounds": {
-          "x": 64.0,
-          "y": 94.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 95.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -68,10 +68,10 @@
         "role": "label",
         "label": "Install or enable rebuildup.projects on this host and reopen.",
         "bounds": {
-          "x": 64.0,
-          "y": 116.5,
-          "w": 292.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 117.0,
+          "w": 1310.0,
+          "h": 16.0
         }
       }
     ]
@@ -110,7 +110,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.184042,
+    "frame_ms": 0.260167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -40,168 +40,15 @@
         "violations": [
           {
             "role": "heading",
-            "label": "New checkpoint",
-            "field": "w",
-            "web": 86.125,
-            "cpui": 77.0,
-            "delta": 9.12,
-            "tol": 4.31
-          },
-          {
-            "role": "button",
-            "label": "Capture checkpoint",
-            "field": "w",
-            "web": 129.703125,
-            "cpui": 116.0,
-            "delta": 13.7,
-            "tol": 6.49
-          },
-          {
-            "role": "heading",
-            "label": "Save group",
-            "field": "w",
-            "web": 60.1875,
-            "cpui": 54.0,
-            "delta": 6.19,
-            "tol": 3.01
-          },
-          {
-            "role": "button",
-            "label": "Save group",
-            "field": "w",
-            "web": 80.953125,
-            "cpui": 73.0,
-            "delta": 7.95,
-            "tol": 4.05
-          },
-          {
-            "role": "heading",
             "label": "Checkpoints2",
             "field": "w",
             "web": 80.203125,
-            "cpui": 61.0,
-            "delta": 19.2,
+            "cpui": 68.0,
+            "delta": 12.2,
             "tol": 4.01
-          },
-          {
-            "role": "heading",
-            "label": "before refactor",
-            "field": "y",
-            "web": 88,
-            "cpui": 139.0,
-            "delta": 51.0,
-            "tol": 4.4
-          },
-          {
-            "role": "heading",
-            "label": "before refactor",
-            "field": "w",
-            "web": 80.6875,
-            "cpui": 70.0,
-            "delta": 10.69,
-            "tol": 4.03
-          },
-          {
-            "role": "button",
-            "label": "Restore\u2026",
-            "field": "y",
-            "web": 120,
-            "cpui": 171.0,
-            "delta": 51.0,
-            "tol": 6.0
-          },
-          {
-            "role": "button",
-            "label": "Restore\u2026",
-            "field": "w",
-            "web": 70.734375,
-            "cpui": 62.0,
-            "delta": 8.73,
-            "tol": 3.54
-          },
-          {
-            "role": "button",
-            "label": "Delete\u2026",
-            "field": "y",
-            "web": 120,
-            "cpui": 171.0,
-            "delta": 51.0,
-            "tol": 6.0
-          },
-          {
-            "role": "button",
-            "label": "Delete\u2026",
-            "field": "w",
-            "web": 63.671875,
-            "cpui": 55.0,
-            "delta": 8.67,
-            "tol": 3.18
-          },
-          {
-            "role": "heading",
-            "label": "Diff",
-            "field": "y",
-            "web": 545,
-            "cpui": 588.0,
-            "delta": 43.0,
-            "tol": 27.25
-          },
-          {
-            "role": "combobox",
-            "label": "cp-0001",
-            "field": "y",
-            "web": 597,
-            "cpui": 640.0,
-            "delta": 43.0,
-            "tol": 29.85
-          },
-          {
-            "role": "combobox",
-            "label": "HEAD",
-            "field": "y",
-            "web": 597,
-            "cpui": 640.0,
-            "delta": 43.0,
-            "tol": 29.85
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "y",
-            "web": 599,
-            "cpui": 640.0,
-            "delta": 41.0,
-            "tol": 29.95
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "w",
-            "web": 68.421875,
-            "cpui": 62.0,
-            "delta": 6.42,
-            "tol": 3.42
-          },
-          {
-            "role": "button",
-            "label": "Maintenance\u2026",
-            "field": "y",
-            "web": 761,
-            "cpui": 840.0,
-            "delta": 79.0,
-            "tol": 38.05
-          },
-          {
-            "role": "button",
-            "label": "Maintenance\u2026",
-            "field": "w",
-            "web": 116.59375,
-            "cpui": 105.0,
-            "delta": 11.59,
-            "tol": 5.83
           }
         ],
-        "violation_count": 18
+        "violation_count": 1
       }
     },
     "structure": {
@@ -241,15 +88,15 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 4.337375,
+          "frame_ms": 3.926542,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 30.191,
+        "ratio": 27.331,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 4.337ms > 2.0ms"
+        "reason": "cpui 3.927ms > 2.0ms"
       }
     }
   },

@@ -33,31 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 12,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Refresh textgen",
-            "field": "w",
-            "web": 74.609375,
-            "cpui": 88.0,
-            "delta": 13.39,
-            "tol": 3.73
-          },
-          {
-            "role": "button",
-            "label": "Preview",
-            "field": "w",
-            "web": 75.546875,
-            "cpui": 89.0,
-            "delta": 13.45,
-            "tol": 3.78
-          }
-        ],
-        "violation_count": 2
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -72,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.523,
-        "changed_fraction": 0.0209,
+        "mean_abs_diff": 1.499,
+        "changed_fraction": 0.0133,
         "size": "2880x1800",
         "heatmap": "surface.textgen__config-warnings__dark.diff.png",
         "thresholds": {
@@ -107,15 +88,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 3.307709,
+          "frame_ms": 3.559917,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 119.556,
+        "ratio": 128.672,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
         },
-        "reason": "cpui 3.308ms > 2.0ms"
+        "reason": "cpui 3.560ms > 2.0ms"
       }
     }
   },

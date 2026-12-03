@@ -33,58 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 29,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Settings breadcrumb",
-            "field": "w",
-            "web": 139.484375,
-            "cpui": 130.0,
-            "delta": 9.48,
-            "tol": 6.97
-          },
-          {
-            "role": "list",
-            "label": "Settings/Terminal",
-            "field": "w",
-            "web": 139.484375,
-            "cpui": 130.0,
-            "delta": 9.48,
-            "tol": 6.97
-          },
-          {
-            "role": "listitem",
-            "label": "Settings",
-            "field": "w",
-            "web": 54.9375,
-            "cpui": 51.0,
-            "delta": 3.94,
-            "tol": 2.75
-          },
-          {
-            "role": "listitem",
-            "label": "Terminal",
-            "field": "w",
-            "web": 56.421875,
-            "cpui": 51.0,
-            "delta": 5.42,
-            "tol": 2.82
-          },
-          {
-            "role": "heading",
-            "label": "Terminal",
-            "field": "w",
-            "web": 65.140625,
-            "cpui": 61.0,
-            "delta": 4.14,
-            "tol": 3.26
-          }
-        ],
-        "violation_count": 5
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -116,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.009000000009934107,
@@ -124,14 +78,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.87425,
+          "frame_ms": 2.391542,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 208.25,
+        "ratio": 265.727,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 2.392ms > 2.0ms"
       }
     }
   },

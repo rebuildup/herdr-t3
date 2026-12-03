@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 9,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Projects",
-            "field": "w",
-            "web": 54.265625,
-            "cpui": 50.0,
-            "delta": 4.27,
-            "tol": 2.71
-          },
-          {
-            "role": "button",
-            "label": "Run",
-            "field": "w",
-            "web": 38.359375,
-            "cpui": 35.0,
-            "delta": 3.36,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Runs",
-            "field": "w",
-            "web": 33.015625,
-            "cpui": 31.0,
-            "delta": 2.02,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -83,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 1.331,
-        "changed_fraction": 0.008,
+        "mean_abs_diff": 0.461,
+        "changed_fraction": 0.0036,
         "size": "2880x1800",
         "heatmap": "surfaces.project-scripts__single-repo__light.diff.png",
         "thresholds": {
@@ -116,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.3805,
+          "frame_ms": 0.509833,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.472,
+        "ratio": 14.032,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -127,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "110f30c7",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,28 +51,28 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1132.0,
-          "h": 15.0
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Checkpoints plugin unavailable",
         "bounds": {
-          "x": 623.0,
-          "y": 103.0,
-          "w": 194.0,
-          "h": 17.0
+          "x": 615.0,
+          "y": 104.0,
+          "w": 210.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Install or enable rebuildup.checkpoints on this host and reopen.",
         "bounds": {
-          "x": 563.5,
-          "y": 128.0,
-          "w": 313.0,
-          "h": 15.0
+          "x": 540.5,
+          "y": 132.0,
+          "w": 359.0,
+          "h": 16.0
         }
       }
     ]
@@ -111,7 +111,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.21520799999999998,
+    "frame_ms": 0.192916,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

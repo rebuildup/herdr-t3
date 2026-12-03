@@ -208,11 +208,20 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
     let spec = size_spec(size);
 
     ui.stack().disabled(disabled).children(|ui| {
-        let mut row = ui.row().h(spec.h).rounded(RADIUS).items_center().justify_center();
-        row = match spec.w {
-            Some(w) => row.w(w),
-            None => row.px(spec.px).gap(spec.gap),
-        };
+        let mut row = ui
+            .row()
+            .h(spec.h)
+            .px(spec.px)
+            .gap(spec.gap)
+            // Bare text/icon children inherit the rung's font size;
+            // the all-text branch overrides per element anyway.
+            .text_size(spec.font)
+            .rounded(RADIUS)
+            .items_center()
+            .justify_center();
+        if let Some(w) = spec.w {
+            row = row.w(w);
+        }
         if let Some(bg) = look.bg {
             row = row.bg(bg);
         }
@@ -230,6 +239,11 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
         if disabled {
             row = row.opacity(0.64);
         }
+        // `buttonVariants` `[&_svg]:-mx-0.5` — descendant icons lose
+        // 2px of layout margin on each side (cpui has no negative
+        // margins; icon painters read `MountCx::in_button_icon`).
+        let prev_in_button_icon = cx.in_button_icon;
+        cx.in_button_icon = true;
         let (_, response) = row.children_with_response(|ui| {
             if children.iter().all(|c| matches!(c, Node::Text { .. })) {
                 ui.text(label.clone())
@@ -238,10 +252,23 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
                     .font_medium();
             } else {
                 for child in children {
-                    render_node(ui, child, cx, false);
+                    match child {
+                        // `font-medium` is on the button element, so
+                        // mixed icon+label content keeps it too.
+                        Node::Text { text } => {
+                            drop(
+                                ui.text(text.clone())
+                                    .text_size(spec.font)
+                                    .text_color(look.fg)
+                                    .font_medium(),
+                            );
+                        }
+                        _ => render_node(ui, child, cx, false),
+                    }
                 }
             }
         });
+        cx.in_button_icon = prev_in_button_icon;
         if !disabled && response.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
         }

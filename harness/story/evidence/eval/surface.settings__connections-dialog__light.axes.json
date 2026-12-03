@@ -33,121 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 26,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "navigation",
-            "label": "Settings breadcrumb",
-            "field": "w",
-            "web": 166.1875,
-            "cpui": 156.0,
-            "delta": 10.19,
-            "tol": 8.31
-          },
-          {
-            "role": "list",
-            "label": "Settings/Connections",
-            "field": "w",
-            "web": 166.1875,
-            "cpui": 156.0,
-            "delta": 10.19,
-            "tol": 8.31
-          },
-          {
-            "role": "listitem",
-            "label": "Settings",
-            "field": "w",
-            "web": 54.9375,
-            "cpui": 51.0,
-            "delta": 3.94,
-            "tol": 2.75
-          },
-          {
-            "role": "listitem",
-            "label": "Connections",
-            "field": "w",
-            "web": 83.125,
-            "cpui": 77.0,
-            "delta": 6.12,
-            "tol": 4.16
-          },
-          {
-            "role": "heading",
-            "label": "Machines",
-            "field": "w",
-            "web": 72.671875,
-            "cpui": 69.0,
-            "delta": 3.67,
-            "tol": 3.63
-          },
-          {
-            "role": "dialog",
-            "label": "Add machine",
-            "field": "h",
-            "web": 322.5,
-            "cpui": 349.0,
-            "delta": 26.5,
-            "tol": 16.12
-          },
-          {
-            "role": "heading",
-            "label": "Add machine",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "Machine label",
-            "field": "w",
-            "web": 460,
-            "cpui": 22.0,
-            "delta": 438.0,
-            "tol": 23.0
-          },
-          {
-            "role": "textbox",
-            "label": "SSH target",
-            "field": "w",
-            "web": 460,
-            "cpui": 22.0,
-            "delta": 438.0,
-            "tol": 23.0
-          },
-          {
-            "role": "textbox",
-            "label": "Remote herdr session",
-            "field": "w",
-            "web": 460,
-            "cpui": 22.0,
-            "delta": 438.0,
-            "tol": 23.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "w",
-            "web": 105.953125,
-            "cpui": 98.0,
-            "delta": 7.95,
-            "tol": 5.3
-          }
-        ],
-        "violation_count": 12
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -187,10 +78,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.480208,
+          "frame_ms": 1.9800410000000002,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 143.246,
+        "ratio": 191.617,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -198,5 +89,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

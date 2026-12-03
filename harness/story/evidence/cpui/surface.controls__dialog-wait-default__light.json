@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5a9f35c3",
+  "git_sha": "0c9cf315",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -409,7 +409,7 @@
         "label": "Wait for agent status",
         "bounds": {
           "x": 521.0,
-          "y": 330.75,
+          "y": 331.75,
           "w": 398.0,
           "h": 27.5
         }
@@ -419,7 +419,7 @@
         "label": "Wait for agent status",
         "bounds": {
           "x": 521.0,
-          "y": 330.75,
+          "y": 331.75,
           "w": 398.0,
           "h": 27.5
         }
@@ -429,7 +429,7 @@
         "label": "Observe fix-login (w1:p1) until the status matches — non-mutating read through the controls plugin.",
         "bounds": {
           "x": 521.0,
-          "y": 366.25,
+          "y": 367.25,
           "w": 398.0,
           "h": 40.0
         }
@@ -439,7 +439,7 @@
         "label": "Wait until",
         "bounds": {
           "x": 497.0,
-          "y": 430.25,
+          "y": 431.25,
           "w": 446.0,
           "h": 16.0
         }
@@ -449,7 +449,7 @@
         "label": "__default__",
         "bounds": {
           "x": 506.0,
-          "y": 455.25,
+          "y": 456.25,
           "w": 62.0,
           "h": 16.0
         }
@@ -459,7 +459,7 @@
         "label": "__default__",
         "bounds": {
           "x": 497.0,
-          "y": 450.25,
+          "y": 451.25,
           "w": 224.0,
           "h": 26.0
         }
@@ -469,7 +469,7 @@
         "label": "Timeout (ms)",
         "bounds": {
           "x": 497.0,
-          "y": 484.25,
+          "y": 485.25,
           "w": 446.0,
           "h": 16.0
         }
@@ -478,9 +478,9 @@
         "role": "textbox",
         "label": "Wait timeout ms",
         "bounds": {
-          "x": 498.0,
+          "x": 497.0,
           "y": 505.25,
-          "w": 444.0,
+          "w": 446.0,
           "h": 26.0
         }
       },
@@ -489,7 +489,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 806.0,
-          "y": 553.25,
+          "y": 552.25,
           "w": 46.0,
           "h": 20.0
         }
@@ -499,7 +499,7 @@
         "label": "Cancel",
         "bounds": {
           "x": 797.0,
-          "y": 549.25,
+          "y": 548.25,
           "w": 64.0,
           "h": 28.0
         }
@@ -509,7 +509,7 @@
         "label": "Wait",
         "bounds": {
           "x": 879.0,
-          "y": 553.25,
+          "y": 552.25,
           "w": 30.0,
           "h": 20.0
         }
@@ -519,7 +519,7 @@
         "label": "Wait",
         "bounds": {
           "x": 869.0,
-          "y": 549.25,
+          "y": 548.25,
           "w": 50.0,
           "h": 28.0
         }
@@ -529,7 +529,7 @@
         "label": "",
         "bounds": {
           "x": 497.0,
-          "y": 306.75,
+          "y": 307.75,
           "w": 1.0,
           "h": 1.0
         }
@@ -539,7 +539,7 @@
         "label": "Close",
         "bounds": {
           "x": 903.0,
-          "y": 314.75,
+          "y": 315.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -549,9 +549,9 @@
         "label": "Wait for agent status",
         "bounds": {
           "x": 496.0,
-          "y": 305.75,
+          "y": 306.75,
           "w": 448.0,
-          "h": 288.5
+          "h": 286.5
         }
       }
     ]
@@ -590,7 +590,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.065208,
+    "frame_ms": 3.452125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

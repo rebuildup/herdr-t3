@@ -53,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 3.782,
-        "changed_fraction": 0.0274,
+        "mean_abs_diff": 1.986,
+        "changed_fraction": 0.014,
         "size": "2880x1800",
         "heatmap": "surface.controls__dialog-interrupt__light.diff.png",
         "thresholds": {
@@ -80,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.028333333333333332,
@@ -88,14 +88,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.070459,
+          "frame_ms": 3.905417,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 2.487,
+        "ratio": 137.838,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 3.905ms > 2.0ms"
       }
     }
   },
