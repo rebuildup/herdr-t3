@@ -1421,7 +1421,26 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "terminal.mirror.no-consumer",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "Mirror (pane.read-backed render for non-attachable panes) has no product-path consumer on any leg: docs/design/herdr-parity.md records pane.read as unused by the UI, and the CPUI TerminalHost likewise only mounts attach streams — the 'never rebuild an attachable pane from pane.read' invariant holds by construction. No cpui mirror render exists to port; the leg stays not-started until a real non-attachable-pane scenario (host without PTY bridge) defines the contract.",
+     "evidence": "docs/design/herdr-parity.md",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "status": "not-started",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "terminal.scheduling",
