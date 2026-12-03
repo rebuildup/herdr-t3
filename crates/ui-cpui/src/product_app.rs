@@ -20,6 +20,10 @@ use crate::router::{Router, ShellRoute};
 /// surfaces (#1006).
 pub struct ProductApp {
     router: Router,
+    /// herdr-bridge host — started lazily on the first frame so
+    /// `bridge.hostStart` lands after `window.open` in the startup
+    /// marks (issue #609 ordering).
+    bridge: Option<crate::bridge_host::BridgeHost>,
     first_frame: bool,
 }
 
@@ -27,6 +31,7 @@ impl ProductApp {
     pub fn new() -> Self {
         ProductApp {
             router: Router::new_default(),
+            bridge: None,
             first_frame: false,
         }
     }
@@ -60,6 +65,17 @@ impl App for ProductApp {
             self.first_frame = true;
             crate::startup::mark("view.firstFrame");
         }
+        if self.bridge.is_none() {
+            self.bridge = Some(crate::bridge_host::BridgeHost::start());
+        }
+        let machines = self
+            .bridge
+            .as_mut()
+            .map(|b| {
+                b.poll();
+                b.machines.len()
+            })
+            .unwrap_or(0);
         let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
         ui.column()
@@ -98,7 +114,7 @@ impl App for ProductApp {
                             ui.text("Machines")
                                 .text_sm()
                                 .text_color(theme.muted_foreground);
-                            ui.text("No machines connected")
+                            ui.text(format!("{machines} machine(s)"))
                                 .text_sm()
                                 .text_color(theme.muted_foreground);
                         });
