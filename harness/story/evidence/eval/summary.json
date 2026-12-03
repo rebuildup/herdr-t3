@@ -5,40 +5,40 @@
   "web_dir": "/Users/rebui/work/hoxay-939-settings/harness/story/evidence/web",
   "cpui_dir": "/Users/rebui/work/hoxay-939-settings/harness/story/evidence/cpui",
   "labels": null,
-  "pairs": 580,
+  "pairs": 610,
   "axis_totals": {
     "asset": {
-      "PASS": 580
+      "PASS": 610
     },
     "token": {
-      "PASS": 580
+      "PASS": 610
     },
     "geometry": {
-      "FAIL": 418,
-      "PASS": 122,
-      "UNVERIFIED": 40
+      "FAIL": 444,
+      "PASS": 124,
+      "UNVERIFIED": 42
     },
     "structure": {
-      "PASS": 536,
-      "UNVERIFIED": 40,
+      "PASS": 564,
+      "UNVERIFIED": 42,
       "FAIL": 4
     },
     "pixel": {
-      "PASS": 421,
-      "FAIL": 139,
+      "PASS": 425,
+      "FAIL": 165,
       "UNVERIFIED": 20
     },
     "semantic": {
-      "PASS": 578,
+      "PASS": 608,
       "UNVERIFIED": 2
     },
     "interaction": {
-      "PASS": 40,
-      "UNVERIFIED": 540
+      "PASS": 48,
+      "UNVERIFIED": 562
     },
     "performance": {
-      "PASS": 445,
-      "FAIL": 135
+      "PASS": 447,
+      "FAIL": 163
     }
   },
   "results": [
@@ -1863,6 +1863,426 @@
       }
     },
     {
+      "tag": "surface.checkpoints__delete-confirm__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__delete-confirm__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__diff__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__diff__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__list-empty__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__list-empty__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__list-error__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__list-error__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__list-loading__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__list-loading__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__maintenance-gc-preview__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__maintenance-gc-preview__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__maintenance__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__maintenance__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__mutation-create__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__mutation-create__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__mutation-save__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__mutation-save__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__probing__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__probing__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__ready__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__ready__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__restore-confirm__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__restore-confirm__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__restore-group-confirm__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__restore-group-confirm__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__unavailable__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "UNVERIFIED",
+        "structure": "UNVERIFIED",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__unavailable__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "UNVERIFIED",
+        "structure": "UNVERIFIED",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__unsupported__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.checkpoints__unsupported__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "FAIL",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "FAIL"
+      }
+    },
+    {
       "tag": "surface.command-palette__empty__dark",
       "overall": "UNVERIFIED",
       "axes": {
@@ -2998,6 +3418,454 @@
     },
     {
       "tag": "surface.conversations__unavailable__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-empty__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-empty__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-error__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-error__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-loading__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-loading__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-mutation__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-mutation__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-ready__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__changes-ready__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__commit__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__commit__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__compare__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__compare__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__history__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__history__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__loading__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__loading__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__no-pane__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "UNVERIFIED",
+        "structure": "UNVERIFIED",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__no-pane__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "UNVERIFIED",
+        "structure": "UNVERIFIED",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__pr__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__pr__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__probing__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__probing__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__repo-error__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__repo-error__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__sync__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__sync__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__unavailable__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__unavailable__light",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__unsupported__dark",
+      "overall": "FAIL",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "FAIL",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.git__unsupported__light",
       "overall": "FAIL",
       "axes": {
         "asset": "PASS",
@@ -4604,6 +5472,146 @@
         "semantic": "PASS",
         "interaction": "UNVERIFIED",
         "performance": "FAIL"
+      }
+    },
+    {
+      "tag": "surface.sessions__list-error__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__list-error__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__loading__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__loading__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__ready-empty__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__ready-empty__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__ready__dark",
+      "overall": "PASS",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__ready__light",
+      "overall": "PASS",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "PASS",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__unavailable__dark",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
+      }
+    },
+    {
+      "tag": "surface.sessions__unavailable__light",
+      "overall": "UNVERIFIED",
+      "axes": {
+        "asset": "PASS",
+        "token": "PASS",
+        "geometry": "PASS",
+        "structure": "PASS",
+        "pixel": "PASS",
+        "semantic": "PASS",
+        "interaction": "UNVERIFIED",
+        "performance": "PASS"
       }
     },
     {
@@ -7568,594 +8576,6 @@
         "token": "PASS",
         "geometry": "UNVERIFIED",
         "structure": "UNVERIFIED",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-empty__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-empty__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-error__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-error__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-loading__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-loading__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-mutation__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-mutation__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-ready__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__changes-ready__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__commit__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__commit__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__compare__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__compare__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__history__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__history__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__loading__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__loading__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__no-pane__dark",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "UNVERIFIED",
-        "structure": "UNVERIFIED",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__no-pane__light",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "UNVERIFIED",
-        "structure": "UNVERIFIED",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__pr__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__pr__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__probing__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__probing__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__repo-error__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__repo-error__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__sync__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__sync__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__unavailable__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__unavailable__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__unsupported__dark",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.git__unsupported__light",
-      "overall": "FAIL",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "FAIL",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__list-error__dark",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__list-error__light",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__loading__dark",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__loading__light",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__ready-empty__dark",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__ready-empty__light",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__ready__dark",
-      "overall": "PASS",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__ready__light",
-      "overall": "PASS",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "PASS",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__unavailable__dark",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
-        "pixel": "PASS",
-        "semantic": "PASS",
-        "interaction": "UNVERIFIED",
-        "performance": "PASS"
-      }
-    },
-    {
-      "tag": "surface.sessions__unavailable__light",
-      "overall": "UNVERIFIED",
-      "axes": {
-        "asset": "PASS",
-        "token": "PASS",
-        "geometry": "PASS",
-        "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
         "interaction": "UNVERIFIED",

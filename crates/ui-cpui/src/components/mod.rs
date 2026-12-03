@@ -976,6 +976,13 @@ pub fn lookup(component_ref: &str) -> Option<ComponentDef> {
             a11y_role: None,
             has_icon: false,
         },
+        // issue #939 — checkpoints plugin surface fixture
+        // (checkpoints.surface).
+        ("src/components/CheckpointsSurface.tsx", "CheckpointsSurfaceFixture") => ComponentDef {
+            render: checkpoints_surface::render_fixture,
+            a11y_role: None,
+            has_icon: true,
+        },
         // issue #939 — controls plugin surface fixture
         // (controls.surface).
         ("src/components/ControlsSurface.tsx", "ControlsSurfaceFixture") => ComponentDef {
@@ -1099,6 +1106,7 @@ pub mod autocomplete;
 pub mod badge;
 pub mod breadcrumb;
 pub mod button;
+pub mod checkpoints_surface;
 pub mod collapsible;
 pub mod command;
 pub mod command_menu;

@@ -7,6 +7,7 @@
 
 pub mod agent_organize;
 pub mod bridge_host;
+pub mod checkpoints;
 pub mod components;
 pub mod context_card;
 pub mod forensics;
