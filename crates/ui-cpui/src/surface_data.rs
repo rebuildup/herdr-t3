@@ -90,6 +90,64 @@ pub struct SessionsUiState {
     pub refreshing: bool,
 }
 
+/// `HOXAY_CPUI_SESSIONS_DRIVE` modes — the scripted mutation proof the
+/// #990 issue asks for on real hardware. Each mode walks the same
+/// `sessions_action` click path a pointer would, then writes a JSON
+/// verdict file the run can collect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsDriveMode {
+    /// Expand → Fork dialog → submit; expects success.
+    Fork,
+    /// Expand → Close dialog → submit; expects success.
+    Close,
+    /// Expand → out-of-band `observe` bumps the revision → Close
+    /// dialog → submit; expects the `stale_revision` conflict arm.
+    CloseStale,
+}
+
+/// Scripted-drive progress — one frame-tick state machine. The
+/// synthetic `click:*` records go through `MountCx.events` so the
+/// ordinary right-panel drain routes them exactly like real input.
+#[derive(Debug)]
+struct SessionsDrive {
+    mode: SessionsDriveMode,
+    session_id: Option<String>,
+    /// 0 pick+expand, 1 wait detail, 2 bump/settle, 3 open dialog,
+    /// 4 submit, 5 await verdict, 6 done.
+    step: u8,
+    /// Frames to wait inside the current step.
+    wait: u16,
+    /// Step 5 saw the submitted dialog latch `busy` — distinguishes a
+    /// routed submit (success clears the dialog) from events that
+    /// never reached `sessions_action`.
+    saw_busy: bool,
+    done: bool,
+}
+
+impl SessionsDrive {
+    fn new(mode: SessionsDriveMode) -> Self {
+        Self {
+            mode,
+            session_id: None,
+            step: 0,
+            wait: 0,
+            saw_busy: false,
+            done: false,
+        }
+    }
+}
+
+/// Parse `HOXAY_CPUI_SESSIONS_DRIVE` once — unset/unknown disables.
+fn sessions_drive_mode() -> Option<SessionsDriveMode> {
+    static MODE: std::sync::OnceLock<Option<SessionsDriveMode>> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("HOXAY_CPUI_SESSIONS_DRIVE").as_deref() {
+        Ok("fork") => Some(SessionsDriveMode::Fork),
+        Ok("close") => Some(SessionsDriveMode::Close),
+        Ok("close-stale") => Some(SessionsDriveMode::CloseStale),
+        _ => None,
+    })
+}
+
 /// Contract verdict carried between the capability and list steps —
 /// `apply_list`/`apply_list_error` need the ready pair back.
 #[derive(Debug, Clone)]
@@ -114,6 +172,9 @@ pub struct SurfaceDataHost {
     next_id: u64,
     /// Sessions store — the `sessions.ts` state layer (#990).
     sessions: SessionsStore,
+    /// Env-gated scripted drive for live-device proof (#990) —
+    /// `HOXAY_CPUI_SESSIONS_DRIVE`; `None` in normal runs.
+    sessions_drive: Option<SessionsDrive>,
     /// Sessions `capability`→`list` contract verdict stashed between
     /// steps (the `MachinesFlow` analog).
     sessions_flow: HashMap<String, (String, String)>,
@@ -763,6 +824,294 @@ impl SurfaceDataHost {
             }
             _ => false,
         }
+    }
+
+    /// `HOXAY_CPUI_SESSIONS_DRIVE` tick (#990 live-device proof). Walks
+    /// the same `click:*` → `sessions_action` path real input takes;
+    /// `close-stale` additionally issues an out-of-band `observe`
+    /// `plugin_call` between the detail fetch and the Close submit so
+    /// the CAS guard meets a bumped revision. Finishes by writing a
+    /// JSON verdict to the temp dir — the artifact the issue's proof
+    /// material collects.
+    pub fn sessions_drive_tick(
+        &mut self,
+        bridge: &BridgeHost,
+        machine: &str,
+        scope: &str,
+        events: &mut Vec<String>,
+    ) {
+        let Some(mode) = sessions_drive_mode() else {
+            return;
+        };
+        if self.sessions_drive.is_none() {
+            self.sessions_drive = Some(SessionsDrive::new(mode));
+        }
+        if self.sessions_drive.as_ref().is_some_and(|d| d.done) {
+            return;
+        }
+        let step = self.sessions_drive.as_ref().map(|d| d.step).unwrap_or(0);
+        match step {
+            // Pick the first active row and expand it — the toggle arm
+            // of `sessions_action` claims `click:Drive:{id}` because
+            // the id suffix matches a listed session.
+            0 => {
+                let state = self.sessions.state(machine);
+                let ready = matches!(
+                    state.map(|s| &s.status),
+                    Some(SessionsMachineStatus::Ready { .. })
+                );
+                if !ready {
+                    self.drive_wait_or_bust(scope, machine, "list-not-ready", 1800);
+                    return;
+                }
+                let target = state.and_then(|s| {
+                    s.sessions
+                        .iter()
+                        .find(|r| r.status == "active")
+                        .map(|r| r.id.clone())
+                });
+                match target {
+                    Some(id) => {
+                        let drive = self.sessions_drive.as_mut().unwrap();
+                        drive.session_id = Some(id.clone());
+                        drive.step = 1;
+                        events.push(format!("click:Drive:{id}"));
+                    }
+                    None => self.drive_finish(scope, machine, "no-active-session"),
+                }
+            }
+            // Wait for the lazy `show` detail (expansion triggers
+            // `ensure_session_detail`); close-stale then bumps the
+            // revision out-of-band before the dialog opens.
+            1 => {
+                let Some(session_id) = self
+                    .sessions_drive
+                    .as_ref()
+                    .and_then(|d| d.session_id.clone())
+                else {
+                    self.drive_finish(scope, machine, "lost-session-id");
+                    return;
+                };
+                match self.sessions.detail(machine, &session_id).cloned() {
+                    Some(SessionDetailState::Ready { session }) => {
+                        if mode == SessionsDriveMode::CloseStale {
+                            let call_id = self.call_id("sessions-drive");
+                            let _ = bridge.plugin_call(
+                                machine,
+                                SESSIONS_PLUGIN_ID,
+                                "observe",
+                                vec![
+                                    "observe".to_string(),
+                                    session_id,
+                                    "--runtime".to_string(),
+                                    "cpui-drive".to_string(),
+                                    "--expected-revision".to_string(),
+                                    session.revision.to_string(),
+                                ],
+                                None,
+                                Some(15_000),
+                                &call_id,
+                            );
+                            let drive = self.sessions_drive.as_mut().unwrap();
+                            drive.step = 2;
+                            drive.wait = 45;
+                        } else {
+                            self.sessions_drive.as_mut().unwrap().step = 3;
+                        }
+                    }
+                    Some(SessionDetailState::Error { summary, .. }) => {
+                        self.drive_finish(scope, machine, &format!("detail-error:{summary}"));
+                    }
+                    _ => self.drive_wait_or_bust(scope, machine, "detail-timeout", 600),
+                }
+            }
+            // Settle window for the out-of-band `observe` to commit.
+            2 => {
+                let drive = self.sessions_drive.as_mut().unwrap();
+                drive.wait = drive.wait.saturating_sub(1);
+                if drive.wait == 0 {
+                    drive.step = 3;
+                }
+            }
+            // Open the mutation dialog (`click:Fork` / `click:Close`).
+            3 => {
+                let label = match mode {
+                    SessionsDriveMode::Fork => "click:Fork",
+                    _ => "click:Close",
+                };
+                events.push(label.to_string());
+                self.sessions_drive.as_mut().unwrap().step = 4;
+            }
+            // Submit the dialog (`click:Fork session` / `click:Close
+            // session`) — the real `sessions_submit` CAS path.
+            4 => {
+                let label = match mode {
+                    SessionsDriveMode::Fork => "click:Fork session",
+                    _ => "click:Close session",
+                };
+                events.push(label.to_string());
+                let drive = self.sessions_drive.as_mut().unwrap();
+                drive.step = 5;
+                drive.wait = 600;
+            }
+            // Await the verdict. `saw_busy` separates "dialog never
+            // opened" (events did not route) from the success path,
+            // which clears the dialog entirely.
+            5 => {
+                let dialog = self.sessions_ui.get(scope).and_then(|u| {
+                    u.dialog.as_ref().map(|d| match d {
+                        SessionsDialog::Fork { busy, error, conflict, .. }
+                        | SessionsDialog::Close { busy, error, conflict, .. } => {
+                            (*busy, error.is_some(), *conflict)
+                        }
+                    })
+                });
+                let (busy, has_error, conflict) = dialog.unwrap_or((false, false, false));
+                if busy {
+                    self.sessions_drive.as_mut().unwrap().saw_busy = true;
+                }
+                let saw_busy = self
+                    .sessions_drive
+                    .as_ref()
+                    .is_some_and(|d| d.saw_busy);
+                let dialog_open = self
+                    .sessions_ui
+                    .get(scope)
+                    .is_some_and(|u| u.dialog.is_some());
+                let outcome = if busy {
+                    None
+                } else if dialog_open {
+                    if conflict {
+                        Some("conflict")
+                    } else if has_error {
+                        Some("error")
+                    } else {
+                        None
+                    }
+                } else if saw_busy {
+                    Some("success")
+                } else {
+                    None
+                };
+                if let Some(outcome) = outcome {
+                    let expected = match mode {
+                        SessionsDriveMode::CloseStale => outcome == "conflict",
+                        _ => outcome == "success",
+                    };
+                    self.drive_finish_with(
+                        scope,
+                        machine,
+                        if expected { "pass" } else { "fail" },
+                        &format!("outcome={outcome}"),
+                    );
+                } else {
+                    let wait = self.sessions_drive.as_ref().map(|d| d.wait).unwrap_or(0);
+                    if wait == 0 {
+                        self.drive_finish(scope, machine, "verdict-timeout");
+                    } else {
+                        let drive = self.sessions_drive.as_mut().unwrap();
+                        drive.wait = drive.wait.saturating_sub(1);
+                    }
+                }
+            }
+            _ => self.drive_finish(scope, machine, "bad-step"),
+        }
+    }
+
+    /// Advance the drive's settle counter or finish with a reason when
+    /// the budget is exhausted.
+    fn drive_wait_or_bust(&mut self, scope: &str, machine: &str, reason: &str, budget: u16) {
+        let drive = self.sessions_drive.as_mut().unwrap();
+        drive.wait = drive.wait.saturating_add(1);
+        if drive.wait >= budget {
+            self.drive_finish(scope, machine, reason);
+        }
+    }
+
+    fn drive_finish(&mut self, scope: &str, machine: &str, reason: &str) {
+        self.drive_finish_with(scope, machine, "fail", reason);
+    }
+
+    /// Write the verdict artifact — `hoxay-sessions-drive-<pid>.json`
+    /// in the temp dir plus a stderr line naming the path.
+    fn drive_finish_with(&mut self, scope: &str, machine: &str, verdict: &str, detail: &str) {
+        let Some(drive) = self.sessions_drive.take() else {
+            return;
+        };
+        let dialog = self.sessions_ui.get(scope).and_then(|u| {
+            u.dialog.as_ref().map(|d| match d {
+                SessionsDialog::Fork { busy, error, conflict, .. }
+                | SessionsDialog::Close { busy, error, conflict, .. } => json!({
+                    "busy": busy, "error": error, "conflict": conflict,
+                }),
+            })
+        });
+        let expanded = self.sessions_ui.get(scope).and_then(|u| u.expanded_id.clone());
+        let detail_state = drive
+            .session_id
+            .as_ref()
+            .and_then(|id| self.sessions.detail(machine, id))
+            .map(|d| match d {
+                SessionDetailState::Ready { session } => json!({
+                    "state": "ready", "status": session.status,
+                    "revision": session.revision,
+                }),
+                SessionDetailState::Loading => json!({"state": "loading"}),
+                SessionDetailState::Idle => json!({"state": "idle"}),
+                SessionDetailState::Error { summary, .. } => {
+                    json!({"state": "error", "summary": summary})
+                }
+            });
+        let sessions = self.sessions.state(machine).map(|s| {
+            s.sessions
+                .iter()
+                .map(|r| {
+                    json!({
+                        "id": r.id, "status": r.status, "revision": r.revision,
+                        "origin": r.origin,
+                    })
+                })
+                .collect::<Vec<_>>()
+        });
+        let mode = match drive.mode {
+            SessionsDriveMode::Fork => "fork",
+            SessionsDriveMode::Close => "close",
+            SessionsDriveMode::CloseStale => "close-stale",
+        };
+        let doc = json!({
+            "contract": "hoxay.sessions-drive/v1",
+            "verdict": verdict,
+            "detail": detail,
+            "mode": mode,
+            "machine": machine,
+            "scope": scope,
+            "session_id": drive.session_id,
+            "expanded_id": expanded,
+            "dialog": dialog,
+            "detail_state": detail_state,
+            "sessions": sessions,
+        });
+        let path = std::env::temp_dir().join(format!(
+            "hoxay-sessions-drive-{}.json",
+            std::process::id()
+        ));
+        if let Ok(text) = serde_json::to_string_pretty(&doc) {
+            let _ = std::fs::write(&path, text);
+        }
+        eprintln!(
+            "sessions-drive: verdict={verdict} detail={detail} artifact={}",
+            path.display()
+        );
+        // Re-arm nothing — `done` equivalent: leave `sessions_drive`
+        // populated-but-finished via a sentinel step.
+        self.sessions_drive = Some(SessionsDrive {
+            mode: drive.mode,
+            session_id: drive.session_id,
+            step: 6,
+            wait: 0,
+            saw_busy: drive.saw_busy,
+            done: true,
+        });
     }
 
     /// Dialog submit — `useSessionMutation.run` + `runSessionsCommand`

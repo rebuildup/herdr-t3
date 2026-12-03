@@ -512,6 +512,34 @@ impl ShellView {
             .and_then(|s| s.focused_workspace_id.clone())
             .unwrap_or_default();
         let scope = scope_key(&machine, &focused_workspace);
+        // #990 live-device proof hooks — both env-gated and inert in
+        // normal runs. `HOXAY_CPUI_OPEN_SURFACE=sessions` docks the
+        // sessions surface for the focused scope; `HOXAY_CPUI_
+        // SESSIONS_DRIVE` then scripts expand→dialog→submit through
+        // the same `click:*` drain real input takes.
+        if std::env::var("HOXAY_CPUI_OPEN_SURFACE").as_deref() == Ok("sessions") {
+            let has_sessions = self
+                .panel
+                .store
+                .get(&scope)
+                .surfaces
+                .iter()
+                .any(|s| s.kind() == "sessions");
+            if !has_sessions {
+                self.panel.store.open_surface(
+                    &scope,
+                    crate::right_panel::RightPanelSurface::Sessions {
+                        id: "sessions".to_string(),
+                    },
+                );
+            }
+        }
+        self.panel.data.sessions_drive_tick(
+            bridge,
+            &machine,
+            &scope,
+            &mut self.panel.cx.events,
+        );
         let dark = ui.theme().is_dark();
 
         // Region metrics for the pane-area pixel math (#1015 contract
