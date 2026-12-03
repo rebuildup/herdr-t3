@@ -1431,7 +1431,7 @@
      "id": "terminal.mirror.no-consumer",
      "kind": "behavioral",
      "status": "open",
-     "summary": "Mirror (pane.read-backed render for non-attachable panes) has no product-path consumer on any leg: docs/design/herdr-parity.md records pane.read as unused by the UI, and the CPUI TerminalHost likewise only mounts attach streams — the 'never rebuild an attachable pane from pane.read' invariant holds by construction. No cpui mirror render exists to port; the leg stays not-started until a real non-attachable-pane scenario (host without PTY bridge) defines the contract.",
+     "summary": "Mirror (pane.read-backed render for non-attachable panes) scope determined per canonical docs: docs/design/herdr-parity.md records pane.read as '✅(制限) mirror pane のみの限定用途。現状 UI から未使用' and AGENTS.md §3 makes the attach stream the truth — mirror applies ONLY to panes that cannot be attached (mirrored panes on hosts without a PTY bridge). Every product-path pane is attachable today (local + remote machines both attach through the bridge SessionHub), so the applicable set is empty on all legs; the 'never rebuild an attachable pane from pane.read' invariant holds by construction. The leg stays not-started until a real non-attachable-pane scenario defines the contract — this is a recorded scope determination, not a port gap.",
      "evidence": "docs/design/herdr-parity.md",
      "recorded_at": "2026-12-03"
     }
