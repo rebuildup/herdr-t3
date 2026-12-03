@@ -56,12 +56,13 @@ Child issue: L1a window foundation.
 | Requirement | State | Evidence / gap |
 | --- | --- | --- |
 | Engine (cpui/taffy) | present | all surfaces lay out through `Ui` |
-| Canonical region contract | **missing** | no doc mapping `docs/design/app-shell.md` regions (sidebar/main/pane/right-panel) to layout rules |
-| Product regions on real layout | **placeholder** | `shell.rs` pane cells are fixed 320×200, right panel fixed 340 px, topbar fixed 52 px — fixed geometry the gate forbids ("固定座標・画面ごとの寸法帳尻合わせ・仮の箱による合格は禁止") |
-| Split/resize propagation | **missing** | no pane split tree; `PaneGrid` percent-inset approximation only |
+| Canonical region contract | established (PR pending) | `docs/design/cpui-app-shell-layout.md` — region dimensions, flex, min/max, overflow/clip, z-order derived from the TS shell sources |
+| Product regions on real layout | established (PR pending) | `shell.rs`: sidebar resizable 208..window-640 (default 256, persisted `herdr-t3:sidebar-width`), header fixed at the 52 px contract row, right panel drag-resizable 360..70 % window (persisted `herdr-t3:right-panel-width`), pane canvas renders `pane_canvas_view` normalized frames with `CANVAS_PAD` + emphasis hairlines; fixed 320×200 cells / fixed 340 px panel / dev topbar removed |
+| Split/resize propagation | partial | shell-level split resize (sidebar/right-panel drag + arrow keys → layout → persist) works; **pane-internal split resize** (drag → `layout.set_split_ratio`/`pane.resize` → terminal resize) is not yet wired — `PaneGrid` still renders snapshot frames without interactive split handles |
 
-**Verdict: engine present, product region contract NOT established.**
-Child issue: L1b layout/region contract.
+**Verdict: PARTIAL — region contract documented and product chrome is real
+resizable layout; pane split-tree resize propagation remains open.**
+Child issue: #1015.
 
 ## L1c — Rendering & Input
 
