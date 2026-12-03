@@ -1119,7 +1119,7 @@
      "id": "terminal.attach.view-wiring",
      "kind": "behavioral",
      "status": "open",
-     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Still open: pane.link.resolve hover probing + set_link_regions (issue #751) — attach.rs documents it as unported; link gesture/click-open unimplemented on the CPUI leg.",
+     "summary": "CPUI leg has the framework-free per-pane binding (AttachChannel/TerminalAttach feeds, bounded outbox ledger) AND the mounted view path: TerminalHost mounts per visible pane, consumes feed_*/pump() per frame, SessionHub routing via bridge_host, subscribe/unsubscribe on visibility, click-to-focus. Live isolated-pane evidence landed (#1029 terminal_live.rs, docs/design/evidence/938-live/). Still open: pane.link.resolve hover probing + set_link_regions (issues #751/#1032) — attach.rs documents it as unported; link gesture/click-open unimplemented on the CPUI leg.",
      "evidence": "crates/ui-cpui/src/terminal/attach.rs",
      "recorded_at": "2026-12-03"
     }
