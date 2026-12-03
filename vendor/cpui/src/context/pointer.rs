@@ -78,6 +78,41 @@ impl Context {
         self.inertia.target()
     }
 
+    /// Whether a primary press at the pointer starts an OS window drag.
+    ///
+    /// Called by the window layer during the mouse-down event —
+    /// `Window::drag_window` needs that event as the current one (on
+    /// macOS it is `performWindowDragWithEvent:`) — so it hit-tests the
+    /// regions and widgets of the last frame, like everything else here.
+    /// A drag region wins only where no other widget claims the press:
+    /// interactive children of a drag region (window-control buttons in
+    /// a titlebar) keep their clicks, matching `-webkit-app-region:
+    /// drag` plus implicitly interactive descendants.
+    pub(crate) fn window_drag_press(&self) -> bool {
+        let Some((x, y)) = self.input.pointer else {
+            return false;
+        };
+        let mut drag = None;
+        for &(id, rect, layer) in &self.drag_hits {
+            if rect.contains(x, y) && drag.is_none_or(|(_, top)| layer >= top) {
+                drag = Some((id, layer));
+            }
+        }
+        let Some((id, layer)) = drag else {
+            return false;
+        };
+        // The topmost widget at the press point, not the stored `hot`:
+        // the pointer may have moved since the last frame's `begin`.
+        match self.topmost(&self.hits) {
+            // Nothing interactive under the pointer, or the region's
+            // own container: the press moves the window.
+            None => true,
+            Some((hot, _)) if hot == id => true,
+            // Any other widget on this layer or above keeps the press.
+            Some((_, widget_layer)) => widget_layer < layer,
+        }
+    }
+
     /// `top` is the topmost widget under the pointer and its layer.
     pub(super) fn route_scroll(&mut self, top: Option<(Id, u16)>, now: Instant) {
         let (mut dx, mut dy) = (self.input.scroll_x, self.input.scroll);

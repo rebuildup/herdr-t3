@@ -156,43 +156,32 @@ pub fn committed_text(input: &Input) -> &str {
 
 // ---- pointer / wheel -------------------------------------------------
 //
-// cpui's `Input` is a per-frame aggregate, not an event stream: only
-// the *primary* button has down/release edges (`pressed`, `released`,
-// `down`), the secondary button only a press edge (`secondary`), and
-// there is no middle button at all. `feed_pointer` on `TerminalSurface`
-// sequences these into `pointer_*`/`wheel` calls; the gaps are:
-//
-// - middle-button presses are dropped entirely;
-// - secondary-button *release* is undetectable (`released` is primary
-//   only), so right-button gestures cannot end cleanly;
-// - drag moves report button 0 whenever the primary is held — a
-//   secondary-button drag is indistinguishable from a hover;
-// - `ctrl`/`alt` are not exposed on `Input`; only `shift` and
-//   `command` (Cmd on macOS, Ctrl elsewhere) exist. `command` maps to
-//   `ctrl_key` only where it *is* Control (non-macOS); on macOS it has
-//   no `PointerInput` slot (the DOM `metaKey` has none either).
-
-/// `command` → `ctrl_key`: true only where cpui's `command` means
-/// Control (Windows/Linux); on macOS it is Command and has no slot.
-fn command_is_ctrl() -> bool {
-    !cfg!(target_os = "macos")
-}
+// cpui's `Input` is a per-frame aggregate, not an event stream. The
+// vendored patch (PATCH.md "Fifteenth addition") gives every mouse
+// button press/release edges plus held state (`pressed`/`released`/
+// `down`, `secondary`/`secondary_released`/`secondary_down`,
+// `middle`/`middle_released`/`middle_down`) and the raw `ctrl`/`alt`
+// modifiers. `feed_pointer` on `TerminalSurface` sequences these into
+// `pointer_*`/`wheel` calls. Remaining gap: multi-button chords (two
+// buttons held at once) collapse to the highest-priority held button —
+// the DOM reports `buttons` bitmasks the SGR encoding does not need.
 
 /// Position + button + modifiers → [`PointerInput`]. `button` uses the
-/// DOM numbering (0 left, 2 right, -1 none/hover).
+/// DOM numbering (0 left, 1 middle, 2 right, -1 none/hover).
 pub fn pointer_input(
     button: i64,
     x: f64,
     y: f64,
     shift: bool,
-    command: bool,
+    ctrl: bool,
+    alt: bool,
     at: f64,
 ) -> PointerInput {
     PointerInput {
         button,
         shift_key: shift,
-        ctrl_key: command_is_ctrl() && command,
-        alt_key: false,
+        ctrl_key: ctrl,
+        alt_key: alt,
         client_x: x,
         client_y: y,
         at,
@@ -206,7 +195,8 @@ pub fn wheel_input(
     delta_x: f64,
     delta_y: f64,
     shift: bool,
-    command: bool,
+    ctrl: bool,
+    alt: bool,
     x: f64,
     y: f64,
 ) -> WheelInput {
@@ -214,8 +204,8 @@ pub fn wheel_input(
         delta_x,
         delta_y,
         shift_key: shift,
-        ctrl_key: command_is_ctrl() && command,
-        alt_key: false,
+        ctrl_key: ctrl,
+        alt_key: alt,
         client_x: x,
         client_y: y,
     }

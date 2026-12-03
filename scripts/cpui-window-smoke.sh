@@ -73,14 +73,20 @@ python3 - "$ERR_LOG" "$OUT" <<'PY'
 import json, re, sys, subprocess, time
 err_path, out_path = sys.argv[1], sys.argv[2]
 marks = []
+scale = None
 for line in open(err_path):
     m = re.search(r'\{"stage":"startup\.([^"]+)","ms":(\d+)\}', line)
     if m:
-        marks.append({"stage": m.group(1), "ms": int(m.group(2))})
+        stage = m.group(1)
+        marks.append({"stage": stage, "ms": int(m.group(2))})
+        sm = re.fullmatch(r"window_scale=([0-9.]+)", stage)
+        if sm:
+            scale = float(sm.group(1))
 order = [m["stage"] for m in marks]
 required = ["app_init", "window_open", "view_firstFrame"]
 ok = all(s in order for s in required) and \
-     order.index("app_init") < order.index("window_open") < order.index("view_firstFrame")
+     order.index("app_init") < order.index("window_open") < order.index("view_firstFrame") and \
+     scale is not None and scale > 0
 try:
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 except Exception:
@@ -93,6 +99,10 @@ rec = {
     "git_sha": sha,
     "marks": marks,
     "ordered": ok,
+    # L1a §5 DPI contract: the real display scale factor observed at
+    # first frame. `None` means the mark never arrived — a failure,
+    # not a pass.
+    "scale_factor": scale,
     "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
 }
 import os

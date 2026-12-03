@@ -3,7 +3,7 @@
   "issue": 1014,
   "platform": "Darwin",
   "arch": "arm64",
-  "git_sha": "10e5d70b3218e73f05ff1af09384adec26ca3bb5",
+  "git_sha": "a4d562028ae037d0717bdab05d8c40c5759d91f9",
   "marks": [
     {
       "stage": "app_init",
@@ -15,25 +15,30 @@
     },
     {
       "stage": "view_firstFrame",
-      "ms": 81
+      "ms": 92
+    },
+    {
+      "stage": "window_scale=2",
+      "ms": 92
     },
     {
       "stage": "bridge_hostStart",
-      "ms": 81
+      "ms": 93
     },
     {
       "stage": "bridge_hubStart",
-      "ms": 82
+      "ms": 93
     },
     {
       "stage": "bridge_hubStartDone",
-      "ms": 83
+      "ms": 94
     },
     {
       "stage": "bridge_ready",
-      "ms": 123
+      "ms": 126
     }
   ],
   "ordered": true,
-  "ts": "2026-12-03T03:39:01Z"
+  "scale_factor": 2.0,
+  "ts": "2026-12-03T06:12:01Z"
 }

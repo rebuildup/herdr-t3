@@ -69,6 +69,15 @@ pub struct ProductApp {
     /// `declared_machine` half of the view's selection bookkeeping
     /// (issue #705 parity); `None` until the first declaration lands.
     declared_machine: Option<String>,
+    /// Last frame's `FocusTarget` classification — captured after the
+    /// widgets paint (the `editables`/`menu_items` registries only
+    /// fill during the pass) and read by the chord guard next frame.
+    /// One frame of lag, same as the IME target claim.
+    focus_target: crate::shortcuts::FocusTarget,
+    /// Last frame's popup-focus probe (`Ui::focused_in_popup`) — the
+    /// `[role="dialog"],[role="menu"]` half of the Web pane-focus
+    /// chord guard.
+    focus_in_popup: bool,
     first_frame: bool,
     /// Stop flag for the UI-tick waker thread; `Some` once the first
     /// `ui()` pass captured the waker.
@@ -96,6 +105,8 @@ impl ProductApp {
             bridge: None,
             forensics,
             declared_machine: None,
+            focus_target: crate::shortcuts::FocusTarget::Other,
+            focus_in_popup: false,
             first_frame: false,
             ticker: None,
             last_heartbeat: Instant::now(),
@@ -127,6 +138,15 @@ impl ProductApp {
     /// The shared stall-forensics probe (issue #715 port).
     pub fn forensics(&self) -> &Arc<Mutex<Forensics>> {
         &self.forensics
+    }
+
+    /// Offscreen/live-evidence access to the terminal host (issue
+    /// #938): mount probes read attach ledgers, selection state and
+    /// paint rects between `ctx.frame` calls. Not part of the product
+    /// surface — diagnostics only.
+    #[doc(hidden)]
+    pub fn terminals_mut(&mut self) -> &mut crate::terminal_host::TerminalHost {
+        &mut self.terminals
     }
 
     /// Spawn the UI-tick waker thread once — CPUI's `App` trait has no
@@ -226,6 +246,9 @@ impl App for ProductApp {
         if !self.first_frame {
             self.first_frame = true;
             crate::startup::mark("view.firstFrame");
+            // DPI contract evidence (L1a §5): the display scale factor
+            // at first frame, recorded in the smoke's mark stream.
+            crate::startup::mark(&format!("window.scale={}", ui.scale_factor()));
             self.start_ticker(ui.waker());
         }
         if self.bridge.is_none() {
@@ -266,9 +289,14 @@ impl App for ProductApp {
                 // WorkspaceCanvas.tsx capture-phase handler:
                 // ⌘/Ctrl+Alt+Arrow → `pane.focus_direction` on the
                 // focused pane. The DOM guard skips editable targets
-                // and open overlays — the palette-open check is the
-                // `[data-command-palette]` analogue here.
-                if !self.palette.open {
+                // (the `.ghostty-input` terminal exemption maps to
+                // `FocusTarget::Terminal`), open dialogs/menus and the
+                // command palette — the palette-open check plus the
+                // previous frame's focus probes are those guards here.
+                if !self.palette.open
+                    && !self.focus_in_popup
+                    && !crate::shortcuts::is_editable_target(self.focus_target)
+                {
                     if let Some(bridge) = self.bridge.as_ref() {
                         if let Some((machine, pane_id)) = self.shell.focused_pane(bridge) {
                             let _ = bridge.rpc(
@@ -372,6 +400,18 @@ impl App for ProductApp {
                 }
             }
         }
+
+        // Capture this frame's focus classification for next frame's
+        // chord guard — the `editables`/`menu_items`/`modal` registries
+        // only fill while the widgets above painted.
+        self.focus_target = if ui.focused_text() {
+            crate::shortcuts::FocusTarget::EditableText
+        } else if self.terminals.focused().is_some() {
+            crate::shortcuts::FocusTarget::Terminal
+        } else {
+            crate::shortcuts::FocusTarget::Other
+        };
+        self.focus_in_popup = ui.focused_in_popup();
     }
 
     /// Stop the UI-tick waker thread when the window closes — `App`

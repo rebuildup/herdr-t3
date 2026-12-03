@@ -118,6 +118,10 @@ pub struct FrameOutput {
     pub open_windows: Vec<(Window, Options)>,
     /// Close this window.
     pub close_window: bool,
+    /// Minimize this window (custom caption controls).
+    pub minimize_window: bool,
+    /// Toggle between maximized and restored (custom caption controls).
+    pub toggle_maximized: bool,
 }
 
 /// Interface state kept between frames.
@@ -226,6 +230,13 @@ pub struct Context {
     pub(crate) windows: Vec<Window>,
     pub(crate) open_windows: Vec<(Window, Options)>,
     pub(crate) close_window: bool,
+    /// Pending minimize request for the window layer.
+    pub(crate) minimize_window: bool,
+    /// Pending maximize toggle for the window layer.
+    pub(crate) toggle_maximized: bool,
+    /// Window maximized state as last seen by the window layer; read by
+    /// `Ui::is_maximized` so custom caption controls can pick a glyph.
+    pub(crate) window_maximized: bool,
     pub(crate) waker: Waker,
     /// Interactive widgets of this frame.
     pub(crate) widgets: Vec<(Id, u32)>,
@@ -243,6 +254,8 @@ pub struct Context {
     pub(crate) last_tree_lines: Vec<TreeLine>,
     /// Widgets that handle drags themselves: dragging on them does not scroll.
     pub(crate) grabbers: Vec<Id>,
+    /// Containers whose own area moves the OS window on press.
+    pub(crate) draggables: Vec<(Id, u32)>,
     pub(crate) scrollers: Vec<(Id, u32)>,
     /// Canvas nodes declared to fill themselves with an opaque color.
     pub(crate) opaque: Vec<u32>,
@@ -261,6 +274,8 @@ pub struct Context {
     scroll_hits: Vec<(Id, Rect, u16)>,
     /// Previous frame: horizontal scroll areas.
     scroll_hits_x: Vec<(Id, Rect, u16)>,
+    /// Previous pass: window-drag regions, hit-tested like `scroll_hits`.
+    pub(crate) drag_hits: Vec<(Id, Rect, u16)>,
     pub(crate) scroll: IdMap<Id, ScrollState>,
     inertia: Inertia,
     /// Input selection, scroll offset and frame last used.
@@ -414,6 +429,9 @@ impl Context {
             windows: vec![Window::MAIN],
             open_windows: Vec::new(),
             close_window: false,
+            minimize_window: false,
+            toggle_maximized: false,
+            window_maximized: false,
             waker: Waker::new(|| {}),
             widgets: Vec::new(),
             selectables: Vec::new(),
@@ -424,6 +442,7 @@ impl Context {
             tree_lines: Vec::new(),
             last_tree_lines: Vec::new(),
             grabbers: Vec::new(),
+            draggables: Vec::new(),
             scrollers: Vec::new(),
             opaque: Vec::new(),
             cmds: Vec::new(),
@@ -434,6 +453,7 @@ impl Context {
             rects: IdMap::default(),
             scroll_hits: Vec::new(),
             scroll_hits_x: Vec::new(),
+            drag_hits: Vec::new(),
             scroll: IdMap::default(),
             inertia: Inertia::default(),
             carets: IdMap::default(),
@@ -533,6 +553,26 @@ impl Context {
         self.draw(&mut target.renderer, app)
     }
 
+    /// Queues synthetic input consumed by the next [`Context::frame`],
+    /// as if the OS had delivered it — the offscreen/test-host
+    /// counterpart of the window runner filling `input` from platform
+    /// events. Per-frame fields (`keys`, `text`, `shortcuts`, `scroll`,
+    /// `pressed`/`released`) are cleared by `Input::end_frame` after
+    /// each frame; held state (`pointer`, `down`) persists until the
+    /// closure changes it, matching a real press-drag-release.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.text("typed text arrives via ui.input().text");
+    /// # });
+    /// ```
+    #[doc(hidden)]
+    pub fn inject_input(&mut self, f: impl FnOnce(&mut Input)) {
+        f(&mut self.input);
+    }
+
     pub(crate) fn draw<A: App>(&mut self, renderer: &mut Renderer, app: &mut A) -> FrameOutput {
         self.scale = renderer.scale();
         self.begin();
@@ -574,6 +614,8 @@ impl Context {
             file_dialog: self.file_dialog.take(),
             open_windows: std::mem::take(&mut self.open_windows),
             close_window: std::mem::take(&mut self.close_window),
+            minimize_window: std::mem::take(&mut self.minimize_window),
+            toggle_maximized: std::mem::take(&mut self.toggle_maximized),
         };
         self.input.end_frame();
         output
@@ -727,6 +769,7 @@ impl Context {
         std::mem::swap(&mut self.tree_lines, &mut self.last_tree_lines);
         self.tree_lines.clear();
         self.grabbers.clear();
+        self.draggables.clear();
         self.scrollers.clear();
         self.opaque.clear();
         self.cmds.clear();
@@ -873,6 +916,12 @@ impl Context {
                 &mut self.scroll_hits
             };
             hits.push((id, visible, self.layers[node as usize]));
+        }
+        self.drag_hits.clear();
+        for &(id, node) in &self.draggables {
+            let full = self.tree.nodes[node as usize].rect;
+            let visible = self.clips[node as usize].intersect(full);
+            self.drag_hits.push((id, visible, self.layers[node as usize]));
         }
         let inertia = &mut self.inertia;
         self.scroll.retain(|&id, state| {

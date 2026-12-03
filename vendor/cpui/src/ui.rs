@@ -561,6 +561,55 @@ impl<'a> Ui<'a> {
         self.ctx.fullscreen = Some(fullscreen);
     }
 
+    /// Minimizes the window. Used by custom caption controls on
+    /// platforms where the frame is hidden (`TitleBarStyle::HiddenOverlay`
+    /// on Windows, `HiddenInset` on macOS); harmless on decorated frames.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// if ui.button("Minimize").clicked() {
+    ///     ui.minimize_window();
+    /// }
+    /// # });
+    /// ```
+    pub fn minimize_window(&mut self) {
+        self.ctx.minimize_window = true;
+    }
+
+    /// Toggles the window between maximized and restored. Used by custom
+    /// caption controls; see [`Ui::minimize_window`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// if ui.button("Maximize").clicked() {
+    ///     ui.toggle_maximized();
+    /// }
+    /// # });
+    /// ```
+    pub fn toggle_maximized(&mut self) {
+        self.ctx.toggle_maximized = true;
+    }
+
+    /// Whether the window is currently maximized, as last reported by the
+    /// window layer. Custom caption controls use it to pick a
+    /// maximize/restore glyph. Always `false` in offscreen contexts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let glyph = if ui.is_maximized() { "Restore" } else { "Maximize" };
+    /// ui.text(glyph);
+    /// # });
+    /// ```
+    pub fn is_maximized(&self) -> bool {
+        self.ctx.window_maximized
+    }
+
     /// Returns the files dropped onto the window this frame.
     ///
     /// # Examples
@@ -619,6 +668,23 @@ impl<'a> Ui<'a> {
     /// ```
     pub fn window_size(&self) -> (f32, f32) {
         self.renderer.logical_size()
+    }
+
+    /// The display scale factor (pixels per logical pixel) of this
+    /// window — 2.0 on a Retina macOS display, 1.0 on a standard one.
+    /// Use it for raster work that must snap to physical pixels; all
+    /// layout stays in logical pixels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let px = |v: f32| (v * ui.scale_factor()).round() / ui.scale_factor();
+    /// let _ = px(10.0);
+    /// # });
+    /// ```
+    pub fn scale_factor(&self) -> f32 {
+        self.renderer.scale()
     }
 
     /// Returns the time since the interface started, as of this frame. A clock for animations
@@ -1132,6 +1198,34 @@ impl<'a> Ui<'a> {
     /// ```
     pub fn shortcut_pressed(&self, shortcut: Shortcut) -> bool {
         self.ctx.input.shortcuts.contains(&shortcut) && !self.ctx.shortcut_claimed(shortcut)
+    }
+
+    /// hoxay patch (#908 / L1c): whether the widget holding keyboard
+    /// focus is a text field — the `editables` registry that
+    /// `ui.text_input`/`textarea` join during this pass. Reflects the
+    /// current pass, so call it after the widgets have painted; the
+    /// app-level chord guard reads it one frame later.
+    pub fn focused_text(&self) -> bool {
+        self.ctx
+            .focus
+            .is_some_and(|focus| self.ctx.editables.contains(&focus))
+    }
+
+    /// hoxay patch (#908 / L1c): whether keyboard focus sits inside a
+    /// popup — the open modal dialog or a focused menu item. This is
+    /// the `[role="dialog"], [role="menu"]` half of the Web chord
+    /// guard; the command palette is app state and stays app-side.
+    /// Like [`Ui::focused_text`], it reflects the current pass.
+    pub fn focused_in_popup(&self) -> bool {
+        let Some(focus) = self.ctx.focus else {
+            return false;
+        };
+        if self.ctx.menu_items.iter().any(|&(id, _)| id == focus) {
+            return true;
+        }
+        // With a modal open, `contain_modal_focus` keeps `focus` inside
+        // it, so any surviving focus is a dialog target.
+        self.ctx.modal.is_some()
     }
 
     /// Interaction from the previous frame's position and the input so far; disabled gets none.

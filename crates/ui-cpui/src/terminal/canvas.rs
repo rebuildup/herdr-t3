@@ -85,15 +85,18 @@ impl TerminalCanvas {
         self.scene.render()
     }
 
-    /// `render()` then paint `text`+`overlay` ops onto `frame` with the
-    /// scene origin at `base` — the whole paint half of one frame.
+    /// `render_full()` then paint `text`+`overlay` ops onto `frame`
+    /// with the scene origin at `base` — the whole paint half of one
+    /// frame. cpui's framebuffer clears each frame, so the scene must
+    /// be complete every paint (the delta `render()` is for retained
+    /// canvases — GPUI/TS).
     pub fn paint_frame(
         &mut self,
         frame: &mut Frame<'_>,
         base: (f32, f32),
         cell_h: f64,
     ) -> Result<PaintStats, String> {
-        let scene = self.scene.render()?;
+        let scene = self.scene.render_full()?;
         Ok(painter::paint_frame(
             frame,
             &scene,

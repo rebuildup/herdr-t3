@@ -155,7 +155,91 @@ overlaid on the mount — the mount itself must be the target. Only the
 focused mount sets `.ime()`; last-`.ime()`-wins semantics make the
 single-target rule explicit.
 
-Ninth addition — `TextInput::min_h` (hoxay #1024):
+Ninth addition — window chrome (`Options::title_bar`, ADR-0042 / #1014):
+
+`Options::title_bar(TitleBarStyle)` (`src/app.rs`) selects the native
+window chrome: `Default` keeps winit's decorated frame,
+`HiddenInset { traffic_light_position }` applies the macOS
+`titleBarStyle: "hiddenInset"` contract (NSWindow
+`FullSizeContentView` + transparent/hidden titlebar + traffic-light
+repositioning, `src/platform/apple/title_bar.rs`), and
+`HiddenOverlay { height, color, symbol_color }` is the Windows
+`titleBarStyle: "hidden"` + `titleBarOverlay` shape (currently the DWM
+caption-color/dark-mode subset, `src/platform/windows/title_bar.rs`).
+`platform::apply_title_bar` runs at window creation
+(`src/app/runner.rs`) and `platform::sync_title_bar` re-applies the
+mutable parts on `Resized`/`ScaleFactorChanged`/`ThemeChanged`
+(`src/app/view.rs`) — the Electron `syncMacosWindowButtons` /
+`syncWindowChrome` analogue.
+
+Tenth addition — window drag regions (`Container::window_drag`,
+ADR-0042): a container can declare itself a window-drag region. Its
+hit rect is recorded per frame (`Context::draggables`/`drag_hits`),
+and a primary press inside it calls `Window::drag_window()` during
+the mouse-down event — required because winit's macOS
+`drag_window` is `performWindowDragWithEvent:` on the current event.
+Any other widget under the pointer keeps the press, matching
+`-webkit-app-region: drag` plus implicitly interactive descendants.
+
+Eleventh addition — display scale access (`Ui::scale_factor`,
+ADR-0042): exposes the renderer's scale factor so app code can snap
+raster work to physical pixels and record DPI evidence; all layout
+stays in logical pixels.
+
+hoxay-local: the Electron-canonical chrome contract
+(`docs/design/cpui-window.md`) has no upstream equivalent, so this is
+a deliberate divergence pending an upstream report; the vendored
+crate makes it a reviewable patch surface rather than a fork.
+
+Twelfth addition — Windows hidden caption + window controls
+(ADR-0042): `Options::title_bar(TitleBarStyle::HiddenOverlay{..})`
+(`src/platform/windows/title_bar.rs`) strips `WS_CAPTION` via
+`SetWindowLongPtrW`/`SetWindowPos(SWP_FRAMECHANGED)` — keeping
+`WS_THICKFRAME`/`WS_SYSMENU`/min/max boxes so the invisible resize
+border and snap layouts survive, unlike `with_decorations(false)` —
+then `DwmExtendFrameIntoClientArea` with -1 margins ("sheet of glass")
+keeps the DWM frame, rounded corners and border hit-testing, and the
+existing `DWMWA_CAPTION_COLOR`/`DWMWA_TEXT_COLOR`/immersive-dark
+attributes theme what little non-client UI remains. winit owns the
+wndproc and exposes no `WM_NCHITTEST` hook, so drag reuses
+`Window::drag_window` (it posts `WM_NCLBUTTONDOWN`/`HTCAPTION`
+itself); caption buttons are app-drawn and reach the OS through new
+`Ui::minimize_window`/`Ui::toggle_maximized`/`Ui::is_maximized`
+(`Context` pending flags → `FrameOutput` → `set_minimized`/
+`set_maximized`, maximized state refreshed from `is_maximized()` each
+frame). `Ui::close_window` already existed. `HiddenInset` remains
+macOS-only (dark-mode sync on Windows).
+
+Thirteenth addition — offscreen input injection (`Context::inject_input`,
+hoxay #938 / L1d): queues synthetic `Input` for the next
+`Context::frame`, the test-host counterpart of the window runner
+filling `input` from platform events. `#[doc(hidden)]`; per-frame
+fields clear via `Input::end_frame`, held state (`pointer`, `down`)
+persists until changed — matching a real press-drag-release. Used by
+the isolated-session live evidence (`crates/ui-cpui/tests/`).
+
+Fourteenth addition — focus probes (`Ui::focused_text`,
+`Ui::focused_in_popup`, hoxay #908 / L1c): read-only predicates over
+the per-pass focus registries — `editables` (text fields),
+`menu_items` and `modal`. They reflect the current build pass, so the
+app captures them after painting and applies them to chord dispatch
+one frame later. Needed because `input.shortcuts` reports every key
+event regardless of which widget holds focus; the Web chord guard
+(`isEditableTarget` + `[role=dialog],[role=menu]` closest-checks in
+`WorkspaceCanvas.tsx`) has no other CPUI analogue.
+
+Fifteenth addition — full mouse-button edges + raw modifiers
+(`Input`, hoxay #908 / L1c): `Input` gains `secondary_released`,
+`secondary_down`, `middle`/`middle_released`/`middle_down`, `ctrl`
+and `alt`. `app/view.rs` handles `MouseButton::Middle` press/release,
+the previously-dropped Right release, tracks per-button held state,
+and records the physical Control/Option keys separately from the
+platform `command` shortcut modifier. Needed for SGR mouse reporting:
+terminals encode all three buttons and the Ctrl/Alt/Shift modifiers;
+the aggregate previously kept only primary edges, a secondary press
+edge and Shift/Command.
+
+Sixteenth addition — `TextInput::min_h` (hoxay #1024):
 
 `Element<TextInput>::min_h(px)` (`src/ui/text_input.rs`) sets a
 `min_height` floor on the framed style, applied after the

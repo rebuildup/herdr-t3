@@ -36,12 +36,17 @@ const REQUIRED_SECTIONS = [
 /** Every L1 child gate must name its owning issue in the decomposition. */
 const REQUIRED_ISSUE_REFS = ["#1014", "#1015", "#1016", "#938"] as const;
 
-/** Verdict lines must keep an explicit verdict keyword per layer. */
-const REQUIRED_VERDICTS = [
-  /\*\*Verdict: established/i,
-  /\*\*Verdict: PARTIAL/i,
-  /\*\*Verdict: code-complete/i,
+/** Each foundation layer must carry its own explicit verdict line —
+ *  a global keyword count would pass even if one layer dropped its
+ *  verdict while another kept a stale keyword. */
+const VERDICT_LAYERS = [
+  "## L0 —",
+  "## L1a —",
+  "## L1b —",
+  "## L1c —",
+  "## L1d —",
 ] as const;
+const VERDICT_RE = /\*\*Verdict: (established|PARTIAL|code-complete|blocked)/i;
 
 export function validate(text: string): string[] {
   const errors: string[] = [];
@@ -55,11 +60,16 @@ export function validate(text: string): string[] {
       errors.push(`missing child-issue reference: ${ref}`);
     }
   }
-  const verdictCount = REQUIRED_VERDICTS.filter((re) => re.test(text)).length;
-  if (verdictCount < REQUIRED_VERDICTS.length) {
-    errors.push(
-      `expected ${REQUIRED_VERDICTS.length} layer verdicts, found ${verdictCount}`,
-    );
+  for (const layer of VERDICT_LAYERS) {
+    const start = text.indexOf(layer);
+    if (start < 0) {
+      continue; // the missing-section error above already reports it
+    }
+    const next = text.indexOf("\n## ", start + layer.length);
+    const slice = text.slice(start, next < 0 ? undefined : next);
+    if (!VERDICT_RE.test(slice)) {
+      errors.push(`missing verdict in section: ${layer}`);
+    }
   }
   return errors;
 }
@@ -85,7 +95,15 @@ function selfTest(): void {
     ],
     [
       "missing verdict fails",
-      good.replace("**Verdict: established.**", "Verdict dropped."),
+      // Strip every layer's verdict keyword — counting patterns, not
+      // sections, so a single replace would leave another layer's
+      // matching verdict in place.
+      good.replace(/\*\*Verdict: (established|PARTIAL|code-complete)/gi, "Verdict dropped"),
+      false,
+    ],
+    [
+      "single-layer verdict drop fails",
+      good.replace("**Verdict: PARTIAL — core path established.**", "Verdict dropped."),
       false,
     ],
   ];

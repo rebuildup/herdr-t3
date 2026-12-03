@@ -262,6 +262,10 @@ impl View {
         }
         #[cfg(target_arch = "wasm32")]
         let started = Instant::now();
+        let window = Arc::clone(&surface.window);
+        // Custom caption controls (`Ui::is_maximized`) read the state the
+        // OS reported since the last frame.
+        ctx.window_maximized = window.is_maximized();
         let mut output = ctx.draw(&mut surface.renderer, app);
         self.last_frame = Instant::now();
         #[cfg(target_arch = "wasm32")]
@@ -281,7 +285,6 @@ impl View {
                 output.drawn, output.damaged, output.repaint
             );
         }
-        let window = Arc::clone(&surface.window);
         if !self.shown {
             if startup {
                 shared.mark("first frame drawn");
@@ -304,6 +307,13 @@ impl View {
         }
         if let Some(fullscreen) = output.fullscreen {
             window.set_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)));
+        }
+        // Custom caption controls (hidden titlebar chrome, ADR-0042).
+        if output.minimize_window {
+            window.set_minimized(true);
+        }
+        if output.toggle_maximized {
+            window.set_maximized(!window.is_maximized());
         }
         // One file dialog per window at a time.
         if let Some((id, dialog)) = output.file_dialog.take()
@@ -488,9 +498,15 @@ impl View {
                     surface.renderer.resize();
                 }
                 // Android configuration changes, including dark mode, arrive as scale changes.
-                if let Some(window) = self.window() {
-                    let dark = platform::system_dark(window);
+                let dark = self.window().map(|window| platform::system_dark(window));
+                if let Some(dark) = dark {
                     self.ctx.set_system_dark(dark);
+                }
+                if let Some(window) = self.window() {
+                    // Zoom/fullscreen changes the frame; the traffic
+                    // lights must be re-placed (Electron
+                    // `syncMacosWindowButtons` analogue, ADR-0042).
+                    platform::sync_title_bar(window, &self.options.title_bar);
                 }
                 self.sync_insets();
                 self.redraw();
@@ -514,6 +530,17 @@ impl View {
                 button: MouseButton::Left,
                 ..
             } => {
+                // Window-drag regions move the OS window. `drag_window`
+                // must run during the mouse-down — on macOS it is
+                // `performWindowDragWithEvent:` on the current event —
+                // so the press never enters the frame pipeline.
+                if state == ElementState::Pressed && self.ctx.window_drag_press() {
+                    self.ctx.input.touch = false;
+                    if let Some(window) = self.window() {
+                        let _ = window.drag_window();
+                    }
+                    return;
+                }
                 let input = &mut self.ctx.input;
                 input.touch = false;
                 match state {
@@ -524,13 +551,39 @@ impl View {
                 self.redraw();
             }
             WindowEvent::MouseInput {
-                state: ElementState::Pressed,
+                state,
                 button: MouseButton::Right,
                 ..
             } => {
-                (self.ctx.input.secondary, self.ctx.input.touch) = (true, false);
+                let input = &mut self.ctx.input;
+                input.touch = false;
+                match state {
+                    ElementState::Pressed => (input.secondary, input.secondary_down) = (true, true),
+                    ElementState::Released => {
+                        (input.secondary_released, input.secondary_down) = (true, false)
+                    }
+                }
                 if trace {
                     eprintln!("cpui: secondary press at {:?}", self.ctx.input.pointer);
+                }
+                self.touched = true;
+                self.redraw();
+            }
+            // hoxay patch: middle button edges for terminal mouse
+            // reporting (SGR button 1); winit delivers them but the
+            // aggregate previously dropped them.
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Middle,
+                ..
+            } => {
+                let input = &mut self.ctx.input;
+                input.touch = false;
+                match state {
+                    ElementState::Pressed => (input.middle, input.middle_down) = (true, true),
+                    ElementState::Released => {
+                        (input.middle_released, input.middle_down) = (true, false)
+                    }
                 }
                 self.touched = true;
                 self.redraw();
@@ -576,6 +629,10 @@ impl View {
                 } else {
                     self.modifiers.control_key()
                 };
+                // hoxay patch: raw Ctrl/Alt for input protocols that
+                // encode the physical modifiers (SGR mouse 4/8/16).
+                self.ctx.input.ctrl = self.modifiers.control_key();
+                self.ctx.input.alt = self.modifiers.alt_key();
             }
             WindowEvent::KeyboardInput {
                 event,
@@ -652,6 +709,11 @@ impl View {
             }
             WindowEvent::ThemeChanged(theme) => {
                 self.ctx.set_system_dark(theme == WinitTheme::Dark);
+                if let Some(window) = self.window() {
+                    // Theme-tinted chrome (Windows DWM caption colors)
+                    // follows the app appearance (ADR-0042).
+                    platform::sync_title_bar(window, &self.options.title_bar);
+                }
                 self.redraw();
             }
             _ => {}
