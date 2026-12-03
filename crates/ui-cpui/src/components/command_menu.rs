@@ -166,6 +166,7 @@ fn footer_node(has_groups: bool) -> Node {
             layout: "row".to_string(),
             gap: Some("sm".to_string()), // gap-x-3=12px → closest rung
             align: None,
+            fill: false,
             children: groups,
         }],
     )

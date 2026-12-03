@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c1a5786",
+  "git_sha": "1c564195",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -119,7 +119,7 @@
         "bounds": {
           "x": 36.0,
           "y": 36.0,
-          "w": 1282.0,
+          "w": 1286.0,
           "h": 30.0
         }
       },
@@ -137,9 +137,9 @@
         "role": "button",
         "label": "Refresh mcp",
         "bounds": {
-          "x": 1326.0,
+          "x": 1330.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -148,7 +148,7 @@
         "label": "SESSION TARGET",
         "bounds": {
           "x": 36.0,
-          "y": 78.0,
+          "y": 79.5,
           "w": 86.0,
           "h": 13.0
         }
@@ -160,7 +160,7 @@
           "x": 36.0,
           "y": 78.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -168,7 +168,7 @@
         "label": "resolved via ",
         "bounds": {
           "x": 44.0,
-          "y": 104.5,
+          "y": 107.5,
           "w": 57.0,
           "h": 13.0
         }
@@ -178,7 +178,7 @@
         "label": "--session flag",
         "bounds": {
           "x": 101.0,
-          "y": 104.5,
+          "y": 107.5,
           "w": 96.0,
           "h": 13.0
         }
@@ -188,7 +188,7 @@
         "label": "session work",
         "bounds": {
           "x": 209.0,
-          "y": 104.5,
+          "y": 107.5,
           "w": 60.0,
           "h": 13.0
         }
@@ -198,7 +198,7 @@
         "label": "/tmp/herdr.sock",
         "bounds": {
           "x": 281.0,
-          "y": 104.5,
+          "y": 107.5,
           "w": 102.0,
           "h": 13.0
         }
@@ -208,7 +208,7 @@
         "label": "reachable",
         "bounds": {
           "x": 398.0,
-          "y": 105.0,
+          "y": 108.0,
           "w": 43.0,
           "h": 12.0
         }
@@ -218,7 +218,7 @@
         "label": "live session work",
         "bounds": {
           "x": 456.0,
-          "y": 104.5,
+          "y": 107.5,
           "w": 78.0,
           "h": 13.0
         }
@@ -228,7 +228,7 @@
         "label": "explicit session flag wins over HERDR_SESSION",
         "bounds": {
           "x": 44.0,
-          "y": 121.0,
+          "y": 125.5,
           "w": 221.0,
           "h": 13.0
         }
@@ -238,7 +238,7 @@
         "label": "negotiated for this probe: ",
         "bounds": {
           "x": 44.0,
-          "y": 137.5,
+          "y": 143.5,
           "w": 117.0,
           "h": 13.0
         }
@@ -248,7 +248,7 @@
         "label": "read-only",
         "bounds": {
           "x": 168.0,
-          "y": 138.0,
+          "y": 144.0,
           "w": 42.0,
           "h": 12.0
         }
@@ -258,7 +258,7 @@
         "label": " — each MCP client negotiates its own level via --access-level at serve time",
         "bounds": {
           "x": 217.0,
-          "y": 137.5,
+          "y": 143.5,
           "w": 343.0,
           "h": 13.0
         }
@@ -268,7 +268,7 @@
         "label": "ACCESS LEVELS",
         "bounds": {
           "x": 36.0,
-          "y": 174.0,
+          "y": 181.5,
           "w": 81.0,
           "h": 13.0
         }
@@ -278,9 +278,9 @@
         "label": "Access levels",
         "bounds": {
           "x": 36.0,
-          "y": 174.0,
+          "y": 180.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -288,7 +288,7 @@
         "label": "read-only (default)",
         "bounds": {
           "x": 44.0,
-          "y": 199.0,
+          "y": 209.5,
           "w": 86.0,
           "h": 13.0
         }
@@ -298,7 +298,7 @@
         "label": "supervised",
         "bounds": {
           "x": 136.0,
-          "y": 199.0,
+          "y": 209.5,
           "w": 51.0,
           "h": 13.0
         }
@@ -308,7 +308,7 @@
         "label": "full",
         "bounds": {
           "x": 193.0,
-          "y": 199.0,
+          "y": 209.5,
           "w": 14.0,
           "h": 13.0
         }
@@ -318,7 +318,7 @@
         "label": "read-only observes; supervised confirms mutations; full executes",
         "bounds": {
           "x": 44.0,
-          "y": 216.0,
+          "y": 229.5,
           "w": 297.0,
           "h": 13.0
         }
@@ -328,7 +328,7 @@
         "label": "t3 mapping:",
         "bounds": {
           "x": 44.0,
-          "y": 233.0,
+          "y": 249.5,
           "w": 55.0,
           "h": 13.0
         }
@@ -338,7 +338,7 @@
         "label": "full → execute",
         "bounds": {
           "x": 111.0,
-          "y": 233.0,
+          "y": 249.5,
           "w": 65.0,
           "h": 13.0
         }
@@ -348,7 +348,7 @@
         "label": "read-only → observe",
         "bounds": {
           "x": 188.0,
-          "y": 233.0,
+          "y": 249.5,
           "w": 96.0,
           "h": 13.0
         }
@@ -358,7 +358,7 @@
         "label": "supervised → confirm",
         "bounds": {
           "x": 296.0,
-          "y": 233.0,
+          "y": 249.5,
           "w": 101.0,
           "h": 13.0
         }
@@ -368,7 +368,7 @@
         "label": "TOOL TABLE ",
         "bounds": {
           "x": 36.0,
-          "y": 268.0,
+          "y": 287.5,
           "w": 64.0,
           "h": 13.0
         }
@@ -378,7 +378,7 @@
         "label": "(3 tools — served inside `mcp serve`, never invoked here)",
         "bounds": {
           "x": 36.0,
-          "y": 268.0,
+          "y": 287.5,
           "w": 264.0,
           "h": 13.0
         }
@@ -388,9 +388,9 @@
         "label": "Tool table (3 tools — served inside `mcp serve`, never invoked here)",
         "bounds": {
           "x": 36.0,
-          "y": 268.0,
+          "y": 286.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -398,7 +398,7 @@
         "label": "herdr_sessions_list",
         "bounds": {
           "x": 44.0,
-          "y": 294.5,
+          "y": 315.5,
           "w": 130.0,
           "h": 13.0
         }
@@ -408,7 +408,7 @@
         "label": "read-only",
         "bounds": {
           "x": 1280.0,
-          "y": 295.0,
+          "y": 316.0,
           "w": 42.0,
           "h": 12.0
         }
@@ -418,7 +418,7 @@
         "label": "implemented",
         "bounds": {
           "x": 1336.0,
-          "y": 295.0,
+          "y": 316.0,
           "w": 57.0,
           "h": 12.0
         }
@@ -428,7 +428,7 @@
         "label": "→ session.list",
         "bounds": {
           "x": 44.0,
-          "y": 311.0,
+          "y": 332.0,
           "w": 96.0,
           "h": 13.0
         }
@@ -438,7 +438,7 @@
         "label": "herdr_pane_read",
         "bounds": {
           "x": 44.0,
-          "y": 341.5,
+          "y": 362.5,
           "w": 102.0,
           "h": 13.0
         }
@@ -448,7 +448,7 @@
         "label": "supervised",
         "bounds": {
           "x": 1274.0,
-          "y": 342.0,
+          "y": 363.0,
           "w": 48.0,
           "h": 12.0
         }
@@ -458,7 +458,7 @@
         "label": "implemented",
         "bounds": {
           "x": 1336.0,
-          "y": 342.0,
+          "y": 363.0,
           "w": 57.0,
           "h": 12.0
         }
@@ -468,7 +468,7 @@
         "label": "→ pane.read",
         "bounds": {
           "x": 44.0,
-          "y": 358.0,
+          "y": 379.0,
           "w": 75.0,
           "h": 13.0
         }
@@ -478,7 +478,7 @@
         "label": "herdr_future_tool",
         "bounds": {
           "x": 44.0,
-          "y": 388.5,
+          "y": 409.5,
           "w": 116.0,
           "h": 13.0
         }
@@ -488,7 +488,7 @@
         "label": "?",
         "bounds": {
           "x": 1295.0,
-          "y": 389.0,
+          "y": 410.0,
           "w": 6.0,
           "h": 12.0
         }
@@ -498,7 +498,7 @@
         "label": "not_implemented",
         "bounds": {
           "x": 1317.0,
-          "y": 389.0,
+          "y": 410.0,
           "w": 76.0,
           "h": 12.0
         }
@@ -508,7 +508,7 @@
         "label": "SIBLING PLUGIN AVAILABILITY",
         "bounds": {
           "x": 36.0,
-          "y": 425.0,
+          "y": 447.5,
           "w": 147.0,
           "h": 13.0
         }
@@ -518,9 +518,9 @@
         "label": "Sibling plugin availability",
         "bounds": {
           "x": 36.0,
-          "y": 425.0,
+          "y": 446.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -528,7 +528,7 @@
         "label": "rebuildup.projects",
         "bounds": {
           "x": 44.0,
-          "y": 451.5,
+          "y": 475.5,
           "w": 123.0,
           "h": 13.0
         }
@@ -538,7 +538,7 @@
         "label": "available",
         "bounds": {
           "x": 1284.0,
-          "y": 452.0,
+          "y": 476.0,
           "w": 38.0,
           "h": 12.0
         }
@@ -548,7 +548,7 @@
         "label": "via plugin_list",
         "bounds": {
           "x": 1333.0,
-          "y": 451.5,
+          "y": 475.5,
           "w": 63.0,
           "h": 13.0
         }
@@ -558,7 +558,7 @@
         "label": "herdr-plugins.projects/v1",
         "bounds": {
           "x": 44.0,
-          "y": 468.0,
+          "y": 492.0,
           "w": 170.0,
           "h": 13.0
         }
@@ -568,7 +568,7 @@
         "label": "rebuildup.secrets",
         "bounds": {
           "x": 44.0,
-          "y": 498.5,
+          "y": 522.5,
           "w": 116.0,
           "h": 13.0
         }
@@ -578,7 +578,7 @@
         "label": "unavailable",
         "bounds": {
           "x": 1344.0,
-          "y": 499.0,
+          "y": 523.0,
           "w": 49.0,
           "h": 12.0
         }
@@ -588,7 +588,7 @@
         "label": "herdr-plugins.secrets/v1",
         "bounds": {
           "x": 44.0,
-          "y": 515.0,
+          "y": 540.5,
           "w": 164.0,
           "h": 13.0
         }
@@ -598,7 +598,7 @@
         "label": "plugin disabled",
         "bounds": {
           "x": 220.0,
-          "y": 515.0,
+          "y": 540.5,
           "w": 70.0,
           "h": 13.0
         }
@@ -608,7 +608,7 @@
         "label": "DIAGNOSTICS",
         "bounds": {
           "x": 36.0,
-          "y": 550.0,
+          "y": 578.5,
           "w": 70.0,
           "h": 13.0
         }
@@ -618,9 +618,9 @@
         "label": "Diagnostics",
         "bounds": {
           "x": 36.0,
-          "y": 550.0,
+          "y": 577.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -628,7 +628,7 @@
         "label": "surfaces:",
         "bounds": {
           "x": 44.0,
-          "y": 576.5,
+          "y": 606.5,
           "w": 42.0,
           "h": 13.0
         }
@@ -638,7 +638,7 @@
         "label": "events: stable",
         "bounds": {
           "x": 101.0,
-          "y": 577.0,
+          "y": 607.0,
           "w": 60.0,
           "h": 12.0
         }
@@ -648,7 +648,7 @@
         "label": "mutation: not_implemented",
         "bounds": {
           "x": 179.0,
-          "y": 577.0,
+          "y": 607.0,
           "w": 119.0,
           "h": 12.0
         }
@@ -658,7 +658,7 @@
         "label": "read: stable",
         "bounds": {
           "x": 316.0,
-          "y": 577.0,
+          "y": 607.0,
           "w": 50.0,
           "h": 12.0
         }
@@ -668,7 +668,7 @@
         "label": "remote: excluded (tracking hoxay#512) — v1 is local-stdio only",
         "bounds": {
           "x": 44.0,
-          "y": 595.0,
+          "y": 626.5,
           "w": 285.0,
           "h": 13.0
         }
@@ -678,7 +678,7 @@
         "label": "serve is spawned per MCP client, never by hoxay",
         "bounds": {
           "x": 44.0,
-          "y": 612.0,
+          "y": 646.5,
           "w": 222.0,
           "h": 13.0
         }
@@ -688,7 +688,7 @@
         "label": "upstream gaps:",
         "bounds": {
           "x": 44.0,
-          "y": 629.0,
+          "y": 666.5,
           "w": 71.0,
           "h": 13.0
         }
@@ -698,7 +698,7 @@
         "label": "pane.write is not exposed at read-only",
         "bounds": {
           "x": 44.0,
-          "y": 644.0,
+          "y": 684.5,
           "w": 174.0,
           "h": 13.0
         }
@@ -708,7 +708,7 @@
         "label": "error codes: session_unreachable, access_denied",
         "bounds": {
           "x": 44.0,
-          "y": 661.0,
+          "y": 704.5,
           "w": 228.0,
           "h": 13.0
         }
@@ -718,7 +718,7 @@
         "label": "contract herdr-plugins.mcp/v1 (stable) · plugin rebuildup.mcp v0.9.0",
         "bounds": {
           "x": 36.0,
-          "y": 696.0,
+          "y": 742.5,
           "w": 311.0,
           "h": 13.0
         }
@@ -759,7 +759,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.0228329999999999,
+    "frame_ms": 3.35,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

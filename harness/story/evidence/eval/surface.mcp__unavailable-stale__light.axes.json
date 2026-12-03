@@ -33,49 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 4,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Session target",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Tool table (0 tools \u2014 served inside `mcp",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Sibling plugin availability",
-            "field": "y",
-            "web": 254,
-            "cpui": 238.0,
-            "delta": 16.0,
-            "tol": 12.7
-          },
-          {
-            "role": "heading",
-            "label": "Sibling plugin availability",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 4
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -125,10 +88,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.48062499999999997,
+          "frame_ms": 1.086709,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 23.637,
+        "ratio": 53.445,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
@@ -136,5 +99,5 @@
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

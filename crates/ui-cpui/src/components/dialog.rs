@@ -48,13 +48,27 @@ pub fn render_popup(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut 
         .and_then(Value::as_bool)
         .unwrap_or(true);
     let _ = prop_str(props, "variant"); // "media" variant is a recorded diff
-    // `max-w-md` (28rem=448px) vs the default `max-w-lg` (32rem=512px)
-    // rides on `DialogContent`'s className — the only width token the
-    // story manifests express.
-    let width = match prop_str(props, "className") {
-        Some(c) if c.contains("max-w-md") => 448.0,
-        _ => 512.0,
-    };
+    // `max-w-*` rides on `DialogContent`'s className — the width token
+    // the story manifests express. Named scale per Tailwind defaults.
+    let width = prop_str(props, "className")
+        .and_then(|c| {
+            c.split_whitespace()
+                .find_map(|tok| tok.strip_prefix("max-w-"))
+                .and_then(|name| match name {
+                    "sm" => Some(384.0),
+                    "md" => Some(448.0),
+                    "lg" => Some(512.0),
+                    "xl" => Some(576.0),
+                    "2xl" => Some(672.0),
+                    "3xl" => Some(768.0),
+                    "4xl" => Some(896.0),
+                    "5xl" => Some(1024.0),
+                    "6xl" => Some(1152.0),
+                    "7xl" => Some(1280.0),
+                    _ => None,
+                })
+        })
+        .unwrap_or(512.0);
     let dialog_label = child_text(children, &["DialogTitle", "SheetTitle", "PopoverTitle"])
         .unwrap_or_else(|| label_of(children));
 

@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c1a5786",
+  "git_sha": "1c564195",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -36,7 +36,7 @@
         "bounds": {
           "x": 36.0,
           "y": 36.0,
-          "w": 1282.0,
+          "w": 1286.0,
           "h": 30.0
         }
       },
@@ -54,9 +54,9 @@
         "role": "button",
         "label": "Refresh mcp",
         "bounds": {
-          "x": 1326.0,
+          "x": 1330.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -65,7 +65,7 @@
         "label": "mcp host unreachable — socket /tmp/herdr.sock refused",
         "bounds": {
           "x": 579.5,
-          "y": 82.0,
+          "y": 82.5,
           "w": 281.0,
           "h": 15.0
         }
@@ -106,7 +106,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.230583,
+    "frame_ms": 0.623334,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

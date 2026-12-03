@@ -48,15 +48,6 @@
             "tol": 2.71
           },
           {
-            "role": "switch",
-            "label": "Show archived",
-            "field": "w",
-            "web": 30,
-            "cpui": 26.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
             "role": "heading",
             "label": "Discover",
             "field": "w",
@@ -84,7 +75,7 @@
             "tol": 3.74
           }
         ],
-        "violation_count": 5
+        "violation_count": 4
       }
     },
     "structure": {
@@ -134,10 +125,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.196958,
+          "frame_ms": 1.3130410000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 39.899,
+        "ratio": 43.768,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

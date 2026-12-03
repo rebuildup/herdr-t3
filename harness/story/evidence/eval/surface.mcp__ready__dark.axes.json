@@ -33,94 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 6,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Session target",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Access levels",
-            "field": "y",
-            "web": 187,
-            "cpui": 174.0,
-            "delta": 13.0,
-            "tol": 9.35
-          },
-          {
-            "role": "heading",
-            "label": "Access levels",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Tool table (3 tools \u2014 served inside `mcp",
-            "field": "y",
-            "web": 295,
-            "cpui": 268.0,
-            "delta": 27.0,
-            "tol": 14.75
-          },
-          {
-            "role": "heading",
-            "label": "Tool table (3 tools \u2014 served inside `mcp",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Sibling plugin availability",
-            "field": "y",
-            "web": 467,
-            "cpui": 425.0,
-            "delta": 42.0,
-            "tol": 23.35
-          },
-          {
-            "role": "heading",
-            "label": "Sibling plugin availability",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          },
-          {
-            "role": "heading",
-            "label": "Diagnostics",
-            "field": "y",
-            "web": 605,
-            "cpui": 550.0,
-            "delta": 55.0,
-            "tol": 30.25
-          },
-          {
-            "role": "heading",
-            "label": "Diagnostics",
-            "field": "h",
-            "web": 16,
-            "cpui": 13.0,
-            "delta": 3.0,
-            "tol": 2.0
-          }
-        ],
-        "violation_count": 9
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -187,10 +105,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.118041,
+          "frame_ms": 2.6138749999999997,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 21.64,
+        "ratio": 50.591,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0

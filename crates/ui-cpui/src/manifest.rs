@@ -66,6 +66,12 @@ pub enum Node {
         gap: Option<String>,
         #[serde(default)]
         align: Option<String>,
+        /// Block-level fill — CSS divs are width:auto (fill) by default;
+        /// the story approximation sizes nested flex items to content,
+        /// so hand-built product trees opt in where the Web node is a
+        /// plain block/flex container.
+        #[serde(default)]
+        fill: bool,
         #[serde(default)]
         children: Vec<Node>,
     },

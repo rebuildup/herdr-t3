@@ -130,9 +130,14 @@ pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: b
             layout,
             gap,
             align,
+            fill,
             children,
         } => {
-            let container = if layout == "row" {
+            // `grid-cols-2` (Tailwind): a row whose children each take an
+            // equal share — the `w_fill` pair pattern used by surface
+            // ports; CPUI flex has no `flex_1`.
+            let grid_cols = layout == "grid-cols-2";
+            let container = if layout == "row" || grid_cols {
                 ui.row()
             } else {
                 ui.column()
@@ -147,14 +152,23 @@ pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: b
                 Some("baseline") => container.items_baseline(),
                 _ => container.items_start(),
             };
-            let container = if fill_width {
+            // `grid-cols-2` and `fill` nodes are block-level in CSS —
+            // they always fill their container, unlike a nested flex
+            // item sized to content.
+            let container = if fill_width || grid_cols || *fill {
                 container.w_fill()
             } else {
                 container
             };
             container.children(|ui| {
                 for child in children {
-                    render_node(ui, child, cx, false);
+                    if grid_cols {
+                        ui.column()
+                            .w_fill()
+                            .children(|ui| render_node(ui, child, cx, false));
+                    } else {
+                        render_node(ui, child, cx, false);
+                    }
                 }
             });
         }

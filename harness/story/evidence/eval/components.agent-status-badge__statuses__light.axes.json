@@ -47,7 +47,7 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.642,
+        "mean_abs_diff": 0.643,
         "changed_fraction": 0.0048,
         "size": "2880x1800",
         "heatmap": "components.agent-status-badge__statuses__light.diff.png",

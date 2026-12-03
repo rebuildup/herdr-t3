@@ -48,15 +48,6 @@
             "tol": 2.71
           },
           {
-            "role": "switch",
-            "label": "Show archived",
-            "field": "w",
-            "web": 30,
-            "cpui": 26.0,
-            "delta": 4.0,
-            "tol": 2.0
-          },
-          {
             "role": "heading",
             "label": "Web App",
             "field": "w",
@@ -217,9 +208,18 @@
             "cpui": 45.0,
             "delta": 5.11,
             "tol": 2.51
+          },
+          {
+            "role": "textbox",
+            "label": "display.title",
+            "field": "y",
+            "web": 1012,
+            "cpui": 946.0,
+            "delta": 66.0,
+            "tol": 50.6
           }
         ],
-        "violation_count": 35
+        "violation_count": 34
       }
     },
     "structure": {
@@ -278,7 +278,7 @@
       }
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.07466666666169962,
@@ -286,14 +286,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 2.77425,
+          "frame_ms": 3.035,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 37.155,
+        "ratio": 40.647,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
-        }
+        },
+        "reason": "cpui 3.035ms > 3.0ms"
       }
     }
   },

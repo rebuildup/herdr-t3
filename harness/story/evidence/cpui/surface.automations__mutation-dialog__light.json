@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "49302af6",
+  "git_sha": "1c564195",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -247,7 +247,7 @@
         "role": "label",
         "label": "Delete task?",
         "bounds": {
-          "x": 488.0,
+          "x": 520.0,
           "y": 384.5,
           "w": 110.0,
           "h": 24.0
@@ -257,9 +257,9 @@
         "role": "heading",
         "label": "Delete task?",
         "bounds": {
-          "x": 488.0,
+          "x": 520.0,
           "y": 384.5,
-          "w": 464.0,
+          "w": 400.0,
           "h": 24.0
         }
       },
@@ -267,9 +267,9 @@
         "role": "label",
         "label": "\"nightly review\" and all of its run records are removed permanently. This cannot be undone.",
         "bounds": {
-          "x": 488.0,
+          "x": 520.0,
           "y": 416.5,
-          "w": 464.0,
+          "w": 400.0,
           "h": 38.0
         }
       },
@@ -277,7 +277,7 @@
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 834.0,
+          "x": 802.0,
           "y": 501.0,
           "w": 43.0,
           "h": 17.0
@@ -287,7 +287,7 @@
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 825.0,
+          "x": 793.0,
           "y": 495.5,
           "w": 61.0,
           "h": 28.0
@@ -297,7 +297,7 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 903.0,
+          "x": 871.0,
           "y": 501.0,
           "w": 40.0,
           "h": 17.0
@@ -307,7 +307,7 @@
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 894.0,
+          "x": 862.0,
           "y": 495.5,
           "w": 58.0,
           "h": 28.0
@@ -317,7 +317,7 @@
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
+          "x": 904.0,
           "y": 368.5,
           "w": 32.0,
           "h": 32.0
@@ -327,9 +327,9 @@
         "role": "dialog",
         "label": "Delete task?",
         "bounds": {
-          "x": 464.0,
+          "x": 496.0,
           "y": 360.5,
-          "w": 512.0,
+          "w": 448.0,
           "h": 179.0
         }
       }
@@ -369,7 +369,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.534417,
+    "frame_ms": 0.525875,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -56,6 +56,9 @@ fn layout(kind: &str, gap: &str, children: Vec<Node>) -> Node {
         layout: kind.to_string(),
         gap: Some(gap.to_string()),
         align: None,
+        // Dialog body nodes mirror block-level Web divs — they fill the
+        // panel width rather than sizing to content.
+        fill: true,
         children,
     }
 }
@@ -70,10 +73,22 @@ fn render_frame(
     body: Vec<Node>,
     footer: Vec<Node>,
 ) {
+    render_frame_sized(ui, cx, title, desc, body, footer, None)
+}
+
+fn render_frame_sized(
+    ui: &mut Ui<'_>,
+    cx: &mut MountCx,
+    title: &str,
+    desc: &str,
+    body: Vec<Node>,
+    footer: Vec<Node>,
+    content_class: Option<&str>,
+) {
     let content = comp(
         DIALOG,
         "DialogContent",
-        None,
+        content_class.and_then(|c| jprops(&[("className", json!(c))])),
         vec![
             comp(
                 DIALOG,
@@ -109,16 +124,24 @@ fn action_button(label: &str, variant: Option<&str>) -> Node {
 }
 
 fn input_node(value: &str, placeholder: Option<&str>) -> Node {
-    input_node_aria(value, placeholder, None)
+    input_node_aria(value, placeholder, None, None)
 }
 
-fn input_node_aria(value: &str, placeholder: Option<&str>, aria: Option<&str>) -> Node {
+fn input_node_aria(
+    value: &str,
+    placeholder: Option<&str>,
+    aria: Option<&str>,
+    size: Option<&str>,
+) -> Node {
     let mut p = vec![("value", json!(value))];
     if let Some(ph) = placeholder {
         p.push(("placeholder", json!(ph)));
     }
     if let Some(a) = aria {
         p.push(("ariaLabel", json!(a)));
+    }
+    if let Some(sz) = size {
+        p.push(("size", json!(sz)));
     }
     comp(INPUT, "Input", jprops(&p), vec![])
 }
@@ -168,16 +191,18 @@ pub fn render_machine(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
     };
     let body: Vec<Node> = match mode {
         "add" => vec![
-            input_node_aria("", Some("Label (e.g. Workstation)"), Some("Machine label")),
+            input_node_aria("", Some("Label (e.g. Workstation)"), Some("Machine label"), None),
             input_node_aria(
                 "",
                 Some("Target (user@host or ssh alias)"),
                 Some("SSH target"),
+                None,
             ),
             input_node_aria(
                 "",
                 Some("Remote session (optional)"),
                 Some("Remote herdr session"),
+                None,
             ),
         ],
         "rename" => {
@@ -387,25 +412,27 @@ pub fn render_copy(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut 
                     ],
                 ),
                 layout(
-                    "row",
+                    "grid-cols-2",
                     "sm",
                     vec![
                         input_node_aria(
                             "",
                             Some("start pattern, e.g. ^## Report"),
                             Some("Copy range start pattern"),
+                            Some("sm"),
                         ),
                         input_node_aria(
                             "",
                             Some(r"end pattern, e.g. ^Done\."),
                             Some("Copy range end pattern"),
+                            Some("sm"),
                         ),
                     ],
                 ),
             ],
         ),
     ];
-    render_frame(
+    render_frame_sized(
         ui,
         cx,
         "Copy pane output",
@@ -414,5 +441,6 @@ pub fn render_copy(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &mut 
         ),
         body,
         vec![ghost_button("Close"), action_button("Copy", None)],
+        Some("max-w-2xl"),
     );
 }

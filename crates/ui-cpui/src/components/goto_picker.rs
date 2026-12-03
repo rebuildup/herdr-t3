@@ -132,6 +132,7 @@ fn footer_node() -> Node {
             layout: "row".to_string(),
             gap: Some("sm".to_string()), // gap-x-3=12px → closest rung
             align: None,
+            fill: false,
             children: vec![
                 kbd_group(
                     vec![kbd_glyph("arrow-up"), kbd_glyph("arrow-down")],

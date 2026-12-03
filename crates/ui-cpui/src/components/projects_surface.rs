@@ -1332,7 +1332,6 @@ fn render_view(ui: &mut Ui<'_>, props: &FixtureProps, cap: &CapState, cx: &mut M
                                         UI_SWITCH,
                                         "Switch",
                                         json!({
-                                            "size": "sm",
                                             "checked": show_archived,
                                             "aria-label": "Show archived",
                                         }),

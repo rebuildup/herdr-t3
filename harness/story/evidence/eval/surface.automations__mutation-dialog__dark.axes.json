@@ -48,42 +48,6 @@
             "tol": 47.97
           },
           {
-            "role": "dialog",
-            "label": "Delete task?",
-            "field": "x",
-            "web": 496,
-            "cpui": 464.0,
-            "delta": 32.0,
-            "tol": 24.8
-          },
-          {
-            "role": "dialog",
-            "label": "Delete task?",
-            "field": "w",
-            "web": 448,
-            "cpui": 512.0,
-            "delta": 64.0,
-            "tol": 22.4
-          },
-          {
-            "role": "heading",
-            "label": "Delete task?",
-            "field": "x",
-            "web": 521,
-            "cpui": 488.0,
-            "delta": 33.0,
-            "tol": 26.05
-          },
-          {
-            "role": "heading",
-            "label": "Delete task?",
-            "field": "w",
-            "web": 398,
-            "cpui": 464.0,
-            "delta": 66.0,
-            "tol": 19.9
-          },
-          {
             "role": "heading",
             "label": "Delete task?",
             "field": "h",
@@ -91,15 +55,6 @@
             "cpui": 24.0,
             "delta": 3.5,
             "tol": 2.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "x",
-            "web": 782.890625,
-            "cpui": 825.0,
-            "delta": 42.11,
-            "tol": 39.14
           },
           {
             "role": "button",
@@ -120,7 +75,7 @@
             "tol": 3.14
           }
         ],
-        "violation_count": 9
+        "violation_count": 4
       }
     },
     "structure": {
@@ -170,10 +125,10 @@
           "raf_median_ms": 16.699999999999932
         },
         "cpui": {
-          "frame_ms": 0.539125,
+          "frame_ms": 0.523208,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 10.782,
+        "ratio": 10.464,
         "budgets": {
           "web_ms": 0.1,
           "cpui_ms": 3.0
