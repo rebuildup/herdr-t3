@@ -227,7 +227,36 @@
     "evidence": [],
     "compared_at": null
    },
-   "diffs": []
+   "diffs": [
+    {
+     "id": "checkpoints.surface.store-bound",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "CheckpointsSurfaceFixture splits CheckpointsSurface into container + CheckpointsSurfaceView and mounts the real view with every fetch/mutation slot prop-driven via a CheckpointsSurfaceIo bag (capability/list/show/diff/plan/gc/prune/create/save/restore/restore-group/delete; pending mounts the real loading branch, error classifies through the real path, result is normalized back into a command document — command/ok injected, plan fields nested, gc protected_ids->protected, group-restore error.fields flattened — and parsed by the same *_from_doc functions the bridge uses); paneId/cap/entries/selectedId/maintenanceOpen/confirmDeleteId/restoreId/restoreGroupId seed the fixture; the checkpoints.ts plugin_call capability probe, all fetches/mutations, store refresh and RightPanel mount are bypassed — #940 application scope. crates/ui-cpui/src/checkpoints.rs ports the state layer (flat-word plugin_call argv builders, commands/mutation_commands gating via supports/supports_mutation, UNSUPPORTED_TEXT gated-off notes, CheckpointsUnavailableReason + classify/error_text boundary mapping, honest-state parsers preserving ref.exists:false, idempotent delete and partial group ok:false+error.fields outcomes, auto-capture report descriptions, 30s/10s capability-probe TTLs and CheckpointsStore; 17 unit tests). components/checkpoints_surface.rs renders the view from the same fixture props; MountCx.checkpoints holds the fixture useState slots because the story asserts post-click state (then.text). Recorded approximations: toLocaleString approximates as the ISO YYYY-MM-DD HH:MM slice; Textarea renders ui.textarea; Tooltip trigger/popup collapse to the trigger text; Select popups render in-flow under the trigger (no anchored overlay, no outside-click dismiss); font-mono maps to the mono face except inside ui.text_input/ui.textarea; truncate, flex-wrap spacing, max-h-* scroll clipping, Switch visuals and the @2xl/@md/@sm container breakpoints are approximations; pre blocks keep their text but lose scroll clipping.",
+     "evidence": "crates/ui-cpui/src/components/checkpoints_surface.rs",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/checkpoints.rs",
+     "crates/ui-cpui/src/components/checkpoints_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "crates/ui-cpui/src/mount.rs",
+     "src/components/CheckpointsSurface.tsx",
+     "harness/story/stories/surfaces/checkpoints.json"
+    ],
+    "source_sha": "eb4efcf033ae2ae6f993f308afee59d38a3fc469",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
   },
   {
    "capability": "automations.surface",
