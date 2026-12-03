@@ -83,6 +83,15 @@ impl std::fmt::Display for HerdrError {
 }
 impl std::error::Error for HerdrError {}
 
+/// Issue #1047 diagnostic trace — `HOXAY_BRIDGE_TRACE=1` enables
+/// `eprintln!` breadcrumbs through the attach-open path so a Windows
+/// stall dump can be correlated with transport milestones. Temporary
+/// instrumentation; remove with the fix.
+pub fn trace_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("HOXAY_BRIDGE_TRACE").is_ok())
+}
+
 /// herdr's default socket: `$HERDR_SOCKET`, else `~/.config/herdr/herdr.sock`
 /// on Unix, `%APPDATA%\herdr\herdr.sock` on Windows.
 pub fn herdr_socket_path() -> String {

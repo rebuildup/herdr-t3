@@ -585,9 +585,21 @@ impl AttachManager {
         if self.detail() == SnapshotDetail::Summary {
             self.set_detail(SnapshotDetail::Full);
         }
+        if crate::trace_enabled() {
+            eprintln!("[trace] attach.subscribe_terminal pane={pane_id} cols={cols} rows={rows} writable={writable}");
+        }
         let start = {
             let mut inner = self.inner.lock().unwrap();
-            ensure_terminal(&mut inner, &pane_id, cols, rows, takeover, writable)
+            let start = ensure_terminal(&mut inner, &pane_id, cols, rows, takeover, writable);
+            if crate::trace_enabled() {
+                let kind = match &start {
+                    AttachStart::Idle => "idle",
+                    AttachStart::Open(_) => "open",
+                    AttachStart::Retry { .. } => "retry",
+                };
+                eprintln!("[trace] attach.ensure_terminal -> {kind} pane={pane_id}");
+            }
+            start
         };
         match start {
             AttachStart::Idle => {}
@@ -893,6 +905,12 @@ fn dispatch_open(inner: &Arc<Mutex<Inner>>, pending: PendingOpen) {
     let pane_id = pending.pane_id.clone();
     let slot_id = pending.slot_id;
     let epoch = pending.epoch;
+    if crate::trace_enabled() {
+        eprintln!(
+            "[trace] attach.dispatch_open pane={pane_id} terminal={} cols={} rows={} writable={}",
+            pending.req.terminal_id, pending.req.cols, pending.req.rows, pending.req.writable
+        );
+    }
 
     let on_event = {
         let inner = inner.clone();
@@ -1014,7 +1032,16 @@ impl AttachManager {
         };
         let inner = self.inner.clone();
         std::thread::spawn(move || {
+            if crate::trace_enabled() {
+                eprintln!("[trace] attach.retry_attach pane={pane_id} refresh start");
+            }
             let result = refresh();
+            if crate::trace_enabled() {
+                eprintln!(
+                    "[trace] attach.retry_attach pane={pane_id} refresh -> {}",
+                    if result.is_ok() { "ok" } else { "err" }
+                );
+            }
             let mut guard = inner.lock().unwrap();
             let Ok(snapshot) = result else {
                 if slot_alive(&guard, &pane_id, slot_id) {
@@ -1031,6 +1058,12 @@ impl AttachManager {
                 .held
                 .as_ref()
                 .and_then(|s| terminal_id_of(s, &pane_id));
+            if crate::trace_enabled() {
+                eprintln!(
+                    "[trace] attach.retry_attach pane={pane_id} terminal_id={:?}",
+                    terminal_id
+                );
+            }
             let Some(terminal_id) = terminal_id else {
                 drop_terminal(&mut guard, &pane_id, "unknown_pane");
                 return;

@@ -242,6 +242,9 @@ mod platform {
     /// independent references.
     pub fn connect(address: &str) -> Result<Connection, String> {
         let wide: Vec<u16> = address.encode_utf16().chain(std::iter::once(0)).collect();
+        if crate::trace_enabled() {
+            eprintln!("[trace] pipe.CreateFileW begin {address}");
+        }
         let handle: HANDLE = unsafe {
             CreateFileW(
                 wide.as_ptr(),
@@ -254,10 +257,16 @@ mod platform {
             )
         };
         if handle == INVALID_HANDLE_VALUE {
+            if crate::trace_enabled() {
+                eprintln!("[trace] pipe.CreateFileW INVALID {address} err={}", io::Error::last_os_error());
+            }
             return Err(format!(
                 "cannot reach herdr at {address}: {}",
                 io::Error::last_os_error()
             ));
+        }
+        if crate::trace_enabled() {
+            eprintln!("[trace] pipe.CreateFileW ok {address}");
         }
         let mut dup: HANDLE = std::ptr::null_mut();
         let ok = unsafe {

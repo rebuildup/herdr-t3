@@ -549,9 +549,20 @@ pub fn open_terminal_link(
 ) {
     // The pump thread owns the id for the life of the handshake.
     let terminal_id = terminal_id.to_string();
+    if crate::trace_enabled() {
+        eprintln!("[trace] link.open_terminal_link terminal={terminal_id} cols={} rows={} writable={}", options.cols, options.rows, options.writable);
+    }
     let conn = match connector.connect() {
-        Ok(c) => c,
+        Ok(c) => {
+            if crate::trace_enabled() {
+                eprintln!("[trace] link.connect ok terminal={terminal_id}");
+            }
+            c
+        }
         Err(e) => {
+            if crate::trace_enabled() {
+                eprintln!("[trace] link.connect err terminal={terminal_id}: {e}");
+            }
             on_ready(Err(format!("cannot reach herdr client transport: {e}")));
             return;
         }
@@ -640,6 +651,9 @@ pub fn open_terminal_link(
                                     ..
                                 } => {
                                     welcomed = true;
+                                    if crate::trace_enabled() {
+                                        eprintln!("[trace] link.welcome terminal={terminal_id} ansi={terminal_ansi} error={error:?}");
+                                    }
                                     if let Some(err) = error {
                                         finish_ready(
                                             Err(format!(
@@ -671,6 +685,9 @@ pub fn open_terminal_link(
                                         msg_observe_terminal(&terminal_id)
                                     };
                                     let _ = tx.send(LinkCmd::Frame(frame(&mode)));
+                                    if crate::trace_enabled() {
+                                        eprintln!("[trace] link.attach_mode_sent terminal={terminal_id} writable={}", options.writable);
+                                    }
                                     let link: Arc<dyn TerminalLink> = Arc::new(SocketLink {
                                         tx: tx.clone(),
                                         closed: closed_p.clone(),
@@ -688,10 +705,22 @@ pub fn open_terminal_link(
                         if closed_p.load(Ordering::SeqCst) {
                             continue;
                         }
+                        if crate::trace_enabled() {
+                            if let ServerEvent::Terminal { .. } = &event {
+                                static ONCE: std::sync::atomic::AtomicBool =
+                                    std::sync::atomic::AtomicBool::new(false);
+                                if !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                                    eprintln!("[trace] link.first_terminal_event terminal={terminal_id}");
+                                }
+                            }
+                        }
                         (handlers.on_event)(event.into());
                     }
                 }
                 Ok(ConnEvent::Error(e)) => {
+                    if crate::trace_enabled() {
+                        eprintln!("[trace] link.conn_error welcomed={welcomed} terminal={terminal_id}: {e}");
+                    }
                     if !welcomed {
                         finish_ready(
                             Err(format!("herdr client socket error: {e}")),
