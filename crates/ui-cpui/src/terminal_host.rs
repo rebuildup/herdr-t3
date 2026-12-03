@@ -85,6 +85,10 @@ fn surface_colors(dark: bool) -> SurfaceColors {
 /// framework-free [`TerminalAttach`] deliberately leaves to the host.
 struct Mounted {
     attach: TerminalAttach,
+    /// `(machine, pane_id)` — the forensics attach-ledger keys
+    /// (`note_frame_sent`/`note_attach`/`note_detach`).
+    machine: String,
+    pane_id: String,
     /// `ui.custom` tag → key reverse lookup lives on the host.
     tag: u32,
     /// Last painted interior rect (window coordinates) — `feed_pointer`
@@ -135,6 +139,10 @@ pub struct TerminalHost {
     /// Theme the mounts were last colour-synced with — `frame`
     /// re-applies [`surface_colors`] to every live surface on change.
     theme_dark: Option<bool>,
+    /// Stall-forensics probe (issue #715 port) — shared with the app
+    /// so attach subscribe/unsubscribe transitions and inbound
+    /// data/close resolve the pending-frame ledger.
+    forensics: Option<Arc<Mutex<crate::forensics::Forensics>>>,
     started: Instant,
 }
 
@@ -158,8 +166,16 @@ impl TerminalHost {
             advance_probe: None,
             pending_requests: Vec::new(),
             theme_dark: None,
+            forensics: None,
             started: Instant::now(),
         }
+    }
+
+    /// Attach the shared stall-forensics probe (issue #715) — the app
+    /// hands the same `Arc` it gives the bridge so attach-ledger,
+    /// inbound and heartbeat marks land in one ledger.
+    pub fn set_forensics(&mut self, forensics: Arc<Mutex<crate::forensics::Forensics>>) {
+        self.forensics = Some(forensics);
     }
 
     /// Pane key for `(machine, pane_id)` — shared with the shell's
@@ -310,6 +326,8 @@ impl TerminalHost {
             pane_key.clone(),
             Mounted {
                 attach,
+                machine: m,
+                pane_id: p,
                 tag,
                 rect: None,
                 measured: None,
@@ -343,14 +361,25 @@ impl TerminalHost {
             }
         }
 
-        // 1. inbound server frames
+        // 1. inbound server frames — forensics resolves the attach
+        // ledger on data/close (the GPUI `AppView` inbound pass).
+        let mut inbound_any = false;
         for inbound in bridge.drain_terminal_inbound() {
+            inbound_any = true;
             let (machine, pane_id) = match &inbound {
                 TerminalInbound::Data { machine, pane_id, .. }
                 | TerminalInbound::MouseCapture { machine, pane_id, .. }
                 | TerminalInbound::ScrollChanged { machine, pane_id, .. }
                 | TerminalInbound::Closed { machine, pane_id, .. } => (machine, pane_id),
             };
+            if let Some(f) = &self.forensics {
+                let mut f = f.lock().unwrap();
+                match &inbound {
+                    TerminalInbound::Data { .. } => f.note_terminal_data(machine, pane_id),
+                    TerminalInbound::Closed { .. } => f.note_terminal_closed(machine, pane_id),
+                    _ => {}
+                }
+            }
             let pane_key = key(machine, pane_id);
             let Some(m) = self.mounts.get_mut(&pane_key) else {
                 continue;
@@ -391,14 +420,34 @@ impl TerminalHost {
                 }
             }
         }
+        if inbound_any {
+            if let Some(f) = &self.forensics {
+                f.lock().unwrap().note_frame_due();
+            }
+        }
 
-        // 2/3. demand-driven subscribe lifecycle
+        // 2/3. demand-driven subscribe lifecycle — forensics notes the
+        // subscribe/unsubscribe transitions (the GPUI `PaneTerminal`
+        // attach-ledger producers).
         let visible: HashSet<String> = self.seen.iter().cloned().collect();
         for (pane_key, m) in self.mounts.iter_mut() {
+            let was_subscribed = m.attach.is_subscribed();
             if visible.contains(pane_key) {
                 m.attach.subscribe();
             } else {
                 m.attach.unsubscribe();
+            }
+            let subscribed = m.attach.is_subscribed();
+            if was_subscribed != subscribed {
+                if let Some(f) = &self.forensics {
+                    let mut f = f.lock().unwrap();
+                    if subscribed {
+                        f.note_frame_sent("subscribe_terminal", &m.machine, &m.pane_id);
+                        f.note_attach();
+                    } else {
+                        f.note_detach();
+                    }
+                }
             }
         }
         self.seen.clear();

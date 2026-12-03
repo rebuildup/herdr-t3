@@ -218,10 +218,20 @@ pub fn render_radio_group(ui: &mut Ui<'_>, _props: &Value, children: &[Node], cx
 
 /// `MenuSeparator` / `ContextMenuSeparator` — `mx-2 my-1 h-px
 /// bg-border` (margins approximated with padding on the wrapper).
+/// The hairline carries `Role::Splitter` so it observes as ARIA
+/// `separator` like the standalone `Separator` port (issue #935) —
+/// the Web leg's `MenuSeparator` emits a real separator node.
 pub fn render_separator(ui: &mut Ui<'_>, _props: &Value, _children: &[Node], cx: &mut MountCx) {
     let color = cx.tokens.border;
     ui.column().w_fill().px(8.0).py(4.0).children(|ui| {
-        ui.column().w_fill().h(1.0).bg(color);
+        ui.stack().w(cpui::Sizing::FILL).h(1.0).children(|ui| {
+            ui.container(cpui::Style::default().w(cpui::Sizing::FILL).h(cpui::Sizing::FILL))
+                .bg(color)
+                .children(|_| {});
+            ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
+                .aria_role(Role::Splitter)
+                .paint(|_| {});
+        });
     });
 }
 pub use render_separator as render_context_separator;

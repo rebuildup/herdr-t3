@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "94094e4d",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -47,7 +47,7 @@
   "observed": {
     "text": "Copy path\nCopy path\nReveal in Finder\nReveal in Finder\nMore\nMore\nCopy pathReveal in FinderMore",
     "text_chars": 93,
-    "node_count": 7,
+    "node_count": 8,
     "nodes": [
       {
         "role": "label",
@@ -87,6 +87,16 @@
           "y": 37.0,
           "w": 152.0,
           "h": 28.0
+        }
+      },
+      {
+        "role": "separator",
+        "label": "",
+        "bounds": {
+          "x": 17.0,
+          "y": 69.0,
+          "w": 136.0,
+          "h": 1.0
         }
       },
       {
@@ -155,7 +165,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.035292,
+    "frame_ms": 0.048416,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {
