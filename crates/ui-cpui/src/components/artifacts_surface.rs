@@ -1221,7 +1221,10 @@ fn registry_view(
         }
         if let Some(report) = &slot.report {
             if report.artifacts.is_empty() {
-                ui.column().w_fill().gap(6.0).children(|ui| {
+                // Web `div.flex.flex-col.items-start.gap-1.5` — items-start
+                // keeps the Register button at intrinsic width instead of
+                // stretching across the section.
+                ui.column().w_fill().items_start().gap(6.0).children(|ui| {
                     muted_line(
                         ui,
                         if active {
