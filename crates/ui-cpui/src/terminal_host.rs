@@ -48,7 +48,7 @@ use std::time::{Duration, Instant};
 use cpui::{FontKind, FontSet, Frame, Rect, Response, Ui};
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::decode_client_frame;
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 use terminal_core::ScreenRange;
 use terminal_render::TextMetrics;
 use terminal_surface::{
@@ -373,6 +373,9 @@ pub struct TerminalHost {
     /// `App::paint` dispatch count — live-evidence runs (#938) confirm
     /// the custom-tag paint path actually fires offscreen.
     paint_calls: u64,
+    /// Last `now_ms` a terminal-diagnostics snapshot was pushed to
+    /// forensics (issue #1047) — throttles the ~4 Hz push.
+    diag_last_push_ms: f64,
     /// `lnk-res-` id → `(pane_key, col, row)` — in-flight
     /// `pane.link.resolve` correlation (issue #751).
     link_resolve_pending: HashMap<String, (String, i64, i64)>,
@@ -418,6 +421,7 @@ impl TerminalHost {
             theme_dark: None,
             forensics: None,
             paint_calls: 0,
+            diag_last_push_ms: 0.0,
             link_resolve_pending: HashMap::new(),
             link_open_urls: Vec::new(),
             started: Instant::now(),
@@ -1050,6 +1054,66 @@ impl TerminalHost {
         {
             ui.set_cursor(cpui::CursorIcon::Pointer);
         }
+
+        // 8. terminal diagnostics → forensics (issue #1047) — a ~4 Hz
+        // compact per-mount snapshot so stall dumps show whether
+        // subscribe frames left the client and whether inbound data
+        // ever arrived, without needing a live probe.
+        if let Some(f) = &self.forensics {
+            if now_ms - self.diag_last_push_ms >= 250.0 {
+                self.diag_last_push_ms = now_ms;
+                let mut f = f.lock().unwrap();
+                f.note_terminal_diag(self.diagnostics_json());
+            }
+        }
+    }
+
+    /// Compact per-mount diagnostics for the forensics dump (issue
+    /// #1047): subscribe state, inbound data counters, surface errors,
+    /// and the tail of the attach outbox — enough to distinguish
+    /// "subscribe never sent" from "sent but no reply" from "data
+    /// arrived but never painted".
+    fn diagnostics_json(&self) -> Value {
+        let mounts: Map<String, Value> = self
+            .mounts
+            .iter()
+            .map(|(key, m)| {
+                let frames = m.attach.frames();
+                let outbox_tail: Vec<Value> = frames
+                    .iter()
+                    .rev()
+                    .take(6)
+                    .filter_map(|f| f.get("type").cloned())
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
+                let (frame_ops, _) = m.attach.surface.frame_op_counts();
+                (
+                    key.clone(),
+                    json!({
+                        "machine": m.machine,
+                        "paneId": m.pane_id,
+                        "subscribed": m.attach.is_subscribed(),
+                        "dead": m.attach.dead.is_some(),
+                        "hasRect": m.rect.is_some(),
+                        "measured": m.attach.surface.metrics().is_some(),
+                        "dataFrames": m.data_frames,
+                        "sawEsu": m.saw_esu,
+                        "surfaceError": m.last_surface_error,
+                        "outboxTail": outbox_tail,
+                        "outboxLen": frames.len(),
+                        "frameOps": frame_ops,
+                        "textOpsPainted": m.attach.surface.text_ops_painted(),
+                    }),
+                )
+            })
+            .collect();
+        json!({
+            "paintCalls": self.paint_calls,
+            "mountCount": self.mounts.len(),
+            "mounts": Value::Object(mounts),
+        })
     }
 
     /// Route one `rpc_result` for the pane-link ids (issue #751) —
