@@ -94,16 +94,18 @@ Child issue: L1c rendering/input foundation (PR #1021).
 
 | Requirement | State | Evidence / gap |
 | --- | --- | --- |
-| cell-grid render + input/IME/selection/mouse/attach code | code-complete | `terminal-{core,render,surface}`, `terminal/attach.rs`; 12 `terminal.*` capabilities ledgered |
-| Real pty attach in product window | WIP | `TerminalHost` mounts per visible pane (PR #1013); subscribe/inbound/pump wired |
-| Isolated-session live evidence | **missing — acceptance blocker** | no run yet: cell-grid draw + keys + paste + scroll + selection vs Electron leg |
-| IME view/anchor host surface | open diff | `terminal.*` ledger diffs |
+| cell-grid render + input/IME/selection/mouse/attach code | established | `terminal-{core,render,surface}`, `terminal/attach.rs`; 12 `terminal.*` capabilities ledgered |
+| Real pty attach in product window | established | `TerminalHost` mounts per visible pane; live run verified subscribe → `terminal_data` inbound → `terminal_resize` on offscreen resize (9/9 checks, below) |
+| Isolated-session live evidence | **established** | `crates/ui-cpui/tests/terminal_live.rs` (`HERDR_UI_LIVE_SESSION`-gated, `pane_ops_live` precedent): real `ProductApp` + `Offscreen` + `inject_input` against an isolated herdr session's real PTY — attach lifecycle, cell-grid pixels (lit_px 1369, 924 FillText ops), click focus, keys→pty, paste via `pane.send_input`, primary-drag selection text, wheel scroll vs server `offset_from_bottom`, window resize→`terminal_resize`. Evidence: `docs/design/evidence/938-live/` (JSON + PNG + replayable `attach-stream.bin`). **Root-caused + fixed a real defect**: `GhosttyScene::render()` emits delta rows for retained canvases; cpui's `ui.custom` framebuffer clears each frame, so `TerminalSurface` now renders `render_full()` — every frame repaints the whole grid. Run: `HERDR_UI_LIVE_SESSION=<isolated> cargo test -p ui-cpui --test terminal_live` |
+| IME view/anchor host surface | open diff | `terminal.*` ledger diffs; IME device verification rides #938 |
 | Pointer capture / frame-clock bell-dot / clipboard sink | open diffs | `port-ledger.json` `terminal.scheduling.*`, host docs |
 | Mirror panes | open | `terminal.mirror` has no cpui leg status |
 
-**Verdict: code-complete, evidence-blocked.** Gate owner: **#938** (exists —
-no duplicate issue). Acceptance requires the isolated-session evidence run,
-which the #1006 WIP mount path can supply once L1c IME/font gaps allow.
+**Verdict: PARTIAL — core path established.** The attach → render → input →
+selection → scroll → resize loop is proven on a real PTY in the product
+window path. Remaining for full establishment: IME composition on a real OS
+input method, pointer capture, frame-clock bell-dot, clipboard sink and
+mirror panes (`terminal.*` open diffs above). Gate owner: **#938**.
 
 ## L2–L5 — frozen
 

@@ -140,6 +140,15 @@ impl ProductApp {
         &self.forensics
     }
 
+    /// Offscreen/live-evidence access to the terminal host (issue
+    /// #938): mount probes read attach ledgers, selection state and
+    /// paint rects between `ctx.frame` calls. Not part of the product
+    /// surface — diagnostics only.
+    #[doc(hidden)]
+    pub fn terminals_mut(&mut self) -> &mut crate::terminal_host::TerminalHost {
+        &mut self.terminals
+    }
+
     /// Spawn the UI-tick waker thread once — CPUI's `App` trait has no
     /// background executor, so a plain thread wakes the window every
     /// [`UI_TICK`] (the GPUI host's 50 ms poll cadence). The flag stops

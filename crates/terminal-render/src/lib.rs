@@ -272,6 +272,23 @@ impl<M: TextMetrics> GhosttyScene<M> {
     /// including scrollback rows when the viewport is moved — never a
     /// re-read of the attach stream (AGENTS.md §3).
     pub fn visible_text(&self) -> String {
+        let mut out = String::new();
+        for (_, line) in self.visible_rows() {
+            out.push_str(&line);
+            out.push('\n');
+        }
+        // A trailing newline per row is a delimiter, not content — drop
+        // the final one so callers can `lines()`/`contains` directly.
+        if out.ends_with('\n') {
+            out.pop();
+        }
+        out
+    }
+
+    /// `(viewport_y, text)` for the same row set [`Self::visible_text`]
+    /// reports — row indices let evidence target gestures at rows that
+    /// actually hold glyphs (issue #938 live checks).
+    pub fn visible_rows(&self) -> Vec<(u16, String)> {
         let rows_count = self.metrics.as_ref().map(|m| m.rows).unwrap_or(u32::MAX);
         let mut keys: Vec<u16> = self
             .rows
@@ -284,35 +301,26 @@ impl<M: TextMetrics> GhosttyScene<M> {
         if cols == 0 {
             // No measured grid yet — there is no honest column layout
             // to reconstruct, so report nothing rather than noise.
-            return String::new();
+            return Vec::new();
         }
-        let mut out = String::new();
-        for y in keys {
-            let Some(runs) = self.rows.get(&y) else {
-                continue;
-            };
-            // Rebuild the row by column so runs separated by unstyled
-            // gaps keep their spacing; cell text lands at its column.
-            let mut cells: Vec<&str> = vec![""; cols];
-            for run in runs {
-                let mut x = run.x;
-                for cell in &run.cells {
-                    if x < cols {
-                        cells[x] = cell.text.as_str();
+        keys.into_iter()
+            .filter_map(|y| {
+                let runs = self.rows.get(&y)?;
+                // Rebuild the row by column so runs separated by unstyled
+                // gaps keep their spacing; cell text lands at its column.
+                let mut cells: Vec<&str> = vec![""; cols];
+                for run in runs {
+                    let mut x = run.x;
+                    for cell in &run.cells {
+                        if x < cols {
+                            cells[x] = cell.text.as_str();
+                        }
+                        x += if cell.wide { 2 } else { 1 };
                     }
-                    x += if cell.wide { 2 } else { 1 };
                 }
-            }
-            let line = cells.concat();
-            out.push_str(line.trim_end());
-            out.push('\n');
-        }
-        // A trailing newline per row is a delimiter, not content — drop
-        // the final one so callers can `lines()`/`contains` directly.
-        if out.ends_with('\n') {
-            out.pop();
-        }
-        out
+                Some((y, cells.concat().trim_end().to_string()))
+            })
+            .collect()
     }
 
     /// Styled visible rows for parity observation (issue #640 probes):
@@ -490,6 +498,18 @@ impl<M: TextMetrics> GhosttyScene<M> {
 
     /// The ordered op list for this frame — port of `render()`.
     pub fn render(&mut self) -> Result<SceneFrame, String> {
+        self.render_impl(false)
+    }
+
+    /// Immediate-mode variant of [`Self::render`]: emits every row on
+    /// every call. Retained-canvas runtimes (GPUI, the TS DOM canvas)
+    /// consume deltas; a framebuffer that clears each frame — cpui's
+    /// `ui.custom` paint — needs the whole scene repainted per frame.
+    pub fn render_full(&mut self) -> Result<SceneFrame, String> {
+        self.render_impl(true)
+    }
+
+    fn render_impl(&mut self, full: bool) -> Result<SceneFrame, String> {
         let mut frame = SceneFrame::default();
         if self.metrics.is_none() || self.disposed {
             return Ok(frame);
@@ -498,7 +518,7 @@ impl<M: TextMetrics> GhosttyScene<M> {
         let w = m.cols as f64 * m.cell_w;
         // with images on screen every row band is composited on its own, so
         // every row repaints
-        let all: Vec<u16> = if !self.images.is_empty() {
+        let all: Vec<u16> = if full || !self.images.is_empty() {
             (0..m.rows as u16).collect()
         } else {
             self.pending.clone()

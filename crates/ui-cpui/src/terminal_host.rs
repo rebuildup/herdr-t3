@@ -42,8 +42,9 @@ use cpui::{FontKind, FontSet, Frame, Rect, Response, Ui};
 use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::decode_client_frame;
 use serde_json::Value;
+use terminal_core::ScreenRange;
 use terminal_render::TextMetrics;
-use terminal_surface::{HostScrollInfo, MeasureInput, SurfaceColors, SurfaceRect};
+use terminal_surface::{HostScrollInfo, MeasureInput, SurfaceColors, SurfaceMetrics, SurfaceRect};
 
 use crate::bridge_host::{BridgeHost, TerminalInbound};
 use crate::terminal::attach::{session_options, AttachChannel, AttachProbes, TerminalAttach};
@@ -111,6 +112,74 @@ struct Mounted {
     /// release — DOM pointer-capture parity (`ui.grab` is per-frame,
     /// so the host re-asserts it every frame while latched).
     capture: bool,
+    /// Last surface pipeline error (measure/tick/paint/feed) — the
+    /// `let _ =` call sites record here so live-evidence probes can
+    /// see a silently failing surface instead of a black mount.
+    last_surface_error: Option<String>,
+    /// Hex of the first `terminal_data` payload — live-evidence runs
+    /// (#938) inspect the real attach stream's leading bytes (mode
+    /// sets, clears, screen dumps) when the painted grid disagrees
+    /// with `pane.read`.
+    first_data_hex: Option<String>,
+    /// Whether the attach stream ever emitted mode-2026 ESU
+    /// (`\x1b[?2026l`) — ghostty-vt buffers the whole screen between
+    /// BSU/ESU, so a missing terminator leaves the grid blank.
+    saw_esu: bool,
+    /// `terminal_data` payload count for this mount.
+    data_frames: u64,
+    /// Concatenated inbound payload (capped) — live-evidence runs
+    /// replay the real attach stream offline when the painted grid
+    /// disagrees with `pane.read`.
+    data_log: Vec<u8>,
+}
+
+/// Diagnostics view of one mounted pane — see
+/// [`TerminalHost::probe`].
+#[derive(Debug)]
+pub struct MountProbe {
+    /// `subscribe_terminal` currently armed for this attach.
+    pub subscribed: bool,
+    /// Engine/attach death reason once `terminal_closed` lands.
+    pub dead: Option<String>,
+    /// Host-side keyboard-focus flag (click-to-focus model).
+    pub focused: bool,
+    /// Last painted interior rect in window logical pixels.
+    pub rect: Option<Rect>,
+    /// Measured cell grid + cell pixel size.
+    pub metrics: Option<SurfaceMetrics>,
+    /// Live selection range in screen coordinates, when any.
+    pub selection: Option<ScreenRange>,
+    /// Committed selection text (`None` when the read fails).
+    pub selection_text: Option<String>,
+    /// Attach outbox ledger — every client frame this pane sent,
+    /// oldest first (`subscribe_terminal`, `terminal_input`,
+    /// `terminal_resize`, `terminal_scroll`, `terminal_mouse`, `rpc`).
+    pub outbox: Vec<Value>,
+    /// `(text, overlay)` op counts of the surface's last
+    /// `RenderFrame` — cpui renders full frames (`render_full`), so a
+    /// healthy grid reports hundreds of text ops.
+    pub frame_ops: (usize, usize),
+    /// Cumulative `FillText` ops handed to the cpui painter — nonzero
+    /// proves the cell grid emitted glyphs at least once.
+    pub text_ops_painted: u64,
+    /// Scene's rendered screen text (issue #705 accessor) — the
+    /// engine-side truth a pixel check is judged against.
+    pub visible_text: String,
+    /// `(viewport_y, text)` per visible row — lets the live check aim
+    /// the selection drag at a row that actually holds glyphs.
+    pub visible_rows: Vec<(u16, String)>,
+    /// Last surface pipeline error, when the `let _ =` path recorded
+    /// one — distinguishes a dead surface from an unpainted one.
+    pub surface_error: Option<String>,
+    /// Hex of the first `terminal_data` payload (≤600 bytes) — the
+    /// raw attach-stream head for diagnosing blank-grid evidence.
+    pub first_data_hex: Option<String>,
+    /// Mode-2026 ESU seen on the wire + inbound data frame count.
+    pub saw_esu: bool,
+    pub data_frames: u64,
+    /// Concatenated inbound payload (≤256 KiB) — replayable attach
+    /// stream for offline diagnosis.
+    pub data_log: Vec<u8>,
 }
 
 /// The product terminal registry. Single-owner state like the rest of
@@ -155,6 +224,9 @@ pub struct TerminalHost {
     /// so attach subscribe/unsubscribe transitions and inbound
     /// data/close resolve the pending-frame ledger.
     forensics: Option<Arc<Mutex<crate::forensics::Forensics>>>,
+    /// `App::paint` dispatch count — live-evidence runs (#938) confirm
+    /// the custom-tag paint path actually fires offscreen.
+    paint_calls: u64,
     started: Instant,
 }
 
@@ -193,8 +265,14 @@ impl TerminalHost {
             pending_requests: Vec::new(),
             theme_dark: None,
             forensics: None,
+            paint_calls: 0,
             started: Instant::now(),
         }
+    }
+
+    /// Total `App::paint` dispatches across all tags — diagnostics.
+    pub fn paint_calls(&self) -> u64 {
+        self.paint_calls
     }
 
     /// Attach the shared stall-forensics probe (issue #715) — the app
@@ -335,6 +413,17 @@ impl TerminalHost {
         let (options, parts) = session_options(10_000);
         let config = SurfaceConfig {
             colors: surface_colors(self.theme_dark.unwrap_or(true)),
+            // Every mounted surface is attach-bound: wheel/mouse must
+            // reach the host (`HostAction::Wheel` → `terminal_scroll` /
+            // `pane.scroll`; `HostAction::MouseReport` → `terminal_mouse`)
+            // instead of the engine's local fallbacks — the
+            // `pane_terminal.rs` contract (issues #638/#706 parity).
+            // With the flags unset the core silently fell through to
+            // `scroll_by`/engine-encoded reports, so the server's
+            // authoritative scroll offset never moved and
+            // mouse-reporting programs saw no structured reports.
+            has_on_wheel: true,
+            has_on_mouse: true,
             ..SurfaceConfig::default()
         };
         let surface = match TerminalSurface::new(options, config, &self.fonts, FontKind::Mono) {
@@ -376,6 +465,11 @@ impl TerminalHost {
                 pointer_inside: false,
                 response: None,
                 capture: false,
+                last_surface_error: None,
+                first_data_hex: None,
+                saw_esu: false,
+                data_frames: 0,
+                data_log: Vec::new(),
             },
         );
         self.tags.insert(tag, pane_key);
@@ -430,7 +524,31 @@ impl TerminalHost {
             };
             match inbound {
                 TerminalInbound::Data { bytes, .. } => {
-                    let _ = m.attach.feed_data(&bytes);
+                    m.data_frames += 1;
+                    const LOG_CAP: usize = 1 << 18;
+                    if m.data_log.len() < LOG_CAP {
+                        let take = (LOG_CAP - m.data_log.len()).min(bytes.len());
+                        m.data_log.extend_from_slice(&bytes[..take]);
+                    }
+                    if !m.saw_esu
+                        && bytes
+                            .windows(8)
+                            .any(|w| w == b"\x1b[?2026l")
+                    {
+                        m.saw_esu = true;
+                    }
+                    if m.first_data_hex.is_none() {
+                        let n = bytes.len().min(600);
+                        m.first_data_hex = Some(
+                            bytes[..n]
+                                .iter()
+                                .map(|b| format!("{b:02x}"))
+                                .collect::<String>(),
+                        );
+                    }
+                    if let Err(e) = m.attach.feed_data(&bytes) {
+                        m.last_surface_error = Some(e);
+                    }
                 }
                 TerminalInbound::MouseCapture { enabled, .. } => {
                     let _ = m.attach.feed_mouse_capture(enabled);
@@ -557,7 +675,9 @@ impl TerminalHost {
         let mut repaint = false;
         for (pane_key, m) in self.mounts.iter_mut() {
             m.attach.sync();
-            let _ = m.attach.surface.tick_frame(now_ms);
+            if let Err(e) = m.attach.surface.tick_frame(now_ms) {
+                m.last_surface_error = Some(e);
+            }
             let pump = m.attach.pump();
             repaint |= pump.repaint || pump.blink_arm_ms.is_some();
             for req in pump.requests {
@@ -604,8 +724,47 @@ impl TerminalHost {
         bridge.focus_pane(machine, pane_id);
     }
 
+    /// Pane keys this host currently tracks (mounted or awaiting first
+    /// paint) — live-evidence runs (#938) use it to find the mount
+    /// before probing.
+    pub fn mounted_pane_keys(&self) -> Vec<String> {
+        self.mounts.keys().cloned().collect()
+    }
+
+    /// Diagnostics snapshot of one mount — the isolated-session live
+    /// evidence leg (#938) reads the attach outbox ledger, measured
+    /// grid, selection state and last paint rect between frames.
+    /// Read-only w.r.t. product behavior; `get_selection_text` may
+    /// queue a copy-fx repaint like any selection read.
+    pub fn probe(&mut self, pane_key: &str) -> Option<MountProbe> {
+        let focused = self.focused.clone();
+        let m = self.mounts.get_mut(pane_key)?;
+        let selection = m.attach.surface.selection_range();
+        let selection_text = m.attach.surface.get_selection_text().ok();
+        Some(MountProbe {
+            subscribed: m.attach.is_subscribed(),
+            dead: m.attach.dead.clone(),
+            focused: focused.as_deref() == Some(pane_key),
+            rect: m.rect,
+            metrics: m.attach.surface.metrics(),
+            selection,
+            selection_text,
+            outbox: m.attach.frames(),
+            frame_ops: m.attach.surface.frame_op_counts(),
+            text_ops_painted: m.attach.surface.text_ops_painted(),
+            visible_text: m.attach.surface.visible_text(),
+            visible_rows: m.attach.surface.visible_rows(),
+            surface_error: m.last_surface_error.clone(),
+            first_data_hex: m.first_data_hex.clone(),
+            saw_esu: m.saw_esu,
+            data_frames: m.data_frames,
+            data_log: m.data_log.clone(),
+        })
+    }
+
     /// `App::paint(tag, ..)` entry — forward to the mounted surface.
     pub fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
+        self.paint_calls += 1;
         self.dpr = f64::from(frame.scale());
         let Some(pane_key) = self.tags.get(&tag).cloned() else {
             return;
@@ -625,13 +784,15 @@ impl TerminalHost {
         if m.measured != Some((w, h, dpr)) {
             m.measured = Some((w, h, dpr));
             let (advance, probe) = probes;
-            let _ = m.attach.surface.measure_host(MeasureInput {
+            if let Err(e) = m.attach.surface.measure_host(MeasureInput {
                 host_width: w,
                 host_height: h,
                 advance,
                 probe_line_height: probe,
                 dpr,
-            });
+            }) {
+                m.last_surface_error = Some(e);
+            }
         }
         let base = (rect.x, rect.y);
         let cell_h = m
@@ -640,7 +801,9 @@ impl TerminalHost {
             .metrics()
             .map(|s| s.cell_h)
             .unwrap_or(14.4);
-        let _ = m.attach.surface.paint_frame(frame, base, cell_h);
+        if let Err(e) = m.attach.surface.paint_frame(frame, base, cell_h) {
+            m.last_surface_error = Some(e);
+        }
     }
 }
 
