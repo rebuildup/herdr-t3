@@ -864,7 +864,10 @@ fn seg_group(
     disabled: bool,
 ) {
     let t = cx.tokens;
-    ui.stack().children(|ui| {
+    // Web `ToggleGroup` is inline-flex — shrink-wraps. The column
+    // cross-Stretch default would stretch the stack to full width, so
+    // opt out with `self_start` (same pattern as overlay.rs).
+    ui.stack().self_start().children(|ui| {
         ui.row()
             .p(2.0)
             .gap(2.0)

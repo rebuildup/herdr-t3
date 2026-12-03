@@ -52,8 +52,8 @@
             "label": "Git surface sections",
             "field": "w",
             "web": 421.71875,
-            "cpui": 1344.0,
-            "delta": 922.28,
+            "cpui": 371.0,
+            "delta": 50.72,
             "tol": 21.09
           },
           {
@@ -178,8 +178,8 @@
             "label": "Diff scope",
             "field": "w",
             "web": 232.9375,
-            "cpui": 664.0,
-            "delta": 431.06,
+            "cpui": 206.0,
+            "delta": 26.94,
             "tol": 11.65
           },
           {
@@ -259,10 +259,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.570208,
+          "frame_ms": 0.933667,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 19.662,
+        "ratio": 32.195,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

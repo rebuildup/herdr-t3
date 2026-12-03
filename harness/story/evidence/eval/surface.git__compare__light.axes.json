@@ -52,8 +52,8 @@
             "label": "Git surface sections",
             "field": "w",
             "web": 421.71875,
-            "cpui": 1344.0,
-            "delta": 922.28,
+            "cpui": 371.0,
+            "delta": 50.72,
             "tol": 21.09
           },
           {
@@ -188,7 +188,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "web": {
           "frame_ms": 0.027999999995032946,
@@ -196,14 +196,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 1.651958,
+          "frame_ms": 2.762458,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 58.999,
+        "ratio": 98.659,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
-        }
+        },
+        "reason": "cpui 2.762ms > 2.0ms"
       }
     }
   },

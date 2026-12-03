@@ -52,8 +52,8 @@
             "label": "Git surface sections",
             "field": "w",
             "web": 421.71875,
-            "cpui": 1344.0,
-            "delta": 922.28,
+            "cpui": 371.0,
+            "delta": 50.72,
             "tol": 21.09
           },
           {
@@ -222,10 +222,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.9769170000000001,
+          "frame_ms": 1.481667,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 57.466,
+        "ratio": 87.157,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
