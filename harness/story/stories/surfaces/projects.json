@@ -4,7 +4,7 @@
  "id": "surfaces.projects",
  "title": "Surfaces/ProjectsSurface",
  "level": "surface",
- "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceFixture",
+ "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceStoryFixture",
  "theme": [
   "dark",
   "light"
@@ -13,7 +13,7 @@
   {
    "id": "ready-list",
    "root": {
-    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceFixture",
+    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceStoryFixture",
     "props": {
      "machine": "local",
      "list": {
@@ -104,7 +104,7 @@
   {
    "id": "ready-empty",
    "root": {
-    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceFixture",
+    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceStoryFixture",
     "props": {
      "machine": "local",
      "list": {
@@ -138,7 +138,7 @@
   {
    "id": "list-error",
    "root": {
-    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceFixture",
+    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceStoryFixture",
     "props": {
      "machine": "local",
      "list": {
@@ -172,7 +172,7 @@
   {
    "id": "unsupported",
    "root": {
-    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceFixture",
+    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceStoryFixture",
     "props": {
      "machine": "local",
      "capability": {
@@ -200,7 +200,7 @@
   {
    "id": "unavailable",
    "root": {
-    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceFixture",
+    "component": "src/components/ProjectsSurface.tsx#ProjectsSurfaceStoryFixture",
     "props": {
      "machine": "local",
      "capability": null

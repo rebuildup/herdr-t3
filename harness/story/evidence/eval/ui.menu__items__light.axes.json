@@ -33,63 +33,30 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "pairs": 8,
-        "unmatched_web": 1,
-        "violations": [
-          {
-            "role": "menu",
-            "label": "New tab\u2318TShow timestampsCompactComfortab",
-            "field": "w",
-            "web": 172.53125,
-            "cpui": 160.0,
-            "delta": 12.53,
-            "tol": 8.63
-          },
-          {
-            "role": "menuitem",
-            "label": "New tab\u2318T",
-            "field": "w",
-            "web": 162.53125,
-            "cpui": 152.0,
-            "delta": 10.53,
-            "tol": 8.13
-          },
-          {
-            "role": "group",
-            "label": "CompactComfortable",
-            "field": "w",
-            "web": 162.53125,
-            "cpui": 152.0,
-            "delta": 10.53,
-            "tol": 8.13
-          }
-        ],
-        "violation_count": 3
+        "pairs": 9,
+        "unmatched_web": 0,
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web_nodes": 9,
-        "cpui_nodes": 8,
-        "only_web": [
-          {
-            "role": "separator",
-            "label": ""
-          }
-        ],
+        "cpui_nodes": 9,
+        "only_web": [],
         "only_cpui": [],
-        "only_web_count": 1,
+        "only_web_count": 0,
         "only_cpui_count": 0
       }
     },
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.236,
-        "changed_fraction": 0.0008,
+        "mean_abs_diff": 0.264,
+        "changed_fraction": 0.0009,
         "size": "2880x1800",
         "heatmap": "ui.menu__items__light.diff.png",
         "thresholds": {
@@ -109,8 +76,18 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "FAIL",
+      "detail": {
+        "web": [],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
@@ -121,13 +98,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.099917,
+          "frame_ms": 0.008333,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 7.311,
+        "ratio": 1.64,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

@@ -33,31 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 1,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "y",
-            "web": 108,
-            "cpui": 100.0,
-            "delta": 8.0,
-            "tol": 5.4
-          },
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "w",
-            "web": 105.953125,
-            "cpui": 98.0,
-            "delta": 7.95,
-            "tol": 5.3
-          }
-        ],
-        "violation_count": 2
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -74,8 +55,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.24,
-        "changed_fraction": 0.0015,
+        "mean_abs_diff": 0.113,
+        "changed_fraction": 0.0009,
         "size": "2880x1800",
         "heatmap": "components.surface-layout__surface-empty__light.diff.png",
         "thresholds": {
@@ -95,28 +76,45 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "PASS",
+      "detail": {
+        "web": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ],
+        "cpui": [
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.00899999998509884,
-          "method": "forced-reflow-mean-of-300",
-          "raf_median_ms": 16.69999999999999
+          "frame_ms": 0.007999999995032946,
+          "method": "forced-reflow-blockmedian-of-5x300",
+          "raf_median_ms": 16.633999999999986
         },
         "cpui": {
-          "frame_ms": 0.165666,
+          "frame_ms": 0.0035,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 18.407,
+        "ratio": 2.286,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "PASS"
 }

@@ -1293,7 +1293,7 @@ export function ProjectsSurfaceFixture({
  * static story — recorded diff. Discover results and every mutation
  * are interaction-layer (#940).
  */
-export interface ProjectsSurfaceFixtureProps {
+export interface ProjectsSurfaceStoryFixtureProps {
   machine?: string;
   capability?: {
     contract?: string;
@@ -1311,7 +1311,7 @@ export interface ProjectsSurfaceFixtureProps {
 
 const STORY_PROJECTS_CONTRACT = "herdr-plugins.projects/v1";
 
-export function ProjectsSurfaceFixture(props: ProjectsSurfaceFixtureProps) {
+export function ProjectsSurfaceStoryFixture(props: ProjectsSurfaceStoryFixtureProps) {
   const machine = props.machine ?? "local";
   const capability = props.capability;
   const list = props.list;

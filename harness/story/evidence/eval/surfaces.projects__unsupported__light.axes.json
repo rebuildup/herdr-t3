@@ -33,12 +33,22 @@
       }
     },
     "geometry": {
-      "status": "PASS",
+      "status": "FAIL",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [],
-        "violation_count": 0
+        "violations": [
+          {
+            "role": "switch",
+            "label": "Show archived",
+            "field": "w",
+            "web": 30,
+            "cpui": 26.0,
+            "delta": 4.0,
+            "tol": 2.0
+          }
+        ],
+        "violation_count": 1
       }
     },
     "structure": {
@@ -55,8 +65,8 @@
     "pixel": {
       "status": "PASS",
       "detail": {
-        "mean_abs_diff": 0.367,
-        "changed_fraction": 0.0028,
+        "mean_abs_diff": 0.366,
+        "changed_fraction": 0.0029,
         "size": "2880x1800",
         "heatmap": "surfaces.projects__unsupported__light.diff.png",
         "thresholds": {
@@ -100,15 +110,15 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.016666666666666666,
+          "frame_ms": 0.017666666706403097,
           "method": "forced-reflow-blockmedian-of-5x300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.01175,
+          "frame_ms": 0.211167,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 1.418,
+        "ratio": 11.953,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0
@@ -116,5 +126,5 @@
       }
     }
   },
-  "overall": "PASS"
+  "overall": "FAIL"
 }
