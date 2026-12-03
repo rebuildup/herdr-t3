@@ -1,10 +1,11 @@
-//! Product application shell root (issue #1003, parent #940).
+//! Product application shell root (issue #1003/#1004, parent #940).
 //!
 //! `ProductApp` is the `cpui::App` the `hoxay-cpui` binary drives: one
 //! native window hosting the hoxay shell skeleton. This slice owns the
-//! entry/window lifecycle, theme application and the startup marks;
-//! the hash router and selection stores land in #1004, the herdr-bridge
-//! connection in #1005, and real shell composition in #1006.
+//! entry/window lifecycle, theme application, the startup marks and the
+//! shell router (`router.rs`, port of `src/shell/router.ts`); the
+//! herdr-bridge connection lands in #1005 and real shell composition in
+//! #1006.
 //!
 //! The skeleton is honest about what exists: it renders the app-shell
 //! frame (topbar + sidebar + main) with empty states, never fixture
@@ -12,73 +13,38 @@
 
 use cpui::{App, Ui};
 
-/// Shell route state — the value space `src/shell/router.ts` parses
-/// into. The full hash router (entries stack, hashchange emit,
-/// `noteNavigate`) is #1004; this slice only carries the state slot so
-/// later slices have a stable type to drive.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ShellRoute {
-    /// `#/w/<machine>/<workspaceId>`; `machine: None` is the local
-    /// machine (legacy single-segment `#/w/<workspaceId>` and `#/`).
-    Workspace {
-        machine: Option<String>,
-        workspace_id: Option<String>,
-    },
-    /// `#/settings/<section>`.
-    Settings { section: Option<String> },
-}
-
-impl Default for ShellRoute {
-    fn default() -> Self {
-        ShellRoute::Workspace {
-            machine: None,
-            workspace_id: None,
-        }
-    }
-}
-
-impl ShellRoute {
-    /// Hash-path rendering for diagnostics — mirrors the Electron
-    /// route's canonical `#/w/...` / `#/settings/...` forms.
-    pub fn hash(&self) -> String {
-        match self {
-            ShellRoute::Workspace {
-                machine,
-                workspace_id,
-            } => match (machine, workspace_id) {
-                (Some(machine), Some(workspace_id)) => {
-                    format!("#/w/{}/{}", machine, workspace_id)
-                }
-                (_, Some(workspace_id)) => format!("#/w/{}", workspace_id),
-                _ => "#/".to_string(),
-            },
-            ShellRoute::Settings { section } => match section {
-                Some(section) => format!("#/settings/{}", section),
-                None => "#/settings".to_string(),
-            },
-        }
-    }
-}
+use crate::router::{Router, ShellRoute};
 
 /// The product root view. Owns shell state that later slices populate:
-/// `route` (#1004), bridge-driven stores (#1005), composed surfaces
-/// (#1006).
+/// `router` (#1004, live), bridge-driven stores (#1005), composed
+/// surfaces (#1006).
 pub struct ProductApp {
-    route: ShellRoute,
+    router: Router,
     first_frame: bool,
 }
 
 impl ProductApp {
     pub fn new() -> Self {
         ProductApp {
-            route: ShellRoute::default(),
+            router: Router::new_default(),
             first_frame: false,
         }
     }
 
-    /// Current shell route — read-only until #1004 wires navigation.
+    /// The shell router — actions call `navigate`; the view reads
+    /// `route()`/`current_hash()` each frame.
+    pub fn router(&self) -> &Router {
+        &self.router
+    }
+
+    /// Mutable router access for navigation actions.
+    pub fn router_mut(&mut self) -> &mut Router {
+        &mut self.router
+    }
+
+    /// Current shell route.
     pub fn route(&self) -> &ShellRoute {
-        &self.route
+        self.router.route()
     }
 }
 
@@ -94,6 +60,7 @@ impl App for ProductApp {
             self.first_frame = true;
             crate::startup::mark("view.firstFrame");
         }
+        let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
         ui.column()
             .fill()
@@ -114,7 +81,7 @@ impl App for ProductApp {
                                 .text_sm()
                                 .text_color(theme.muted_foreground);
                         });
-                        ui.text(self.route.hash())
+                        ui.text(route_hash)
                             .text_sm()
                             .text_color(theme.muted_foreground);
                     });

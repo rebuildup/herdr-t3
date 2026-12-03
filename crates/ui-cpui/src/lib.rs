@@ -5,11 +5,14 @@
 //! (`harness/story/stories/*.json`) exercise; the mapping and known
 //! diffs vs `src/` are recorded in `docs/migration/cpui-components.md`.
 
+pub mod agent_organize;
 pub mod checkpoints;
 pub mod components;
+pub mod context_card;
 pub mod git;
 pub mod host;
 pub mod inbox;
+pub mod local_storage;
 pub mod machines;
 pub mod manifest;
 pub mod motion_a11y;
@@ -18,6 +21,8 @@ pub mod observe;
 pub mod product_app;
 pub mod project_scripts;
 pub mod projects;
+pub mod right_panel;
+pub mod router;
 pub mod secrets;
 pub mod sessions;
 pub mod settings;
