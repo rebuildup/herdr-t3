@@ -86,15 +86,19 @@ jobs:
           PROFILE="$(mktemp -d)"
           LOG="$PROFILE/stderr.log"
           : > "$LOG"
-          HERDR_T3_CONFIG_DIR="$PROFILE/config" \
+          # Env vars are NOT path-converted by MSYS — the native exe
+          # needs a real Windows path for its profile dir.
+          WIN_PROFILE="$(cygpath -w "$PROFILE")"
+          HERDR_T3_CONFIG_DIR="$WIN_PROFILE\\config" \
             ./native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe \
             >"$PROFILE/stdout.log" 2>"$LOG" &
           PID=$!
           cleanup() { taskkill //F //IM hoxay-cpui.exe >/dev/null 2>&1 || true; }
           trap cleanup EXIT
           # MSYS `kill -0` is unreliable for native Windows children —
-          # tasklist by PID is the source of truth for liveness.
-          proc_alive() { tasklist //FI "PID eq $PID" //NH 2>/dev/null | grep -qi "hoxay-cpui"; }
+          # tasklist by image name is the source of truth for liveness
+          # (exactly one instance runs in this step).
+          proc_alive() { tasklist //FI "IMAGENAME eq hoxay-cpui.exe" //NH 2>/dev/null | grep -qi "hoxay-cpui"; }
           deadline=$((SECONDS + 90))
           until grep -q '"stage":"startup.view_firstFrame"' "$LOG" 2>/dev/null; do
             if ! proc_alive; then
@@ -118,7 +122,7 @@ jobs:
           # Ordered-mark assertion, same contract as the macOS smoke:
           # app.init < window.open < view.firstFrame, plus a positive
           # window.scale mark (the DPI contract row).
-          python - "$LOG" <<'PY'
+          python - "$(cygpath -w "$LOG")" <<'PY'
           import re, sys
           marks = []
           scale = None
