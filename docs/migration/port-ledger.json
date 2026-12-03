@@ -879,6 +879,62 @@
    }
   },
   {
+   "capability": "sessions.surface",
+   "src_paths": [
+    "src/shell/sessions.ts",
+    "src/components/SessionsSurface.tsx",
+    "src/shell/RightPanel.tsx",
+    "src/shell/rightPanelStore.ts"
+   ],
+   "gpui_paths": [],
+   "source_sha": "ad349173efd7d80b8ee4db2bea64fd4d737502ae",
+   "ported_at": "2026-12-03",
+   "comparison": {
+    "status": "pending",
+    "electron_sha": null,
+    "gpui_sha": null,
+    "evidence": [],
+    "compared_at": null
+   },
+   "diffs": [
+    {
+     "id": "sessions.surface.host-wiring",
+     "kind": "behavioral",
+     "status": "open",
+     "summary": "sessions.rs ports the sessions.ts state layer (capability/list/show doc parsers behind the herdr-plugins.session/ contract guard, classifySessionsError via the shared pluginBoundaryReason table, sessionsSupports/sessionsSupportsMutation tri-state gating with the local close/fork allowlist intersected with advertised mutation_commands and commands, herdrAgentSessionFromBinding + resolveSessionBindingTarget agents-first/panes-fallback snapshot resolution, list/show/close/fork argv builders including the CAS --expected-revision flag, and SessionsStore — per-machine status machine where a list failure keeps ready + listError + previous rows, inflight dedup, SNAPSHOT_REFRESH_MIN_MS throttle, machine prune, lazy show detail cache keyed machine\\nsession_id; 12 unit tests). components/sessions_surface.rs renders SessionsSurfaceView (split from the SessionsSurface container) — header explainer + Refresh ghost-xs button (aria-label=\"Refresh sessions\" precedence), loading/unavailable centered lines, listError box, empty/N-of-M-shown copy, SessionRow composite buttons with the raw textContent accessible name, the expanded DetailSection (objective/parent/bindings with Open-pane resolution/executions/external refs/capability-gated Fork-Close buttons/rev footer) and the fork/close confirm Dialogs via the shared ui.dialog port with a registered SessionDialogBody. Fixture props extend the shared manifest with details (lazy show cache), snapshot (binding resolution) and dialog (pinned open mutation dialog) slots — untriggered by the manifest, kept for #940 parity rather than story simplification. The #981-authored sessions.json manifest was repaired: ses_01J5XKQ8Z/parent ses_01J5XKQ8Z expectations never matched the real shortId truncation (ses_01J5XKQ8…), and non-empty updatedAt fixtures embedded a locale-dependent toLocaleString in the row accessible name the CPUI leg cannot reproduce — corrected to the canonical rendered output (updatedAt \"\" -> — on both legs, the same constraint sibling fixtures follow). Recorded approximations: detail border-t renders as a 1px divider sibling (cpui 0.1.2 has no per-side borders), flex-wrap rows unwrapped, hover/uppercase/tracking-wide/spin cosmetics unported, formatTime ISO-slice fallback. No GPUI leg exists — sessions.surface is Electron-canonical only; this CPUI port is the first native port (gpui_paths empty).",
+     "evidence": "crates/ui-cpui/src/sessions.rs",
+     "recorded_at": "2026-12-03"
+    },
+    {
+     "id": "sessions.surface.evidence",
+     "kind": "visual",
+     "status": "open",
+     "summary": "surface.sessions: 5 cases x 2 themes — asset/token/geometry/structure/pixel/semantic/performance all PASS; interaction PASS on the ready case (Refresh click delivery parity both legs) and UNVERIFIED on the 4 static legs by design. The fully-clean axis profile is partly a consequence of the manifest repair (locale-dependent timestamps removed from fixture data); residual risk concentrates in the unexercised expandedId/details/dialog fixture paths which have no story coverage until #940 wires real show/mutation dispatch.",
+     "evidence": "harness/story/evidence/eval/summary.json",
+     "recorded_at": "2026-12-03"
+    }
+   ],
+   "cpui": {
+    "paths": [
+     "crates/ui-cpui/src/sessions.rs",
+     "crates/ui-cpui/src/components/sessions_surface.rs",
+     "crates/ui-cpui/src/components/mod.rs",
+     "crates/ui-cpui/src/lib.rs",
+     "src/components/SessionsSurface.tsx",
+     "harness/story/stories/surfaces/sessions.json"
+    ],
+    "source_sha": "ad349173efd7d80b8ee4db2bea64fd4d737502ae",
+    "status": "ported",
+    "comparison": {
+     "status": "pending",
+     "electron_sha": null,
+     "cpui_sha": null,
+     "evidence": [],
+     "compared_at": null
+    }
+   }
+  },
+  {
    "capability": "terminal.scene",
    "src_paths": [
     "src/lib/ghostty/scene.ts",

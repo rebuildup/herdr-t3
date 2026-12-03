@@ -17,6 +17,7 @@ pub mod observe;
 pub mod project_scripts;
 pub mod projects;
 pub mod secrets;
+pub mod sessions;
 pub mod settings;
 pub mod shortcuts;
 pub mod story_app;

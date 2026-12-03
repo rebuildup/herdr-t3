@@ -870,6 +870,59 @@ FAILs under the fault on both legs as required.
   fetches, run/stop mutations, selection state, `RightPanel` mount)
   is #940 application scope. `surfaces.project-scripts`: 12 cases ×
   2 themes.
+- **SessionsSurface** (#939 `sessions.surface`; plugin contract
+  `herdr-plugins.session/v1`, issues #981 reads + #990 mutations):
+  `src/components/SessionsSurface.tsx` splits the container
+  (`SessionsSurface` — store subscription, refresh dispatch, expand
+  toggle) from a pure `SessionsSurfaceView`; `SessionsSurfaceFixture`
+  mounts the real view with prop-driven `machine`/`state`/
+  `expandedId`/`refreshing` plus fixture-only `details` (the lazy
+  `show` cache projection), `snapshot` (bridge `SessionSnapshot` for
+  `herdr.agent_session:` binding resolution) and `dialog` (pinned open
+  fork/close mutation dialog) slots — the shared manifest exercises
+  none of the expanded/dialog paths, so those props are CPUI-fixture
+  extensions that keep the port honest for #940 rather than story
+  simplifications. `crates/ui-cpui/src/sessions.rs` ports the
+  `sessions.ts` state layer (capability/list/show doc parsers with
+  the `herdr-plugins.session/` contract guard, boundary-code error
+  classification via the shared `pluginBoundaryReason` table,
+  `sessionsSupports`/`sessionsSupportsMutation` tri-state gating with
+  the local `close`/`fork` allowlist ∩ advertised
+  `mutation_commands` ∩ `commands`, `herdrAgentSessionFromBinding` +
+  `resolveSessionBindingTarget` agents-first/panes-fallback snapshot
+  resolution, the `list`/`show`/`close`/`fork` argv builders, and
+  `SessionsStore` — per-machine status machine where a `list` failure
+  keeps `ready` + `listError` + previous rows, inflight dedup,
+  `SNAPSHOT_REFRESH_MIN_MS` throttle, machine prune, and the lazy
+  `show` detail cache keyed `machine\nsession_id`; 12 unit tests),
+  and `components/sessions_surface.rs` renders the view — header
+  explainer + Refresh ghost-xs Button (`aria-label="Refresh sessions"`
+  precedence), loading/unavailable centered lines, the `listError`
+  box, empty/`N of M shown` copy, `SessionRow` composite buttons
+  (StatusBadge + `shortId` + origin/`parent` + `Nb/Me · runtime` +
+  time, raw textContent accessible name), the expanded
+  `DetailSection` (idle/loading/error/ready — objective, parent,
+  bindings with `Open pane`/`native session not found` resolution,
+  executions, external refs, capability-gated Fork/Close ghost-xs
+  buttons, rev footer) and the fork/close confirm `Dialog`s via the
+  shared `ui.dialog` port with a registered `SessionDialogBody`.
+  Manifest repair: the #981-authored `sessions.json` expectations
+  predated web-leg validation — `ses_01J5XKQ8Z`/`parent
+  ses_01J5XKQ8Z` never matched the real `shortId` truncation
+  (`ses_01J5XKQ8…`), and non-empty `updatedAt` fixtures made the row
+  accessible name embed a locale-dependent `toLocaleString` the CPUI
+  leg cannot reproduce (same constraint that keeps sibling fixtures
+  at `—`); both are corrected to the canonical rendered output
+  (`updatedAt: ""` → `—` both legs). Recorded diffs: `border-t` on
+  the detail container renders as a 1px divider sibling (cpui 0.1.2
+  has no per-side borders), `flex-wrap` rows render unwrapped,
+  `hover:`/`uppercase`/`tracking-wide`/spin cosmetics unported,
+  `formatTime` ISO-slice fallback. `surface.sessions`: 5 cases × 2
+  themes — all axes PASS (interaction UNVERIFIED on the 4 static
+  legs by design; the `ready` case's Refresh click verifies on both
+  legs). All host wiring (`plugin_call` refresh/list/show/close/fork
+  dispatch, store subscription, snapshot plumbing, `RightPanel`
+  mount) is #940 application scope.
 - **GitSurface** (#939 `git.surface`):
   `src/shell/git.ts` ports to `crates/ui-cpui/src/git.rs` — the
   `herdr-plugins.git/v1` document parsers (`status`/`files`/`log`/

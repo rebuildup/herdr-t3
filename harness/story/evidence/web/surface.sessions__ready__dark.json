@@ -11,9 +11,9 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "69243a50",
+  "git_sha": "ad349173",
   "inject_fault": null,
-  "verdict": "FAIL",
+  "verdict": "PASS",
   "expect": {
     "text": [
       {
@@ -29,16 +29,16 @@
         "ok": true
       },
       {
-        "want": "ses_01J5XKQ8Z",
-        "ok": false
+        "want": "ses_01J5XKQ8…",
+        "ok": true
       },
       {
         "want": "adopt",
         "ok": true
       },
       {
-        "want": "parent ses_01J5XKQ8Z",
-        "ok": false
+        "want": "parent ses_01J5XKQ8…",
+        "ok": true
       },
       {
         "want": "2b/3e",
@@ -49,7 +49,7 @@
         "ok": true
       }
     ],
-    "text_ok": false
+    "text_ok": true
   },
   "actions": [
     {
@@ -76,8 +76,8 @@
     }
   ],
   "observed": {
-    "text": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowlisted close/fork mutations; bindings link native sessions, executions record where the logical session ran.\n\nRefresh\nactive\nses_01J5XKQ8…\nadopt\n2b/3e · herdr\n2026/2/10 21:30:00\nclosed\nses_01J7ABCD…\ncreate · parent ses_01J5XKQ8…\n1b/1e · rex\n2026/1/20 18:15:00\n\ncontract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
-    "text_chars": 448,
+    "text": "Logical sessions from the rebuildup.sessions plugin — a harness/provider/execution-independent ledger. Reads plus allowlisted close/fork mutations; bindings link native sessions, executions record where the logical session ran.\n\nRefresh\nactive\nses_01J5XKQ8…\nadopt\n2b/3e · herdr\n—\nclosed\nses_01J7ABCD…\ncreate · parent ses_01J5XKQ8…\n1b/1e · rex\n—\n\ncontract herdr-plugins.session/v1 · plugin rebuildup.sessions v0.1.0",
+    "text_chars": 414,
     "node_count": 28,
     "nodes": [
       {
@@ -202,7 +202,7 @@
       },
       {
         "role": "div",
-        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr2026/2/10 21:30:00closedses_01J7ABCD…create · parent ses_01J5XKQ8…1b/1e · rex2026/1",
+        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr—closedses_01J7ABCD…create · parent ses_01J5XKQ8…1b/1e · rex—contract herdr-plugins",
         "bounds": {
           "x": 36,
           "y": 60,
@@ -212,7 +212,7 @@
       },
       {
         "role": "div",
-        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr2026/2/10 21:30:00",
+        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr—",
         "bounds": {
           "x": 36,
           "y": 60,
@@ -222,7 +222,7 @@
       },
       {
         "role": "button",
-        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr2026/2/10 21:30:00",
+        "label": "activeses_01J5XKQ8…adopt2b/3e · herdr—",
         "bounds": {
           "x": 37,
           "y": 61,
@@ -256,7 +256,7 @@
         "bounds": {
           "x": 184.78125,
           "y": 67,
-          "w": 1023.484375,
+          "w": 1116.546875,
           "h": 16
         }
       },
@@ -264,7 +264,7 @@
         "role": "span",
         "label": "2b/3e · herdr",
         "bounds": {
-          "x": 1216.265625,
+          "x": 1309.328125,
           "y": 67,
           "w": 67.984375,
           "h": 16
@@ -272,17 +272,17 @@
       },
       {
         "role": "span",
-        "label": "2026/2/10 21:30:00",
+        "label": "—",
         "bounds": {
-          "x": 1292.25,
+          "x": 1385.3125,
           "y": 67,
-          "w": 102.75,
+          "w": 9.6875,
           "h": 16
         }
       },
       {
         "role": "div",
-        "label": "closedses_01J7ABCD…create · parent ses_01J5XKQ8…1b/1e · rex2026/1/20 18:15:00",
+        "label": "closedses_01J7ABCD…create · parent ses_01J5XKQ8…1b/1e · rex—",
         "bounds": {
           "x": 36,
           "y": 96,
@@ -292,7 +292,7 @@
       },
       {
         "role": "button",
-        "label": "closedses_01J7ABCD…create · parent ses_01J5XKQ8…1b/1e · rex2026/1/20 18:15:00",
+        "label": "closedses_01J7ABCD…create · parent ses_01J5XKQ8…1b/1e · rex—",
         "bounds": {
           "x": 37,
           "y": 97,
@@ -326,7 +326,7 @@
         "bounds": {
           "x": 187.625,
           "y": 103,
-          "w": 1037.4375,
+          "w": 1129.015625,
           "h": 16
         }
       },
@@ -334,7 +334,7 @@
         "role": "span",
         "label": "1b/1e · rex",
         "bounds": {
-          "x": 1233.0625,
+          "x": 1324.640625,
           "y": 103,
           "w": 52.671875,
           "h": 16
@@ -342,11 +342,11 @@
       },
       {
         "role": "span",
-        "label": "2026/1/20 18:15:00",
+        "label": "—",
         "bounds": {
-          "x": 1293.734375,
+          "x": 1385.3125,
           "y": 103,
-          "w": 101.265625,
+          "w": 9.6875,
           "h": 16
         }
       },
@@ -396,7 +396,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.017666666656732558,
+    "frame_ms": 0.01733333334326744,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },
