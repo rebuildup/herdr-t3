@@ -118,6 +118,10 @@ pub struct FrameOutput {
     pub open_windows: Vec<(Window, Options)>,
     /// Close this window.
     pub close_window: bool,
+    /// Minimize this window (custom caption controls).
+    pub minimize_window: bool,
+    /// Toggle between maximized and restored (custom caption controls).
+    pub toggle_maximized: bool,
 }
 
 /// Interface state kept between frames.
@@ -226,6 +230,13 @@ pub struct Context {
     pub(crate) windows: Vec<Window>,
     pub(crate) open_windows: Vec<(Window, Options)>,
     pub(crate) close_window: bool,
+    /// Pending minimize request for the window layer.
+    pub(crate) minimize_window: bool,
+    /// Pending maximize toggle for the window layer.
+    pub(crate) toggle_maximized: bool,
+    /// Window maximized state as last seen by the window layer; read by
+    /// `Ui::is_maximized` so custom caption controls can pick a glyph.
+    pub(crate) window_maximized: bool,
     pub(crate) waker: Waker,
     /// Interactive widgets of this frame.
     pub(crate) widgets: Vec<(Id, u32)>,
@@ -414,6 +425,9 @@ impl Context {
             windows: vec![Window::MAIN],
             open_windows: Vec::new(),
             close_window: false,
+            minimize_window: false,
+            toggle_maximized: false,
+            window_maximized: false,
             waker: Waker::new(|| {}),
             widgets: Vec::new(),
             selectables: Vec::new(),
@@ -533,6 +547,26 @@ impl Context {
         self.draw(&mut target.renderer, app)
     }
 
+    /// Queues synthetic input consumed by the next [`Context::frame`],
+    /// as if the OS had delivered it — the offscreen/test-host
+    /// counterpart of the window runner filling `input` from platform
+    /// events. Per-frame fields (`keys`, `text`, `shortcuts`, `scroll`,
+    /// `pressed`/`released`) are cleared by `Input::end_frame` after
+    /// each frame; held state (`pointer`, `down`) persists until the
+    /// closure changes it, matching a real press-drag-release.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.text("typed text arrives via ui.input().text");
+    /// # });
+    /// ```
+    #[doc(hidden)]
+    pub fn inject_input(&mut self, f: impl FnOnce(&mut Input)) {
+        f(&mut self.input);
+    }
+
     pub(crate) fn draw<A: App>(&mut self, renderer: &mut Renderer, app: &mut A) -> FrameOutput {
         self.scale = renderer.scale();
         self.begin();
@@ -574,6 +608,8 @@ impl Context {
             file_dialog: self.file_dialog.take(),
             open_windows: std::mem::take(&mut self.open_windows),
             close_window: std::mem::take(&mut self.close_window),
+            minimize_window: std::mem::take(&mut self.minimize_window),
+            toggle_maximized: std::mem::take(&mut self.toggle_maximized),
         };
         self.input.end_frame();
         output

@@ -154,3 +154,11 @@ no absolute positioning or margins, so an `.ime()` canvas cannot be
 overlaid on the mount — the mount itself must be the target. Only the
 focused mount sets `.ime()`; last-`.ime()`-wins semantics make the
 single-target rule explicit.
+
+Twelfth addition — offscreen input injection (`Context::inject_input`,
+hoxay #938 / L1d): queues synthetic `Input` for the next
+`Context::frame`, the test-host counterpart of the window runner
+filling `input` from platform events. `#[doc(hidden)]`; per-frame
+fields clear via `Input::end_frame`, held state (`pointer`, `down`)
+persists until changed — matching a real press-drag-release. Used by
+the isolated-session live evidence (`crates/ui-cpui/tests/`).
