@@ -1,0 +1,115 @@
+# CPUI migration layer gates — L0/L1 audit and execution ledger
+
+Canonical tracking for the #908 re-revision (2026-12-03): L1a→L1b→L1c→L1d
+must each reach 100 % on the real product path before L2+ mass production
+resumes, and #940 application composition stays frozen until L1–L4 hold.
+This file is the Git-side execution ledger the revision requires; child
+issues decompose the gates.
+
+## Gate rule
+
+- Order is strict: L1a → L1b → L1c → L1d, each verified on a real window /
+  real session — never story-rect or fixture substitutes.
+- "既存 PASS の妥当性" is re-audited per layer: a story-eval PASS does not
+  prove the layer holds (static surrogates, fixture≠product paths, missing
+  cases all count as failures).
+- #1006 (shell composition) remaining scope — 14 surface data wirings,
+  settings product view, dialogs, `terminal.mirror` ledger — is frozen
+  work-in-progress. Existing WIP is protected (PR #1013), not extended.
+- Minimal host wiring needed *for the real terminal* belongs to #938 (L1d),
+  not to upper-layer composition.
+
+## L0 — conformance / verification foundation
+
+| Piece | State | Evidence |
+| --- | --- | --- |
+| Story manifest contract | exists, enforced | `story-contract.md`, `scripts/check-story-manifest.ts` |
+| Two-leg story runner (web + cpui) | exists | `harness/story/`, ui-story-runner |
+| Multi-axis evaluator | exists | `scripts/` eval axes: asset/token/geometry/structure/pixel/semantic/performance/interaction |
+| Port ledger + icon ledger | exists, enforced in CI | `port-ledger.json`, `icon-ledger.json`, `scripts/check-port-ledger.ts` |
+| Evidence corpus | 500+ pairs | `docs/design/evidence/*/summary.json` |
+
+**Verdict: established.** Known systemic residual: the #936 font-metrics
+cascade — cpui-render 0.1.2 cannot load the macOS SF Pro variable font and
+silently falls back to Helvetica, running text ~4–8 % narrow and producing
+geometry/pixel FAILs across many pairs. Recorded as open diffs
+(`theme-tokens.font-metrics`, `ui.theme-tokens`); it is an L1c blocker, not
+an evaluator defect.
+
+## L1a — Native Window
+
+| Requirement | State | Evidence / gap |
+| --- | --- | --- |
+| Real CPUI window opens | yes | `hoxay-cpui` bin, `product_app.rs`; smoke: firstFrame ~119 ms, bridge.ready ~181 ms |
+| Window metrics = Electron contract | partial | `Options`: 1440×900, min 960×600 (`desktop/main.ts` parity) |
+| Native frame / titlebar / client-area contract | **missing** | cpui `Options` exposes no titlebar styling; platform default only — contract undecided |
+| Window operations (min/max/zoom/fullscreen, resize) | **missing** | no handlers; `resizable` default only |
+| Focus / lifecycle events | **missing** | no focus/blur/close handling in product app |
+| DPI / scale | partial | `frame.scale()` read for terminal dpr only; no contract test |
+| OS difference contract | **missing** | macOS smoke only; Windows leg is #1007 scope |
+
+**Verdict: PARTIAL — real window launches, contract not established.**
+Child issue: L1a window foundation.
+
+## L1b — Layout Engine
+
+| Requirement | State | Evidence / gap |
+| --- | --- | --- |
+| Engine (cpui/taffy) | present | all surfaces lay out through `Ui` |
+| Canonical region contract | **missing** | no doc mapping `docs/design/app-shell.md` regions (sidebar/main/pane/right-panel) to layout rules |
+| Product regions on real layout | **placeholder** | `shell.rs` pane cells are fixed 320×200, right panel fixed 340 px, topbar fixed 52 px — fixed geometry the gate forbids ("固定座標・画面ごとの寸法帳尻合わせ・仮の箱による合格は禁止") |
+| Split/resize propagation | **missing** | no pane split tree; `PaneGrid` percent-inset approximation only |
+
+**Verdict: engine present, product region contract NOT established.**
+Child issue: L1b layout/region contract.
+
+## L1c — Rendering & Input
+
+| Requirement | State | Evidence / gap |
+| --- | --- | --- |
+| Tokens/theme | established | `tokens.rs` resolved from `src/index.css`; token axis in evaluator |
+| Icons | established | `cpui-icon-map.json`: 96 ledger icons classified, zero unresolved |
+| Font resolution/metrics/shaping/CJK | **blocked** | #936: SF Pro variable font unloadable → Helvetica fallback; geometry/pixel residuals systematic |
+| Hit-testing / pointer | partial | cpui pointer pipeline; terminal pointer routed, middle-button/secondary-edge gaps recorded (`terminal::input`) |
+| Keyboard / focus | partial | chords dispatch wired (#1006 WIP); `FocusTarget` producer mapping open; no OS-level focus model |
+| IME | **missing** | surface emits `ImeAnchor`/`ImeView`/`ImeViewHide`; cpui 0.1.2 needs `.ime()` canvas — incompatible with `ui.custom`+`App::paint` terminal mount |
+| Clipboard | partial | selection→`ui.copy_text` works; paste/read path not wired |
+| Pointer capture | **missing** | `HostRequest::PointerCapture` collected, no `ui.grab` wiring (GPUI host parity gap too) |
+
+**Verdict: PARTIAL — rendering evidenced, font metrics + IME are hard
+blockers.** Child issue: L1c rendering/input foundation (font resolution is
+its own prerequisite inside it).
+
+## L1d — Terminal Foundation (#938)
+
+| Requirement | State | Evidence / gap |
+| --- | --- | --- |
+| cell-grid render + input/IME/selection/mouse/attach code | code-complete | `terminal-{core,render,surface}`, `terminal/attach.rs`; 12 `terminal.*` capabilities ledgered |
+| Real pty attach in product window | WIP | `TerminalHost` mounts per visible pane (PR #1013); subscribe/inbound/pump wired |
+| Isolated-session live evidence | **missing — acceptance blocker** | no run yet: cell-grid draw + keys + paste + scroll + selection vs Electron leg |
+| IME view/anchor host surface | open diff | `terminal.*` ledger diffs |
+| Pointer capture / frame-clock bell-dot / clipboard sink | open diffs | `port-ledger.json` `terminal.scheduling.*`, host docs |
+| Mirror panes | open | `terminal.mirror` has no cpui leg status |
+
+**Verdict: code-complete, evidence-blocked.** Gate owner: **#938** (exists —
+no duplicate issue). Acceptance requires the isolated-session evidence run,
+which the #1006 WIP mount path can supply once L1c IME/font gaps allow.
+
+## L2–L5 — frozen
+
+Per the gate, L2 Primitives re-audit, L3 Composite, L4 Surfaces re-fit and
+L5 Application integration do not start until L1a–d hold. The #939 surface
+ports remain valid *staged reference ports* (prop-driven fixtures, story
+evidence) but their product-path equivalence is exactly what L2–L4 must
+re-judge — existing story PASSes are not layer-gate evidence.
+
+## Child-issue decomposition
+
+| Gate | Issue | Notes |
+| --- | --- | --- |
+| L1a | #1014 | native window contract: titlebar/frame, window ops, focus/lifecycle, DPI, OS diff |
+| L1b | #1015 | canonical region contract + real split/scroll layout replacing fixed cells |
+| L1c | #1016 | font resolution fix (SF Pro load or sanctioned fallback contract), IME path, pointer capture, focus model |
+| L1d | #938 (exists) | isolated-session live evidence + open `terminal.*` diffs |
+
+L2–L5 decompose after L1d closes, per the revision's ordering.
