@@ -336,7 +336,7 @@ impl CheckpointsFixtureState {
             gc: GcState::default(),
             prune: PruneState::default(),
             diff: DiffState {
-                side_a: String::new(),
+                side_a: "HEAD".to_string(),
                 side_b: "HEAD".to_string(),
                 base: None,
                 res: None,
@@ -414,7 +414,7 @@ fn fixture_entry() -> CheckpointEntry {
         "commit": "0123456789abcdef0123456789abcdef01234567",
         "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
         "branch": "main",
-        "created_at": "2025-01-01T00:00:00.000Z",
+        "created_at": "",
         "label": "before refactor",
         "kind": "manual",
         "group_id": null,
@@ -1301,8 +1301,8 @@ fn label(ui: &mut Ui<'_>, sn: &Sink, s: &str, cx: &MountCx) {
 /// drives real state, so the popup renders in-flow under the trigger
 /// while `open_select` matches. Trigger chrome mirrors
 /// `select.rs` (`min-h-6 px-2 py-1 text-2xs`, chevron); the combobox
-/// name is the value text (the Web leg's observed name — the
-/// `aria-label` prop is dropped like the git port). The root's
+/// name is the select's raw `value` (`sel`) while `display` is the
+/// shown label — matching the Web leg's observed names. The root's
 /// hidden `TextInput` surrogate is emitted per select.
 #[allow(clippy::too_many_arguments)]
 fn select_ctl(
@@ -1311,7 +1311,8 @@ fn select_ctl(
     st: &Rc<RefCell<CheckpointsFixtureState>>,
     sn: Option<&Sink>,
     id: SelectId,
-    value: &str,
+    sel: &str,
+    display: &str,
     options: &[(String, String)],
     width: Option<f32>,
     open: bool,
@@ -1321,10 +1322,12 @@ fn select_ctl(
     ui.overlay(Place::At(0.0, 0.0))
         .children(|ui| hidden(ui, Role::TextInput, ""));
     if let Some(sn) = sn {
-        push(sn, value);
+        push(sn, display);
     }
     let list_label: String = options.iter().map(|(_, l)| l.clone()).collect();
-    overlay_surface(ui, Role::ComboBox, value, width.is_none(), false, |ui| {
+    // Web leg: the combobox accessible name is the select's raw
+    // `value` ("pane"/"discover"/"cp-0001"), not the displayed label.
+    overlay_surface(ui, Role::ComboBox, sel, width.is_none(), false, |ui| {
         let mut row = ui
             .row()
             .min_h(24.0)
@@ -1341,7 +1344,7 @@ fn select_ctl(
         }
         let (_, response) = row.children_with_response(|ui| {
             ui.row().gap(6.0).items_center().min_w(0.0).children(|ui| {
-                tx(ui, None, value, 11.0, t.foreground, Tx { nowrap: true, ..Tx::default() });
+                tx(ui, None, display, 11.0, t.foreground, Tx { nowrap: true, ..Tx::default() });
             });
             paint_glyph(ui, cx, IconName::ChevronDown, 14.0, t.muted_foreground);
         });
@@ -1349,11 +1352,7 @@ fn select_ctl(
             ui.set_cursor(CursorIcon::Pointer);
         }
         let activated = response.clicked();
-        cx.events.push(format!("click:{value}"));
-        ui.canvas(Sizing::FILL, Sizing::FILL)
-            .aria_role(Role::ComboBox)
-            .aria_label(value.to_string())
-            .paint(|_| {});
+        cx.events.push(format!("click:{display}"));
         if activated {
             let mut g = st.borrow_mut();
             g.open_select = if g.open_select == Some(id) { None } else { Some(id) };
@@ -1374,7 +1373,7 @@ fn select_ctl(
             .p(4.0)
             .children(|ui| {
                 for (opt_value, opt_label) in options {
-                    let selected = opt_value == value;
+                    let selected = opt_value.as_str() == sel;
                     let label = opt_label.clone();
                     let opt_value = opt_value.clone();
                     overlay_surface(ui, Role::ListBoxOption, &label, true, false, |ui| {
@@ -1576,7 +1575,7 @@ fn create_form(
         let g = st.borrow();
         (
             g.pane_id.clone(),
-            supports(g.cap.lookup(), "create").unwrap_or(false),
+            supports_mutation(g.cap.lookup(), "create").unwrap_or(false),
             g.create.mode,
             if g.pane_id.is_some() && g.create.mode == CreateMode::Pane {
                 CreateMode::Pane
@@ -1597,50 +1596,57 @@ fn create_form(
     let busy = st.borrow().create.busy;
     let can_submit = can_create && !busy && target_valid;
 
-    // `grid @md:grid-cols-2` approximated as stacked field rows
-    // (container queries have no CPUI analogue — recorded diff).
+    // `grid @md:grid-cols-2` — at the story container width the first
+    // row is two columns (Target | repo field/note); Label and the
+    // auto row span both (`@md:col-span-2`).
     ui.column().w_fill().gap(8.0).children(|ui| {
-        // Target select.
-        ui.column().w_fill().gap(4.0).children(|ui| {
-            label(ui, sn, "Target", cx);
-            let value = match effective_mode {
-                CreateMode::Pane => format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
-                CreateMode::Repo => "Repository path".to_string(),
-            };
-            let mut options: Vec<(String, String)> = Vec::new();
-            if pane_id.is_some() {
-                options.push((
-                    "pane".to_string(),
-                    format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
-                ));
+        ui.row().w_fill().items_end().gap(8.0).children(|ui| {
+            // Target select.
+            ui.column().w_fill().min_w(0.0).gap(4.0).children(|ui| {
+                label(ui, sn, "Target", cx);
+                let value = match effective_mode {
+                    CreateMode::Pane => format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
+                    CreateMode::Repo => "Repository path".to_string(),
+                };
+                let mut options: Vec<(String, String)> = Vec::new();
+                if pane_id.is_some() {
+                    options.push((
+                        "pane".to_string(),
+                        format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
+                    ));
+                }
+                options.push(("repo".to_string(), "Repository path".to_string()));
+                let open = st.borrow().open_select == Some(SelectId::CreateTarget);
+                let sel = match effective_mode {
+                    CreateMode::Pane => "pane",
+                    CreateMode::Repo => "repo",
+                };
+                select_ctl(
+                    ui, cx, st, Some(sn), SelectId::CreateTarget,
+                    sel, &value, &options, None, open,
+                );
+            });
+            match effective_mode {
+                CreateMode::Repo => {
+                    ui.column().w_fill().min_w(0.0).gap(4.0).children(|ui| {
+                        label(ui, sn, "Repo path", cx);
+                        let slot = st.borrow().create.repo_path.clone();
+                        field_input(ui, cx, &slot, "path/inside/repo", "path/inside/repo");
+                    });
+                }
+                CreateMode::Pane => {
+                    ui.row().w_fill().min_w(0.0).items_end().children(|ui| {
+                        ptxt(
+                            ui,
+                            sn,
+                            "captures the work tree of the pane's repo",
+                            12.0,
+                            t.muted_foreground,
+                        );
+                    });
+                }
             }
-            options.push(("repo".to_string(), "Repository path".to_string()));
-            let open = st.borrow().open_select == Some(SelectId::CreateTarget);
-            select_ctl(
-                ui, cx, st, Some(sn), SelectId::CreateTarget,
-                &value, &options, None, open,
-            );
         });
-        match effective_mode {
-            CreateMode::Repo => {
-                ui.column().w_fill().gap(4.0).children(|ui| {
-                    label(ui, sn, "Repo path", cx);
-                    let slot = st.borrow().create.repo_path.clone();
-                    field_input(ui, cx, &slot, "path/inside/repo", "path/inside/repo");
-                });
-            }
-            CreateMode::Pane => {
-                ui.row().w_fill().items_end().children(|ui| {
-                    ptxt(
-                        ui,
-                        sn,
-                        "captures the work tree of the pane's repo",
-                        12.0,
-                        t.muted_foreground,
-                    );
-                });
-            }
-        }
         // Label (optional).
         ui.column().w_fill().gap(4.0).children(|ui| {
             label(ui, sn, "Label (optional)", cx);
@@ -1866,63 +1872,72 @@ fn save_group_form(
     };
     let can_submit = can_save && !busy && target_valid;
 
+    // `grid @md:grid-cols-2` — Repo set | repo field/note on the first
+    // row; the Label field spans both columns.
     ui.column().w_fill().gap(8.0).children(|ui| {
-        // Repo set select.
-        ui.column().w_fill().gap(4.0).children(|ui| {
-            label(ui, sn, "Repo set", cx);
-            let value = match effective_mode {
-                SaveMode::Discover => "All session repos (live discovery)".to_string(),
-                SaveMode::Pane => format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
-                SaveMode::Repos => "Repository list".to_string(),
-            };
-            let mut options = vec![(
-                "discover".to_string(),
-                "All session repos (live discovery)".to_string(),
-            )];
-            if pane_id.is_some() {
-                options.push((
-                    "pane".to_string(),
-                    format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
-                ));
+        ui.row().w_fill().items_end().gap(8.0).children(|ui| {
+            // Repo set select.
+            ui.column().w_fill().min_w(0.0).gap(4.0).children(|ui| {
+                label(ui, sn, "Repo set", cx);
+                let value = match effective_mode {
+                    SaveMode::Discover => "All session repos (live discovery)".to_string(),
+                    SaveMode::Pane => format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
+                    SaveMode::Repos => "Repository list".to_string(),
+                };
+                let mut options = vec![(
+                    "discover".to_string(),
+                    "All session repos (live discovery)".to_string(),
+                )];
+                if pane_id.is_some() {
+                    options.push((
+                        "pane".to_string(),
+                        format!("Focused pane ({})", pane_id.as_deref().unwrap_or("")),
+                    ));
+                }
+                options.push(("repos".to_string(), "Repository list".to_string()));
+                let open = st.borrow().open_select == Some(SelectId::SaveSet);
+                let sel = match effective_mode {
+                    SaveMode::Discover => "discover",
+                    SaveMode::Pane => "pane",
+                    SaveMode::Repos => "repos",
+                };
+                select_ctl(
+                    ui, cx, st, Some(sn), SelectId::SaveSet,
+                    sel, &value, &options, None, open,
+                );
+            });
+            match effective_mode {
+                SaveMode::Repos => {
+                    ui.column().w_fill().min_w(0.0).gap(4.0).children(|ui| {
+                        label(ui, sn, "Repo paths (one per line)", cx);
+                        let slot = st.borrow().save.repos_text.clone();
+                        area_input(ui, cx, &slot, "path/to/repo-a\npath/to/repo-b", "Save group repository paths");
+                    });
+                }
+                SaveMode::Pane => {
+                    ui.row().w_fill().min_w(0.0).items_end().children(|ui| {
+                        ptxt(
+                            ui,
+                            sn,
+                            "captures the work tree of the pane's repo only",
+                            12.0,
+                            t.muted_foreground,
+                        );
+                    });
+                }
+                SaveMode::Discover => {
+                    ui.row().w_fill().min_w(0.0).items_end().children(|ui| {
+                        ptxt(
+                            ui,
+                            sn,
+                            "captures every repo resolved from live pane cwds; non-repo cwds are reported as skipped",
+                            12.0,
+                            t.muted_foreground,
+                        );
+                    });
+                }
             }
-            options.push(("repos".to_string(), "Repository list".to_string()));
-            let open = st.borrow().open_select == Some(SelectId::SaveSet);
-            select_ctl(
-                ui, cx, st, Some(sn), SelectId::SaveSet,
-                &value, &options, None, open,
-            );
         });
-        match effective_mode {
-            SaveMode::Repos => {
-                ui.column().w_fill().gap(4.0).children(|ui| {
-                    label(ui, sn, "Repo paths (one per line)", cx);
-                    let slot = st.borrow().save.repos_text.clone();
-                    area_input(ui, cx, &slot, "path/to/repo-a\npath/to/repo-b", "Save group repository paths");
-                });
-            }
-            SaveMode::Pane => {
-                ui.row().w_fill().items_end().children(|ui| {
-                    ptxt(
-                        ui,
-                        sn,
-                        "captures the work tree of the pane's repo only",
-                        12.0,
-                        t.muted_foreground,
-                    );
-                });
-            }
-            SaveMode::Discover => {
-                ui.row().w_fill().items_end().children(|ui| {
-                    ptxt(
-                        ui,
-                        sn,
-                        "captures every repo resolved from live pane cwds; non-repo cwds are reported as skipped",
-                        12.0,
-                        t.muted_foreground,
-                    );
-                });
-            }
-        }
         // Label.
         ui.column().w_fill().gap(4.0).children(|ui| {
             label(ui, sn, "Label (optional — applied to every captured entry)", cx);
@@ -3180,18 +3195,28 @@ fn diff_pane(
             ui.column().w_fill().min_w(0.0).gap(4.0).children(|ui| {
                 label(ui, sn, "A", cx);
                 let open = st.borrow().open_select == Some(SelectId::DiffA);
+                let display_a = options
+                    .iter()
+                    .find(|(v, _)| v == &side_a)
+                    .map(|(_, l)| l.clone())
+                    .unwrap_or_else(|| side_a.clone());
                 select_ctl(
                     ui, cx, st, Some(sn), SelectId::DiffA,
-                    &side_a, &options, None, open,
+                    &side_a, &display_a, &options, None, open,
                 );
             });
             ptxt(ui, sn, "→", 12.0, t.muted_foreground);
             ui.column().w_fill().min_w(0.0).gap(4.0).children(|ui| {
                 label(ui, sn, "B", cx);
                 let open = st.borrow().open_select == Some(SelectId::DiffB);
+                let display_b = options
+                    .iter()
+                    .find(|(v, _)| v == &side_b)
+                    .map(|(_, l)| l.clone())
+                    .unwrap_or_else(|| side_b.clone());
                 select_ctl(
                     ui, cx, st, Some(sn), SelectId::DiffB,
-                    &side_b, &options, None, open,
+                    &side_b, &display_b, &options, None, open,
                 );
             });
             let a = side_a.clone();
@@ -4156,7 +4181,7 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                                     if field_input(
                                         ui, cx, &repo_slot,
                                         "Filter by repo path (empty = all)",
-                                        "Filter by repo path (empty = all)",
+                                        "Filter checkpoints by repo path",
                                     ) {
                                         let mut g = st.borrow_mut();
                                         let v = g.repo_draft.borrow().clone();
@@ -4169,7 +4194,7 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                                             if field_input(
                                                 ui, cx, &group_slot,
                                                 "Filter by group id (empty = all)",
-                                                "Filter by group id (empty = all)",
+                                                "Filter checkpoints by group id",
                                             ) {
                                                 let mut g = st.borrow_mut();
                                                 let v = g.group_draft.borrow().clone();
@@ -4186,7 +4211,7 @@ pub fn render_fixture(ui: &mut Ui<'_>, props: &Value, _children: &[Node], cx: &m
                                         let open = st.borrow().open_select == Some(SelectId::Limit);
                                         select_ctl(
                                             ui, cx, &st, Some(sn), SelectId::Limit,
-                                            &limit_label, &options, Some(96.0), open,
+                                            &limit_label, &limit_label, &options, Some(96.0), open,
                                         );
                                     });
                                     auto_note(ui, Some(sn), list_auto.as_ref(), cx);

@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "bab9c7c6",
+  "git_sha": "b14d2fca",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -46,8 +46,8 @@
     }
   ],
   "observed": {
-    "text": "Worktree checkpoints from the rebuildup.checkpoints plugin — synthetic commits under hidden git refs. Capture never touches your index or staging area; restore previews changes first and always keeps a pre-restore checkpoint.\n\nNew checkpoint\nTarget\npane\ncaptures the work tree of the pane's repo\nLabel (optional)\nRecord as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.\nCapture checkpoint\nSave group\nRepo set\ndiscover\ncaptures every repo resolved from live pane cwds; non-repo cwds are reported as skipped\nLabel (optional — applied to every captured entry)\nSave group\nCheckpoints\n1\n100\nbefore refactor\nhoxay · 2025/1/1 9:00:00 · main\nCheckpoint\n\nSelect a checkpoint to inspect it\n\nDiff\nA\nHEAD\n→\nB\nHEAD\nCompare\n\npick two different sides\n\nMaintenance…",
-    "text_chars": 884,
+    "text": "Worktree checkpoints from the rebuildup.checkpoints plugin — synthetic commits under hidden git refs. Capture never touches your index or staging area; restore previews changes first and always keeps a pre-restore checkpoint.\n\nNew checkpoint\nTarget\npane\ncaptures the work tree of the pane's repo\nLabel (optional)\nRecord as auto — marks the entry kind:\"auto\" for agent-detected work-unit boundaries. It only labels this capture; the plugin's agent-status hook captures work-units automatically regardless.\nCapture checkpoint\nSave group\nRepo set\ndiscover\ncaptures every repo resolved from live pane cwds; non-repo cwds are reported as skipped\nLabel (optional — applied to every captured entry)\nSave group\nCheckpoints\n1\n100\nbefore refactor\nhoxay · — · main\nCheckpoint\n\nSelect a checkpoint to inspect it\n\nDiff\nA\nHEAD\n→\nB\nHEAD\nCompare\n\npick two different sides\n\nMaintenance…",
+    "text_chars": 869,
     "node_count": 120,
     "nodes": [
       {
@@ -622,7 +622,7 @@
       },
       {
         "role": "section",
-        "label": "Checkpoints1100before refactorhoxay · 2025/1/1 9:00:00 · main",
+        "label": "Checkpoints1100before refactorhoxay · — · main",
         "bounds": {
           "x": 48,
           "y": 513,
@@ -852,7 +852,7 @@
       },
       {
         "role": "div",
-        "label": "before refactorhoxay · 2025/1/1 9:00:00 · main",
+        "label": "before refactorhoxay · — · main",
         "bounds": {
           "x": 48,
           "y": 638,
@@ -862,7 +862,7 @@
       },
       {
         "role": "button",
-        "label": "before refactorhoxay · 2025/1/1 9:00:00 · main",
+        "label": "before refactorhoxay · — · main",
         "bounds": {
           "x": 48,
           "y": 638,
@@ -872,7 +872,7 @@
       },
       {
         "role": "span",
-        "label": "before refactorhoxay · 2025/1/1 9:00:00 · main",
+        "label": "before refactorhoxay · — · main",
         "bounds": {
           "x": 54,
           "y": 644,
@@ -892,7 +892,7 @@
       },
       {
         "role": "span",
-        "label": "hoxay · 2025/1/1 9:00:00 · main",
+        "label": "hoxay · — · main",
         "bounds": {
           "x": 54,
           "y": 660,
@@ -1286,7 +1286,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.055,
+    "frame_ms": 0.08199999998013179,
     "method": "forced-reflow-mean-of-300",
     "raf_median_ms": 16.69999999999999
   },

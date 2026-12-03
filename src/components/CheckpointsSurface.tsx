@@ -2547,7 +2547,10 @@ const FIXTURE_ENTRY: CheckpointEntry = {
   commit: "0123456789abcdef0123456789abcdef01234567",
   head_sha: "fedcba9876543210fedcba9876543210fedcba98",
   branch: "main",
-  created_at: "2025-01-01T00:00:00.000Z",
+  // Empty → `formatTime` renders "—" on both legs; a real ISO would
+  // hit locale-dependent `toLocaleString` (unreproducible on CPUI,
+  // same constraint as the sessions surface fixtures).
+  created_at: "",
   label: "before refactor",
   kind: "manual",
   group_id: null,

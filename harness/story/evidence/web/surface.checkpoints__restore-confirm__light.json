@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "bab9c7c6",
+  "git_sha": "b14d2fca",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -1940,9 +1940,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.0743333333482345,
+    "frame_ms": 0.15933333332339922,
     "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "raf_median_ms": 16.699999999999818
   },
   "captures": {
     "initial": "surface.checkpoints__restore-confirm__light.png"

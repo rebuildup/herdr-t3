@@ -922,10 +922,20 @@ FAILs under the fault on both legs as required.
   except inside `ui.text_input`/`ui.textarea`; `truncate`,
   `flex-wrap` spacing, `max-h-* overflow-auto` scroll clipping,
   `Switch` visuals and the `@2xl`/`@md`/`@sm` container
-  breakpoints are approximations (fixed two-column row, stacked
-  field rows); `pre` blocks keep their text but lose scroll
-  clipping. All host wiring (`plugin_call` capability probe +
-  list/show/diff/plan/gc/prune/create/save/restore/restore-group/
-  delete fetches and mutations, store refresh, `RightPanel`
-  mount) is #940 application scope. `surface.checkpoints`: 15
-  cases × 2 themes; CPUI leg and axis eval pending.
+  breakpoints are approximations (the `@md` two-column grid rows
+  render as fixed `w_fill` column pairs); `pre` blocks keep their
+  text but lose scroll clipping. All host wiring (`plugin_call`
+  capability probe + list/show/diff/plan/gc/prune/create/save/
+  restore/restore-group/delete fetches and mutations, store
+  refresh, `RightPanel` mount) is #940 application scope.
+  `surface.checkpoints`: 15 cases × 2 themes; Web 30/30 and CPUI
+  30/30 legs PASS. Axes: asset/token/structure/semantic PASS on
+  all 30 pairs; interaction PASS on the 8 action legs
+  (mutation-create/save, delete/restore/restore-group confirms,
+  gc-preview dry-run, diff Compare); residuals ledgered as
+  `checkpoints.surface.geometry-pixel` — geometry/pixel FAIL on
+  26 pairs (#936 font-metrics cascade) and performance FAIL on
+  28 (frame_ms ~7–11 ms vs 3.0 ms budget). Web evidence required
+  best-of-N reruns: the story runner's StrictMode double-mount
+  intermittently duplicates portaled dialogs; committed JSONs are
+  `matched: 1` captures.
