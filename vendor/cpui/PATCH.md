@@ -200,7 +200,13 @@ border and snap layouts survive, unlike `with_decorations(false)` —
 then `DwmExtendFrameIntoClientArea` with -1 margins ("sheet of glass")
 keeps the DWM frame, rounded corners and border hit-testing, and the
 existing `DWMWA_CAPTION_COLOR`/`DWMWA_TEXT_COLOR`/immersive-dark
-attributes theme what little non-client UI remains. winit owns the
+attributes theme what little non-client UI remains. `HiddenOverlay`'s
+`color`/`symbol_color` are `Option<Color>`: `None` resolves to the
+live `Theme`'s `surface`/`foreground`, and `apply_title_bar`/
+`sync_title_bar` now take the current `&Theme` so an appearance flip
+re-tints the DWM caption attributes on `ThemeChanged` (previously the
+creation-time constants went stale — the documented residual is
+closed). winit owns the
 wndproc and exposes no `WM_NCHITTEST` hook, so drag reuses
 `Window::drag_window` (it posts `WM_NCLBUTTONDOWN`/`HTCAPTION`
 itself); caption buttons are app-drawn and reach the OS through new

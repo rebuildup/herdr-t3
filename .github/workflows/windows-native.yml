@@ -72,3 +72,68 @@ jobs:
           test -f native-dist/hoxay-cpui-windows-x64/VERSION.txt
           grep -q "ui=cpui" native-dist/hoxay-cpui-windows-x64/VERSION.txt
           ls -la native-dist/hoxay-cpui-windows-x64/
+      # L1a runtime leg (issue #1014): launch the real bundled exe on
+      # Windows — window creation runs the HiddenOverlay chrome path
+      # (WS_CAPTION strip + DWM glass + app-drawn caption buttons), and
+      # the ordered startup marks on stderr prove first frame + bridge
+      # bring-up. windows-latest runners have a window station, so a
+      # GUI app can create its window headfully; a red step here is the
+      # tracked runtime-verification signal, same as the build leg.
+      - name: CPUI window runtime smoke
+        shell: bash
+        run: |
+          set -u
+          PROFILE="$(mktemp -d)"
+          LOG="$PROFILE/stderr.log"
+          : > "$LOG"
+          HERDR_T3_CONFIG_DIR="$PROFILE/config" \
+            ./native-dist/hoxay-cpui-windows-x64/hoxay-cpui.exe \
+            >"$PROFILE/stdout.log" 2>"$LOG" &
+          PID=$!
+          cleanup() { taskkill //F //IM hoxay-cpui.exe >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          deadline=$((SECONDS + 90))
+          until grep -q '"stage":"startup.view_firstFrame"' "$LOG" 2>/dev/null; do
+            if ! kill -0 "$PID" 2>/dev/null; then
+              echo "FAIL: hoxay-cpui exited before view.firstFrame"
+              cat "$LOG"; exit 1
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "FAIL: timed out waiting for view.firstFrame"
+              cat "$LOG"; exit 1
+            fi
+            sleep 1
+          done
+          # Grace window for the bridge marks, then require the process
+          # still alive — a chrome/IME crash after first frame is a fail.
+          sleep 5
+          if ! kill -0 "$PID" 2>/dev/null; then
+            echo "FAIL: process died after first frame"
+            cat "$LOG"; exit 1
+          fi
+          cat "$LOG"
+          # Ordered-mark assertion, same contract as the macOS smoke:
+          # app.init < window.open < view.firstFrame, plus a positive
+          # window.scale mark (the DPI contract row).
+          python - "$LOG" <<'PY'
+          import re, sys
+          marks = []
+          scale = None
+          for line in open(sys.argv[1]):
+              m = re.search(r'\{"stage":"startup\.([^"]+)","ms":(\d+)\}', line)
+              if m:
+                  stage = m.group(1)
+                  marks.append(stage)
+                  sm = re.fullmatch(r"window_scale=([0-9.]+)", stage)
+                  if sm:
+                      scale = float(sm.group(1))
+          order = marks
+          required = ["app_init", "window_open", "view_firstFrame"]
+          ok = all(s in order for s in required) and \
+               order.index("app_init") < order.index("window_open") < \
+               order.index("view_firstFrame") and scale is not None and scale > 0
+          print("startup marks:", marks)
+          print("scale_factor:", scale)
+          if not ok:
+              sys.exit("FAIL: startup mark contract not met on Windows")
+          PY
