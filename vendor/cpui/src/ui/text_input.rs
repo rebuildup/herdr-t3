@@ -33,6 +33,9 @@ pub struct TextInput<'v> {
     placeholder: Range<u32>,
     width: Sizing,
     rows: Option<u32>,
+    /// A floor on the framed height, applied as `min_height` so it wins
+    /// over the rows-derived fixed height (hoxay #1024 patch).
+    min_h: Option<f32>,
     autofocus: bool,
     /// No frame or padding: the editable part of a combobox, which draws the frame.
     bare: bool,
@@ -85,6 +88,7 @@ impl<'a> Ui<'a> {
             placeholder: 0..0,
             width: Sizing::FILL,
             rows: None,
+            min_h: None,
             autofocus: false,
             bare: false,
             password: false,
@@ -193,6 +197,21 @@ impl Element<'_, '_, TextInput<'_>> {
     /// ```
     pub fn multiline(self, rows: u32) -> Self {
         self.with(|i| i.rows = Some(rows.max(1)))
+    }
+
+    /// A floor on the framed height in pixels; wins over the
+    /// rows-derived height, matching CSS `min-height` on a textarea.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # let mut notes = String::new();
+    /// # cpui::doctest::show(move |ui| {
+    /// ui.textarea(&mut notes).min_h(64.0);
+    /// # });
+    /// ```
+    pub fn min_h(self, px: f32) -> Self {
+        self.with(|i| i.min_h = Some(px))
     }
 
     /// Takes the focus when first shown.
@@ -338,6 +357,7 @@ impl Widget for TextInput<'_> {
             placeholder,
             width,
             rows,
+            min_h,
             autofocus,
             bare,
             password,
@@ -527,6 +547,10 @@ impl Widget for TextInput<'_> {
             Style::default().w(Sizing::FILL).h(height + 2.0 * pad.1).py(pad.1)
         } else {
             framed(Style::default()).py(pad.1)
+        };
+        let style = match min_h {
+            Some(px) => style.min_h(px),
+            None => style,
         };
         let (element, text, placeholder_shown, caret) =
             editor.element(ui, placeholder, focused, caret_point, scroll);

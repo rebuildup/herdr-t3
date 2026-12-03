@@ -33,130 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 13,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "group",
-            "label": "Git surface sections",
-            "field": "w",
-            "web": 421.71875,
-            "cpui": 377.0,
-            "delta": 44.72,
-            "tol": 21.09
-          },
-          {
-            "role": "button",
-            "label": "Changes",
-            "field": "w",
-            "web": 80.171875,
-            "cpui": 71.0,
-            "delta": 9.17,
-            "tol": 4.01
-          },
-          {
-            "role": "button",
-            "label": "Commit",
-            "field": "x",
-            "web": 132.171875,
-            "cpui": 123.0,
-            "delta": 9.17,
-            "tol": 6.61
-          },
-          {
-            "role": "button",
-            "label": "Commit",
-            "field": "w",
-            "web": 73.546875,
-            "cpui": 65.0,
-            "delta": 8.55,
-            "tol": 3.68
-          },
-          {
-            "role": "button",
-            "label": "History",
-            "field": "x",
-            "web": 207.71875,
-            "cpui": 190.0,
-            "delta": 17.72,
-            "tol": 10.39
-          },
-          {
-            "role": "button",
-            "label": "History",
-            "field": "w",
-            "web": 69.828125,
-            "cpui": 62.0,
-            "delta": 7.83,
-            "tol": 3.49
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "x",
-            "web": 279.546875,
-            "cpui": 254.0,
-            "delta": 25.55,
-            "tol": 13.98
-          },
-          {
-            "role": "button",
-            "label": "Compare",
-            "field": "w",
-            "web": 82.109375,
-            "cpui": 73.0,
-            "delta": 9.11,
-            "tol": 4.11
-          },
-          {
-            "role": "button",
-            "label": "Sync",
-            "field": "x",
-            "web": 363.65625,
-            "cpui": 329.0,
-            "delta": 34.66,
-            "tol": 18.18
-          },
-          {
-            "role": "button",
-            "label": "Sync",
-            "field": "w",
-            "web": 54.703125,
-            "cpui": 49.0,
-            "delta": 5.7,
-            "tol": 2.74
-          },
-          {
-            "role": "button",
-            "label": "PRs",
-            "field": "x",
-            "web": 420.359375,
-            "cpui": 380.0,
-            "delta": 40.36,
-            "tol": 21.02
-          },
-          {
-            "role": "button",
-            "label": "PRs",
-            "field": "w",
-            "web": 47.359375,
-            "cpui": 43.0,
-            "delta": 4.36,
-            "tol": 2.37
-          },
-          {
-            "role": "textbox",
-            "label": "Commit message",
-            "field": "h",
-            "web": 64,
-            "cpui": 68.0,
-            "delta": 4.0,
-            "tol": 3.2
-          }
-        ],
-        "violation_count": 13
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -213,10 +95,10 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.065208,
+          "frame_ms": 0.07275000000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 4.253,
+        "ratio": 4.745,
         "budgets": {
           "web_ms": 0.25,
           "cpui_ms": 2.0

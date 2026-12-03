@@ -846,11 +846,15 @@ fn area_input(ui: &mut Ui<'_>, cx: &mut MountCx, slot: &Field, placeholder: &str
     ui.set_theme(theme);
     let mut value = slot.borrow_mut();
     {
+        // Web `Textarea` is `min-h-20` overridden by caller `min-h-16`
+        // (64px border-box) with `py-1.5`; `multiline(3)` overshoots at
+        // 68px, so two rows + a 64px floor reproduces the empty state.
         let mut el = ui
             .textarea(&mut value)
             .placeholder(placeholder)
             .w_fill()
-            .multiline(3);
+            .multiline(2)
+            .min_h(64.0);
         el = el.aria_label(aria);
         drop(el);
     }
@@ -902,8 +906,11 @@ fn seg_group(
                             .when(*pressed, |r| r.bg(t.background))
                             .when(disabled, |r| r.opacity(0.64));
                         let (_, response) = stack.children_with_response(|ui| {
-                            // Toggle base class is `font-medium`.
-                            super::overlay::text_medium(ui, label, 12.0, fg);
+                            // Toggle base class is `font-medium`; like
+                            // toggle.rs's size_metrics, `text-xs` loses
+                            // the cascade to base `sm:text-sm` at the
+                            // 1440px viewport — Web renders 14px.
+                            super::overlay::text_medium(ui, label, 14.0, fg);
                         });
                         if !disabled && response.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);

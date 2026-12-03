@@ -14,9 +14,9 @@
       "PASS": 692
     },
     "geometry": {
-      "PASS": 616,
+      "PASS": 644,
       "UNVERIFIED": 44,
-      "FAIL": 32
+      "FAIL": 4
     },
     "structure": {
       "PASS": 648,
@@ -743,11 +743,11 @@
     },
     {
       "tag": "components.surface-layout__surface-empty__dark",
-      "overall": "FAIL",
+      "overall": "PASS",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -757,11 +757,11 @@
     },
     {
       "tag": "components.surface-layout__surface-empty__light",
-      "overall": "FAIL",
+      "overall": "PASS",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "PASS",
         "semantic": "PASS",
@@ -3431,11 +3431,11 @@
     },
     {
       "tag": "surface.git__changes-empty__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3445,11 +3445,11 @@
     },
     {
       "tag": "surface.git__changes-empty__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3459,11 +3459,11 @@
     },
     {
       "tag": "surface.git__changes-error__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3473,11 +3473,11 @@
     },
     {
       "tag": "surface.git__changes-error__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3487,11 +3487,11 @@
     },
     {
       "tag": "surface.git__changes-loading__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3501,11 +3501,11 @@
     },
     {
       "tag": "surface.git__changes-loading__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3515,11 +3515,11 @@
     },
     {
       "tag": "surface.git__changes-mutation__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3529,11 +3529,11 @@
     },
     {
       "tag": "surface.git__changes-mutation__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3575,7 +3575,7 @@
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3589,7 +3589,7 @@
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3599,11 +3599,11 @@
     },
     {
       "tag": "surface.git__compare__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3613,11 +3613,11 @@
     },
     {
       "tag": "surface.git__compare__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3627,11 +3627,11 @@
     },
     {
       "tag": "surface.git__history__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3641,11 +3641,11 @@
     },
     {
       "tag": "surface.git__history__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3655,11 +3655,11 @@
     },
     {
       "tag": "surface.git__loading__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3669,11 +3669,11 @@
     },
     {
       "tag": "surface.git__loading__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3711,11 +3711,11 @@
     },
     {
       "tag": "surface.git__pr__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3725,11 +3725,11 @@
     },
     {
       "tag": "surface.git__pr__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3739,11 +3739,11 @@
     },
     {
       "tag": "surface.git__probing__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3753,11 +3753,11 @@
     },
     {
       "tag": "surface.git__probing__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3767,11 +3767,11 @@
     },
     {
       "tag": "surface.git__repo-error__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3781,11 +3781,11 @@
     },
     {
       "tag": "surface.git__repo-error__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3823,11 +3823,11 @@
     },
     {
       "tag": "surface.git__unavailable__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3837,11 +3837,11 @@
     },
     {
       "tag": "surface.git__unavailable__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3851,11 +3851,11 @@
     },
     {
       "tag": "surface.git__unsupported__dark",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",
@@ -3865,11 +3865,11 @@
     },
     {
       "tag": "surface.git__unsupported__light",
-      "overall": "FAIL",
+      "overall": "UNVERIFIED",
       "axes": {
         "asset": "PASS",
         "token": "PASS",
-        "geometry": "FAIL",
+        "geometry": "PASS",
         "structure": "PASS",
         "pixel": "UNVERIFIED",
         "semantic": "PASS",

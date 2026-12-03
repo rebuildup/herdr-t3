@@ -448,9 +448,15 @@ pub fn render_surface_empty(ui: &mut Ui<'_>, props: &Value, children: &[Node], c
                         body_text(ui, d, 12.0, cx.tokens.muted_foreground, false);
                     }
                     if !children.is_empty() {
-                        ui.row().items_center().gap(8.0).children(|ui| {
-                            render_children(ui, children, cx);
-                        });
+                        // Web wraps actions in `mt-2` — cpui has no
+                        // margins, so the 8px rides as row top padding.
+                        ui.row()
+                            .items_center()
+                            .gap(8.0)
+                            .pt(8.0)
+                            .children(|ui| {
+                                render_children(ui, children, cx);
+                            });
                     }
                 });
         });
