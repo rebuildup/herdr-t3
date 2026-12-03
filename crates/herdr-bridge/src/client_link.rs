@@ -593,7 +593,13 @@ pub fn open_terminal_link(
             while let Ok(cmd) = rx.recv() {
                 match cmd {
                     LinkCmd::Frame(bytes) => {
+                        if crate::trace_enabled() {
+                            eprintln!("[trace] link.tx_frame len={}", bytes.len());
+                        }
                         if writer.write_all(&bytes).and_then(|()| writer.flush()).is_err() {
+                            if crate::trace_enabled() {
+                                eprintln!("[trace] link.tx_frame write failed");
+                            }
                             break;
                         }
                     }
@@ -641,6 +647,12 @@ pub fn open_terminal_link(
             }
             match events.recv_timeout(Duration::from_millis(50)) {
                 Ok(ConnEvent::Data(chunk)) => {
+                    if crate::trace_enabled() {
+                        eprintln!(
+                            "[trace] link.rx_data welcomed={welcomed} len={} terminal={terminal_id}",
+                            chunk.len()
+                        );
+                    }
                     buffer.extend_from_slice(&chunk);
                     loop {
                         if buffer.len() < 4 {
