@@ -82,6 +82,10 @@ pub struct MountCx {
     /// story asserts post-click notices/detail (`then.text`), so the
     /// state is real (issue #939).
     pub git: HashMap<usize, std::rc::Rc<std::cell::RefCell<crate::components::git_surface::GitFixtureState>>>,
+    /// `CheckpointsSurfaceFixture` state per component-node index —
+    /// the fixture's `useState` slots (issue #939 checkpoints port).
+    pub checkpoints:
+        HashMap<usize, Rc<RefCell<crate::components::checkpoints_surface::CheckpointsFixtureState>>>,
 }
 
 impl MountCx {
@@ -109,6 +113,7 @@ impl MountCx {
             inputs: HashMap::new(),
             ending_toasts: std::collections::HashSet::new(),
             git: HashMap::new(),
+            checkpoints: HashMap::new(),
         }
     }
 }
