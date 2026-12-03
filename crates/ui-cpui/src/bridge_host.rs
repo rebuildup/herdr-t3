@@ -200,6 +200,13 @@ pub enum TerminalInbound {
         pane_id: String,
         reason: String,
     },
+    /// `terminal_link_stage` — attach-link lifecycle telemetry
+    /// (issue #1047 forensics); control-only, never painted.
+    LinkStage {
+        machine: String,
+        pane_id: String,
+        stage: String,
+    },
 }
 
 /// Derive herdr's private client socket from the API socket path —
@@ -894,6 +901,20 @@ impl BridgeHost {
                     });
                     return true;
                 }
+                false
+            }
+            "terminal_link_stage" => {
+                let (Some(pane), Some(stage)) = (
+                    v.get("paneId").and_then(Value::as_str),
+                    v.get("stage").and_then(Value::as_str),
+                ) else {
+                    return false;
+                };
+                self.queue_terminal_inbound(TerminalInbound::LinkStage {
+                    machine: machine.clone(),
+                    pane_id: pane.to_string(),
+                    stage: stage.to_string(),
+                });
                 false
             }
             "terminal_data" => {

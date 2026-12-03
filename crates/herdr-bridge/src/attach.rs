@@ -65,6 +65,9 @@ pub enum OutboundFrame {
     TerminalData { pane_id: String, data: Vec<u8> },
     TerminalMouseCapture { pane_id: String, enabled: bool },
     TerminalClosed { pane_id: String, reason: String },
+    /// Attach-link lifecycle stage (`connecting`…`mode_sent`) —
+    /// forensics-only telemetry (issue #1047); consumers may ignore it.
+    LinkStage { pane_id: String, stage: String },
 }
 
 /// The client→bridge terminal frames this layer consumes, already
@@ -222,6 +225,10 @@ struct Slot {
     writable: bool,
     epoch: u64,
     attach: AttachParams,
+    /// Last client-link lifecycle stage reported by `on_stage`
+    /// (`opening`, `connecting`, `connected`, `hello_sent`,
+    /// `welcomed`, `mode_sent`) — attach forensics (issue #1047).
+    link_stage: String,
 }
 
 /// Optional collaborators beyond the link factory.
@@ -406,6 +413,19 @@ impl AttachManager {
             .slots
             .get(pane_id)
             .is_some_and(|s| !s.gone && s.writable)
+    }
+
+    /// Last client-link lifecycle stage for `pane_id`'s slot
+    /// (`idle`/`opening`/`connecting`/`connected`/`hello_sent`/
+    /// `welcomed`/`mode_sent`) — `None` when no slot exists.
+    /// Attach forensics (issue #1047).
+    pub fn link_stage(&self, pane_id: &str) -> Option<String> {
+        self.inner
+            .lock()
+            .unwrap()
+            .slots
+            .get(pane_id)
+            .map(|s| s.link_stage.clone())
     }
 
     pub fn detail(&self) -> SnapshotDetail {
@@ -809,6 +829,7 @@ fn ensure_terminal(
         writable,
         epoch: 0,
         attach: params,
+        link_stage: "idle".to_string(),
     };
     inner.slots.insert(pane_id.to_string(), slot);
     scroll_sync(inner);
@@ -1007,8 +1028,48 @@ fn dispatch_open(inner: &Arc<Mutex<Inner>>, pending: PendingOpen) {
         })
     };
 
+    let on_stage = {
+        let inner = inner.clone();
+        let pane_id = pane_id.clone();
+        Arc::new(move |stage: &'static str| {
+            let mut guard = inner.lock().unwrap();
+            if !slot_current(&guard, &pane_id, slot_id, epoch) {
+                return;
+            }
+            if let Some(slot) = guard.slots.get_mut(&pane_id) {
+                slot.link_stage = stage.to_string();
+            }
+            send_frame(
+                &guard,
+                OutboundFrame::LinkStage {
+                    pane_id: pane_id.clone(),
+                    stage: stage.to_string(),
+                },
+            );
+        }) as Arc<dyn Fn(&'static str) + Send + Sync>
+    };
+
+    // Fresh attempt marker before the transport work begins — a slot
+    // stuck here never reached `connector.connect()`.
+    {
+        let mut guard = inner.lock().unwrap();
+        if slot_current(&guard, &pane_id, slot_id, epoch) {
+            if let Some(slot) = guard.slots.get_mut(&pane_id) {
+                slot.link_stage = "opening".to_string();
+            }
+        }
+    }
+
     let factory = inner.lock().unwrap().deps.factory.clone();
-    factory.open(pending.req, LinkHandlers { on_event, on_close }, on_ready);
+    factory.open(
+        pending.req,
+        LinkHandlers {
+            on_event,
+            on_close,
+            on_stage: Some(on_stage),
+        },
+        on_ready,
+    );
 }
 
 impl AttachManager {

@@ -419,6 +419,12 @@ impl From<ServerEvent> for LinkEvent {
 pub struct LinkHandlers {
     pub on_event: Box<dyn Fn(LinkEvent) + Send>,
     pub on_close: Box<dyn Fn(String) + Send>,
+    /// Lifecycle stage marker (`connecting`, `connected`, `hello_sent`,
+    /// `welcomed`, `mode_sent`) for attach forensics — lets a stalled
+    /// handshake be told apart from a silent post-attach stream
+    /// (issue #1047). Optional; fires on the pump thread except
+    /// `connecting`, which fires on the caller's thread.
+    pub on_stage: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }
 
 /// A resolved attach link: the writable/observe mode is fixed for the
@@ -552,6 +558,13 @@ pub fn open_terminal_link(
     if crate::trace_enabled() {
         eprintln!("[trace] link.open_terminal_link terminal={terminal_id} cols={} rows={} writable={}", options.cols, options.rows, options.writable);
     }
+    let stage = handlers.on_stage.clone();
+    let mark = |s: &'static str| {
+        if let Some(cb) = &stage {
+            cb(s);
+        }
+    };
+    mark("connecting");
     let conn = match connector.connect() {
         Ok(c) => {
             if crate::trace_enabled() {
@@ -567,6 +580,7 @@ pub fn open_terminal_link(
             return;
         }
     };
+    mark("connected");
     let (events, mut writer, mut closer, reader) = conn.into_parts();
     let (tx, rx) = channel::<LinkCmd>();
     let closed = Arc::new(AtomicBool::new(false));
@@ -610,10 +624,16 @@ pub fn open_terminal_link(
             }
         };
         let mut on_ready = Some(on_ready);
+        let mark_stage = |s: &'static str| {
+            if let Some(cb) = &handlers.on_stage {
+                cb(s);
+            }
+        };
 
         // The hello goes out as soon as the writer thread is up; the
         // channel preserves order ahead of the mode message.
         let _ = tx.send(LinkCmd::Frame(frame(&terminal_hello(options.cols, options.rows))));
+        mark_stage("hello_sent");
 
         'outer: loop {
             if closed_p.load(Ordering::SeqCst) {
@@ -654,6 +674,7 @@ pub fn open_terminal_link(
                                     if crate::trace_enabled() {
                                         eprintln!("[trace] link.welcome terminal={terminal_id} ansi={terminal_ansi} error={error:?}");
                                     }
+                                    mark_stage("welcomed");
                                     if let Some(err) = error {
                                         finish_ready(
                                             Err(format!(
@@ -688,6 +709,7 @@ pub fn open_terminal_link(
                                     if crate::trace_enabled() {
                                         eprintln!("[trace] link.attach_mode_sent terminal={terminal_id} writable={}", options.writable);
                                     }
+                                    mark_stage("mode_sent");
                                     let link: Arc<dyn TerminalLink> = Arc::new(SocketLink {
                                         tx: tx.clone(),
                                         closed: closed_p.clone(),

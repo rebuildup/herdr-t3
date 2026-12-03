@@ -415,6 +415,12 @@ impl ClientSession {
                         "reason": reason,
                         "machine": machine,
                     }),
+                    OutboundFrame::LinkStage { pane_id, stage } => json!({
+                        "type": "terminal_link_stage",
+                        "paneId": pane_id,
+                        "stage": stage,
+                        "machine": machine,
+                    }),
                 };
                 send(value);
             })

@@ -234,6 +234,10 @@ struct Mounted {
     saw_esu: bool,
     /// `terminal_data` payload count for this mount.
     data_frames: u64,
+    /// Last attach-link lifecycle stage reported through
+    /// `terminal_link_stage` frames (`none` until the first stage
+    /// arrives) — issue #1047 forensics.
+    link_stage: String,
     /// Concatenated inbound payload (capped) — live-evidence runs
     /// replay the real attach stream offline when the painted grid
     /// disagrees with `pane.read`.
@@ -639,6 +643,7 @@ impl TerminalHost {
                 last_surface_error: None,
                 first_data_hex: None,
                 saw_esu: false,
+                link_stage: "none".to_string(),
                 data_frames: 0,
                 data_log: Vec::new(),
                 bells: parts.bells,
@@ -698,7 +703,8 @@ impl TerminalHost {
                 TerminalInbound::Data { machine, pane_id, .. }
                 | TerminalInbound::MouseCapture { machine, pane_id, .. }
                 | TerminalInbound::ScrollChanged { machine, pane_id, .. }
-                | TerminalInbound::Closed { machine, pane_id, .. } => (machine, pane_id),
+                | TerminalInbound::Closed { machine, pane_id, .. }
+                | TerminalInbound::LinkStage { machine, pane_id, .. } => (machine, pane_id),
             };
             if let Some(f) = &self.forensics {
                 let mut f = f.lock().unwrap();
@@ -769,6 +775,13 @@ impl TerminalHost {
                 }
                 TerminalInbound::Closed { reason, .. } => {
                     m.attach.feed_closed(Some(reason));
+                }
+                TerminalInbound::LinkStage { stage, .. } => {
+                    // Forensics-only lifecycle marker (issue #1047):
+                    // the mount diag reports the last stage so a stall
+                    // is locatable (`connecting` vs `welcomed` vs
+                    // post-`mode_sent` silence).
+                    m.link_stage = stage.clone();
                 }
             }
         }
@@ -1100,6 +1113,7 @@ impl TerminalHost {
                         "measured": m.attach.surface.metrics().is_some(),
                         "dataFrames": m.data_frames,
                         "sawEsu": m.saw_esu,
+                        "linkStage": m.link_stage,
                         "surfaceError": m.last_surface_error,
                         "outboxTail": outbox_tail,
                         "outboxLen": frames.len(),

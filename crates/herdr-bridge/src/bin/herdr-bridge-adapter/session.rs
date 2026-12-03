@@ -706,6 +706,12 @@ pub fn start_session(
                     "machine": machine,
                 })
             }
+            OutboundFrame::LinkStage { pane_id, stage } => json!({
+                "type": "terminal_link_stage",
+                "paneId": pane_id,
+                "stage": stage,
+                "machine": machine,
+            }),
         };
         send_frames.lock().unwrap().push(wire);
     });
