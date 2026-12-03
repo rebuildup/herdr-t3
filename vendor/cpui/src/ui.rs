@@ -561,6 +561,55 @@ impl<'a> Ui<'a> {
         self.ctx.fullscreen = Some(fullscreen);
     }
 
+    /// Minimizes the window. Used by custom caption controls on
+    /// platforms where the frame is hidden (`TitleBarStyle::HiddenOverlay`
+    /// on Windows, `HiddenInset` on macOS); harmless on decorated frames.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// if ui.button("Minimize").clicked() {
+    ///     ui.minimize_window();
+    /// }
+    /// # });
+    /// ```
+    pub fn minimize_window(&mut self) {
+        self.ctx.minimize_window = true;
+    }
+
+    /// Toggles the window between maximized and restored. Used by custom
+    /// caption controls; see [`Ui::minimize_window`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// if ui.button("Maximize").clicked() {
+    ///     ui.toggle_maximized();
+    /// }
+    /// # });
+    /// ```
+    pub fn toggle_maximized(&mut self) {
+        self.ctx.toggle_maximized = true;
+    }
+
+    /// Whether the window is currently maximized, as last reported by the
+    /// window layer. Custom caption controls use it to pick a
+    /// maximize/restore glyph. Always `false` in offscreen contexts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let glyph = if ui.is_maximized() { "Restore" } else { "Maximize" };
+    /// ui.text(glyph);
+    /// # });
+    /// ```
+    pub fn is_maximized(&self) -> bool {
+        self.ctx.window_maximized
+    }
+
     /// Returns the files dropped onto the window this frame.
     ///
     /// # Examples
@@ -619,6 +668,23 @@ impl<'a> Ui<'a> {
     /// ```
     pub fn window_size(&self) -> (f32, f32) {
         self.renderer.logical_size()
+    }
+
+    /// The display scale factor (pixels per logical pixel) of this
+    /// window — 2.0 on a Retina macOS display, 1.0 on a standard one.
+    /// Use it for raster work that must snap to physical pixels; all
+    /// layout stays in logical pixels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(move |ui| {
+    /// let px = |v: f32| (v * ui.scale_factor()).round() / ui.scale_factor();
+    /// let _ = px(10.0);
+    /// # });
+    /// ```
+    pub fn scale_factor(&self) -> f32 {
+        self.renderer.scale()
     }
 
     /// Returns the time since the interface started, as of this frame. A clock for animations

@@ -33,6 +33,9 @@ rust-version = "1.85"
 # cpui-render 0.1.2 is vendored for `opsz` optical-size tracking
 # (see vendor/cpui-render/PATCH.md): CoreText pins `opsz` to the render
 # size, swash leaves the font default, and text measured ~10-15% narrow.
+# cpui also carries the ADR-0042 window-chrome patch (`Options::
+# title_bar`, `Container::window_drag`) alongside `Ui::with_theme` —
+# see vendor/cpui/PATCH.md.
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
 cpui = { path = "vendor/cpui" }

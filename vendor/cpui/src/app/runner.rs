@@ -102,6 +102,7 @@ impl<A: App> Runner<A> {
         let attributes = self.views[index].attributes();
         let window = event_loop.create_window(attributes);
         let window = Arc::new(window.map_err(|e| Error(e.to_string()))?);
+        platform::apply_title_bar(&window, &self.views[index].options.title_bar);
         if main {
             self.shared.mark("window created");
         }

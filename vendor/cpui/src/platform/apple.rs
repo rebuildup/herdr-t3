@@ -14,6 +14,8 @@ mod inserted;
 mod quit;
 #[cfg(target_os = "ios")]
 mod text_field;
+#[cfg(target_os = "macos")]
+mod title_bar;
 
 pub(crate) use clipboard::{set_text as set_clipboard_text, text as clipboard_text};
 pub(crate) use display_link::DisplayLink;
@@ -25,6 +27,8 @@ pub(crate) use inserted::{capture_inserted_text, with_inserted_text};
 pub(crate) use quit::ask_before_quit;
 #[cfg(target_os = "ios")]
 pub(crate) use text_field::{focus as focus_text_field, take_events as take_text_events};
+#[cfg(target_os = "macos")]
+pub(crate) use title_bar::{apply_title_bar, sync_title_bar};
 
 use std::ffi::{CStr, c_char};
 

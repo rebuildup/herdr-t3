@@ -145,3 +145,17 @@ vector agent mark exists (checked 2026-11, issue #335):
 - herdr is the terminal multiplexer this client bridges to. Its API schema
   (protocol 22 at the pinned baseline) is the wire contract; this repository
   contains no herdr code.
+
+## CPUI (vendored, patched) — Apache-2.0
+
+- Upstream: <https://github.com/DEEIX-AI/cpui> (DEEIX AI), crates.io
+  `cpui`/`cpui-render`/`cpui-icons` 0.1.2.
+- License: Apache-2.0 (see `vendor/cpui/LICENSE`; `vendor/cpui/NOTICE`
+  preserved).
+- Vendored material: `vendor/cpui` is the unmodified crates.io 0.1.2
+  source plus the local window-chrome patch recorded in
+  [docs/adr/ADR-0042.md](docs/adr/ADR-0042.md) (issue #1014): additive
+  `Options` API for titlebar style/metrics consumed by
+  `hoxay-cpui`. `cpui-render` and `cpui-icons` remain registry
+  dependencies. Patch delta vs upstream is the review surface; the
+  vendored copy is dropped when upstream ships equivalent support.

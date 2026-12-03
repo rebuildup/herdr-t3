@@ -23,7 +23,7 @@ painting and input are L1c; the terminal surface is L1d.
 | Title | `"hoxay"` | `Options::new("hoxay")` → `title: "hoxay"` | established |
 | Background before first paint | `backgroundColor` synced to `nativeTheme` (`#000`/`#fff`) | theme `background` from `cpui_theme`; pre-first-frame background is the winit/cpui default — sub-frame flash not separately controllable | divergence (recorded: single-frame, no persistent wrong color) |
 
-## 2. Titlebar / window chrome — the open decision
+## 2. Titlebar / window chrome
 
 Electron uses a **client-side-hidden titlebar**:
 
@@ -35,30 +35,32 @@ Electron uses a **client-side-hidden titlebar**:
 - `syncMacosWindowButtons` re-centers traffic lights on zoom change;
   `syncWindowChrome` re-applies overlay colors on theme change.
 
-cpui 0.1.2 exposes **no titlebar API**: `Options` has no
-`titleBarStyle`/`titleBarOverlay` equivalent and winit does not offer
-`hiddenInset`/`hidden` styles. The framework default is the platform's
-standard decorated frame.
+cpui 0.1.2 upstream exposes **no titlebar API**. The resolution is
+**ADR-0042**: cpui is vendored into `vendor/cpui` and patched with a
+`TitleBarStyle` option (`Default` / `HiddenInset` / `HiddenOverlay`)
+plus an element-level `Container::window_drag()` drag-region API —
+the Electron `titleBarStyle`/`app-region` contract made native.
 
-| Option | Consequence |
-| --- | --- |
-| A. Accept standard decorations | macOS shows a ~28 px titlebar above the 52 px topbar; Windows shows the native frame instead of the 40 px themed overlay. Persistent visible divergence from the Electron canonical on every platform. |
-| B. Upstream cpui titlebar support | Correct long-term; requires DEEIX-AI/cpui change or local patch (ADR needed per #908 upstream policy). Unbounded lead time on a 3-day-old crate. |
-| C. Custom-drawn chrome | cpui has no frameless/drag-region API at all — not implementable without the same upstream change as B. |
+| Requirement | CPUI (`hoxay-cpui`) | Status |
+| --- | --- | --- |
+| macOS `hiddenInset` + traffic lights at (16,19) | `Options::title_bar(HiddenInset{traffic_light_position:(16,19)})` → NSWindow `FullSizeContentView` + transparent titlebar + button repositioning (`vendor/cpui/src/platform/apple/title_bar.rs`); `hoxay-cpui` sets it under `cfg(macos)` | established (darwin; smoke re-run pending below) |
+| Drag regions (`-webkit-app-region: drag`) | `Container::window_drag()`; press inside the region with no widget claim calls `Window::drag_window()` during the mouse-down event. Wired on both 52 px header strips in `shell.rs` | established (darwin-verified build; behavior check pending) |
+| Traffic-light re-centering on zoom/theme | `platform::sync_title_bar` re-places the buttons on `Resized`/`ScaleFactorChanged`/`ThemeChanged` (Electron `syncMacosWindowButtons`/`syncWindowChrome` analogue) | established (darwin; re-place verified by code path, visual check pending) |
+| Windows `hidden` + `titleBarOverlay` | `HiddenOverlay` strips `WS_CAPTION` (keeps `WS_THICKFRAME`/`WS_SYSMENU` → resize borders + snap layouts survive) + `DwmExtendFrameIntoClientArea` -1 margins + DWM caption/text colors (`vendor/cpui/src/platform/windows/title_bar.rs`). Drag via existing `.window_drag()` regions (`drag_window` posts `WM_NCLBUTTONDOWN`/`HTCAPTION`); caption buttons are app-drawn in `shell.rs` (`Ui::minimize_window`/`toggle_maximized`/`is_maximized`/`close_window`). `hoxay-cpui` sets `HiddenOverlay{height:52}` under `cfg(windows)` | implemented — **compile-verified only** (macOS + `x86_64-pc-windows-msvc` `cargo check` clean; no Windows runtime evidence yet, see §6) |
+| Theme-change overlay color sync | `platform::sync_title_bar` fires on `ThemeChanged`; macOS re-places traffic lights, Windows re-applies the DWM attributes (`windows::sync_title_bar` — caption surgery is creation-time only) | established (code path; Windows runtime check pending) |
 
-**Status: open — maintainer decision required.** Until decided, the
-contract records the divergence as `open` (not `divergence`): the
-Electron look is the canonical and no sanctioned approximation exists
-yet. `crates/ui-cpui/src/window_chrome.rs` already computes the geometry
-half (topbar height, control insets, titlebar-content-left); it has no
-`OverlayGeometry` producer because cpui cannot supply one — see its
-module doc.
+`crates/ui-cpui/src/window_chrome.rs` computes the geometry half (topbar
+height, control insets, titlebar-content-left); its `OverlayGeometry`
+producer stays unpopulated — on Windows the overlay band is entirely
+client-drawn and `HiddenOverlay.height` is the app's own constant
+(`TOPBAR_HEIGHT`), so there is no OS-reported rect to feed it; on macOS
+the traffic-light position is supplied natively.
 
 ## 3. Window operations
 
 | Requirement | Electron | CPUI | Status |
 | --- | --- | --- | --- |
-| Minimize / maximize / zoom / fullscreen | native controls + menu accelerators | native decorations provide the same controls (standard frame) | established (mechanism differs per §2 decision) |
+| Minimize / maximize / zoom / fullscreen | native controls + menu accelerators | decorated frames: native controls; `HiddenOverlay` (Windows): app-drawn caption buttons → `Ui::minimize_window`/`toggle_maximized`/`is_maximized` + `Ui::close_window` (`FrameOutput` → `set_minimized`/`set_maximized`); `HiddenInset` (macOS): native traffic lights | established — mechanism differs per §2; Windows buttons compile-verified only |
 | Close | `win.close()`; last window exits app | `App::close_requested` default `true`; runner quits after last window (`runner.rs`) | established — Electron performs no app-quit confirmation, so default-allow is parity |
 | Resize propagation | renderer relayout on resize | winit `Resized`/`ScaleFactorChanged` → `renderer.resize()` + redraw (framework) | established at framework level; product reads `ui.window_size()` per frame |
 | Min-size enforcement | `minWidth/minHeight` | `Options::min_size` enforced by platform | established |
@@ -78,8 +80,9 @@ module doc.
 
 | Requirement | Status |
 | --- | --- |
-| Logical-pixel layout | established — all cpui geometry is logical px; `frame.scale()` exposes raster scale (already read by terminal dpr) |
-| Per-OS scale-factor contract test | open — macOS Retina verified implicitly by smoke captures; Windows leg deferred to #1007 packaging |
+| Logical-pixel layout | established — all cpui geometry is logical px; pixel snapping uses `frame.scale()` (icon/selection paths in `paint.rs`) |
+| Scale-factor observability | established — `Ui::scale_factor()` exposes the renderer scale; `hoxay-cpui` records `window.scale=N` as a startup mark |
+| Per-OS scale contract evidence | established (macOS) — `cpui-window-smoke.sh` asserts a positive `scale_factor` in the evidence JSON; latest run: `2.0` (Retina, darwin-arm64). Windows leg deferred to #1007 |
 
 ## 6. Evidence
 
