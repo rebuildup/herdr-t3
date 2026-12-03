@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -35,9 +35,9 @@
         "label": "hoxay",
         "bounds": {
           "x": 52.0,
-          "y": 17.5,
-          "w": 38.0,
-          "h": 17.0
+          "y": 16.0,
+          "w": 40.0,
+          "h": 20.0
         }
       },
       {
@@ -46,7 +46,7 @@
         "bounds": {
           "x": 52.0,
           "y": 12.0,
-          "w": 38.0,
+          "w": 40.0,
           "h": 28.0
         }
       },
@@ -54,7 +54,7 @@
         "role": "button",
         "label": "Go back",
         "bounds": {
-          "x": 90.0,
+          "x": 92.0,
           "y": 12.0,
           "w": 28.0,
           "h": 28.0
@@ -64,7 +64,7 @@
         "role": "button",
         "label": "Go forward",
         "bounds": {
-          "x": 118.0,
+          "x": 120.0,
           "y": 12.0,
           "w": 28.0,
           "h": 28.0
@@ -75,9 +75,9 @@
         "label": "Search",
         "bounds": {
           "x": 40.0,
-          "y": 68.0,
-          "w": 42.0,
-          "h": 17.0
+          "y": 66.5,
+          "w": 45.0,
+          "h": 20.0
         }
       },
       {
@@ -104,29 +104,29 @@
         "role": "label",
         "label": "No workspaces yet",
         "bounds": {
-          "x": 82.0,
+          "x": 76.0,
           "y": 125.0,
-          "w": 96.0,
-          "h": 15.0
+          "w": 108.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "New workspace",
         "bounds": {
-          "x": 101.0,
-          "y": 154.5,
-          "w": 76.0,
-          "h": 13.0
+          "x": 96.5,
+          "y": 154.0,
+          "w": 85.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "New workspace",
         "bounds": {
-          "x": 73.0,
-          "y": 148.0,
-          "w": 114.0,
+          "x": 67.5,
+          "y": 149.0,
+          "w": 125.0,
           "h": 26.0
         }
       },
@@ -135,7 +135,7 @@
         "label": "",
         "bounds": {
           "x": 8.0,
-          "y": 198.0,
+          "y": 199.0,
           "w": 244.0,
           "h": 0.0
         }
@@ -216,7 +216,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.156667,
+    "frame_ms": 0.006833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

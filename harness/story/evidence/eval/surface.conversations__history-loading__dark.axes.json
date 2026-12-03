@@ -33,40 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 7,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Conversations",
-            "field": "w",
-            "web": 1229.46875,
-            "cpui": 1074.0,
-            "delta": 155.47,
-            "tol": 61.47
-          },
-          {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
-            "tol": 4.2
-          },
-          {
-            "role": "status",
-            "label": "Loading history\u2026",
-            "field": "h",
-            "web": 92,
-            "cpui": 84.0,
-            "delta": 8.0,
-            "tol": 4.6
-          }
-        ],
-        "violation_count": 3
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -81,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: surface.conversations__history-loading__dark.png / surface.conversations__history-loading__dark.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.638,
+        "changed_fraction": 0.0037,
+        "size": "2880x1800",
+        "heatmap": "surface.conversations__history-loading__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -98,25 +80,24 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.03566666666728755,
-          "method": "forced-reflow-mean-of-300",
+          "frame_ms": 0.021666666666666667,
+          "method": "forced-reflow-blockmedian-of-5x300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 4.083083,
+          "frame_ms": 0.12095800000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 114.479,
+        "ratio": 5.583,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        },
-        "reason": "cpui 4.083ms > 3.0ms"
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

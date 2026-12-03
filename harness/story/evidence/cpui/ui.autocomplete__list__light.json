@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -51,7 +51,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 2,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Search panes…\nSearch panes…\nDismiss\nPanes\neditor — zed\neditor — zed\nshell — zsh\nshell — zsh\nPanes\nPaneseditor — zedshell — zsh\nDismiss",
     "text_chars": 150,
@@ -61,8 +76,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -71,19 +86,19 @@
         "role": "label",
         "label": "Search panes…",
         "bounds": {
-          "x": 35.0,
-          "y": 30.5,
-          "w": 88.0,
-          "h": 17.0
+          "x": 36.0,
+          "y": 30.0,
+          "w": 99.0,
+          "h": 20.0
         }
       },
       {
         "role": "combobox",
         "label": "Search panes…",
         "bounds": {
-          "x": 24.0,
-          "y": 24.0,
-          "w": 1392.0,
+          "x": 25.0,
+          "y": 25.0,
+          "w": 1390.0,
           "h": 30.0
         }
       },
@@ -91,8 +106,8 @@
         "role": "button",
         "label": "Dismiss",
         "bounds": {
-          "x": 24.0,
-          "y": 24.0,
+          "x": 25.0,
+          "y": 25.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -101,29 +116,29 @@
         "role": "label",
         "label": "Panes",
         "bounds": {
-          "x": 37.0,
-          "y": 69.5,
-          "w": 31.0,
-          "h": 15.0
+          "x": 38.0,
+          "y": 70.0,
+          "w": 1364.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "editor — zed",
         "bounds": {
-          "x": 37.0,
-          "y": 97.0,
-          "w": 67.0,
-          "h": 16.0
+          "x": 38.0,
+          "y": 96.0,
+          "w": 81.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "editor — zed",
         "bounds": {
-          "x": 29.0,
-          "y": 91.0,
-          "w": 1382.0,
+          "x": 30.0,
+          "y": 92.0,
+          "w": 1380.0,
           "h": 28.0
         }
       },
@@ -131,19 +146,19 @@
         "role": "label",
         "label": "shell — zsh",
         "bounds": {
-          "x": 37.0,
-          "y": 125.0,
-          "w": 61.0,
-          "h": 16.0
+          "x": 38.0,
+          "y": 124.0,
+          "w": 73.0,
+          "h": 20.0
         }
       },
       {
         "role": "option",
         "label": "shell — zsh",
         "bounds": {
-          "x": 29.0,
-          "y": 119.0,
-          "w": 1382.0,
+          "x": 30.0,
+          "y": 120.0,
+          "w": 1380.0,
           "h": 28.0
         }
       },
@@ -151,9 +166,9 @@
         "role": "group",
         "label": "Panes",
         "bounds": {
-          "x": 29.0,
-          "y": 63.0,
-          "w": 1382.0,
+          "x": 30.0,
+          "y": 64.0,
+          "w": 1380.0,
           "h": 84.0
         }
       },
@@ -161,9 +176,9 @@
         "role": "listbox",
         "label": "Paneseditor — zedshell — zsh",
         "bounds": {
-          "x": 25.0,
-          "y": 59.0,
-          "w": 1390.0,
+          "x": 26.0,
+          "y": 60.0,
+          "w": 1388.0,
           "h": 92.0
         }
       },
@@ -213,7 +228,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.05875,
+    "frame_ms": 0.004458,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

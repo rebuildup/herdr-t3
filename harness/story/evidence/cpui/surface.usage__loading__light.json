@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -55,17 +55,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 38.0
+          "w": 1263.0,
+          "h": 40.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -73,9 +73,9 @@
         "role": "button",
         "label": "Refresh usage",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -84,9 +84,9 @@
         "label": "Loading",
         "bounds": {
           "x": 48.0,
-          "y": 142.0,
+          "y": 144.0,
           "w": 1344.0,
-          "h": 92.0
+          "h": 94.0
         }
       },
       {
@@ -94,9 +94,9 @@
         "label": "Loading",
         "bounds": {
           "x": 48.0,
-          "y": 258.0,
+          "y": 262.0,
           "w": 1344.0,
-          "h": 92.0
+          "h": 94.0
         }
       },
       {
@@ -104,9 +104,9 @@
         "label": "Loading usage",
         "bounds": {
           "x": 48.0,
-          "y": 102.0,
+          "y": 104.0,
           "w": 1344.0,
-          "h": 248.0
+          "h": 252.0
         }
       }
     ]
@@ -145,7 +145,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 23.155667,
+    "frame_ms": 0.394458,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

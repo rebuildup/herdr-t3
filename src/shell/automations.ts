@@ -800,6 +800,18 @@ export function getAutomationsState(machine: string): AutomationsMachineState {
   return states.get(machine) ?? EMPTY;
 }
 
+/**
+ * Story-only seeding for `AutomationsSurfaceFixture` (issue #939):
+ * writes a prepared state into the module store without bridge traffic.
+ * Not used by the product shell.
+ */
+export function seedAutomationsStateForStory(
+  machine: string,
+  next: AutomationsMachineState,
+): void {
+  setState(machine, next);
+}
+
 export function useAutomationsState(machine: string): AutomationsMachineState {
   return useSyncExternalStore(
     (listener) => {

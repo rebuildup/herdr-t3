@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -45,39 +45,39 @@
         "role": "label",
         "label": "Office PC is disabled",
         "bounds": {
-          "x": 642.0,
-          "y": 65.5,
-          "w": 156.0,
-          "h": 21.0
+          "x": 637.5,
+          "y": 64.0,
+          "w": 165.0,
+          "h": 24.0
         }
       },
       {
         "role": "label",
         "label": "Enable this machine in Settings → Connections to view its panes.",
         "bounds": {
-          "x": 545.0,
-          "y": 93.0,
-          "w": 350.0,
-          "h": 16.0
+          "x": 528.0,
+          "y": 92.0,
+          "w": 384.0,
+          "h": 36.0
         }
       },
       {
         "role": "label",
         "label": "Open Connections",
         "bounds": {
-          "x": 663.5,
-          "y": 131.5,
-          "w": 113.0,
-          "h": 17.0
+          "x": 658.5,
+          "y": 148.0,
+          "w": 123.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Open Connections",
         "bounds": {
-          "x": 654.5,
-          "y": 126.0,
-          "w": 131.0,
+          "x": 648.5,
+          "y": 144.0,
+          "w": 143.0,
           "h": 28.0
         }
       }
@@ -117,7 +117,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.107416,
+    "frame_ms": 0.00675,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

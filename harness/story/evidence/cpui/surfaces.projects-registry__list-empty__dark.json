@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "cdaae986",
+  "git_sha": "00eaf3a7",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,9 +39,9 @@
         "label": "Project registry on macbook via the host's projects plugin — multi-repo grouping, pin/archive, settings overrides.",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 647.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 1344.0,
+          "h": 20.0
         }
       },
       {
@@ -49,9 +49,9 @@
         "label": "Projects",
         "bounds": {
           "x": 48.0,
-          "y": 85.5,
-          "w": 50.0,
-          "h": 17.0
+          "y": 84.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
@@ -60,7 +60,7 @@
         "bounds": {
           "x": 48.0,
           "y": 84.0,
-          "w": 50.0,
+          "w": 55.0,
           "h": 20.0
         }
       },
@@ -68,7 +68,7 @@
         "role": "switch",
         "label": "Show archived",
         "bounds": {
-          "x": 1248.0,
+          "x": 1239.0,
           "y": 90.0,
           "w": 26.0,
           "h": 16.0
@@ -78,8 +78,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -88,10 +88,10 @@
         "role": "label",
         "label": "Show archived",
         "bounds": {
-          "x": 1282.0,
-          "y": 90.5,
-          "w": 74.0,
-          "h": 15.0
+          "x": 1273.0,
+          "y": 90.0,
+          "w": 83.0,
+          "h": 16.0
         }
       },
       {
@@ -108,19 +108,19 @@
         "role": "label",
         "label": "No projects registered",
         "bounds": {
-          "x": 64.0,
-          "y": 131.5,
-          "w": 133.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 131.0,
+          "w": 148.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "No projects registered",
         "bounds": {
-          "x": 64.0,
-          "y": 130.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 131.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -128,10 +128,10 @@
         "role": "label",
         "label": "Discover repos from session panes or register a repo path below.",
         "bounds": {
-          "x": 64.0,
-          "y": 152.5,
-          "w": 320.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 153.0,
+          "w": 1310.0,
+          "h": 16.0
         }
       },
       {
@@ -139,9 +139,9 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 203.5,
-          "w": 53.0,
-          "h": 17.0
+          "y": 204.0,
+          "w": 58.0,
+          "h": 20.0
         }
       },
       {
@@ -149,8 +149,8 @@
         "label": "Discover",
         "bounds": {
           "x": 48.0,
-          "y": 202.0,
-          "w": 324.0,
+          "y": 204.0,
+          "w": 374.0,
           "h": 20.0
         }
       },
@@ -159,9 +159,9 @@
         "label": "Git repositories found in session panes that are not yet registered.",
         "bounds": {
           "x": 48.0,
-          "y": 224.5,
-          "w": 324.0,
-          "h": 15.0
+          "y": 226.0,
+          "w": 374.0,
+          "h": 16.0
         }
       },
       {
@@ -169,7 +169,7 @@
         "label": "Discover repositories",
         "bounds": {
           "x": 1364.0,
-          "y": 202.0,
+          "y": 204.0,
           "w": 28.0,
           "h": 28.0
         }
@@ -179,9 +179,9 @@
         "label": "Register project",
         "bounds": {
           "x": 48.0,
-          "y": 265.5,
-          "w": 95.0,
-          "h": 17.0
+          "y": 266.0,
+          "w": 106.0,
+          "h": 20.0
         }
       },
       {
@@ -189,8 +189,8 @@
         "label": "Register project",
         "bounds": {
           "x": 48.0,
-          "y": 264.0,
-          "w": 95.0,
+          "y": 266.0,
+          "w": 106.0,
           "h": 20.0
         }
       },
@@ -198,19 +198,19 @@
         "role": "label",
         "label": "Repo path",
         "bounds": {
-          "x": 64.0,
-          "y": 302.5,
-          "w": 52.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 305.0,
+          "w": 655.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "path/to/repo",
         "bounds": {
-          "x": 64.0,
-          "y": 322.0,
-          "w": 656.0,
+          "x": 65.0,
+          "y": 325.0,
+          "w": 655.0,
           "h": 30.0
         }
       },
@@ -219,9 +219,9 @@
         "label": "Title",
         "bounds": {
           "x": 728.0,
-          "y": 302.5,
-          "w": 22.0,
-          "h": 15.0
+          "y": 305.0,
+          "w": 327.5,
+          "h": 16.0
         }
       },
       {
@@ -229,8 +229,8 @@
         "label": "optional",
         "bounds": {
           "x": 728.0,
-          "y": 322.0,
-          "w": 328.0,
+          "y": 325.0,
+          "w": 327.5,
           "h": 30.0
         }
       },
@@ -238,19 +238,19 @@
         "role": "label",
         "label": "Id",
         "bounds": {
-          "x": 1064.0,
-          "y": 302.5,
-          "w": 10.0,
-          "h": 15.0
+          "x": 1063.5,
+          "y": 305.0,
+          "w": 327.5,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "optional",
         "bounds": {
-          "x": 1064.0,
-          "y": 322.0,
-          "w": 328.0,
+          "x": 1063.5,
+          "y": 325.0,
+          "w": 327.5,
           "h": 30.0
         }
       },
@@ -258,19 +258,19 @@
         "role": "label",
         "label": "Register",
         "bounds": {
-          "x": 73.0,
-          "y": 373.5,
-          "w": 50.0,
-          "h": 17.0
+          "x": 74.0,
+          "y": 375.0,
+          "w": 55.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Register",
         "bounds": {
-          "x": 64.0,
-          "y": 368.0,
-          "w": 68.0,
+          "x": 65.0,
+          "y": 371.0,
+          "w": 73.0,
           "h": 28.0
         }
       }
@@ -310,7 +310,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.286792,
+    "frame_ms": 1.346833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

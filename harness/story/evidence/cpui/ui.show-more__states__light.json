@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Show 12 more",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Show 12 more\nShow 12 more\nShow less\nShow less",
     "text_chars": 45,
@@ -39,9 +54,9 @@
         "label": "Show 12 more",
         "bounds": {
           "x": 60.0,
-          "y": 25.5,
-          "w": 83.0,
-          "h": 17.0
+          "y": 24.0,
+          "w": 91.0,
+          "h": 20.0
         }
       },
       {
@@ -59,9 +74,9 @@
         "label": "Show less",
         "bounds": {
           "x": 60.0,
-          "y": 61.5,
-          "w": 60.0,
-          "h": 17.0
+          "y": 60.0,
+          "w": 65.0,
+          "h": 20.0
         }
       },
       {
@@ -110,7 +125,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.044,
+    "frame_ms": 0.002375,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

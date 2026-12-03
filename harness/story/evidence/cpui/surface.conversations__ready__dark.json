@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "183341df",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -102,9 +102,9 @@
         "label": "Conversations",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 88.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 95.0,
+          "h": 20.0
         }
       },
       {
@@ -113,7 +113,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1074.0,
+          "w": 1230.0,
           "h": 20.0
         }
       },
@@ -122,9 +122,9 @@
         "label": "Indexed provider transcripts (claude/codex/opencode) from the rebuildup.conversations plugin. Reads go through plugin_call; Index now rescans transcripts on the host and can take a while — it writes only plugin state.",
         "bounds": {
           "x": 48.0,
-          "y": 70.5,
-          "w": 1074.0,
-          "h": 15.0
+          "y": 70.0,
+          "w": 1230.0,
+          "h": 16.0
         }
       },
       {
@@ -151,9 +151,9 @@
         "role": "textbox",
         "label": "Search conversations",
         "bounds": {
-          "x": 56.0,
+          "x": 57.0,
           "y": 111.0,
-          "w": 1243.0,
+          "w": 1237.0,
           "h": 26.0
         }
       },
@@ -161,19 +161,19 @@
         "role": "label",
         "label": "Search",
         "bounds": {
-          "x": 1336.0,
-          "y": 116.0,
-          "w": 39.0,
-          "h": 16.0
+          "x": 1328.0,
+          "y": 114.0,
+          "w": 47.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Search",
         "bounds": {
-          "x": 1305.0,
+          "x": 1301.0,
           "y": 110.0,
-          "w": 79.0,
+          "w": 83.0,
           "h": 28.0
         }
       },
@@ -191,69 +191,69 @@
         "role": "label",
         "label": "claude",
         "bounds": {
-          "x": 98.0,
-          "y": 173.556884765625,
-          "w": 31.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 173.056884765625,
+          "w": 35.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "sess-alpha",
         "bounds": {
-          "x": 137.0,
-          "y": 170.5,
-          "w": 67.0,
-          "h": 17.0
+          "x": 134.0,
+          "y": 170.0,
+          "w": 73.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "/repo/app",
         "bounds": {
-          "x": 98.0,
-          "y": 190.5,
-          "w": 45.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 190.0,
+          "w": 51.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "42 events",
         "bounds": {
-          "x": 151.0,
-          "y": 190.5,
-          "w": 46.0,
-          "h": 13.0
+          "x": 150.0,
+          "y": 190.0,
+          "w": 52.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 205.0,
-          "y": 190.5,
-          "w": 28.0,
-          "h": 13.0
+          "x": 210.0,
+          "y": 190.0,
+          "w": 32.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "w1:t1:p2",
         "bounds": {
-          "x": 241.0,
-          "y": 190.5,
-          "w": 38.0,
-          "h": 13.0
+          "x": 250.0,
+          "y": 190.0,
+          "w": 44.0,
+          "h": 16.0
         }
       },
       {
         "role": "button",
         "label": "claudesess-alpha/repo/app42 eventslast —w1:t1:p2",
         "bounds": {
-          "x": 48.0,
-          "y": 163.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 164.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -261,99 +261,99 @@
         "role": "label",
         "label": "codex",
         "bounds": {
-          "x": 98.0,
-          "y": 225.556884765625,
-          "w": 29.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 227.056884765625,
+          "w": 32.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "sess-beta",
         "bounds": {
-          "x": 135.0,
-          "y": 222.5,
-          "w": 61.0,
-          "h": 17.0
+          "x": 131.0,
+          "y": 224.0,
+          "w": 67.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "unknown cwd",
         "bounds": {
-          "x": 98.0,
-          "y": 242.5,
-          "w": 64.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 244.0,
+          "w": 72.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "? events",
         "bounds": {
-          "x": 170.0,
-          "y": 242.5,
-          "w": 39.0,
-          "h": 13.0
+          "x": 171.0,
+          "y": 244.0,
+          "w": 44.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 217.0,
-          "y": 242.5,
-          "w": 28.0,
-          "h": 13.0
+          "x": 223.0,
+          "y": 244.0,
+          "w": 32.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "w1:t1:p5",
         "bounds": {
-          "x": 253.0,
-          "y": 242.5,
-          "w": 39.0,
-          "h": 13.0
+          "x": 263.0,
+          "y": 244.0,
+          "w": 44.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "stale: index older than transcript",
         "bounds": {
-          "x": 1027.0,
-          "y": 233.0,
-          "w": 137.0,
-          "h": 12.0
+          "x": 966.0,
+          "y": 237.0,
+          "w": 161.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "missing: transcript rotated",
         "bounds": {
-          "x": 1178.0,
-          "y": 233.0,
-          "w": 112.0,
-          "h": 12.0
+          "x": 1143.0,
+          "y": 237.0,
+          "w": 131.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "transcript missing",
         "bounds": {
-          "x": 1304.0,
-          "y": 233.0,
-          "w": 77.0,
-          "h": 12.0
+          "x": 1290.0,
+          "y": 237.0,
+          "w": 89.0,
+          "h": 10.0
         }
       },
       {
         "role": "button",
         "label": "codexsess-betaunknown cwd? eventslast —w1:t1:p5stale: index older than transcriptmissing: transcript rotatedtranscript missing",
         "bounds": {
-          "x": 48.0,
-          "y": 215.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 218.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -361,69 +361,69 @@
         "role": "label",
         "label": "opencode",
         "bounds": {
-          "x": 98.0,
-          "y": 277.556884765625,
-          "w": 47.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 281.056884765625,
+          "w": 53.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "sess-gamma",
         "bounds": {
-          "x": 153.0,
-          "y": 274.5,
-          "w": 80.0,
-          "h": 17.0
+          "x": 152.0,
+          "y": 278.0,
+          "w": 86.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "/tmp/oc",
         "bounds": {
-          "x": 98.0,
-          "y": 294.5,
-          "w": 36.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 298.0,
+          "w": 41.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "1 event",
         "bounds": {
-          "x": 142.0,
-          "y": 294.5,
-          "w": 33.0,
-          "h": 13.0
+          "x": 140.0,
+          "y": 298.0,
+          "w": 38.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "last —",
         "bounds": {
-          "x": 183.0,
-          "y": 294.5,
-          "w": 28.0,
-          "h": 13.0
+          "x": 186.0,
+          "y": 298.0,
+          "w": 32.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "error: parse failed at line 88",
         "bounds": {
-          "x": 1265.0,
-          "y": 285.0,
-          "w": 116.0,
-          "h": 12.0
+          "x": 1241.0,
+          "y": 291.0,
+          "w": 138.0,
+          "h": 10.0
         }
       },
       {
         "role": "button",
         "label": "opencodesess-gamma/tmp/oc1 eventlast —error: parse failed at line 88",
         "bounds": {
-          "x": 48.0,
-          "y": 267.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 272.0,
+          "w": 1342.0,
           "h": 48.0
         }
       }
@@ -463,7 +463,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 2.448125,
+    "frame_ms": 0.033125,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -33,76 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 8,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "dialog",
-            "label": "Add machine",
-            "field": "h",
-            "web": 322.5,
-            "cpui": 349.0,
-            "delta": 26.5,
-            "tol": 16.12
-          },
-          {
-            "role": "heading",
-            "label": "Add machine",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "Machine label",
-            "field": "w",
-            "web": 460,
-            "cpui": 22.0,
-            "delta": 438.0,
-            "tol": 23.0
-          },
-          {
-            "role": "textbox",
-            "label": "SSH target",
-            "field": "w",
-            "web": 460,
-            "cpui": 22.0,
-            "delta": 438.0,
-            "tol": 23.0
-          },
-          {
-            "role": "textbox",
-            "label": "Remote herdr session",
-            "field": "w",
-            "web": 460,
-            "cpui": 22.0,
-            "delta": 438.0,
-            "tol": 23.0
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Add machine",
-            "field": "w",
-            "web": 105.953125,
-            "cpui": 98.0,
-            "delta": 7.95,
-            "tol": 5.3
-          }
-        ],
-        "violation_count": 7
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -117,10 +53,10 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
-        "mean_abs_diff": 2.908,
-        "changed_fraction": 0.021,
+        "mean_abs_diff": 1.757,
+        "changed_fraction": 0.0119,
         "size": "2880x1800",
         "heatmap": "components.product-dialogs__machine-add__light.diff.png",
         "thresholds": {
@@ -140,8 +76,24 @@
       }
     },
     "interaction": {
-      "status": "UNVERIFIED",
-      "detail": "no actions declared"
+      "status": "FAIL",
+      "detail": {
+        "web": [],
+        "cpui": [
+          {
+            "action": "type",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": "PASS"
+          },
+          {
+            "action": "click",
+            "delivered": true,
+            "matched": 1,
+            "then_ok": null
+          }
+        ]
+      }
     },
     "performance": {
       "status": "PASS",
@@ -152,13 +104,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.649458,
+          "frame_ms": 0.011958,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 69.585,
+        "ratio": 1.281,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

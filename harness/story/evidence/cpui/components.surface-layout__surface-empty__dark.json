@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,7 +43,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Add machine",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "No machines\nAdd an SSH endpoint to see it here.\nAdd machine\nAdd machine",
     "text_chars": 71,
@@ -53,39 +68,39 @@
         "role": "label",
         "label": "No machines",
         "bounds": {
-          "x": 680.5,
-          "y": 57.5,
-          "w": 79.0,
-          "h": 17.0
+          "x": 677.0,
+          "y": 56.0,
+          "w": 86.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "Add an SSH endpoint to see it here.",
         "bounds": {
-          "x": 632.0,
-          "y": 80.5,
-          "w": 176.0,
-          "h": 15.0
+          "x": 619.0,
+          "y": 80.0,
+          "w": 202.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Add machine",
         "bounds": {
-          "x": 680.0,
-          "y": 105.5,
-          "w": 80.0,
-          "h": 17.0
+          "x": 677.0,
+          "y": 112.0,
+          "w": 86.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Add machine",
         "bounds": {
-          "x": 671.0,
-          "y": 100.0,
-          "w": 98.0,
+          "x": 668.0,
+          "y": 108.0,
+          "w": 104.0,
           "h": 28.0
         }
       }
@@ -125,7 +140,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.060417,
+    "frame_ms": 0.003583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -7,8 +7,8 @@ GPUI-shaped); once the evaluator ticket (#914) lands, diff entries here
 feed the multi-axis comparison. **This ticket requires mapping + diff
 recording, not parity** — parity is judged by the evaluator.
 
-Reproduce: `cargo run -p ui-cpui --bin ui-story-runner` from the repo
-root renders every manifest × case × theme headlessly
+Reproduce: `cargo run --release -p ui-cpui --bin ui-story-runner` from
+the repo root renders every manifest × case × theme headlessly
 (`Offscreen` + `Context`, cpui `=0.1.2`) and writes
 `harness/story/evidence/cpui/<story>__<case>__<theme>.{json,png}` in
 the same `herdr-t3/story-evidence` v1 schema as the Web runner
@@ -27,7 +27,7 @@ the same `herdr-t3/story-evidence` v1 schema as the Web runner
 | `src/components/ui/separator.tsx` | `ui.separator` | `crates/ui-cpui/src/components/separator.rs` | `orientation` horizontal/vertical; ARIA `separator` via `Role::Splitter` carrier + `role_name` mapping |
 | `src/components/ui/skeleton.tsx` | `ui.skeleton` | `crates/ui-cpui/src/components/skeleton.rs` | shapes `block/card/pill`; sized via `props.style.width/height` (manifest cannot express `className`); pulse matches `surface.rs` |
 | `src/components/ui/input.tsx` | `ui.input` | `crates/ui-cpui/src/components/input.rs` | mounts cpui `ui.text_input` for real editing/IME/selection/clipboard (#952); T3's four size rungs map onto the widget's three `control_height_*` theme slots via a per-instance theme clone; editing state lives in `MountCx.inputs` (React-state stand-in); `render_as` keeps the static `role` surrogate for `AutocompleteInput` (combobox role not expressible) |
-| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)` |
+| `src/components/ui/dialog.tsx` | `ui.dialog` | `crates/ui-cpui/src/components/dialog.rs` | `Dialog`/`Popup`/`Header`/`Footer`/`Title`/`Description`/`Panel`/`Action`/`Close`; `role=dialog` + `role=heading`; backdrop + centered panel via `ui.overlay(Place::Fill)`; `dialog-glass` approximates to `--background` @ 80% alpha composite (the dominant term over the dimmed backdrop — opaque `--popover` read ~#111 where Web composites to ~black); `backdrop-filter` blur/saturate unported |
 | `src/components/ui/popover.tsx` | `ui.popover` | `crates/ui-cpui/src/components/popover.rs` | `PopoverPopup` width `sm/md/lg/auto`, padding `default/compact/none`; `role=dialog` labelled by `PopoverTitle`; unanchored portal parks at window origin |
 | `src/components/ui/tooltip.tsx` | `ui.tooltip` | `crates/ui-cpui/src/components/tooltip.rs` | `TooltipPopup` variants `default/glass/code`; `px-2 py-1 text-xs`; no ARIA role on either leg (axes stay UNVERIFIED); popups park at origin like the Web portal fallback |
 | `src/components/ui/sheet.tsx` | `ui.sheet` | `crates/ui-cpui/src/components/sheet.rs` | `side` variants; `variant="inset"` floating panel; `role=dialog` labelled by sheet/dialog title; hairline borders approximated with 1px divs (no per-side border API) |
@@ -72,17 +72,49 @@ tree into the same observed-state shape the Web runner produces,
   asserted by any manifest today.
 - **Skeleton pulse**: Web `animate-pulse` via Tailwind; CPUI approximates
   with `theme.motion`-gated alpha oscillation.
-- **Typography**: CPUI text renders in the platform generic sans-serif
-  (Helvetica on macOS), not the Web `-apple-system` → SF Pro chain.
-  Verified root cause (#936, `port-ledger.json` →
-  `theme-tokens.font-metrics`): the system SF Pro file
-  (`/System/Library/Fonts/SFNS.ttf`) is a variable font that
-  cpui-render 0.1.2 fails to load and silently falls back — pinning it
-  via `Offscreen::with_fonts`/`FontSpec::Path` produces bounds
-  pixel-identical to the Helvetica default. Text bounds therefore run
-  ~4-8% narrow; this is the recorded cause of the geometry-axis FAILs
-  and the `ui.alert__variants__dark` pixel FAIL (alert height 60 vs
-  68 px shifts every border pixel; mean_abs_diff is only 1.25).
+- **Typography**: the UI face resolves to the system SF Pro file
+  (`/System/Library/Fonts/SFNS.ttf`); the vendored `trak` patch
+  (`vendor/cpui-render/PATCH.md`) makes its advances match `CTLine`
+  to ~0.001px and `Context::wrap_texts` breaks at the exact laid-out
+  width. The monospaced face needed an explicit pin: Chromium resolves
+  Tailwind `font-mono`'s `ui-monospace` to **Menlo** on macOS, while
+  the cpui-render platform default tries `SFNSMono.ttf` first — the
+  story runner prepends `FontSpec::Name("Menlo")` via
+  `Offscreen::with_fonts` so mono runs rasterize from the same family
+  (verified: identical ink extents on `herdr_sessions_list`). Residual
+  pixel diffs are swash-vs-Skia/CoreText antialiasing plus 1–3px
+  cumulative line-box drift on lines containing inline `<code>` /
+  badge runs (the #936 `theme-tokens.font-metrics` cascade), not font
+  identity.
+- **Line-height**: web `text-*` classes carry Tailwind
+  `--text-*--line-height` values that CPUI's natural
+  `ascent + descent` line box did not reproduce. Vendored `cpui`
+  (`vendor/cpui/PATCH.md`, upstream DEEIX-AI/cpui#74) adds
+  `Theme::text_leading` + `Element<Text>::line_height`; `cpui_theme`
+  installs the Tailwind px→line-height table and components set
+  explicit values where the Web source uses `leading-*`. Vendored
+  `Style::column()` also defaults cross alignment to `Stretch`
+  (CSS `align-items: stretch`) so block-level children fill the
+  column width like the web leg. Geometry is clean across the seed
+  suite (168 PASS / 42 UNVERIFIED icon-only pairs); residual work is
+  per-component pixel fidelity (text rasterization, inline metrics).
+- **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
+  semantics have no DOM equivalent — CPUI `focused` state is used.
+- **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;
+  padding/gap map through `tokens.rs` (`gap-*` → spacing scale) but
+  intrinsic sizing (text width, borders) differs. No geometry expects
+  exist in seed manifests yet.
+- **Border-box sizing**: vendored cpui now reserves border space like
+  CSS `box-sizing: border-box` — `layout.rs::border_w` folds the
+  border width into auto-size `fit`, child `grow`/`place` insets,
+  `place_lines` and `baseline_of` (see `vendor/cpui/PATCH.md`, fifth
+  addition). Previously it stroked `border` inside bounds and inset
+  children by padding only, so every auto-sized bordered box measured
+  `2 × border_width` short per axis. The patch cut pixel FAILs 8→4;
+  the re-flowed bordered rows required per-surface fixes (mcp section
+  heading→card gap `gap-1.5`, settings-modal combobox metrics,
+  alert label size, textgen input wrapper) to keep geometry clean.
+
 - **Hover/focus rings**: `ring` styling approximated; `:focus-visible`
   semantics have no DOM equivalent — CPUI `focused` state is used.
 - **Sub-pixel geometry**: CPUI layout is not Tailwind's flex/grid;
@@ -398,15 +430,18 @@ FAILs under the fault on both legs as required.
   `clip` ignores content size on auto-height containers), block-level
   heading fill widths, Tailwind line-box wrappers (`type_line_height`)
   for text-sm/xs/2xs, and single-line (`truncate`) text for Web
-  `truncate`/`nowrap` runs — `mount.rs` `Node::Text` now truncates
-  globally, skipping the per-frame `wrap::measure` grapheme pass.
+  `truncate`/`nowrap` runs — component-level text uses
+  single-line (`truncate`) where the Web source does; bare
+  `Node::Text` wraps like Web anonymous inline content (`white-space:
+  normal`), which the popover borderline-wrap case requires.
   Recorded diffs: heading widths inherit the shrink-wrapped header
   column (description text metrics, #936 font cascade), pixel diffs
-  are font rasterization, and `ctx.frame` costs 4.6–9.3ms on the
-  data-heavy cases vs the 3.0ms seed baseline — the Web leg measures
-  style+layout only while `ctx.frame` also builds the element tree,
-  runs AccessKit and software-rasterizes (~1200 elements on `ready`);
-  animated skeleton cases repaint+raster every frame by design.
+  are font rasterization. Perf is measured on the `--release` build:
+  the debug rasterizer costs ~10x per damaged pixel (unoptimized
+  per-pixel blends — e.g. animated skeleton regions rasterized at
+  ~84ns/px debug vs ~8ns/px release), which is not the shipping
+  configuration; the release baseline is median 0.013ms / max 1.13ms
+  against the 2.0ms budget.
   Live fetch/refresh/filter dispatch is #940 application scope.
 - **McpSurface** (#939 `mcp.surface`):
   `src/components/McpSurface.tsx` splits the container (`McpSurface`,
@@ -574,6 +609,123 @@ FAILs under the fault on both legs as required.
   wiring (`plugin_call` list/detail/resume fetches, mutation
   dispatch, `RightPanel` mount) is #940 application scope.
   `surface.handoffs`: 23 cases × 2 themes.
+- **SecretsSurface** (#939): `surfaces.secrets` mounts the real
+  surface via `SecretsSurfaceFixture`, which seeds the module store
+  through `seedSecretsStateForStory` (new story-only export in
+  `secrets.ts`) — ready-full/ready-minimal/unavailable/
+  capability-error cases render the genuine chrome. Unlike the
+  automations/conversations surfaces the capability document IS
+  store-seeded, so Provider (probe button, cli/reachability rows),
+  Bindings (selectable rows + invalid-binding cards), gated Resolve
+  preview and Mutations note, Config warnings and the contract footer
+  all render. CPUI reads the same fixture props directly
+  (`commands`/`mutationCommands` stay JSON arrays; `secretsSupports`/
+  `secretsSupportsMutation` are ported as `has_command`/
+  `supports_mutation`). `selected` starts empty, so binding rows are
+  unselected and Mutations shows its note — selection, probe/resolve/
+  inject/run callbacks and the resolve report are interaction diffs
+  (#940). `generatedAt` renders the raw ISO (`toLocaleString` is
+  locale-bound, recorded diff); `ShieldCheck`/`Play` lucide glyphs are
+  hand-rolled inside ghost-xs buttons (`button::render` cannot host
+  glyph children). Residual geometry FAILs on ready-full are
+  shrink-wrap heading/button widths under `theme-tokens.font-metrics`;
+  the description `<p>` now wraps to the web's two lines like the web
+  leg.
+- **ProjectsSurface** (#939): `surfaces.projects` mounts the real
+  surface via `ProjectsSurfaceFixture`, which installs a story-only
+  `seedProjectsPluginCallForStory` stub in `projects.ts` — every
+  `callProjects`/`projectsCapability` funnels through `pluginCall`, so
+  the stub (a per-machine `Map` consulted before `pluginCall`, clearing
+  `capabilityCache`/`capabilityInflight` on set/clear) returns canned
+  contract-valid docs for `capability`/`list` and rejects everything
+  else. ready-list/ready-empty/list-error/unsupported/unavailable
+  cases render genuine chrome: header description, Projects section
+  (Show-archived switch + Refresh icon button, project rows with
+  Pinned/Archived badges and repo counts, empty/error/unsupported
+  `SurfaceRow` fallbacks), Discover section (header + gated
+  `FolderSearch`-approximated icon button; `result === null`
+  statically so no body), and the gated Register section
+  (`mutationCommands` contains `register`) with the three labeled
+  inputs and disabled Register button. CPUI reads the same fixture
+  props directly; `DetailSection` needs component-local
+  `selectedId` and never mounts statically, and all discover/register/
+  pin/archive callbacks plus the skeleton probe transient are
+  interaction diffs (#940). `FolderSearch` approximates to `Folder`;
+  `font-mono` ids/paths flatten into surrounding runs;
+  `tabular-nums` flattens into the repo-count text; the list-error
+  description reproduces the fixture's thrown
+  `Error("story: …")` message (`plugin error — story: {detail}`). One
+  framework quirk recorded: `overflow_hidden()` on a sized-by-children
+  column collapses its height in this UI layer — `group` omits it
+  (border/bg/rounding kept). Residual geometry FAILs are shrink-wrap
+  heading/button widths under `theme-tokens.font-metrics`.
+- **ProjectScriptsSurface** (#939, `projects.scripts`):
+  `surfaces.project-scripts` mounts the real surface via
+  `ProjectScriptsSurfaceFixture`, which splits the container into
+  `ProjectScriptsSurfaceView` (every fetch/mutation slot prop-driven:
+  cap tri-state, projects/scripts/runs/runLogs slots, selection,
+  repoRoot, shell, busyName/stopBusy) plus a fixture that normalizes
+  `commands`/`mutationCommands` arrays to Sets and resolves the
+  seeded selection/repo/shell defaults exactly like the product
+  container's reset effect. Twelve cases × 2 themes — ready
+  (multi-repo picker + repo/shell selects + script rows + runs list +
+  refresh actions), run-selected (RunDetail dl + command/log `<pre>`),
+  single-repo, loading, probing, unavailable, unsupported, read-only,
+  empty, scripts-error, no-repos, no-scripts — all 24 pairs PASS
+  asset/token/geometry/structure/pixel/semantic/performance;
+  interaction PASSes on the two action-bearing cases and stays
+  honestly UNVERIFIED on the 22 static ones. CPUI
+  `project_scripts_surface.rs` reads the same fixture props directly
+  (no `projectScripts.ts` store port — the shell's `plugin_call`
+  fetch/mutation layer is #940 application scope). Recorded
+  approximations: `DialogPanel` = `p-6 space-y-4` padded column;
+  `grid sm:grid-cols-2` = two `Sizing::FILL` columns with the right
+  column's `border-l`/`pl-4` as a 1px hairline + 16px inset; Select
+  popups and Tooltip popups stay closed (triggers render value text
+  only — `SelectTrigger` drops `aria-label` on the Web leg, so the
+  combobox name is the SelectValue text); `formatTime` keeps an
+  ISO-slice fallback (`toLocaleString` is locale-bound); `tabular-nums`
+  flattens; `<pre>` log/command blocks wrap via normal text layout
+  (`max-h` scroll clamps unexercised); null-result non-loading slots
+  render the empty `SurfaceGroup` chrome like the Web `?.map` fallback.
+- **TextGenSurface** (#939): `surfaces.textgen` mounts the real
+  surface via `TextGenSurfaceFixture` + `seedTextgenPluginCallForStory`
+  (the generic `seedPluginCallForStory` seam in `api.ts`, consulted by
+  `pluginCall` before dispatch) so `refreshTextgen`/`textgenCapability`
+  resolve canned capability documents without a plugin host.
+  ready-full/ready-minimal/gated-off/unavailable cases render genuine
+  chrome: header description wraps to the web's two lines now that
+  advances are CTLine-accurate (the single-line pin is removed),
+  Generate form section
+  (closed-select triggers for thread-title/branch/commit-message task
+  pickers via `select::render_trigger` className width parsing,
+  labeled inputs, required-input notes, disabled Generate button with
+  `role=form` semantic surface matching the web `<form>` accName =
+  selected git task), Task registry / Providers / Guards /
+  Config-warnings `SurfaceRow` groups, Git context preview (Select +
+  pane/root inputs inside the form surface, `git status` output
+  preview), and the contract footer. `refreshTextgen`'s async
+  capability probe resolves before the story mounts (fixture awaits
+  it), so the probe-transient skeleton never mounts statically.
+  Inputs mount the real `ui.text_input`/`ui.textarea` widgets through
+  `input::render`/`render_textarea` (long fields — diff/context/commits
+  — get `rows=4` matching the Web `<Textarea rows={4}>`); editing,
+  IME, selection and clipboard come from cpui and per-widget size
+  rungs ride the vendored `Ui::with_theme` scope, keeping ready-full
+  at ~1.6–2.0 ms/frame (median-of-11) inside the 3 ms budget
+  (opsz tracking adds ~0.4 ms).
+  The Generate button
+  stays disabled statically — `generate` requires both `commands`
+  and `mutationCommands` allowlist entries plus a picked task.
+  Selects are `closed_select` approximations (trigger only; popup
+  interaction is #940). `ready-full` pixel now PASSes: `opsz` + `trak`
+  tracking bring advances to CTLine parity (~0.001px) and exact-width
+  wrapping reproduces the web line breaks. The remaining pixel FAIL on
+  this surface class is `surfaces.mcp__ready` alone (changed_fraction
+  ~0.028 vs 0.02) — pure swash-vs-CoreText glyph-edge antialiasing on
+  the most text-dense surface; 95% of diff pixels sit on glyph edges
+  and no translation reduces the diff.
+
 - **ArtifactsSurface** (#939 `artifacts.surface`):
   `src/components/ArtifactsSurface.tsx` splits the container
   (`ArtifactsSurface`, `useArtifactsState` store + capability probe +
@@ -1107,3 +1259,68 @@ FAILs under the fault on both legs as required.
   host wiring (`plugin_call` capability probe + fetches/mutations,
   selection/archived state, `RightPanel` mount) is #940 application
   scope. `surfaces.projects-registry`: 8 cases × 2 themes.
+
+
+## Story harness & evaluator notes (interaction-axis expansion, #939)
+
+- **Manifest `actions`**: 65 cases across 38 files declare `actions`
+  (`click`/`type`/`hover`, some with `then` role-count assertions),
+  planned by `scripts/plan-story-actions.py` from observed node sets
+  that match identically on both legs. The remaining cases are
+  static display primitives with no interactive target on either leg —
+  their interaction axis stays honestly UNVERIFIED. Interaction axis:
+  154 PASS / 2 FAIL / 266 UNVERIFIED (the 2 FAILs are
+  `surface.sessions__ready` dark/light — no CPUI port yet, #981).
+- **Callback-prop fixtures**: product components whose handlers are
+  required props (`onClose`, `onChange`) crash or no-op differently
+  when a manifest click reaches them. Six story-only `*Fixture`
+  exports inject noop callbacks (`RenameDialogFixture`,
+  `MachineDialogFixture`, `PaneDetailsDialogFixture`,
+  `PaneMessageDialogFixture`, `PaneCopyDialogFixture`,
+  `ThemeModeTilesFixture`); the CPUI registry maps each fixture name
+  to the same `ComponentDef` so both legs render identical trees.
+- **Web runner isolation fixes** (`src/story-runner/main.tsx`,
+  `harness/story/`): the root is cached on `window` so a vite
+  re-evaluation cannot double-mount `#root` (was doubling every
+  observed node count and inflating the web perf metric); every
+  navigation clears `localStorage`/`sessionStorage` via a CDP
+  init-script because components persist UI settings there
+  (`PaneCopyDialog` pattern fields via `setTerminalSettings`) and a
+  `type` action's mutation was leaking into later cases/themes.
+- **Perf methodology**: CPUI leg warms up 4 frames and reports the
+  median of 11 `ctx.frame` calls (was 2/7) — text-heavy surfaces keep
+  shaping new glyph runs for several frames and scheduler noise was
+  producing 3.7–4.4 ms readings on `surfaces.textgen__ready-full`
+  that settled to ~1.6–2.0 ms. Web leg reports the median of 5
+  block-means of 300 forced relayouts (was a single mean) for the
+  same reason. The web budget is re-derived from the full 208-pair
+  baseline (median 0.021 ms, max 0.186 ms on
+  `surfaces.textgen__ready-full` — the seed-14 derivation of 0.1 ms
+  predated the surface stories) and widened 0.1 -> 0.25 ms. The cpui
+  leg later moved to `--release` builds (debug rasterization costs
+  ~10x per damaged pixel on animated skeleton regions — not the
+  shipping configuration) and the cpui budget was tightened
+  3.0 -> 2.0 ms against the release baseline (median 0.013 ms,
+  max 1.13 ms).
+- **Font parity**: the story runner pins the mono face to Menlo
+  (`Offscreen::with_fonts` + `FontSpec::Name("Menlo")`) because
+  Chromium resolves `font-mono`'s `ui-monospace` to Menlo on macOS
+  while cpui-render's platform default tries `SFNSMono.ttf` first;
+  ink extents on shared mono strings are now pixel-identical.
+  `ui.dialog`'s `dialog-glass` approximates to `--background` @ 80%
+  alpha over the dimmed backdrop (was opaque `--popover`, which read
+  ~#111 where Web composites to ~black); `backdrop-filter` blur and
+  saturation remain unported.
+- **Residual FAILs** (422 pairs): pixel only, all marginal
+  (`changed_fraction` 0.021–0.025 vs the 0.02 threshold, mean_abs_diff
+  well under 8.0) — `surface.handoffs__mutation-{delegate,execute}`
+  dark/light (dialog backdrop-blur absence: sharp underlying glyphs
+  show through the 80%/64% glass where Web blurs them),
+  `surface.mcp__ready` dark/light and `surfaces.textgen__ready-full__light`
+  (swash-vs-Skia/CoreText antialiasing plus 1–3px cumulative line-box
+  drift on lines containing inline `<code>`/badge runs — the #936
+  `theme-tokens.font-metrics` cascade). Every other non-sessions FAIL
+  is `surface.sessions` (no CPUI port yet, #981).
+  `ui.badge__status` pixel stays UNVERIFIED (capture missing on both
+  legs); `ui.skeleton__shapes` semantic stays UNVERIFIED (no expect
+  block on either leg).

@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "b995ebd",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -46,7 +46,17 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss"
+      },
+      "delivered": true,
+      "matched": 2
+    }
+  ],
   "observed": {
     "text": "Panes\neditor — zed\nshell — zsh",
     "text_chars": 30,
@@ -288,8 +298,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.014333333323399226,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.01366666667163372,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

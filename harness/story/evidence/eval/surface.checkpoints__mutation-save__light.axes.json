@@ -180,18 +180,8 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
-      "detail": {
-        "mean_abs_diff": 4.334,
-        "changed_fraction": 0.0298,
-        "size": "2880x1800",
-        "heatmap": "surface.checkpoints__mutation-save__light.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.checkpoints__mutation-save__light.png / surface.checkpoints__mutation-save__light.png"
     },
     "semantic": {
       "status": "PASS",
@@ -232,15 +222,15 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 12.969541,
+          "frame_ms": 3.041916,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 158.165,
+        "ratio": 37.097,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         },
-        "reason": "cpui 12.970ms > 3.0ms"
+        "reason": "cpui 3.042ms > 2.0ms"
       }
     }
   },

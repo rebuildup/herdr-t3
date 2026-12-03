@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Lg",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Xs\nXs\nSm\nSm\nDefault\nDefault\nLg\nLg\nCompact\nCompact\nSegmented\nSegmented",
     "text_chars": 69,
@@ -39,9 +54,9 @@
         "label": "Xs",
         "bounds": {
           "x": 28.0,
-          "y": 33.5,
-          "w": 16.0,
-          "h": 17.0
+          "y": 32.0,
+          "w": 17.0,
+          "h": 20.0
         }
       },
       {
@@ -50,7 +65,7 @@
         "bounds": {
           "x": 24.0,
           "y": 30.0,
-          "w": 24.0,
+          "w": 25.0,
           "h": 24.0
         }
       },
@@ -58,19 +73,19 @@
         "role": "label",
         "label": "Sm",
         "bounds": {
-          "x": 69.0,
-          "y": 33.5,
-          "w": 20.0,
-          "h": 17.0
+          "x": 71.0,
+          "y": 32.0,
+          "w": 21.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Sm",
         "bounds": {
-          "x": 64.0,
+          "x": 65.0,
           "y": 28.0,
-          "w": 30.0,
+          "w": 33.0,
           "h": 28.0
         }
       },
@@ -78,19 +93,19 @@
         "role": "label",
         "label": "Default",
         "bounds": {
-          "x": 117.0,
-          "y": 33.5,
-          "w": 42.0,
-          "h": 17.0
+          "x": 122.0,
+          "y": 32.0,
+          "w": 47.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Default",
         "bounds": {
-          "x": 110.0,
+          "x": 114.0,
           "y": 26.0,
-          "w": 56.0,
+          "w": 63.0,
           "h": 32.0
         }
       },
@@ -98,17 +113,17 @@
         "role": "label",
         "label": "Lg",
         "bounds": {
-          "x": 192.5,
-          "y": 33.5,
-          "w": 15.0,
-          "h": 17.0
+          "x": 203.0,
+          "y": 32.0,
+          "w": 16.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Lg",
         "bounds": {
-          "x": 182.0,
+          "x": 193.0,
           "y": 24.0,
           "w": 36.0,
           "h": 36.0
@@ -118,19 +133,19 @@
         "role": "label",
         "label": "Compact",
         "bounds": {
-          "x": 237.0,
-          "y": 34.5,
-          "w": 47.0,
-          "h": 15.0
+          "x": 249.0,
+          "y": 32.0,
+          "w": 59.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Compact",
         "bounds": {
-          "x": 234.0,
+          "x": 245.0,
           "y": 28.0,
-          "w": 53.0,
+          "w": 67.0,
           "h": 28.0
         }
       },
@@ -138,19 +153,19 @@
         "role": "label",
         "label": "Segmented",
         "bounds": {
-          "x": 313.0,
-          "y": 34.5,
-          "w": 59.0,
-          "h": 15.0
+          "x": 339.0,
+          "y": 32.0,
+          "w": 75.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Segmented",
         "bounds": {
-          "x": 303.0,
+          "x": 328.0,
           "y": 30.0,
-          "w": 79.0,
+          "w": 97.0,
           "h": 24.0
         }
       }
@@ -190,7 +205,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.143042,
+    "frame_ms": 0.003959,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

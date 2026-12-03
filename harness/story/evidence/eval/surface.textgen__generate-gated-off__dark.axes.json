@@ -39,13 +39,13 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "heading",
-            "label": "Generate",
+            "role": "button",
+            "label": "Refresh textgen",
             "field": "w",
-            "web": 60.34375,
-            "cpui": 54.0,
-            "delta": 6.34,
-            "tol": 3.02
+            "web": 74.609375,
+            "cpui": 88.0,
+            "delta": 13.39,
+            "tol": 3.73
           }
         ],
         "violation_count": 1
@@ -88,13 +88,13 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.729459,
+          "frame_ms": 1.07125,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 31.716,
+        "ratio": 46.576,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

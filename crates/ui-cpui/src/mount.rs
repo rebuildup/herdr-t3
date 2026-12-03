@@ -66,11 +66,46 @@ pub struct MountCx {
     /// node by 40px (Geometry/Pixel axis self-proof).
     pub inflate: bool,
     pub inflated: bool,
-    /// Editable text state per component-node index — the static
-    /// mount's stand-in for React state on `ui.text_input` widgets
-    /// (issue #952). Keyed by `component_index`, seeded from the
-    /// `value` prop on first mount.
-    pub inputs: HashMap<usize, Rc<RefCell<String>>>,
+    /// Editable text state per `(component_index, input ordinal)` —
+    /// the static mount's stand-in for React state on `ui.text_input`
+    /// widgets (issue #952). Keyed by component node plus the input's
+    /// ordinal within that component so surfaces rendering several
+    /// inputs (TextGenSurface's form) keep independent editing state;
+    /// seeded from the `value` prop on first mount.
+    pub inputs: HashMap<(usize, usize), Rc<RefCell<String>>>,
+    /// Ordinal of the next `ui.text_input`/`ui.textarea` inside the
+    /// current component; resets when `component_index` changes.
+    pub input_ordinal: usize,
+    /// `:first-child` approximation for the component node currently
+    /// rendering — set by the parent loop before each child render.
+    /// Manifest text leaves are text nodes, not elements, so only
+    /// Layout/Component siblings count.
+    pub first_element_child: bool,
+    /// Web `dialog.tsx` `:has()` approximations, computed by
+    /// `DialogPopup`/`DialogContent` from its descendant tree:
+    /// header `pb-3` applies only when a `DialogPanel` sibling exists,
+    /// panel `pt-1`/`pb-1` when header/footer siblings exist.
+    pub dialog_has_panel: bool,
+    pub dialog_has_header: bool,
+    /// `DialogFooter variant="bare"` has no `border-t`, which flips the
+    /// panel's `pb-1` rule on.
+    pub dialog_footer_bare: bool,
+    /// Inside `DialogPopup`/`DialogContent` rendering — hidden form
+    /// controls (e.g. the Switch sr-only input) are anchored at the
+    /// popup's content origin like the Web `position:absolute` node,
+    /// not the window origin.
+    pub in_dialog_popup: bool,
+    /// Count of hidden textboxes requested while `in_dialog_popup`;
+    /// `render_popup` emits them as stack children at its content
+    /// origin after the main column renders.
+    pub popup_hidden_count: usize,
+    /// `component_index` the ordinal belongs to (`usize::MAX` before
+    /// the first component renders).
+    pub input_component: usize,
+    /// Inside `ui.button` children — the Web `buttonVariants`
+    /// `[&_svg]:-mx-0.5` rule shrinks every descendant icon's layout
+    /// footprint by 4px while the glyph still paints `size`.
+    pub in_button_icon: bool,
     /// Toast ids in their exit transition — persists across frames
     /// like React state; the static mount has no transition clock so
     /// "ending" toasts keep rendering (issue #956).
@@ -105,17 +140,35 @@ impl MountCx {
             sidebar_open: None,
             breadcrumb_current: None,
             component_index: 0,
+            first_element_child: false,
+            dialog_has_panel: false,
+            dialog_has_header: false,
+            dialog_footer_bare: false,
+            in_dialog_popup: false,
+            popup_hidden_count: 0,
             assets_icon: 0,
             assets_svg: 0,
             assets_img: 0,
             inflate: false,
             inflated: false,
             inputs: HashMap::new(),
+            input_ordinal: 0,
+            input_component: usize::MAX,
+            in_button_icon: false,
             ending_toasts: std::collections::HashSet::new(),
             git: HashMap::new(),
             checkpoints: HashMap::new(),
         }
     }
+}
+
+/// Whether `children[index]` is the first *element* sibling — the CSS
+/// `:first-child` approximation. `Node::Text` leaves render text nodes,
+/// which do not count.
+pub fn first_element_child(children: &[Node], index: usize) -> bool {
+    !children[..index]
+        .iter()
+        .any(|c| !matches!(c, Node::Text { .. }))
 }
 
 /// Render one manifest node. `fill_width` is set only for the case root:
@@ -124,7 +177,11 @@ impl MountCx {
 pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: bool) {
     match node {
         Node::Text { text } => {
-            ui.text(text.clone()).truncate();
+            // Web bare text is anonymous inline content: it wraps at the
+            // container width (`white-space: normal`), it does not
+            // truncate. `truncate()` would ellipsize overflowing text the
+            // Web leg wraps onto a second line.
+            ui.text(text.clone());
         }
         Node::Layout {
             layout,
@@ -153,8 +210,10 @@ pub fn render_node(ui: &mut Ui<'_>, node: &Node, cx: &mut MountCx, fill_width: b
                 container
             };
             container.children(|ui| {
-                for child in children {
+                for (i, child) in children.iter().enumerate() {
+                    cx.first_element_child = first_element_child(children, i);
                     render_node(ui, child, cx, false);
+                    cx.first_element_child = false;
                 }
             });
         }
@@ -250,7 +309,10 @@ pub fn render_case(ui: &mut Ui<'_>, root: Option<&Node>, cx: &mut MountCx) {
         .text_color(cx.tokens.foreground)
         .children(|ui| {
             if let Some(root) = root {
+                // `#story-root`'s only child is always `:first-child`.
+                cx.first_element_child = true;
                 render_node(ui, root, cx, true);
+                cx.first_element_child = false;
             }
         });
 }

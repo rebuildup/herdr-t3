@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -52,19 +52,19 @@
         "role": "label",
         "label": "Workspace created",
         "bounds": {
-          "x": 1094.0,
-          "y": 93.25,
-          "w": 290.0,
-          "h": 17.0
+          "x": 1095.0,
+          "y": 94.0,
+          "w": 288.0,
+          "h": 17.5
         }
       },
       {
         "role": "heading",
         "label": "Workspace created",
         "bounds": {
-          "x": 1094.0,
-          "y": 93.0,
-          "w": 290.0,
+          "x": 1095.0,
+          "y": 94.0,
+          "w": 288.0,
           "h": 17.5
         }
       },
@@ -72,19 +72,19 @@
         "role": "label",
         "label": "just now",
         "bounds": {
-          "x": 1094.0,
-          "y": 116.0,
-          "w": 290.0,
-          "h": 13.0
+          "x": 1095.0,
+          "y": 115.5,
+          "w": 288.0,
+          "h": 16.0
         }
       },
       {
         "role": "dialog",
         "label": "Workspace created",
         "bounds": {
-          "x": 1048.0,
-          "y": 84.0,
-          "w": 360.0,
+          "x": 1049.0,
+          "y": 85.0,
+          "w": 358.0,
           "h": 55.5
         }
       },
@@ -134,7 +134,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.044791,
+    "frame_ms": 0.002667,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

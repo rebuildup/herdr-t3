@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -90,17 +90,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 38.0
+          "w": 1263.0,
+          "h": 40.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -108,9 +108,9 @@
         "role": "button",
         "label": "Refresh usage",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -119,9 +119,9 @@
         "label": "Quota",
         "bounds": {
           "x": 48.0,
-          "y": 103.5,
-          "w": 38.0,
-          "h": 17.0
+          "y": 104.0,
+          "w": 41.0,
+          "h": 20.0
         }
       },
       {
@@ -129,8 +129,8 @@
         "label": "Quota",
         "bounds": {
           "x": 48.0,
-          "y": 102.0,
-          "w": 38.0,
+          "y": 104.0,
+          "w": 41.0,
           "h": 20.0
         }
       },
@@ -138,20 +138,20 @@
         "role": "label",
         "label": "Quota failed",
         "bounds": {
-          "x": 86.0,
-          "y": 143.5,
-          "w": 73.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 145.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "quota rpc timed out — deadline exceeded",
         "bounds": {
-          "x": 86.0,
-          "y": 165.5,
-          "w": 242.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 167.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
@@ -159,28 +159,28 @@
         "label": "Quota failedquota rpc timed out — deadline exceeded",
         "bounds": {
           "x": 48.0,
-          "y": 130.0,
+          "y": 132.0,
           "w": 1344.0,
-          "h": 66.0
+          "h": 68.0
         }
       },
       {
         "role": "label",
         "label": "No quota providers reported",
         "bounds": {
-          "x": 64.0,
-          "y": 215.5,
-          "w": 169.0,
-          "h": 17.0
+          "x": 65.0,
+          "y": 219.0,
+          "w": 188.0,
+          "h": 20.0
         }
       },
       {
         "role": "heading",
         "label": "No quota providers reported",
         "bounds": {
-          "x": 64.0,
-          "y": 214.0,
-          "w": 1312.0,
+          "x": 65.0,
+          "y": 219.0,
+          "w": 1310.0,
           "h": 20.0
         }
       },
@@ -188,19 +188,19 @@
         "role": "label",
         "label": "The usage plugin returned an empty quota report.",
         "bounds": {
-          "x": 64.0,
-          "y": 236.5,
-          "w": 247.0,
-          "h": 15.0
+          "x": 65.0,
+          "y": 241.0,
+          "w": 1310.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "Provider filter",
         "bounds": {
-          "x": 48.0,
-          "y": 286.0,
-          "w": 144.0,
+          "x": 49.0,
+          "y": 293.0,
+          "w": 142.0,
           "h": 26.0
         }
       },
@@ -209,18 +209,18 @@
         "label": "From",
         "bounds": {
           "x": 200.0,
-          "y": 291.5,
-          "w": 26.0,
-          "h": 15.0
+          "y": 298.0,
+          "w": 29.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "From",
         "bounds": {
-          "x": 230.0,
-          "y": 286.0,
-          "w": 180.0,
+          "x": 234.0,
+          "y": 293.0,
+          "w": 178.0,
           "h": 26.0
         }
       },
@@ -228,19 +228,19 @@
         "role": "label",
         "label": "To",
         "bounds": {
-          "x": 418.0,
-          "y": 291.5,
-          "w": 12.0,
-          "h": 15.0
+          "x": 421.0,
+          "y": 298.0,
+          "w": 14.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "To",
         "bounds": {
-          "x": 434.0,
-          "y": 286.0,
-          "w": 180.0,
+          "x": 440.0,
+          "y": 293.0,
+          "w": 178.0,
           "h": 26.0
         }
       },
@@ -249,9 +249,9 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 337.5,
-          "w": 39.0,
-          "h": 17.0
+          "y": 344.0,
+          "w": 42.0,
+          "h": 20.0
         }
       },
       {
@@ -259,8 +259,8 @@
         "label": "Usage",
         "bounds": {
           "x": 48.0,
-          "y": 336.0,
-          "w": 39.0,
+          "y": 344.0,
+          "w": 42.0,
           "h": 20.0
         }
       },
@@ -268,20 +268,20 @@
         "role": "label",
         "label": "Usage failed",
         "bounds": {
-          "x": 86.0,
-          "y": 377.5,
-          "w": 75.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 385.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "usage timed out — after 30s",
         "bounds": {
-          "x": 86.0,
-          "y": 399.5,
-          "w": 165.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 407.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
@@ -289,9 +289,9 @@
         "label": "Usage failedusage timed out — after 30s",
         "bounds": {
           "x": 48.0,
-          "y": 364.0,
+          "y": 372.0,
           "w": 1344.0,
-          "h": 66.0
+          "h": 68.0
         }
       },
       {
@@ -299,9 +299,9 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 455.5,
-          "w": 90.0,
-          "h": 17.0
+          "y": 464.0,
+          "w": 99.0,
+          "h": 20.0
         }
       },
       {
@@ -309,8 +309,8 @@
         "label": "Estimated cost",
         "bounds": {
           "x": 48.0,
-          "y": 454.0,
-          "w": 314.0,
+          "y": 464.0,
+          "w": 362.0,
           "h": 20.0
         }
       },
@@ -319,29 +319,29 @@
         "label": "List-price estimate from the plugin's pricing table — never a bill.",
         "bounds": {
           "x": 48.0,
-          "y": 476.5,
-          "w": 314.0,
-          "h": 15.0
+          "y": 486.0,
+          "w": 362.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Cost failed",
         "bounds": {
-          "x": 86.0,
-          "y": 513.5,
-          "w": 65.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 523.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "cost plugin missing",
         "bounds": {
-          "x": 86.0,
-          "y": 535.5,
-          "w": 112.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 545.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
@@ -349,9 +349,9 @@
         "label": "Cost failedcost plugin missing",
         "bounds": {
           "x": 48.0,
-          "y": 500.0,
+          "y": 510.0,
           "w": 1344.0,
-          "h": 66.0
+          "h": 68.0
         }
       },
       {
@@ -359,9 +359,9 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 591.5,
-          "w": 187.0,
-          "h": 17.0
+          "y": 602.0,
+          "w": 205.0,
+          "h": 20.0
         }
       },
       {
@@ -369,8 +369,8 @@
         "label": "Quota vs measured divergence",
         "bounds": {
           "x": 48.0,
-          "y": 590.0,
-          "w": 460.0,
+          "y": 602.0,
+          "w": 523.0,
           "h": 20.0
         }
       },
@@ -379,29 +379,29 @@
         "label": "Compares subscription quota reports against measured usage from the conversations index.",
         "bounds": {
           "x": 48.0,
-          "y": 612.5,
-          "w": 460.0,
-          "h": 15.0
+          "y": 624.0,
+          "w": 523.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Divergence failed",
         "bounds": {
-          "x": 86.0,
-          "y": 649.5,
-          "w": 105.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 661.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "divergence failed — bad document",
         "bounds": {
-          "x": 86.0,
-          "y": 671.5,
-          "w": 202.0,
-          "h": 17.0
+          "x": 87.0,
+          "y": 683.0,
+          "w": 1290.0,
+          "h": 20.0
         }
       },
       {
@@ -409,9 +409,9 @@
         "label": "Divergence faileddivergence failed — bad document",
         "bounds": {
           "x": 48.0,
-          "y": 636.0,
+          "y": 648.0,
           "w": 1344.0,
-          "h": 66.0
+          "h": 68.0
         }
       }
     ]
@@ -450,7 +450,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 4.37875,
+    "frame_ms": 0.047833,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

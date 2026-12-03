@@ -10,6 +10,7 @@ export interface CdpClient {
   screenshot(): Promise<Buffer>;
   navigate(url: string): Promise<void>;
   setViewport(width: number, height: number, scale: number): Promise<void>;
+  addInitScript(source: string): Promise<void>;
   close(): void;
 }
 
@@ -117,6 +118,9 @@ export async function connectCdp(opts: {
         deviceScaleFactor: scale,
         mobile: false,
       });
+    },
+    async addInitScript(source: string) {
+      await send("Page.addScriptToEvaluateOnNewDocument", { source });
     },
     close() {
       try {

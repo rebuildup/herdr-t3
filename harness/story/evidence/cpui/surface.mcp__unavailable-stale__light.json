@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "c1a5786",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -56,17 +56,17 @@
         "bounds": {
           "x": 36.0,
           "y": 36.0,
-          "w": 1282.0,
-          "h": 30.0
+          "w": 1287.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1355.0,
+          "x": 1352.0,
           "y": 40.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -74,9 +74,9 @@
         "role": "button",
         "label": "Refresh mcp",
         "bounds": {
-          "x": 1326.0,
+          "x": 1331.0,
           "y": 36.0,
-          "w": 78.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -84,10 +84,10 @@
         "role": "label",
         "label": "mcp plugin disabled (showing last known capability)",
         "bounds": {
-          "x": 590.0,
-          "y": 82.0,
-          "w": 260.0,
-          "h": 15.0
+          "x": 572.5,
+          "y": 84.0,
+          "w": 295.0,
+          "h": 16.0
         }
       },
       {
@@ -95,9 +95,9 @@
         "label": "SESSION TARGET",
         "bounds": {
           "x": 36.0,
-          "y": 125.0,
-          "w": 86.0,
-          "h": 13.0
+          "y": 128.0,
+          "w": 94.0,
+          "h": 16.0
         }
       },
       {
@@ -105,39 +105,39 @@
         "label": "Session target",
         "bounds": {
           "x": 36.0,
-          "y": 125.0,
+          "y": 128.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "negotiated for this probe: ",
         "bounds": {
-          "x": 44.0,
-          "y": 153.5,
-          "w": 117.0,
-          "h": 13.0
+          "x": 45.0,
+          "y": 159.0,
+          "w": 137.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "read-only",
         "bounds": {
-          "x": 168.0,
-          "y": 154.0,
-          "w": 42.0,
-          "h": 12.0
+          "x": 190.0,
+          "y": 162.0,
+          "w": 48.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": " — each MCP client negotiates its own level via --access-level at serve time",
         "bounds": {
-          "x": 217.0,
-          "y": 153.5,
-          "w": 343.0,
-          "h": 13.0
+          "x": 246.0,
+          "y": 159.0,
+          "w": 396.0,
+          "h": 16.0
         }
       },
       {
@@ -145,9 +145,9 @@
         "label": "TOOL TABLE ",
         "bounds": {
           "x": 36.0,
-          "y": 190.0,
-          "w": 64.0,
-          "h": 13.0
+          "y": 198.0,
+          "w": 71.0,
+          "h": 16.0
         }
       },
       {
@@ -155,9 +155,9 @@
         "label": "(0 tools — served inside `mcp serve`, never invoked here)",
         "bounds": {
           "x": 36.0,
-          "y": 190.0,
-          "w": 264.0,
-          "h": 13.0
+          "y": 198.0,
+          "w": 305.0,
+          "h": 16.0
         }
       },
       {
@@ -165,9 +165,9 @@
         "label": "Tool table (0 tools — served inside `mcp serve`, never invoked here)",
         "bounds": {
           "x": 36.0,
-          "y": 190.0,
+          "y": 198.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -175,9 +175,9 @@
         "label": "no tools advertised",
         "bounds": {
           "x": 36.0,
-          "y": 209.0,
-          "w": 87.0,
-          "h": 13.0
+          "y": 220.0,
+          "w": 1368.0,
+          "h": 16.0
         }
       },
       {
@@ -185,9 +185,9 @@
         "label": "SIBLING PLUGIN AVAILABILITY",
         "bounds": {
           "x": 36.0,
-          "y": 238.0,
-          "w": 147.0,
-          "h": 13.0
+          "y": 252.0,
+          "w": 163.0,
+          "h": 16.0
         }
       },
       {
@@ -195,9 +195,9 @@
         "label": "Sibling plugin availability",
         "bounds": {
           "x": 36.0,
-          "y": 238.0,
+          "y": 252.0,
           "w": 1368.0,
-          "h": 13.0
+          "h": 16.0
         }
       },
       {
@@ -205,9 +205,9 @@
         "label": "the plugin reports no sibling contracts",
         "bounds": {
           "x": 36.0,
-          "y": 257.0,
-          "w": 172.0,
-          "h": 13.0
+          "y": 274.0,
+          "w": 1368.0,
+          "h": 16.0
         }
       },
       {
@@ -215,9 +215,9 @@
         "label": "contract herdr-plugins.mcp/v1 (stable) · plugin rebuildup.mcp v0.9.0",
         "bounds": {
           "x": 36.0,
-          "y": 286.0,
-          "w": 311.0,
-          "h": 13.0
+          "y": 306.0,
+          "w": 1368.0,
+          "h": 16.0
         }
       }
     ]
@@ -256,7 +256,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.48062499999999997,
+    "frame_ms": 0.030625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

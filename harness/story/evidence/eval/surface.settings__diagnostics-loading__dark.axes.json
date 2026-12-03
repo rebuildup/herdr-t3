@@ -117,18 +117,8 @@
       }
     },
     "pixel": {
-      "status": "PASS",
-      "detail": {
-        "mean_abs_diff": 2.425,
-        "changed_fraction": 0.0161,
-        "size": "2880x1800",
-        "heatmap": "surface.settings__diagnostics-loading__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.settings__diagnostics-loading__dark.png / surface.settings__diagnostics-loading__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -157,8 +147,8 @@
         },
         "ratio": 62.611,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }

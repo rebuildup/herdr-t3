@@ -1892,6 +1892,8 @@ pub fn canvas_view_model(input: &Map<String, Value>) -> Result<Value, String> {
     }))
 }
 
+pub mod settings;
+
 /* --------------------- canvas session state (#421) -------------------- */
 
 /// `MACHINE_STALE_STATUSES` from `src/shell/view.ts` — machines whose

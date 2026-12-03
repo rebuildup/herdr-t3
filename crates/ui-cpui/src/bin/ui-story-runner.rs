@@ -257,7 +257,13 @@ fn run_case(
     let drop_action = args.inject_fault.as_deref() == Some("drop-first-action");
     let theme_obj = cpui_theme(dark);
     let mut ctx = Context::new(theme_obj);
-    let mut off = Offscreen::new(vp.width, vp.height, vp.scale).expect("offscreen");
+    // Web resolves `font-mono`'s `ui-monospace` to Menlo on macOS
+    // Chromium; the platform default puts SF NS Mono first, which
+    // rasterizes every mono run differently. Prepend Menlo so the
+    // story leg matches the Web leg's resolved family.
+    let mut fonts = cpui::FontSet::default();
+    fonts.mono = vec![cpui::FontSpec::Name("Menlo".into())];
+    let mut off = Offscreen::with_fonts(vp.width, vp.height, vp.scale, &fonts).expect("offscreen");
 
     // Perf axis (issue #936): steady-state frame cost. Two warmup frames
     // absorb first-paint/shader costs, then the median of 7 timed
@@ -274,7 +280,15 @@ fn run_case(
         .unwrap_or(7);
     for _ in 0..frame_iters {
         let frame_t0 = std::time::Instant::now();
-        ctx.frame(&mut off, &mut app);
+        let out = ctx.frame(&mut off, &mut app);
+        if std::env::var("DEBUG_PERF").is_ok() {
+            eprintln!(
+                "frame {}ms drawn={} damaged={:.0}",
+                frame_t0.elapsed().as_secs_f64() * 1000.0,
+                out.drawn,
+                out.damaged
+            );
+        }
         frame_times.push(frame_t0.elapsed().as_secs_f64() * 1000.0);
     }
     frame_times.sort_by(|a, b| a.partial_cmp(b).unwrap());

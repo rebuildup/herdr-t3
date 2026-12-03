@@ -33,85 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 24,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "heading",
-            "label": "Agents",
-            "field": "y",
-            "web": 128,
-            "cpui": 120.0,
-            "delta": 8.0,
-            "tol": 6.4
-          },
-          {
-            "role": "button",
-            "label": "fix-loginclaudeworkingw1:p1seq 41session",
-            "field": "y",
-            "web": 150,
-            "cpui": 142.0,
-            "delta": 8.0,
-            "tol": 7.5
-          },
-          {
-            "role": "button",
-            "label": "Interrupt\u2026",
-            "field": "w",
-            "web": 91.1875,
-            "cpui": 86.0,
-            "delta": 5.19,
-            "tol": 4.56
-          },
-          {
-            "role": "heading",
-            "label": "Send slash command",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 497,
-            "cpui": 4.0,
-            "delta": 493.0,
-            "tol": 24.85
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 214.75,
-            "cpui": 4.0,
-            "delta": 210.75,
-            "tol": 10.74
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Sending\u2026",
-            "field": "w",
-            "web": 85.859375,
-            "cpui": 77.0,
-            "delta": 8.86,
-            "tol": 4.29
-          }
-        ],
-        "violation_count": 8
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -143,7 +70,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.02800000000745058,
@@ -151,17 +78,16 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 4.0861659999999995,
+          "frame_ms": 0.08241699999999999,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 145.934,
+        "ratio": 2.943,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        },
-        "reason": "cpui 4.086ms > 3.0ms"
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

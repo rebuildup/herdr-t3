@@ -180,10 +180,7 @@ impl Default for InboxMachineState {
 
 /// `classifyError` — boundary codes map to their reason; everything
 /// else is `error` with the plugin's detail verbatim.
-pub fn classify_inbox_error(
-    code: Option<&str>,
-    detail: &str,
-) -> (InboxUnavailableReason, String) {
+pub fn classify_inbox_error(code: Option<&str>, detail: &str) -> (InboxUnavailableReason, String) {
     match code.and_then(plugin_boundary_reason) {
         Some(PluginBoundaryReason::NotInstalled) => {
             (InboxUnavailableReason::NotInstalled, detail.to_string())
@@ -316,11 +313,9 @@ pub fn legacy_organize_for(machine: &str, raw: Option<&Value>) -> AgentOrganizeM
 /// deadline — the plugin's `defaultSnooze` applies otherwise).
 pub fn organize_args(pane_id: &str, action: &str, snooze_spec: Option<&str>) -> Vec<String> {
     match (action, snooze_spec) {
-        ("snooze", Some(spec)) => vec![
-            pane_id.to_string(),
-            "--until".to_string(),
-            spec.to_string(),
-        ],
+        ("snooze", Some(spec)) => {
+            vec![pane_id.to_string(), "--until".to_string(), spec.to_string()]
+        }
         _ => vec![pane_id.to_string()],
     }
 }
@@ -374,15 +369,15 @@ impl InboxStore {
     }
 
     fn entry(&mut self, machine: &str) -> &mut InboxMachine {
-        self.machines.entry(machine.to_string()).or_insert_with(|| {
-            InboxMachine {
+        self.machines
+            .entry(machine.to_string())
+            .or_insert_with(|| InboxMachine {
                 state: InboxMachineState::default(),
                 refreshing: false,
                 last_refresh_ms: 0,
                 migrated: false,
                 pending_capability: None,
-            }
-        })
+            })
     }
 
     /// `getInboxState` — `None` until the machine has been seen.

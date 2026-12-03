@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5d7135fd",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -88,17 +88,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1263.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -106,9 +106,9 @@
         "role": "button",
         "label": "Refresh handoffs",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -117,9 +117,9 @@
         "label": "contract herdr-plugins.handoff/v1 v0.9.0 · execution: same_host_and_remote_saved_machines",
         "bounds": {
           "x": 48.0,
-          "y": 95.5,
-          "w": 438.0,
-          "h": 13.0
+          "y": 96.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -127,9 +127,9 @@
         "label": "RECORDS",
         "bounds": {
           "x": 48.0,
-          "y": 131.5,
-          "w": 50.0,
-          "h": 13.0
+          "y": 133.0,
+          "w": 54.0,
+          "h": 16.0
         }
       },
       {
@@ -137,8 +137,8 @@
         "label": "Records",
         "bounds": {
           "x": 48.0,
-          "y": 130.0,
-          "w": 50.0,
+          "y": 133.0,
+          "w": 54.0,
           "h": 16.0
         }
       },
@@ -146,8 +146,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -156,10 +156,10 @@
         "role": "label",
         "label": "all",
         "bounds": {
-          "x": 1272.0,
-          "y": 131.5,
-          "w": 11.0,
-          "h": 13.0
+          "x": 1273.0,
+          "y": 133.0,
+          "w": 12.0,
+          "h": 16.0
         }
       },
       {
@@ -167,9 +167,9 @@
         "label": "all",
         "bounds": {
           "x": 1264.0,
-          "y": 126.0,
+          "y": 128.0,
           "w": 128.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -177,9 +177,9 @@
         "label": "PROVIDER RESUME CAPABILITY",
         "bounds": {
           "x": 48.0,
-          "y": 171.5,
-          "w": 158.0,
-          "h": 13.0
+          "y": 174.0,
+          "w": 173.0,
+          "h": 16.0
         }
       },
       {
@@ -187,8 +187,8 @@
         "label": "Provider resume capability",
         "bounds": {
           "x": 48.0,
-          "y": 170.0,
-          "w": 158.0,
+          "y": 174.0,
+          "w": 173.0,
           "h": 16.0
         }
       },
@@ -196,9 +196,9 @@
         "role": "label",
         "label": "Hide",
         "bounds": {
-          "x": 1359.0,
-          "y": 170.0,
-          "w": 26.0,
+          "x": 1358.0,
+          "y": 174.0,
+          "w": 27.0,
           "h": 16.0
         }
       },
@@ -206,9 +206,9 @@
         "role": "button",
         "label": "Hide resume info",
         "bounds": {
-          "x": 1334.0,
-          "y": 166.0,
-          "w": 58.0,
+          "x": 1337.0,
+          "y": 170.0,
+          "w": 55.0,
           "h": 24.0
         }
       },
@@ -216,110 +216,110 @@
         "role": "label",
         "label": "claude",
         "bounds": {
-          "x": 56.0,
-          "y": 203.5,
-          "w": 31.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 207.0,
+          "w": 35.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "supported",
         "bounds": {
-          "x": 98.0,
-          "y": 204.0,
-          "w": 45.0,
-          "h": 12.0
+          "x": 104.0,
+          "y": 210.0,
+          "w": 51.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "id: ~/.claude/projects/-repo/*.jsonl",
         "bounds": {
-          "x": 154.0,
-          "y": 203.5,
-          "w": 155.0,
-          "h": 13.0
+          "x": 167.0,
+          "y": 207.0,
+          "w": 1216.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "resume --resume <session-id>",
         "bounds": {
-          "x": 56.0,
-          "y": 221.5,
-          "w": 191.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 225.0,
+          "w": 186.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "model flag --model",
         "bounds": {
-          "x": 259.0,
-          "y": 221.5,
-          "w": 89.0,
-          "h": 13.0
+          "x": 255.0,
+          "y": 225.0,
+          "w": 102.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "resume via --resume <session-id>",
         "bounds": {
-          "x": 56.0,
-          "y": 239.5,
-          "w": 159.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 243.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "codex",
         "bounds": {
-          "x": 56.0,
-          "y": 271.5,
-          "w": 29.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 277.0,
+          "w": 32.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "unknown",
         "bounds": {
-          "x": 96.0,
-          "y": 272.0,
-          "w": 40.0,
-          "h": 12.0
+          "x": 101.0,
+          "y": 280.0,
+          "w": 45.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "opencode",
         "bounds": {
-          "x": 56.0,
-          "y": 305.5,
-          "w": 47.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 313.0,
+          "w": 53.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "unsupported",
         "bounds": {
-          "x": 114.0,
-          "y": 306.0,
-          "w": 56.0,
-          "h": 12.0
+          "x": 122.0,
+          "y": 316.0,
+          "w": 63.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "no native resume",
         "bounds": {
-          "x": 56.0,
-          "y": 325.5,
-          "w": 78.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 333.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
@@ -327,9 +327,9 @@
         "label": "resume is never guessed",
         "bounds": {
           "x": 48.0,
-          "y": 353.5,
-          "w": 114.0,
-          "h": 13.0
+          "y": 362.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -337,9 +337,9 @@
         "label": "native_resume=supported means the provider CLI documents session resume; unknown/unsupported fall back to portable_context — resume is never guessed",
         "bounds": {
           "x": 48.0,
-          "y": 375.5,
-          "w": 725.0,
-          "h": 13.0
+          "y": 384.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       }
     ]
@@ -378,7 +378,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.6295,
+    "frame_ms": 0.038167,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

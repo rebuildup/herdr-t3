@@ -58,7 +58,7 @@ fn agent_icons() -> &'static AgentIcons {
     })
 }
 
-fn normalize_kind(label: &str) -> String {
+pub(crate) fn normalize_kind(label: &str) -> String {
     let key = label.trim().to_lowercase().replace([' ', '_'], "-");
     if key.is_empty() {
         return String::new();

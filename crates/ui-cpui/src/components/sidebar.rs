@@ -157,9 +157,13 @@ pub fn render_sidebar_menu_item(
 ) {
     let label = label_of(children);
     surface(ui, Role::ListItem, &label, true, false, |ui| {
-        for child in children {
-            render_node(ui, child, cx, false);
-        }
+        // `<li>` is block-level: a menu button and an optional
+        // `SidebarMenuSub` stack vertically, not overlay.
+        ui.column().w_fill().children(|ui| {
+            for child in children {
+                render_node(ui, child, cx, false);
+            }
+        });
     });
 }
 
@@ -236,20 +240,24 @@ pub fn render_sidebar_menu_sub(
 ) {
     let t = cx.tokens;
     let label = label_of(children);
-    surface(ui, Role::List, &label, true, false, |ui| {
-        ui.row().w_fill().children(|ui| {
-            ui.column().w(1.0).h_fill().bg(t.sidebar_border);
-            ui.column()
-                .w_fill()
-                .pl(10.0)
-                .pr(14.0)
-                .py(2.0)
-                .gap(4.0)
-                .children(|ui| {
-                    for child in children {
-                        render_node(ui, child, cx, false);
-                    }
-                });
+    // `mx-3.5` (14px) + `translate-x-px` (+1px visual shift included in
+    // getBoundingClientRect) → effective 15px left / 13px right inset.
+    ui.column().w_fill().pl(15.0).pr(13.0).children(|ui| {
+        surface(ui, Role::List, &label, true, false, |ui| {
+            ui.row().w_fill().children(|ui| {
+                ui.column().w(1.0).h_fill().bg(t.sidebar_border);
+                ui.column()
+                    .w_fill()
+                    .pl(10.0)
+                    .pr(10.0)
+                    .py(2.0)
+                    .gap(4.0)
+                    .children(|ui| {
+                        for child in children {
+                            render_node(ui, child, cx, false);
+                        }
+                    });
+            });
         });
     });
 }

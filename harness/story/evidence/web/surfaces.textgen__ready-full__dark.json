@@ -1,0 +1,1979 @@
+{
+  "format": "herdr-t3/story-evidence",
+  "version": 1,
+  "adapter": "web",
+  "story": "surfaces.textgen",
+  "level": "surface",
+  "case": "ready-full",
+  "theme": "dark",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "git_sha": "131b1a4e",
+  "inject_fault": null,
+  "verdict": "PASS",
+  "expect": {
+    "text": [
+      {
+        "want": "Text generation from the rebuildup.textgen plugin",
+        "ok": true
+      },
+      {
+        "want": "GENERATE",
+        "ok": true
+      },
+      {
+        "want": "mutation",
+        "ok": true
+      },
+      {
+        "want": "Task",
+        "ok": true
+      },
+      {
+        "want": "title_hint *",
+        "ok": true
+      },
+      {
+        "want": "candidates",
+        "ok": true
+      },
+      {
+        "want": "required: title_hint",
+        "ok": true
+      },
+      {
+        "want": "TASK REGISTRY",
+        "ok": true
+      },
+      {
+        "want": "thread_title",
+        "ok": true
+      },
+      {
+        "want": "commit_message",
+        "ok": true
+      },
+      {
+        "want": "opt-in",
+        "ok": true
+      },
+      {
+        "want": "branch_name",
+        "ok": true
+      },
+      {
+        "want": "PROVIDERS",
+        "ok": true
+      },
+      {
+        "want": "agent",
+        "ok": true
+      },
+      {
+        "want": "claude",
+        "ok": true
+      },
+      {
+        "want": "manifest",
+        "ok": true
+      },
+      {
+        "want": "api",
+        "ok": true
+      },
+      {
+        "want": "openai",
+        "ok": true
+      },
+      {
+        "want": "credential ok",
+        "ok": true
+      },
+      {
+        "want": "no credential",
+        "ok": true
+      },
+      {
+        "want": "cli path: unsupported — cli path disabled by ADR-0017",
+        "ok": true
+      },
+      {
+        "want": "GUARDS",
+        "ok": true
+      },
+      {
+        "want": "expensiveTaskOptIn on",
+        "ok": true
+      },
+      {
+        "want": "quota check enabled",
+        "ok": true
+      },
+      {
+        "want": "blocks at ≥80% used",
+        "ok": true
+      },
+      {
+        "want": "via openai",
+        "ok": true
+      },
+      {
+        "want": "GIT / FORGE CONTEXT",
+        "ok": true
+      },
+      {
+        "want": "resolved",
+        "ok": true
+      },
+      {
+        "want": "tasks: branch_name, commit_message, pr_content",
+        "ok": true
+      },
+      {
+        "want": "GIT CONTEXT PREVIEW",
+        "ok": true
+      },
+      {
+        "want": "Preview",
+        "ok": true
+      },
+      {
+        "want": "CONFIG WARNINGS",
+        "ok": true
+      },
+      {
+        "want": "api generator 'openai' has no cost table",
+        "ok": true
+      },
+      {
+        "want": "contract herdr-plugins.textgen/v1",
+        "ok": true
+      }
+    ],
+    "text_ok": true
+  },
+  "actions": [
+    {
+      "action": "type",
+      "target": {
+        "role": "textbox",
+        "label": "Model override"
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": {
+        "role": [
+          {
+            "role": "textbox",
+            "count": 10,
+            "matched": 10,
+            "ok": true
+          }
+        ],
+        "role_ok": true
+      },
+      "then_ok": "PASS",
+      "capture": "surfaces.textgen__ready-full__dark__post-0.png"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Refresh textgen"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
+  "observed": {
+    "text": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages, PR content, review guides, next prompts) produced through dedicated herdr agent panes or opt-in API generators. generate runs on demand with confirmation; results are shown once and never auto-applied or retained. watch-next-prompt/config writes stay gated off.\n\nRefresh\nGENERATE\nmutation\n\nruns the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and not retained by the plugin; copy it before generating again.\n\nthread_title\nauto\ntitle_hint *\ncandidates\nGenerate\n\nrequired: title_hint\n\nTASK REGISTRY\nthread_title\nShort thread title from the first prompt\nthreads\noutput: text (≤120 chars)\nrequires: title_hint\n\ninput fields: title_hint, candidates\n\ncommit_message\nConventional commit message from a diff\nopt-in\ngit\noutput: text (≤400 chars)\nrequires: diff\n\ninput fields: diff, context, commits\n\nbranch_name\nBranch name suggestion\ngit\noutput: text\nno required input\n\ninput fields: context\n\nPROVIDERS\nagent\nclaude\nmanifest\nkind claude-code\nmodel claude-sonnet-4\nagent pane — no API spend\nagent\ncodex\ndisabled\nnot_in_manifests\nkind codex\n\nwarning: agent manifest missing\n\napi\nopenai\ncredential ok\nkind chat\nhttps://api.openai.com/v1\nmodel gpt-5\nlist price\napi\nanthropic\nno credential\nkind chat\nhttps://api.anthropic.com\n\ncli path: unsupported — cli path disabled by ADR-0017\n\nGUARDS\nexpensiveTaskOptIn on\nquota check enabled\nblocks at ≥80% used\nvia openai\nagent manifests: manifests/v1\nGIT / FORGE CONTEXT\nresolved\nrebuildup.git\n/plugins/git\nvia PATH\ntasks: branch_name, commit_message, pr_content\nGIT CONTEXT PREVIEW\nPreview\n\nread-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider\n\nbranch_name\nCONFIG WARNINGS\n\napi generator 'openai' has no cost table — estimates use fallback pricing\n\ncontract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026/12/2 18:00:00",
+    "text_chars": 2062,
+    "node_count": 174,
+    "nodes": [
+      {
+        "role": "div",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 1209
+        }
+      },
+      {
+        "role": "div",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 1161
+        }
+      },
+      {
+        "role": "presentation",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 1161
+        }
+      },
+      {
+        "role": "div",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 1161
+        }
+      },
+      {
+        "role": "div",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 24,
+          "y": 24,
+          "w": 1392,
+          "h": 1161
+        }
+      },
+      {
+        "role": "div",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 48,
+          "y": 48,
+          "w": 1344,
+          "h": 32
+        }
+      },
+      {
+        "role": "p",
+        "label": "Text generation from the rebuildup.textgen plugin — structured candidates (thread titles, branch names, commit messages,",
+        "bounds": {
+          "x": 48,
+          "y": 48,
+          "w": 1261.390625,
+          "h": 32
+        }
+      },
+      {
+        "role": "button",
+        "label": "Refresh textgen",
+        "bounds": {
+          "x": 1317.390625,
+          "y": 48,
+          "w": 74.609375,
+          "h": 24
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1323.390625,
+          "y": 53,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1325.140625,
+          "y": 54.75,
+          "w": 10.5,
+          "h": 5.25
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1332.7239990234375,
+          "y": 54.75,
+          "w": 2.9166259765625,
+          "h": 2.916667938232422
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1325.140625,
+          "y": 60,
+          "w": 10.5,
+          "h": 5.25
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1325.140625,
+          "y": 62.33333206176758,
+          "w": 2.9166259765625,
+          "h": 2.916667938232422
+        }
+      },
+      {
+        "role": "div",
+        "label": "Generatemutationruns the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spe",
+        "bounds": {
+          "x": 48,
+          "y": 96,
+          "w": 1344,
+          "h": 1065
+        }
+      },
+      {
+        "role": "section",
+        "label": "Generatemutationruns the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spe",
+        "bounds": {
+          "x": 48,
+          "y": 96,
+          "w": 1344,
+          "h": 221
+        }
+      },
+      {
+        "role": "div",
+        "label": "Generatemutation",
+        "bounds": {
+          "x": 48,
+          "y": 96,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Generate",
+        "bounds": {
+          "x": 48,
+          "y": 96,
+          "w": 60.34375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "mutation",
+        "bounds": {
+          "x": 1340.328125,
+          "y": 96,
+          "w": 51.671875,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "runs the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spend per-token bud",
+        "bounds": {
+          "x": 48,
+          "y": 118,
+          "w": 1344,
+          "h": 17
+        }
+      },
+      {
+        "role": "code",
+        "label": "generate",
+        "bounds": {
+          "x": 138.765625,
+          "y": 120,
+          "w": 52.984375,
+          "h": 13
+        }
+      },
+      {
+        "role": "span",
+        "label": "not retained",
+        "bounds": {
+          "x": 913.46875,
+          "y": 119,
+          "w": 63.34375,
+          "h": 13
+        }
+      },
+      {
+        "role": "div",
+        "label": "thread_titleautotitle_hint *candidatesGeneraterequired: title_hint",
+        "bounds": {
+          "x": 48,
+          "y": 141,
+          "w": 1344,
+          "h": 176
+        }
+      },
+      {
+        "role": "div",
+        "label": "thread_titleauto",
+        "bounds": {
+          "x": 57,
+          "y": 150,
+          "w": 1326,
+          "h": 28
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "thread_title",
+        "bounds": {
+          "x": 57,
+          "y": 151,
+          "w": 176,
+          "h": 26
+        }
+      },
+      {
+        "role": "span",
+        "label": "thread_title",
+        "bounds": {
+          "x": 66,
+          "y": 156,
+          "w": 138,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 210,
+          "y": 157,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 210,
+          "y": 157,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 213.5,
+          "y": 162.25,
+          "w": 7,
+          "h": 3.5
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "auto",
+        "bounds": {
+          "x": 239,
+          "y": 151,
+          "w": 994,
+          "h": 26
+        }
+      },
+      {
+        "role": "span",
+        "label": "auto",
+        "bounds": {
+          "x": 248,
+          "y": 156,
+          "w": 956,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 1210,
+          "y": 157,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1210,
+          "y": 157,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1213.5,
+          "y": 162.25,
+          "w": 7,
+          "h": 3.5
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 1239,
+          "y": 150,
+          "w": 144,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Model override",
+        "bounds": {
+          "x": 1240,
+          "y": 151,
+          "w": 142,
+          "h": 26
+        }
+      },
+      {
+        "role": "div",
+        "label": "title_hint *candidates",
+        "bounds": {
+          "x": 57,
+          "y": 186,
+          "w": 1326,
+          "h": 62
+        }
+      },
+      {
+        "role": "div",
+        "label": "title_hint *",
+        "bounds": {
+          "x": 57,
+          "y": 186,
+          "w": 1326,
+          "h": 28
+        }
+      },
+      {
+        "role": "label",
+        "label": "title_hint *",
+        "bounds": {
+          "x": 57,
+          "y": 192,
+          "w": 112,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 177,
+          "y": 186,
+          "w": 1206,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "title_hint *",
+        "bounds": {
+          "x": 178,
+          "y": 187,
+          "w": 1204,
+          "h": 26
+        }
+      },
+      {
+        "role": "div",
+        "label": "candidates",
+        "bounds": {
+          "x": 57,
+          "y": 220,
+          "w": 1326,
+          "h": 28
+        }
+      },
+      {
+        "role": "label",
+        "label": "candidates",
+        "bounds": {
+          "x": 57,
+          "y": 226,
+          "w": 112,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 177,
+          "y": 220,
+          "w": 96,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "candidates",
+        "bounds": {
+          "x": 178,
+          "y": 221,
+          "w": 94,
+          "h": 26
+        }
+      },
+      {
+        "role": "div",
+        "label": "Generate",
+        "bounds": {
+          "x": 57,
+          "y": 256,
+          "w": 1326,
+          "h": 28
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 57,
+          "y": 256,
+          "w": 176,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Working directory",
+        "bounds": {
+          "x": 58,
+          "y": 257,
+          "w": 174,
+          "h": 26
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 239,
+          "y": 256,
+          "w": 128,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Timeout seconds",
+        "bounds": {
+          "x": 240,
+          "y": 257,
+          "w": 126,
+          "h": 26
+        }
+      },
+      {
+        "role": "button",
+        "label": "Generate",
+        "bounds": {
+          "x": 1299.875,
+          "y": 258,
+          "w": 83.125,
+          "h": 24
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1305.875,
+          "y": 263,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1307.040283203125,
+          "y": 264.165283203125,
+          "w": 11.66943359375,
+          "h": 11.66943359375
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1317.5416259765625,
+          "y": 264.1666564941406,
+          "w": 0,
+          "h": 2.333343505859375
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1316.375,
+          "y": 265.3333435058594,
+          "w": 2.3333740234375,
+          "h": 0
+        }
+      },
+      {
+        "role": "circle",
+        "label": "",
+        "bounds": {
+          "x": 1307.0416259765625,
+          "y": 273.5,
+          "w": 2.3333740234375,
+          "h": 2.333343505859375
+        }
+      },
+      {
+        "role": "p",
+        "label": "required: title_hint",
+        "bounds": {
+          "x": 57,
+          "y": 292,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "section",
+        "label": "Task registrythread_titleShort thread title from the first promptthreadsoutput: text (≤120 chars)requires: title_hintinp",
+        "bounds": {
+          "x": 48,
+          "y": 333,
+          "w": 1344,
+          "h": 228
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Task registry",
+        "bounds": {
+          "x": 48,
+          "y": 333,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "thread_titleShort thread title from the first promptthreadsoutput: text (≤120 chars)requires: title_hintinput fields: ti",
+        "bounds": {
+          "x": 48,
+          "y": 355,
+          "w": 1344,
+          "h": 206
+        }
+      },
+      {
+        "role": "div",
+        "label": "thread_titleShort thread title from the first promptthreadsoutput: text (≤120 chars)requires: title_hintinput fields: ti",
+        "bounds": {
+          "x": 48,
+          "y": 355,
+          "w": 1344,
+          "h": 66
+        }
+      },
+      {
+        "role": "div",
+        "label": "thread_titleShort thread title from the first prompt",
+        "bounds": {
+          "x": 57,
+          "y": 362,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "thread_title",
+        "bounds": {
+          "x": 57,
+          "y": 362,
+          "w": 60.578125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "Short thread title from the first prompt",
+        "bounds": {
+          "x": 125.578125,
+          "y": 362,
+          "w": 1257.421875,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "threadsoutput: text (≤120 chars)requires: title_hint",
+        "bounds": {
+          "x": 57,
+          "y": 380,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "threads",
+        "bounds": {
+          "x": 57,
+          "y": 380,
+          "w": 46.359375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "threads",
+        "bounds": {
+          "x": 57,
+          "y": 380,
+          "w": 46.359375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "output: text (≤120 chars)",
+        "bounds": {
+          "x": 115.359375,
+          "y": 380,
+          "w": 130.5,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "requires: title_hint",
+        "bounds": {
+          "x": 257.859375,
+          "y": 380,
+          "w": 95.46875,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "input fields: title_hint, candidates",
+        "bounds": {
+          "x": 57,
+          "y": 398,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "commit_messageConventional commit message from a diffopt-ingitoutput: text (≤400 chars)requires: diffinput fields: diff,",
+        "bounds": {
+          "x": 48,
+          "y": 425,
+          "w": 1344,
+          "h": 66
+        }
+      },
+      {
+        "role": "div",
+        "label": "commit_messageConventional commit message from a diffopt-in",
+        "bounds": {
+          "x": 57,
+          "y": 432,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "commit_message",
+        "bounds": {
+          "x": 57,
+          "y": 432,
+          "w": 92.15625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "Conventional commit message from a diff",
+        "bounds": {
+          "x": 157.15625,
+          "y": 432,
+          "w": 1179.921875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "opt-in",
+        "bounds": {
+          "x": 1345.078125,
+          "y": 432,
+          "w": 37.921875,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "gitoutput: text (≤400 chars)requires: diff",
+        "bounds": {
+          "x": 57,
+          "y": 450,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "git",
+        "bounds": {
+          "x": 57,
+          "y": 450,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "git",
+        "bounds": {
+          "x": 57,
+          "y": 450,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "output: text (≤400 chars)",
+        "bounds": {
+          "x": 88.875,
+          "y": 450,
+          "w": 132.765625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "requires: diff",
+        "bounds": {
+          "x": 233.640625,
+          "y": 450,
+          "w": 66.9375,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "input fields: diff, context, commits",
+        "bounds": {
+          "x": 57,
+          "y": 468,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "branch_nameBranch name suggestiongitoutput: textno required inputinput fields: context",
+        "bounds": {
+          "x": 48,
+          "y": 495,
+          "w": 1344,
+          "h": 66
+        }
+      },
+      {
+        "role": "div",
+        "label": "branch_nameBranch name suggestion",
+        "bounds": {
+          "x": 57,
+          "y": 502,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "branch_name",
+        "bounds": {
+          "x": 57,
+          "y": 502,
+          "w": 71.546875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "Branch name suggestion",
+        "bounds": {
+          "x": 136.546875,
+          "y": 502,
+          "w": 1246.453125,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "gitoutput: textno required input",
+        "bounds": {
+          "x": 57,
+          "y": 520,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "git",
+        "bounds": {
+          "x": 57,
+          "y": 520,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "git",
+        "bounds": {
+          "x": 57,
+          "y": 520,
+          "w": 19.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "output: text",
+        "bounds": {
+          "x": 88.875,
+          "y": 520,
+          "w": 60.9375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "no required input",
+        "bounds": {
+          "x": 161.8125,
+          "y": 520,
+          "w": 89.6875,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "input fields: context",
+        "bounds": {
+          "x": 57,
+          "y": 538,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "section",
+        "label": "Providersagentclaudemanifestkind claude-codemodel claude-sonnet-4agent pane — no API spendagentcodexdisablednot_in_manif",
+        "bounds": {
+          "x": 48,
+          "y": 577,
+          "w": 1344,
+          "h": 264
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Providers",
+        "bounds": {
+          "x": 48,
+          "y": 577,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "agentclaudemanifestkind claude-codemodel claude-sonnet-4agent pane — no API spendagentcodexdisablednot_in_manifestskind ",
+        "bounds": {
+          "x": 48,
+          "y": 599,
+          "w": 1344,
+          "h": 242
+        }
+      },
+      {
+        "role": "div",
+        "label": "agentclaudemanifestkind claude-codemodel claude-sonnet-4agent pane — no API spend",
+        "bounds": {
+          "x": 48,
+          "y": 599,
+          "w": 1344,
+          "h": 48
+        }
+      },
+      {
+        "role": "div",
+        "label": "agentclaudemanifest",
+        "bounds": {
+          "x": 57,
+          "y": 606,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "agent",
+        "bounds": {
+          "x": 57,
+          "y": 606,
+          "w": 29.796875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "claude",
+        "bounds": {
+          "x": 94.796875,
+          "y": 606,
+          "w": 1229.609375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "manifest",
+        "bounds": {
+          "x": 1332.40625,
+          "y": 606,
+          "w": 50.59375,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "kind claude-codemodel claude-sonnet-4agent pane — no API spend",
+        "bounds": {
+          "x": 57,
+          "y": 624,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "kind claude-code",
+        "bounds": {
+          "x": 57,
+          "y": 624,
+          "w": 91.359375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "model claude-sonnet-4",
+        "bounds": {
+          "x": 160.359375,
+          "y": 624,
+          "w": 123.4375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "agent pane — no API spend",
+        "bounds": {
+          "x": 295.796875,
+          "y": 624,
+          "w": 143.84375,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "agentcodexdisablednot_in_manifestskind codexwarning: agent manifest missing",
+        "bounds": {
+          "x": 48,
+          "y": 651,
+          "w": 1344,
+          "h": 66
+        }
+      },
+      {
+        "role": "div",
+        "label": "agentcodexdisablednot_in_manifests",
+        "bounds": {
+          "x": 57,
+          "y": 658,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "agent",
+        "bounds": {
+          "x": 57,
+          "y": 658,
+          "w": 29.796875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "codex",
+        "bounds": {
+          "x": 94.796875,
+          "y": 658,
+          "w": 1129.203125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "disabled",
+        "bounds": {
+          "x": 1232,
+          "y": 658,
+          "w": 49.84375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "not_in_manifests",
+        "bounds": {
+          "x": 1289.84375,
+          "y": 658,
+          "w": 93.15625,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "kind codex",
+        "bounds": {
+          "x": 57,
+          "y": 676,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "kind codex",
+        "bounds": {
+          "x": 57,
+          "y": 676,
+          "w": 56.875,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "warning: agent manifest missing",
+        "bounds": {
+          "x": 57,
+          "y": 694,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "apiopenaicredential okkind chathttps://api.openai.com/v1model gpt-5list price",
+        "bounds": {
+          "x": 48,
+          "y": 721,
+          "w": 1344,
+          "h": 48
+        }
+      },
+      {
+        "role": "div",
+        "label": "apiopenaicredential ok",
+        "bounds": {
+          "x": 57,
+          "y": 728,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "api",
+        "bounds": {
+          "x": 57,
+          "y": 728,
+          "w": 15.703125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "openai",
+        "bounds": {
+          "x": 80.703125,
+          "y": 728,
+          "w": 1222.28125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "credential ok",
+        "bounds": {
+          "x": 1310.984375,
+          "y": 728,
+          "w": 72.015625,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "kind chathttps://api.openai.com/v1model gpt-5list price",
+        "bounds": {
+          "x": 57,
+          "y": 746,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "kind chat",
+        "bounds": {
+          "x": 57,
+          "y": 746,
+          "w": 48.25,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "https://api.openai.com/v1",
+        "bounds": {
+          "x": 117.25,
+          "y": 746,
+          "w": 165.578125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "model gpt-5",
+        "bounds": {
+          "x": 294.828125,
+          "y": 746,
+          "w": 64.890625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "list price",
+        "bounds": {
+          "x": 371.71875,
+          "y": 746,
+          "w": 45,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "apianthropicno credentialkind chathttps://api.anthropic.com",
+        "bounds": {
+          "x": 48,
+          "y": 773,
+          "w": 1344,
+          "h": 48
+        }
+      },
+      {
+        "role": "div",
+        "label": "apianthropicno credential",
+        "bounds": {
+          "x": 57,
+          "y": 780,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "api",
+        "bounds": {
+          "x": 57,
+          "y": 780,
+          "w": 15.703125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "anthropic",
+        "bounds": {
+          "x": 80.703125,
+          "y": 780,
+          "w": 1221.921875,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "no credential",
+        "bounds": {
+          "x": 1310.625,
+          "y": 780,
+          "w": 72.375,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "kind chathttps://api.anthropic.com",
+        "bounds": {
+          "x": 57,
+          "y": 798,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "kind chat",
+        "bounds": {
+          "x": 57,
+          "y": 798,
+          "w": 48.25,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "https://api.anthropic.com",
+        "bounds": {
+          "x": 117.25,
+          "y": 798,
+          "w": 165.578125,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "cli path: unsupported — cli path disabled by ADR-0017",
+        "bounds": {
+          "x": 48,
+          "y": 825,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "section",
+        "label": "GuardsexpensiveTaskOptIn onquota check enabledblocks at ≥80% usedvia openaiagent manifests: manifests/v1",
+        "bounds": {
+          "x": 48,
+          "y": 857,
+          "w": 1344,
+          "h": 38
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Guards",
+        "bounds": {
+          "x": 48,
+          "y": 857,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "expensiveTaskOptIn onquota check enabledblocks at ≥80% usedvia openaiagent manifests: manifests/v1",
+        "bounds": {
+          "x": 48,
+          "y": 879,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "expensiveTaskOptIn on",
+        "bounds": {
+          "x": 48,
+          "y": 879,
+          "w": 121.109375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "quota check enabled",
+        "bounds": {
+          "x": 175.109375,
+          "y": 879,
+          "w": 110.65625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "blocks at ≥80% used",
+        "bounds": {
+          "x": 291.765625,
+          "y": 879,
+          "w": 110.59375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "via openai",
+        "bounds": {
+          "x": 408.359375,
+          "y": 879,
+          "w": 53.203125,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "agent manifests: manifests/v1",
+        "bounds": {
+          "x": 467.5625,
+          "y": 879,
+          "w": 155.515625,
+          "h": 16
+        }
+      },
+      {
+        "role": "section",
+        "label": "Git / forge contextresolvedrebuildup.git/plugins/gitvia PATHtasks: branch_name, commit_message, pr_content",
+        "bounds": {
+          "x": 48,
+          "y": 911,
+          "w": 1344,
+          "h": 70
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Git / forge context",
+        "bounds": {
+          "x": 48,
+          "y": 911,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "resolvedrebuildup.git/plugins/gitvia PATHtasks: branch_name, commit_message, pr_content",
+        "bounds": {
+          "x": 48,
+          "y": 933,
+          "w": 1344,
+          "h": 48
+        }
+      },
+      {
+        "role": "div",
+        "label": "resolvedrebuildup.git",
+        "bounds": {
+          "x": 57,
+          "y": 940,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "resolved",
+        "bounds": {
+          "x": 57,
+          "y": 940,
+          "w": 50.09375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "rebuildup.git",
+        "bounds": {
+          "x": 115.09375,
+          "y": 940,
+          "w": 1267.90625,
+          "h": 16
+        }
+      },
+      {
+        "role": "div",
+        "label": "/plugins/gitvia PATHtasks: branch_name, commit_message, pr_content",
+        "bounds": {
+          "x": 57,
+          "y": 958,
+          "w": 1326,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "/plugins/git",
+        "bounds": {
+          "x": 57,
+          "y": 958,
+          "w": 79.484375,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "via PATH",
+        "bounds": {
+          "x": 148.484375,
+          "y": 958,
+          "w": 46.515625,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "tasks: branch_name, commit_message, pr_content",
+        "bounds": {
+          "x": 207,
+          "y": 958,
+          "w": 267.78125,
+          "h": 16
+        }
+      },
+      {
+        "role": "section",
+        "label": "Git context previewPreviewread-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, wit",
+        "bounds": {
+          "x": 48,
+          "y": 997,
+          "w": 1344,
+          "h": 80
+        }
+      },
+      {
+        "role": "div",
+        "label": "Git context previewPreview",
+        "bounds": {
+          "x": 48,
+          "y": 997,
+          "w": 1344,
+          "h": 24
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Git context preview",
+        "bounds": {
+          "x": 48,
+          "y": 1001,
+          "w": 133.40625,
+          "h": 16
+        }
+      },
+      {
+        "role": "button",
+        "label": "Preview",
+        "bounds": {
+          "x": 1316.453125,
+          "y": 997,
+          "w": 75.546875,
+          "h": 24
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 1322.453125,
+          "y": 1002,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 1323.6195068359375,
+          "y": 1004.9170532226562,
+          "w": 11.667236328125,
+          "h": 8.1658935546875
+        }
+      },
+      {
+        "role": "circle",
+        "label": "",
+        "bounds": {
+          "x": 1327.703125,
+          "y": 1007.25,
+          "w": 3.5,
+          "h": 3.5
+        }
+      },
+      {
+        "role": "p",
+        "label": "read-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider",
+        "bounds": {
+          "x": 48,
+          "y": 1027,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "form",
+        "label": "branch_name",
+        "bounds": {
+          "x": 48,
+          "y": 1049,
+          "w": 1344,
+          "h": 28
+        }
+      },
+      {
+        "role": "combobox",
+        "label": "branch_name",
+        "bounds": {
+          "x": 48,
+          "y": 1050,
+          "w": 160,
+          "h": 26
+        }
+      },
+      {
+        "role": "span",
+        "label": "branch_name",
+        "bounds": {
+          "x": 57,
+          "y": 1055,
+          "w": 122,
+          "h": 16
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 185,
+          "y": 1056,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "svg",
+        "label": "",
+        "bounds": {
+          "x": 185,
+          "y": 1056,
+          "w": 14,
+          "h": 14
+        }
+      },
+      {
+        "role": "path",
+        "label": "",
+        "bounds": {
+          "x": 188.5,
+          "y": 1061.25,
+          "w": 7,
+          "h": 3.5
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 214,
+          "y": 1049,
+          "w": 144,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Git pane",
+        "bounds": {
+          "x": 215,
+          "y": 1050,
+          "w": 142,
+          "h": 26
+        }
+      },
+      {
+        "role": "span",
+        "label": "",
+        "bounds": {
+          "x": 364,
+          "y": 1049,
+          "w": 1028,
+          "h": 28
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "Git plugin root",
+        "bounds": {
+          "x": 365,
+          "y": 1050,
+          "w": 1026,
+          "h": 26
+        }
+      },
+      {
+        "role": "section",
+        "label": "Config warningsapi generator 'openai' has no cost table — estimates use fallback pricing",
+        "bounds": {
+          "x": 48,
+          "y": 1093,
+          "w": 1344,
+          "h": 36
+        }
+      },
+      {
+        "role": "heading",
+        "label": "Config warnings",
+        "bounds": {
+          "x": 48,
+          "y": 1093,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "api generator 'openai' has no cost table — estimates use fallback pricing",
+        "bounds": {
+          "x": 48,
+          "y": 1113,
+          "w": 1344,
+          "h": 16
+        }
+      },
+      {
+        "role": "p",
+        "label": "contract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v1.4.2 · reported 2026/12/2 18:00:00",
+        "bounds": {
+          "x": 48,
+          "y": 1145,
+          "w": 1344,
+          "h": 16
+        }
+      }
+    ]
+  },
+  "tokens": {
+    "background": "#000000",
+    "foreground": "#f5f5f5",
+    "card": "#111111",
+    "popover": "#111111",
+    "primary": "#346bf1",
+    "primary_foreground": "#ffffff",
+    "secondary": "rgba(255, 255, 255, 0.031)",
+    "secondary_foreground": "#f5f5f5",
+    "muted": "rgba(255, 255, 255, 0.031)",
+    "muted_foreground": "#a1a1a1",
+    "accent": "rgba(255, 255, 255, 0.039)",
+    "accent_foreground": "#f5f5f5",
+    "destructive": "#fb414a",
+    "destructive_foreground": "#ff6467",
+    "destructive_surface": "rgba(249, 62, 75, 0.161)",
+    "warning_surface": "rgba(255, 155, 0, 0.161)",
+    "info": "#2b7fff",
+    "info_foreground": "#50a2ff",
+    "success": "#00bc7d",
+    "success_foreground": "#00d492",
+    "warning": "#fe9a00",
+    "warning_foreground": "#ffb900",
+    "border": "rgba(255, 255, 255, 0.078)",
+    "input": "rgba(255, 255, 255, 0.11)",
+    "radius": "0.5rem",
+    "skeleton": "rgba(161, 161, 161, 0.15)"
+  },
+  "assets": {
+    "icon": 6,
+    "svg": 0,
+    "img": 0
+  },
+  "perf": {
+    "frame_ms": 0.06799999999503295,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.69999999999999
+  },
+  "captures": {
+    "initial": "surfaces.textgen__ready-full__dark.png"
+  }
+}

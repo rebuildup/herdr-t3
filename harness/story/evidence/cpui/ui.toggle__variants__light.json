@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -28,7 +28,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Default",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 1,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Default\nDefault\nPill\nPill\nGhost\nGhost\nOutline\nOutline\nSegmented\nSegmented",
     "text_chars": 73,
@@ -39,9 +54,9 @@
         "label": "Default",
         "bounds": {
           "x": 31.0,
-          "y": 31.5,
-          "w": 42.0,
-          "h": 17.0
+          "y": 30.0,
+          "w": 47.0,
+          "h": 20.0
         }
       },
       {
@@ -50,7 +65,7 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 56.0,
+          "w": 61.0,
           "h": 32.0
         }
       },
@@ -58,39 +73,39 @@
         "role": "label",
         "label": "Pill",
         "bounds": {
-          "x": 108.0,
-          "y": 31.5,
-          "w": 17.0,
-          "h": 17.0
+          "x": 113.0,
+          "y": 30.0,
+          "w": 19.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Pill",
         "bounds": {
-          "x": 96.0,
+          "x": 101.0,
           "y": 24.0,
-          "w": 41.0,
+          "w": 43.0,
           "h": 32.0
         }
       },
       {
         "role": "label",
+        "label": "Ghost",
+        "bounds": {
+          "x": 167.0,
+          "y": 30.0,
+          "w": 39.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
         "label": "Ghost",
         "bounds": {
           "x": 160.0,
-          "y": 31.5,
-          "w": 36.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Ghost",
-        "bounds": {
-          "x": 153.0,
           "y": 24.0,
-          "w": 50.0,
+          "w": 53.0,
           "h": 32.0
         }
       },
@@ -98,19 +113,19 @@
         "role": "label",
         "label": "Outline",
         "bounds": {
-          "x": 226.0,
-          "y": 31.5,
-          "w": 43.0,
-          "h": 17.0
+          "x": 237.0,
+          "y": 30.0,
+          "w": 47.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Outline",
         "bounds": {
-          "x": 219.0,
+          "x": 229.0,
           "y": 24.0,
-          "w": 57.0,
+          "w": 63.0,
           "h": 32.0
         }
       },
@@ -118,19 +133,19 @@
         "role": "label",
         "label": "Segmented",
         "bounds": {
-          "x": 299.0,
-          "y": 31.5,
-          "w": 68.0,
-          "h": 17.0
+          "x": 315.0,
+          "y": 30.0,
+          "w": 75.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Segmented",
         "bounds": {
-          "x": 292.0,
+          "x": 308.0,
           "y": 24.0,
-          "w": 82.0,
+          "w": 89.0,
           "h": 32.0
         }
       }
@@ -170,7 +185,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.066333,
+    "frame_ms": 0.003625,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

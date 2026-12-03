@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "5d7135fd",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -82,17 +82,17 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1263.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
+          "x": 1340.0,
           "y": 52.0,
-          "w": 42.0,
+          "w": 45.0,
           "h": 16.0
         }
       },
@@ -100,9 +100,9 @@
         "role": "button",
         "label": "Refresh handoffs",
         "bounds": {
-          "x": 1318.0,
+          "x": 1319.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 73.0,
           "h": 24.0
         }
       },
@@ -111,9 +111,9 @@
         "label": "contract herdr-plugins.handoff/v1 v0.9.0 · execution: same_host_and_remote_saved_machines",
         "bounds": {
           "x": 48.0,
-          "y": 95.5,
-          "w": 438.0,
-          "h": 13.0
+          "y": 96.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -121,9 +121,9 @@
         "label": "RECORDS",
         "bounds": {
           "x": 48.0,
-          "y": 131.5,
-          "w": 50.0,
-          "h": 13.0
+          "y": 133.0,
+          "w": 54.0,
+          "h": 16.0
         }
       },
       {
@@ -131,8 +131,8 @@
         "label": "Records",
         "bounds": {
           "x": 48.0,
-          "y": 130.0,
-          "w": 50.0,
+          "y": 133.0,
+          "w": 54.0,
           "h": 16.0
         }
       },
@@ -140,8 +140,8 @@
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -150,10 +150,10 @@
         "role": "label",
         "label": "all",
         "bounds": {
-          "x": 1272.0,
-          "y": 131.5,
-          "w": 11.0,
-          "h": 13.0
+          "x": 1273.0,
+          "y": 133.0,
+          "w": 12.0,
+          "h": 16.0
         }
       },
       {
@@ -161,9 +161,9 @@
         "label": "all",
         "bounds": {
           "x": 1264.0,
-          "y": 126.0,
+          "y": 128.0,
           "w": 128.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -171,9 +171,9 @@
         "label": "RECORD DETAIL",
         "bounds": {
           "x": 48.0,
-          "y": 167.5,
-          "w": 80.0,
-          "h": 13.0
+          "y": 170.0,
+          "w": 88.0,
+          "h": 16.0
         }
       },
       {
@@ -181,7 +181,7 @@
         "label": "Record detail",
         "bounds": {
           "x": 48.0,
-          "y": 166.0,
+          "y": 170.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -190,49 +190,49 @@
         "role": "label",
         "label": "h-020",
         "bounds": {
-          "x": 56.0,
-          "y": 195.5,
-          "w": 34.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 199.0,
+          "w": 1270.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "pending",
         "bounds": {
-          "x": 1345.0,
-          "y": 196.0,
-          "w": 36.0,
-          "h": 12.0
+          "x": 1339.0,
+          "y": 202.0,
+          "w": 40.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "created —",
         "bounds": {
-          "x": 56.0,
-          "y": 223.5,
-          "w": 47.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 227.0,
+          "w": 53.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "updated —",
         "bounds": {
-          "x": 115.0,
-          "y": 223.5,
-          "w": 50.0,
-          "h": 13.0
+          "x": 122.0,
+          "y": 227.0,
+          "w": 57.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Execute",
         "bounds": {
-          "x": 81.0,
-          "y": 254.0,
-          "w": 44.0,
+          "x": 78.0,
+          "y": 259.0,
+          "w": 46.0,
           "h": 16.0
         }
       },
@@ -240,9 +240,9 @@
         "role": "button",
         "label": "Execute",
         "bounds": {
-          "x": 56.0,
-          "y": 250.0,
-          "w": 76.0,
+          "x": 57.0,
+          "y": 255.0,
+          "w": 74.0,
           "h": 24.0
         }
       },
@@ -250,9 +250,9 @@
         "role": "label",
         "label": "Delegate",
         "bounds": {
-          "x": 161.0,
-          "y": 254.0,
-          "w": 49.0,
+          "x": 156.0,
+          "y": 259.0,
+          "w": 52.0,
           "h": 16.0
         }
       },
@@ -260,9 +260,9 @@
         "role": "button",
         "label": "Delegate",
         "bounds": {
-          "x": 136.0,
-          "y": 250.0,
-          "w": 81.0,
+          "x": 135.0,
+          "y": 255.0,
+          "w": 80.0,
           "h": 24.0
         }
       },
@@ -270,29 +270,29 @@
         "role": "label",
         "label": "Merge result back?",
         "bounds": {
-          "x": 488.0,
-          "y": 224.5,
-          "w": 169.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 234.75,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "heading",
         "label": "Merge result back?",
         "bounds": {
-          "x": 488.0,
-          "y": 224.5,
-          "w": 464.0,
-          "h": 24.0
+          "x": 489.0,
+          "y": 234.75,
+          "w": 462.0,
+          "h": 27.5
         }
       },
       {
         "role": "label",
         "label": "Creates a result record (subagent_result/merge_back) reporting on this child and delivers it via agent.prompt to the delegating agent's EXISTING pane — agent.start is never called on a pane that already runs an agent — unless 'record only' is set.",
         "bounds": {
-          "x": 488.0,
-          "y": 256.5,
-          "w": 464.0,
+          "x": 489.0,
+          "y": 270.25,
+          "w": 462.0,
           "h": 80.0
         }
       },
@@ -300,29 +300,29 @@
         "role": "label",
         "label": "record h-020 (pending)",
         "bounds": {
-          "x": 496.0,
-          "y": 392.0,
-          "w": 109.0,
-          "h": 13.0
+          "x": 498.0,
+          "y": 373.25,
+          "w": 444.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Result summary for the parent (optional)",
         "bounds": {
-          "x": 488.0,
-          "y": 426.0,
-          "w": 184.0,
-          "h": 13.0
+          "x": 489.0,
+          "y": 408.25,
+          "w": 462.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "what the child accomplished — delivered to the delegating agent",
         "bounds": {
-          "x": 488.0,
-          "y": 444.5,
-          "w": 464.0,
+          "x": 490.0,
+          "y": 429.25,
+          "w": 460.0,
           "h": 26.0
         }
       },
@@ -330,19 +330,19 @@
         "role": "label",
         "label": "Link note (optional)",
         "bounds": {
-          "x": 488.0,
-          "y": 484.0,
-          "w": 89.0,
-          "h": 13.0
+          "x": 489.0,
+          "y": 468.25,
+          "w": 462.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "annotates the lineage link",
         "bounds": {
-          "x": 488.0,
-          "y": 502.5,
-          "w": 464.0,
+          "x": 490.0,
+          "y": 489.25,
+          "w": 460.0,
           "h": 26.0
         }
       },
@@ -350,19 +350,19 @@
         "role": "label",
         "label": "Wait for agent ms (optional)",
         "bounds": {
-          "x": 488.0,
-          "y": 542.0,
-          "w": 126.0,
-          "h": 13.0
+          "x": 489.0,
+          "y": 528.25,
+          "w": 462.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "e.g. 30000",
         "bounds": {
-          "x": 488.0,
-          "y": 560.5,
-          "w": 464.0,
+          "x": 490.0,
+          "y": 549.25,
+          "w": 460.0,
           "h": 26.0
         }
       },
@@ -370,78 +370,78 @@
         "role": "switch",
         "label": "Record intent only",
         "bounds": {
-          "x": 488.0,
-          "y": 598.5,
+          "x": 489.0,
+          "y": 588.25,
           "w": 26.0,
           "h": 16.0
-        }
-      },
-      {
-        "role": "textbox",
-        "label": "",
-        "bounds": {
-          "x": 4.0,
-          "y": 4.0,
-          "w": 1.0,
-          "h": 1.0
         }
       },
       {
         "role": "label",
         "label": "Record intent only — skip the execute/delivery pipeline",
         "bounds": {
-          "x": 522.0,
-          "y": 600.0,
-          "w": 248.0,
-          "h": 13.0
+          "x": 523.0,
+          "y": 588.25,
+          "w": 287.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Cancel",
         "bounds": {
-          "x": 803.0,
-          "y": 661.0,
-          "w": 43.0,
-          "h": 17.0
+          "x": 790.0,
+          "y": 649.25,
+          "w": 46.0,
+          "h": 20.0
         }
       },
       {
         "role": "button",
         "label": "Cancel",
         "bounds": {
-          "x": 794.0,
-          "y": 655.5,
-          "w": 61.0,
+          "x": 781.0,
+          "y": 645.25,
+          "w": 64.0,
           "h": 28.0
         }
       },
       {
         "role": "label",
-        "label": "Merge back",
-        "bounds": {
-          "x": 872.0,
-          "y": 661.0,
-          "w": 71.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "button",
         "label": "Merge back",
         "bounds": {
           "x": 863.0,
-          "y": 655.5,
-          "w": 89.0,
+          "y": 649.25,
+          "w": 78.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Merge back",
+        "bounds": {
+          "x": 853.0,
+          "y": 645.25,
+          "w": 98.0,
           "h": 28.0
+        }
+      },
+      {
+        "role": "textbox",
+        "label": "",
+        "bounds": {
+          "x": 465.0,
+          "y": 210.75,
+          "w": 1.0,
+          "h": 1.0
         }
       },
       {
         "role": "button",
         "label": "Close",
         "bounds": {
-          "x": 936.0,
-          "y": 208.5,
+          "x": 935.0,
+          "y": 218.75,
           "w": 32.0,
           "h": 32.0
         }
@@ -451,28 +451,28 @@
         "label": "Merge result back?",
         "bounds": {
           "x": 464.0,
-          "y": 200.5,
+          "y": 209.75,
           "w": 512.0,
-          "h": 499.0
+          "h": 480.5
         }
       },
       {
         "role": "label",
         "label": "CHECKS",
         "bounds": {
-          "x": 56.0,
-          "y": 287.5,
-          "w": 43.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 291.0,
+          "w": 46.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Checks",
         "bounds": {
-          "x": 56.0,
-          "y": 286.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 291.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -480,49 +480,49 @@
         "role": "label",
         "label": "transfer",
         "bounds": {
-          "x": 56.0,
-          "y": 305.5,
-          "w": 35.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 309.0,
+          "w": 80.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "unchecked",
         "bounds": {
-          "x": 147.0,
-          "y": 306.0,
-          "w": 48.0,
-          "h": 12.0
+          "x": 149.0,
+          "y": 312.0,
+          "w": 54.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "snapshot_unavailable",
         "bounds": {
-          "x": 206.0,
-          "y": 305.5,
-          "w": 101.0,
-          "h": 13.0
+          "x": 215.0,
+          "y": 309.0,
+          "w": 1168.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "PAYLOAD",
         "bounds": {
-          "x": 56.0,
-          "y": 333.5,
-          "w": 48.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 337.0,
+          "w": 52.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Payload",
         "bounds": {
-          "x": 56.0,
-          "y": 332.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 337.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -530,39 +530,39 @@
         "role": "label",
         "label": "no payload refs or excerpt",
         "bounds": {
-          "x": 56.0,
-          "y": 353.5,
-          "w": 119.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 357.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "ref resolution not requested for this read",
         "bounds": {
-          "x": 56.0,
-          "y": 373.5,
-          "w": 181.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 377.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "EXECUTION",
         "bounds": {
-          "x": 56.0,
-          "y": 401.5,
-          "w": 60.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 405.0,
+          "w": 65.0,
+          "h": 16.0
         }
       },
       {
         "role": "heading",
         "label": "Execution",
         "bounds": {
-          "x": 56.0,
-          "y": 400.0,
-          "w": 1328.0,
+          "x": 57.0,
+          "y": 405.0,
+          "w": 1326.0,
           "h": 16.0
         }
       },
@@ -570,20 +570,20 @@
         "role": "label",
         "label": "never executed",
         "bounds": {
-          "x": 56.0,
-          "y": 421.5,
-          "w": 70.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 425.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "status fetched — · read with --no-reconcile (no state writes)",
         "bounds": {
-          "x": 56.0,
-          "y": 449.5,
-          "w": 271.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 453.0,
+          "w": 1326.0,
+          "h": 16.0
         }
       },
       {
@@ -591,9 +591,9 @@
         "label": "PROVIDER RESUME CAPABILITY",
         "bounds": {
           "x": 48.0,
-          "y": 491.5,
-          "w": 158.0,
-          "h": 13.0
+          "y": 496.0,
+          "w": 173.0,
+          "h": 16.0
         }
       },
       {
@@ -601,8 +601,8 @@
         "label": "Provider resume capability",
         "bounds": {
           "x": 48.0,
-          "y": 490.0,
-          "w": 158.0,
+          "y": 496.0,
+          "w": 173.0,
           "h": 16.0
         }
       },
@@ -610,9 +610,9 @@
         "role": "label",
         "label": "Load",
         "bounds": {
-          "x": 1357.0,
-          "y": 490.0,
-          "w": 28.0,
+          "x": 1356.0,
+          "y": 496.0,
+          "w": 29.0,
           "h": 16.0
         }
       },
@@ -620,9 +620,9 @@
         "role": "button",
         "label": "Show resume info",
         "bounds": {
-          "x": 1332.0,
-          "y": 486.0,
-          "w": 60.0,
+          "x": 1335.0,
+          "y": 492.0,
+          "w": 57.0,
           "h": 24.0
         }
       }
@@ -662,7 +662,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 4.169458,
+    "frame_ms": 0.06999999999999999,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

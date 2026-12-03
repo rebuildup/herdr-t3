@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -62,9 +62,9 @@
         "label": "work-laptop-02",
         "bounds": {
           "x": 24.0,
-          "y": 28.0,
-          "w": 94.0,
-          "h": 17.0
+          "y": 25.0,
+          "w": 102.0,
+          "h": 20.0
         }
       },
       {
@@ -73,27 +73,27 @@
         "bounds": {
           "x": 24.0,
           "y": 24.0,
-          "w": 94.0,
-          "h": 25.0
+          "w": 102.0,
+          "h": 22.0
         }
       },
       {
         "role": "label",
         "label": "/",
         "bounds": {
-          "x": 130.0,
-          "y": 28.0,
-          "w": 4.0,
-          "h": 17.0
+          "x": 138.0,
+          "y": 25.0,
+          "w": 5.0,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "/",
         "bounds": {
-          "x": 130.0,
-          "y": 26.5,
-          "w": 4.0,
+          "x": 138.0,
+          "y": 25.0,
+          "w": 5.0,
           "h": 20.0
         }
       },
@@ -101,20 +101,20 @@
         "role": "label",
         "label": "feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification",
         "bounds": {
-          "x": 146.0,
-          "y": 28.0,
-          "w": 541.0,
-          "h": 17.0
+          "x": 155.0,
+          "y": 25.0,
+          "w": 597.0,
+          "h": 20.0
         }
       },
       {
         "role": "listitem",
         "label": "feature/very-long-workspace-name-that-overflows · topic/agent-status-indicator-unification",
         "bounds": {
-          "x": 146.0,
+          "x": 155.0,
           "y": 24.0,
-          "w": 541.0,
-          "h": 25.0
+          "w": 597.0,
+          "h": 22.0
         }
       },
       {
@@ -124,7 +124,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 25.0
+          "h": 22.0
         }
       },
       {
@@ -134,7 +134,7 @@
           "x": 24.0,
           "y": 24.0,
           "w": 1392.0,
-          "h": 25.0
+          "h": 22.0
         }
       }
     ]
@@ -173,7 +173,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.08220799999999999,
+    "frame_ms": 0.005208,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

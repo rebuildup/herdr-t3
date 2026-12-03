@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ffeb484",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -252,20 +252,20 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 36.20749282836914,
-          "y": 29.20749282836914,
-          "w": 17.58501434326172,
-          "h": 17.58501434326172
+          "x": 37,
+          "y": 30,
+          "w": 16,
+          "h": 16
         }
       },
       {
         "role": "circle",
         "label": "",
         "bounds": {
-          "x": 37.306556701660156,
-          "y": 30.306556701660156,
-          "w": 15.386886596679688,
-          "h": 15.386886596679688
+          "x": 38,
+          "y": 31,
+          "w": 14,
+          "h": 14
         }
       },
       {
@@ -814,9 +814,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.008666666646798452,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.700000000000045
+    "frame_ms": 0.009666666661699613,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.69999999999999
   },
   "captures": {
     "initial": "surface.tab-strip__default__dark.png"

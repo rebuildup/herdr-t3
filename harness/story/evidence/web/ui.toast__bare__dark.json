@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "84e4687",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -39,7 +39,17 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss notification"
+      },
+      "delivered": true,
+      "matched": 1
+    }
+  ],
   "observed": {
     "text": "Workspace archived",
     "text_chars": 18,
@@ -89,7 +99,7 @@
         "role": "dialog",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1080.4703369140625,
+          "x": 1048,
           "y": 84,
           "w": 360,
           "h": 35.5
@@ -99,7 +109,7 @@
         "role": "div",
         "label": "",
         "bounds": {
-          "x": 1421.4703369140625,
+          "x": 1389,
           "y": 79,
           "w": 24,
           "h": 24
@@ -109,7 +119,7 @@
         "role": "button",
         "label": "Dismiss notification",
         "bounds": {
-          "x": 1421.4703369140625,
+          "x": 1389,
           "y": 79,
           "w": 24,
           "h": 24
@@ -119,7 +129,7 @@
         "role": "svg",
         "label": "",
         "bounds": {
-          "x": 1427.4703369140625,
+          "x": 1395,
           "y": 85,
           "w": 12,
           "h": 12
@@ -129,7 +139,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1430.4703369140625,
+          "x": 1398,
           "y": 88,
           "w": 6,
           "h": 6
@@ -139,7 +149,7 @@
         "role": "path",
         "label": "",
         "bounds": {
-          "x": 1430.4703369140625,
+          "x": 1398,
           "y": 88,
           "w": 6,
           "h": 6
@@ -149,7 +159,7 @@
         "role": "div",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1081.4703369140625,
+          "x": 1049,
           "y": 85,
           "w": 358,
           "h": 33.5
@@ -159,7 +169,7 @@
         "role": "div",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1093.4703369140625,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 17.5
@@ -169,7 +179,7 @@
         "role": "div",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1093.4703369140625,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 17.5
@@ -179,7 +189,7 @@
         "role": "heading",
         "label": "Workspace archived",
         "bounds": {
-          "x": 1093.4703369140625,
+          "x": 1061,
           "y": 93,
           "w": 322,
           "h": 17.5
@@ -221,9 +231,9 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009666666661699613,
-    "method": "forced-reflow-mean-of-300",
-    "raf_median_ms": 16.69999999999999
+    "frame_ms": 0.008333333333333333,
+    "method": "forced-reflow-blockmedian-of-5x300",
+    "raf_median_ms": 16.700000000000045
   },
   "captures": {
     "initial": "ui.toast__bare__dark.png"

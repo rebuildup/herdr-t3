@@ -69,7 +69,13 @@
           "No sessions yet",
           "New session"
         ]
-      }
+      },
+      "actions": [
+        {
+          "action": "click",
+          "target": { "role": "button", "label": "New session" }
+        }
+      ]
     },
     {
       "id": "compact",

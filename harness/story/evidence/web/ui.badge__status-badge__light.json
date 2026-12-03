@@ -11,7 +11,7 @@
     "height": 900,
     "scale": 2
   },
-  "git_sha": "ecb5486",
+  "git_sha": "131b1a4e",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -43,8 +43,28 @@
   "observed": {
     "text": "Healthy\nInfo\nDegraded\nDown\nIdle",
     "text_chars": 31,
-    "node_count": 6,
+    "node_count": 8,
     "nodes": [
+      {
+        "role": "div",
+        "label": "HealthyInfoDegradedDownIdle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
+      {
+        "role": "div",
+        "label": "HealthyInfoDegradedDownIdle",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      },
       {
         "role": "div",
         "label": "HealthyInfoDegradedDownIdle",
@@ -141,8 +161,8 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.009000000009934107,
-    "method": "forced-reflow-mean-of-300",
+    "frame_ms": 0.00933333333581686,
+    "method": "forced-reflow-blockmedian-of-5x300",
     "raf_median_ms": 16.69999999999999
   },
   "captures": {

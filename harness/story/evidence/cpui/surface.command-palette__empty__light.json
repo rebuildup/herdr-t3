@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -57,19 +57,19 @@
         "role": "label",
         "label": "Type a command or search workspaces…",
         "bounds": {
-          "x": 468.0,
-          "y": 104.5,
-          "w": 239.0,
-          "h": 17.0
+          "x": 469.0,
+          "y": 104.0,
+          "w": 267.0,
+          "h": 20.0
         }
       },
       {
         "role": "combobox",
         "label": "Type a command or search workspaces…",
         "bounds": {
-          "x": 444.0,
-          "y": 96.0,
-          "w": 552.0,
+          "x": 445.0,
+          "y": 97.0,
+          "w": 550.0,
           "h": 34.0
         }
       },
@@ -77,19 +77,19 @@
         "role": "label",
         "label": "No results found.",
         "bounds": {
-          "x": 677.5,
-          "y": 168.5,
-          "w": 85.0,
-          "h": 15.0
+          "x": 671.5,
+          "y": 169.0,
+          "w": 97.0,
+          "h": 16.0
         }
       },
       {
         "role": "listbox",
         "label": "No results found.",
         "bounds": {
-          "x": 432.0,
-          "y": 136.0,
-          "w": 576.0,
+          "x": 433.0,
+          "y": 137.0,
+          "w": 574.0,
           "h": 80.0
         }
       },
@@ -97,28 +97,28 @@
         "role": "label",
         "label": "Esc",
         "bounds": {
-          "x": 454.0,
-          "y": 229.5,
-          "w": 19.0,
-          "h": 15.0
+          "x": 456.0,
+          "y": 230.0,
+          "w": 21.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "Close",
         "bounds": {
-          "x": 483.0,
-          "y": 228.5,
-          "w": 35.0,
-          "h": 17.0
+          "x": 488.0,
+          "y": 228.0,
+          "w": 38.0,
+          "h": 20.0
         }
       },
       {
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 432.0,
-          "y": 90.0,
+          "x": 433.0,
+          "y": 91.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -130,7 +130,7 @@
           "x": 432.0,
           "y": 90.0,
           "w": 576.0,
-          "h": 167.0
+          "h": 169.0
         }
       }
     ]
@@ -169,7 +169,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.10041699999999999,
+    "frame_ms": 0.006375,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

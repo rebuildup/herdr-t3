@@ -33,58 +33,12 @@
       }
     },
     "geometry": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "pairs": 5,
         "unmatched_web": 0,
-        "violations": [
-          {
-            "role": "alert",
-            "label": "Default noticeNeutral information for th",
-            "field": "w",
-            "web": 235.828125,
-            "cpui": 1392.0,
-            "delta": 1156.17,
-            "tol": 11.79
-          },
-          {
-            "role": "alert",
-            "label": "InfoSomething useful happened.",
-            "field": "w",
-            "web": 215.0625,
-            "cpui": 1392.0,
-            "delta": 1176.94,
-            "tol": 10.75
-          },
-          {
-            "role": "alert",
-            "label": "SuccessThe operation completed.",
-            "field": "w",
-            "web": 196.34375,
-            "cpui": 1392.0,
-            "delta": 1195.66,
-            "tol": 9.82
-          },
-          {
-            "role": "alert",
-            "label": "WarningReview before continuing.",
-            "field": "w",
-            "web": 197.03125,
-            "cpui": 1392.0,
-            "delta": 1194.97,
-            "tol": 9.85
-          },
-          {
-            "role": "alert",
-            "label": "ErrorThe operation failed.Retry",
-            "field": "w",
-            "web": 205.3125,
-            "cpui": 1392.0,
-            "delta": 1186.69,
-            "tol": 10.27
-          }
-        ],
-        "violation_count": 5
+        "violations": [],
+        "violation_count": 0
       }
     },
     "structure": {
@@ -99,8 +53,18 @@
       }
     },
     "pixel": {
-      "status": "UNVERIFIED",
-      "detail": "capture missing: ui.alert__variants__dark.png / ui.alert__variants__dark.png"
+      "status": "PASS",
+      "detail": {
+        "mean_abs_diff": 0.247,
+        "changed_fraction": 0.0028,
+        "size": "2880x1800",
+        "heatmap": "ui.alert__variants__dark.diff.png",
+        "thresholds": {
+          "mean": 8.0,
+          "changed_fraction": 0.02,
+          "source": "compare-evidence.py (#802 baseline)"
+        }
+      }
     },
     "semantic": {
       "status": "PASS",
@@ -119,21 +83,21 @@
       "status": "PASS",
       "detail": {
         "web": {
-          "frame_ms": 0.01133333332836628,
-          "method": "forced-reflow-mean-of-300",
+          "frame_ms": 0.00933333333581686,
+          "method": "forced-reflow-blockmedian-of-5x300",
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 0.184167,
+          "frame_ms": 0.010583,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 16.25,
+        "ratio": 1.134,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
         }
       }
     }
   },
-  "overall": "FAIL"
+  "overall": "UNVERIFIED"
 }

@@ -155,6 +155,45 @@ interface ObservedNode {
   bounds: { x: number; y: number; w: number; h: number };
 }
 
+/**
+ * Pause infinite animations (spinners, shimmer, pulse) at t=0 before
+ * measuring. `getBoundingClientRect` on a rotated element returns the
+ * axis-aligned bbox of the *transformed* box, so a spinning icon reports
+ * ~1.4× its layout size at a random phase — geometry evidence must
+ * compare layout boxes. Finite transitions are left alone so
+ * enter/exit end states still render.
+ */
+function freezeInfiniteAnimations() {
+  for (const a of document.getAnimations?.() ?? []) {
+    const timing = a.effect?.getComputedTiming?.() ?? a.effect?.getTiming?.();
+    if (timing?.iterations === Infinity) {
+      a.pause();
+      a.currentTime = 0;
+    }
+  }
+}
+
+/**
+ * Freeze infinite animations, then let finite ones (enter/exit
+ * transitions, e.g. the 500ms toast slide) run to completion so bounds
+ * and pixels capture the settled state instead of a random mid-flight
+ * phase. Bounded wait keeps stalled animations from hanging observe().
+ */
+async function settleAnimations() {
+  freezeInfiniteAnimations();
+  const pending = (document.getAnimations?.() ?? []).filter(
+    (a) =>
+      a.playState === "running" &&
+      (a.effect?.getComputedTiming?.() ?? a.effect?.getTiming?.())?.iterations !==
+        Infinity,
+  );
+  if (pending.length === 0) return;
+  await Promise.race([
+    Promise.allSettled(pending.map((a) => a.finished)),
+    new Promise((r) => setTimeout(r, 900)),
+  ]);
+}
+
 function collect(root: HTMLElement): { text: string; nodes: ObservedNode[] } {
   const nodes: ObservedNode[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
@@ -185,11 +224,16 @@ function findMatches(match: { role?: string; label?: string; text?: string }): E
       const label = labelOf(el);
       const text = (el.textContent ?? "");
       const okRole = !match.role || role === match.role;
+      // Action/fault targeting: a non-empty target label must match a
+      // non-empty node label — otherwise every unlabeled surrogate
+      // ("" is a substring of everything) shadows the real control.
       const okLabel =
         match.label === undefined ||
-        label === match.label ||
-        label.includes(match.label) ||
-        match.label.includes(label);
+        match.label === "" ||
+        (label !== "" &&
+          (label === match.label ||
+            label.includes(match.label) ||
+            match.label.includes(label)));
       const okText = !match.text || text.includes(match.text);
       if (okRole && okLabel && okText) out.push(el);
     }
@@ -378,8 +422,9 @@ function collectAssets(): { icon: number; svg: number; img: number } {
  * HeadlessExperimental.beginFrame, so no unthrottled full-frame metric
  * exists. The deterministic metric is forced style+layout recalc: K
  * layout-invalidating mutations each followed by a geometry read, timed
- * as one block and divided by K (a single recalc is far below the
- * timer's resolution, so K=300 keeps per-iteration granularity ~µs).
+ * as blocks and divided by K (a single recalc is far below the
+ * timer's resolution, so K=300 keeps per-iteration granularity ~µs);
+ * the reported value is the median of 5 block means.
  * The rAF interval is recorded as a diagnostic — it stays ~16.6ms
  * vsync-locked. CPUI's frame_ms covers the full CPU frame pipeline, so
  * the evaluator gates each leg on its own measured-baseline budget
@@ -398,10 +443,19 @@ async function measureFrameMs(): Promise<{
     void getComputedStyle(root).color;
   };
   for (let i = 0; i < 5; i++) invalidate(); // warmup
+  // Median of 5 blocks: a single mean-of-300 lets one GC/style hitch
+  // decide the whole metric (observed 0.07–0.18ms run-to-run spread on
+  // the heaviest surface). Block medians match the CPUI leg's
+  // median-of-11 discipline.
   const K = 300;
-  const t0 = performance.now();
-  for (let i = 0; i < K; i++) invalidate();
-  const reflowMean = (performance.now() - t0) / K;
+  const reps: number[] = [];
+  for (let r = 0; r < 5; r++) {
+    const t0 = performance.now();
+    for (let i = 0; i < K; i++) invalidate();
+    reps.push((performance.now() - t0) / K);
+  }
+  reps.sort((a, b) => a - b);
+  const reflowMean = reps[2] ?? reps[reps.length - 1] ?? 0;
 
   const deltas: number[] = [];
   const r0 = performance.now();
@@ -420,7 +474,7 @@ async function measureFrameMs(): Promise<{
 
   return {
     frame_ms: reflowMean,
-    method: "forced-reflow-mean-of-300",
+    method: "forced-reflow-blockmedian-of-5x300",
     raf_median_ms: rafMedian,
   };
 }
@@ -436,8 +490,10 @@ declare global {
   interface Window {
     __storyRunner?: {
       ready: boolean;
-      observe: () => { text: string; nodes: ObservedNode[] };
-      find: (match: { role?: string; label?: string; text?: string }) => ObservedNode[];
+      freeze: () => void;
+      settle: () => Promise<void>;
+      observe: () => Promise<{ text: string; nodes: ObservedNode[] }>;
+      find: (match: { role?: string; label?: string; text?: string }) => Promise<ObservedNode[]>;
       act: typeof act;
       drop: (match: { role?: string; label?: string; text?: string }) => boolean;
       dropAsset: () => number;
@@ -485,12 +541,16 @@ function Runner() {
   useEffect(() => {
     window.__storyRunner = {
       ready: state === "ready",
-      observe() {
+      freeze: freezeInfiniteAnimations,
+      settle: settleAnimations,
+      observe: async () => {
         // Portaled popups (dialog/sheet/menu/tooltip) mount on document.body,
         // outside #story-root — observe the whole page.
+        await settleAnimations();
         return collect(document.body);
       },
-      find(match) {
+      find: async (match) => {
+        await settleAnimations();
         return findMatches(match).map((el) => {
           const r = el.getBoundingClientRect();
           return {
@@ -538,7 +598,12 @@ function Runner() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+// Vite can re-evaluate this module without a full reload (dep
+// re-optimization, HMR). Reuse the existing root so a second evaluation
+// re-renders instead of mounting a duplicate tree on #root.
+const w = window as unknown as { __storyRoot?: ReturnType<typeof createRoot> };
+w.__storyRoot ??= createRoot(document.getElementById("root")!);
+w.__storyRoot.render(
   <StrictMode>
     <Runner />
   </StrictMode>,

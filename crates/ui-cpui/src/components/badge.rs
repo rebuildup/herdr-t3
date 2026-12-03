@@ -184,7 +184,12 @@ fn render_badge(ui: &mut Ui<'_>, variant: &str, size: &str, children: &[Node], c
     row.children(|ui| {
         if all_text {
             let label: String = children.iter().map(Node::text_content).collect();
-            ui.text(label).font_medium();
+            let mut t = ui.text(label).font_medium();
+            if size == "sm" {
+                // `leading-none`: the line box is 1em.
+                t = t.line_height(spec.font);
+            }
+            drop(t);
         } else {
             for child in children {
                 render_node(ui, child, cx, false);

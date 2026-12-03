@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "603e13fd",
+  "git_sha": "f73931e7",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -44,27 +44,27 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 1262.0,
-          "h": 30.0
+          "w": 1248.0,
+          "h": 32.0
         }
       },
       {
         "role": "label",
         "label": "Refresh",
         "bounds": {
-          "x": 1343.0,
-          "y": 52.0,
-          "w": 42.0,
-          "h": 16.0
+          "x": 1329.0,
+          "y": 48.0,
+          "w": 56.0,
+          "h": 24.0
         }
       },
       {
         "role": "button",
         "label": "Refresh textgen",
         "bounds": {
-          "x": 1318.0,
+          "x": 1304.0,
           "y": 48.0,
-          "w": 74.0,
+          "w": 88.0,
           "h": 24.0
         }
       },
@@ -73,9 +73,9 @@
         "label": "GENERATE",
         "bounds": {
           "x": 48.0,
-          "y": 95.5,
-          "w": 54.0,
-          "h": 13.0
+          "y": 96.0,
+          "w": 59.0,
+          "h": 16.0
         }
       },
       {
@@ -83,8 +83,8 @@
         "label": "Generate",
         "bounds": {
           "x": 48.0,
-          "y": 94.0,
-          "w": 54.0,
+          "y": 96.0,
+          "w": 59.0,
           "h": 16.0
         }
       },
@@ -92,10 +92,10 @@
         "role": "label",
         "label": "mutation",
         "bounds": {
-          "x": 1350.0,
-          "y": 96.0,
-          "w": 39.0,
-          "h": 12.0
+          "x": 1344.0,
+          "y": 99.0,
+          "w": 44.0,
+          "h": 10.0
         }
       },
       {
@@ -103,9 +103,9 @@
         "label": "runs the plugin's generate command — the agent path spawns a dedicated herdr pane and API generators spend per-token budget. The result is returned once and not retained by the plugin; copy it before generating again.",
         "bounds": {
           "x": 48.0,
-          "y": 117.5,
-          "w": 1007.0,
-          "h": 13.0
+          "y": 118.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -113,9 +113,9 @@
         "label": "no tasks advertised",
         "bounds": {
           "x": 48.0,
-          "y": 139.5,
-          "w": 89.0,
-          "h": 13.0
+          "y": 140.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -123,9 +123,9 @@
         "label": "TASK REGISTRY",
         "bounds": {
           "x": 48.0,
-          "y": 171.5,
-          "w": 78.0,
-          "h": 13.0
+          "y": 172.0,
+          "w": 87.0,
+          "h": 16.0
         }
       },
       {
@@ -133,7 +133,7 @@
         "label": "Task registry",
         "bounds": {
           "x": 48.0,
-          "y": 170.0,
+          "y": 172.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -143,9 +143,9 @@
         "label": "no tasks advertised by this plugin build",
         "bounds": {
           "x": 48.0,
-          "y": 193.5,
-          "w": 177.0,
-          "h": 13.0
+          "y": 194.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -153,9 +153,9 @@
         "label": "PROVIDERS",
         "bounds": {
           "x": 48.0,
-          "y": 225.5,
-          "w": 58.0,
-          "h": 13.0
+          "y": 226.0,
+          "w": 64.0,
+          "h": 16.0
         }
       },
       {
@@ -163,7 +163,7 @@
         "label": "Providers",
         "bounds": {
           "x": 48.0,
-          "y": 224.0,
+          "y": 226.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -173,9 +173,9 @@
         "label": "no providers advertised",
         "bounds": {
           "x": 48.0,
-          "y": 247.5,
-          "w": 108.0,
-          "h": 13.0
+          "y": 248.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -183,9 +183,9 @@
         "label": "GIT CONTEXT PREVIEW",
         "bounds": {
           "x": 48.0,
-          "y": 283.5,
-          "w": 117.0,
-          "h": 13.0
+          "y": 284.0,
+          "w": 129.0,
+          "h": 16.0
         }
       },
       {
@@ -193,8 +193,8 @@
         "label": "Git context preview",
         "bounds": {
           "x": 48.0,
-          "y": 282.0,
-          "w": 117.0,
+          "y": 284.0,
+          "w": 129.0,
           "h": 16.0
         }
       },
@@ -202,19 +202,19 @@
         "role": "label",
         "label": "Preview",
         "bounds": {
-          "x": 1342.0,
-          "y": 282.0,
-          "w": 43.0,
-          "h": 16.0
+          "x": 1328.0,
+          "y": 280.0,
+          "w": 57.0,
+          "h": 24.0
         }
       },
       {
         "role": "button",
         "label": "Preview",
         "bounds": {
-          "x": 1317.0,
-          "y": 278.0,
-          "w": 75.0,
+          "x": 1303.0,
+          "y": 280.0,
+          "w": 89.0,
           "h": 24.0
         }
       },
@@ -223,17 +223,17 @@
         "label": "read-only collection via rebuildup.git — the same fields `generate --git-pane` would feed, without invoking a provider",
         "bounds": {
           "x": 48.0,
-          "y": 309.5,
-          "w": 533.0,
-          "h": 13.0
+          "y": 310.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
         "role": "textbox",
         "label": "",
         "bounds": {
-          "x": 4.0,
-          "y": 4.0,
+          "x": 0.0,
+          "y": 0.0,
           "w": 1.0,
           "h": 1.0
         }
@@ -242,10 +242,10 @@
         "role": "label",
         "label": "branch_name",
         "bounds": {
-          "x": 56.0,
-          "y": 336.5,
-          "w": 64.0,
-          "h": 13.0
+          "x": 57.0,
+          "y": 337.0,
+          "w": 72.0,
+          "h": 16.0
         }
       },
       {
@@ -253,9 +253,9 @@
         "label": "branch_name",
         "bounds": {
           "x": 48.0,
-          "y": 331.0,
+          "y": 332.0,
           "w": 160.0,
-          "h": 24.0
+          "h": 26.0
         }
       },
       {
@@ -263,7 +263,7 @@
         "label": "Git pane",
         "bounds": {
           "x": 214.0,
-          "y": 330.0,
+          "y": 332.0,
           "w": 144.0,
           "h": 26.0
         }
@@ -273,7 +273,7 @@
         "label": "Git plugin root",
         "bounds": {
           "x": 364.0,
-          "y": 330.0,
+          "y": 332.0,
           "w": 1028.0,
           "h": 26.0
         }
@@ -283,7 +283,7 @@
         "label": "branch_name",
         "bounds": {
           "x": 48.0,
-          "y": 330.0,
+          "y": 332.0,
           "w": 1344.0,
           "h": 26.0
         }
@@ -293,9 +293,9 @@
         "label": "CONFIG WARNINGS",
         "bounds": {
           "x": 48.0,
-          "y": 373.5,
-          "w": 99.0,
-          "h": 13.0
+          "y": 374.0,
+          "w": 107.0,
+          "h": 16.0
         }
       },
       {
@@ -303,7 +303,7 @@
         "label": "Config warnings",
         "bounds": {
           "x": 48.0,
-          "y": 372.0,
+          "y": 374.0,
           "w": 1344.0,
           "h": 16.0
         }
@@ -313,9 +313,9 @@
         "label": "guards.expensiveTaskOptIn is off",
         "bounds": {
           "x": 48.0,
-          "y": 393.5,
-          "w": 150.0,
-          "h": 13.0
+          "y": 394.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -323,9 +323,9 @@
         "label": "quota provider missing",
         "bounds": {
           "x": 48.0,
-          "y": 413.5,
-          "w": 104.0,
-          "h": 13.0
+          "y": 414.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       },
       {
@@ -333,9 +333,9 @@
         "label": "contract herdr-plugins.textgen/v1 · plugin rebuildup.textgen v0.9.0",
         "bounds": {
           "x": 48.0,
-          "y": 445.5,
-          "w": 301.0,
-          "h": 13.0
+          "y": 446.0,
+          "w": 1344.0,
+          "h": 16.0
         }
       }
     ]
@@ -374,7 +374,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 3.151625,
+    "frame_ms": 3.307709,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

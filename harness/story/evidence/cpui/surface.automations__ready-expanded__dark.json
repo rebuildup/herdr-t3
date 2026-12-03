@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "49302af6",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -75,9 +75,9 @@
         "label": "Automations",
         "bounds": {
           "x": 48.0,
-          "y": 49.5,
-          "w": 77.0,
-          "h": 17.0
+          "y": 48.0,
+          "w": 84.0,
+          "h": 20.0
         }
       },
       {
@@ -86,7 +86,7 @@
         "bounds": {
           "x": 48.0,
           "y": 48.0,
-          "w": 839.0,
+          "w": 960.0,
           "h": 20.0
         }
       },
@@ -95,9 +95,9 @@
         "label": "Scheduled and event-triggered agent tasks from the rebuildup.automations plugin. Lifecycle actions go through plugin_call; drivers (OS scheduler/watch) run on the host.",
         "bounds": {
           "x": 48.0,
-          "y": 70.5,
-          "w": 839.0,
-          "h": 15.0
+          "y": 70.0,
+          "w": 960.0,
+          "h": 16.0
         }
       },
       {
@@ -124,79 +124,79 @@
         "role": "label",
         "label": "nightly review",
         "bounds": {
-          "x": 98.0,
-          "y": 109.5,
-          "w": 83.0,
-          "h": 17.0
+          "x": 91.0,
+          "y": 109.0,
+          "w": 92.0,
+          "h": 20.0
         }
       },
       {
         "role": "label",
         "label": "every 1d",
         "bounds": {
-          "x": 189.0,
-          "y": 112.556884765625,
-          "w": 39.0,
-          "h": 13.0
+          "x": 191.0,
+          "y": 112.056884765625,
+          "w": 44.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "pane w1:t1:p1",
         "bounds": {
-          "x": 98.0,
-          "y": 129.5,
-          "w": 62.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 129.0,
+          "w": 71.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 168.0,
-          "y": 129.5,
-          "w": 32.0,
-          "h": 13.0
+          "x": 170.0,
+          "y": 129.0,
+          "w": 36.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "12 runs",
         "bounds": {
-          "x": 208.0,
-          "y": 129.5,
-          "w": 34.0,
-          "h": 13.0
+          "x": 214.0,
+          "y": 129.0,
+          "w": 39.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "enabled",
         "bounds": {
-          "x": 1274.0,
-          "y": 120.0,
-          "w": 35.0,
-          "h": 12.0
+          "x": 1257.0,
+          "y": 122.0,
+          "w": 40.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "os-scheduler",
         "bounds": {
-          "x": 1323.0,
-          "y": 120.0,
-          "w": 58.0,
-          "h": 12.0
+          "x": 1313.0,
+          "y": 122.0,
+          "w": 66.0,
+          "h": 10.0
         }
       },
       {
         "role": "button",
         "label": "nightly reviewevery 1dpane w1:t1:p1next —12 runsenabledos-scheduler",
         "bounds": {
-          "x": 48.0,
-          "y": 102.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 103.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -204,9 +204,9 @@
         "role": "label",
         "label": "Disable",
         "bounds": {
-          "x": 81.0,
-          "y": 154.0,
-          "w": 41.0,
+          "x": 78.0,
+          "y": 155.0,
+          "w": 43.0,
           "h": 16.0
         }
       },
@@ -214,9 +214,9 @@
         "role": "button",
         "label": "Disable",
         "bounds": {
-          "x": 56.0,
-          "y": 150.0,
-          "w": 73.0,
+          "x": 57.0,
+          "y": 151.0,
+          "w": 71.0,
           "h": 24.0
         }
       },
@@ -224,289 +224,9 @@
         "role": "label",
         "label": "Run now",
         "bounds": {
-          "x": 158.0,
-          "y": 154.0,
-          "w": 48.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Run now",
-        "bounds": {
-          "x": 133.0,
-          "y": 150.0,
-          "w": 80.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Delete",
-        "bounds": {
-          "x": 242.0,
-          "y": 154.0,
-          "w": 36.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Delete",
-        "bounds": {
-          "x": 217.0,
-          "y": 150.0,
-          "w": 68.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "success",
-        "bounds": {
-          "x": 57.0,
-          "y": 186.0,
-          "w": 36.0,
-          "h": 12.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "schedule",
-        "bounds": {
-          "x": 104.0,
-          "y": 184.5,
-          "w": 46.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "—",
-        "bounds": {
-          "x": 158.0,
-          "y": 184.5,
-          "w": 10.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "agent: done",
-        "bounds": {
-          "x": 742.0,
-          "y": 184.5,
-          "w": 60.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "reviewed 4 PRs",
-        "bounds": {
-          "x": 810.0,
-          "y": 184.5,
-          "w": 77.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "missed",
-        "bounds": {
-          "x": 57.0,
-          "y": 212.0,
-          "w": 31.0,
-          "h": 12.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "derived",
-        "bounds": {
-          "x": 102.0,
-          "y": 212.0,
-          "w": 33.0,
-          "h": 12.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "schedule",
-        "bounds": {
-          "x": 146.0,
-          "y": 210.5,
-          "w": 46.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "—",
-        "bounds": {
-          "x": 200.0,
-          "y": 210.5,
-          "w": 10.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "missed — occurrence passed with no run record",
-        "bounds": {
-          "x": 1147.0,
-          "y": 210.5,
-          "w": 239.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "failed",
-        "bounds": {
-          "x": 57.0,
-          "y": 238.0,
-          "w": 24.0,
-          "h": 12.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "manual",
-        "bounds": {
-          "x": 92.0,
-          "y": 236.5,
-          "w": 37.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "—",
-        "bounds": {
-          "x": 137.0,
-          "y": 236.5,
-          "w": 10.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "agent_error — exit 1",
-        "bounds": {
-          "x": 1287.0,
-          "y": 236.5,
-          "w": 99.0,
-          "h": 15.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "pr triage",
-        "bounds": {
-          "x": 98.0,
-          "y": 271.5,
+          "x": 153.0,
+          "y": 155.0,
           "w": 50.0,
-          "h": 17.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "on pane.agent_status_changed",
-        "bounds": {
-          "x": 156.0,
-          "y": 274.556884765625,
-          "w": 146.0,
-          "h": 13.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "claude → new workspace",
-        "bounds": {
-          "x": 98.0,
-          "y": 291.5,
-          "w": 117.0,
-          "h": 13.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "next —",
-        "bounds": {
-          "x": 223.0,
-          "y": 291.5,
-          "w": 32.0,
-          "h": 13.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "0 runs",
-        "bounds": {
-          "x": 263.0,
-          "y": 291.5,
-          "w": 30.0,
-          "h": 13.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "disabled",
-        "bounds": {
-          "x": 1303.0,
-          "y": 282.0,
-          "w": 37.0,
-          "h": 12.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "watch",
-        "bounds": {
-          "x": 1354.0,
-          "y": 282.0,
-          "w": 27.0,
-          "h": 12.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "pr triageon pane.agent_status_changedclaude → new workspacenext —0 runsdisabledwatch",
-        "bounds": {
-          "x": 48.0,
-          "y": 264.0,
-          "w": 1344.0,
-          "h": 48.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Enable",
-        "bounds": {
-          "x": 81.0,
-          "y": 316.0,
-          "w": 38.0,
-          "h": 16.0
-        }
-      },
-      {
-        "role": "button",
-        "label": "Enable",
-        "bounds": {
-          "x": 56.0,
-          "y": 312.0,
-          "w": 70.0,
-          "h": 24.0
-        }
-      },
-      {
-        "role": "label",
-        "label": "Run now",
-        "bounds": {
-          "x": 155.0,
-          "y": 316.0,
-          "w": 48.0,
           "h": 16.0
         }
       },
@@ -514,9 +234,9 @@
         "role": "button",
         "label": "Run now",
         "bounds": {
-          "x": 130.0,
-          "y": 312.0,
-          "w": 80.0,
+          "x": 132.0,
+          "y": 151.0,
+          "w": 78.0,
           "h": 24.0
         }
       },
@@ -524,9 +244,9 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 239.0,
-          "y": 316.0,
-          "w": 36.0,
+          "x": 235.0,
+          "y": 155.0,
+          "w": 38.0,
           "h": 16.0
         }
       },
@@ -535,8 +255,288 @@
         "label": "Delete",
         "bounds": {
           "x": 214.0,
-          "y": 312.0,
+          "y": 151.0,
+          "w": 66.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "success",
+        "bounds": {
+          "x": 59.0,
+          "y": 188.0,
+          "w": 41.0,
+          "h": 10.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "schedule",
+        "bounds": {
+          "x": 112.0,
+          "y": 185.0,
+          "w": 52.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "—",
+        "bounds": {
+          "x": 172.0,
+          "y": 185.0,
+          "w": 564.5,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "agent: done",
+        "bounds": {
+          "x": 744.5,
+          "y": 185.0,
           "w": 68.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "reviewed 4 PRs",
+        "bounds": {
+          "x": 820.5,
+          "y": 185.0,
+          "w": 564.5,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "missed",
+        "bounds": {
+          "x": 59.0,
+          "y": 214.0,
+          "w": 35.0,
+          "h": 10.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "derived",
+        "bounds": {
+          "x": 110.0,
+          "y": 214.0,
+          "w": 37.0,
+          "h": 10.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "schedule",
+        "bounds": {
+          "x": 159.0,
+          "y": 211.0,
+          "w": 52.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "—",
+        "bounds": {
+          "x": 219.0,
+          "y": 211.0,
+          "w": 885.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "missed — occurrence passed with no run record",
+        "bounds": {
+          "x": 1112.0,
+          "y": 211.0,
+          "w": 273.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "failed",
+        "bounds": {
+          "x": 59.0,
+          "y": 240.0,
+          "w": 28.0,
+          "h": 10.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "manual",
+        "bounds": {
+          "x": 99.0,
+          "y": 237.0,
+          "w": 41.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "—",
+        "bounds": {
+          "x": 148.0,
+          "y": 237.0,
+          "w": 1116.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "agent_error — exit 1",
+        "bounds": {
+          "x": 1272.0,
+          "y": 237.0,
+          "w": 113.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "pr triage",
+        "bounds": {
+          "x": 91.0,
+          "y": 273.0,
+          "w": 57.0,
+          "h": 20.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "on pane.agent_status_changed",
+        "bounds": {
+          "x": 156.0,
+          "y": 276.056884765625,
+          "w": 166.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "claude → new workspace",
+        "bounds": {
+          "x": 91.0,
+          "y": 293.0,
+          "w": 133.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "next —",
+        "bounds": {
+          "x": 232.0,
+          "y": 293.0,
+          "w": 36.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "0 runs",
+        "bounds": {
+          "x": 276.0,
+          "y": 293.0,
+          "w": 34.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "disabled",
+        "bounds": {
+          "x": 1291.0,
+          "y": 286.0,
+          "w": 42.0,
+          "h": 10.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "watch",
+        "bounds": {
+          "x": 1349.0,
+          "y": 286.0,
+          "w": 30.0,
+          "h": 10.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "pr triageon pane.agent_status_changedclaude → new workspacenext —0 runsdisabledwatch",
+        "bounds": {
+          "x": 49.0,
+          "y": 267.0,
+          "w": 1342.0,
+          "h": 48.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Enable",
+        "bounds": {
+          "x": 78.0,
+          "y": 319.0,
+          "w": 39.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Enable",
+        "bounds": {
+          "x": 57.0,
+          "y": 315.0,
+          "w": 67.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Run now",
+        "bounds": {
+          "x": 149.0,
+          "y": 319.0,
+          "w": 50.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Run now",
+        "bounds": {
+          "x": 128.0,
+          "y": 315.0,
+          "w": 78.0,
+          "h": 24.0
+        }
+      },
+      {
+        "role": "label",
+        "label": "Delete",
+        "bounds": {
+          "x": 231.0,
+          "y": 319.0,
+          "w": 38.0,
+          "h": 16.0
+        }
+      },
+      {
+        "role": "button",
+        "label": "Delete",
+        "bounds": {
+          "x": 210.0,
+          "y": 315.0,
+          "w": 66.0,
           "h": 24.0
         }
       },
@@ -544,20 +544,20 @@
         "role": "label",
         "label": "runs unavailable: plugin_call timed out",
         "bounds": {
-          "x": 48.0,
-          "y": 342.5,
-          "w": 190.0,
-          "h": 15.0
+          "x": 49.0,
+          "y": 345.0,
+          "w": 1342.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "deploy watch",
         "bounds": {
-          "x": 98.0,
-          "y": 369.5,
-          "w": 81.0,
-          "h": 17.0
+          "x": 91.0,
+          "y": 373.0,
+          "w": 88.0,
+          "h": 20.0
         }
       },
       {
@@ -565,68 +565,68 @@
         "label": "once at 2026-03-02T09:00:00.000Z",
         "bounds": {
           "x": 187.0,
-          "y": 372.556884765625,
-          "w": 178.0,
-          "h": 13.0
+          "y": 376.056884765625,
+          "w": 194.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "pane w1:t1:p2",
         "bounds": {
-          "x": 98.0,
-          "y": 389.5,
-          "w": 64.0,
-          "h": 13.0
+          "x": 91.0,
+          "y": 393.0,
+          "w": 73.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "next —",
         "bounds": {
-          "x": 170.0,
-          "y": 389.5,
-          "w": 32.0,
-          "h": 13.0
+          "x": 172.0,
+          "y": 393.0,
+          "w": 36.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "0 runs",
         "bounds": {
-          "x": 210.0,
-          "y": 389.5,
-          "w": 30.0,
-          "h": 13.0
+          "x": 216.0,
+          "y": 393.0,
+          "w": 34.0,
+          "h": 16.0
         }
       },
       {
         "role": "label",
         "label": "enabled",
         "bounds": {
-          "x": 1274.0,
-          "y": 380.0,
-          "w": 35.0,
-          "h": 12.0
+          "x": 1257.0,
+          "y": 386.0,
+          "w": 40.0,
+          "h": 10.0
         }
       },
       {
         "role": "label",
         "label": "os-scheduler",
         "bounds": {
-          "x": 1323.0,
-          "y": 380.0,
-          "w": 58.0,
-          "h": 12.0
+          "x": 1313.0,
+          "y": 386.0,
+          "w": 66.0,
+          "h": 10.0
         }
       },
       {
         "role": "button",
         "label": "deploy watchonce at 2026-03-02T09:00:00.000Zpane w1:t1:p2next —0 runsenabledos-scheduler",
         "bounds": {
-          "x": 48.0,
-          "y": 362.0,
-          "w": 1344.0,
+          "x": 49.0,
+          "y": 367.0,
+          "w": 1342.0,
           "h": 48.0
         }
       },
@@ -634,9 +634,9 @@
         "role": "label",
         "label": "Disable",
         "bounds": {
-          "x": 81.0,
-          "y": 414.0,
-          "w": 41.0,
+          "x": 78.0,
+          "y": 419.0,
+          "w": 43.0,
           "h": 16.0
         }
       },
@@ -644,9 +644,9 @@
         "role": "button",
         "label": "Disable",
         "bounds": {
-          "x": 56.0,
-          "y": 410.0,
-          "w": 73.0,
+          "x": 57.0,
+          "y": 415.0,
+          "w": 71.0,
           "h": 24.0
         }
       },
@@ -654,9 +654,9 @@
         "role": "label",
         "label": "Run now",
         "bounds": {
-          "x": 158.0,
-          "y": 414.0,
-          "w": 48.0,
+          "x": 153.0,
+          "y": 419.0,
+          "w": 50.0,
           "h": 16.0
         }
       },
@@ -664,9 +664,9 @@
         "role": "button",
         "label": "Run now",
         "bounds": {
-          "x": 133.0,
-          "y": 410.0,
-          "w": 80.0,
+          "x": 132.0,
+          "y": 415.0,
+          "w": 78.0,
           "h": 24.0
         }
       },
@@ -674,9 +674,9 @@
         "role": "label",
         "label": "Delete",
         "bounds": {
-          "x": 242.0,
-          "y": 414.0,
-          "w": 36.0,
+          "x": 235.0,
+          "y": 419.0,
+          "w": 38.0,
           "h": 16.0
         }
       },
@@ -684,9 +684,9 @@
         "role": "button",
         "label": "Delete",
         "bounds": {
-          "x": 217.0,
-          "y": 410.0,
-          "w": 68.0,
+          "x": 214.0,
+          "y": 415.0,
+          "w": 66.0,
           "h": 24.0
         }
       },
@@ -694,10 +694,10 @@
         "role": "label",
         "label": "no runs recorded",
         "bounds": {
-          "x": 48.0,
-          "y": 440.5,
-          "w": 85.0,
-          "h": 15.0
+          "x": 49.0,
+          "y": 445.0,
+          "w": 1342.0,
+          "h": 16.0
         }
       }
     ]
@@ -736,7 +736,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 1.1493339999999999,
+    "frame_ms": 0.052583,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

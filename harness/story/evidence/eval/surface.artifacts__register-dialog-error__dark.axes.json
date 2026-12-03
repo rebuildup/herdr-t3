@@ -39,178 +39,16 @@
         "unmatched_web": 0,
         "violations": [
           {
-            "role": "button",
-            "label": "Search",
-            "field": "w",
-            "web": 84.03125,
-            "cpui": 79.0,
-            "delta": 5.03,
-            "tol": 4.2
-          },
-          {
-            "role": "heading",
-            "label": "Integrity verify",
-            "field": "w",
-            "web": 105.25,
-            "cpui": 92.0,
-            "delta": 13.25,
-            "tol": 5.26
-          },
-          {
-            "role": "dialog",
-            "label": "Register artifact?",
-            "field": "y",
-            "web": 151.75,
-            "cpui": 159.5,
-            "delta": 7.75,
-            "tol": 7.59
-          },
-          {
-            "role": "heading",
-            "label": "Register artifact?",
-            "field": "h",
-            "web": 27.5,
-            "cpui": 24.0,
-            "delta": 3.5,
-            "tol": 2.0
-          },
-          {
-            "role": "textbox",
-            "label": "Artifact source path",
-            "field": "y",
-            "web": 309.25,
-            "cpui": 343.5,
-            "delta": 34.25,
-            "tol": 15.46
-          },
-          {
-            "role": "combobox",
-            "label": "auto (infer)",
-            "field": "y",
-            "web": 342.25,
-            "cpui": 375.5,
-            "delta": 33.25,
-            "tol": 17.11
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 152.75,
-            "cpui": 4.0,
-            "delta": 148.75,
-            "tol": 7.64
-          },
-          {
-            "role": "combobox",
-            "label": "default (state_copy)",
-            "field": "y",
-            "web": 374.25,
-            "cpui": 405.5,
-            "delta": 31.25,
-            "tol": 18.71
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 152.75,
-            "cpui": 4.0,
-            "delta": 148.75,
-            "tol": 7.64
-          },
-          {
-            "role": "textbox",
-            "label": "Artifact title",
-            "field": "y",
-            "web": 407.25,
-            "cpui": 435.5,
-            "delta": 28.25,
-            "tol": 20.36
-          },
-          {
-            "role": "textbox",
-            "label": "Owner pane",
-            "field": "y",
-            "web": 441.25,
-            "cpui": 467.5,
-            "delta": 26.25,
-            "tol": 22.06
-          },
-          {
-            "role": "combobox",
-            "label": "plugin default",
-            "field": "y",
-            "web": 474.25,
-            "cpui": 499.5,
-            "delta": 25.25,
-            "tol": 23.71
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "x",
-            "web": 465,
-            "cpui": 4.0,
-            "delta": 461.0,
-            "tol": 23.25
-          },
-          {
-            "role": "textbox",
-            "label": "",
-            "field": "y",
-            "web": 152.75,
-            "cpui": 4.0,
-            "delta": 148.75,
-            "tol": 7.64
-          },
-          {
             "role": "textbox",
             "label": "Artifact refs",
             "field": "h",
             "web": 56,
-            "cpui": 30.0,
-            "delta": 26.0,
+            "cpui": 53.0,
+            "delta": 3.0,
             "tol": 2.8
-          },
-          {
-            "role": "button",
-            "label": "Cancel",
-            "field": "w",
-            "web": 65.359375,
-            "cpui": 61.0,
-            "delta": 4.36,
-            "tol": 3.27
-          },
-          {
-            "role": "button",
-            "label": "Register",
-            "field": "w",
-            "web": 74.828125,
-            "cpui": 68.0,
-            "delta": 6.83,
-            "tol": 3.74
           }
         ],
-        "violation_count": 19
+        "violation_count": 1
       }
     },
     "structure": {
@@ -225,18 +63,8 @@
       }
     },
     "pixel": {
-      "status": "FAIL",
-      "detail": {
-        "mean_abs_diff": 5.916,
-        "changed_fraction": 0.0231,
-        "size": "2880x1800",
-        "heatmap": "surface.artifacts__register-dialog-error__dark.diff.png",
-        "thresholds": {
-          "mean": 8.0,
-          "changed_fraction": 0.02,
-          "source": "compare-evidence.py (#802 baseline)"
-        }
-      }
+      "status": "UNVERIFIED",
+      "detail": "capture missing: surface.artifacts__register-dialog-error__dark.png / surface.artifacts__register-dialog-error__dark.png"
     },
     "semantic": {
       "status": "PASS",
@@ -252,7 +80,7 @@
       "detail": "no actions declared"
     },
     "performance": {
-      "status": "FAIL",
+      "status": "PASS",
       "detail": {
         "web": {
           "frame_ms": 0.04,
@@ -260,15 +88,14 @@
           "raf_median_ms": 16.69999999999999
         },
         "cpui": {
-          "frame_ms": 4.3718330000000005,
+          "frame_ms": 0.07470900000000001,
           "method": "ctx.frame-median-of-7"
         },
-        "ratio": 109.296,
+        "ratio": 1.868,
         "budgets": {
-          "web_ms": 0.1,
-          "cpui_ms": 3.0
-        },
-        "reason": "cpui 4.372ms > 3.0ms"
+          "web_ms": 0.25,
+          "cpui_ms": 2.0
+        }
       }
     }
   },

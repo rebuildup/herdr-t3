@@ -12,7 +12,7 @@
     "height": 900.0,
     "scale": 2.0
   },
-  "git_sha": "b6a8f4fe",
+  "git_sha": "9ec0e58a",
   "inject_fault": null,
   "verdict": "PASS",
   "expect": {
@@ -55,7 +55,22 @@
     ],
     "role_ok": true
   },
-  "actions": [],
+  "actions": [
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "label": "Dismiss notification",
+        "text": null,
+        "count": null
+      },
+      "delivered": true,
+      "matched": 3,
+      "then": null,
+      "then_ok": null,
+      "capture": null
+    }
+  ],
   "observed": {
     "text": "Third notice\nThird notice\nAlso collapsed\nThird notice\nSecond notice\nSecond notice\nCollapsed behind\nSecond notice\nFirst notice\nFirst notice\nNewest on top\nFirst notice\nDismiss notification\nDismiss notification\nDismiss notification",
     "text_chars": 228,
@@ -65,9 +80,9 @@
         "role": "label",
         "label": "Third notice",
         "bounds": {
-          "x": 1120.7999267578125,
-          "y": 125.79999542236328,
-          "w": 232.0,
+          "x": 1121.7999267578125,
+          "y": 126.79999542236328,
+          "w": 230.0,
           "h": 13.999992370605469
         }
       },
@@ -75,9 +90,9 @@
         "role": "heading",
         "label": "Third notice",
         "bounds": {
-          "x": 1120.7999267578125,
-          "y": 125.79999542236328,
-          "w": 232.0,
+          "x": 1121.7999267578125,
+          "y": 126.79999542236328,
+          "w": 230.0,
           "h": 13.999992370605469
         }
       },
@@ -85,9 +100,9 @@
         "role": "label",
         "label": "Also collapsed",
         "bounds": {
-          "x": 1120.7999267578125,
-          "y": 139.79998779296875,
-          "w": 69.0,
+          "x": 1121.7999267578125,
+          "y": 140.79998779296875,
+          "w": 78.0,
           "h": 14.0
         }
       },
@@ -95,9 +110,9 @@
         "role": "dialog",
         "label": "Third notice",
         "bounds": {
-          "x": 1084.0,
-          "y": 118.5999984741211,
-          "w": 288.0,
+          "x": 1085.0,
+          "y": 119.5999984741211,
+          "w": 286.0,
           "h": 42.400001525878906
         }
       },
@@ -105,19 +120,19 @@
         "role": "label",
         "label": "Second notice",
         "bounds": {
-          "x": 1107.4000244140625,
-          "y": 109.7750015258789,
-          "w": 261.0,
-          "h": 15.0
+          "x": 1108.4000244140625,
+          "y": 110.4000015258789,
+          "w": 259.0,
+          "h": 15.75
         }
       },
       {
         "role": "heading",
         "label": "Second notice",
         "bounds": {
-          "x": 1107.4000244140625,
-          "y": 109.4000015258789,
-          "w": 261.0,
+          "x": 1108.4000244140625,
+          "y": 110.4000015258789,
+          "w": 259.0,
           "h": 15.75
         }
       },
@@ -125,19 +140,19 @@
         "role": "label",
         "label": "Collapsed behind",
         "bounds": {
-          "x": 1107.4000244140625,
-          "y": 125.5250015258789,
-          "w": 92.0,
-          "h": 14.999992370605469
+          "x": 1108.4000244140625,
+          "y": 126.1500015258789,
+          "w": 102.0,
+          "h": 15.749992370605469
         }
       },
       {
         "role": "dialog",
         "label": "Second notice",
         "bounds": {
-          "x": 1066.0,
-          "y": 101.30000305175781,
-          "w": 324.0,
+          "x": 1067.0,
+          "y": 102.30000305175781,
+          "w": 322.0,
           "h": 47.69999694824219
         }
       },
@@ -145,19 +160,19 @@
         "role": "label",
         "label": "First notice",
         "bounds": {
-          "x": 1094.0,
-          "y": 93.25,
-          "w": 290.0,
-          "h": 17.0
+          "x": 1095.0,
+          "y": 94.0,
+          "w": 288.0,
+          "h": 17.5
         }
       },
       {
         "role": "heading",
         "label": "First notice",
         "bounds": {
-          "x": 1094.0,
-          "y": 93.0,
-          "w": 290.0,
+          "x": 1095.0,
+          "y": 94.0,
+          "w": 288.0,
           "h": 17.5
         }
       },
@@ -165,19 +180,19 @@
         "role": "label",
         "label": "Newest on top",
         "bounds": {
-          "x": 1094.0,
-          "y": 110.75,
-          "w": 85.0,
-          "h": 17.0
+          "x": 1095.0,
+          "y": 111.5,
+          "w": 94.0,
+          "h": 17.5
         }
       },
       {
         "role": "dialog",
         "label": "First notice",
         "bounds": {
-          "x": 1048.0,
-          "y": 84.0,
-          "w": 360.0,
+          "x": 1049.0,
+          "y": 85.0,
+          "w": 358.0,
           "h": 53.0
         }
       },
@@ -247,7 +262,7 @@
     "img": 0
   },
   "perf": {
-    "frame_ms": 0.134,
+    "frame_ms": 0.008291000000000001,
     "method": "ctx.frame-median-of-7"
   },
   "captures": {

@@ -1,0 +1,137 @@
+# cpui 0.1.2 local patch (hoxay #939 / #908 CPUI migration)
+
+Vendored crates.io cpui 0.1.2 (Apache-2.0, LICENSE and NOTICE included),
+selected via `[patch.crates-io]` to add one API:
+
+`Ui::with_theme(theme, f)` in `src/ui.rs` — runs `f` with `theme` as the
+current theme and restores the previous theme afterwards, **without**
+marking the interface unsettled.
+
+Why: `ui.text_input` reads control metrics, colors and radius from
+`ui.ctx.theme` while its element is constructed (`Widget::show`). The
+T3 `Input`/`Textarea` size rungs do not map onto cpui's three `Size`
+slots, so `components/input.rs` scopes a per-instance theme clone per
+widget. Routing that through `Ui::set_theme` calls
+`Context::resolve_theme`, which sets `settle = true` on every theme
+change — and because the scope is restored within the same build pass,
+every pass ends unsettled and `Context::draw` rebuilds up to
+`MAX_PASSES` (4) times per frame. Measured on `surfaces.textgen`
+ready-full: ~9–25 ms/frame with `set_theme`, ~3 ms without.
+
+`with_theme` swaps `ctx.theme` directly for the duration of the widget
+construction only. `TextInput::show` captures everything it needs
+(metrics via `control.font/padding/height`, colors, radius) into
+`Style`/layout values while `f` runs, so layout and paint see the
+restored app theme and the swap leaves no trace.
+
+Manifest note: `[[example]]`/`[[test]]` target sections and
+`[dev-dependencies]` were stripped from the vendored `Cargo.toml` (the
+crate's own test suite is not part of this workspace), and an empty
+`[workspace]` table was appended so the crate is not absorbed into the
+hoxay workspace. `Cargo.toml.orig` keeps the published manifest.
+
+Second addition — CSS `line-height` support for text:
+
+`Theme::text_leading: Option<fn(f32) -> Option<f32>>` (`src/theme.rs`)
+lets an app supply a per-font-size line box height, like a stylesheet's
+`line-height` for each `font-size`; `Element<Text>::line_height(px)`
+(`src/ui/text.rs`) overrides it per element. The resolved value is
+stored on `Content::Text` and honored by single-line layout
+(`Ui::text_node`), wrapped-line layout and hit-testing
+(`Context::wrap_texts`, `Context::text_rows`) and paint
+(`src/paint.rs`); `Ui::line_height` — used by cpui's own widgets for
+row/control metrics — resolves through the same hook. With no
+`line_height` and no theme hook, behavior is unchanged (natural
+ascent + descent, wrapped advance `max(1.5·size, line)`).
+
+hoxay uses this to reproduce Tailwind `text-*`/`leading-*` line boxes:
+`crates/ui-cpui/src/story_app.rs::cpui_theme` installs a px→line-height
+table for the `text-*` scale, and components set `line_height`
+explicitly where the Web source uses `leading-*`. Upstream report:
+<https://github.com/DEEIX-AI/cpui/issues/74> (filed with the opsz work;
+see `vendor/cpui-render/PATCH.md`).
+
+Third addition — CSS-faithful column cross alignment:
+
+`Style::column()` (`src/style.rs`) defaults `cross` to
+`Align::Stretch` instead of `Align::Start`. CSS `flex-col` defaults
+`align-items` to `stretch`, so block-level children (including bare
+text, which becomes an anonymous flex item) fill the container's
+cross size; cpui's `Start` default shrink-wrapped every column child,
+producing systematic width/position diffs against the web leg.
+`Style::row()` keeps `Center` and `Style::stack()`/`Style::default()`
+keep `Start` — overlays and leaf boxes are unaffected. Components opt
+out per-container with `items_start`/`items_center`/`items_end`, same
+as Tailwind `items-*`.
+
+This is a deliberate divergence from upstream's immediate-mode
+defaults rather than a bug fix, so it is hoxay-local and not reported
+upstream.
+
+Fourth addition — CSS `box-shadow` spread:
+
+`Shadow` gains `spread: f32` (`src/style.rs`); `Style::shadow` keeps
+its `(blur, offset, color)` signature with `spread = 0`, and
+`Style::shadow_spread(blur, offset, spread, color)` (forwarded on
+`Container` via the `styled!` macro in `src/ui/container.rs`) accepts
+a CSS spread radius. `decorate` (`src/paint.rs`) folds the spread
+into the shadow shape rect (inset by `-spread` on every side, size
+clamped at 0) and the corner radius (`radius + spread`, clamped at 0)
+before calling `Frame::shadow`, which has no spread parameter.
+`Style::mix` shadow interpolation blends spread through a dedicated
+`blend_shadow` helper.
+
+hoxay uses this for `dialog-glass`'s
+`box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%)` (light) /
+`0 24px 72px -20px rgb(0 0 0 / 90%)` (dark) in
+`crates/ui-cpui/src/components/dialog.rs`.
+
+Upstream report for the theme API:
+<https://github.com/DEEIX-AI/cpui/issues/72>.
+Remove the reported patches when upstream cpui ships equivalents;
+keep the column-stretch divergence regardless.
+
+Fifth addition — CSS `box-sizing: border-box` layout:
+
+`src/layout.rs` adds `border_w(style)` (the uniform border width from
+`style.border`) and folds it into the four places padding already
+participates: auto-size `fit` adds `2 * border` to the padded content
+size on each axis, `grow` subtracts it from the space distributed to
+children, `place_lines`/`place` inset the content origin and inner
+size by border + padding, and `baseline_of` offsets the top inset and
+inner height by border. Upstream cpui strokes borders *inside* the
+layout bounds and never reserves space for them, so every
+auto-sized bordered box came out ~2px short per axis versus the Web
+leg's border-box model — the dominant residual in the story pixel
+axis. With the patch, bordered containers size and place children
+exactly like CSS `box-sizing: border-box` (the only model the Web
+leg uses; Tailwind preflight sets it globally).
+
+hoxay-local divergence rather than an upstream bug report: upstream's
+border-inside-bounds model is self-consistent for its own widgets, and
+switching the default changes every bordered element's metrics. The
+patch only affects nodes whose `style.border` is set, so unbordered
+layout is bit-identical.
+
+Sixth addition — exact-width line breaking:
+
+`Context::wrap_texts` (`src/context/text.rs`) previously wrapped and
+ellipsized against `width + 0.5`, a half-pixel slack. With
+cpui-render's `trak` tracking applied (see `vendor/cpui-render/
+PATCH.md`), measured advances match CoreText to ~0.001px, so text that
+CoreText/Chromium wraps at the true content width stayed on one line
+here whenever its measure landed in `(width, width + 0.5]` — e.g.
+`ui.popover` "Two agents finished their runs." (222.148px in a 222px
+box). The slack is removed; wrapping and truncation now break at the
+laid-out width exactly, matching CSS line breaking.
+
+Seventh addition — unclamped float placement:
+
+`Place::At` routes through `float_origin`, which clamps every float
+`FLOAT_GAP` (4px) inside the window edges. That is correct for real
+popovers, but hoxay's hidden form surrogates (Base UI visually-hidden
+inputs/icons that the Web leg observes as 1×1 nodes at the literal
+document origin) were landing at (4,4) instead of (0,0) — a geometry
+diff on every story containing one. `Place::Exact(x, y)` places a float
+at exact window coordinates with no edge clamp; only the degenerate
+surrogate emitters use it.
