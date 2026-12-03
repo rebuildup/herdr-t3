@@ -15,10 +15,13 @@
 //! shortcuts (`input.shortcuts`) are never forwarded.
 //!
 //! Known first-increment gaps (recorded for the #1006 evidence pass):
-//! IME anchor/view requests are collected but not yet applied, pointer
-//! capture has no `ui.grab` wiring, `HostRequest::Focus` only sets the
-//! host-side focus flag, and surface colors do not yet follow the
-//! active theme.
+//! IME anchor/view requests are collected but not yet applied and
+//! pointer capture has no `ui.grab` wiring; `HostRequest::Focus` only
+//! sets the host-side focus flag. Surface colors follow the active
+//! theme via [`surface_colors`] — the Ghostty appearance-sync path
+//! (`cursorAccent`, synced palette) has no CPUI analogue yet, so the
+//! token/fallback ramp is the honest equivalent of
+//! `getTerminalSurfaceColors` without sync.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -30,12 +33,48 @@ use herdr_bridge::egress::ScrollInfo;
 use protocol_codec::decode_client_frame;
 use serde_json::Value;
 use terminal_render::TextMetrics;
-use terminal_surface::{HostScrollInfo, MeasureInput, SurfaceRect};
+use terminal_surface::{HostScrollInfo, MeasureInput, SurfaceColors, SurfaceRect};
 
 use crate::bridge_host::{BridgeHost, TerminalInbound};
 use crate::terminal::attach::{session_options, AttachChannel, AttachProbes, TerminalAttach};
 use crate::terminal::metrics::CpuiTextMetrics;
 use crate::terminal::surface::{HostRequest, SurfaceConfig, TerminalSurface};
+
+/// `getTerminalSurfaceColors` without Ghostty appearance sync (the
+/// Electron sync bridge has no CPUI analogue yet): token-derived
+/// foreground/background/cursor plus the `FALLBACK_ANSI` /
+/// `FALLBACK_ANSI_LIGHT` ramps from `src/lib/theme.ts` — the same
+/// non-synced colours the TS client draws. `cursor_text` stays `None`
+/// (it only exists while sync is active, issue #382/#807).
+fn surface_colors(dark: bool) -> SurfaceColors {
+    /// `FALLBACK_ANSI` — xterm.js hues for the dark terminal.
+    const ANSI_DARK: [&str; 16] = [
+        "#2e3436", "#cc0000", "#4e9a06", "#c4a000", "#3465a4", "#75507b", "#06989a", "#d3d7cf",
+        "#555753", "#ef2929", "#8ae234", "#fce94f", "#729fcf", "#ad7fa8", "#34e2e2", "#eeeeec",
+    ];
+    /// `FALLBACK_ANSI_LIGHT` — same hues re-leveled for a light
+    /// background (issue #480).
+    const ANSI_LIGHT: [&str; 16] = [
+        "#2e3436", "#cc0000", "#4e9a06", "#a08000", "#3465a4", "#75507b", "#06989a", "#767676",
+        "#888a85", "#ef2929", "#3e7c00", "#967000", "#4a7ab5", "#8a5a91", "#0a7d7d", "#555753",
+    ];
+    // `--terminal-*` resolve to `--background`/`--foreground` plus the
+    // scheme cursor overrides (`src/index.css`): light cursor
+    // rgb(38 56 78), dark rgb(180 203 255); backgrounds/foregrounds
+    // match `tokens()` — dark #000/#f5f5f5, light #fcfcfc/#18181b.
+    let (fg, bg, cursor, ansi) = if dark {
+        ("#f5f5f5", "#000000", "#b4cbff", &ANSI_DARK[..])
+    } else {
+        ("#18181b", "#fcfcfc", "#26384e", &ANSI_LIGHT[..])
+    };
+    SurfaceColors {
+        foreground: fg.into(),
+        background: bg.into(),
+        cursor: cursor.into(),
+        cursor_text: None,
+        ansi: ansi.iter().map(|c| c.to_string()).collect(),
+    }
+}
 
 /// One mounted pane's attach, plus the view-side bookkeeping the
 /// framework-free [`TerminalAttach`] deliberately leaves to the host.
@@ -88,6 +127,9 @@ pub struct TerminalHost {
     /// diagnostics pass — IME/pointer-capture wiring lands with the
     /// input slice of #1006.
     pub pending_requests: Vec<(String, HostRequest)>,
+    /// Theme the mounts were last colour-synced with — `frame`
+    /// re-applies [`surface_colors`] to every live surface on change.
+    theme_dark: Option<bool>,
     started: Instant,
 }
 
@@ -110,6 +152,7 @@ impl TerminalHost {
             metrics: None,
             advance_probe: None,
             pending_requests: Vec::new(),
+            theme_dark: None,
             started: Instant::now(),
         }
     }
@@ -227,7 +270,11 @@ impl TerminalHost {
         let channel = AttachChannel::new(m.clone(), p.clone(), send, probes);
 
         let (options, parts) = session_options(10_000);
-        let surface = match TerminalSurface::new(options, SurfaceConfig::default(), &self.fonts, FontKind::Mono) {
+        let config = SurfaceConfig {
+            colors: surface_colors(self.theme_dark.unwrap_or(true)),
+            ..SurfaceConfig::default()
+        };
+        let surface = match TerminalSurface::new(options, config, &self.fonts, FontKind::Mono) {
             Ok(s) => s,
             Err(_) => return,
         };
@@ -277,6 +324,19 @@ impl TerminalHost {
     /// 6. flush the clipboard queue through `ui.copy_text`.
     pub fn frame(&mut self, ui: &mut Ui<'_>, bridge: &mut BridgeHost) {
         let now_ms = self.started.elapsed().as_secs_f64() * 1000.0;
+
+        // Theme sync — `getTerminalSurfaceColors` re-read per render in
+        // the TS client; here `frame` re-applies on change so mounts
+        // created before the first `frame` pass (or across a theme
+        // flip) converge before paint.
+        let dark = ui.theme().is_dark();
+        if self.theme_dark != Some(dark) {
+            self.theme_dark = Some(dark);
+            let colors = surface_colors(dark);
+            for m in self.mounts.values_mut() {
+                let _ = m.attach.surface.set_colors(colors.clone());
+            }
+        }
 
         // 1. inbound server frames
         for inbound in bridge.drain_terminal_inbound() {
@@ -453,5 +513,30 @@ impl TerminalHost {
             .map(|s| s.cell_h)
             .unwrap_or(14.4);
         let _ = m.attach.surface.paint_frame(frame, base, cell_h);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn surface_colors_follow_theme_fallback_ramps() {
+        let dark = surface_colors(true);
+        let light = surface_colors(false);
+        assert_eq!(dark.ansi.len(), 16);
+        assert_eq!(light.ansi.len(), 16);
+        // Token-derived chrome matches `tokens()` backgrounds.
+        assert_eq!(dark.background, "#000000");
+        assert_eq!(dark.foreground, "#f5f5f5");
+        assert_eq!(light.background, "#fcfcfc");
+        assert_eq!(light.foreground, "#18181b");
+        // Scheme cursor overrides (`src/index.css`).
+        assert_eq!(dark.cursor, "#b4cbff");
+        assert_eq!(light.cursor, "#26384e");
+        // Ramps differ between schemes (issue #480 re-level).
+        assert_ne!(dark.ansi, light.ansi);
+        assert_eq!(dark.cursor_text, None);
+        assert_eq!(light.cursor_text, None);
     }
 }
