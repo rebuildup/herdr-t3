@@ -478,10 +478,10 @@ function runChecks(
   if (!bridgeRs.includes('"plugin".to_string(), "list".to_string(), "--json".to_string()')) {
     bad("exec_argv", "crates/herdr-bridge discovery argv drifted");
   }
-  if (!pluginsTs.includes('"bun", "run", "src/cli.ts"')) {
+  if (!pluginsTs.includes("pluginCliArgv") || !pluginsTs.includes("/bin/")) {
     bad("exec_argv", "server/plugins.ts contract exec argv drifted");
   }
-  if (!bridgeRs.includes('"bun".to_string()') || !bridgeRs.includes('"src/cli.ts".to_string()')) {
+  if (!bridgeRs.includes("plugin_cli_argv") || !bridgeRs.includes("/bin/")) {
     bad("exec_argv", "crates/herdr-bridge contract exec argv drifted");
   }
 

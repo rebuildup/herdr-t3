@@ -927,10 +927,18 @@ fn live_terminal_foundation_acceptance() {
         f.get("cols").and_then(Value::as_u64) == Some(cols_after as u64)
             && f.get("rows").and_then(Value::as_u64) == Some(rows_after as u64)
     });
-    // Server-side truth: `stty size` inside the pane reports the pty
-    // winsize herdr applied from `terminal_resize`.
+    // Server-side truth: the pane's own console reports the winsize
+    // herdr applied from `terminal_resize`. Unix shells answer `stty
+    // size` ("rows cols"); Windows PowerShell has no stty, so the conpty
+    // session answers `[Console]::WindowWidth`/`WindowHeight` ("cols"
+    // then "rows" on separate lines).
+    let size_probe = if cfg!(windows) {
+        "[Console]::WindowWidth;[Console]::WindowHeight"
+    } else {
+        "stty size"
+    };
     rig.frame(Some(&|input: &mut cpui::Input| {
-        input.text.push_str("stty size");
+        input.text.push_str(size_probe);
     }));
     rig.frame(Some(&|input: &mut cpui::Input| {
         input.keys.push(Key::Enter);
@@ -941,18 +949,39 @@ fn live_terminal_foundation_acceptance() {
     }));
     std::thread::sleep(Duration::from_millis(700));
     rig.pump(4);
-    let read_stty = pane_read(&env, &pane_id, 8);
-    let stty_line = read_stty
+    let read_size = pane_read(&env, &pane_id, 8);
+    // Last numeric lines of the pane tail: stty prints one "rows cols"
+    // line; the .NET probe prints "cols" then "rows" on two lines.
+    let numeric_tail: Vec<String> = read_size
         .lines()
         .rev()
-        .find(|l| l.trim().chars().all(|c| c.is_ascii_digit() || c == ' '))
-        .map(|l| l.trim().to_string());
-    let stty_ok = stty_line
-        .as_deref()
-        .is_some_and(|l| l.split_whitespace().eq([rows_after.to_string(), cols_after.to_string()].iter().map(String::as_str)));
+        .filter(|l| !l.trim().is_empty())
+        .take(4)
+        .filter(|l| l.trim().chars().all(|c| c.is_ascii_digit() || c == ' '))
+        .map(|l| l.trim().to_string())
+        .collect();
+    let server_size_ok = if cfg!(windows) {
+        // numeric_tail is bottom-up: [rows, cols, ...]
+        numeric_tail.len() >= 2
+            && numeric_tail[0].parse::<i64>().ok() == Some(rows_after as i64)
+            && numeric_tail[1].parse::<i64>().ok() == Some(cols_after as i64)
+    } else {
+        numeric_tail
+            .first()
+            .and_then(|l| {
+                let mut it = l.split_whitespace();
+                match (it.next(), it.next()) {
+                    (Some(r), Some(c)) => Some((r.parse::<i64>().ok()?, c.parse::<i64>().ok()?)),
+                    _ => None,
+                }
+            })
+            .is_some_and(|(r, c)| r == rows_after as i64 && c == cols_after as i64)
+    };
+    let size_line = numeric_tail.first().cloned().unwrap_or_default();
+    let size_tail: Vec<&str> = read_size.lines().rev().take(6).collect();
     checks.push(if (cols_after, rows_after) != (cols_before, rows_before)
         && resize_wire_ok
-        && stty_ok
+        && server_size_ok
     {
         Check::pass(
             "resize.window",
@@ -960,7 +989,7 @@ fn live_terminal_foundation_acceptance() {
                 "grid_before": [cols_before, rows_before],
                 "grid_after": [cols_after, rows_after],
                 "terminal_resize_frames": resize_frames,
-                "stty_size": stty_line,
+                "server_size": size_line,
             }),
         )
     } else {
@@ -970,8 +999,8 @@ fn live_terminal_foundation_acceptance() {
                 "grid_before": [cols_before, rows_before],
                 "grid_after": [cols_after, rows_after],
                 "terminal_resize_frames": resize_frames,
-                "stty_size": stty_line,
-                "stty_tail": read_stty.lines().rev().take(6).collect::<Vec<_>>(),
+                "server_size": size_line,
+                "size_tail": size_tail,
             }),
         )
     });

@@ -7,7 +7,8 @@
 //!   / incompatible / unreachable / contract-error stay distinct instead
 //!   of collapsing into an empty result.
 //! - Every capability is consumed by executing the plugin's own CLI
-//!   (`bun run <plugin_root>/src/cli.ts <command>`) as argv **on the host
+//!   (`<plugin_root>/bin/<name> <command>` — the native-binary contract
+//!   layout, hoxay-plugins ADR-0035/0037) as argv **on the host
 //!   that owns the herdr session** — `LocalPluginHost` spawns directly;
 //!   remote hosts are injected by the GPUI host (#618) through the
 //!   `PluginHost` trait (the TS SSH transport has no Rust counterpart
@@ -1355,16 +1356,12 @@ impl PluginService {
         }
 
         let host = self.require_host(machine)?;
-        let mut argv = vec![
-            "bun".to_string(),
-            "run".to_string(),
-            "src/cli.ts".to_string(),
-            request.command.clone(),
-        ];
-        if let Some(args) = &request.args {
-            argv.extend(args.iter().cloned());
-        }
-        argv.extend(plugin_target_args(&*host));
+        let argv = plugin_cli_argv(
+            &entry.plugin_root,
+            &request.command,
+            request.args.as_deref().unwrap_or(&[]),
+            &*host,
+        );
         let call_timeout_ms = request
             .timeout_ms
             .unwrap_or(DEFAULT_TIMEOUT.as_millis() as u64)
@@ -1495,13 +1492,7 @@ impl PluginService {
             }
         }
         let host = self.require_host(machine)?;
-        let mut argv = vec![
-            "bun".to_string(),
-            "run".to_string(),
-            "src/cli.ts".to_string(),
-            "capability".to_string(),
-        ];
-        argv.extend(plugin_target_args(&*host));
+        let argv = plugin_cli_argv(plugin_root, "capability", &[], &*host);
         let probe = || {
             let outcome = self.exec_with_slot(machine, DEFAULT_TIMEOUT.as_millis() as u64, |timeout_ms| {
                 host.exec(
@@ -1579,6 +1570,39 @@ fn plugin_max_concurrent_execs() -> usize {
         .and_then(|raw| raw.parse::<usize>().ok())
         .filter(|n| *n > 0)
         .unwrap_or(DEFAULT_MAX_CONCURRENT_EXECS)
+}
+
+/// Contract CLI argv (issue #1061): `<plugin_root>/bin/<name>
+/// <command> [args] [--socket|--session]` — every published plugin is a
+/// native binary under `bin/` named after its plugin directory
+/// (hoxay-plugins ADR-0035/0037); the retired `src/cli.ts` layout no
+/// longer exists. On Windows managed installs the `[[build]]` step has
+/// already copied `bin/<name>.exe` onto `bin/<name>`; linked checkouts
+/// need that copy done manually (ADR-0037 §2).
+fn plugin_cli_argv(
+    plugin_root: &str,
+    command: &str,
+    args: &[String],
+    host: &dyn PluginHost,
+) -> Vec<String> {
+    // `plugin_root` may carry either separator (remote Windows host
+    // reached from a POSIX client, or vice versa) — split on both.
+    let name = plugin_root
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|n| !n.is_empty())
+        .unwrap_or("cli");
+    // Forward slashes on purpose: `plugin_root` may be a remote POSIX
+    // path executed through ssh from any client OS — `\` would be shell
+    // escapes — and Windows CreateProcess accepts `/` separators.
+    let mut argv = vec![
+        format!("{}/bin/{}", plugin_root.trim_end_matches(['/', '\\']), name),
+        command.to_string(),
+    ];
+    argv.extend(args.iter().cloned());
+    argv.extend(plugin_target_args(host));
+    argv
 }
 
 /// Session/socket targeting argv for plugin CLIs (#289): an explicit

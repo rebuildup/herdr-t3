@@ -197,13 +197,10 @@ fn call_returns_plugin_document_and_gates_commands() {
     let doc = service.call("box", &call_req("status")).expect("call ok");
     assert_eq!(doc, json!({ "ok": true, "value": 42 }));
 
-    // Exec argv: `bun run <root>/src/cli.ts <command>` with cwd=root.
+    // Exec argv: `<root>/bin/<name> <command>` with cwd=root (#1061).
     let execs = host.execs.lock().unwrap();
     let last = execs.last().unwrap();
-    assert_eq!(
-        last.0,
-        vec!["bun", "run", "src/cli.ts", "status"]
-    );
+    assert_eq!(last.0, vec!["/plugins/demo/bin/demo", "status"]);
     assert_eq!(last.1.cwd.as_deref(), Some("/plugins/demo"));
     drop(execs);
 
@@ -480,7 +477,7 @@ fn exec_semaphore_bounds_concurrent_plugin_execs() {
     let in_flight2 = in_flight.clone();
     let max_seen2 = max_seen.clone();
     let host = Arc::new(FakeHost::new(move |argv| {
-        // `bun run src/cli.ts capability` also contains "run" — the
+        // `<root>/bin/<name> capability` also has "run" nowhere — the
         // capability probe must be matched before the contract command.
         if argv.iter().any(|a| a == "capability") {
             return standard_responder(argv);
@@ -541,15 +538,15 @@ fn plugin_child_env_removes_and_sets() {
 
 /* ------------- read-command cache (issue #424) -------------------------- */
 
-/// Count contract-command execs (`bun run src/cli.ts <cmd>`), excluding
-/// the capability probe and discovery.
+/// Count contract-command execs (`<plugin_root>/bin/<name> <cmd>`),
+/// excluding the capability probe and discovery.
 fn command_execs(host: &FakeHost, command: &str) -> usize {
     host.execs
         .lock()
         .unwrap()
         .iter()
         .filter(|(argv, _)| {
-            argv.windows(2).any(|w| w == ["src/cli.ts", command])
+            argv.get(1).map(String::as_str) == Some(command)
         })
         .count()
 }
@@ -585,7 +582,7 @@ fn mutation_exec_purges_cached_reads_for_that_plugin() {
         if argv.iter().any(|a| a == "status") {
             return ok(json!({ "ok": true }));
         }
-        if argv.windows(2).any(|w| w == ["src/cli.ts", "run"]) {
+        if argv.get(1).map(String::as_str) == Some("run") {
             return ok(json!({ "ran": true }));
         }
         standard_responder(argv)
