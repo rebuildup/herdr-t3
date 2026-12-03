@@ -177,3 +177,12 @@ jobs:
             smoke_attempt 2 || rc=$?
           fi
           [ "$rc" -eq 0 ]
+      # Managed-hardware verification leg (issue #938): publish the
+      # smoke-verified bundle so L1a interactive checks (caption ops,
+      # drag, zoom, real IME) can run on registered Windows machines.
+      - name: Upload CPUI Windows bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoxay-cpui-windows-x64
+          path: native-dist/hoxay-cpui-windows-x64/
+          retention-days: 14
