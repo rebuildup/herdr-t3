@@ -14,10 +14,34 @@
 //! are detected by predicate — and while the palette is open or a
 //! chord matched, `TerminalHost::suppress_input` keeps keys/pointer
 //! from leaking into the focused terminal.
+//!
+//! Bridge lifecycle (issue #1005, ported from the GPUI `AppView`):
+//! a 50 ms [`Waker`] tick drives [`Self::poll_bridge`] — the
+//! `poll_bridge` analogue that drains server frames, declares the
+//! selected machine (`machine_select`, issue #705 parity — without it
+//! every session stays summary-detail and delivers no canvas data),
+//! and feeds the stall-forensics probe (`forensics.rs`, issue #715).
+//! The probe dumps to `<config>/logs/diag.jsonl`.
 
-use cpui::{App, Frame, Rect, Ui};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use cpui::{App, Frame, Rect, Ui, Waker, Window};
+use serde_json::json;
+
+use crate::forensics::{self, Forensics};
 use crate::router::{Router, ShellRoute};
+
+/// UI poll cadence — the GPUI host's 50 ms `poll_bridge` tick
+/// (issue #688 cadence).
+const UI_TICK: Duration = Duration::from_millis(50);
+
+/// Forensics heartbeat cadence — `forensics::HEARTBEAT_MS` (the TS
+/// `HEARTBEAT_MS` = 250 ms). The tick thread wakes the UI every
+/// [`UI_TICK`]; `heartbeat()` itself runs on this cadence so the
+/// measured gap is real UI-thread lag, not the poll interval.
+const FORENSICS_HEARTBEAT: Duration = Duration::from_millis(forensics::HEARTBEAT_MS);
 
 /// The product root view. Owns shell state that later slices populate:
 /// `router` (#1004, live), bridge-driven stores (#1005), composed
@@ -36,18 +60,45 @@ pub struct ProductApp {
     /// `bridge.hostStart` lands after `window.open` in the startup
     /// marks (issue #609 ordering).
     bridge: Option<crate::bridge_host::BridgeHost>,
+    /// Stall-forensics probe (issue #715 port) — shared with the
+    /// bridge so correlated sends/results and inbound frame types land
+    /// in the same ledger the heartbeat/dump reads. Dumps append to
+    /// `<config>/logs/diag.jsonl`.
+    forensics: Arc<Mutex<Forensics>>,
+    /// Machine last declared to the hub via `machine_select` — the
+    /// `declared_machine` half of the view's selection bookkeeping
+    /// (issue #705 parity); `None` until the first declaration lands.
+    declared_machine: Option<String>,
     first_frame: bool,
+    /// Stop flag for the UI-tick waker thread; `Some` once the first
+    /// `ui()` pass captured the waker.
+    ticker: Option<Arc<AtomicBool>>,
+    /// Last forensics heartbeat instant — heartbeat runs on
+    /// [`FORENSICS_HEARTBEAT`] cadence, not per UI pass.
+    last_heartbeat: Instant,
 }
 
 impl ProductApp {
     pub fn new() -> Self {
+        // Forensics dump log mirrors the GPUI host: `<config>/logs/
+        // diag.jsonl` under the shared `herdr-t3` profile dir
+        // (`startup::config_dir` — `HERDR_T3_CONFIG_DIR` wins). `None`
+        // keeps the probe hermetic (dumps still count, no file).
+        let forensics = Arc::new(Mutex::new(Forensics::new(
+            crate::startup::config_dir()
+                .map(|d| d.join("logs").join(forensics::DIAG_LOG_FILE)),
+        )));
         ProductApp {
             router: Router::new_default(),
             shell: crate::shell::ShellView::new(),
             terminals: crate::terminal_host::TerminalHost::new(cpui::FontSet::default()),
             palette: crate::palette::PaletteState::new(),
             bridge: None,
+            forensics,
+            declared_machine: None,
             first_frame: false,
+            ticker: None,
+            last_heartbeat: Instant::now(),
         }
     }
 
@@ -65,6 +116,96 @@ impl ProductApp {
     /// Current shell route.
     pub fn route(&self) -> &ShellRoute {
         self.router.route()
+    }
+
+    /// The bridge host — read-only accessor for tests/diagnostics.
+    /// `None` until the first `ui()` pass starts it.
+    pub fn bridge(&self) -> Option<&crate::bridge_host::BridgeHost> {
+        self.bridge.as_ref()
+    }
+
+    /// The shared stall-forensics probe (issue #715 port).
+    pub fn forensics(&self) -> &Arc<Mutex<Forensics>> {
+        &self.forensics
+    }
+
+    /// Spawn the UI-tick waker thread once — CPUI's `App` trait has no
+    /// background executor, so a plain thread wakes the window every
+    /// [`UI_TICK`] (the GPUI host's 50 ms poll cadence). The flag stops
+    /// it on window close; an already-queued wake after exit is a
+    /// harmless no-op redraw request.
+    fn start_ticker(&mut self, waker: Waker) {
+        if self.ticker.is_some() {
+            return;
+        }
+        let running = Arc::new(AtomicBool::new(true));
+        let flag = Arc::clone(&running);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(UI_TICK);
+            if !flag.load(Ordering::Relaxed) {
+                break;
+            }
+            waker.wake();
+        });
+        self.ticker = Some(running);
+    }
+
+    /// One UI-tick bridge pass — the `poll_bridge` analogue. Drains
+    /// server frames into host state and feeds the probe's
+    /// render/heartbeat clocks. `rpc_result` frames are drained by
+    /// `surface_data` (the #1006 consumer) and terminal inbound by
+    /// `TerminalHost`, so this pass deliberately does not re-drain
+    /// them — a second drain would steal frames from those owners.
+    fn poll_bridge(&mut self) {
+        let Some(bridge) = self.bridge.as_mut() else {
+            return;
+        };
+        let model_changed = bridge.poll();
+
+        // Frame-due marks bridge/poll work that should have rendered —
+        // cleared by `note_render` below; a due that outlives
+        // `FRAME_STALL_MS` becomes a `frame_stall` event.
+        {
+            let mut f = self.forensics.lock().unwrap();
+            if model_changed {
+                f.note_frame_due();
+            }
+            f.note_render();
+        }
+
+        // Heartbeat on its own cadence — the gap between calls is the
+        // UI-thread-lag measurement (a blocked UI thread delays the
+        // next heartbeat exactly like the TS `setInterval` analogue).
+        if self.last_heartbeat.elapsed() >= FORENSICS_HEARTBEAT {
+            self.last_heartbeat = Instant::now();
+            self.forensics.lock().unwrap().heartbeat();
+        }
+    }
+
+    /// Declare the effective machine to the hub — `useMachineSelection`
+    /// parity (issue #705): without `machine_select` every session,
+    /// `local` included, stays summary-detail and delivers no canvas
+    /// data. Runs after `shell.ui` so `shell.machine()` carries this
+    /// frame's resolved selection (route → sidebar pick → registry →
+    /// `"local"`). Codec-guarded like every client→bridge frame; only
+    /// declare once the frame is actually accepted.
+    fn declare_machine(&mut self) {
+        let Some(bridge) = self.bridge.as_mut() else {
+            return;
+        };
+        let desired = self.shell.machine().to_string();
+        if self.declared_machine.as_deref() == Some(desired.as_str()) {
+            return;
+        }
+        if bridge
+            .send_client_frame(json!({
+                "type": "machine_select",
+                "machine": desired,
+            }))
+            .is_ok()
+        {
+            self.declared_machine = Some(desired);
+        }
     }
 }
 
@@ -85,18 +226,19 @@ impl App for ProductApp {
         if !self.first_frame {
             self.first_frame = true;
             crate::startup::mark("view.firstFrame");
+            self.start_ticker(ui.waker());
         }
         if self.bridge.is_none() {
-            self.bridge = Some(crate::bridge_host::BridgeHost::start());
+            // `BridgeHost::start` marks `bridge.hostStart`, builds the
+            // production `ConnectFactory` (local → `ensure_local_server`
+            // + socket connectors; others → ssh) and defers `SessionHub::
+            // start` to a worker so registry IO never blocks first frame.
+            let mut bridge = crate::bridge_host::BridgeHost::start();
+            bridge.set_forensics(self.forensics.clone());
+            self.terminals.set_forensics(self.forensics.clone());
+            self.bridge = Some(bridge);
         }
-        let machines = self
-            .bridge
-            .as_mut()
-            .map(|b| {
-                b.poll();
-                b.machines.len()
-            })
-            .unwrap_or(0);
+        self.poll_bridge();
 
         // ---- global input: chords + palette keystrokes ---------------
         // Snapshot the input fields so the `Ui` borrow ends before
@@ -153,43 +295,24 @@ impl App for ProductApp {
         self.palette.handle_input(&keys, &text);
         self.terminals.suppress_input = self.palette.open || app_chord;
 
-        let route_hash = self.router.current_hash().to_string();
         let theme = ui.theme();
         let mut bridge = self.bridge.as_mut();
 
         // Root stack: body first, palette overlay last so it paints
-        // and hit-tests on top.
+        // and hit-tests on top. No full-width topbar — the contract's
+        // 52px header rows live inside the sidebar and content
+        // regions (`docs/design/cpui-app-shell-layout.md` §1).
         ui.stack().fill().children(|ui| {
             ui.column()
                 .fill()
                 .bg(theme.background)
                 .text_color(theme.foreground)
                 .children(|ui| {
-                    // Topbar — 52px per `docs/design/app-shell.md` §1.3.
-                    ui.row()
-                        .h(52.0)
-                        .w_fill()
-                        .px(16.0)
-                        .items_center()
-                        .justify_between()
-                        .children(|ui| {
-                            ui.row().gap(8.0).items_center().children(|ui| {
-                                ui.heading("hoxay");
-                                ui.text("CPUI candidate")
-                                    .text_sm()
-                                    .text_color(theme.muted_foreground);
-                            });
-                            ui.text(route_hash.clone())
-                                .text_sm()
-                                .text_color(theme.muted_foreground);
-                        });
-
                     // Body: composed shell (#1006) — sidebar + canvas
                     // driven by live bridge snapshots once the host is
                     // up; honest empty states before the first snapshot.
                     match bridge.as_mut() {
                         Some(bridge) => {
-                            let _ = machines;
                             self.shell.ui(
                                 ui,
                                 *bridge,
@@ -220,6 +343,10 @@ impl App for ProductApp {
             }
         });
 
+        // Declare this frame's effective machine — after `shell.ui`
+        // resolved it (route → sidebar pick → registry → `"local"`).
+        self.declare_machine();
+
         // Execute a picked palette action after render — navigate +
         // bridge call for routes, panel store for surfaces.
         if let Some(action) = self.palette.take_pending() {
@@ -245,5 +372,14 @@ impl App for ProductApp {
                 }
             }
         }
+    }
+
+    /// Stop the UI-tick waker thread when the window closes — `App`
+    /// exits after the last `close_requested` returns true.
+    fn close_requested(&mut self, _window: Window) -> bool {
+        if let Some(flag) = &self.ticker {
+            flag.store(false, Ordering::Relaxed);
+        }
+        true
     }
 }
