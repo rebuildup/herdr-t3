@@ -691,40 +691,60 @@ impl TerminalSurface {
     }
 
     /// Feed one frame of cpui pointer/wheel state, sequenced into
-    /// `pointer_*`/`wheel` calls: position-delta move, primary/secondary
-    /// press, primary release, cancel, leave, then wheel. `rect` is the
-    /// surface origin in window coordinates — the host caches the last
-    /// `ui.custom` paint rect (the same one-frame lag the GPUI leg's
-    /// `bounds_cell` has). Fidelity gaps are documented on
-    /// `terminal::input` (no middle button, no secondary release,
-    /// no ctrl/alt modifiers).
+    /// `pointer_*`/`wheel` calls: position-delta move, press edges for
+    /// all three buttons, release edges, cancel, leave, then wheel.
+    /// `rect` is the surface origin in window coordinates — the host
+    /// caches the last `ui.custom` paint rect (the same one-frame lag
+    /// the GPUI leg's `bounds_cell` has).
     pub fn feed_pointer(&mut self, input: &cpui::Input, rect: SurfaceRect) -> Result<(), String> {
         let at = self.now_ms;
         let pos = input.pointer.map(|(x, y)| (f64::from(x), f64::from(y)));
 
+        // Drag reports the held button (DOM numbering 0/1/2); `-1` is
+        // a buttonless hover. Multi-button chords collapse to the
+        // first held in priority order — SGR has no bitmask slot.
+        let drag_button = if input.down || input.pressed {
+            0
+        } else if input.secondary_down {
+            2
+        } else if input.middle_down {
+            1
+        } else {
+            -1
+        };
+
         if let Some((x, y)) = pos {
             let p = (x as f32, y as f32);
             if self.last_pointer != Some(p) {
-                // buttonless move = hover; primary held = drag (button 0)
-                let button = if input.down || input.pressed { 0 } else { -1 };
-                let pi = input::pointer_input(button, x, y, input.shift, input.command, at);
+                let pi =
+                    input::pointer_input(drag_button, x, y, input.shift, input.ctrl, input.alt, at);
                 self.pointer_move(pi, rect)?;
                 self.last_pointer = Some(p);
             }
         }
 
         if let Some((x, y)) = pos {
-            if input.pressed {
-                let pi = input::pointer_input(0, x, y, input.shift, input.command, at);
-                self.pointer_down(pi, rect)?;
+            for (edge, button) in [
+                (input.pressed, 0),
+                (input.secondary, 2),
+                (input.middle, 1),
+            ] {
+                if edge {
+                    let pi =
+                        input::pointer_input(button, x, y, input.shift, input.ctrl, input.alt, at);
+                    self.pointer_down(pi, rect)?;
+                }
             }
-            if input.secondary {
-                let pi = input::pointer_input(2, x, y, input.shift, input.command, at);
-                self.pointer_down(pi, rect)?;
-            }
-            if input.released {
-                let pi = input::pointer_input(0, x, y, input.shift, input.command, at);
-                self.pointer_up(pi, rect)?;
+            for (edge, button) in [
+                (input.released, 0),
+                (input.secondary_released, 2),
+                (input.middle_released, 1),
+            ] {
+                if edge {
+                    let pi =
+                        input::pointer_input(button, x, y, input.shift, input.ctrl, input.alt, at);
+                    self.pointer_up(pi, rect)?;
+                }
             }
         } else if self.last_pointer.is_some() {
             self.pointer_leave()?;
@@ -746,7 +766,8 @@ impl TerminalSurface {
                     f64::from(input.scroll_x),
                     f64::from(input.scroll),
                     input.shift,
-                    input.command,
+                    input.ctrl,
+                    input.alt,
                     x,
                     y,
                 );

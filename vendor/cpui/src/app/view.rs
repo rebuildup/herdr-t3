@@ -524,13 +524,39 @@ impl View {
                 self.redraw();
             }
             WindowEvent::MouseInput {
-                state: ElementState::Pressed,
+                state,
                 button: MouseButton::Right,
                 ..
             } => {
-                (self.ctx.input.secondary, self.ctx.input.touch) = (true, false);
+                let input = &mut self.ctx.input;
+                input.touch = false;
+                match state {
+                    ElementState::Pressed => (input.secondary, input.secondary_down) = (true, true),
+                    ElementState::Released => {
+                        (input.secondary_released, input.secondary_down) = (true, false)
+                    }
+                }
                 if trace {
                     eprintln!("cpui: secondary press at {:?}", self.ctx.input.pointer);
+                }
+                self.touched = true;
+                self.redraw();
+            }
+            // hoxay patch: middle button edges for terminal mouse
+            // reporting (SGR button 1); winit delivers them but the
+            // aggregate previously dropped them.
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Middle,
+                ..
+            } => {
+                let input = &mut self.ctx.input;
+                input.touch = false;
+                match state {
+                    ElementState::Pressed => (input.middle, input.middle_down) = (true, true),
+                    ElementState::Released => {
+                        (input.middle_released, input.middle_down) = (true, false)
+                    }
                 }
                 self.touched = true;
                 self.redraw();
@@ -576,6 +602,10 @@ impl View {
                 } else {
                     self.modifiers.control_key()
                 };
+                // hoxay patch: raw Ctrl/Alt for input protocols that
+                // encode the physical modifiers (SGR mouse 4/8/16).
+                self.ctx.input.ctrl = self.modifiers.control_key();
+                self.ctx.input.alt = self.modifiers.alt_key();
             }
             WindowEvent::KeyboardInput {
                 event,

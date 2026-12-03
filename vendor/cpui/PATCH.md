@@ -172,3 +172,14 @@ one frame later. Needed because `input.shortcuts` reports every key
 event regardless of which widget holds focus; the Web chord guard
 (`isEditableTarget` + `[role=dialog],[role=menu]` closest-checks in
 `WorkspaceCanvas.tsx`) has no other CPUI analogue.
+
+Fourteenth addition — full mouse-button edges + raw modifiers
+(`Input`, hoxay #908 / L1c): `Input` gains `secondary_released`,
+`secondary_down`, `middle`/`middle_released`/`middle_down`, `ctrl`
+and `alt`. `app/view.rs` handles `MouseButton::Middle` press/release,
+the previously-dropped Right release, tracks per-button held state,
+and records the physical Control/Option keys separately from the
+platform `command` shortcut modifier. Needed for SGR mouse reporting:
+terminals encode all three buttons and the Ctrl/Alt/Shift modifiers;
+the aggregate previously kept only primary edges, a secondary press
+edge and Shift/Command.

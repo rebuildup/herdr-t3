@@ -105,9 +105,12 @@ Contract for CPUI:
 - Mouse encoding itself is unchanged — `TerminalAttach`/`TerminalSurface`
   already encode SGR mouse sequences from the cached paint rect
   (`terminal_host.rs` `feed_pointer`/`feed_wheel`).
-- Middle-button and secondary-edge cases enumerated in
-  `terminal::input` are part of the same contract: every button the web
-  engine reports must reach the attach stream with identical encoding.
+- Button coverage (implemented): the vendored `Input` patch (PATCH.md
+  "Fourteenth addition") gives press/release edges and held state for
+  all three buttons plus raw `ctrl`/`alt`; `feed_pointer` sequences
+  them into `pointer_*`/`wheel` calls, and drags report the held
+  button. Multi-button chords collapse to one held button — SGR has
+  no bitmask slot, matching what the encoding can express.
 
 ## 4. Focus model
 
