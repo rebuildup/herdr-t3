@@ -259,7 +259,15 @@ pub fn render(ui: &mut Ui<'_>, props: &Value, children: &[Node], cx: &mut MountC
                 || ui.key_pressed_on(&canvas, Key::Space)
                 || ui.key_pressed_on(&canvas, Key::Enter));
         if activated {
-            cx.events.push(format!("click:{a11y_label}"));
+            // `eventId` lets product hosts correlate a click to a
+            // specific row without changing the accessible name —
+            // `click:{label}:{eventId}` (issue #1006 surface actions).
+            match props.get("eventId").and_then(Value::as_str) {
+                Some(id) if !id.is_empty() => {
+                    cx.events.push(format!("click:{a11y_label}:{id}"));
+                }
+                _ => cx.events.push(format!("click:{a11y_label}")),
+            }
         }
     });
 }

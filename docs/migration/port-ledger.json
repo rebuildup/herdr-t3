@@ -1430,7 +1430,7 @@
      "id": "terminal.scheduling.frame-clock",
      "kind": "behavioral",
      "status": "open",
-     "summary": "tick_frame(now_ms)/paint_frame drive fx+blink+repaint; the cpui view's frame clock hookup and bell-dot drain land with the application slice (#940).",
+     "summary": "tick_frame(now_ms)/paint_frame drive fx+blink+repaint; the CPUI TerminalHost now pumps sync+tick_frame+paint_frame once per frame per visible mount (issue #1006). Still open: the bell-dot drain — AttachSessionParts.bells counts BELs but nothing renders the 900 ms bell indicator yet.",
      "evidence": "crates/ui-cpui/src/terminal/surface.rs",
      "recorded_at": "2026-12-02"
     }
@@ -1782,7 +1782,7 @@
      "id": "ui.shortcuts.dispatch",
      "kind": "behavioral",
      "status": "open",
-     "summary": "shortcuts.rs ports the matchShortcut/modKey model and all four Electron chords (palette meta||ctrl+k, sidebar meta+b, pane-focus platform arrows, pane find chord) plus the CommandMenu hint labels, unit-tested against the TS predicates. Chord dispatch is not wired: no window-level key routing calls palette_chord/sidebar_chord/pane_focus_chord/find_chord yet, and FocusTarget has no producer mapping cpui focus to EditableText/Terminal/Other (#940 application scope).",
+     "summary": "shortcuts.rs ports the matchShortcut/modKey model and all four Electron chords (palette meta||ctrl+k, sidebar meta+b, pane-focus platform arrows, pane find chord) plus the CommandMenu hint labels, unit-tested against the TS predicates. Dispatch is wired in the CPUI product app (issue #1006): palette_chord toggles the palette overlay, sidebar_chord toggles the sidebar, pane_focus_chord sends pane.focus_direction for the focused pane (palette-open guard = the [data-command-palette] DOM analogue), find_chord suppresses terminal input pending the find bar. Still open: FocusTarget has no producer mapping cpui focus to EditableText/Terminal/Other, and the find UI itself is terminal-surface scope (#940 application scope).",
      "evidence": "crates/ui-cpui/src/shortcuts.rs",
      "recorded_at": "2026-12-02"
     }
