@@ -79,7 +79,7 @@ Child issue: #1015.
 | Font resolution/metrics/shaping/CJK | **resolved on vendored line, residuals open** | #984 merged the vendored cpui stack (font candidates + `opsz`/`wght` axes); SF Pro variable font loads and `font_probe` guards `opsz` on macOS. Story-eval geometry residuals dropped from the systematic #936 cascade to per-element deltas (~212 pairs, small w/x offsets — needs re-triage: remaining classes vs true residuals) |
 | Hit-testing / pointer | partial | cpui pointer pipeline; terminal pointer routed, middle-button/secondary-edge gaps recorded (`terminal::input`) |
 | Keyboard / focus | partial | chords dispatch wired (#1006 WIP); `FocusTarget` producer mapping open; host-side single-owner focus flag is the focus action |
-| IME | **missing** | surface emits `ImeAnchor`/`ImeView`/`ImeViewHide`; contract doc records the resolution candidates — cpui has no absolute positioning, so `.ime()` canvas cannot overlay `ui.custom`; vendor patch on `CustomOptions` or canvas-port is the planned path |
+| IME | **wired, device verification open** | vendored `CustomOptions::ime()` patch lets the focused `ui.custom` mount be the frame's IME target; commits/preedit flow through `input.text`/`preedit` → `feed_input`. Anchor is element-bounds (cell-grid caret refinement open); real-OS composition verification rides #938 evidence |
 | Clipboard | **established** | selection→`ui.copy_text` + platform paste chord → `paste_text` (`pane.send_input`, #434 bracketed-paste parity); `feed_keys` drops the chord's own key event |
 | Pointer capture | **established** | `HostRequest::PointerCapture` latches per mount; `ui.grab` re-asserted every frame until primary release (DOM parity) |
 

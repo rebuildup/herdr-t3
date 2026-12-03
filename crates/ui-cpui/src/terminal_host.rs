@@ -19,10 +19,12 @@
 //! re-asserts `ui.grab` every frame until primary release; the platform
 //! paste chord reroutes `input.text` through `paste_text` (the
 //! mode-aware `pane.send_input` channel) while `feed_keys` drops the
-//! chord's own key event. IME anchor/view requests are still collected
-//! but not applied — cpui 0.1.2 IME needs a `.ime()` canvas, which the
-//! `ui.custom` + `App::paint` mount cannot be; the overlay-canvas
-//! design in the contract doc is the planned resolution.
+//! chord's own key event. IME is wired through the vendored
+//! `CustomOptions::ime()` patch (vendor/cpui/PATCH.md eighth entry):
+//! the focused mount is the frame's IME target, so composition commits
+//! and preedit arrive via `input.text`/`input.preedit` into
+//! `feed_input` — anchor rect is the element bounds (cell-grid caret
+//! refinement is recorded in the contract doc).
 //! `HostRequest::Focus` sets the host-side focus flag, which *is* the
 //! focus action in this input model (keys route by `focused`, there
 //! is no OS-level focus to move). Surface colors follow the active
@@ -237,7 +239,16 @@ impl TerminalHost {
     pub fn mount_element(&mut self, ui: &mut Ui<'_>, pane_key: &str) -> Response {
         let tag = self.tag_for(pane_key);
         self.seen.insert(pane_key.to_string());
-        let response = ui.custom(tag, cpui::Sizing::FILL, cpui::Sizing::FILL, cpui::CustomOptions::new().opaque());
+        // IME target (L1c): only the focused mount claims `ctx.ime` —
+        // last `.ime()` element of the frame wins, and `self.focused`
+        // is the previous frame's value (one frame of lag on focus
+        // change, same as the paint-rect cache).
+        let options = if self.focused.as_deref() == Some(pane_key) {
+            cpui::CustomOptions::new().opaque().ime()
+        } else {
+            cpui::CustomOptions::new().opaque()
+        };
+        let response = ui.custom(tag, cpui::Sizing::FILL, cpui::Sizing::FILL, options);
         self.tags.insert(tag, pane_key.to_string());
         if let Some(m) = self.mounts.get_mut(pane_key) {
             m.tag = tag;

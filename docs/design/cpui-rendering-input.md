@@ -80,17 +80,15 @@ Contract for CPUI:
 - Layout constraint (verified on the vendored line): cpui has **no
   absolute positioning and no margins** (`style.rs` exposes only flex
   sizing/inset-free layout), so the `.ime()` canvas cannot be overlaid
-  on the `ui.custom` mount by coordinates. Candidate resolutions, in
-  order of preference: (a) give the terminal mount itself a focusable
-  IME-capable element by porting `paint_frame` output into a
-  `ui.canvas().paint` callback (the canvas *is* the element — no
-  overlay needed); (b) a zero-extent `.ime()` canvas sibling whose
-  caret rect is reported via `Painter::ime_caret` at the terminal
-  cursor position (anchor accuracy depends on whether a 0-size element
-  still receives IME focus — must be verified); (c) vendor a minimal
-  overlay/anchored element if (a)/(b) fail. The vendored cpui exposes
-  `ImeTarget { id, node, caret: Rect }` — the caret rect is reported
-  from the canvas paint callback, which is what makes (b) viable.
+  on the `ui.custom` mount by coordinates. **Resolution implemented**:
+  vendored patch `CustomOptions::ime()` (vendor/cpui/PATCH.md, eighth
+  entry) lets the custom mount itself be the frame's IME target — the
+  focused mount claims `ctx.ime`, composition commits/preedit arrive
+  through `Input::text`/`preedit` into the existing `feed_input` path,
+  and `ImeAnchor`/`ImeView`/`ImeViewHide` engine requests map to the
+  element-bounds caret (cell-grid cursor refinement remains open).
+  Last-`.ime()`-wins semantics enforce the single-target rule: only the
+  host-focused mount sets the option.
 
 ## 3. Pointer capture
 
