@@ -1445,10 +1445,12 @@
     {
      "id": "terminal.scheduling.frame-clock",
      "kind": "behavioral",
-     "status": "open",
+     "status": "resolved",
      "summary": "tick_frame(now_ms)/paint_frame drive fx+blink+repaint; the CPUI TerminalHost now pumps sync+tick_frame+paint_frame once per frame per visible mount (issue #1006). Still open: the bell-dot drain — AttachSessionParts.bells counts BELs but nothing renders the 900 ms bell indicator yet.",
-     "evidence": "crates/ui-cpui/src/terminal/surface.rs",
-     "recorded_at": "2026-12-02"
+     "evidence": "crates/ui-cpui/src/terminal_host.rs",
+     "recorded_at": "2026-12-02",
+     "resolution": "Bell-dot drain implemented: Mounted keeps the engine on_bell AtomicU64 counter; the per-frame pump diffs it (each delta re-arms a 900 ms window, PaneTerminal onBell parity) and requests repaint while lit; TerminalHost::paint draws an 8px rounded primary dot at (8,8) inside the mount rect (left-2/top-2 h-2 w-2 rounded-full bg-primary). Pixel-level verification rides the #938 live-evidence/RC path.",
+     "resolved_at": "2026-12-03"
     }
    ],
    "cpui": {
