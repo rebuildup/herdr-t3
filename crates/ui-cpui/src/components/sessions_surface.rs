@@ -384,12 +384,14 @@ fn section_heading(ui: &mut Ui<'_>, heading_label: &str, painted: &str, cx: &Mou
 
 /// Semantic button surface for the composite `SessionRow` toggle and
 /// inline `Open pane` jumps — canvas carries `Role::Button` + the DOM
-/// `textContent` label; clicks push `click:{label}` (fixture handlers
-/// are noops on both legs).
+/// `textContent` label; clicks push `click:{label}` or
+/// `click:{label}:{eventId}` when the row carries an id (fixture
+/// handlers are noops on both legs).
 fn row_button(
     ui: &mut Ui<'_>,
     cx: &mut MountCx,
     label: &str,
+    event_id: Option<&str>,
     build: impl FnOnce(&mut Ui<'_>, &mut MountCx),
 ) {
     ui.stack().w_fill().children(|ui| {
@@ -404,7 +406,15 @@ fn row_button(
             || ui.key_pressed_on(&canvas, Key::Space)
             || ui.key_pressed_on(&canvas, Key::Enter)
         {
-            cx.events.push(format!("click:{label}"));
+            // `click:{label}:{eventId}` — the Button `eventId`
+            // convention; the session row carries its id so the host
+            // can route the toggle without parsing the a11y name.
+            match event_id {
+                Some(id) if !id.is_empty() => {
+                    cx.events.push(format!("click:{label}:{id}"));
+                }
+                _ => cx.events.push(format!("click:{label}")),
+            }
         }
     });
 }
@@ -503,7 +513,12 @@ fn render_binding_row(
                             || ui.key_pressed_on(&canvas, Key::Space)
                             || ui.key_pressed_on(&canvas, Key::Enter)
                         {
-                            cx.events.push("click:Open pane".to_string());
+                            // `click:Open pane:{bindingId}` — the host
+                            // resolves the native binding to its pane.
+                            cx.events.push(format!(
+                                "click:Open pane:{}",
+                                binding.binding_id
+                            ));
                         }
                     });
                 } else {
@@ -1065,7 +1080,7 @@ fn render_session_row(
                 "{}{}{}{}{}",
                 summary.status, short_id(&summary.id), origin_line, counts_line, time_line
             );
-            row_button(ui, cx, &acc_label, |ui, cx| {
+            row_button(ui, cx, &acc_label, Some(&summary.id), |ui, cx| {
                 ui.row()
                     .w_fill()
                     .min_w(0.0)
