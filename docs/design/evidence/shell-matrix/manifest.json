@@ -54,6 +54,24 @@
   "bytes": 46076
  },
  {
+  "file": "pane-menu/cpui/01-pane-menu-initial.webp",
+  "width": 2880,
+  "height": 1800,
+  "bytes": 66538
+ },
+ {
+  "file": "pane-menu/cpui/02-pane-menu-settled.webp",
+  "width": 2880,
+  "height": 1800,
+  "bytes": 66538
+ },
+ {
+  "file": "pane-menu/electron.webp",
+  "width": 2880,
+  "height": 1800,
+  "bytes": 76344
+ },
+ {
   "file": "panel-keep/cpui/01-panel-keep-initial.webp",
   "width": 2880,
   "height": 1800,
