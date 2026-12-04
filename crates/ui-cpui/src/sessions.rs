@@ -153,6 +153,9 @@ pub struct SessionsMachineState {
     pub total: Option<f64>,
     /// Classified failure of the last list fetch; ready stays usable.
     pub list_error: Option<SessionsErrorInfo>,
+    /// A `list` round-trip has resolved at least once — `Ready` alone
+    /// precedes the first rows (capability resolves before `list`).
+    pub list_loaded: bool,
     /// Last successful `capability` probe; `None` until one succeeds.
     pub capability: Option<SessionsCapability>,
 }
@@ -165,6 +168,7 @@ impl Default for SessionsMachineState {
             sessions: Vec::new(),
             total: None,
             list_error: None,
+            list_loaded: false,
             capability: None,
         }
     }
@@ -642,9 +646,12 @@ pub fn resolve_session_binding_target(
 
 /* ------------------------------ argv builders (pure) ----------------- */
 
-/// `sessionsListArgs` — `list --limit N [--status S]`.
+/// `sessionsListArgs` tail — `--limit N [--status S]`. The command
+/// word travels in `plugin_call`'s `command` field, not `args` (the
+/// TS helper returns the full tail including `list`; the wire request
+/// splits it, so the port drops it here).
 pub fn sessions_list_args(status: Option<&str>, limit: u64) -> Vec<String> {
-    let mut args = vec!["list".to_string(), "--limit".to_string(), limit.to_string()];
+    let mut args = vec!["--limit".to_string(), limit.to_string()];
     if let Some(status) = status.filter(|s| !s.is_empty()) {
         args.push("--status".to_string());
         args.push(status.to_string());
@@ -652,20 +659,19 @@ pub fn sessions_list_args(status: Option<&str>, limit: u64) -> Vec<String> {
     args
 }
 
-/// `sessionShowArgs` — `show <session-id>`.
+/// `sessionShowArgs` tail — `<session-id>` (command travels separately).
 pub fn session_show_args(session_id: &str) -> Vec<String> {
-    vec!["show".to_string(), session_id.to_string()]
+    vec![session_id.to_string()]
 }
 
-/// `sessionsCloseArgs` — `close <session-id> --expected-revision N
-/// [--note TEXT]` — CAS-guarded.
+/// `sessionsCloseArgs` tail — `<session-id> --expected-revision N
+/// [--note TEXT]` — CAS-guarded (command travels separately).
 pub fn sessions_close_args(
     session_id: &str,
     expected_revision: f64,
     note: Option<&str>,
 ) -> Vec<String> {
     let mut args = vec![
-        "close".to_string(),
         session_id.to_string(),
         "--expected-revision".to_string(),
         expected_revision.to_string(),
@@ -677,14 +683,14 @@ pub fn sessions_close_args(
     args
 }
 
-/// `sessionsForkArgs` — `fork <parent-id> [--relationship R]
-/// [--note TEXT]` — mints a child.
+/// `sessionsForkArgs` tail — `<parent-id> [--relationship R]
+/// [--note TEXT]` — mints a child (command travels separately).
 pub fn sessions_fork_args(
     parent_id: &str,
     relationship: Option<&str>,
     note: Option<&str>,
 ) -> Vec<String> {
-    let mut args = vec!["fork".to_string(), parent_id.to_string()];
+    let mut args = vec![parent_id.to_string()];
     if let Some(relationship) = relationship.filter(|r| !r.is_empty()) {
         args.push("--relationship".to_string());
         args.push(relationship.to_string());
@@ -802,6 +808,7 @@ impl SessionsStore {
                 sessions: Vec::new(),
                 total: None,
                 list_error: None,
+                list_loaded: false,
                 capability: None,
             },
         );
@@ -844,6 +851,7 @@ impl SessionsStore {
                     None
                 },
                 list_error: None,
+                list_loaded: previous.map(|s| s.list_loaded).unwrap_or(false),
                 capability: Some(capability),
             },
         );
@@ -875,6 +883,7 @@ impl SessionsStore {
                 sessions,
                 total,
                 list_error: None,
+                list_loaded: true,
                 capability,
             },
         );
@@ -906,6 +915,7 @@ impl SessionsStore {
                 sessions: current.map(|s| s.sessions.clone()).unwrap_or_default(),
                 total: current.and_then(|s| s.total),
                 list_error: Some(error),
+                list_loaded: true,
                 capability: current.and_then(|s| s.capability.clone()),
             },
         );
@@ -1312,26 +1322,26 @@ mod tests {
     fn argv_builders_emit_contract_flags() {
         assert_eq!(
             sessions_list_args(None, LIST_LIMIT),
-            vec!["list", "--limit", "500"]
+            vec!["--limit", "500"]
         );
         assert_eq!(
             sessions_list_args(Some("active"), 10),
-            vec!["list", "--limit", "10", "--status", "active"]
+            vec!["--limit", "10", "--status", "active"]
         );
-        assert_eq!(session_show_args("ses_1"), vec!["show", "ses_1"]);
+        assert_eq!(session_show_args("ses_1"), vec!["ses_1"]);
         assert_eq!(
             sessions_close_args("ses_1", 4.0, Some("done")),
-            vec!["close", "ses_1", "--expected-revision", "4", "--note", "done"]
+            vec!["ses_1", "--expected-revision", "4", "--note", "done"]
         );
         assert_eq!(
             sessions_close_args("ses_1", 4.0, None),
-            vec!["close", "ses_1", "--expected-revision", "4"]
+            vec!["ses_1", "--expected-revision", "4"]
         );
         assert_eq!(
             sessions_fork_args("ses_1", Some("branch"), Some("wip")),
-            vec!["fork", "ses_1", "--relationship", "branch", "--note", "wip"]
+            vec!["ses_1", "--relationship", "branch", "--note", "wip"]
         );
-        assert_eq!(sessions_fork_args("ses_1", None, None), vec!["fork", "ses_1"]);
+        assert_eq!(sessions_fork_args("ses_1", None, None), vec!["ses_1"]);
     }
 
     #[test]
