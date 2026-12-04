@@ -458,6 +458,19 @@ simplified renderings are not a reference.
   - Verified: `cargo check`/`cargo test -p ui-cpui` green (304 tests,
     5 new automations gating/props tests).
 
+- 2026-12-05 (matrix refresh) — §2.6 same-state matrix re-run at
+  `94714750`-era HEAD via `CPUI_APP_BIN` (all 11 scenarios × both
+  legs; `single` from the first pass, remaining 10 after a transient
+  Electron-leg Chrome-launch failure): WebP + manifest regenerated.
+  `compare-shell-matrix.py`: mean-abs diff 1.28–9.73 (`panel-open`
+  9.73 / `panel-add` 9.57 remain the largest residuals — live
+  surface-content deltas, same class as before), sidebar-band
+  luminance parity holds on every row. Harness hardening landed
+  alongside: `capture-cpui.sh` window-id retry 5→12 s and
+  `capture-shell-matrix.sh` readiness curls bounded at `-m 5`
+  (a wedged vite accepting TCP but never responding previously
+  hung the probe indefinitely).
+
 Still open per §1: §1.3 workspace drag-reorder (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card + live organize map landed); §1.4
