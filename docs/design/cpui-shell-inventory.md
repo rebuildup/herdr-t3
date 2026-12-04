@@ -35,11 +35,22 @@ simplified renderings are not a reference.
   as `ui-electron.sh`/`capture-gpui.sh`), AX raise + `-l` capture;
   first captures at `docs/design/evidence/cpui/`.
 
+- `0e93bc86` — §1.6 panel chrome: renders on `isOpen` incl. zero
+  surfaces (`PanelEmptyState` "Open a surface"), 52px chip tab bar
+  (surface icon + title + active accent/ring + ×), "+" add trigger,
+  "Hide panel" via `set_panel_open`.
+- `5a28940e`+`ddc44619` — §1.5 session states: `SessionHub::connecting`/
+  `has_session` + `BridgeHost::pending_machines`/`has_session` expose the
+  resolver inputs; `resolveCanvasSession` ported with canonical
+  status/`Empty` presentations and Reconnect/Retry (`machine_connect`),
+  Open Connections (settings route), New workspace (`workspace.create`)
+  actions. Recorded: no WS `connection` state (in-process → "open"),
+  probe ≈ `is_summary`.
+
 Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4 ⋯ menu
-contents + `ContextCardTrigger` + rename/drag; §1.5 canvas session
-states (`canvasState.ts`) + pane context menu; §1.6 right-panel
-canonical tab bar/empty-state/keep-mounted; §2.6 Electron↔CPUI
+contents + `ContextCardTrigger` + rename/drag; §1.5 pane context menu;
+§1.6 keep-mounted surfaces + add-menu contents; §2.6 Electron↔CPUI
 same-state comparison.
 
 ## 1. Region inventory — canonical vs CPUI product path
