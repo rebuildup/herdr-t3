@@ -26,6 +26,7 @@ use state_projections::{
 use crate::bridge_host::{BridgeHost, WT_ID_PREFIX};
 use crate::components::notice_toasts::toast_entry_for_notice;
 use crate::components::toast::{now_ms, ToastAutoDismiss, ToastEntry, ToastManager};
+use crate::inbox_view::InboxView;
 use crate::mount::MountCx;
 use crate::right_panel::{scope_key, RightPanelStore, RightPanelSurface};
 use crate::router::{Router, ShellRoute};
@@ -95,6 +96,11 @@ pub struct ShellView {
     /// Live canonical `WorkspaceSidebar` (issue #1015 re-acceptance) —
     /// replaces the interim Machines/Workspaces placeholder.
     sidebar_view: crate::sidebar::SidebarView,
+    /// Inbox organize wiring (issue #1015) — `plugin_list`/`capability`/
+    /// `list` refresh chains per machine, settle/snooze/restore
+    /// mutations, and the one-shot #173 legacy migration; feeds the
+    /// sidebar's agent shelves and context-menu organize section.
+    inbox: InboxView,
 }
 
 /// Right-panel composition state — the Electron `RightPanel` docked
@@ -233,6 +239,26 @@ impl ToastState {
         if dark != self.cx_dark {
             self.cx = MountCx::new(tokens(dark), dark);
             self.cx_dark = dark;
+        }
+    }
+
+    /// Ad-hoc error notice → `pushNotice` parity for non-attention
+    /// sources (inbox mutation/migration failures, #1015) — pushes a
+    /// `notice-{seq}` toast exactly like an attention draft.
+    fn push_error(&mut self, title: &str, body: Option<String>) {
+        let draft = state_projections::notices::NoticeDraft {
+            kind: state_projections::notices::NoticeKind::Error,
+            status: None,
+            agent: None,
+            title: title.to_string(),
+            body,
+            context: None,
+            action: None,
+        };
+        let id = self.store.push(draft);
+        if let Some(notice) = self.store.notices().iter().find(|n| n.id == id) {
+            let entry = toast_entry_for_notice(notice, now_ms());
+            self.manager.add(entry);
         }
     }
 
@@ -460,6 +486,7 @@ impl ShellView {
             toasts: ToastState::new(),
             worktrees: WorktreeIndex::new(),
             sidebar_view,
+            inbox: InboxView::new(),
         }
     }
 
@@ -548,6 +575,11 @@ impl ShellView {
         let mut passthrough = Vec::new();
         let now = self.panel.now_ms();
         self.panel.data.poll(bridge, &mut passthrough, now);
+        // Inbox organize chains claim their `inb-` rpc_results out of
+        // the same passthrough, then lifecycle/refresh kickoff runs —
+        // `initInbox` parity (issue #1015).
+        self.inbox.poll_results(&mut passthrough, bridge);
+        self.inbox.sync(bridge, now);
         // `initSessions` lifecycle — machine-list prune + online
         // transitions (sessions.ts), once per frame beside the pump.
         self.panel.data.sessions_sync_machines(bridge, now);
@@ -647,6 +679,7 @@ impl ShellView {
             sidebar_open,
             sidebar_width,
             panel,
+            inbox,
             ..
         } = self;
         // Route-selected `(machine, workspace)` for sidebar row/shelf
@@ -668,6 +701,7 @@ impl ShellView {
                             &machine,
                             active_route,
                             &self.worktrees,
+                            inbox,
                         );
                     })
                     .second(|ui| {
@@ -709,6 +743,18 @@ impl ShellView {
                 );
             }
         });
+        // Agent-row organize mutations — the context-menu item closures
+        // queue `InboxAction`s (they can't hold `&mut`); drained here
+        // into `inboxOrganize` (`plugin_call` + refresh, #1015).
+        for action in self.sidebar_view.take_inbox_actions() {
+            inbox.organize(
+                bridge,
+                &action.machine,
+                &action.pane_id,
+                &action.action,
+                action.snooze_spec.as_deref(),
+            );
+        }
         // `⋯` pane-actions dropdown — anchored below the trigger's rect
         // (`align="end"`). Reads the transient `MountCx::pane_menu` the
         // trigger set on click. Rendered before the `self.panel`/`bridge`
@@ -896,6 +942,10 @@ impl ShellView {
         // The stack position is the persisted notifications setting
         // (`useNotificationPosition` parity): read through the shared
         // `LocalStorage` each frame so a settings write applies live.
+        // Inbox failure notices → toast pipeline (`pushNotice` parity).
+        for (title, body) in self.inbox.take_notices() {
+            self.toasts.push_error(&title, body);
+        }
         let toast_position = toast_position(self.panel.store.storage());
         self.toasts.frame(
             ui,

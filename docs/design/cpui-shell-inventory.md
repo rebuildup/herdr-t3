@@ -375,12 +375,14 @@ largely ported (⋯ dropdown with icons, all four context menus with
 icons + clipboard items, RenameDialog + inline tab rename,
 PaneMessageDialog/PaneCopyDialog, canvas session states, agent hover
 card, focused-pane `PaneStatusDetail` tooltip, connection-note
-`closed`→"retrying" leg via `bridge_connection`); remaining: inbox
-organize wiring (live organize map + agent menu organize section),
-`ContextCardTrigger`/`WorkspaceContextCard` (L3 composites), drag
-interactions (workspace/tab/pane reorder+swap — no CPUI DnD
-primitive), overflow chevrons (vertical-only scroll), remaining
-surface contents, detail polish.
+`closed`→"retrying" leg via `bridge_connection`, inbox organize
+wiring — live `InboxView` driver feeding agent shelves + the
+agent-menu organize section with plugin mutations and #173 legacy
+migration); remaining: `ContextCardTrigger`/`WorkspaceContextCard`
+(L3 composites), drag interactions (workspace/tab/pane
+reorder+swap — no CPUI DnD primitive), overflow chevrons
+(vertical-only scroll), remaining surface contents, snoozed-row
+`until` meta, detail polish.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
@@ -413,8 +415,8 @@ surface contents, detail polish.
 | `WorkspaceRow`: two-line row — `AgentIdentityIcon` sm + title (`workspaceTitle` incl. branch) + meta (`branch · {t}t · {p}p · machine label` on flat rows); active = `bg-sidebar-row-active` + medium + light ring; click → `selectWorkspace` + focus handoff; context menu (Focus/Rename/New workspace here/Copy ID/Close) | two-line row + status icon + meta; click → select+navigate; context menu canonical order (Focus/Rename…/New workspace here/Copy workspace ID/Close) with item icons (Mouse/Edit/Edit/Copy/Close approximations) | implemented — Copy workspace ID via `ui.copy_text`; Rename… opens RenameDialog |
 | Workspace drag-reorder (`workspace.move`) | absent | interaction gap — record (HTML5 DnD has no CPUI equivalent yet; same class as pane drag-swap) |
 | Rename dialog / close confirm dialog | `RenameDialog` ported (workspace/tab/pane via `bridge.rename`); inline tab rename (double-click) | implemented — close-confirm dialog remains |
-| Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | `agent_model` (`collect_agent_entries`+`partition_agents`+signature counts+route pin) + `agents_dock`/`shelf`/`agent_row` + `SidebarView` shelf persistence via `LocalStorage` | implemented — organize map is empty until the inbox plugin projection lands (recorded gap) |
-| `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | context menu (Focus/Details…/Copy pane+workspace ID) + hover card overlay reusing `render_agent_hover_card` (anchored right of row, popover surface — no glass/offset/delay approximations recorded) | partial — organize section (Restore/Settle/Snooze + unavailable-reason row) unported: inbox plugin boundary not wired into the view (recorded gap) |
+| Agents shelves: bottom dock (md+) / inline (<md) — Attention/Done/Working/Idle/Snoozed/Settled `CollapsibleSectionHeader`s (chevron+label+count, persisted `herdr-t3:sidebar:agents:{section}`, attention default open), `AgentRow`s (identity glyph + context line + work-target line + meta), `ShowMoreButton` progressive disclosure, route-agent pinning | `agent_model` (`collect_agent_entries`+`partition_agents`+signature counts+route pin) + `agents_dock`/`shelf`/`agent_row` + `SidebarView` shelf persistence via `LocalStorage` | implemented — organize map is the live `InboxView` projection (plugin-backed) |
+| `AgentRow` context menu + `AgentHoverCard` tooltip + organize actions (plugin-backed) | context menu (Focus/Details…/organize section/Copy pane+workspace ID) + hover card overlay reusing `render_agent_hover_card` (anchored right of row, popover surface — no glass/offset/delay approximations recorded) | implemented — `inbox_view.rs` driver wires `InboxStore` into the frame loop (`plugin_list`→skew→`capability`→`list` per machine, 15s throttle + online-transition/forced refresh, `inb-` rpc_result claims, #173 legacy migration with snooze→settle `usage` downgrade, mutation/migration failure toasts); organize section shows Restore/Settle/Snooze presets or the unavailable-reason row — presets flatten the canonical `ContextMenuSub` into sibling items (recorded approximation); `until` meta on snoozed rows remains polish |
 | `SidebarChromeFooter`: attention aggregate (blocked count → first blocked workspace) + Settings icon | `footer` — blocked-workspace aggregate (count badge → first blocked) + Settings row | implemented |
 
 ### 1.4 Workspace header (`WorkspaceHeader`, 52px)

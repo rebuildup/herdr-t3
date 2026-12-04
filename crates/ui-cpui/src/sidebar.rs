@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use cpui::{CursorIcon, IconName, Ui};
 use protocol_codec::{MachineInfo, WorkspaceInfo};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use state_projections::{
     agent_aux_state_labels, agent_display_name, agent_shelf_default_expanded,
     agent_shelf_entry_key, agent_shelf_initial_limit, agent_shelf_page, agent_shelf_uncapped,
@@ -28,6 +28,7 @@ use state_projections::{
 use crate::bridge_host::BridgeHost;
 use crate::components::agent_status;
 use crate::components::shell_rows;
+use crate::inbox_view::{InboxAction, InboxView};
 use crate::local_storage::LocalStorage;
 use crate::mount::MountCx;
 use crate::router::{HistoryDirection, Router};
@@ -161,9 +162,13 @@ pub struct SidebarView {
     folder_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
     /// Agent context-menu anchor + `(machine_id, workspace_id,
     /// pane_id)` while open — the `AgentRow` `ContextMenu` port
-    /// (#1015). The organize section stays unported (inbox plugin
-    /// boundary is not wired into the view — recorded gap).
+    /// (#1015). The organize section renders from the `InboxView`
+    /// projection passed to `render` (plugin-backed per ADR-0011).
     agent_menu: Rc<RefCell<Option<(cpui::Rect, String, String, String)>>>,
+    /// Organize mutations queued by agent-menu item closures — the
+    /// shell drains them into `InboxView::organize` after render
+    /// (`inboxOrganize` parity; closures can't hold `&mut`).
+    inbox_actions: Rc<RefCell<Vec<InboxAction>>>,
     /// Hovered agent row's `(anchor rect, AgentHoverCard props)` —
     /// reset each frame before the shelves render and re-set by the
     /// hovered `agent_row` (`AgentRow`'s `Tooltip`/`AgentHoverCard`,
@@ -201,11 +206,19 @@ impl SidebarView {
             ws_menu: Rc::new(RefCell::new(None)),
             folder_menu: Rc::new(RefCell::new(None)),
             agent_menu: Rc::new(RefCell::new(None)),
+            inbox_actions: Rc::new(RefCell::new(Vec::new())),
             hover_card: None,
             pending_nav: Rc::new(RefCell::new(None)),
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
         }
+    }
+
+    /// Drain queued agent-menu organize mutations — the shell calls
+    /// this after `render` and forwards each action to
+    /// `InboxView::organize`.
+    pub fn take_inbox_actions(&self) -> Vec<InboxAction> {
+        std::mem::take(&mut *self.inbox_actions.borrow_mut())
     }
 
     fn ensure_cx(&mut self, dark: bool) {
@@ -232,13 +245,14 @@ impl SidebarView {
         machine: &str,
         active: Option<(&str, &str)>,
         worktrees: &WorktreeIndex,
+        inbox: &InboxView,
     ) {
         self.ensure_cx(ui.theme().is_dark());
         let bg = self.cx.tokens.sidebar;
         ui.column().w_fill().h_fill().bg(bg).children(|ui| {
             chrome_header(ui, self, bridge, router, active);
             search_block(ui, self, bridge);
-            body(ui, self, bridge, router, machine, active, worktrees);
+            body(ui, self, bridge, router, machine, active, worktrees, inbox);
             footer(ui, self, bridge, router);
         });
         // Workspace context menu — transient state set by a row's
@@ -262,6 +276,8 @@ impl SidebarView {
                 &mut self.cx,
                 self.pending_nav.clone(),
                 self.agent_menu.clone(),
+                self.inbox_actions.clone(),
+                inbox,
             );
         }
         if let Some((anchor, props)) = self.hover_card.clone() {
@@ -486,6 +502,7 @@ fn body(
     machine: &str,
     active: Option<(&str, &str)>,
     worktrees: &WorktreeIndex,
+    inbox: &InboxView,
 ) {
     let machines = machine_list(bridge);
     let searching = !view.query.trim().is_empty();
@@ -530,7 +547,7 @@ fn body(
         .iter()
         .any(|m| !machine_stale(m.status.as_deref()) && !bridge.snapshots.contains_key(mid(m)));
 
-    let model = agent_model(&machines, bridge, worktrees, active);
+    let model = agent_model(&machines, bridge, worktrees, active, inbox);
     let tokens = view.cx.tokens;
     let (win_w, win_h) = ui.window_size();
     let _ = win_w;
@@ -1093,13 +1110,15 @@ impl AgentModel<'_> {
 }
 
 /// `collectAgentEntries` + `partitionAgents` + signature counts +
-/// `routeAgentKey`, mirroring `WorkspaceSidebarBody`. The organize map is
-/// empty until the inbox plugin projection lands (recorded gap).
+/// `routeAgentKey`, mirroring `WorkspaceSidebarBody`. The organize map
+/// is the live `InboxView` projection (plugin-backed per ADR-0011 —
+/// empty until each machine's inbox plugin reports `ready`).
 fn agent_model<'a>(
     machines: &'a [MachineInfo],
     bridge: &'a BridgeHost,
     worktrees: &WorktreeIndex,
     active: Option<(&str, &str)>,
+    inbox: &InboxView,
 ) -> AgentModel<'a> {
     let stale: HashSet<String> = machines
         .iter()
@@ -1128,7 +1147,7 @@ fn agent_model<'a>(
     } else {
         Some(unresolved)
     };
-    let organize: Map<String, Value> = Map::new();
+    let organize = inbox.merged_organize_map();
     let sections = partition_agents(entries, &organize, unresolved_opt.as_ref())
         .map(|p| p.sections)
         .unwrap_or_else(|_| AgentSections::default());
@@ -1499,11 +1518,12 @@ fn agent_hover_card(
 /// Agent `ContextMenu` — right-click on an `AgentRow` (#1015 parity
 /// with `AgentRow.tsx`). Canonical items: Focus, Details… (only when
 /// the entry resolves a pane), separator, the plugin-backed organize
-/// section (Restore/Settle/Snooze or the unavailable-reason row),
-/// separator, Copy pane ID, Copy workspace ID. The organize section
-/// stays unported — the inbox plugin boundary is not wired into the
-/// view (recorded gap), so it is omitted rather than faked.
+/// section (Restore/Settle/Snooze presets or the unavailable-reason
+/// row), separator, Copy pane ID, Copy workspace ID. The organize
+/// section reads `InboxView` readiness/reason/shelf and queues
+/// `InboxAction`s the shell drains into `InboxView::organize`.
 /// Anchored below the row, `align=Start`, light-dismiss overlay.
+#[allow(clippy::too_many_arguments)]
 fn agent_context_menu(
     ui: &mut Ui<'_>,
     bridge: &BridgeHost,
@@ -1515,6 +1535,8 @@ fn agent_context_menu(
     cx: &mut MountCx,
     pending_nav: Rc<RefCell<Option<String>>>,
     agent_menu: Rc<RefCell<Option<(cpui::Rect, String, String, String)>>>,
+    inbox_actions: Rc<RefCell<Vec<InboxAction>>>,
+    inbox: &InboxView,
 ) {
     let t = cx.tokens;
     let mid = machine_id.to_string();
@@ -1605,6 +1627,100 @@ fn agent_context_menu(
                                 Some(crate::right_panel::RightPanelSurface::agent_details(&p2));
                         }))
                     });
+                }
+                ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                    ui.column().h(1.0).w_fill().bg(t.border);
+                });
+                // Organize section — canonical `AgentRow.tsx`: when the
+                // host's inbox plugin isn't usable the section collapses
+                // to one disabled reason row; otherwise Restore (shelved
+                // rows), Settle (not snoozed) and Snooze presets (not
+                // settled). Canonical nests presets in a `ContextMenuSub`
+                // — CPUI menus are flat, so the three presets render as
+                // sibling items (recorded approximation).
+                let inbox_ready = inbox.ready(&mid);
+                if !inbox_ready {
+                    let reason = inbox
+                        .unavailable_reason(&mid)
+                        .map(|r| r.as_str())
+                        .unwrap_or("error");
+                    let label = match reason {
+                        "not_installed" => "inbox plugin not installed",
+                        "disabled" => "inbox plugin disabled",
+                        "incompatible" => "inbox contract incompatible",
+                        "unreachable" => "inbox host unreachable",
+                        _ => "inbox unavailable",
+                    };
+                    ui.row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .children(|ui| {
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(t.muted_foreground);
+                        });
+                } else {
+                    let shelf = inbox.shelf_of(&mid, &pid);
+                    let shelved = matches!(
+                        shelf,
+                        Some(crate::inbox::AgentOrganizeKind::Settled)
+                            | Some(crate::inbox::AgentOrganizeKind::Snoozed)
+                    );
+                    let snoozed =
+                        shelf == Some(crate::inbox::AgentOrganizeKind::Snoozed);
+                    let settled =
+                        shelf == Some(crate::inbox::AgentOrganizeKind::Settled);
+                    if shelved {
+                        item(ui, Some(IconName::RotateCcw), "Restore", None, {
+                            let (m2, p2) = (mid.clone(), pid.clone());
+                            let q = inbox_actions.clone();
+                            Some(Box::new(move || {
+                                q.borrow_mut().push(InboxAction {
+                                    machine: m2,
+                                    pane_id: p2,
+                                    action: "restore".to_string(),
+                                    snooze_spec: None,
+                                });
+                            }))
+                        });
+                    }
+                    if !snoozed {
+                        item(ui, Some(IconName::Check), "Settle", None, {
+                            let (m2, p2) = (mid.clone(), pid.clone());
+                            let q = inbox_actions.clone();
+                            Some(Box::new(move || {
+                                q.borrow_mut().push(InboxAction {
+                                    machine: m2,
+                                    pane_id: p2,
+                                    action: "settle".to_string(),
+                                    snooze_spec: None,
+                                });
+                            }))
+                        });
+                    }
+                    if !settled {
+                        for (label, spec) in [
+                            ("Snooze — 1 hour", "+1h"),
+                            ("Snooze — 1 day", "+1d"),
+                            ("Snooze — 1 week", "+7d"),
+                        ] {
+                            item(ui, Some(IconName::Moon), label, None, {
+                                let (m2, p2) = (mid.clone(), pid.clone());
+                                let q = inbox_actions.clone();
+                                let spec = spec.to_string();
+                                Some(Box::new(move || {
+                                    q.borrow_mut().push(InboxAction {
+                                        machine: m2,
+                                        pane_id: p2,
+                                        action: "snooze".to_string(),
+                                        snooze_spec: Some(spec),
+                                    });
+                                }))
+                            });
+                        }
+                    }
                 }
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
