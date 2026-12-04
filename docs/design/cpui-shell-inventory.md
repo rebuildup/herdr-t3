@@ -67,10 +67,16 @@ incrementing, `paint` callback firing every frame with correct
 `rect`/`bounds`/`scale=2`. Yet a solid debug `frame.rect` inside
 `App::paint` produced **0 pixels** while the parent cell's `.bg()`
 painted normally — the custom element's draw output is discarded on the
-real-window present path (works in `Offscreen`). This blocks §1.5 pane
-pixels and the L1d real-window terminal evidence; it is a vendored-cpui
-defect to fix (candidate area: `Content::Custom` paint dispatch /
-damage-paint pass in `vendor/cpui`), never an accepted GPUI limitation.
+real-window present path (works in `Offscreen`). Root-cause lead
+isolated: `cpui-render` presents via `present_with_damage(rects)` —
+partial present that only updates declared-damaged regions
+(`present/soft.rs`, `renderer.rs` `damage()`/`damage_next_frame`).
+`ui.custom` output is not registering in the painted-region/damage
+tracker, so its pixels are never presented; Offscreen uses full
+`present()` and is unaffected. Fix area: damage accounting for
+`Content::Custom` paint output in `vendor/cpui`/`vendor/cpui-render` —
+never an accepted GPUI limitation. Blocks §1.5 pane pixels and the L1d
+real-window terminal evidence.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
