@@ -1339,30 +1339,35 @@ fn workspace_header(
                 }
 
                 // Frequent pane actions — `hidden sm:flex` icon buttons.
+                // Canonical renders them `disabled` (not absent) with no
+                // focused pane; `HeaderIconButton` tooltips unported.
                 if win_w >= 640.0 {
-                    if let Some(pane) = view.focused_pane {
-                        // Columns2/Rows2 map to the closest layout
-                        // glyphs: Compare (side-by-side columns) and
-                        // SingleColumn (top/bottom split).
-                        for (direction, icon_name) in [
-                            ("right", IconName::Compare),
-                            ("down", IconName::SingleColumn),
-                        ] {
-                            let pane_id = pane.pane_id.clone().unwrap_or_default();
-                            let m = machine.to_string();
-                            let dir = direction.to_string();
-                            header_icon_button(ui, icon_name, move || {
+                    // Columns2/Rows2 map to the closest layout
+                    // glyphs: Compare (side-by-side columns) and
+                    // SingleColumn (top/bottom split).
+                    for (direction, icon_name) in [
+                        ("right", IconName::Compare),
+                        ("down", IconName::SingleColumn),
+                    ] {
+                        let enabled = view.focused_pane.is_some();
+                        let pane_id = view
+                            .focused_pane
+                            .and_then(|p| p.pane_id.clone());
+                        let m = machine.to_string();
+                        let dir = direction.to_string();
+                        header_icon_button(ui, icon_name, enabled, move || {
+                            if let Some(pid) = pane_id {
                                 let _ = bridge.rpc(
                                     &m,
                                     "pane.split",
                                     serde_json::json!({
                                         "direction": dir,
-                                        "target_pane_id": pane_id,
+                                        "target_pane_id": pid,
                                         "focus": true,
                                     }),
                                 );
-                            });
-                        }
+                            }
+                        });
                     }
                 }
 
@@ -2420,8 +2425,15 @@ fn header_button(
     }
 }
 
-/// `HeaderIconButton` — 28px ghost icon button (`size-7` equivalent).
-fn header_icon_button(ui: &mut Ui<'_>, icon_name: IconName, on_click: impl FnOnce()) {
+/// `HeaderIconButton` — 28px ghost icon button (`size-7` equivalent);
+/// `enabled=false` renders the canonical `disabled:opacity-50`
+/// treatment with no hover/click.
+fn header_icon_button(
+    ui: &mut Ui<'_>,
+    icon_name: IconName,
+    enabled: bool,
+    on_click: impl FnOnce(),
+) {
     let theme = ui.theme();
     let row = ui
         .row()
@@ -2430,14 +2442,15 @@ fn header_icon_button(ui: &mut Ui<'_>, icon_name: IconName, on_click: impl FnOnc
         .items_center()
         .justify_center()
         .rounded(6.0)
-        .hover(|s| s.bg(theme.muted));
+        .when(enabled, |x| x.hover(|s| s.bg(theme.muted)))
+        .when(!enabled, |x| x.opacity(0.5));
     let (_, response) = row.children_with_response(|ui| {
         icon(ui, icon_name, 16.0, theme.muted_foreground);
     });
-    if response.hovered() {
+    if enabled && response.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    if response.clicked() {
+    if enabled && response.clicked() {
         on_click();
     }
 }
@@ -2616,7 +2629,7 @@ fn tab_strip(
             if !workspace_id.is_empty() {
                 let ws = workspace_id.to_string();
                 let m = machine.to_string();
-                header_icon_button(ui, IconName::Plus, move || {
+                header_icon_button(ui, IconName::Plus, true, move || {
                     let _ = bridge.rpc(
                         &m,
                         "tab.create",
