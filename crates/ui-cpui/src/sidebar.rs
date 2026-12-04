@@ -1,0 +1,1158 @@
+//! Live product `WorkspaceSidebar` — issue #1015 re-acceptance
+//! (2026-12-04 #908 revision: 仮UI abolished).
+//!
+//! Canonical sources: `src/shell/WorkspaceSidebar.tsx`
+//! (`WorkspaceSidebarBody`, `MachineFolderHeader`), `SidebarChrome.tsx`
+//! (`SidebarChromeHeader`/`Footer`, `BrandWordmark`), `WorkspaceRow.tsx`,
+//! `AgentRow.tsx`, `agents.ts` projections; metrics verified in
+//! `components/workspace_sidebar.rs` (content-inset 8, row-inset 10,
+//! control-radius 8, topbar 52, agent dock ≤45%).
+//!
+//! Driven by `BridgeHost` live state only. Recorded gaps (interaction
+//! layer, `docs/design/cpui-shell-inventory.md` §3): context menus,
+//! rename/close dialogs, drag-reorder, hover cards/tooltips, inbox
+//! organize mutations (plugin boundary), search Escape-clear.
+
+use std::collections::{HashMap, HashSet};
+
+use cpui::{CursorIcon, IconName, Ui};
+use protocol_codec::{MachineInfo, WorkspaceInfo};
+use serde_json::{json, Map, Value};
+use state_projections::{
+    agent_aux_state_labels, agent_display_name, agent_shelf_default_expanded,
+    agent_shelf_entry_key, agent_shelf_initial_limit, agent_shelf_page, agent_shelf_uncapped,
+    agent_work_target, collect_agent_entries, machine_stale,
+    partition_agents, shelf_rows, short_pane_id, workspace_title, AgentListEntry, AgentSection,
+    AgentSections, AGENT_SECTIONS,
+};
+
+use crate::bridge_host::BridgeHost;
+use crate::components::agent_status;
+use crate::local_storage::LocalStorage;
+use crate::mount::MountCx;
+use crate::router::{HistoryDirection, Router};
+use crate::tokens::tokens;
+use crate::worktrees::WorktreeIndex;
+
+const CONTENT_INSET: f32 = 8.0;
+const ROW_INSET: f32 = 10.0;
+const ROW_GAP: f32 = 10.0;
+const CONTROL_RADIUS: f32 = 8.0;
+const TOPBAR_H: f32 = 52.0;
+const TITLEBAR_CONTROL_SIZE: f32 = 28.0;
+const TITLEBAR_CONTROL_GAP: f32 = 12.0;
+const AGENT_ROW_H: f32 = 45.75;
+const SHELF_HEADER_H: f32 = 32.0;
+const SHOW_MORE_H: f32 = 36.0;
+const SEARCH_BLOCK_H: f32 = 50.0; // p-2 group (32+16) + hairline
+const FOOTER_H: f32 = 46.0;
+const DOCK_MAX_FRAC: f32 = 0.45;
+const SHELF_KEY_PREFIX: &str = "herdr-t3:sidebar:agents:";
+
+/// `--workspace-titlebar-content-left` = controls-left + control-size +
+/// gap. macOS Electron reserves the traffic-light inset (90px fallback)
+/// for the floating trigger; CPUI WindowChrome host geometry is not yet
+/// wired into the shell — recorded approximation.
+fn titlebar_content_left() -> f32 {
+    let controls_left = if cfg!(target_os = "macos") { 90.0 } else { 12.0 };
+    controls_left + TITLEBAR_CONTROL_SIZE + TITLEBAR_CONTROL_GAP
+}
+
+fn section_key(section: AgentSection) -> &'static str {
+    match section {
+        AgentSection::Attention => "attention",
+        AgentSection::Done => "done",
+        AgentSection::Working => "working",
+        AgentSection::Idle => "idle",
+        AgentSection::Snoozed => "snoozed",
+        AgentSection::Settled => "settled",
+    }
+}
+
+fn section_label(section: AgentSection) -> &'static str {
+    match section {
+        AgentSection::Attention => "Attention",
+        AgentSection::Done => "Done",
+        AgentSection::Working => "Working",
+        AgentSection::Idle => "Idle",
+        AgentSection::Snoozed => "Snoozed",
+        AgentSection::Settled => "Settled",
+    }
+}
+
+fn section_list<'a, 'b>(
+    sections: &'b AgentSections<'a>,
+    section: AgentSection,
+) -> &'b [AgentListEntry<'a>] {
+    match section {
+        AgentSection::Attention => &sections.attention,
+        AgentSection::Done => &sections.done,
+        AgentSection::Working => &sections.working,
+        AgentSection::Idle => &sections.idle,
+        AgentSection::Snoozed => &sections.snoozed,
+        AgentSection::Settled => &sections.settled,
+    }
+}
+
+fn mid(m: &MachineInfo) -> &str {
+    m.id.as_deref().unwrap_or("")
+}
+
+fn mlab(m: &MachineInfo) -> String {
+    m.label.clone().unwrap_or_else(|| mid(m).to_string())
+}
+
+/// `machineListOf` — local first, then label order.
+fn machine_list(bridge: &BridgeHost) -> Vec<MachineInfo> {
+    let mut machines = bridge.machines.clone();
+    machines.sort_by(|a, b| {
+        let ak = a.kind.as_deref() == Some("local") || a.id.as_deref() == Some("local");
+        let bk = b.kind.as_deref() == Some("local") || b.id.as_deref() == Some("local");
+        match (ak, bk) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => mlab(a).cmp(&mlab(b)),
+        }
+    });
+    machines
+}
+
+/// JS `Number` → display string (`1` not `1.0`).
+fn js_num(n: &serde_json::Number) -> String {
+    n.as_f64()
+        .map(|v| {
+            if v.fract() == 0.0 && v.abs() < 1e15 {
+                format!("{}", v as i64)
+            } else {
+                format!("{v}")
+            }
+        })
+        .unwrap_or_default()
+}
+
+fn opt_count(n: &Option<serde_json::Number>) -> String {
+    n.as_ref().map(js_num).unwrap_or_else(|| "0".into())
+}
+
+/* ------------------------------- view state ---------------------------- */
+
+pub struct SidebarView {
+    query: String,
+    collapsed: HashMap<String, bool>,
+    shelves: HashMap<String, bool>,
+    shelf_limits: HashMap<String, usize>,
+    /// Machine folder id under the pointer (hover-reveal "+" affordance).
+    hovered_folder: Option<String>,
+    /// Shelf flags changed this frame → persisted at end of `render`.
+    shelves_dirty: bool,
+    cx: MountCx,
+    cx_dark: bool,
+}
+
+impl SidebarView {
+    pub fn new(storage: &LocalStorage) -> Self {
+        let mut shelves = HashMap::new();
+        let mut shelf_limits = HashMap::new();
+        for section in AGENT_SECTIONS {
+            let key = section_key(section);
+            let expanded = storage
+                .get_json(&format!("{SHELF_KEY_PREFIX}{key}"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or_else(|| agent_shelf_default_expanded(section));
+            shelves.insert(key.to_string(), expanded);
+            shelf_limits.insert(key.to_string(), agent_shelf_initial_limit(section));
+        }
+        SidebarView {
+            query: String::new(),
+            collapsed: HashMap::new(),
+            shelves,
+            shelf_limits,
+            hovered_folder: None,
+            shelves_dirty: false,
+            cx: MountCx::new(tokens(true), true),
+            cx_dark: true,
+        }
+    }
+
+    fn ensure_cx(&mut self, dark: bool) {
+        if dark != self.cx_dark {
+            self.cx = MountCx::new(tokens(dark), dark);
+            self.cx_dark = dark;
+        }
+    }
+
+    /// Render the sidebar column inside the resizable split. `active` is
+    /// the route `(machine, workspace)` pair — `None` until a workspace
+    /// route resolves (TS `activeMachineId`/`activeWorkspaceId` null).
+    ///
+    /// Shelf expansion writes are queued, not persisted here:
+    /// `LocalStorage` rewrites the whole document per `set_json`, so the
+    /// shell drains [`Self::take_shelf_writes`] through the single store
+    /// owner (`PanelState.store`) after the frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        &mut self,
+        ui: &mut Ui<'_>,
+        bridge: &BridgeHost,
+        router: &mut Router,
+        machine: &str,
+        active: Option<(&str, &str)>,
+        worktrees: &WorktreeIndex,
+    ) {
+        self.ensure_cx(ui.theme().is_dark());
+        let bg = self.cx.tokens.sidebar;
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .bg(bg)
+            .children(|ui| {
+                chrome_header(ui, self, bridge, router, active);
+                search_block(ui, self, bridge);
+                body(ui, self, bridge, router, machine, active, worktrees);
+                footer(ui, self, bridge, router);
+            });
+    }
+
+    /// Drain pending `herdr-t3:sidebar:agents:{section}` writes —
+    /// `(storage_key_suffix, expanded)` pairs, cleared on read.
+    pub fn take_shelf_writes(&mut self) -> Vec<(String, bool)> {
+        if !self.shelves_dirty {
+            return Vec::new();
+        }
+        self.shelves_dirty = false;
+        AGENT_SECTIONS
+            .iter()
+            .filter_map(|s| {
+                let key = section_key(*s);
+                self.shelves.get(key).map(|v| (key.to_string(), *v))
+            })
+            .collect()
+    }
+}
+
+impl Default for SidebarView {
+    fn default() -> Self {
+        Self::new(&LocalStorage::in_memory())
+    }
+}
+
+/* ------------------------------ small parts ---------------------------- */
+
+/// Glyph painter — lucide `IconName` at `size` px in `color`.
+fn icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
+    ui.canvas(size, size).paint(move |p| {
+        p.icon(name, cpui::Rect::new(0.0, 0.0, size, size), color);
+    });
+}
+
+/* ---------------------------- chrome header ----------------------------- */
+
+/// `SidebarChromeHeader` — 52px drag row: brand wordmark (→ `#/`),
+/// Electron history back/forward, machine pill (multi-machine workspace
+/// route only).
+fn chrome_header(
+    ui: &mut Ui<'_>,
+    view: &SidebarView,
+    bridge: &BridgeHost,
+    router: &mut Router,
+    active: Option<(&str, &str)>,
+) {
+    let t = view.cx.tokens;
+    let machines = machine_list(bridge);
+    let pill = if machines.len() > 1 {
+        active.and_then(|(m, _)| machines.iter().find(|mi| mid(mi) == m).map(mlab))
+    } else {
+        None
+    };
+    ui.row()
+        .w_fill()
+        .h(TOPBAR_H)
+        .pl(titlebar_content_left())
+        .pr(12.0)
+        .items_center()
+        .gap(8.0)
+        .window_drag()
+        .children(|ui| {
+            let (_, brand) = ui
+                .row()
+                .h(28.0)
+                .items_center()
+                .children_with_response(|ui| {
+                    ui.text("hoxay")
+                        .text_size(14.0)
+                        .font_semibold()
+                        .text_color(t.foreground);
+                });
+            if brand.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if brand.clicked() {
+                router.navigate("#/");
+            }
+            history_button(ui, router, true);
+            history_button(ui, router, false);
+            if let Some(label) = pill {
+                // `Badge variant="outline"` environment pill.
+                ui.row()
+                    .h(28.0)
+                    .px(8.0)
+                    .items_center()
+                    .rounded(6.0)
+                    .border(1.0, t.border)
+                    .children(|ui| {
+                        ui.text(label)
+                            .text_size(12.0)
+                            .text_color(t.muted_foreground);
+                    });
+            }
+        });
+}
+
+fn history_button(ui: &mut Ui<'_>, router: &mut Router, back: bool) {
+    let t = ui.theme();
+    let enabled = router.can_navigate_history(if back {
+        HistoryDirection::Back
+    } else {
+        HistoryDirection::Forward
+    });
+    let color = if enabled {
+        t.foreground
+    } else {
+        t.muted_foreground.alpha(0.5)
+    };
+    let (_, response) = ui
+        .row()
+        .w(28.0)
+        .h(28.0)
+        .items_center()
+        .justify_center()
+        .rounded(6.0)
+        .when(enabled, |r| r.hover(|s| s.bg(t.muted)))
+        .children_with_response(|ui| {
+            icon(
+                ui,
+                if back { IconName::ArrowLeft } else { IconName::ArrowRight },
+                14.0,
+                color,
+            );
+        });
+    if response.hovered() && enabled {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if response.clicked() && enabled {
+        router.navigate_history(if back {
+            HistoryDirection::Back
+        } else {
+            HistoryDirection::Forward
+        });
+    }
+}
+
+/* ------------------------------- search row ---------------------------- */
+
+/// `fixedHeader`: search `SidebarInput` + "New workspace" icon button +
+/// hairline. Search text lives in `view.query` (live `text_input`).
+fn search_block(ui: &mut Ui<'_>, view: &mut SidebarView, bridge: &BridgeHost) {
+    let t = view.cx.tokens;
+    ui.column().w_fill().p(CONTENT_INSET).children(|ui| {
+        ui.row()
+            .w_fill()
+            .h(32.0)
+            .items_center()
+            .gap(4.0)
+            .children(|ui| {
+                ui.row()
+                    .w_fill()
+                    .h(32.0)
+                    .items_center()
+                    .gap(8.0)
+                    .px(8.0)
+                    .py(6.0)
+                    .rounded(CONTROL_RADIUS)
+                    .bg(t.sidebar_control_surface)
+                    .children(|ui| {
+                        icon(ui, IconName::Search, 16.0, t.sidebar_muted_foreground);
+                        let _ = ui
+                            .text_input(&mut view.query)
+                            .placeholder("Search")
+                            .clearable();
+                    });
+                // `SidebarHeaderIconButton` "New workspace" — target =
+                // first online machine, else local, else first.
+                let machines = machine_list(bridge);
+                let target = machines
+                    .iter()
+                    .find(|m| m.status.as_deref() == Some("online"))
+                    .or_else(|| machines.iter().find(|m| mid(m) == "local"))
+                    .or_else(|| machines.first())
+                    .map(|m| mid(m).to_string());
+                let (_, btn) = ui
+                    .row()
+                    .w(28.0)
+                    .h(28.0)
+                    .items_center()
+                    .justify_center()
+                    .rounded(CONTROL_RADIUS)
+                    .hover(|s| s.bg(t.sidebar_row_hover))
+                    .children_with_response(|ui| {
+                        icon(ui, IconName::Edit, 16.0, t.sidebar_muted_foreground);
+                    });
+                if btn.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if btn.clicked() {
+                    if let Some(m) = target {
+                        let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                    }
+                }
+            });
+    });
+    ui.column().w_fill().h(1.0).bg(t.sidebar_border.alpha(0.6));
+}
+
+/* --------------------------------- body -------------------------------- */
+
+#[allow(clippy::too_many_arguments)]
+fn body(
+    ui: &mut Ui<'_>,
+    view: &mut SidebarView,
+    bridge: &BridgeHost,
+    router: &mut Router,
+    machine: &str,
+    active: Option<(&str, &str)>,
+    worktrees: &WorktreeIndex,
+) {
+    let machines = machine_list(bridge);
+    let searching = !view.query.trim().is_empty();
+    let q = view.query.trim().to_lowercase();
+
+    // `workspacesByMachine` — stale machines show no rows.
+    let mut workspaces_by_machine: HashMap<String, Vec<&WorkspaceInfo>> = HashMap::new();
+    for m in &machines {
+        let id = mid(m).to_string();
+        let ws: Vec<&WorkspaceInfo> = if machine_stale(m.status.as_deref()) {
+            Vec::new()
+        } else {
+            bridge
+                .snapshots
+                .get(&id)
+                .and_then(|s| s.workspaces.as_deref())
+                .unwrap_or(&[])
+                .iter()
+                .collect()
+        };
+        workspaces_by_machine.insert(id, ws);
+    }
+
+    let mut filtered: Vec<(&MachineInfo, &WorkspaceInfo)> = Vec::new();
+    for m in &machines {
+        if let Some(wss) = workspaces_by_machine.get(mid(m)) {
+            for ws in wss {
+                let branch = worktrees.branch(mid(m), ws.workspace_id.as_deref().unwrap_or(""));
+                let title = workspace_title(ws, branch).to_lowercase();
+                let id = ws.workspace_id.as_deref().unwrap_or("").to_lowercase();
+                if q.is_empty() || title.contains(&q) || id.contains(&q) {
+                    filtered.push((m, *ws));
+                }
+            }
+        }
+    }
+    let grouped = !searching && machines.len() > 1;
+    let total_workspaces: usize = workspaces_by_machine.values().map(Vec::len).sum();
+    // `awaitingFirstSnapshots` — any live machine without its first
+    // snapshot suppresses the empty state.
+    let snapshots_pending = machines.iter().any(|m| {
+        !machine_stale(m.status.as_deref()) && !bridge.snapshots.contains_key(mid(m))
+    });
+
+    let model = agent_model(&machines, bridge, worktrees, active);
+    let tokens = view.cx.tokens;
+    let (win_w, win_h) = ui.window_size();
+    let _ = win_w;
+    let body_h = (win_h - TOPBAR_H - SEARCH_BLOCK_H - FOOTER_H).max(0.0);
+    let dock_h = agents_dock_height(&model, view, body_h);
+    let list_h = (body_h - dock_h).max(0.0);
+
+    ui.column().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().h(list_h).children(|ui| {
+            ui.scroll().w_fill().h_fill().children(|ui| {
+                if searching && filtered.is_empty() {
+                    center_note(ui, "No workspaces found", tokens);
+                }
+                if !searching && total_workspaces == 0 && !snapshots_pending {
+                    empty_state(ui, bridge, &machines, tokens);
+                }
+                ui.column().w_fill().px(CONTENT_INSET).gap(1.0).children(|ui| {
+                    if grouped {
+                        for m in &machines {
+                            let id = mid(m).to_string();
+                            let wss = workspaces_by_machine.get(&id).cloned().unwrap_or_default();
+                            let collapsed = view.collapsed.get(&id).copied().unwrap_or(false);
+                            folder_header(ui, view, bridge, m, wss.len(), collapsed);
+                            if !collapsed {
+                                for ws in wss {
+                                    let branch = worktrees.branch(
+                                        mid(m),
+                                        ws.workspace_id.as_deref().unwrap_or(""),
+                                    );
+                                    let is_active = active
+                                        == Some((mid(m), ws.workspace_id.as_deref().unwrap_or("")));
+                                    workspace_row(
+                                        ui, view, bridge, router, machine, m, ws, branch,
+                                        true, is_active,
+                                    );
+                                }
+                            }
+                        }
+                    } else {
+                        for (m, ws) in &filtered {
+                            let branch =
+                                worktrees.branch(mid(m), ws.workspace_id.as_deref().unwrap_or(""));
+                            let is_active = active
+                                == Some((mid(m), ws.workspace_id.as_deref().unwrap_or("")));
+                            workspace_row(
+                                ui, view, bridge, router, machine, m, ws, branch, false,
+                                is_active,
+                            );
+                        }
+                    }
+                });
+            });
+        });
+        agents_dock(ui, view, bridge, router, machine, &model, dock_h);
+    });
+}
+
+fn center_note(ui: &mut Ui<'_>, s: &str, t: crate::tokens::Tokens) {
+    ui.row().w_fill().px(8.0).py(24.0).justify_center().children(|ui| {
+        ui.text(s.to_string())
+            .text_size(12.0)
+            .text_color(t.muted_foreground.alpha(0.7));
+    });
+}
+
+/// `No workspaces yet` + bordered "New workspace" CTA.
+fn empty_state(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    machines: &[MachineInfo],
+    t: crate::tokens::Tokens,
+) {
+    let target = machines.first().map(|m| mid(m).to_string());
+    ui.row().w_fill().px(8.0).py(24.0).justify_center().children(|ui| {
+        ui.column().items_center().gap(8.0).children(|ui| {
+            ui.text("No workspaces yet")
+                .text_size(12.0)
+                .text_color(t.muted_foreground.alpha(0.7));
+            let (_, btn) = ui
+                .row()
+                .h(24.0)
+                .px(10.0)
+                .items_center()
+                .gap(6.0)
+                .rounded(6.0)
+                .border(1.0, t.border)
+                .hover(|s| s.bg(t.sidebar_row_hover))
+                .children_with_response(|ui| {
+                    icon(ui, IconName::Plus, 12.0, t.sidebar_muted_foreground);
+                    ui.text("New workspace")
+                        .text_size(12.0)
+                        .text_color(t.sidebar_muted_foreground);
+                });
+            if btn.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if btn.clicked() {
+                if let Some(m) = target {
+                    let _ = bridge.rpc(&m, "workspace.create", json!({ "focus": true }));
+                }
+            }
+        });
+    });
+}
+
+/* --------------------------- machine folder ---------------------------- */
+
+/// `MachineFolderHeader` — disclosure row; hover "+" opens a new
+/// workspace on that machine. Context menu is a recorded gap.
+fn folder_header(
+    ui: &mut Ui<'_>,
+    view: &mut SidebarView,
+    bridge: &BridgeHost,
+    machine: &MachineInfo,
+    count: usize,
+    collapsed: bool,
+) {
+    let t = view.cx.tokens;
+    let id = mid(machine).to_string();
+    let offline = !matches!(machine.status.as_deref(), Some("online") | Some("connecting"));
+    let show_plus = view.hovered_folder.as_deref() == Some(id.as_str());
+    let (_, response) = ui
+        .row()
+        .w_fill()
+        .h(32.0)
+        .px(ROW_INSET)
+        .items_center()
+        .gap(10.0)
+        .rounded(CONTROL_RADIUS)
+        .hover(|s| s.bg(t.sidebar_row_hover))
+        .children_with_response(|ui| {
+            icon(
+                ui,
+                if offline { IconName::WifiOff } else { IconName::Monitor },
+                16.0,
+                t.sidebar_muted_foreground,
+            );
+            ui.text(mlab(machine))
+                .text_size(14.0)
+                .font_medium()
+                .text_color(if offline {
+                    t.sidebar_muted_foreground
+                } else {
+                    t.sidebar_foreground.alpha(0.9)
+                });
+            ui.spacer();
+            if collapsed {
+                ui.text(count.to_string())
+                    .text_size(12.0)
+                    .text_color(t.sidebar_muted_foreground);
+            }
+            if show_plus {
+                icon(ui, IconName::Plus, 14.0, t.sidebar_muted_foreground);
+            }
+            if collapsed || count > 0 {
+                icon(ui, IconName::ChevronDown, 12.0, t.sidebar_muted_foreground);
+            }
+        });
+    view.hovered_folder = response.hovered().then_some(id.clone());
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if response.clicked() {
+        view.collapsed.insert(id.clone(), !collapsed);
+    }
+    // "+" affordance hit target is folded into the row — canonical opens
+    // `newWorkspace` on that machine; approximated by row click on the
+    // plus region is not separable in this pass (recorded diff).
+    let _ = bridge;
+}
+
+/* ---------------------------- workspace row ---------------------------- */
+
+/// `WorkspaceRow` — two-line row: identity glyph sm + title + meta
+/// (branch · `Nt · Np` · machine label on flat rows).
+#[allow(clippy::too_many_arguments)]
+fn workspace_row(
+    ui: &mut Ui<'_>,
+    view: &mut SidebarView,
+    bridge: &BridgeHost,
+    router: &mut Router,
+    current_machine: &str,
+    machine: &MachineInfo,
+    ws: &WorkspaceInfo,
+    branch: Option<&str>,
+    in_folder: bool,
+    is_active: bool,
+) {
+    let ws_id = ws.workspace_id.clone().unwrap_or_default();
+    if ws_id.is_empty() {
+        return;
+    }
+    let title = workspace_title(ws, branch);
+    let mut meta: Vec<String> = Vec::new();
+    if let Some(b) = branch {
+        if title != b {
+            meta.push(b.to_string());
+        }
+    }
+    meta.push(format!(
+        "{}t · {}p",
+        opt_count(&ws.tab_count),
+        opt_count(&ws.pane_count)
+    ));
+    if !in_folder {
+        meta.push(mlab(machine));
+    }
+    let status = ws.agent_status.clone().unwrap_or_else(|| "idle".into());
+    let m = mid(machine).to_string();
+    let wsid = ws_id.clone();
+    let cur = current_machine.to_string();
+    let t = view.cx.tokens;
+    let (_, response) = ui
+        .row()
+        .w_fill()
+        .py(6.0)
+        .when(in_folder, |r| r.pl(28.0).pr(ROW_INSET))
+        .when(!in_folder, |r| r.px(ROW_INSET))
+        .items_center()
+        .gap(10.0)
+        .rounded(CONTROL_RADIUS)
+        .when(is_active, |r| r.bg(t.sidebar_row_selected))
+        .when(!is_active, |r| r.hover(|s| s.bg(t.sidebar_row_hover)))
+        .children_with_response(|ui| {
+            agent_status::render_identity(
+                ui,
+                &json!({"agent": "", "status": status, "size": "sm"}),
+                &[],
+                &mut view.cx,
+            );
+            ui.column().w_fill().gap(1.0).children(|ui| {
+                ui.text(title)
+                    .text_size(14.0)
+                    .text_color(t.sidebar_foreground.alpha(0.9))
+                    .when(is_active, |x| x.font_medium());
+                ui.text(meta.join(" · "))
+                    .text_size(11.0)
+                    .text_color(t.sidebar_muted_foreground);
+            });
+        });
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    if response.clicked() {
+        bridge.select_workspace(&m, &wsid, &cur);
+        router.navigate(&Router::workspace_hash(&m, &wsid));
+    }
+}
+
+/* ------------------------------ agent shelves --------------------------- */
+
+struct AgentModel<'a> {
+    sections: AgentSections<'a>,
+    signature_counts: HashMap<String, usize>,
+    route_agent_key: Option<String>,
+}
+
+impl AgentModel<'_> {
+    fn is_empty(&self) -> bool {
+        AGENT_SECTIONS
+            .iter()
+            .all(|s| section_list(&self.sections, *s).is_empty())
+    }
+}
+
+/// `collectAgentEntries` + `partitionAgents` + signature counts +
+/// `routeAgentKey`, mirroring `WorkspaceSidebarBody`. The organize map is
+/// empty until the inbox plugin projection lands (recorded gap).
+fn agent_model<'a>(
+    machines: &'a [MachineInfo],
+    bridge: &'a BridgeHost,
+    worktrees: &WorktreeIndex,
+    active: Option<(&str, &str)>,
+) -> AgentModel<'a> {
+    let stale: HashSet<String> = machines
+        .iter()
+        .filter(|m| machine_stale(m.status.as_deref()))
+        .map(|m| mid(m).to_string())
+        .collect();
+    let branches = worktrees.index();
+    let entries = collect_agent_entries(machines, &bridge.snapshots, &stale, branches);
+
+    let route_agent_key = active.and_then(|(am, _)| {
+        let snap = bridge.snapshots.get(am)?;
+        let pane_id = snap.focused_pane_id.clone()?;
+        entries
+            .iter()
+            .find(|e| mid(e.machine) == am && e.agent.pane_id.as_deref() == Some(pane_id.as_str()))
+            .map(agent_shelf_entry_key)
+    });
+
+    let unresolved: HashSet<String> = machines
+        .iter()
+        .filter(|m| machine_stale(m.status.as_deref()) || !bridge.snapshots.contains_key(mid(m)))
+        .map(|m| mid(m).to_string())
+        .collect();
+    let unresolved_opt = if machines.is_empty() { None } else { Some(unresolved) };
+    let organize: Map<String, Value> = Map::new();
+    let sections = partition_agents(entries, &organize, unresolved_opt.as_ref())
+        .map(|p| p.sections)
+        .unwrap_or_else(|_| AgentSections::default());
+
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for section in AGENT_SECTIONS {
+        for e in section_list(&sections, section) {
+            *counts.entry(state_projections::agent_row_signature(e)).or_default() += 1;
+        }
+    }
+    AgentModel {
+        sections,
+        signature_counts: counts,
+        route_agent_key,
+    }
+}
+
+/// Dock height: natural shelf heights capped at 45% of the body region
+/// (`max-h-[45%]` on the md+ dock).
+fn agents_dock_height(model: &AgentModel<'_>, view: &SidebarView, body_h: f32) -> f32 {
+    if model.is_empty() {
+        return 0.0;
+    }
+    let mut natural = 0.0f32;
+    for section in AGENT_SECTIONS {
+        let list = section_list(&model.sections, section);
+        if list.is_empty() {
+            continue;
+        }
+        let key = section_key(section);
+        let expanded = view.shelves.get(key).copied().unwrap_or(true);
+        let capped = !agent_shelf_uncapped(section);
+        let limit = if capped {
+            Some(
+                view.shelf_limits
+                    .get(key)
+                    .copied()
+                    .unwrap_or_else(|| agent_shelf_initial_limit(section)),
+            )
+        } else {
+            None
+        };
+        let (visible, hidden) =
+            shelf_rows(list, expanded, limit, model.route_agent_key.as_deref());
+        natural += SHELF_HEADER_H
+            + visible.len() as f32 * AGENT_ROW_H
+            + if expanded && hidden > 0 { SHOW_MORE_H } else { 0.0 };
+    }
+    natural.min(body_h * DOCK_MAX_FRAC)
+}
+
+/// Bottom agents dock — border-t, collapsible shelves, per-section
+/// persisted expansion, progressive disclosure.
+#[allow(clippy::too_many_arguments)]
+fn agents_dock(
+    ui: &mut Ui<'_>,
+    view: &mut SidebarView,
+    bridge: &BridgeHost,
+    router: &mut Router,
+    machine: &str,
+    model: &AgentModel<'_>,
+    dock_h: f32,
+) {
+    if dock_h <= 0.0 || model.is_empty() {
+        return;
+    }
+    let t = view.cx.tokens;
+    // Sections with at least one member, in canonical shelf order.
+    let present: Vec<AgentSection> = AGENT_SECTIONS
+        .iter()
+        .copied()
+        .filter(|s| !section_list(&model.sections, *s).is_empty())
+        .collect();
+    let n = present.len() as f32;
+    let header_total = n * SHELF_HEADER_H;
+    let shelf_h = ((dock_h - header_total) / n).max(0.0);
+
+    ui.column()
+        .w_fill()
+        .h(dock_h)
+        .children(|ui| {
+            ui.column().w_fill().h(1.0).bg(t.sidebar_border.alpha(0.6));
+            ui.column()
+                .w_fill()
+                .h(dock_h - 1.0)
+                .px(CONTENT_INSET)
+                .pt(4.0)
+                .pb(CONTENT_INSET)
+                .children(|ui| {
+                    for section in &present {
+                        shelf(ui, view, bridge, router, machine, model, *section, shelf_h);
+                    }
+                });
+        });
+}
+
+/// One shelf: disclosure header + (expanded) scrollable row list.
+#[allow(clippy::too_many_arguments)]
+fn shelf(
+    ui: &mut Ui<'_>,
+    view: &mut SidebarView,
+    bridge: &BridgeHost,
+    router: &mut Router,
+    machine: &str,
+    model: &AgentModel<'_>,
+    section: AgentSection,
+    shelf_h: f32,
+) {
+    let t = view.cx.tokens;
+    let key = section_key(section).to_string();
+    let list = section_list(&model.sections, section);
+    let count = list.len();
+    let expanded = view.shelves.get(&key).copied().unwrap_or(true);
+    let capped = !agent_shelf_uncapped(section);
+    let limit = if capped {
+        Some(
+            view.shelf_limits
+                .get(&key)
+                .copied()
+                .unwrap_or_else(|| agent_shelf_initial_limit(section)),
+        )
+    } else {
+        None
+    };
+    let (visible, hidden) = shelf_rows(list, expanded, limit, model.route_agent_key.as_deref());
+
+    ui.column().w_fill().h(shelf_h).children(|ui| {
+        let (_, header) = ui
+            .row()
+            .w_fill()
+            .h(SHELF_HEADER_H)
+            .items_center()
+            .gap(6.0)
+            .children_with_response(|ui| {
+                icon(
+                    ui,
+                    if expanded {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    },
+                    12.0,
+                    t.sidebar_muted_foreground,
+                );
+                ui.text(section_label(section))
+                    .text_size(12.0)
+                    .font_medium()
+                    .text_color(if section == AgentSection::Attention {
+                        t.warning
+                    } else {
+                        t.sidebar_muted_foreground
+                    });
+                ui.spacer();
+                ui.text(count.to_string())
+                    .text_size(12.0)
+                    .text_color(t.sidebar_muted_foreground);
+            });
+        if header.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        if header.clicked() {
+            let next = !expanded;
+            view.shelves.insert(key.clone(), next);
+            view.shelves_dirty = true;
+        }
+        if expanded && !visible.is_empty() {
+            ui.scroll()
+                .w_fill()
+                .h((shelf_h - SHELF_HEADER_H).max(0.0))
+                .children(|ui| {
+                    for &entry in visible.iter() {
+                        agent_row(ui, view, bridge, router, machine, model, entry, section);
+                    }
+                    if hidden > 0 {
+                        let remaining = hidden.min(agent_shelf_page(section));
+                        let lim_key = key.clone();
+                        let (_, more) = ui
+                            .row()
+                            .w_fill()
+                            .h(SHOW_MORE_H)
+                            .items_center()
+                            .justify_center()
+                            .rounded(CONTROL_RADIUS)
+                            .hover(|s| s.bg(t.sidebar_row_hover))
+                            .children_with_response(|ui| {
+                                ui.text(format!("Show {remaining} more"))
+                                    .text_size(12.0)
+                                    .text_color(t.sidebar_muted_foreground);
+                            });
+                        if more.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if more.clicked() {
+                            let next = view
+                                .shelf_limits
+                                .get(&lim_key)
+                                .copied()
+                                .unwrap_or_else(|| agent_shelf_initial_limit(section))
+                                + agent_shelf_page(section);
+                            view.shelf_limits.insert(lim_key, next);
+                        }
+                    }
+                });
+        }
+    });
+}
+
+/// `AgentRow` — identity glyph + context line + work-target line + meta.
+#[allow(clippy::too_many_arguments)]
+fn agent_row(
+    ui: &mut Ui<'_>,
+    view: &mut SidebarView,
+    bridge: &BridgeHost,
+    router: &mut Router,
+    current_machine: &str,
+    model: &AgentModel<'_>,
+    entry: &AgentListEntry<'_>,
+    _section: AgentSection,
+) {
+    let agent = entry.agent;
+    let m = mid(entry.machine).to_string();
+    let pane_id = agent.pane_id.clone().unwrap_or_default();
+    let ws_id = agent.workspace_id.clone().unwrap_or_default();
+    let focused = agent.focused.unwrap_or(false);
+    let status = agent.agent_status.clone().unwrap_or_else(|| "idle".into());
+    let display = agent_display_name(agent);
+    let work = agent_work_target(agent, entry.pane);
+    let title = work.clone().unwrap_or_else(|| display.clone());
+    let name_is_kind = agent_status::is_agent_kind_name(&display, agent.agent.as_deref());
+    let show_pane = model
+        .signature_counts
+        .get(&state_projections::agent_row_signature(entry))
+        .copied()
+        .unwrap_or(0)
+        > 1;
+    let mut meta: Vec<String> = Vec::new();
+    if work.is_some() && work.as_deref() != Some(display.as_str()) && !name_is_kind {
+        meta.push(display.clone());
+    }
+    if show_pane {
+        meta.push(short_pane_id(&pane_id));
+    }
+    let aux = agent_aux_state_labels(agent);
+    let multi = bridge.machines.len() > 1;
+    let context = [
+        entry.workspace_title.clone().unwrap_or_default(),
+        entry.tab_label.map(str::to_string).unwrap_or_default(),
+        if multi { mlab(entry.machine) } else { String::new() },
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ");
+    let t = view.cx.tokens;
+    let cur = current_machine.to_string();
+    let (_, response) = ui
+        .row()
+        .w_fill()
+        .py(6.0)
+        .px(ROW_INSET)
+        .items_center()
+        .gap(ROW_GAP)
+        .rounded(CONTROL_RADIUS)
+        .when(focused, |r| r.bg(t.sidebar_row_selected))
+        .when(!focused, |r| r.hover(|s| s.bg(t.sidebar_row_hover)))
+        .children_with_response(|ui| {
+            agent_status::render_identity(
+                ui,
+                &json!({
+                    "agent": agent.agent.clone().unwrap_or_default(),
+                    "status": status,
+                    "size": "md",
+                }),
+                &[],
+                &mut view.cx,
+            );
+            ui.column().w_fill().gap(1.0).children(|ui| {
+                ui.text(context)
+                    .text_size(11.0)
+                    .text_color(t.sidebar_muted_foreground);
+                ui.row().w_fill().items_center().gap(8.0).children(|ui| {
+                    ui.text(title)
+                        .text_size(14.0)
+                        .text_color(t.sidebar_foreground.alpha(0.9))
+                        .when(focused, |x| x.font_medium());
+                    if !meta.is_empty() || !aux.is_empty() {
+                        let mut parts = meta.clone();
+                        parts.extend(aux.iter().cloned());
+                        ui.text(parts.join(" · "))
+                            .text_size(12.0)
+                            .text_color(t.muted_foreground);
+                    }
+                });
+            });
+        });
+    if response.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    // `focusAgent`: selectWorkspace → navigate → pane.focus.
+    if response.clicked() {
+        bridge.select_workspace(&m, &ws_id, &cur);
+        router.navigate(&Router::workspace_hash(&m, &ws_id));
+        if !pane_id.is_empty() {
+            bridge.focus_pane(&m, &pane_id);
+        }
+    }
+}
+
+/* -------------------------------- footer ------------------------------- */
+
+/// `SidebarChromeFooter` — attention aggregate (blocked count → first
+/// blocked workspace) + Settings utility.
+fn footer(ui: &mut Ui<'_>, view: &SidebarView, bridge: &BridgeHost, router: &mut Router) {
+    let t = view.cx.tokens;
+    // Attention aggregate — workspaces with agent_status "blocked" on
+    // non-stale machines, in machine order.
+    let mut blocked: Vec<(String, String)> = Vec::new();
+    for m in machine_list(bridge) {
+        if machine_stale(m.status.as_deref()) {
+            continue;
+        }
+        if let Some(snap) = bridge.snapshots.get(mid(&m)) {
+            for ws in snap.workspaces.as_deref().unwrap_or(&[]) {
+                if ws.agent_status.as_deref() == Some("blocked") {
+                    blocked.push((mid(&m).to_string(), ws.workspace_id.clone().unwrap_or_default()));
+                }
+            }
+        }
+    }
+    ui.column().w_fill().children(|ui| {
+        ui.column().w_fill().h(1.0).bg(t.sidebar_border.alpha(0.6));
+        ui.row()
+            .w_fill()
+            .h(FOOTER_H - 1.0)
+            .px(CONTENT_INSET)
+            .items_center()
+            .gap(4.0)
+            .children(|ui| {
+                if let Some((bm, bw)) = blocked.first() {
+                    let (bm, bw) = (bm.clone(), bw.clone());
+                    let count = blocked.len();
+                    let (_, attention) = ui
+                        .row()
+                        .w(28.0)
+                        .h(28.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(CONTROL_RADIUS)
+                        .hover(|s| s.bg(t.sidebar_row_hover))
+                        .children_with_response(|ui| {
+                            icon(ui, IconName::Close, 16.0, t.warning);
+                            if count > 1 {
+                                ui.text(count.to_string())
+                                    .text_size(10.0)
+                                    .text_color(t.warning_foreground);
+                            }
+                        });
+                    if attention.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if attention.clicked() {
+                        let cur = bridge
+                            .machines
+                            .first()
+                            .map(mid)
+                            .unwrap_or("local")
+                            .to_string();
+                        bridge.select_workspace(&bm, &bw, &cur);
+                        router.navigate(&Router::workspace_hash(&bm, &bw));
+                    }
+                }
+                ui.spacer();
+                let (_, settings) = ui
+                    .row()
+                    .w(28.0)
+                    .h(28.0)
+                    .items_center()
+                    .justify_center()
+                    .rounded(CONTROL_RADIUS)
+                    .hover(|s| s.bg(t.sidebar_row_hover))
+                    .children_with_response(|ui| {
+                        icon(ui, IconName::Settings, 16.0, t.sidebar_muted_foreground);
+                    });
+                if settings.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+                if settings.clicked() {
+                    router.navigate(&Router::settings_hash(None));
+                }
+            });
+    });
+}

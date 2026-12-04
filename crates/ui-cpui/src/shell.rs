@@ -12,7 +12,7 @@
 //! mount that lands with the terminal slice of #1006.
 
 use cpui::{CursorIcon, Key, Ui};
-use protocol_codec::{SessionSnapshot, TabInfo, WorkspaceInfo};
+use protocol_codec::{SessionSnapshot, TabInfo};
 use serde_json::Number;
 use state_projections::notices::{AttentionTracker, NoticeStore};
 use state_projections::{derive_workspace, pane_canvas_view};
@@ -76,6 +76,9 @@ pub struct ShellView {
     /// feeds attention notice context lines today; header/goto/command
     /// surfaces read it as they port.
     worktrees: WorktreeIndex,
+    /// Live canonical `WorkspaceSidebar` (issue #1015 re-acceptance) —
+    /// replaces the interim Machines/Workspaces placeholder.
+    sidebar_view: crate::sidebar::SidebarView,
 }
 
 /// Right-panel composition state — the Electron `RightPanel` docked
@@ -418,6 +421,7 @@ impl ShellView {
             .filter(|v| v.is_finite())
             .map(|v| v.max(SIDEBAR_MIN_WIDTH))
             .unwrap_or(SIDEBAR_DEFAULT_WIDTH);
+        let sidebar_view = crate::sidebar::SidebarView::new(panel.store.storage());
         Self {
             picked_machine: None,
             sidebar_open,
@@ -427,6 +431,7 @@ impl ShellView {
             panel,
             toasts: ToastState::new(),
             worktrees: WorktreeIndex::new(),
+            sidebar_view,
         }
     }
 
@@ -584,12 +589,16 @@ impl ShellView {
             .max(PANEL_MIN_WIDTH);
 
         let ShellView {
-            picked_machine,
             sidebar_open,
             sidebar_width,
             panel,
             ..
         } = self;
+        // Route-selected `(machine, workspace)` for sidebar row/shelf
+        // active state — `None` until a workspace route resolves.
+        let active_route = route_workspace
+            .as_deref()
+            .map(|ws| (machine.as_str(), ws));
         ui.row().w_fill().h_fill().children(|ui| {
             if *sidebar_open {
                 // Engine-native rail: drag + arrow keys + a11y splitter,
@@ -599,7 +608,14 @@ impl ShellView {
                     .min(SIDEBAR_MIN_WIDTH)
                     .max(max_w)
                     .first(|ui| {
-                        sidebar(ui, bridge, &machine, picked_machine, snapshot, router);
+                        self.sidebar_view.render(
+                            ui,
+                            bridge,
+                            router,
+                            &machine,
+                            active_route,
+                            &self.worktrees,
+                        );
                     })
                     .second(|ui| {
                         content_region(
@@ -638,6 +654,14 @@ impl ShellView {
                 );
             }
         });
+        // Sidebar shelf-expansion writes persist through the single
+        // storage owner (`LocalStorage` rewrites the whole document).
+        for (key, expanded) in self.sidebar_view.take_shelf_writes() {
+            self.panel.store.storage_mut().set_json(
+                &format!("herdr-t3:sidebar:agents:{key}"),
+                serde_json::Value::Bool(expanded),
+            );
+        }
         // Width writes settle once the pointer is released (or after a
         // keyboard step) — the TS `onResize` commit point.
         if !ui.input().down {
@@ -722,127 +746,6 @@ fn clickable_row(
 fn number_label(n: Option<&Number>) -> Option<String> {
     n.and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|u| u as i64)))
         .map(|v| v.to_string())
-}
-
-/* --------------------------------- sidebar ---------------------------- */
-
-#[allow(clippy::too_many_arguments)]
-fn sidebar(
-    ui: &mut Ui<'_>,
-    bridge: &BridgeHost,
-    machine: &str,
-    picked_machine: &mut Option<String>,
-    snapshot: Option<&SessionSnapshot>,
-    router: &mut Router,
-) {
-    let theme = ui.theme();
-    // Width comes from the `ui.resizable` split (#1015); the column
-    // only fills it. 52px brand header aligns with the workspace
-    // header's top edge (contract §1/§3).
-    ui.column()
-        .w_fill()
-        .h_fill()
-        .bg(theme.surface)
-        .children(|ui| {
-            ui.row()
-                .w_fill()
-                .h(HEADER_HEIGHT)
-                .px(12.0)
-                .items_center()
-                // Window-drag region: the 52px chrome strip moves the
-                // window where no widget claims the press (ADR-0042).
-                .window_drag()
-                .children(|ui| {
-                    ui.heading("hoxay");
-                });
-            ui.column().w_fill().h(1.0).bg(theme.border);
-            ui.scroll().w_fill().h_fill().p(12.0).gap(4.0).children(|ui| {
-            ui.text("Machines")
-                .text_sm()
-                .text_color(theme.muted_foreground);
-            for info in &bridge.machines {
-                let id = info.id.clone().unwrap_or_else(|| "local".into());
-                let label = info
-                    .label
-                    .clone()
-                    .or_else(|| info.id.clone())
-                    .unwrap_or_else(|| "local".into());
-                let status = info.status.clone().unwrap_or_default();
-                let selected = id == machine;
-                if clickable_row(ui, selected, |ui| {
-                    ui.text(label.clone()).text_sm();
-                    if !status.is_empty() {
-                        ui.text(format!("· {status}"))
-                            .text_sm()
-                            .text_color(theme.muted_foreground);
-                    }
-                }) {
-                    *picked_machine = Some(id.clone());
-                }
-            }
-
-            // Section separator (no margin API — fixed-height spacer).
-            ui.column()
-                .w_fill()
-                .h(9.0)
-                .justify_center()
-                .children(|ui| {
-                    ui.column().w_fill().h(1.0).bg(theme.border);
-                });
-
-            ui.text("Workspaces")
-                .text_sm()
-                .text_color(theme.muted_foreground);
-            let workspaces: Vec<&WorkspaceInfo> = snapshot
-                .and_then(|s| s.workspaces.as_ref())
-                .map(|w| w.iter().collect())
-                .unwrap_or_default();
-            if workspaces.is_empty() {
-                ui.text("No workspaces")
-                    .text_sm()
-                    .text_color(theme.muted_foreground);
-            }
-            for ws in workspaces {
-                workspace_row(ui, bridge, machine, ws, router);
-            }
-            });
-        });
-}
-
-fn workspace_row(
-    ui: &mut Ui<'_>,
-    bridge: &BridgeHost,
-    machine: &str,
-    ws: &WorkspaceInfo,
-    router: &mut Router,
-) {
-    let theme = ui.theme();
-    let ws_id = ws.workspace_id.clone().unwrap_or_default();
-    if ws_id.is_empty() {
-        return;
-    }
-    let label = ws
-        .label
-        .clone()
-        .or_else(|| ws.workspace_id.clone())
-        .unwrap_or_else(|| "workspace".into());
-    let title = match number_label(ws.number.as_ref()) {
-        Some(n) => format!("{n}. {label}"),
-        None => label,
-    };
-    let agent_status = ws.agent_status.clone().unwrap_or_default();
-    let focused = ws.focused.unwrap_or(false);
-    if clickable_row(ui, focused, |ui| {
-        ui.text(title).text_sm();
-        if !agent_status.is_empty() {
-            ui.text(format!("· {agent_status}"))
-                .text_sm()
-                .text_color(theme.muted_foreground);
-        }
-    }) {
-        bridge.select_workspace(machine, &ws_id, machine);
-        router.navigate(&Router::workspace_hash(machine, &ws_id));
-    }
 }
 
 /* ------------------------------ main canvas --------------------------- */

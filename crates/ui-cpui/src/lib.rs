@@ -28,6 +28,7 @@ pub mod right_panel;
 pub mod router;
 pub mod secrets;
 pub mod shell;
+pub mod sidebar;
 pub mod surface_data;
 pub mod sessions;
 pub mod settings;
