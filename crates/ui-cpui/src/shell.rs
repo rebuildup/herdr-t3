@@ -1045,9 +1045,12 @@ fn workspace_header(
                             ui,
                             true,
                             |ui| {
-                                // Minimize2 has no IconName variant yet —
-                                // ArrowDown approximates the unzoom glyph.
-                                icon(ui, IconName::ArrowDown, 14.0, sec_fg);
+                                // Minimize2/Maximize2 have no exact
+                                // IconName variants — WindowMaximize/
+                                // WindowRestore are the closest window-
+                                // zoom glyphs (zoomed → restore).
+                                let zoomed_now = view.layout.and_then(|l| l.zoomed) == Some(true);
+                                icon(ui, if zoomed_now { IconName::WindowRestore } else { IconName::WindowMaximize }, 14.0, sec_fg);
                                 if win_w >= 640.0 {
                                     ui.text("Zoomed").text_size(12.0).text_color(sec_fg);
                                 }
@@ -1066,11 +1069,12 @@ fn workspace_header(
                 // Frequent pane actions — `hidden sm:flex` icon buttons.
                 if win_w >= 640.0 {
                     if let Some(pane) = view.focused_pane {
-                        // Columns2/Rows2 have no IconName variants yet —
-                        // direction arrows approximate the split glyphs.
+                        // Columns2/Rows2 map to the closest layout
+                        // glyphs: Compare (side-by-side columns) and
+                        // SingleColumn (top/bottom split).
                         for (direction, icon_name) in [
-                            ("right", IconName::ArrowRight),
-                            ("down", IconName::ArrowDown),
+                            ("right", IconName::Compare),
+                            ("down", IconName::SingleColumn),
                         ] {
                             let pane_id = pane.pane_id.clone().unwrap_or_default();
                             let m = machine.to_string();
