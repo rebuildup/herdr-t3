@@ -27,6 +27,7 @@ use state_projections::{
 
 use crate::bridge_host::BridgeHost;
 use crate::components::agent_status;
+use crate::components::shell_rows;
 use crate::local_storage::LocalStorage;
 use crate::mount::MountCx;
 use crate::router::{HistoryDirection, Router};
@@ -163,6 +164,11 @@ pub struct SidebarView {
     /// (#1015). The organize section stays unported (inbox plugin
     /// boundary is not wired into the view — recorded gap).
     agent_menu: Rc<RefCell<Option<(cpui::Rect, String, String, String)>>>,
+    /// Hovered agent row's `(anchor rect, AgentHoverCard props)` —
+    /// reset each frame before the shelves render and re-set by the
+    /// hovered `agent_row` (`AgentRow`'s `Tooltip`/`AgentHoverCard`,
+    /// #1015; shows immediately, no canonical open delay).
+    hover_card: Option<(cpui::Rect, Value)>,
     /// Hash a context-menu item asked to navigate to — drained by
     /// `render` after the menu so the `&mut Router` stays out of the
     /// `FnOnce` item closures. `Rc<RefCell>` lets the item closures
@@ -195,6 +201,7 @@ impl SidebarView {
             ws_menu: Rc::new(RefCell::new(None)),
             folder_menu: Rc::new(RefCell::new(None)),
             agent_menu: Rc::new(RefCell::new(None)),
+            hover_card: None,
             pending_nav: Rc::new(RefCell::new(None)),
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
@@ -256,6 +263,9 @@ impl SidebarView {
                 self.pending_nav.clone(),
                 self.agent_menu.clone(),
             );
+        }
+        if let Some((anchor, props)) = self.hover_card.clone() {
+            agent_hover_card(ui, anchor, &props, &mut self.cx);
         }
         // Drain a context-menu navigation request now that `router` is
         // free (the item closures only record the target hash).
@@ -600,6 +610,9 @@ fn body(
                     });
             });
         });
+        // Hover-card state is per-frame: the hovered `agent_row`
+        // re-sets it below; no row hovered → card hides.
+        view.hover_card = None;
         agents_dock(ui, view, bridge, router, machine, &model, dock_h);
     });
 }
@@ -1427,6 +1440,53 @@ fn agent_row(
         *view.agent_menu.borrow_mut() =
             Some((response.rect(), m.clone(), ws_id.clone(), pane_id.clone()));
     }
+    // `Tooltip`/`AgentHoverCard` — while the row is hovered, publish
+    // the card props + anchor for `render`'s overlay pass. Props are
+    // the JSON shape `render_agent_hover_card` consumes (same as the
+    // component-harness stories).
+    if response.hovered() {
+        view.hover_card = Some((
+            response.rect(),
+            json!({
+                "entry": {
+                    "machine": entry.machine,
+                    "agent": entry.agent,
+                    "workspaceTitle": entry.workspace_title,
+                    "tabLabel": entry.tab_label,
+                },
+                "pane": entry.pane,
+                "multiMachine": multi,
+            }),
+        ));
+    }
+}
+
+/// `AgentHoverCard` overlay — canonical `TooltipPopup side="right"
+/// align="start" sideOffset=16` (approximation: no offset, solid
+/// popover surface instead of glass — same recorded diff class as the
+/// menu overlays). Content reuses the component-harness renderer.
+fn agent_hover_card(
+    ui: &mut Ui<'_>,
+    anchor: cpui::Rect,
+    props: &Value,
+    cx: &mut MountCx,
+) {
+    let t = cx.tokens;
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Right,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                shell_rows::render_agent_hover_card(ui, props, &[], cx);
+            });
+    });
 }
 
 /// Agent `ContextMenu` — right-click on an `AgentRow` (#1015 parity
