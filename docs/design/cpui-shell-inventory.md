@@ -153,6 +153,46 @@ simplified renderings are not a reference.
     `agent.read` `<pre>` block with truncated marker).
   - Verified: `cargo check`/`cargo test -p ui-cpui` green (247 tests).
 
+- 2026-12-04 (later still) — `worktrees` surface wired end-to-end:
+  - `SurfaceDataHost` worktrees leg ports `WorktreesSurface`'s
+    `useState` slots: `WorktreesUiState` per scope (`request_key`,
+    keyed `outcome`, `inflight`, `reload`, `error`, `busy`, keyed
+    `confirm`, `force_remove`) + `ensure_worktrees` (canonical
+    `listParams`/`requestKey` — `workspace.worktree` →
+    `{workspace_id}`, else first pane `foreground_cwd ?? cwd` →
+    `{cwd}`; one `worktree.list` per key, reload after mutations),
+    `worktrees_action` (`click:Open|Focus|Remove:{path}` →
+    `worktree.open {workspace_id: source ?? workspace, path, focus}`,
+    confirm-gated `worktree.remove {workspace_id: open_workspace_id,
+    force}`, `worktree.create {workspace_id: source ?? workspace,
+    branch?/base?/label?, focus}` reading real form fields),
+    `worktrees_mutation_result` (canonical `run().finally` — busy
+    clear, verbatim error, `load()` on success, confirm reset on
+    remove), `worktrees_props` (all canonical derivations:
+    `current`-gate, `loading`, `createDisabled` incl. the #417
+    dead-action guard, `repoName`, keyed `confirmEntry`).
+  - `components/worktrees_surface.rs` — full canonical port: header,
+    `SurfaceLoadingRows`/`SurfaceEmpty` arms, error `Alert`s, entry
+    rows (branch glyph, title/branch/`StatusBadge` set,
+    `hover:bg-accent/50`, ghost `xs` Open|Focus/Remove buttons),
+    create form with REAL `ui.text_input`s bound to
+    `MountCx.worktrees[scope]` (scope-keyed — `node_counter` never
+    resets on the product path), remove-confirm `Dialog`
+    (`max-w-md`, force `Switch` label row, Cancel/destructive
+    Remove). `WorktreesGlyph`/`WorktreesDialogBody` registered.
+  - Shell wiring: keep-mounted pump arm, active render arm,
+    `click:*` routing for `active_kind == "worktrees"`, and per-frame
+    `worktrees_retain_scope` + `cx.worktrees` sweep (canonical
+    unmount parity — `right_panel` isn't called while closed).
+    `surface_icon("worktrees")` corrected to `IconName::GitBranch`
+    (canonical `GitBranchIcon`).
+  - Recorded diffs: dialog backdrop/Escape/X dismiss unwired (same
+    gap as sessions dialogs); description `<span class="font-mono">`
+    collapses into the run text; `DialogPanel` `p-6`/`space-y-4`
+    approximated as `p(24)`/`gap(16)`; `border-t` → 1px hairline row.
+  - Verified: `cargo check`/`cargo test -p ui-cpui` green (251 tests,
+    4 new worktrees gating/props tests).
+
 - 2026-12-04 (night) — §2.6 chrome-token finding resolved + matrix re-run:
   - `0dc2c04c` scoped the dark `sidebar*` tokens to the canonical
     `[data-app-sidebar]` block (`src/index.css:441-463`): true-black
@@ -279,7 +319,8 @@ live organize map + AgentRow organize section (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card landed); §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
-wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
+wiring (machines/sessions/agent-details/worktrees wired; other kinds
+still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
 chevrons + pane-scoped disabled states.
 
@@ -452,6 +493,7 @@ reorder+swap — no CPUI DnD primitive), overflow chevrons
 | Panel renders when `isOpen` **even with zero surfaces** → `PanelEmptyState` "Open a surface" launcher | renders on `is_open` always; zero surfaces → `panel_empty_state` launcher rows (canonical 17-action order) | implemented |
 | Tab bar = 52px row: scrollable chip tabs (`h-6` chips, icon+`max-w-36 truncate` title, active accent+ring, × `icon-xs`), overflow chevrons, "+" add `Menu` (17 surfaces, git/agent-details pane-scoped + disabled), "Hide panel" `icon-xs` | 52px tab bar — canonical chip metrics (h-6, pl-1/pr-1.5, gap-0.5, inner px-1.5 py-0.5, icon 14, title 12px max-w-36 clip, × 24px/12px always painted per tab_strip convention), "+"/hide 24px `icon-xs` boxes, canonical paddings; "+" `panel_add_menu` (17-order, anchored, light-dismiss) + "Hide panel" `SidebarCollapsed` glyph | implemented — horizontal scroll/overflow chevrons + tab drag-reorder + × hover-reveal gating remain (cpui scroll is vertical-only; recorded diffs) |
 | All surfaces stay mounted (hidden inactive) — scroll/selection survives | data pumps stay live for every open surface; only the active surface paints | implemented |
+| Surface contents — 17 kinds; canonical `WorktreesSurface` (#114/#333): `worktree.list` keyed by `{workspace_id}`/`{cwd}` request key, entry rows (Open/Focus/Remove, `eventId`=path), remove-confirm dialog + force `Switch`, create form (branch/base/label → `worktree.create`), keyed `confirmRemove`/`busy`/`createDisabled` parity | `worktrees` wired end-to-end — `SurfaceDataHost::ensure_worktrees`/`worktrees_action`/`worktrees_props` + `components/worktrees_surface.rs` port (real `ui.text_input` create fields in `MountCx.worktrees`, scope-keyed; `worktrees_retain_scope` per frame = unmount parity); machines/sessions/agent-details already wired; remaining 13 kinds still placeholders | implemented for worktrees — remaining kinds pending |
 | `ownsDesktopTitleBar` on Electron wide → drag region + WCO inset + fixed controls strip | n/a decision needed for CPUI window chrome (L1a) | contract decision — record |
 | Narrow sheet mode (`max-width: 980px`) | deferred divergence already recorded | keep recorded |
 | Resize handle: absolute left-edge 4px strip, `role=separator`, drag + ArrowLeft/Right ±16 (Shift ±48), `aria-valuemin/max/now`, persist on release | engine `ui.resizable` — `Role::Splitter` + accesskit numeric (value/min/max/step=16), drag + arrow keys, persist on release | implemented — Shift ±48 step unported (engine STEP fixed at 16) |

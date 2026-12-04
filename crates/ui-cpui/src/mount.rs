@@ -151,6 +151,14 @@ pub struct MountCx {
     /// click would (real anchor rect); cleared on fire. `None` in
     /// stories/tests — product behavior is unchanged without the key.
     pub capture_action: Rc<RefCell<Option<String>>>,
+    /// `WorktreesSurface` create-form fields per right-panel scope —
+    /// real `ui.text_input` buffers the surface's `worktree.create`
+    /// action reads back (issue #1015). Keyed by the surface's
+    /// `stateKey` prop (the panel scope), NOT `component_index`:
+    /// `node_counter` never resets on the product path, so index-keyed
+    /// state would leak and never persist.
+    pub worktrees:
+        HashMap<String, Rc<RefCell<crate::components::worktrees_surface::WorktreesFields>>>,
 }
 
 impl MountCx {
@@ -194,6 +202,7 @@ impl MountCx {
             tab_menu: None,
             panel_add_menu: Rc::new(RefCell::new(None)),
             capture_action: Rc::new(RefCell::new(None)),
+            worktrees: HashMap::new(),
         }
     }
 }

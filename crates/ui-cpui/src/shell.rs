@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use cpui::{CursorIcon, IconName, Key, Sizing, Ui};
-use protocol_codec::{AgentInfo, PaneInfo, SessionSnapshot, TabInfo};
+use protocol_codec::{AgentInfo, PaneInfo, SessionSnapshot, TabInfo, WorkspaceInfo};
 use serde_json::{Number, Value};
 use state_projections::notices::{AttentionTracker, NoticeStore};
 use state_projections::{
@@ -605,6 +605,18 @@ impl ShellView {
             .and_then(|s| s.focused_workspace_id.clone())
             .unwrap_or_default();
         let scope = scope_key(&machine, &focused_workspace);
+        // `WorktreesSurface` unmount parity — the surface (and its
+        // `useState`, incl. the create-form fields in `cx.worktrees`)
+        // exists only while the right panel is open on this scope; a
+        // close or scope switch drops the host state. `right_panel`
+        // can't own this: it isn't called while closed.
+        let live_scope = if self.panel.store.get(&scope).is_open {
+            scope.as_str()
+        } else {
+            ""
+        };
+        self.panel.data.worktrees_retain_scope(live_scope);
+        self.panel.cx.worktrees.retain(|k, _| k == live_scope);
         // #990 live-device proof hooks — both env-gated and inert in
         // normal runs. `HOXAY_CPUI_OPEN_SURFACE=sessions` docks the
         // sessions surface for the focused scope; `HOXAY_CPUI_
@@ -1009,7 +1021,7 @@ fn surface_icon(kind: &str) -> IconName {
         "projects" => IconName::Package,
         "scripts" => IconName::Wrench,
         "checkpoints" => IconName::History,
-        "worktrees" => IconName::Compare,
+        "worktrees" => IconName::GitBranch,
         "automations" => IconName::Calendar,
         "conversations" => IconName::MessageSquare,
         "usage" => IconName::Cpu,
@@ -3231,7 +3243,17 @@ fn right_panel(
     // model's `focusedPane`; no `snapshot.focused_pane_id` fallback).
     let focused_pane_id = panel_focused_pane(snapshot, workspace_id)
         .and_then(|p| p.pane_id.clone());
-
+    // `workspace` — the canonical `RightPanel` surface prop: the
+    // workspace this panel scope renders for, resolved from the
+    // snapshot by id.
+    let workspace = snapshot
+        .and_then(|s| s.workspaces.as_deref())
+        .and_then(|list| {
+            workspace_id.and_then(|wid| {
+                list.iter()
+                    .find(|w| w.workspace_id.as_deref() == Some(wid))
+            })
+        });
     ui.column()
         .w(panel.panel_width)
         .h_fill()
@@ -3452,6 +3474,12 @@ fn right_panel(
                             }
                         }
                     }
+                    // `WorktreesSurface.load` — one `worktree.list`
+                    // per request key; the reload/inflight gates make
+                    // the per-frame keep-mounted call a no-op.
+                    "worktrees" => panel.data.ensure_worktrees(
+                        bridge, machine, scope, workspace, snapshot,
+                    ),
                     _ => {}
                 }
             }
@@ -3470,6 +3498,9 @@ fn right_panel(
                             .unwrap_or("")
                             .to_string();
                         agent_details_surface(ui, panel, bridge, machine, snapshot, &pane_id);
+                    }
+                    Some("worktrees") => {
+                        worktrees_surface(ui, panel, scope, workspace);
                     }
                     Some(kind) => {
                         let title = active.as_ref().map(|s| s.title()).unwrap_or("Surface");
@@ -3506,6 +3537,15 @@ fn right_panel(
             let snapshot = bridge.snapshots.get(machine);
             panel.data.sessions_action(
                 bridge, machine, scope, &event, now, snapshot, router, machine,
+            );
+        } else if active_kind == Some("worktrees") {
+            panel.data.worktrees_action(
+                bridge,
+                machine,
+                scope,
+                workspace.and_then(|w| w.workspace_id.as_deref()),
+                &event,
+                &panel.cx,
             );
         } else {
             panel.data.machines_action(bridge, machine, &event, now);
@@ -3652,6 +3692,22 @@ fn machines_surface(ui: &mut Ui<'_>, panel: &mut PanelState, bridge: &BridgeHost
     panel.data.ensure_machines(bridge, machine, now);
     let props = panel.data.machines_props(machine);
     crate::components::machines_surface::render_fixture(ui, &props, &[], &mut panel.cx);
+}
+
+/// `worktrees.surface` — build the live prop bag and render the
+/// ported `WorktreesSurface` component (canonical #114/#333). Data
+/// ensure already ran in the keep-mounted pump; `worktrees_props`
+/// derives `current`/`loading`/`createDisabled`/confirm gating.
+fn worktrees_surface(
+    ui: &mut Ui<'_>,
+    panel: &mut PanelState,
+    scope: &str,
+    workspace: Option<&WorkspaceInfo>,
+) {
+    let props = panel.data.worktrees_props(scope, workspace);
+    crate::components::worktrees_surface::render_fixture(
+        ui, &props, &[], &mut panel.cx,
+    );
 }
 
 /// `sessions.surface` — ensure data (the throttled visible-surface
