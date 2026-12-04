@@ -72,6 +72,24 @@
   "bytes": 76242
  },
  {
+  "file": "panel-add/cpui/01-panel-add-initial.webp",
+  "width": 2880,
+  "height": 1800,
+  "bytes": 90064
+ },
+ {
+  "file": "panel-add/cpui/02-panel-add-settled.webp",
+  "width": 2880,
+  "height": 1800,
+  "bytes": 90064
+ },
+ {
+  "file": "panel-add/electron.webp",
+  "width": 2880,
+  "height": 1800,
+  "bytes": 101232
+ },
+ {
   "file": "panel-keep/cpui/01-panel-keep-initial.webp",
   "width": 2880,
   "height": 1800,

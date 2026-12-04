@@ -3510,6 +3510,18 @@ fn right_panel(
                         let mut pm = panel.cx.panel_add_menu.borrow_mut();
                         *pm = if pm.is_some() { None } else { Some(add.rect()) };
                     }
+                    // Capture-scenario hook (#1015 §2.6): same
+                    // open-state a click would, anchored at the real
+                    // "+" rect; consumed once `rect` reports bounds.
+                    if panel.cx.panel_add_menu.borrow().is_none()
+                        && panel.cx.capture_action.borrow().as_deref() == Some("panel-add")
+                    {
+                        let r = add.rect();
+                        if r.w > 0.0 && r.h > 0.0 {
+                            *panel.cx.panel_add_menu.borrow_mut() = Some(r);
+                            *panel.cx.capture_action.borrow_mut() = None;
+                        }
+                    }
                     // "Hide panel" — `setPanelOpen(scope, false)` keeps
                     // surfaces for reopen.
                     let (_, hide) = ui

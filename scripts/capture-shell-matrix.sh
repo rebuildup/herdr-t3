@@ -224,6 +224,7 @@ mutate_overflow() {
 mutate_narrow() { :; }
 mutate_multi_machine() { :; }
 mutate_pane_menu() { :; }
+mutate_panel_add() { :; }
 
 spec_single()     { SPEC_SET='{}'; }
 spec_sidebar_closed() {
@@ -276,6 +277,30 @@ spec_pane_menu() {
   # `[aria-label="Pane actions"]` (ELEC_ACTION).
   SPEC_SET='{"hoxay-cpui:capture-action": "pane-menu"}'
 }
+spec_panel_add() {
+  # Interaction leg (#1015 §2.6): the right-panel "+" add-surface
+  # MenuPopup open. Panel stays open on the seeded machines+sessions
+  # surfaces; CPUI fires via the capture-action hook, the Electron
+  # leg clicks `[aria-label="Add panel surface"]`.
+  SPEC_SET=$(python3 - "$WS_A_ID" <<'PY'
+import json, sys
+ws = sys.argv[1]
+scope = "local\n" + ws
+by_scope = {scope: {
+    "isOpen": True,
+    "activeSurfaceId": "machines",
+    "surfaces": [
+        {"id": "machines", "kind": "machines"},
+        {"id": "sessions", "kind": "sessions"},
+    ],
+}}
+print(json.dumps({
+    "herdr-t3:right-panel:v1": by_scope,
+    "hoxay-cpui:capture-action": "panel-add",
+}))
+PY
+)
+}
 
 # Scenario function names use underscores (bash identifiers cannot
 # contain the dashes used in scenario/shot names).
@@ -321,6 +346,7 @@ SCENARIOS_ALL=(
   "narrow"
   "multi-machine"
   "pane-menu"
+  "panel-add"
 )
 
 if [[ $# -gt 0 ]]; then
@@ -335,6 +361,7 @@ for sc in "${SCENARIOS[@]}"; do
   case "$sc" in
     narrow) SC_WIN="900x640"; SC_VIEWPORT="900x640" ;;
     pane-menu) SC_ACTION="pane-menu" ;;
+    panel-add) SC_ACTION="panel-add" ;;
   esac
   # multi-machine runs last in the default order; it needs the bridge
   # restarted after endpoints.json appears.
