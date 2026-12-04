@@ -92,17 +92,21 @@ correctly under every variation tried — plain, `.opaque()`, `.ime()`,
 inside `ui.resizable` second child, inside offset `overflow_hidden`
 stack cells, `Sizing::FILL` inside `children_with_response`, `frame.text`
 glyphs, and continuous 50 ms waker repaints (damage/partial-paint path).
-In the product app the same call chain fails even for a lone
-`frame.rect` that verifiably reaches `Frame::fill`→`Canvas::rect` with a
-valid clip/limit — so the ops are issued into a canvas whose pixels do
-not present. Suspect area narrowed to the product frame's canvas/surface
-binding (IOSurface acquire/show rotation in `present/apple.rs`, or the
-`cover`/`opaque` interaction at `damage.rs:55` — the terminal mount is
-`.opaque()` and ~75% of the window, the largest opaque node becomes
-`cover_next_frame`). `ui.canvas` replay remains a separate open
-question. Fix area: `vendor/cpui`/`vendor/cpui-render` — never an
-accepted GPUI limitation. Blocks §1.5 pane pixels and the L1d
-real-window terminal evidence.
+
+Root cause narrowed 2026-12-04: an overdraw probe in `Frame::fill`
+showed the terminal's per-row background `FillRect`s (1164×14 strips,
+a=1) **do paint** — the custom element composites; the "black canvas"
+is the terminal's opaque dark row fills. The actual defect is narrower:
+**glyph/`FillText` ops do not rasterize** in the real window (fills
+work, text doesn't). Suspect: the terminal scene's font spec
+(`{size}px {font_family}` from `options.font_family` /
+`default_font_family()`) fails to resolve a real font in the window —
+`parse_font_spec` may yield an empty/unusable family while the repro's
+explicit `"16px Menlo"` worked. `ui.canvas` replay remains a separate
+open question. Fix area: font resolution for terminal `FillText` in
+`vendor/cpui`/`ui-cpui` terminal painter — never an accepted GPUI
+limitation. Blocks §1.5 pane pixels and the L1d real-window terminal
+evidence.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
