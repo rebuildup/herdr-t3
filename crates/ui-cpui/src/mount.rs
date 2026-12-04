@@ -134,8 +134,9 @@ pub struct MountCx {
     /// `⋯` pane-actions dropdown anchor rect while open — the
     /// `WorkspaceHeader` `DropdownMenu` port (issue #1015). Set by the
     /// trigger's click to its bounds; cleared on item activation or an
-    /// outside press. Transient render state, not persisted.
-    pub pane_menu: Option<cpui::Rect>,
+    /// outside press. `Rc<RefCell>` so the trigger, item closures and
+    /// dismiss overlay share open-state without `&mut` borrow chains.
+    pub pane_menu: Rc<RefCell<Option<cpui::Rect>>>,
     /// Tab context-menu anchor + `tab_id` while open — the `TabStrip`
     /// `ContextMenu` port (issue #152 parity, #1015). Set by a pill's
     /// secondary click; cleared on item activation or outside press.
@@ -179,7 +180,7 @@ impl MountCx {
             hovered_toasts: std::collections::HashSet::new(),
             git: HashMap::new(),
             checkpoints: HashMap::new(),
-            pane_menu: None,
+            pane_menu: Rc::new(RefCell::new(None)),
             tab_menu: None,
         }
     }

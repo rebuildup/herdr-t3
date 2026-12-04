@@ -658,7 +658,8 @@ impl ShellView {
         // trigger set on click. Rendered before the `self.panel`/`bridge`
         // mutable uses below so the `panel`/`snapshot` borrows stay
         // sequential (NLL).
-        if let Some(anchor) = panel.cx.pane_menu {
+        let pane_menu_anchor = panel.cx.pane_menu.borrow().clone();
+        if let Some(anchor) = pane_menu_anchor {
             pane_actions_menu(ui, bridge, &machine, snapshot, route_workspace.as_deref(), anchor, &mut panel.cx);
         }
         // Tab context menu — same transient-state channel, anchored at
@@ -1053,7 +1054,8 @@ fn workspace_header(
                     ui.set_cursor(CursorIcon::Pointer);
                 }
                 if more.clicked() {
-                    cx.pane_menu = if cx.pane_menu.is_some() {
+                    let mut pm = cx.pane_menu.borrow_mut();
+                    *pm = if pm.is_some() {
                         None
                     } else {
                         Some(more.rect())
@@ -1099,7 +1101,7 @@ fn pane_actions_menu(
             .h_fill()
             .children_with_response(|_| {});
         if r.clicked() {
-            cx.pane_menu = None;
+            *cx.pane_menu.borrow_mut() = None;
         }
     });
     ui.overlay(cpui::Place::Anchored {
@@ -1135,13 +1137,39 @@ fn pane_actions_menu(
                     }
                     if enabled && r.clicked() {
                         let _ = bridge.rpc(&m, &method, params);
-                        cx.pane_menu = None;
+                        *cx.pane_menu.borrow_mut() = None;
                     }
                 };
                 let sep = |ui: &mut Ui<'_>| {
                     ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                         ui.column().h(1.0).w_fill().bg(t.border);
                     });
+                };
+                // Rename… items open the shared `RenameDialog` via
+                // `bridge.rename` (not an RPC) — same row chrome as
+                // `rpc_item`, different activation.
+                let rename_item = |ui: &mut Ui<'_>, label: &str, enabled: bool, kind: &str, id: String, item_label: String| {
+                    let rn = bridge.rename.clone();
+                    let (kind, id, mm) = (kind.to_string(), id, m.clone());
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .rounded(4.0)
+                        .when(enabled, |x| x.hover(|s| s.bg(t.muted)))
+                        .when(!enabled, |x| x.opacity(0.5))
+                        .children_with_response(|ui| {
+                            ui.text(label.to_string()).text_size(13.0).text_color(t.foreground);
+                        });
+                    if enabled && r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if enabled && r.clicked() {
+                        *rn.borrow_mut() = Some((kind, id, item_label, mm));
+                        *cx.pane_menu.borrow_mut() = None;
+                    }
                 };
 
                 rpc_item(ui, "Split right", focused.is_some(), "pane.split",
@@ -1158,6 +1186,19 @@ fn pane_actions_menu(
                 sep(ui);
                 rpc_item(ui, if zoomed { "Unzoom" } else { "Zoom" }, focused.is_some(), "pane.zoom",
                     serde_json::json!({"pane_id":fid}));
+                // Rename tab/pane — canonical `WorkspaceHeader` ⋯ items;
+                // open the shared `RenameDialog` via `bridge.rename`.
+                let tab_target = view.active_tab.and_then(|t| {
+                    t.tab_id.clone().map(|id| (id, t.label.clone().unwrap_or_default()))
+                });
+                if let Some((tid2, tlab)) = tab_target {
+                    rename_item(ui, "Rename tab", true, "tab", tid2, tlab);
+                }
+                if let Some(p) = view.focused_pane {
+                    if let Some(pid2) = p.pane_id.clone() {
+                        rename_item(ui, "Rename pane", true, "pane", pid2, pane_title(p));
+                    }
+                }
             });
     });
 }
@@ -1389,6 +1430,21 @@ fn pane_context_menu(
                 item(ui, if zoomed { "Unzoom" } else { "Zoom" }, false, {
                     let p = serde_json::json!({"pane_id":pid});
                     Some(rpc("pane.zoom", p))
+                });
+                // Rename… — opens the shared `RenameDialog`; label via
+                // `pane_title` on the matching `PaneInfo`.
+                item(ui, "Rename…", false, {
+                    let pane_label = view
+                        .tab_panes
+                        .iter()
+                        .find(|p| p.pane_id.as_deref() == Some(pid.as_str()))
+                        .map(|p| pane_title(p))
+                        .unwrap_or_default();
+                    let rn = bridge.rename.clone();
+                    let (m3, p3, l3) = (m.clone(), pid.clone(), pane_label);
+                    Some(Box::new(move || {
+                        *rn.borrow_mut() = Some(("pane".to_string(), p3, l3, m3));
+                    }))
                 });
                 ui.column().h(9.0).w_fill().justify_center().children(|ui| {
                     ui.column().h(1.0).w_fill().bg(t.border);
