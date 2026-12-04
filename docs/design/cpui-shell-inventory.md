@@ -288,13 +288,35 @@ simplified renderings are not a reference.
     disabled={!focusedPane}`. `header_icon_button` gained an
     `enabled` param; `ContextCardTrigger` landed (persisted open
     flag; card body still open).
+- 2026-12-05 — `ContextCardTrigger` + `panel-add` §2.6 leg:
+  - `ContextCardTrigger` wired (`4fdb802e`): 28px `icon-sm` header
+    button between the split buttons and "⋯" — `IconName::Info`,
+    ghost → `bg-secondary` while open, `disabled:opacity-50` without
+    a focused pane, toggles `ContextCardStore` (the existing
+    `context_card.rs` port, `herdr-t3:context-card:v1`) on scope
+    `${machine}\n${workspace_id}`. `ShellView.context_cards` owns the
+    store (survives `MountCx` theme-flip rebuilds). "Context" tooltip
+    unported like sibling header buttons; the card body
+    (`WorkspaceContextCard`/`PaneContextCard`) remains the §1.5 gap.
+  - `panel-add` interaction scenario added to
+    `capture-shell-matrix.sh` (11th leg): panel open on
+    machines+sessions, `hoxay-cpui:capture-action: "panel-add"` fires
+    the "+" add-surface `MenuPopup` at its real anchor rect (same
+    first-frame `Response::rect` guard as `pane-menu`); the Electron
+    leg clicks `[aria-label="Add panel surface"]` via `ELEC_ACTION`.
+    Captured both legs; `compare-shell-matrix.py` row: mean-abs diff
+    9.89, lit% 1.6 vs 1.5, sidebar-band luminance parity — menu region
+    ~1.8× lit density vs `panel-open` baseline confirms the popover
+    painted. Note: window-id resolution needed `CPUI_SETTLE_MS=20000`
+    under load (load avg ~10–15, concurrent capture session); the
+    4s default + 5×1s retry budget can be too tight on a busy host.
 
-Still open per §1: §1.3 workspace drag-reorder +
-live organize map + AgentRow organize section (connection
+Still open per §1: §1.3 workspace drag-reorder (connection
 note landed; `closed`→retrying leg recorded; all three sidebar context
 menus + the agent hover card landed); §1.4
 `ContextCardTrigger` landed (card body pending); rename/drag + ⋯ surface-row → surface-content
-wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard`;
+wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap +
+`WorkspaceContextCard`/`PaneContextCard` body;
 ⌘⌥Arrow chord verified (`pane_focus_chord` + all canonical guards). §1.6 store parity + resize-handle a11y verified + overflow
 chevrons; header split buttons now render disabled (not absent)
 without a focused pane.
@@ -456,7 +478,7 @@ surface contents, detail polish.
 | Pane frames: `paneCanvasView` fractions, hairline emphasis (none/focused/unfocused), `overflow-hidden`, title tooltip, click→focus, operator-role promotion on real input intent | frames + hairlines + terminal mount + click activate | mostly keep — verify operator/writable semantics vs #584 (observe vs attach) |
 | Pane context menu (Focus/Split right/down/Zoom/Details/Copy output/Close pane) | anchored menu: canonical order — Focus/Split right/down/Zoom/Details…/Copy output…/sep/Close pane + light-dismiss + item icons | implemented — Details… opens `agent-details:{pane}` surface; Copy output… opens `PaneCopyDialog` port; icons ported with cpui-icons approximations (Mouse/Compare/SingleColumn/Expand/Info/Copy/Close — no Columns2/Rows2/Maximize2/MousePointerClick/X equivalents); Split rows' stray destructive styling removed (canonical plain); tab context menu icons likewise (Mouse/Edit/ChevronLeft/ChevronRight/Close) |
 | Pane drag-swap (`pane.swap`) | absent | recorded gap (no pointer-drag DnD) |
-| `WorkspaceContextCard` overlay for focused agent pane | absent | L3 composite — record |
+| `WorkspaceContextCard` overlay for focused agent pane | `ContextCardTrigger` landed (header toggle + persisted `ContextCardStore`); card body absent | L3 composite — record |
 | `PaneMessageDialog` / `PaneCopyDialog` | both ported — `PaneMessageDialog` (agent.prompt / pane.send_text+send_keys, Cmd+Enter); `PaneCopyDialog` in `pane_copy.rs` (transcript+scrollback+agent.read candidates, clean-copy, persisted patterns) | implemented |
 | ⌘/Ctrl+Alt+Arrow `pane.focus_direction` chord | `pane_focus_chord` in `shortcuts.rs` mirrors the platform predicate (mac `cmd&&!ctrl&&!alt`, else `ctrl&&alt&&!cmd`), all four directions → `pane.focus_direction`; guards for palette-open, popup focus (`focus_in_popup` = dialog/menu), editable target, terminal exemption all wired in `product_app.rs` | implemented — `isComposing` residual documented (modified IME keystroke could match, same exposure as DOM) |
 
