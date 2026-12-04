@@ -153,13 +153,34 @@ simplified renderings are not a reference.
     `agent.read` `<pre>` block with truncated marker).
   - Verified: `cargo check`/`cargo test -p ui-cpui` green (247 tests).
 
+- 2026-12-04 (night) — §2.6 chrome-token finding resolved + matrix re-run:
+  - `0dc2c04c` scoped the dark `sidebar*` tokens to the canonical
+    `[data-app-sidebar]` block (`src/index.css:441-463`): true-black
+    surface, scoped foreground/muted/control + 8%/11% contrast-fg row
+    mixes — previously the global `--card` (#111) stack, which floated
+    the sidebar lighter than the Electron leg. Surfaces outside the
+    sidebar scope (settings modal nav) keep global `--sidebar` values
+    via new `sidebar_global_*` tokens; light scope is identical in
+    both scopes (same zinc scale).
+  - Matrix re-run at `0dc2c04c` (CPUI leg via `CPUI_APP_BIN` from the
+    clean `hoxay-1015-matrix` worktree, now tracking the same commit);
+    all 9 scenarios re-captured and WebP/manifest regenerated.
+  - Luminance re-measure (sidebar band, sampled column profiles):
+    CPUI ≈1.3–2.9 vs Electron ≈3.7–6.8 across scenarios — the ~3×
+    divergence is gone. Residual ≈3-level delta is the Electron leg's
+    own chrome lift (renders ≈#030303 over the canonical #000 scope,
+    likely a translucent chrome layer); sub-perceptual, recorded not
+    chased.
+  - §2.6 same-state re-run against the new interaction layer
+    (`e3b348a2` pane menus / panel add flow / PaneCopyDialog) is now
+    landed — see `docs/design/evidence/shell-matrix/`.
+
 Still open per §1: §1.1 `SidebarControl` trigger; §1.3 connection
 note + context menus/dialogs/drag + live organize map; §1.4
 `ContextCardTrigger` + rename/drag + ⋯ surface-row → surface-content
 wiring (agent-details wired; other kinds still pending placeholders); §1.5 pane drag-swap + `WorkspaceContextCard` + ⌘⌥Arrow chord
 verify; §1.6 store parity verify + overflow chevrons + pane-scoped
-disabled states + resize-handle aria semantics; §2.6 Electron↔CPUI
-same-state comparison re-run against the new interaction layer.
+disabled states + resize-handle aria semantics.
 
 ### Blocker found — `ui.custom`/`App::paint` never composites on the real window (2026-12-04)
 
