@@ -86,27 +86,22 @@ inside the same `overflow_hidden` pane cell paints correctly, and a
 canvas in the unclipped header row also fails — so it is not clip
 geometry; it is the deferred-callback draw path itself.
 
-Bisected 2026-12-04 with `crates/ui-cpui/src/bin/cpui-paint-repro.rs`
-(minimal real-window app): `ui.custom`/`App::paint` composites
-correctly under every variation tried — plain, `.opaque()`, `.ime()`,
-inside `ui.resizable` second child, inside offset `overflow_hidden`
-stack cells, `Sizing::FILL` inside `children_with_response`, `frame.text`
-glyphs, and continuous 50 ms waker repaints (damage/partial-paint path).
-
-Root cause narrowed 2026-12-04: an overdraw probe in `Frame::fill`
-showed the terminal's per-row background `FillRect`s (1164×14 strips,
-a=1) **do paint** — the custom element composites; the "black canvas"
-is the terminal's opaque dark row fills. The actual defect is narrower:
-**glyph/`FillText` ops do not rasterize** in the real window (fills
-work, text doesn't). Suspect: the terminal scene's font spec
-(`{size}px {font_family}` from `options.font_family` /
-`default_font_family()`) fails to resolve a real font in the window —
-`parse_font_spec` may yield an empty/unusable family while the repro's
-explicit `"16px Menlo"` worked. `ui.canvas` replay remains a separate
-open question. Fix area: font resolution for terminal `FillText` in
-`vendor/cpui`/`ui-cpui` terminal painter — never an accepted GPUI
-limitation. Blocks §1.5 pane pixels and the L1d real-window terminal
-evidence.
+CORRECTED 2026-12-04: the "deferred paint produces 0 pixels" conclusion
+was a **measurement artifact**, not a renderer defect. A full-pane pixel
+scan (`x∈[538,2872]`, `y∈[122,1784]` device px) shows **14290 nonzero /
+10284 bright** terminal pixels — identical across the manual run and both
+`capture-cpui.sh` outputs. Earlier "black canvas" scans used
+`y>270, x>1008` device px, which fell below/beside the actual glyph rows
+and read as empty. Verified end-to-end: `ui.custom`/`App::paint`,
+`ui.canvas`, `frame.text`/`FillText`, and row `FillRect`s all composite
+on the real window; damage/partial-paint, `.opaque()`, `.ime()`,
+resizable/offset-stack/`Sizing::FILL`/`children_with_response` structures,
+continuous repaints, and IOSurface present all behave correctly (proven
+with `crates/ui-cpui/src/bin/cpui-paint-repro.rs`). No vendored-cpui
+renderer fix is required. The remaining L1b work is the actual
+Electron↔CPUI same-state visual/structural comparison — the earlier
+"0.87% equivalent" diff must be re-run against verified non-degenerate
+captures of the SAME fixture state.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
