@@ -98,7 +98,20 @@ on the real window; damage/partial-paint, `.opaque()`, `.ime()`,
 resizable/offset-stack/`Sizing::FILL`/`children_with_response` structures,
 continuous repaints, and IOSurface present all behave correctly (proven
 with `crates/ui-cpui/src/bin/cpui-paint-repro.rs`). No vendored-cpui
-renderer fix is required. The remaining L1b work is the actual
+renderer fix is required.
+
+Sidebar gap root-caused 2026-12-04 via CDP `innerText` dump of the
+Electron leg: the canonical sidebar renders **multiple machines** —
+"Local" (ui-a, ui-b) plus a "Lab Windows" folder group containing
+"Ubuntu (WSL)" and "Windows" workspace rows. CPUI shows only the local
+rows because `workspaces_by_machine` fills solely from
+`bridge.snapshots[id].workspaces`, and remote-machine snapshots never
+arrive — `SessionHub` connects the local socket but does not probe/connect
+the saved remote machines the way the TS bridge does (their
+`machines`-frame registry entries merge via `merge_machines`, but no
+snapshot fetch follows). Fix area: remote-machine connect/probe in
+`crates/ui-cpui/src/bridge_host.rs`/`herdr-bridge` `SessionHub` — real
+bridge-layer work, not UI invention. Remaining L1b work is the actual
 Electron↔CPUI same-state visual/structural comparison — the earlier
 "0.87% equivalent" diff must be re-run against verified non-degenerate
 captures of the SAME fixture state.
