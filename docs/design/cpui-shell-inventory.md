@@ -84,14 +84,25 @@ Widened 2026-12-04: a `ui.canvas().paint()` debug rect also produced
 elements (bg, borders, `ui.text`) composite fine. Isolation: `ui.text`
 inside the same `overflow_hidden` pane cell paints correctly, and a
 canvas in the unclipped header row also fails — so it is not clip
-geometry; it is the deferred-callback draw path itself. Prime suspect:
-`frame.within(visible)` sets `frame.limit` while paint callbacks may
-emit draws in a different coordinate space, or `limit` handling in
-`cpui-render` drops callback-issued ops — normal elements bypass
-`within` by passing clip per draw call. Fix area: deferred paint
-(`Content::Drawing` replay / `Content::Custom` → `App::paint`) in
-`vendor/cpui`/`vendor/cpui-render` — never an accepted GPUI limitation.
-Blocks §1.5 pane pixels and the L1d real-window terminal evidence.
+geometry; it is the deferred-callback draw path itself.
+
+Bisected 2026-12-04 with `crates/ui-cpui/src/bin/cpui-paint-repro.rs`
+(minimal real-window app): `ui.custom`/`App::paint` composites
+correctly under every variation tried — plain, `.opaque()`, `.ime()`,
+inside `ui.resizable` second child, inside offset `overflow_hidden`
+stack cells, `Sizing::FILL` inside `children_with_response`, `frame.text`
+glyphs, and continuous 50 ms waker repaints (damage/partial-paint path).
+In the product app the same call chain fails even for a lone
+`frame.rect` that verifiably reaches `Frame::fill`→`Canvas::rect` with a
+valid clip/limit — so the ops are issued into a canvas whose pixels do
+not present. Suspect area narrowed to the product frame's canvas/surface
+binding (IOSurface acquire/show rotation in `present/apple.rs`, or the
+`cover`/`opaque` interaction at `damage.rs:55` — the terminal mount is
+`.opaque()` and ~75% of the window, the largest opaque node becomes
+`cover_next_frame`). `ui.canvas` replay remains a separate open
+question. Fix area: `vendor/cpui`/`vendor/cpui-render` — never an
+accepted GPUI limitation. Blocks §1.5 pane pixels and the L1d
+real-window terminal evidence.
 
 ## 1. Region inventory — canonical vs CPUI product path
 
