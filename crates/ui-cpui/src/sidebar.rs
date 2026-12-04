@@ -32,6 +32,8 @@ use crate::mount::MountCx;
 use crate::router::{HistoryDirection, Router};
 use crate::tokens::tokens;
 use crate::worktrees::WorktreeIndex;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 const CONTENT_INSET: f32 = 8.0;
 const ROW_INSET: f32 = 10.0;
@@ -148,6 +150,16 @@ pub struct SidebarView {
     hovered_folder: Option<String>,
     /// Shelf flags changed this frame → persisted at end of `render`.
     shelves_dirty: bool,
+    /// Workspace context-menu anchor + `(machine_id, workspace_id)`
+    /// while open — the `WorkspaceRow` `ContextMenu` port (#1015).
+    /// `Rc<RefCell>` so the trigger, the dismiss overlay and the item
+    /// closures all share one open-state without `&mut` borrow chains.
+    ws_menu: Rc<RefCell<Option<(cpui::Rect, String, String)>>>,
+    /// Hash a context-menu item asked to navigate to — drained by
+    /// `render` after the menu so the `&mut Router` stays out of the
+    /// `FnOnce` item closures. `Rc<RefCell>` lets the item closures
+    /// record the target without a `&mut` borrow chain.
+    pending_nav: Rc<RefCell<Option<String>>>,
     cx: MountCx,
     cx_dark: bool,
 }
@@ -172,6 +184,8 @@ impl SidebarView {
             shelf_limits,
             hovered_folder: None,
             shelves_dirty: false,
+            ws_menu: Rc::new(RefCell::new(None)),
+            pending_nav: Rc::new(RefCell::new(None)),
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
         }
@@ -210,6 +224,17 @@ impl SidebarView {
             body(ui, self, bridge, router, machine, active, worktrees);
             footer(ui, self, bridge, router);
         });
+        // Workspace context menu — transient state set by a row's
+        // secondary click; rendered after the column so `router` is
+        // free for the Focus item's navigate.
+        if let Some((anchor, mid, wsid)) = self.ws_menu.borrow().clone() {
+            workspace_context_menu(ui, bridge, machine, anchor, &mid, &wsid, &mut self.cx, self.pending_nav.clone(), self.ws_menu.clone());
+        }
+        // Drain a context-menu navigation request now that `router` is
+        // free (the item closures only record the target hash).
+        if let Some(hash) = self.pending_nav.borrow_mut().take() {
+            router.navigate(&hash);
+        }
     }
 
     /// Drain pending `herdr-t3:sidebar:agents:{section}` writes —
@@ -741,6 +766,113 @@ fn workspace_row(
         bridge.select_workspace(&m, &wsid, &cur);
         router.navigate(&Router::workspace_hash(&m, &wsid));
     }
+    // `ContextMenuTrigger` — right-click opens the workspace context
+    // menu anchored at the row (#1015 parity with `WorkspaceRow`).
+    if response.secondary_clicked() {
+        *view.ws_menu.borrow_mut() = Some((response.rect(), m.clone(), wsid.clone()));
+    }
+}
+
+/// Workspace `ContextMenu` — right-click on a `WorkspaceRow` (#1015
+/// parity with `WorkspaceRow.tsx`). Items: Focus, New workspace here,
+/// Close (destructive). Rename… and Copy workspace ID depend on the
+/// unported rename feature and a public clipboard-write API — recorded
+/// gaps. Anchored below the row, `align=Start`, light-dismiss overlay.
+fn workspace_context_menu(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    current_machine: &str,
+    anchor: cpui::Rect,
+    machine_id: &str,
+    ws_id: &str,
+    cx: &mut MountCx,
+    pending_nav: Rc<RefCell<Option<String>>>,
+    ws_menu: Rc<RefCell<Option<(cpui::Rect, String, String)>>>,
+) {
+    let t = cx.tokens;
+    let mid = machine_id.to_string();
+    let wsid = ws_id.to_string();
+    let cur = current_machine.to_string();
+
+    let wm = ws_menu.clone();
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
+        if r.clicked() {
+            *wm.borrow_mut() = None;
+        }
+    });
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(200.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                let mut item = |ui: &mut Ui<'_>,
+                                label: &str,
+                                destructive: bool,
+                                on_click: Option<Box<dyn FnOnce()>>| {
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .rounded(4.0)
+                        .hover(|s| s.bg(t.muted))
+                        .children_with_response(|ui| {
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(if destructive { t.destructive } else { t.foreground });
+                        });
+                    if r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if r.clicked() {
+                        if let Some(f) = on_click {
+                            f();
+                        }
+                        *ws_menu.borrow_mut() = None;
+                    }
+                };
+                let rpc = |method: &str, params: serde_json::Value| {
+                    let (m, method, params) = (mid.clone(), method.to_string(), params);
+                    Box::new(move || {
+                        let _ = bridge.rpc(&m, &method, params);
+                    }) as Box<dyn FnOnce()>
+                };
+
+                // Focus — same path as the row click: select + navigate.
+                // Navigation is deferred through `pending_nav` (drained
+                // by `render`) so `&mut Router` stays out of the closure.
+                item(ui, "Focus", false, {
+                    let (m2, w2, c2) = (mid.clone(), wsid.clone(), cur.clone());
+                    let nav = Router::workspace_hash(&m2, &w2);
+                    let pn = pending_nav.clone();
+                    Some(Box::new(move || {
+                        bridge.select_workspace(&m2, &w2, &c2);
+                        *pn.borrow_mut() = Some(nav);
+                    }))
+                });
+                item(ui, "New workspace here", false, {
+                    let p = serde_json::json!({"focus": true});
+                    Some(rpc("workspace.create", p))
+                });
+                ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                    ui.column().h(1.0).w_fill().bg(t.border);
+                });
+                item(ui, "Close", true, {
+                    let p = serde_json::json!({"workspace_id": wsid});
+                    Some(rpc("workspace.close", p))
+                });
+            });
+    });
 }
 
 /* ------------------------------ agent shelves --------------------------- */
