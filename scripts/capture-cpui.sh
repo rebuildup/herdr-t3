@@ -30,6 +30,17 @@ OUT="${1:-docs/design/evidence/cpui}"
 SESSION="${UI_SESSION:-ht3cpui}"
 SOCK="${HERDR_SOCKET:-$HOME/.config/herdr/sessions/$SESSION/herdr.sock}"
 SETTLE_MS="${CPUI_SETTLE_MS:-4000}"
+# Scenario matrix support (#1015 §2.6): CPUI_SCENARIO names the shot
+# files, CPUI_KEEP_FIXTURE=1 reuses the already-seeded session
+# (workspace/pane mutations are the caller's job), CPUI_UI_STATE_JSON
+# points at a flat key→JSON-value map merged into the app's
+# hoxay-cpui-ui-state.json before launch, CPUI_WINDOW_SIZE=WxH feeds
+# HOXAY_CPUI_WINDOW_SIZE (narrow-viewport legs).
+SCENARIO="${CPUI_SCENARIO:-settled}"
+UI_STATE_JSON="${CPUI_UI_STATE_JSON:-}"
+KEEP_FIXTURE="${CPUI_KEEP_FIXTURE:-0}"
+WIN_SIZE_ENV=()
+[[ -n "${CPUI_WINDOW_SIZE:-}" ]] && WIN_SIZE_ENV=("HOXAY_CPUI_WINDOW_SIZE=$CPUI_WINDOW_SIZE")
 
 # --- isolation guard (verify-guard equivalent) -------------------------
 case "$SOCK" in
@@ -47,7 +58,10 @@ command -v osascript >/dev/null || { echo "capture-cpui: osascript missing" >&2;
 DIAG_DIR="$(mktemp -d -t cpui-capture-diag)"
 PIDS_FILE="$DIAG_DIR/pids.txt"
 : >"$PIDS_FILE"
-ISO_STATE="$(mktemp -d -t cpui-capture-state)"
+# CPUI_XDG_STATE_HOME lets the matrix driver share one isolated state
+# dir across legs (endpoints.json machine registry must match the
+# Electron leg's bridge); default stays a fresh mktemp dir.
+ISO_STATE="${CPUI_XDG_STATE_HOME:-$(mktemp -d -t cpui-capture-state)}"
 HERDR_LOG="$DIAG_DIR/herdr.log"
 APP_LOG="$DIAG_DIR/hoxay-cpui.log"
 WATCHDOG_LOG="$DIAG_DIR/watchdog.log"
@@ -63,7 +77,7 @@ cleanup() {
     bun harness/ui/reap-cli.ts --pids-file "$PIDS_FILE" >/dev/null 2>&1 || true
   fi
   [[ -n "$WATCHDOG_PID" ]] && kill "$WATCHDOG_PID" 2>/dev/null || true
-  rm -rf "$ISO_STATE"
+  [[ -z "${CPUI_XDG_STATE_HOME:-}" ]] && rm -rf "$ISO_STATE"
 }
 trap cleanup EXIT
 fail() {
@@ -106,6 +120,9 @@ done
 # Deterministic fixture: two workspaces, scrollback-rich panes — the
 # same seed scripts/ui-electron.sh / capture-gpui.sh install so all
 # three product captures compare the same underlying state.
+# CPUI_KEEP_FIXTURE=1 skips the re-seed for scenario-matrix runs that
+# mutate the shared fixture between captures.
+if [[ "$KEEP_FIXTURE" != "1" ]]; then
 for ws in $(herdr --session "$SESSION" workspace list | python3 -c "import json,sys; [print(w['workspace_id']) for w in json.load(sys.stdin)['result']['workspaces']]"); do
   herdr --session "$SESSION" workspace close "$ws" >/dev/null
 done
@@ -127,6 +144,7 @@ for p in "$pane_a" "$pane_b"; do
   [[ "$max" -gt 300 ]] || fail "fixture pane $p did not accumulate scrollback (max=$max)"
 done
 echo "seeded session $SESSION: $id_a/$pane_a + $id_b/$pane_b (scrollback ready)"
+fi
 
 # --- build + launch the real CPUI window --------------------------------
 ./scripts/ghostty-vt/ensure-native.sh >/dev/null
@@ -134,9 +152,26 @@ cargo build -p ui-cpui --bin hoxay-cpui --quiet || fail "cargo build -p ui-cpui 
 APP_BIN="$REPO_ROOT/target/debug/hoxay-cpui"
 [[ -x "$APP_BIN" ]] || fail "hoxay-cpui not built: $APP_BIN"
 
-HERDR_SOCKET="$SOCK" \
+# Optional persisted UI state (sidebar open flag, right-panel scope
+# map, …) seeded before launch — the CPUI analogue of the Electron
+# leg's localStorage injection. File format: flat key→JSON value,
+# exactly the hoxay-cpui-ui-state.json document shape.
+if [[ -n "$UI_STATE_JSON" ]]; then
+  [[ -f "$UI_STATE_JSON" ]] || fail "CPUI_UI_STATE_JSON not found: $UI_STATE_JSON"
+  mkdir -p "$ISO_STATE/herdr-t3-config"
+  python3 - "$UI_STATE_JSON" "$ISO_STATE/herdr-t3-config/hoxay-cpui-ui-state.json" <<'PY' || fail "UI state seed failed"
+import json, sys
+src, dst = sys.argv[1], sys.argv[2]
+data = json.load(open(src))
+assert isinstance(data, dict), "UI state seed must be a flat JSON object"
+json.dump(data, open(dst, "w"))
+PY
+fi
+
+env HERDR_SOCKET="$SOCK" \
 XDG_STATE_HOME="$ISO_STATE" \
 HERDR_T3_CONFIG_DIR="$ISO_STATE/herdr-t3-config" \
+${WIN_SIZE_ENV[@]+"${WIN_SIZE_ENV[@]}"} \
 "$APP_BIN" >"$APP_LOG" 2>&1 &
 APP_PID=$!
 record_pid "$APP_PID" hoxay-cpui
@@ -168,15 +203,22 @@ sleep 1
 mkdir -p "$OUT"
 # Occlusion-proof capture: `-l<windowid>` grabs only the hoxay-cpui
 # window surface — immune to overlapping windows from other apps.
-WIN_ID="$(swift "$REPO_ROOT/scripts/gpui-window-id.swift" "$APP_PID" | head -1)"
+# The window can take a moment to become on-screen/listed under load;
+# retry briefly before failing.
+WIN_ID=""
+for i in 1 2 3 4 5; do
+  WIN_ID="$(swift "$REPO_ROOT/scripts/gpui-window-id.swift" "$APP_PID" | head -1)"
+  [[ "$WIN_ID" =~ ^[0-9]+$ ]] && break
+  sleep 1
+done
 [[ "$WIN_ID" =~ ^[0-9]+$ ]] || fail "could not resolve hoxay-cpui window id"
 shot() {
   local name="$1"
   screencapture -o -x -l"$WIN_ID" "$OUT/$name.png" || fail "screencapture failed for $name"
   echo "captured $OUT/$name.png"
 }
-shot "01-fixture-initial"
+shot "01-${SCENARIO}-initial"
 sleep 2
-shot "02-fixture-settled"
+shot "02-${SCENARIO}-settled"
 
 echo "done: $OUT (diagnostics: $DIAG_DIR)"

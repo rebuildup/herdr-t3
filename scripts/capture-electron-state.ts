@@ -16,8 +16,21 @@ const BASE = process.argv[3] ?? "http://localhost:5737/";
 const CHROME =
   process.env.CHROME ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const PORT = 9334;
+const PORT = Number(process.env.ELEC_CDP_PORT ?? 9334);
 const SESSION = process.env.UI_SESSION ?? "ht3cpui";
+// Scenario-matrix support (#1015 §2.6): ELEC_UI_STATE_JSON points at a
+// `{"set": {key: rawItemString}, "remove": [key…]}` document applied
+// to localStorage before the app loads (same keys the CPUI leg seeds
+// into hoxay-cpui-ui-state.json — encodings differ per leg, see
+// src/lib/localStorage.ts vs crates/ui-cpui/src/local_storage.rs).
+// ELEC_VIEWPORT=WxH overrides the 1440x900 emulation (narrow legs);
+// ELEC_SELECT_WORKSPACE=<label> clicks the matching sidebar row so the
+// canvas lands on the same workspace the CPUI leg shows.
+const UI_STATE_JSON = process.env.ELEC_UI_STATE_JSON ?? "";
+const [VIEW_W, VIEW_H] = (process.env.ELEC_VIEWPORT ?? "1440x900")
+  .split("x")
+  .map((n) => Number(n));
+const SELECT_WORKSPACE = process.env.ELEC_SELECT_WORKSPACE ?? "";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -105,8 +118,8 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Emulation.setDeviceMetricsOverride", {
-    width: 1440,
-    height: 900,
+    width: VIEW_W,
+    height: VIEW_H,
     deviceScaleFactor: 2,
     mobile: false,
   });
@@ -120,8 +133,21 @@ try {
 
   // Pin dark appearance before first paint of the app shell, matching
   // the CPUI capture (Appearance::System on a dark desktop) and the
-  // capture-evidence convention.
-  await evaluate(`localStorage.setItem("herdr-t3:appearance", "dark")`);
+  // capture-evidence convention. Scenario UI state rides the same
+  // pre-navigation localStorage write.
+  const uiState = UI_STATE_JSON
+    ? (await Bun.file(UI_STATE_JSON).json()) as {
+        set?: Record<string, string>;
+        remove?: string[];
+      }
+    : {};
+  await evaluate(`(() => {
+    localStorage.setItem("herdr-t3:appearance", "dark");
+    const s = ${JSON.stringify(uiState.set ?? {})};
+    for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
+    for (const k of ${JSON.stringify(uiState.remove ?? [])}) localStorage.removeItem(k);
+    return true;
+  })()`);
   await send("Page.navigate", { url: BASE });
   await waitFor(
     `!!document.querySelector("[data-workspace-id], nav, aside")`,
@@ -133,6 +159,19 @@ try {
     "workspace rows",
     20_000,
   );
+  if (SELECT_WORKSPACE) {
+    const clicked = await evaluate(`(() => {
+      const label = ${JSON.stringify(SELECT_WORKSPACE)};
+      const leaf = [...document.querySelectorAll("*")].find(
+        (e) => e.children.length === 0 && e.textContent?.includes(label),
+      );
+      if (!leaf) return false;
+      (leaf.closest("button,a,[role='button'],[data-workspace-id]") ?? leaf).click();
+      return true;
+    })()`);
+    if (!clicked) throw new Error(`workspace row not found: ${SELECT_WORKSPACE}`);
+    await sleep(800);
+  }
   await sleep(1200);
 
   await evaluate(
