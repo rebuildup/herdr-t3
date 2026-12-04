@@ -6,14 +6,17 @@
 //! diffs vs `src/` are recorded in `docs/migration/cpui-components.md`.
 
 pub mod agent_organize;
+pub mod artifacts;
 pub mod automations;
 pub mod bridge_host;
 pub mod checkpoints;
 pub mod components;
 pub mod context_card;
+pub mod controls;
 pub mod conversations;
 pub mod forensics;
 pub mod git;
+pub mod handoffs;
 pub mod host;
 pub mod inbox;
 pub mod inbox_view;
@@ -42,6 +45,7 @@ pub mod story_app;
 pub mod surface_data;
 pub mod terminal;
 pub mod terminal_host;
+pub mod textgen;
 pub mod tokens;
 pub mod usage;
 pub mod window_chrome;
