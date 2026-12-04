@@ -158,6 +158,11 @@ pub struct SidebarView {
     /// Machine-folder context-menu anchor + machine id while open —
     /// the `MachineFolderHeader` `ContextMenu` port (#1015).
     folder_menu: Rc<RefCell<Option<(cpui::Rect, String)>>>,
+    /// Agent context-menu anchor + `(machine_id, workspace_id,
+    /// pane_id)` while open — the `AgentRow` `ContextMenu` port
+    /// (#1015). The organize section stays unported (inbox plugin
+    /// boundary is not wired into the view — recorded gap).
+    agent_menu: Rc<RefCell<Option<(cpui::Rect, String, String, String)>>>,
     /// Hash a context-menu item asked to navigate to — drained by
     /// `render` after the menu so the `&mut Router` stays out of the
     /// `FnOnce` item closures. `Rc<RefCell>` lets the item closures
@@ -189,6 +194,7 @@ impl SidebarView {
             shelves_dirty: false,
             ws_menu: Rc::new(RefCell::new(None)),
             folder_menu: Rc::new(RefCell::new(None)),
+            agent_menu: Rc::new(RefCell::new(None)),
             pending_nav: Rc::new(RefCell::new(None)),
             cx: MountCx::new(tokens(true), true),
             cx_dark: true,
@@ -236,6 +242,20 @@ impl SidebarView {
         }
         if let Some((anchor, mid)) = self.folder_menu.borrow().clone() {
             folder_context_menu(ui, bridge, anchor, &mid, &mut self.cx, self.folder_menu.clone());
+        }
+        if let Some((anchor, m, wsid, pid)) = self.agent_menu.borrow().clone() {
+            agent_context_menu(
+                ui,
+                bridge,
+                machine,
+                anchor,
+                &m,
+                &wsid,
+                &pid,
+                &mut self.cx,
+                self.pending_nav.clone(),
+                self.agent_menu.clone(),
+            );
         }
         // Drain a context-menu navigation request now that `router` is
         // free (the item closures only record the target hash).
@@ -1401,6 +1421,139 @@ fn agent_row(
             bridge.focus_pane(&m, &pane_id);
         }
     }
+    // `ContextMenuTrigger` — right-click opens the agent context menu
+    // (#1015 parity with `AgentRow`).
+    if response.secondary_clicked() {
+        *view.agent_menu.borrow_mut() =
+            Some((response.rect(), m.clone(), ws_id.clone(), pane_id.clone()));
+    }
+}
+
+/// Agent `ContextMenu` — right-click on an `AgentRow` (#1015 parity
+/// with `AgentRow.tsx`). Canonical items: Focus, Details… (only when
+/// the entry resolves a pane), separator, the plugin-backed organize
+/// section (Restore/Settle/Snooze or the unavailable-reason row),
+/// separator, Copy pane ID, Copy workspace ID. The organize section
+/// stays unported — the inbox plugin boundary is not wired into the
+/// view (recorded gap), so it is omitted rather than faked.
+/// Anchored below the row, `align=Start`, light-dismiss overlay.
+fn agent_context_menu(
+    ui: &mut Ui<'_>,
+    bridge: &BridgeHost,
+    current_machine: &str,
+    anchor: cpui::Rect,
+    machine_id: &str,
+    workspace_id: &str,
+    pane_id: &str,
+    cx: &mut MountCx,
+    pending_nav: Rc<RefCell<Option<String>>>,
+    agent_menu: Rc<RefCell<Option<(cpui::Rect, String, String, String)>>>,
+) {
+    let t = cx.tokens;
+    let mid = machine_id.to_string();
+    let wsid = workspace_id.to_string();
+    let pid = pane_id.to_string();
+    let cur = current_machine.to_string();
+    let has_pane = !pid.is_empty();
+
+    let am = agent_menu.clone();
+    ui.overlay(cpui::Place::Fill).children(|ui| {
+        let (_, r) = ui.column().w_fill().h_fill().children_with_response(|_| {});
+        if r.clicked() {
+            *am.borrow_mut() = None;
+        }
+    });
+    ui.overlay(cpui::Place::Anchored {
+        anchor,
+        side: cpui::Side::Bottom,
+        align: cpui::Align::Start,
+    })
+    .children(|ui| {
+        ui.column()
+            .w(200.0)
+            .rounded(8.0)
+            .border(1.0, t.border)
+            .bg(t.popover)
+            .p(4.0)
+            .children(|ui| {
+                let item = |ui: &mut Ui<'_>,
+                                icon_name: Option<IconName>,
+                                label: &str,
+                                copy: Option<String>,
+                                on_click: Option<Box<dyn FnOnce()>>| {
+                    let (_, r) = ui
+                        .row()
+                        .min_h(28.0)
+                        .w_fill()
+                        .px(8.0)
+                        .items_center()
+                        .gap(8.0)
+                        .rounded(4.0)
+                        .hover(|s| s.bg(t.muted))
+                        .children_with_response(|ui| {
+                            if let Some(name) = icon_name {
+                                icon(ui, name, 14.0, t.foreground);
+                            }
+                            ui.text(label.to_string())
+                                .text_size(13.0)
+                                .text_color(t.foreground);
+                        });
+                    if r.hovered() {
+                        ui.set_cursor(CursorIcon::Pointer);
+                    }
+                    if r.clicked() {
+                        if let Some(f) = on_click {
+                            f();
+                        }
+                        if let Some(text) = copy {
+                            ui.copy_text(text);
+                        }
+                        *agent_menu.borrow_mut() = None;
+                    }
+                };
+
+                // Focus — `focusAgent`: selectWorkspace → navigate →
+                // pane.focus; navigation deferred via `pending_nav`.
+                item(ui, Some(IconName::Mouse), "Focus", None, {
+                    let (m2, w2, c2) = (mid.clone(), wsid.clone(), cur.clone());
+                    let nav = Router::workspace_hash(&m2, &w2);
+                    let pn = pending_nav.clone();
+                    let (m3, p3) = (mid.clone(), pid.clone());
+                    Some(Box::new(move || {
+                        bridge.select_workspace(&m2, &w2, &c2);
+                        if !p3.is_empty() {
+                            bridge.focus_pane(&m3, &p3);
+                        }
+                        *pn.borrow_mut() = Some(nav);
+                    }))
+                });
+                // Details… — docks `agent-details:{pane}` (issue #922);
+                // canonical hides the item when no pane resolved.
+                if has_pane {
+                    item(ui, Some(IconName::Info), "Details…", None, {
+                        let surf = bridge.open_surface.clone();
+                        let p2 = pid.clone();
+                        Some(Box::new(move || {
+                            *surf.borrow_mut() =
+                                Some(crate::right_panel::RightPanelSurface::agent_details(&p2));
+                        }))
+                    });
+                }
+                ui.column().h(9.0).w_fill().justify_center().children(|ui| {
+                    ui.column().h(1.0).w_fill().bg(t.border);
+                });
+                if has_pane {
+                    item(ui, Some(IconName::Copy), "Copy pane ID", Some(pid.clone()), None);
+                }
+                item(
+                    ui,
+                    Some(IconName::Copy),
+                    "Copy workspace ID",
+                    Some(wsid.clone()),
+                    None,
+                );
+            });
+    });
 }
 
 /* -------------------------------- footer ------------------------------- */
